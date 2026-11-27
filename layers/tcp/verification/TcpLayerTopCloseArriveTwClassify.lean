@@ -1044,6 +1044,9 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
     cases c'.reports.pending <;> rfl
+  obtain ⟨_, htv, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
@@ -1060,12 +1063,12 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, htv, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, htv, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
   | some p =>
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
@@ -1076,12 +1079,12 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, htv, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+        simp [hcs, hp, tx_tos_rst_spec, htv, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
 
 /-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
 theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
