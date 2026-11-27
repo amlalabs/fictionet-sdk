@@ -25,6 +25,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGo
+open TcpLayerTopDataGeneralGoHost (ackView)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec
 open TcpLayerTopCloseArriveTextSpec (CappedTextBeforeFinRun)
@@ -86,6 +87,7 @@ theorem go_tail_keep {B E : Type}
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
     c'.send_cold = c2.send_cold ∧
+    ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = .Established ∧
     (c2.idle = .Off → c'.timers.idle = c2.timers.idle ∧ c'.keep_alive_at = c2.keep_alive_at ∧
       c'.user_timeout_at = c2.user_timeout_at ∧ c'.keep_alive_owed = c2.keep_alive_owed ∧
       c'.keep_alive_from = c2.keep_alive_from ∧ c'.last_heard = c2.last_heard) ∧
@@ -98,6 +100,7 @@ theorem go_tail_keep {B E : Type}
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
       IdleClauses c') := by
+  let sender := fun row : conn.Conn B E => (ackView row, row.karn)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -170,16 +173,20 @@ theorem go_tail_keep {B E : Type}
       c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms ∧
       c3.agreed = c2.agreed ∧ c3.send_cold = c2.send_cold := by
     rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have senderHeard : sender c3 = sender c2 := by
+    dsimp only [sender, ackView]
+    rw [h3tw, h3per, hc3eq]
+  have h3state : c3.state = c2.state := by rw [hc3eq]
   have h3mask : ColdMaskSound c3 := by
     rw [hc3eq]
     exact h2mask
   -- `note_timestamp`.
   have h43 : c4.rtt_config = c3.rtt_config ∧ c4.timers = c3.timers ∧ c4.agreed = c3.agreed ∧
-      IdleView c3 c4 ∧ ColdMaskSound c4 := by
+      IdleView c3 c4 ∧ ColdMaskSound c4 ∧ sender c4 = sender c3 := by
     cases hs : c3.agreed.stamps
     · rw [hc4b (fun _ => hs)]
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask⟩
+        rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
     · have hnext : c3.recv.next.val < seq.LIMIT.val := by
         rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact env.next_lim
       obtain ⟨c4', hc4', hform⟩ :=
@@ -192,23 +199,26 @@ theorem go_tail_keep {B E : Type}
       | none =>
         intro hform; rw [hform]
         exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask⟩
+          rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
       | some q0 =>
         rcases q0 with ⟨v, e⟩
         rintro ⟨pos, -, hform⟩
         rw [hform]
         split <;> exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, h3mask, rfl⟩
   -- The ECN steps.
   have h54 : c5.rtt_config = c4.rtt_config ∧ c5.timers = c4.timers ∧ c5.agreed = c4.agreed ∧
-      IdleView c4 c5 ∧ ColdMaskSound c5 := by
+      IdleView c4 c5 ∧ ColdMaskSound c5 ∧ sender c5 = sender c4 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask, hm5, _, hmask⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
         { c4 with incarnation.ecn :={ tailEcn c4 sg with ece_owed := true } }
       rw [hc5a hA hce.1 hce.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
-      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, hmask⟩
+      refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl⟩, hmask, ?_⟩
+      dsimp only [sender, ackView]
+      unfold tailEcn
+      split <;> rfl
     · have hoff : ce = true → c4.agreed.ecn = .Off := by
         intro hc
         cases he : c4.agreed.ecn
@@ -216,11 +226,14 @@ theorem go_tail_keep {B E : Type}
         · exact absurd ⟨hc, he⟩ hce
       rw [hc5b hoff]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
-      unfold tailEcn
-      split
-      · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h43.2.2.2.2
-      · exact h43.2.2.2.2
+        rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
+      · unfold tailEcn
+        split
+        · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h43.2.2.2.2.1
+        · exact h43.2.2.2.2.1
+      · dsimp only [sender, ackView]
+        unfold tailEcn
+        split <;> rfl
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hmin : min c.recv.edge.val
@@ -239,7 +252,8 @@ theorem go_tail_keep {B E : Type}
       (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
     rw [h5recv, stageFin]
   have textFrame : c6.state = .Established ∧ c6.rtt_config = c5.rtt_config ∧
-      c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ c6.timers.persist = c5.timers.persist ∧
+      c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
+      c6.timers.persist = c5.timers.persist ∧
       c6.timers.time_wait = c5.timers.time_wait ∧
       (c6.timers.wake.val = min c6.timers.retransmit.val
         (min c6.timers.ack.val (min c6.timers.time_wait.val
@@ -259,35 +273,43 @@ theorem go_tail_keep {B E : Type}
       dsimp only [TakeTextBytesPost] at take
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
       rw [shape]
-      exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, per, tw, wake⟩
+      refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_, per, tw, wake⟩
+      dsimp only [sender, ackView]
+      rw [per, tw]
     · have stops : CappedTextBeforeFinRun iR iM eR eM lwB lwE c5 sg textPosition := by
         unfold CappedTextBeforeFinRun at *
         rw [h5recv, stageRing, stageRuns, stageFin]
         exact cap
       obtain ⟨_, _, _, _, _, _, timers, _⟩ :=
         TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
-          h5st h54.2.2.2.2 (by rw [stageRing]; exact hwf)
+          h5st h54.2.2.2.2.1 (by rw [stageRing]; exact hwf)
           (by rw [stageRuns, h5recv, stageRing, hmin]; exact hruns)
           (by rw [h5recv]; exact hrfin) (keptIff.mpr kept) (by rw [h5recv]; exact hedge)
           (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
           (by rw [h5recv]; exact hasText) hfin0 noUrg hbytes hc6 (Or.inr stops)
       rw [timers.shape]
-      exact ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl⟩,
-        timers.persist, timers.time_wait, timers.wake⟩
-  obtain ⟨h6st, e6cfg, e6agreed, v56, h6per, h6tw, h6wake⟩ := textFrame
+        ?_, timers.persist, timers.time_wait, timers.wake⟩
+      dsimp only [sender, ackView]
+      rw [timers.persist, timers.time_wait]
+  obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, h6per, h6tw, h6wake⟩ := textFrame
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl⟩
+  have senderFinal : sender { c6 with owes := c6.owes || tailOwes c6 u } = sender c2 :=
+    senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
+  obtain ⟨view, karn⟩ := Prod.mk.inj senderFinal
+  have stateAfterAck : c2.state = .Established := (v.state.trans h3state).symm.trans h6st
   obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
     g_cold⟩ := h3
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,
     v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
-    v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, fun hoff => ?_,
+    v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck, fun hoff => ?_,
     fun hon hka hut hnb hiss hos => ?_⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
