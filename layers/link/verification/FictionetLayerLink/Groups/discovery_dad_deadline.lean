@@ -117,7 +117,7 @@ def discovery.Link.refresh_deadlines_loop1
       memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
         t
     let n ← Slice.index_usize s place
-    if n.address != 0#u128
+    if (n.address != 0#u128) && (¬ n.failed)
     then
       let deadline ←
         match n.entry.reach with
