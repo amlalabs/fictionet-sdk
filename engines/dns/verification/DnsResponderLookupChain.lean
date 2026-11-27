@@ -3164,7 +3164,7 @@ theorem ds_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
   obtain ⟨-, -, htar, hqn, -, -⟩ := hout full hfa hfr hfaa
   rw [← hcl] at han
   obtain ⟨v, hv, hvn⟩ := answerName_visited hqn htar han
-  exact hds full hfa hfn hfr hfaa v hv h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)
+  exact hds.1 full hfa hfn hfr hfaa v hv h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)
 
 /-! ## A CNAME loop is not answered NOERROR -/
 
