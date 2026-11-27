@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeSynSentSpecs
 import TcpLayerTopHandshakeHostLog
+import TcpLayerTopRecoverable
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerDispatch
 import TcpProtoSpec.WireRoundTrip
@@ -634,10 +635,19 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     cases pendingReportsFrom [] l with
     | none => rfl
     | some prs => simp [pendingReportsFrom, hrep_ev]
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [ev]) := by
+    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+    intro e member ti err equal
+    rw [List.mem_singleton] at member
+    subst e
+    rw [equal] at hthl_ev
+    simp [toHostLog] at hthl_ev
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
-    refine ⟨⟨⟨cs, hreads'⟩, ⟨_, howed'⟩, by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd'⟩,
+    refine ⟨⟨⟨cs, hreads'⟩, ⟨_, howed'⟩, by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩,
       ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]; simpa using hbelow
@@ -996,11 +1006,19 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩
       rw [List.mem_singleton] at hb; subst hb; rw [htime] at htb; cases htb
       exact hhost_le a ha ta hta
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [CallsEv.host he]) := by
+    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+    intro e member ti err equal
+    rw [List.mem_singleton] at member
+    subst e
+    cases equal
   have hKept' : Kept r tcpReading (l ++ [CallsEv.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
     refine ⟨⟨⟨cs, hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
-      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd'⟩, ?_, ?_, ?_, ?_⟩
+      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [CallsEv.host he]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]; simpa using hbelow
     · show (l ++ [CallsEv.host he]).flatMap CallsEv.above = tookAbove tcpReading [] (h ++ xs)
@@ -1215,6 +1233,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         urgent := UInt16.ofNat decoded.fields.urgent.val })
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) ||
@@ -1343,10 +1362,12 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
            sourceValid :=
              !dg.source_directed_broadcast &&
                !dg.source_anycast &&
-               !(netSwap (netOf net)).remoteGroup } : TcpProtoSpec.Arrival) = false := by
+               !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm
-    unfold TcpProtoSpec.discardsSyn at h1 ⊢
-    simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+    rw [netOf_source_of_network hnet_of] at h1
+    simpa [discardsSyn, HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+  have notGroup : discardsBroadcast arr.arrival = false := hnot_broadcast
   have hpair_eq : arr.pair =
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
@@ -1380,7 +1401,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     obtain ⟨hs2_len, hs2_view⟩ := hs2_none rfl
     let he : HostEv Msg := .closed t arr none
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival none := by
-      simp [TcpProtoSpec.ClosedOk, HostForm.Arriving.arrival, arr, hdisc_false, hrst]
+      simp [TcpProtoSpec.ClosedOk, hdisc_false, notGroup, HostForm.Arriving.arrival, arr, hrst]
     obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff he hRel hrec heff hhost_le
@@ -1435,7 +1456,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
-      rw [TcpProtoSpec.ClosedOk, hdisc_false]
+      rw [TcpProtoSpec.ClosedOk, hdisc_false, notGroup]
       simp only [HostForm.Arriving.arrival, arr, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨r_seg, rfl, hrst_ok⟩
     obtain ⟨hRel_base, hAt, hOT⟩ := step_host_reply_owe
