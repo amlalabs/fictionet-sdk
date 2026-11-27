@@ -85,3 +85,5 @@ package engineDns where
 -- The invariant through Transition.tick: expiry, service, sends, opens and
 -- idle closes.
 @[default_target] lean_lib DnsResolverTick
+-- The invariant through every call of Dns::step and Dns::take_reply.
+@[default_target] lean_lib DnsResolverStep
