@@ -46,12 +46,13 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- A restored incarnation retains the four-tuple of the row that saved it. -/
-theorem saved_ends_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+/-- The selected saved incarnation supplies its four-tuple and restoration facts. -/
+theorem saved_restore_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
     {saved : conn.Incarnation} (slot : SlotInv laws config key cs l clk ro ao at_ row)
     (hst : row.state = .SynReceived) (hftw : row.reopen.from_tw = true)
-    (present : row.reopen.saved = some saved) : saved.ends = row.ends := by
+    (present : row.reopen.saved = some saved) :
+    saved.ends = row.ends ∧ SavedRestoreWf saved row.now.val := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fourTuple⟩ := slot.slot_wf
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -68,8 +69,16 @@ theorem saved_ends_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, sameEnds, _⟩ := body
-  exact sameEnds
+    _, _, _, _, _, _, _, _, sameEnds, restore⟩ := body
+  exact ⟨sameEnds, restore⟩
+
+/-- A restored incarnation retains the four-tuple of the row that saved it. -/
+theorem saved_ends_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {saved : conn.Incarnation} (slot : SlotInv laws config key cs l clk ro ao at_ row)
+    (hst : row.state = .SynReceived) (hftw : row.reopen.from_tw = true)
+    (present : row.reopen.saved = some saved) : saved.ends = row.ends :=
+  (saved_restore_of_slot slot hst hftw present).1
 
 /-- **An R2 return to a TIME-WAIT whose 2 MSL already ran out.** -/
 theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

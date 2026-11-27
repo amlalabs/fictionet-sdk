@@ -395,6 +395,126 @@ theorem advance_spec (s : ArrayLink) (now : U64) :
   unfold fictionet_layer_link.Link.advance
   split <;> rfl
 
+/-- The IPv4 failure scan leaves an empty neighbour arena unchanged. -/
+theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
+    (empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty) :
+    fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
+  have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+    unfold fictionet_layer_link.Link.neighbours_len
+    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  have scan : ∀ (fuel : Nat) (index : Usize), 8 - index.val = fuel →
+      fictionet_layer_link.Link.fail_due_arp_loop Mem s t index = ok s := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro index remaining
+      have atEnd : ¬ index < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_right atEnd]
+    | succ fuel ih =>
+      intro index remaining
+      have atEntry : index < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
+      simp only [array_as_ref_eq, Std.bind_ok]
+      obtain ⟨n, read, item⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec s.neighbours.to_slice index
+          (by simp [Slice.length, Array.val_to_slice, s.neighbours.property]; scalar_tac))
+      have member : n ∈ s.neighbours.val := by
+        rw [item]
+        simp only [Array.val_to_slice]
+        exact List.getElem_mem _
+      rw [read, Std.bind_ok, empty n member]
+      simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+      rw [add, Std.bind_ok]
+      exact ih next (by scalar_tac)
+  exact scan 8 0#usize rfl
+
+private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
+    ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
+      ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
+        (result = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro index remaining
+    have stop : ¬ index < Slice.len neighbours := by
+      have length : (Slice.len neighbours).val = neighbours.length := rfl
+      scalar_tac
+    have past : neighbours.val.length ≤ index.val := by
+      unfold Slice.length at remaining
+      omega
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_right stop]
+    exact ⟨false, rfl, by simp [List.drop_eq_nil_iff.mpr past]⟩
+  | succ fuel ih =>
+    intro index remaining
+    have inside : index.val < neighbours.length := by omega
+    have step : index < Slice.len neighbours := by
+      have length : (Slice.len neighbours).val = neighbours.length := rfl
+      scalar_tac
+    obtain ⟨row, read, entry⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec neighbours index inside)
+    obtain ⟨next, increment, nextVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := index) (y := 1#usize) (by have := neighbours.property; scalar_tac))
+    have nextIndex : next.val = index.val + 1 := by scalar_tac
+    have entries : neighbours.val.drop index.val = row :: neighbours.val.drop next.val := by
+      rw [nextIndex, entry]
+      exact (List.cons_getElem_drop_succ (h := inside)).symm
+    obtain ⟨rest, recurse, readRest⟩ := ih next (by omega)
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
+    by_cases live : row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val
+    · rw [live.1]
+      have before : now < row.until := live.2.2
+      simp only [Std.bind_ok, ↓reduceIte, live.2.1, before]
+      exact ⟨true, rfl, fun _ => ⟨row, by simp [entries], live⟩, fun _ => rfl⟩
+    · have continued : rest = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val := by
+        rw [readRest, entries]
+        constructor
+        · rintro ⟨n, member, classified⟩
+          exact ⟨n, List.mem_cons_of_mem _ member, classified⟩
+        · rintro ⟨n, member, classified⟩
+          rcases List.mem_cons.mp member with rfl | tail
+          · exact (live classified).elim
+          · exact ⟨n, tail, classified⟩
+      refine ⟨rest, ?_, continued⟩
+      cases kept : row.kept with
+      | Empty =>
+        simp only [Std.bind_ok, ↓reduceIte]
+        by_cases same : row.address = address
+        · have expired : ¬ now < row.until := fun active => live ⟨kept, same, active⟩
+          simp [same, expired, increment, Std.bind_ok, recurse]
+        · simp [same, increment, Std.bind_ok, recurse]
+      | Unresolved | Resolved =>
+        simp [increment, Std.bind_ok, recurse]
+
+/-- The native IPv4 query reads exactly the unexpired failure records. -/
+theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
+    ∃ result, fictionet_layer_link.Link.resolution_failed Mem s (.V4 address) = ok result ∧
+      (result = true ↔ ∃ row ∈ s.neighbours.val,
+        row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) := by
+  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice s.now
+    (core.num.U32.from_be_bytes address) s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨result, ?_, by simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead⟩
+  unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
+  simpa [lift, Std.bind_ok] using read
+
+/-- A native IPv4 cooldown returns a network refusal when no destination is resolved. -/
+theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
+    (address : Std.Array U8 4#usize) (ethernet : s.medium = .Ethernet)
+    (nextHop : request.next_hop = .V4 address) (fits : ¬ request.bytes > MTU)
+    (unresolved : fictionet_layer_link.Link.destination Mem s (.V4 address) = ok none)
+    (failure : ∃ row ∈ s.neighbours.val,
+      row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) :
+    fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+      Mem s request = ok (.Never .LocalNetwork) := by
+  obtain ⟨result, read, reflects⟩ := resolution_failed4_read s address
+  rw [LinkStationSend.header_eth Mem s request address ethernet nextHop, ite_eq_right fits,
+    unresolved, Std.bind_ok, read, reflects.mpr failure]
+  simp [core.option.Option.is_some, Std.bind_ok]
+
 theorem advance_now_val (s : ArrayLink) (now : U64) :
     (if now > s.now then now else s.now).val = max s.now.val now.val := by
   split <;> rename_i h
@@ -517,6 +637,70 @@ def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
   | .Unreachable h => .unreachable (bytes16 h)
+  | .Unreachable4 h => .unreachable (bytes4 h)
+
+/-- The native notice represented by one queued item. -/
+def queuedNotice : OwedUp → fictionet_interface_packets.ToIp (Slice U8)
+  | .Address report => .Address report
+  | .Parameters parameters => .Parameters parameters
+  | .Unreachable hop => .Unreachable
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+  | .Unreachable4 hop => .Unreachable
+      { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+
+theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
+  cases item with
+  | Address _ | Parameters _ => rfl
+  | Unreachable hop =>
+    simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes16]
+    rw [CodecMeaning.u128_to_be_bytes]
+  | Unreachable4 hop =>
+    simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes4]
+    rw [CodecMeaning.u32_to_be_bytes]
+
+/-- With both timer families still pending, a nonempty pull emits its
+current head and changes only the clock and upward FIFO cursor. -/
+theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp)
+    (head : Std.Array.index_usize s.owed_up s.owed_up_start = ok item)
+    (nonempty : 0 < s.owed_up_len.val)
+    (start : s.owed_up_start.val < 16)
+    (ndQuiet : max now.val s.now.val < s.due.val)
+    (arpQuiet : max now.val s.now.val < s.arp_due.val) :
+    ∃ nextStart nextLength,
+      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem s now = ok (.Up (queuedNotice item),
+          { s with now := if now > s.now then now else s.now
+                   owed_up_start := nextStart, owed_up_len := nextLength }) ∧
+      nextStart.val = (s.owed_up_start.val + 1) % 16 ∧ nextLength.val + 1 = s.owed_up_len.val := by
+  let t : U64 := if now > s.now then now else s.now
+  have time : t.val = max now.val s.now.val := by
+    dsimp [t]; split <;> scalar_tac
+  have ndNotDue : ¬ t ≥ s.due := by
+    change ¬ s.due.val ≤ t.val
+    rw [time]; omega
+  have arpNotDue : ¬ t ≥ s.arp_due := by
+    change ¬ s.arp_due.val ≤ t.val
+    rw [time]; omega
+  have hasHead : s.owed_up_len ≠ 0#usize := by
+    intro zero; rw [zero] at nonempty; scalar_tac
+  obtain ⟨nextStart, advance, advanceVal⟩ := after_spec s.owed_up_start OWED_UP
+    (by unfold OWED_UP; exact start) (by unfold OWED_UP; scalar_tac)
+  obtain ⟨nextLength, shorten, shortenVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.sub_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
+  refine ⟨nextStart, nextLength, ?_, ?_, by scalar_tac⟩
+  swap
+  · simpa only [show OWED_UP.val = 16 by unfold OWED_UP; rfl] using advanceVal
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+  simp only [hasHead, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  unfold Link.pull_owed
+  rw [advance_spec, Std.bind_ok]
+  dsimp only
+  rw [ite_eq_right ndNotDue, Std.bind_ok]
+  dsimp only
+  rw [ite_eq_right arpNotDue, Std.bind_ok]
+  have empty : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+  cases item <;> simp [hasHead, head, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request

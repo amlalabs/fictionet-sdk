@@ -32,7 +32,7 @@ open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Hit_of_r2Hit idleKept_eq)
 open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
-open TcpLayerTopTimersTickReturnTwClose (saved_ends_of_slot)
+open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -65,7 +65,6 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hdue : ReturnTimeWait row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -106,8 +105,8 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     rw [hrI]
     exact r1Hit_of_r2Hit hr2
   obtain ⟨saved, savedRead⟩ := Option.isSome_iff_exists.mp hact
-  have sameEnds := saved_ends_of_slot hS hst hftw savedRead
-  have hnoProbe := noProbe saved savedRead
+  obtain ⟨sameEnds, savedNative⟩ := saved_restore_of_slot hS hst hftw savedRead
+  have hnoProbe := savedNative.probe_clear
   have present : rowR1.reopen.saved = some saved := by
     rw [marked_restore_saved hk hmark]
     exact savedRead
@@ -206,7 +205,6 @@ theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hdue : ReturnTimeWait row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -228,7 +226,7 @@ theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨es, relation, atNow, own, generation, ends, state, slot, closedState,
     suffix, postCs, postReads, postRows, postNb, postDue, sameOther, _⟩ :=
-    tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick retry noProbe hsyn_pa
+    tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick retry hsyn_pa
   exact ⟨es, relation, atNow, own, generation, ends, state, slot, closedState,
     suffix, postCs, postReads, postRows, postNb, postDue, sameOther⟩
 
@@ -252,7 +250,6 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (retry : ∀ records,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) records →
       SynRetryMatches (cs := records) at_ row)
-    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -263,7 +260,7 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       SlotSome mem s' at_ row1 ∧ (closed = true ↔ row1.state = .Closed)  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   obtain ⟨es, relation, atNow, own, generation, ends, state, slot, closed, _, _⟩ :=
-    tick_return_tw_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick (retry cs hR) noProbe hsyn_pa
+    tick_return_tw_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick (retry cs hR) hsyn_pa
   exact ⟨es, relation, atNow, own, generation, ends, state, slot, closed⟩
 
 #print axioms tick_return_tw_rel_with_reads

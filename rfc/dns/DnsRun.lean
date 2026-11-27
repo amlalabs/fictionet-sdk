@@ -244,6 +244,39 @@ RFC 7766 5:
   MUST send responses using the same transport as the query arrived on.
   In the case of TCP, this MUST also be the same connection.
 -/
+/- RFC text (verbatim):
+RFC 1034 4.3.5:
+  When the poll shows that the zone has changed, then the secondary server
+  must request a zone transfer via an AXFR request for the zone.  The AXFR
+  may cause an error, such as refused, but normally is answered by a
+  sequence of response messages.
+
+RFC 6895 3.1:
+  There are currently three Meta-TYPEs assigned: OPT [RFC6891], TSIG
+  [RFC2845], and TKEY [RFC2930].  There are currently five QTYPEs
+  assigned: * (ALL/ANY), MAILA, MAILB, AXFR, and IXFR.
+-/
+/-- A zone transfer query (QTYPE AXFR or IXFR, RFC 6895 3.1) refused, with AA
+clear: RFC 1034 4.3.5, "The AXFR may cause an error, such as refused". A
+transfer copies a zone in bulk and is not the answer to a standard query
+(the scope note of `DnsProtoSpec`), so the per-zone answer rules do not apply
+to its refusal. -/
+def TransferRefusal (q full : Message) : Prop :=
+  (∃ qn ∈ q.question, qn.qtype.val = RRType.axfr ∨ qn.qtype.val = 251) ∧
+  full.rcode = Rcode.refused ∧ full.header.aa = false
+
+/- RFC text (verbatim):
+RFC 1035 4.1.1:
+                  2               Server failure - The name server was
+                                  unable to process this query due to a
+                                  problem with the name server.
+-/
+/-- RFC 1035 4.1.1, RCODE 2: "Server failure - The name server was unable to
+process this query due to a problem with the name server". A server failure
+carries no answer from the zones: AA clear, no answer and no authority RR. -/
+def ServerFailure (full : Message) : Prop :=
+  full.rcode = Rcode.servFail ∧ full.header.aa = false ∧ full.answer = [] ∧ full.authority = []
+
 /-- Per-message answer obligations for a decoded query `q` answered with full
 response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * CD copied (`CdCopied`) and RA matches `p.recursionAvailable` (`RecursionResponseRules`);
@@ -254,7 +287,9 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * unsupported OPCODE answered with `NotImpResponse` (except FORMERR overflow);
 * for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
   every served zone obeys `ZoneAnswerComplete`, `ZoneWildcardRules`, and
-  `NegativeSoaTtl`. -/
+  `NegativeSoaTtl`, unless the response refuses a zone transfer
+  (`TransferRefusal`, RFC 1034 4.3.5) or reports a server failure
+  (`ServerFailure`, RFC 1035 4.1.1). -/
 def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
   CdCopied q full ∧
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
@@ -265,6 +300,7 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
     NotImpResponse q full) ∧
   (q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
     (∀ o, q.opt? = some o → o.version.val = 0) →
+    ¬ TransferRefusal q full → ¬ ServerFailure full →
     ∀ z ∈ p.zones,
       ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧
       ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧

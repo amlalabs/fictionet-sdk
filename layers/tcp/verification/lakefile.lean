@@ -882,3 +882,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataTakeFastRow
 @[default_target] lean_lib TcpLayerTopDataTakeFastHost
 @[default_target] lean_lib TcpLayerTopDataTakeFast
+
+-- The four phase instances and the intermediate assembly of tcp_meets_rfc.
+@[default_target] lean_lib TcpLayerTopPhases

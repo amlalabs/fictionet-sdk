@@ -169,6 +169,8 @@ theorem served_header_only (p : Dns.Run.Responder) (hopq : p.opq = true)
         (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)).rcode = Dns.Rcode.notImp))
     (hzone : m.header.opcode.val = Dns.Opcode.query → ¬ Dns.StandardQuestionOverflow m →
       (∀ o, m.opt? = some o → o.version.val = 0) →
+      ¬ Dns.Run.TransferRefusal m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) →
+      ¬ Dns.Run.ServerFailure (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) →
       ∀ z ∈ p.zones,
         Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) ∧
         Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) ∧
@@ -615,7 +617,7 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
         exact ⟨fun h => ⟨hq01, o, ho, h⟩, fun ⟨_, o2, ho2, h2⟩ => by
           rw [ho] at ho2; cases ho2; exact h2⟩
   · intro hns; rw [hsup] at hns; cases hns
-  · intro _ hov hv0 z hz
+  · intro _ hov hv0 _ _ z hz
     have hq0 : m.question = [] := by
       apply List.eq_nil_of_length_eq_zero
       by_contra hne
