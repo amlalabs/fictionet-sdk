@@ -39,7 +39,7 @@ structure PredHead (c : conn.Conn B E) (seg : arrive.Seg) : Prop where
   flags : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
     arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK
   seq : seq.wire c.recv.next = ok seg.seq
-  early : c.recv.early.len = 0#usize
+  early : c.early.len = 0#usize
   fin : c.send.fin = .None
   idle : c.idle = .Off
   snd_wnd : c.send.window > 0#u64
@@ -70,8 +70,10 @@ structure PredAck (c : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop wher
 
 /-- The row `arrive_open` hands `arrive_open_general` is the row it was given. -/
 theorem head_eta (x : conn.Conn B E) :
-    ({ x with state := x.state, idle := x.idle, agreed := { x.agreed with stamps := x.agreed.stamps },
-              send := { x.send with fin := x.send.fin } } : conn.Conn B E) = x := rfl
+    ({ x with incarnation := { x.incarnation with
+        state := x.state, idle := x.idle,
+        agreed := { x.incarnation.agreed with stamps := x.agreed.stamps },
+        send := { x.incarnation.send with fin := x.send.fin } } } : conn.Conn B E) = x := rfl
 
 /-- Neither header-predicted branch: `arrive_open` is `arrive_open_general`. -/
 theorem arrive_open_fall (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.Seg)
