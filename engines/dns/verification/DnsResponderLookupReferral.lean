@@ -68,7 +68,7 @@ theorem not_terminal {q M : Dns.Message} {qn : Dns.Question} (hq : q.question = 
     (hsel : ¬ Dns.QuestionSelectsType qn.qtype.val Dns.RRType.cname) (cls : Fin (2 ^ 16))
     (hcls : qn.qclass = cls ∨ qn.qclass.val = Dns.RRClass.any) : ¬ Dns.TerminalAnswer q M cls := by
   intro ht
-  obtain ⟨r, hr, -, -, hs⟩ := ht qn (by rw [hq]; exact List.mem_singleton_self _) hcls
+  obtain ⟨r, hr, -, -, hs, -⟩ := ht qn (by rw [hq]; exact List.mem_singleton_self _) hcls
   rw [hcn r hr] at hs
   exact hsel hs
 

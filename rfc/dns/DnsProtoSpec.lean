@@ -12081,14 +12081,38 @@ RFC 2308 3:
 
   If the containing zone is signed [RFC2065] the SOA and appropriate
   NXT and SIG records MUST be added.
+
+RFC 1034 4.3.2:
+         a. If the whole of QNAME is matched, we have found the
+            node.
+
+            If the data at the node is a CNAME, and QTYPE doesn't
+            match CNAME, copy the CNAME RR into the answer section
+            of the response, change QNAME to the canonical name in
+            the CNAME RR, and go back to step 1.
+
+            Otherwise, copy all RRs which match QTYPE into the
+            answer section and go to step 6.
+
+RFC 4035 2.5:
+  If a CNAME RRset is present at a name in a signed zone, appropriate
+  RRSIG and NSEC RRsets are REQUIRED at that name.  A KEY RRset at that
+  name for secure dynamic update purposes is also allowed ([RFC3007]).
+  Other types MUST NOT be present at that name.
 -/
 /-- RFC 1034 section 4.3.2 and RFC 2308 section 2: a positive terminal
 answer has the requested type at a name reached from every question. CNAME-only
-answers to another QTYPE may instead precede a referral or a negative SOA. -/
+answers to another QTYPE may instead precede a referral or a negative SOA.
+A non-CNAME RR whose owner has a CNAME in the answer does not end the answer:
+step 3a follows the CNAME at that node whatever else is there, and the types
+that may sit beside a CNAME (SIG, KEY, NXT, RRSIG, NSEC: RFC 2181 10.1, RFC
+4035 2.5, copied with a wildcard's CNAME by RFC 4592 3.3.1) end nothing. -/
 def TerminalAnswer (q full : Message) (cls : Fin (2 ^ 16)) : Prop :=
   ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) → ∃ r ∈ full.answer,
     r.rclass = cls ∧
-    AnswerName qn full.answer cls r.name ∧ QuestionSelectsType qn.qtype.val r.type.val
+    AnswerName qn full.answer cls r.name ∧ QuestionSelectsType qn.qtype.val r.type.val ∧
+    (r.type.val = RRType.cname ∨
+      ¬ ∃ c ∈ full.answer, c.rclass = cls ∧ c.type.val = RRType.cname ∧ Name.Equiv c.name r.name)
 
 /- RFC text (verbatim):
 RFC 1035 2.3.3:
@@ -12208,11 +12232,21 @@ theorem terminalAnswer_recase {q full full' : Message} (cls : Fin (2 ^ 16))
   have forward : ∀ {f g : Message}, Recasing f.answer g.answer →
       TerminalAnswer q f cls → TerminalAnswer q g cls := by
     intro f g hfg ht qn hq hcls
-    obtain ⟨r, hr, hc, hn, hs⟩ := ht qn hq hcls
+    obtain ⟨r, hr, hc, hn, hs, hx⟩ := ht qn hq hcls
     obtain ⟨b, hb, he, heq⟩ := recased_member hfg r hr
-    refine ⟨b, hb, ?_, .equiv _ _ (answerName_recase hfg hn) he, ?_⟩
+    refine ⟨b, hb, ?_, .equiv _ _ (answerName_recase hfg hn) he, ?_, ?_⟩
     · rw [← heq]; exact hc
     · rw [← heq]; exact hs
+    · rcases hx with hx | hx
+      · left; rw [← heq]; exact hx
+      · right
+        rintro ⟨c, hcm, hcc, hct, hcn⟩
+        obtain ⟨c', hc', hce, hceq⟩ := recased_member hfg.symm c hcm
+        apply hx
+        refine ⟨c', hc', ?_, ?_, ?_⟩
+        · rw [← hceq]; exact hcc
+        · rw [← hceq]; exact hct
+        · exact Eq.trans (Eq.symm hce) (Eq.trans hcn (Eq.symm he))
   exact ⟨forward h, forward h.symm⟩
 
 /- RFC text (verbatim):
@@ -19132,6 +19166,60 @@ example : AuthorityRequired sampleQuery (sampleFull [] [sampleSoa] 3 true) sampl
     sampleFull, sampleAlias, sampleNs, sampleSoa, RRType.any, RRType.mailb,
     RRType.maila, RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
 
+/-! RFC 1034 4.3.2 step 3a and RFC 4035 2.5: a query for `a` RRSIG where
+`a` is covered by a wildcard that owns a CNAME to `t` and an RRSIG. The
+wildcard's RRs the QTYPE selects and its CNAME are copied with owner `a`
+(RFC 4592 3.3.1), and the CNAME is followed; `t` is a zone cut. -/
+
+private def sigQuery : Message := ⟨sampleHeader, [⟨[[97]], 46, 1⟩], [], [], []⟩
+private def sigA : RR := ⟨[[97]], 46, 1, 60, .unknown [0]⟩
+private def sigFull (answers authority : List RR) : Message :=
+  ⟨{ sampleHeader with qr := true, aa := true }, sigQuery.question, answers, authority, []⟩
+
+/-- The RRSIG beside the CNAME does not end the answer: the referral at the
+CNAME's target needs its NS. -/
+example : AuthorityRequired sigQuery (sigFull [sigA, sampleAlias] [sampleNs]) sampleNs := by
+  refine Or.inr ⟨rfl, rfl, ?_, ?_⟩
+  · intro ht
+    obtain ⟨r, hr, -, -, hs, hx⟩ := ht ⟨[[97]], 46, 1⟩ (by simp [sigQuery]) (Or.inl rfl)
+    simp only [sigFull, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl
+    · rcases hx with hx | hx
+      · exact absurd hx (by decide)
+      · exact hx ⟨sampleAlias, by simp [sigFull], rfl, rfl, rfl⟩
+    · exact absurd hs (by decide)
+  · rintro ⟨x, hx, hxt, -⟩
+    simp only [sigFull, List.mem_singleton] at hx
+    subst hx
+    exact absurd hxt (by decide)
+
+/-- The same RRSIG at a name with no CNAME is the terminal answer: NS data
+beside it is optional. -/
+example : ¬ AuthorityRequired sigQuery (sigFull [sigA] [sampleNs]) sampleNs := by
+  have terminal : TerminalAnswer sigQuery (sigFull [sigA] [sampleNs]) 1 := by
+    intro qn hqn _
+    have eq : qn = ⟨[[97]], 46, 1⟩ := by simpa [sigQuery] using hqn
+    subst qn
+    refine ⟨sigA, by simp [sigFull], rfl, .question _ rfl, Or.inl rfl, Or.inr ?_⟩
+    rintro ⟨c, hc, -, hct, -⟩
+    simp only [sigFull, List.mem_singleton] at hc
+    subst hc
+    exact absurd hct (by decide)
+  rintro (h | h)
+  · rcases h.1 with h | ⟨-, h⟩
+    · exact absurd h (by decide)
+    · exact absurd h (by decide)
+  · exact h.2.2.1 terminal
+
+/-- QTYPE ANY matches the CNAME (step 3a): the CNAME itself ends the
+answer, with the RRSIG beside it. -/
+example : TerminalAnswer { sigQuery with question := [⟨[[97]], 255, 1⟩] }
+    (sigFull [sampleAlias, sigA] []) 1 := by
+  intro qn hqn _
+  have eq : qn = ⟨[[97]], 255, 1⟩ := by simpa using hqn
+  subst qn
+  exact ⟨sampleAlias, by simp [sigFull], rfl, .question _ rfl, by decide, Or.inl rfl⟩
+
 /-- RFC 2181 section 9: NS authority beside a completed positive answer
 is optional. Its mere presence must not force TC if it is omitted. -/
 example : let a : RR := ⟨[[97]], 1, 1, 60, .a 1⟩
@@ -19143,8 +19231,13 @@ example : let a : RR := ⟨[[97]], 1, 1, 60, .a 1⟩
     have eq : qn = ⟨[[97]], 1, 1⟩ := by simpa [sampleQuery] using hqn
     subst qn
     intro _
-    refine ⟨⟨[[97]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, Or.inl rfl⟩
-    exact AnswerName.question _ (by rfl)
+    refine ⟨⟨[[97]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, Or.inl rfl, ?_⟩
+    · exact AnswerName.question _ (by rfl)
+    · right
+      rintro ⟨c, hc, -, hct, -⟩
+      simp only [sampleFull, List.mem_singleton] at hc
+      subst hc
+      exact absurd hct (by decide)
   intro required
   rcases required with required | required
   · rcases required.1 with h | ⟨-, h⟩
@@ -19303,11 +19396,17 @@ example :
   intro qn hq _
   have hqn : qn = ⟨[[97]], 1, 1⟩ := by simpa [sampleQuery] using hq
   subst hqn
-  refine ⟨⟨[[116]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, by decide⟩
-  exact .equiv [[84]] [[116]]
-    (.cname ⟨[[97]], 5, 1, 60, .cname [[84]]⟩ [[84]] (by simp [sampleFull]) rfl rfl rfl
-      (.question _ rfl) (by decide) (by decide))
-    (by unfold Name.Equiv; decide)
+  refine ⟨⟨[[116]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, by decide, ?_⟩
+  · exact .equiv [[84]] [[116]]
+      (.cname ⟨[[97]], 5, 1, 60, .cname [[84]]⟩ [[84]] (by simp [sampleFull]) rfl rfl rfl
+        (.question _ rfl) (by decide) (by decide))
+      (by unfold Name.Equiv; decide)
+  · right
+    rintro ⟨c, hc, -, hct, hcn⟩
+    simp only [sampleFull, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · exact absurd hcn (by unfold Name.Equiv; decide)
+    · exact absurd hct (by decide)
 /-- A complete two-answer packet: one extension RR followed by an A RR
 whose owner points into the preceding RDATA. The first RDATA starts at 23. -/
 private def extensionPacket (type : Nat) (data : Bytes) (target : Nat) : Bytes :=
