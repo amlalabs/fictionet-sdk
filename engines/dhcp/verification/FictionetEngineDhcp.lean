@@ -60,12 +60,10 @@ public import FictionetEngineDhcp.Groups.fallback_sound
 public import FictionetEngineDhcp.Groups.list_inside
 public import FictionetEngineDhcp.Groups.maybe_inside
 public import FictionetEngineDhcp.Groups.value_inside
-<<<<<<< HEAD
-public import FictionetEngineDhcp.Groups.host_address
-=======
 public import FictionetEngineDhcp.Groups.request_list_sound_loop
 public import FictionetEngineDhcp.Groups.option_octets
->>>>>>> 96e7277a81 (dhcp-client-encode: work in progress (client config checks for sends, encoder part specs))
+public import FictionetEngineDhcp.Groups.MAX_SEND
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_new_closure
 public import FictionetEngineDhcp.Groups.Client_impl_phase
 public import FictionetEngineDhcp.Groups.Client_impl_now

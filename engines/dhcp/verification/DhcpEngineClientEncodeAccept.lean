@@ -27,6 +27,10 @@ theorem octs_le (n : Nat) : octs n ≤ 66022 := by
 
 theorem max_message_val : dhcp.MAX_MESSAGE.val = 65507 := by simp [dhcp.MAX_MESSAGE]
 
+/-- The longest send `Client::new` allows (`MAX_SEND`): a 576-octet IPv4 datagram
+less its 20-octet IP header and 8-octet UDP header (RFC 791 section 3.1). -/
+theorem max_send_val : MAX_SEND.val = 548 := by simp [MAX_SEND]
+
 theorem min_message_val : dhcp.MIN_MESSAGE.val = 240 := by simp [dhcp.MIN_MESSAGE]
 
 /-- `option_octets`. -/
@@ -90,9 +94,9 @@ theorem sends_fit_tail (cfg : ClientConfig) (idr : Usize) (hid : idr.val = idOct
       let i4 ← dhcp.MIN_MESSAGE + 4#usize
       let i5 ← i4 + idr
       let i6 ← i5 + rest
-      ok (i6 <= dhcp.MAX_MESSAGE) : Result Bool) = ok b ∧ (b = true ↔
+      ok (i6 <= MAX_SEND) : Result Bool) = ok b ∧ (b = true ↔
       244 + idOcts cfg + max (16 + leaseOcts cfg + spanOcts cfg.prl + spanOcts cfg.vendor_class) 28
-        ≤ 65507) := by
+        ≤ 548) := by
   obtain ⟨lr, hlr, hlrv⟩ : ∃ lr, (match cfg.requested_lease with
       | none => ok 0#usize
       | some _ => ok 6#usize : Result Usize) = ok lr ∧ lr.val = leaseOcts cfg := by
@@ -144,13 +148,13 @@ theorem sends_fit_tail (cfg : ClientConfig) (idr : Usize) (hid : idr.val = idOct
   have h6 : i6.val = 244 + idOcts cfg + max (16 + leaseOcts cfg + spanOcts cfg.prl +
       spanOcts cfg.vendor_class) 28 := by
     rw [hi6v, hi5v, hi4v', hid, hrestv, hselv']
-  simp only [decide_eq_true_eq, UScalar.le_equiv, max_message_val, h6]
+  simp only [decide_eq_true_eq, UScalar.le_equiv, max_send_val, h6]
 
-/-- `sends_fit`: the longest message the client sends fits a datagram. -/
+/-- `sends_fit`: the longest message the client sends fits `MAX_SEND` octets, a 576-octet IPv4 datagram. -/
 theorem sends_fit_spec (cfg : ClientConfig) :
     ∃ b, sends_fit cfg = ok b ∧ (b = true ↔
       244 + idOcts cfg + max (16 + leaseOcts cfg + spanOcts cfg.prl + spanOcts cfg.vendor_class) 28
-        ≤ 65507) := by
+        ≤ 548) := by
   unfold sends_fit
   cases hc : cfg.client_id with
   | Absent =>
@@ -237,9 +241,9 @@ structure Accepted (cfg : ClientConfig) (vals : List U8) : Prop where
     sp.start.val + sp.length.val ≤ vals.length ∧ sp.length.val ≠ 0
   /-- The maximum message size is at least 576 (RFC 2132 section 9.10). -/
   maximum_size : 576 ≤ cfg.maximum_size.val
-  /-- The longest message the client sends fits a datagram. -/
+  /-- The longest message the client sends fits `MAX_SEND` (548) octets. -/
   fits : 244 + idOcts cfg +
-    max (16 + leaseOcts cfg + spanOcts cfg.prl + spanOcts cfg.vendor_class) 28 ≤ 65507
+    max (16 + leaseOcts cfg + spanOcts cfg.prl + spanOcts cfg.vendor_class) 28 ≤ 548
 
 /-- `sound` returning `true`. -/
 theorem sound_true (cfg : ClientConfig) (out : Usize) (h : sound cfg out = ok true) :
