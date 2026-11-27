@@ -485,5 +485,89 @@ noncomputable def tcpHostForm (receiveBytes : Usize) (key : Std.Array U8 32#usiz
   form fictionet_interface_datagrams.IcmpMessage
     (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
 
+/-- A native active OPEN read from the layer calls names a local address. -/
+theorem tookAbove_activeOpen_local
+    {done h : List (Calls.Ev
+      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
+        fictionet_interface_streams.tcp.TcpError)
+      fictionet_core.layer.NoUnit fictionet_interface_streams.tcp.TcpError
+      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))
+      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
+      (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) fictionet_interface_datagrams.SendRefusal)}
+    {op : Opens} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
+    (call : Above.opens op (.openActive la b r) ∈ tookAbove tcpReading done h) :
+    ∃ a, la = some a := by
+  induction h generalizing done with
+  | nil => cases call
+  | cons e rest ih =>
+    have read : tookAbove tcpReading done (e :: rest) =
+        tookAbove tcpReading done [e] ++ tookAbove tcpReading (done ++ [e]) rest :=
+      tookAbove_append done [e] rest
+    rw [read] at call
+    rcases List.mem_append.mp call with first | later
+    · cases e <;> simp [tookAbove, tcpReading] at first
+      case above asked =>
+        cases asked with
+        | unit rq _ => exact nomatch rq
+        | request rq => exact nomatch rq
+        | call input =>
+          obtain ⟨command, data, out⟩ := input
+          cases command <;> simp at first
+          exact ⟨_, first.2.1⟩
+        | refusal _ => simp at first
+    · exact ih later
+
+private theorem activeOpen_calls_member {M : Type} (l : List (CallsEv M))
+    {nm t : Nat} {tag : Tagged M} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
+    (call : tag.ev = .entry (.user t (.openActive la b r)))
+    (logged : .conn nm tag ∈ toHostLog l) : .host (.conn nm tag) ∈ l := by
+  have notGenerated {n : Nat} {y : Tagged M}
+      (same : HostEv.conn nm tag = .conn n y)
+      (notOpen : y.ev ≠ .entry (.user t (.openActive la b r))) : False :=
+    notOpen ((congrArg Tagged.ev (HostEv.conn.inj same).2).symm.trans call)
+  induction l with
+  | nil => cases logged
+  | cons e rest ih =>
+    cases e <;> simp only [toHostLog, List.mem_cons] at logged ⊢
+    case host he =>
+      rcases logged with rfl | later
+      · exact Or.inl rfl
+      · exact Or.inr (ih later)
+    all_goals
+      apply Or.inr
+      apply ih
+      repeat
+        first
+        | exact logged
+        | rcases logged with same | logged
+          · first
+            | exact (notGenerated same (by intro wrong; cases wrong)).elim
+            | cases same
+
+/-- The accepted active OPEN in the RFC call log names a local address when
+the log reads the concrete layer calls. -/
+theorem kept_activeOpen_local
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv fictionet_interface_datagrams.IcmpMessage)} {h : List _}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    {nm t : Nat} {tag : Tagged fictionet_interface_datagrams.IcmpMessage}
+    {op : Opens} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
+    (logged : .conn nm tag ∈ toHostLog l)
+    (call : tag.ev = .entry (.user t (.openActive la b r))) (opens : tag.opens = some op) :
+    ∃ a, la = some a := by
+  have reported : Above.opens op (.openActive la b r) ∈ l.flatMap CallsEv.above := by
+    apply List.mem_flatMap.mpr
+    refine ⟨.host (.conn nm tag), activeOpen_calls_member l call logged, ?_⟩
+    simp [CallsEv.above, HostEv.above, Tagged.above, call, opens, Ev.above, UserCall.toAsk]
+  have above := kept.above
+  change l.flatMap CallsEv.above = _ at above
+  rw [above] at reported
+  exact tookAbove_activeOpen_local reported
+
+#print axioms kept_activeOpen_local
+
 end HostCalls
 end TcpProtoSpec
