@@ -1020,6 +1020,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
       (open_data_state_ne openRow).2.1)
     (Or.inr hfin_u8)
+    (open_data_state_ne openRow).2.2.2.1
   dsimp only at hroute
   -- The take setup
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
