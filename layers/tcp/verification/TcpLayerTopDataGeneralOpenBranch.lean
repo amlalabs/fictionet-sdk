@@ -14,8 +14,7 @@ stated through the callees' own results:
 * `aogw_checks`: PAWS rejects (`ack_owed` and `owes` set), or not acceptable
   and no zero-window allowance (`time_wait_again` on that);
 * `aogw_syn_handled`: the SYN check (`arrive_open_syn`) handled the segment;
-* `aogw_no_ack`: past the SYN check (`PostSyn`), no `<ACK>`: the optional CE
-  mark (`ece_owed`);
+* `aogw_no_ack`: past the SYN check (`PostSyn`), no `<ACK>`: the row is unchanged;
 * `aogw_ack`: past the SYN check, `arrive_ack_with`; a `Step` other than `Go`
   ends the run with `owes` raised by `ack_owed`, and `Go` answers `None`.
 
@@ -143,14 +142,6 @@ private theorem cond_false_of (P acc syn ack urg w0 e1 e2 : Bool)
   cases acc <;> cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;>
     decide
 
-private theorem and_false_of (ce b6 : Bool) (P : Prop) (hb6 : b6 = true ↔ P)
-    (h : ¬ (ce = true ∧ P)) : (ce && b6) = false := by
-  cases ce <;> cases hb : b6 <;> simp_all
-
-private theorem and_true_of (ce b6 : Bool) (P : Prop) (hb6 : b6 = true ↔ P)
-    (h : ce = true ∧ P) : (ce && b6) = true := by
-  rw [h.1, hb6.mpr h.2]; rfl
-
 /- The common start of every branch below: the run past the `<RST>` and
 missing-TSopt tests, with the four checked values named. -/
 set_option hygiene false in
@@ -241,9 +232,9 @@ theorem aogw_checks {B E : Type}
       arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
       seq.lift_seq c.recv.next sg.seq = ok ls ∧
       (pawsRejects c sg = true →
-        reply = .None ∧ c' = { c with owes := true, ack_owed := true }) ∧
+        reply = .None ∧ c' = { c with owes := true, incarnation.ack_owed := true }) ∧
       (pawsRejects c sg = false → isAcc = false → zeroWindowAllow c sg W ls = false →
-        let challenge : conn.Conn B E := { c with owes := true, ack_owed := true }
+        let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
         reply = .None ∧ ∃ crossed,
           (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
             arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
@@ -330,7 +321,7 @@ local macro "aogw_to_ack" : tactic => `(tactic| (
   rw [hc1] at h
   try rw [ite_f (rfl : false = false)] at h))
 
-/-- No `<ACK>`: dropped; the CE mark is taken when ECN is on. -/
+/-- No `<ACK>`: the receive stops before applying CE. -/
 theorem aogw_no_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -344,24 +335,11 @@ theorem aogw_no_ack {B E : Type}
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
     (hna : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = false) :
-    reply = .None ∧
-    ((ce = true ∧ c1.agreed.ecn = .On) →
-      conn.Conn.refresh_cold_mask iR iM eR eM
-        { c1 with ecn := { c1.ecn with ece_owed := true } } = ok c') ∧
-    (¬ (ce = true ∧ c1.agreed.ecn = .On) → c' = c1) := by
+    reply = .None ∧ c' = c1 := by
   aogw_to_ack
   rw [ite_f hna] at h
-  obtain ⟨⟨e0, b6⟩, heb, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, hb6⟩ := ecn_match_eq c1 e0 b6 heb
-  simp only [uncurry_apply_pair] at h
-  by_cases hce : ce = true ∧ c1.agreed.ecn = .On
-  · rw [ite_t (and_true_of ce b6 _ hb6 hce)] at h
-    obtain ⟨d, hd, h⟩ := bind_ok_inv h
-    have e' := Prod.mk.inj (ok_inj h)
-    exact ⟨e'.1.symm, fun _ => by rw [← e'.2]; exact hd, fun hn => absurd hce hn⟩
-  · rw [ite_f (and_false_of ce b6 _ hb6 hce)] at h
-    have e' := Prod.mk.inj (ok_inj h)
-    exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
+  obtain ⟨response, row⟩ := Prod.mk.inj (ok_inj h)
+  exact ⟨response.symm, row.symm⟩
 
 private theorem heard_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -474,16 +452,16 @@ theorem aogw_ack_with_text {B E : Type}
         · obtain ⟨⟨stamp, on⟩, matched, htstamp⟩ := bind_ok_inv htstamp
           simp only [uncurry_apply_pair] at htstamp
           obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 stamp on matched
-          cases agreed : c3.agreed.stamps with
+          cases agreed : c3.incarnation.agreed.stamps with
           | Off =>
             simp only [agreed, Bool.false_eq_true, ↓reduceIte] at htstamp
-            have unchanged : { c3 with agreed := { c3.agreed with stamps := .Off } } = c3 := by
+            have unchanged : { c3 with incarnation.agreed := { c3.incarnation.agreed with stamps := .Off } } = c3 := by
               rw [← agreed]
             rw [unchanged] at htstamp
             rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
           | On =>
             simp only [agreed, ↓reduceIte] at htstamp
-            have unchanged : { c3 with agreed := { c3.agreed with stamps := .On } } = c3 := by
+            have unchanged : { c3 with incarnation.agreed := { c3.incarnation.agreed with stamps := .On } } = c3 := by
               rw [← agreed]
             rw [unchanged] at htstamp
             exact timestamp_timer_frame iR iM eR eM c3 c4 sg
@@ -494,12 +472,14 @@ theorem aogw_ack_with_text {B E : Type}
           (TcpLayerTopInv.ColdMaskSound c4 → TcpLayerTopInv.ColdMaskSound c5) := by
         split at hce
         · obtain ⟨mask, eq, _, sound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
-            iR iM eR eM { c4 with agreed := { c4.agreed with ecn := e0 }, ecn := { es with ece_owed := true } }
+            iR iM eR eM { c4 with
+              incarnation.agreed := { c4.incarnation.agreed with ecn := e0 }
+              incarnation.ecn := { es with ece_owed := true } }
           rw [hce] at eq
           obtain rfl := ok_inj eq
           exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => sound⟩
         · rw [← ok_inj hce]
-          have agreed : e0 = c4.agreed.ecn := (ecn_match_eq c4 e0 b7 hecn).1
+          have agreed : e0 = c4.incarnation.agreed.ecn := (ecn_match_eq c4 e0 b7 hecn).1
           rw [agreed]
           refine ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩
           split at hclear
@@ -512,22 +492,18 @@ theorem aogw_ack_with_text {B E : Type}
       exact ⟨mtimer.trans (stimer.trans htimer), mnow.trans (snow.trans hnow),
         mrtt.trans (srtt.trans hrtt), mrecv.trans (srecv.trans hrecv), mstate.trans (sstate.trans hstate), fun sound => msound (ssound (hsound sound))⟩
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
-        c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.state = c6.state := by
+        c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state := by
       split at hposted
-      · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, rfl⟩
-      · split at hposted
-        · obtain ⟨⟨state, closed⟩, matched, hposted⟩ := bind_ok_inv hposted
-          simp only [uncurry_apply_pair] at hposted
-          obtain ⟨owed, _, hposted⟩ := bind_ok_inv hposted
-          have stateEq : state = c6.state := by
-            cases hs : c6.state <;> simp only [hs] at matched <;>
-              exact (Prod.mk.inj (ok_inj matched)).1.symm
-          rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, stateEq⟩
-        · rw [← ok_inj hposted]; exact ⟨rfl, rfl, rfl, rfl⟩
+      · rw [← ok_inj hposted]
+        exact ⟨rfl, rfl, rfl, rfl⟩
+      · cases hs : c6.incarnation.state <;>
+          simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
+          rw [← ok_inj hposted] <;>
+          exact ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    have selected : s1 = c7.state ∧ (b10 = true → s1 = .Closed) := by
-      cases hs : c7.state <;> simp only [hs] at hs1 <;>
+    have selected : s1 = c7.incarnation.state ∧ (b10 = true → s1 = .Closed) := by
+      cases hs : c7.incarnation.state <;> simp only [hs] at hs1 <;>
         (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hs1); exact ⟨he.symm, by simp [← he, ← hb]⟩)
     have hclosed := selected.2
     split at h
@@ -543,7 +519,7 @@ theorem aogw_ack_with_text {B E : Type}
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have hqueued : fn = .Queued → b11 = false := by
-        cases hf : c7.send.fin <;> simp only [hf] at hfin <;>
+        cases hf : c7.incarnation.send.fin <;> simp only [hf] at hfin <;>
           (obtain ⟨he, hb⟩ := Prod.mk.inj (ok_inj hfin); simp [← he, ← hb, hf])
       obtain ⟨⟨rs, b12⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
