@@ -174,16 +174,20 @@ theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P
 
 /-! ## Runs and what they show -/
 
-/-- One call a run makes: `Dns::step` with an input, or `Dns::take_reply`
-with the position `reply_lookup` gave, the reply's route and the reply. -/
+/-- One call a run makes: `Dns::step` with an input, `Dns::take_reply` with
+any position, route and reply, or a reply handed in the way the stack hands
+one in (`reply`): `Dns::reply_lookup` finds the lookup the reply answers, and
+`Dns::take_reply` takes it up at that position when there is one. -/
 inductive Call (S : Usize) (B : Type) (R : Usize) where
   | step (input : Input S)
   | take (at_ : Usize) (route : Route) (msg : message.Message B R)
+  | reply (route : Route) (msg : message.Message B R)
 
 /-- What a call returned. -/
 inductive Returned where
   | stepped (out : Option Output)
   | taken (t : reply.Taken)
+  | replied (at_ : Usize) (t : Option reply.Taken)
 
 /-- The call `c` from `s` returned `a` and left `s'`. -/
 def Called {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) (s : Dns L S A C Q P X)
@@ -191,6 +195,11 @@ def Called {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) (s : D
   match c, a with
   | .step input, .stepped out => Dns.step s input = ok (out, s')
   | .take at_ route msg, .taken t => reply.Dns.take_reply inst s at_ route msg = ok (t, s')
+  | .reply route msg, .replied at_ t =>
+    reply.Dns.reply_lookup inst s route msg = ok at_ ∧
+      (at_.val < s.lookups.count.val →
+        ∃ t', t = some t' ∧ reply.Dns.take_reply inst s at_ route msg = ok (t', s')) ∧
+      (¬ at_.val < s.lookups.count.val → t = none ∧ s' = s)
   | _, _ => False
 
 /-- What a failure tells the client: no data and no name are absences, the
@@ -228,6 +237,7 @@ def drawsUpTo {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (n 
     match call i with
     | .step input => drawsOf input
     | .take _ _ _ => []
+    | .reply _ _ => []
 
 /-- What the first `n` calls showed, in order. -/
 def traceOf {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
@@ -270,7 +280,8 @@ theorem drawsUpTo_succ {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S
     drawsUpTo call (n + 1) = drawsUpTo call n ++
       (match call n with
        | .step input => drawsOf input
-       | .take _ _ _ => []) := by
+       | .take _ _ _ => []
+       | .reply _ _ => []) := by
   simp [drawsUpTo, List.range_succ, List.flatMap_append]
 
 theorem traceOf_succ {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
@@ -297,6 +308,7 @@ theorem draws_in_trace {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S
         obtain ⟨rfl, rfl⟩ := h
         simp [eventsOf]
       | take _ _ _ => rw [hc] at h; cases h
+      | reply _ _ => rw [hc] at h; cases h
 
 /-- Appending events that keep the rules, against everything before them,
 keeps `RunOk`. -/
@@ -344,6 +356,7 @@ theorem prefix_ok {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
       rw [hc] at hcall
       cases ha : ans n with
       | taken _ => rw [ha] at hcall; cases hcall
+      | replied _ _ => rw [ha] at hcall; cases hcall
       | stepped out =>
         rw [ha] at hcall
         obtain ⟨hinv', hout⟩ := step_contract (st n) input hinv _ hcall
@@ -390,6 +403,21 @@ theorem prefix_ok {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
         rw [ha] at hcall
         refine ⟨by rw [List.append_nil]; exact take_reply_inv inst (st n) at_ route msg hinv _ hcall,
           by simpa [eventsOf] using hrun⟩
+      | replied _ _ => rw [ha] at hcall; cases hcall
+    | reply route msg =>
+      rw [hc] at hcall
+      cases ha : ans n with
+      | stepped _ => rw [ha] at hcall; cases hcall
+      | taken _ => rw [ha] at hcall; cases hcall
+      | replied at_ t =>
+        rw [ha] at hcall
+        obtain ⟨-, htake, hnone⟩ := hcall
+        refine ⟨?_, by simpa [eventsOf] using hrun⟩
+        rw [List.append_nil]
+        by_cases hat : at_.val < (st n).lookups.count.val
+        · obtain ⟨t', -, ht'⟩ := htake hat
+          exact take_reply_inv inst (st n) at_ route msg hinv _ ht'
+        · rw [(hnone hat).2]; exact hinv
 
 /-- The top theorem: every run of the translated DNS resolver from
 `Dns::new`, through any calls of `Dns::step` and `Dns::take_reply`, shows what
