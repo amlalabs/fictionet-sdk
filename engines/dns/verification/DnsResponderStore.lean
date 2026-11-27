@@ -2782,6 +2782,162 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   · intro hm
     rw [hzo2 z zr hm, hzo1 z zr hm]
 
+/-- The first append of `add_record` done and the second refused: the mark
+goes back, the invariant holds. -/
+theorem append_then_err (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s s1 s2 : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (x y : Slice U8)
+    (at1 : Usize) (why : responder.Refusal)
+    (h1 : responder.store.Server.append MI s x = ok (.Ok at1, s1))
+    (h2 : responder.store.Server.append MI s1 y = ok (.Err why, s2)) :
+    StoreGood MI config { s2 with octets_len := s.octets_len } := by
+  have hmark := hg.sizes.octets
+  obtain ⟨t1, n1, hs1, hl1, -, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
+  obtain ⟨t2, n2, hs2, hl2, -, -, ho2⟩ := append_spec MI hlaw.2.2.2.1 s1 _ y _ h2
+  have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
+    have := hl1; rw [ho1] at this
+    simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
+    simp only [Slice.length]; omega
+  have ho1' : octetsOf MI s1 = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
+      (octetsOf MI s).drop (s.octets_len.val + (wireOf x.val).length) := by
+    rw [ho1]; simp [wireOf, Slice.length]
+  obtain ⟨hf1, -, -⟩ := frame_of_append ho1' (by simp [wireOf]; exact hroom1)
+  have he : ({ s2 with octets_len := s.octets_len } : responder.Server M Z R B O S X) =
+      { s with octets_len := s.octets_len, arenas := { s.arenas with octets := t2 } } := by
+    rw [hs2, hs1]
+  rw [he]
+  have ho : octetsOf MI { s with octets_len := s.octets_len, arenas := { s.arenas with octets := t2 } } =
+      octetsOf MI s2 := by rw [hs2]; rfl
+  refine good_of_octets MI hg t2 s.octets_len ?_ (le_refl _) ?_ hmark
+  · rw [ho, ho2]; exact hf1
+  · rw [ho, hl2, hl1]
+
+/-- The new row's RR facts on a state whose octets hold the owner and RDATA
+in place. -/
+theorem new_rowOk {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
+    (row : responder.RecordRow) (n : Dns.Name) (rd : Dns.RData) (tbl : Dns.Table)
+    (hv : Dns.Name.Valid n) (hown : Dns.slice o row.owner.val row.owner_len.val = n.flat)
+    (hol : row.owner_len.val = n.flat.length) (holim : row.owner.val + row.owner_len.val ≤ lim)
+    (hdec : Dns.decodeRData o false [] (Dns.rdataFormat row.kind.val row.class.val) row.data.val
+      (row.data.val + row.data_len.val) = .ok (rd, tbl))
+    (hfl : Dns.slice o row.data.val row.data_len.val = Dns.flatRData rd)
+    (hdlim : row.data.val + row.data_len.val ≤ lim)
+    (hz : (zs[row.zone.val]?).map responder.ZoneRow.class = some row.class)
+    (httl : row.ttl.val < 2 ^ 31) (hk : ZoneType row.kind.val) :
+    RowOk o lim zs row ⟨n, fin16 row.kind, fin16 row.class, fin32 row.ttl, rd⟩ := by
+  have hna : NameAt o lim row.owner.val row.owner_len.val n := ⟨hv, hol, holim, hown⟩
+  refine ⟨?_, hna, hdlim, hfl, hz, httl, hk⟩
+  unfold rrOf
+  rw [nameAt_of hna, hdec]
+
+/-- `add_record` keeps the invariant, given what `encodable` does
+(`EncodableSound`). -/
+theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
+    (zone : Usize) (rec : responder.store.Data) (res : core.result.Result Unit responder.Refusal)
+    (h : responder.store.Server.add_record MI s zone rec = ok (res, s')) : StoreGood MI config s' := by
+  have hmark := hg.sizes.octets
+  unfold responder.store.Server.add_record at h
+  by_cases hzz : zone ≥ s.zones_len
+  · rw [ite_t hzz, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hg
+  rw [ite_f hzz] at h
+  have hz : zone.val < s.zones_len.val := by
+    simp only [ge_iff_le, UScalar.le_equiv, not_le] at hzz; exact hzz
+  obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
+  rw [hzr, bind_ok] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok h
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  cases r with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    obtain ⟨_, _, h⟩ := bind_eq_ok h
+    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hg
+  | Ok u =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf
+  obtain ⟨n, hf⟩ := record_ok_spec MI hlaw hg zone hz rec.owner rec.kind rec.ttl rec.data
+    (by cases u; exact hr)
+  obtain ⟨r1, hr1, h⟩ := bind_eq_ok h
+  obtain ⟨cf1, hcf1, h⟩ := bind_eq_ok h
+  cases r1 with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+    subst hcf1
+    obtain ⟨_, _, h⟩ := bind_eq_ok h
+    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hg
+  | Ok val =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf1
+  subst hcf1
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  cases b
+  swap
+  · rw [ite_t rfl, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hg
+  rw [ite_f (by simp)] at h
+  obtain ⟨room, hroom, h⟩ := bind_eq_ok h
+  obtain ⟨i, hi, h⟩ := bind_eq_ok h
+  obtain ⟨sl, hsl, h⟩ := bind_eq_ok h
+  by_cases hbig : i > Slice.len sl
+  · rw [ite_t hbig, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hg
+  rw [ite_f hbig] at h
+  have hroomv : (val = none ∧ room.val = 1) ∨ (val ≠ none ∧ room.val = 2) := by
+    cases val
+    · left; refine ⟨rfl, ?_⟩; simp only [ok.injEq] at hroom; rw [← hroom]; rfl
+    · right; refine ⟨by simp, ?_⟩; simp only [ok.injEq] at hroom; rw [← hroom]; rfl
+  have hiv := add_val hi
+  have hsll := listOf_ok _ _ _ hsl
+  have hfit : s.records_len.val + room.val ≤
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length := by
+    rw [hsll]; simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hbig
+    simp only [Slice.length] at hbig; omega
+  obtain ⟨⟨r2, s1⟩, ha1, h⟩ := bind_eq_ok h
+  obtain ⟨cf2, hcf2, h⟩ := bind_eq_ok h
+  cases r2 with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+    subst hcf2
+    obtain ⟨_, _, h⟩ := bind_eq_ok h
+    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+    obtain ⟨t1, n1, rfl, hl1, -, rfl, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ rec.owner _ ha1
+    exact good_of_octets MI hg t1 s.octets_len ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩
+      (le_refl _) hl1 hmark
+  | Ok at1 =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
+  subst hcf2
+  obtain ⟨⟨r3, s2⟩, ha2, h⟩ := bind_eq_ok h
+  cases r3 with
+  | Err why =>
+    change ok (.Err why, { s2 with octets_len := s.octets_len }) = ok (res, s') at h
+    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+    exact append_then_err MI hlaw hg rec.owner rec.data at1 why ha1 ha2
+  | Ok at2 =>
+  obtain ⟨hg2, hat1, hat2, hn2, hf12, hsl1, hsl2, hlim2, hzl2, hrl2, hcf2', hza2, hra2, hba2, hbl2,
+    hsa2, hsec2, hzrr2, hd2, hzs2, hrr2, hbs2, hzo2⟩ := two_appends MI hlaw hg rec.owner rec.data
+      at1 at2 ha1 ha2
+  obtain ⟨⟨b1, s3⟩, he, h⟩ := bind_eq_ok h
+  obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := hE _ _ _ _ _ _ _ _ _ he
+  have hg3 : StoreGood MI config s3 := by
+    rw [hs3]; exact StoreGood.frame MI hg2 t3 s2.arenas.sections sc hst (fun rs h => ⟨rs, h, rfl⟩)
+  cases b1 with
+  | false =>
+    change ok (.Err .Data, { s3 with octets_len := s.octets_len }) = ok (res, s') at h
+    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+    sorry
+  | true =>
+  change (do
+    let self4 ← responder.store.Server.push_row MI s3
+      { zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
+        «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl, data := at2,
+        data_len := Slice.len rec.data }
+    match (generalizing := false) val with
+    | none => ok (core.result.Result.Ok (), self4)
+    | some other => do
+      let self5 ← responder.store.Server.push_row MI self4
+        { zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind,
+          «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl, data := at2,
+          data_len := Slice.len rec.data }
+      ok (core.result.Result.Ok (), self5)) = ok (res, s') at h
+  sorry
+
 end AddRecord
 
 /-! ## The constructor -/
