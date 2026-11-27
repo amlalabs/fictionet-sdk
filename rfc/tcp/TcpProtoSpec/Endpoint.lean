@@ -3625,6 +3625,53 @@ def sameStall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) 
     (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
     (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
 
+/-- A report on a first SYN held by the lower layer belongs to the same
+retry stall across its first wire send. Every intervening prefix must still
+have that oldest position and handoff clock. -/
+def sameDeferredSynStall (a : Agreed) (tr : List (Entry Message))
+    (y : UInt32) (k j : Nat) : Prop :=
+  k < j ∧
+  (∃ origin, deferredRtoOrigin a (tr.take k) = some origin ∧ origin.seq = y ∧
+    origin.syn = true ∧
+    ∀ l, k ≤ l → l ≤ j →
+      earliestRtoPosition a (tr.take l) = some y ∧
+      ordinaryRtoStallSince a (tr.take l) y = some origin.time) ∧
+  (∀ l r m, k ≤ l → l < j → tr[l]? = some (.received r m) →
+    r.seg.header.flags.ack = true → r.d.action = .process →
+    (match peerAckWindow a (proj (tr.take l)) with | some (_, 0) => False | _ => True) ∧
+    (match peerAckWindow a (proj (tr.take (l + 1))) with | some (_, 0) => False | _ => True))
+
+/-- R1 can retain the report for an uninterrupted physical or deferred first-SYN stall. -/
+def sameR1Stall (a : Agreed) (tr : List (Entry Message)) (y : UInt32) (k j : Nat) : Prop :=
+  sameStall a tr y k j ∨ sameDeferredSynStall a tr y k j
+
+theorem sameR1Stall_of_take_eq (a : Agreed) (before after : List (Entry Message))
+    (y : UInt32) (k j : Nat) (same : before.take j = after.take j)
+    (stall : sameR1Stall a before y k j) : sameR1Stall a after y k j := by
+  have takeEq (i : Nat) (within : i ≤ j) : after.take i = before.take i := by
+    have taken := congrArg (fun history : List (Entry Message) => history.take i) same.symm
+    simpa only [List.take_take, Nat.min_eq_left within] using taken
+  have entry (i : Nat) (within : i < j) : after[i]? = before[i]? := by
+    have selected := congrArg (fun history : List (Entry Message) => history[i]?) same.symm
+    simpa only [List.getElem?_take_of_lt within] using selected
+  rcases stall with ⟨order, sent, window⟩ | ⟨order, ⟨origin, selected, position, syn, active⟩, window⟩
+  · refine Or.inl ⟨order, ?_, ?_⟩
+    · intro i later earlier
+      rw [takeEq i earlier, ← same]
+      exact sent i later earlier
+    · intro i rx m later earlier received ack accepted
+      rw [takeEq i (Nat.le_of_lt earlier), takeEq (i + 1) (by omega)]
+      exact window i rx m later earlier ((entry i earlier).symm.trans received) ack accepted
+  · refine Or.inr ⟨order, ⟨origin, ?_, position, syn, ?_⟩, ?_⟩
+    · rw [takeEq k (Nat.le_of_lt order)]
+      exact selected
+    · intro i later earlier
+      rw [takeEq i earlier]
+      exact active i later earlier
+    · intro i rx m later earlier received ack accepted
+      rw [takeEq i (Nat.le_of_lt earlier), takeEq (i + 1) (by omega)]
+      exact window i rx m later earlier ((entry i earlier).symm.trans received) ack accepted
+
 /-- RFC 9293 §3.8.3: "The following procedure MUST be used to handle
 excessive retransmissions of data segments (MUST-20): ... (b) When the
 number of transmissions of the same segment reaches or exceeds threshold
@@ -3654,9 +3701,55 @@ def R1Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
       streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false) →
     (∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.negativeAdvice t)) ∧
     (reportsOn cfg (tr.take j) = true →
-      ∃ k t, sameStall a tr y k j ∧
+      ∃ k t, sameR1Stall a tr y k j ∧
         reached a (tr.take k) y t (thresholds cfg a (tr.take k) y).1 = true ∧
         tr[k]? = some (.report t .excessiveRetransmission))
+
+/-- An entry other than a physical send adds no new R1 obligation. -/
+theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
+    (e : Entry Message) (notSend : ∀ tx m, e ≠ .sent tx m)
+    (ok : R1Ok cfg a tr) : R1Ok cfg a (tr ++ [e]) := by
+  intro i j x m z n y order first retry firstSend firstOccupies secondSend secondOccupies
+    reachedR1 unanswered previous
+  have retryBound : j < tr.length := by
+    by_contra outside
+    have available := (List.getElem?_eq_some_iff.mp retry).1
+    have terminal : j = tr.length := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at available
+      omega
+    subst j
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at retry
+    exact notSend z n (Option.some.inj retry)
+  have firstBound : i < tr.length := Nat.lt_trans order retryBound
+  have firstPrefix : (tr ++ [e]).take i = tr.take i :=
+    List.take_append_of_le_length (Nat.le_of_lt firstBound)
+  have retryPrefix : (tr ++ [e]).take j = tr.take j :=
+    List.take_append_of_le_length (Nat.le_of_lt retryBound)
+  rw [firstPrefix] at firstSend
+  rw [retryPrefix] at secondSend reachedR1 unanswered
+  rw [List.getElem?_append_left firstBound] at first
+  rw [List.getElem?_append_left retryBound] at retry
+  have clean : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
+      streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
+    intro k later earlier w o selected sent
+    have inside := Nat.lt_trans earlier retryBound
+    have selected' : (tr ++ [e])[k]? = some (.sent w o) := by
+      rwa [List.getElem?_append_left inside]
+    apply previous k later earlier w o selected'
+    rwa [List.take_append_of_le_length (Nat.le_of_lt inside)]
+  obtain ⟨advice, reports⟩ := ok i j x m z n y order first retry firstSend firstOccupies
+    secondSend secondOccupies reachedR1 unanswered clean
+  refine ⟨?_, ?_⟩
+  · obtain ⟨k, t, later, earlier, advised⟩ := advice
+    exact ⟨k, t, later, earlier, by rwa [List.getElem?_append_left (Nat.lt_trans earlier retryBound)]⟩
+  · intro enabled
+    rw [retryPrefix] at enabled
+    obtain ⟨k, t, continuity, hit, reported⟩ := reports enabled
+    have earlier : k < j := continuity.elim (·.1) (·.1)
+    have inside := Nat.lt_trans earlier retryBound
+    exact ⟨k, t, sameR1Stall_of_take_eq a tr (tr ++ [e]) y k j retryPrefix.symm continuity,
+      by rwa [List.take_append_of_le_length (Nat.le_of_lt inside)],
+      by rwa [List.getElem?_append_left inside]⟩
 
 /- RFC 9293 §3.8.6.1, verbatim:
 
