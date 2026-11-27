@@ -10219,7 +10219,8 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   either returning `YXDOMAIN` (when substitution exceeds 255 octets) or
   synthesizing a CNAME (`CnameSynthesizable d c`, matching `d`'s TTL) into
   `full.answer` with `NOERROR` (or `NXDOMAIN` only if the redirected chain ends
-  at an absent name);
+  at an absent name, or `YXDOMAIN` when a later DNAME in the answer, above a
+  reached name, overflows: RFC 6604 3, the RCODE of the last name);
 * when `n` does not exist and no DNAME matches:
   - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
     `NXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
@@ -10242,7 +10243,14 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
               full.rcode = Rcode.yxDomain ∧ full.header.aa = true ∧
               ∃ x ∈ full.answer, SameRR x d) ∧
             (∀ n', n.dnameSubstitute d.name target = .redirected n' →
-              (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) ∧
+              -- RFC 6604 3: the RCODE is that of the last name of the chain,
+              -- so a later DNAME whose substitution overflows, in the answer
+              -- and above a reached name, gives YXDOMAIN (RFC 6672 2.2).
+              (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨
+                (full.rcode = Rcode.yxDomain ∧ ∃ d2 ∈ full.answer, d2.type.val = 39 ∧ d2.rclass = cls ∧
+                  ∃ n2, AnswerName qn full.answer cls n2 ∧ Name.AtOrBelow n2 d2.name ∧
+                    ¬ Name.Equiv n2 d2.name ∧ ∃ t2, d2.rdata = .fields [] [t2] [] ∧
+                      n2.dnameSubstitute d2.name t2 = .yxdomain)) ∧
               full.header.aa = true ∧
               (∃ x ∈ full.answer, SameRR x d) ∧
               (∃ c ∈ full.answer, Name.Equiv c.name n ∧ CnameSynthesizable d c ∧

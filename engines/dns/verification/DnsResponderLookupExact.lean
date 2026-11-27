@@ -35,7 +35,7 @@ variable {M Z R B O S X : Type}
 /-- The DNAME part of `Dns.ZoneWildcardRules` at the reached name `n` (RFC
 6672 3.1, 3.2 step 3c). -/
 def DnamePart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (full : Dns.Message)
-    (n : Dns.Name) : Prop :=
+    (qn : Dns.Question) (n : Dns.Name) : Prop :=
   ¬ z.NameExists cls configured n →
     ∀ d ∈ configured, d.rclass = cls → d.type.val = 39 →
       Dns.Name.AtOrBelow d.name z.origin → Dns.Name.AtOrBelow n d.name → ¬ Dns.Name.Equiv n d.name →
@@ -44,7 +44,11 @@ def DnamePart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (fu
           full.rcode = Dns.Rcode.yxDomain ∧ full.header.aa = true ∧
           ∃ x ∈ full.answer, Dns.SameRR x d) ∧
         (∀ n', n.dnameSubstitute d.name target = .redirected n' →
-          (full.rcode = Dns.Rcode.noError ∨ full.rcode = Dns.Rcode.nxDomain) ∧
+          (full.rcode = Dns.Rcode.noError ∨ full.rcode = Dns.Rcode.nxDomain ∨
+            (full.rcode = Dns.Rcode.yxDomain ∧ ∃ d2 ∈ full.answer, d2.type.val = 39 ∧ d2.rclass = cls ∧
+              ∃ n2, Dns.AnswerName qn full.answer cls n2 ∧ Dns.Name.AtOrBelow n2 d2.name ∧
+                ¬ Dns.Name.Equiv n2 d2.name ∧ ∃ t2, d2.rdata = .fields [] [t2] [] ∧
+                  n2.dnameSubstitute d2.name t2 = .yxdomain)) ∧
           full.header.aa = true ∧
           (∃ x ∈ full.answer, Dns.SameRR x d) ∧
           (∃ c ∈ full.answer, Dns.Name.Equiv c.name n ∧ Dns.CnameSynthesizable d c ∧
@@ -89,7 +93,7 @@ zone. -/
 theorem zoneWildcardRules_of_parts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR)
     (q full : Dns.Message)
     (hd : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
-      DnamePart z cls configured full n)
+      DnamePart z cls configured full qn n)
     (ha : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
       AbsentPart z cls configured full qn n)
     (he : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
