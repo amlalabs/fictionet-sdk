@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralGoLog
 import TcpLayerTopDataProcRecvOk
 import TcpLayerTopDataProcBurstObs
+import TcpLayerTopCloseArriveRfc
 
 /-! # The decision of a processed open-row segment, and the burst after it (`TcpLayerTopDataGeneralGoTextRecv`)
 
@@ -230,6 +231,59 @@ theorem rx_clauses_procInc {B E : Type}
   rw [hp, ha, hdl]
   unfold RxUrgentAt at h4 ⊢
   simpa only [hrecv, hcold, urgent] using h4
+
+/-- A completed peer FIN on a row with no local FIN leaves the processed
+record synchronized, with the close flags that match the CLOSE-WAIT row. -/
+theorem completed_fin_procInc_state {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c final : conn.Conn B E}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {rest : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (establishedRow : c.state = .Established)
+    (noLocalFin : c.send.fin = .None)
+    (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
+    (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (closed : final.state = .CloseWait)
+    (burst : ∀ e ∈ rest, BurstEntry e) (noReceive : ∀ e ∈ rest, ∀ r m', e ≠ .received r m') :
+    let inc' := procInc inc (Entry.received x m :: rest)
+    phase inc'.agreed inc'.proto = rowPhase final ∧
+    timeWait inc'.agreed inc'.proto = false ∧
+    closing inc'.agreed inc'.proto = false ∧
+    lastAck inc'.agreed inc'.proto = false ∧
+    ourFinAcked inc'.agreed inc'.proto = false := by
+  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
+  have noFin := (matched.fin_sent_iff connected).2 (Or.inl noLocalFin)
+  have noClose := matched.no_close_requested_of_fin_none connected noLocalFin wire
+  have initial := TcpLayerTopCloseArriveRfc.arrive_fin_to_closeWait inc.agreed inc.proto x noFin noClose
+  let head := inc.proto ++ [.received x]
+  have stays : ∀ es : List Event, (∀ e ∈ es, ∃ t, e = .cwndReduced t) →
+      established inc.agreed (head ++ es) = true ∧
+      timeWait inc.agreed (head ++ es) = false ∧
+      closing inc.agreed (head ++ es) = false ∧
+      lastAck inc.agreed (head ++ es) = false ∧
+      ourFinAcked inc.agreed (head ++ es) = false := by
+    intro es
+    induction es using List.reverseRecOn with
+    | nil =>
+      intro _
+      simpa only [List.append_nil, head] using And.intro afterEstablished initial
+    | append_singleton prior event ih =>
+      intro reactions
+      obtain ⟨t, rfl⟩ := reactions event (List.mem_append_right _ (List.mem_singleton_self _))
+      have previous := ih (fun e member => reactions e (List.mem_append_left _ member))
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, est, tw, cl, la, fin, _⟩ :=
+        TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed (head ++ prior) t
+      rw [← List.append_assoc, est, tw, cl, la, fin]
+      exact previous
+  intro inc'
+  have hp : inc'.proto = head ++ proj rest := procInc_proto inc x m rest
+  have ha : inc'.agreed = inc.agreed := rfl
+  obtain ⟨after, tw, cl, la, fin⟩ := stays (proj rest) (proj_burst_cwnd rest burst noReceive)
+  rw [hp, ha]
+  exact ⟨by simp [phase, after, rowPhase, closed], tw, cl, la, fin⟩
+
+#print axioms completed_fin_procInc_state
 
 #print axioms rx_payload_procInc
 
