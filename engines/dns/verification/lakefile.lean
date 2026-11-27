@@ -107,3 +107,5 @@ package engineDns where
 @[default_target] lean_lib DnsResolverLogRows
 -- Inv2 through the engine's functions.
 @[default_target] lean_lib DnsResolverLogInv
+-- Inv2 through the reply step.
+@[default_target] lean_lib DnsResolverLogReply
