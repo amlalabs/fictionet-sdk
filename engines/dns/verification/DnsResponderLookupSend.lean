@@ -77,7 +77,7 @@ held SOA with another TTL (a negative answer's) or a CNAME made from a held
 DNAME. -/
 theorem fromZones_send {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
     (hx : FromZones held x) (httl : x.ttlRaw.val < 2 ^ 31) : HeldSend x := by
-  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, hxa⟩ | ⟨d, hd, hdt, hct, hcl, htl, n, hn, hv⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, -, hxa⟩ | ⟨d, hd, hdt, hct, hcl, htl, n, hn, hv⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hheld a ha
     rw [hxa]
     exact ⟨h1, h2, h3, h4⟩
@@ -91,6 +91,22 @@ theorem fromZones_send {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a)
     refine ⟨httl, ?_, by rw [hcl]; exact h3, fun h => ?_⟩
     · rw [hct]; simp only [DnsResponderStore.ZoneType, Dns.RRType.cname]; omega
     · rw [hct] at h; exact absurd h (by decide)
+
+/-- An RR the lookup takes from the zones has its TTL in the low 31 bits:
+a held RR's, at most a held SOA's (the negative answer's TTL, RFC 2308 5), or
+a held DNAME's (RFC 6672 3.1). -/
+theorem fromZones_ttl {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
+    (hx : FromZones held x) : x.ttlRaw.val < 2 ^ 31 := by
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, hle, -⟩ | ⟨d, hd, -, -, -, htl, -⟩
+  · rw [hxa]; exact (hheld a ha).ttl
+  · exact Nat.lt_of_le_of_lt hle (hheld a ha).ttl
+  · rw [htl]; exact (hheld d hd).ttl
+
+/-- Every RR of a reply the lookup builds (`AllFrom`) carries `HeldSend`. -/
+theorem allFrom_send (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) {L : Secs}
+    (hf : AllFrom (dataOf MI s).held L) : ∀ x ∈ L.all, HeldSend x := fun x hx =>
+  fromZones_send (held_send MI hg) (hf.1 x hx) (fromZones_ttl (held_send MI hg) (hf.1 x hx))
 
 /-- `x` is in the additional section of the full reply as an RR exactly
 when it is a glue or other address RR. -/
@@ -207,9 +223,29 @@ theorem noSoaAdditional_full (payload : Std.U16) (Q : responder.read.Query) (rp 
   rw [full_additionalRRs] at hr
   rcases hadd r hr with h | h <;> rw [h] <;> decide
 
+/-- `senderRules_full` for a reply the lookup builds from the zones held. -/
+theorem senderRules_built (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s)
+    (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q : responder.read.Query)
+    (hid : Q.id.val = Dns.be16 (wireOf query.val) 0) (hfl : Q.flags.val = Dns.be16 (wireOf query.val) 2)
+    (payload : Std.U16) (rp : responder.write.Reply) (hrc : rp.rcode.val ≤ 6) (q : Dns.Question)
+    (L : Secs) (hf : AllFrom (dataOf MI s).held L) :
+    Dns.SenderRules (fullOf payload Q rp q L) :=
+  senderRules_full query h12 Q hid hfl payload rp hrc q L (allFrom_send MI hg hf) hf.2
+
+/-- `noSoaAdditional_full` for a reply the lookup builds from the zones held. -/
+theorem noSoaAdditional_built {held : List Dns.RR} (payload : Std.U16) (Q : responder.read.Query)
+    (rp : responder.write.Reply) (q : Dns.Question) (L : Secs) (hf : AllFrom held L) :
+    ∀ r ∈ (fullOf payload Q rp q L).additionalRRs, r.type.val ≠ Dns.RRType.soa :=
+  noSoaAdditional_full payload Q rp q L hf.2
+
 end DnsResponderLookupSend
 
 #print axioms DnsResponderLookupSend.held_send
 #print axioms DnsResponderLookupSend.fromZones_send
 #print axioms DnsResponderLookupSend.senderRules_full
 #print axioms DnsResponderLookupSend.noSoaAdditional_full
+#print axioms DnsResponderLookupSend.fromZones_ttl
+#print axioms DnsResponderLookupSend.allFrom_send
+#print axioms DnsResponderLookupSend.senderRules_built
+#print axioms DnsResponderLookupSend.noSoaAdditional_built

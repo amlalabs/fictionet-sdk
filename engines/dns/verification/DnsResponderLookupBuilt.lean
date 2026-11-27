@@ -94,7 +94,7 @@ DNAME (RFC 6672 3.1, "A CNAME RR with Time to Live (TTL) equal to the
 corresponding DNAME RR is synthesized"). -/
 def FromZones (held : List Dns.RR) (x : Dns.RR) : Prop :=
   (∃ a ∈ held, x = { a with «name» := x.name }) ∨
-  (∃ a ∈ held, a.type.val = Dns.RRType.soa ∧ x = { a with ttlRaw := x.ttlRaw }) ∨
+  (∃ a ∈ held, a.type.val = Dns.RRType.soa ∧ x.ttlRaw.val ≤ a.ttlRaw.val ∧ x = { a with ttlRaw := x.ttlRaw }) ∨
   (∃ d ∈ held, d.type.val = 39 ∧ x.type.val = Dns.RRType.cname ∧ x.rclass = d.rclass ∧
     x.ttlRaw = d.ttlRaw ∧ ∃ n, x.rdata = .cname n ∧ n.Valid)
 
@@ -795,8 +795,11 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 
 /-! ## The lookup's invariant -/
 
-/-- Every RR of the reply comes from the RRs `held`. -/
-def AllFrom (held : List Dns.RR) (L : Secs) : Prop := ∀ x ∈ L.all, FromZones held x
+/-- Every RR of the reply comes from the RRs `held`, and every glue and other
+address RR is an A or AAAA RR. -/
+def AllFrom (held : List Dns.RR) (L : Secs) : Prop :=
+  (∀ x ∈ L.all, FromZones held x) ∧
+    ∀ x ∈ L.gl ++ L.ex, x.type.val = Dns.RRType.a ∨ x.type.val = Dns.RRType.aaaa
 
 /-- The order of the sections. -/
 def rank (part : responder.resolve.Part) : Nat :=
@@ -820,11 +823,41 @@ theorem all_add (L : Secs) (p : responder.resolve.Part) (x : Dns.RR) (y : Dns.RR
   cases p <;> simp [Secs.all, Secs.add] <;> tauto
 
 theorem allFrom_add {held : List Dns.RR} {L : Secs} {p : responder.resolve.Part} {x : Dns.RR}
-    (h : AllFrom held L) (hx : FromZones held x) : AllFrom held (L.add p x) := by
-  intro y hy
-  rcases (all_add L p x y).mp hy with hy | rfl
-  · exact h y hy
-  · exact hx
+    (h : AllFrom held L) (hx : FromZones held x)
+    (ha : 2 ≤ rank p → x.type.val = Dns.RRType.a ∨ x.type.val = Dns.RRType.aaaa) :
+    AllFrom held (L.add p x) := by
+  refine ⟨fun y hy => ?_, fun y hy => ?_⟩
+  · rcases (all_add L p x y).mp hy with hy | rfl
+    · exact h.1 y hy
+    · exact hx
+  · have key : y ∈ L.gl ++ L.ex ∨ (y = x ∧ 2 ≤ rank p) := by
+      cases p <;> simp [Secs.add, rank] at hy ⊢ <;> tauto
+    rcases key with hy | ⟨rfl, h2⟩
+    · exact h.2 y hy
+    · exact ha h2
+
+/-- The added row's kind for `allFrom_add`: an A or AAAA row when the
+section is the glue or the other addresses. -/
+def AddrRow (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (part : responder.resolve.Part) (i : Usize) : Prop :=
+  2 ≤ rank part → ∀ hil : i.val < (recordRows MI s).length,
+    ((recordRows MI s)[i.val]'hil).kind.val = 1 ∨ ((recordRows MI s)[i.val]'hil).kind.val = 28
+
+theorem addrRow_low {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {part : responder.resolve.Part} (i : Usize) (h : rank part ≤ 1) : AddrRow MI s part i :=
+  fun h2 => absurd h2 (by omega)
+
+theorem addrRow_type {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {part : responder.resolve.Part} {i : Usize} (h : AddrRow MI s part i)
+    (hil : i.val < (recordRows MI s).length) {y : Dns.RR}
+    (hy : rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hil) = some y) (n : Dns.Name) :
+    2 ≤ rank part → ({ y with «name» := n } : Dns.RR).type.val = Dns.RRType.a ∨
+      ({ y with «name» := n } : Dns.RR).type.val = Dns.RRType.aaaa := by
+  intro h2
+  obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hy
+  show y.type.val = 1 ∨ y.type.val = 28
+  rw [hty, DnsResponderStore.fin16_val]
+  exact h h2 hil
 
 /-- What holds between the lookup's steps: the store invariant, the same RRs
 held, and rows standing for RRs from them, the sections after `ph` empty. -/
@@ -866,6 +899,25 @@ theorem Inv.head {MI : responder.Memory M Z R B O S X} {config : responder.Confi
   have hb' : Built MI s { rp with rcode := c, aa := a, blocked := b } L := hb
   exact ⟨g, d, L, hb', hf, ho⟩
 
+/-- The test `addresses_of_loop` makes of a row before adding it: kind A, or
+AAAA when IPv6 addresses are asked, so `AddrRow` in any section. -/
+theorem addrRow_of_test (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (part : responder.resolve.Part) (i : Usize)
+    (hi : i.val < s.records_len.val) {row : responder.RecordRow}
+    (hrow : responder.store.Server.record MI s i = ok row) {six : Bool} {cls : U16}
+    (hc : (((row.kind = responder.store.A) || (six && (row.kind = responder.store.AAAA))) &&
+      (row.class = cls)) = true) : AddrRow MI s part i := by
+  intro _ hil
+  obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hg.sizes.records i hi
+  rw [hrec, ok.injEq] at hrow
+  have hr : (recordRows MI s)[i.val]'hil = row := hrow
+  rw [hr]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hc
+  rcases hc with ⟨hk | ⟨-, hk⟩, -⟩
+  · left; rw [hk]; unfold responder.store.A; rfl
+  · right; rw [hk]; unfold responder.store.AAAA; rfl
+
 /-- `add` keeps the invariant, the record added at the end of `part`. -/
 theorem add_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part}
@@ -875,6 +927,7 @@ theorem add_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     (hown : ∀ a l, owner = .Staged a l → m.Valid ∧ l.val = m.flat.length ∧
       ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp.staged.val)) a.val m.flat)
+    (hk : AddrRow MI s part i)
     {r : core.result.Result Usize responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.add MI s rp part i owner = ok (r, s', rp')) :
@@ -892,7 +945,7 @@ theorem add_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
   obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg rp L part i owner m hi hb (open_mono ho hph) hown h
   refine ⟨hmv, e1, e2, e3, fun d hdd => ?_⟩
   obtain ⟨hil, y, hy, hb', hdl, hat⟩ := hadd d hdd
-  refine ⟨⟨hg', by rw [hd', hd], _, hb', allFrom_add hf ?_, open_add _ (open_mono ho hph)⟩,
+  refine ⟨⟨hg', by rw [hd', hd], _, hb', allFrom_add hf ?_ (addrRow_type hk hil hy _), open_add _ (open_mono ho hph)⟩,
     hil, y, hy, hdl, hat⟩
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
@@ -960,14 +1013,36 @@ theorem built_ttl (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 theorem allFrom_ns {held : List Dns.RR} {L : Secs} {ns0 : List Dns.RR} {x : Dns.RR}
     (h : AllFrom held { L with ns := ns0 }) (hx : FromZones held x) :
     AllFrom held { L with ns := ns0 ++ [x] } := by
-  intro y hy
+  refine ⟨fun y hy => ?_, fun y hy => h.2 y hy⟩
   simp only [Secs.all, List.mem_append, List.mem_singleton] at hy
   rcases hy with ((hy | hy | rfl) | hy) | hy
-  · exact h y (by simp [Secs.all, hy])
-  · exact h y (by simp [Secs.all, hy])
+  · exact h.1 y (by simp [Secs.all, hy])
+  · exact h.1 y (by simp [Secs.all, hy])
   · exact hx
-  · exact h y (by simp [Secs.all, hy])
-  · exact h y (by simp [Secs.all, hy])
+  · exact h.1 y (by simp [Secs.all, hy])
+  · exact h.1 y (by simp [Secs.all, hy])
+
+/-- The TTL `negative` gives the zone's SOA row: the row's own when it is
+below the clamped MINIMUM, else the clamped MINIMUM (RFC 2308 5), so never
+above the row's. -/
+theorem soa_ttl_le (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) {j : Usize} (hj : j.val < s.records_len.val)
+    (hil : j.val < (recordRows MI s).length) {y : Dns.RR}
+    (hy : rrOf (octetsOf MI s) ((recordRows MI s)[j.val]'hil) = some y) {row : responder.RecordRow}
+    (hrow : responder.store.Server.record MI s j = ok row) {clamped ttl : U32}
+    (httl : (if row.ttl < clamped then ok row.ttl else ok clamped : Result U32) = ok ttl) :
+    (fin32 ttl).val ≤ y.ttlRaw.val := by
+  obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hg.sizes.records j hj
+  rw [hrec, ok.injEq] at hrow
+  obtain ⟨-, -, htt⟩ := DnsResponderStore.rrOf_fields hy
+  rw [htt]
+  show ttl.val ≤ ((recordRows MI s)[j.val]'hil).ttl.val
+  have hr : ((recordRows MI s)[j.val]'hil) = row := hrow
+  rw [hr]
+  split at httl <;> simp only [ok.injEq] at httl <;> subst httl
+  · exact le_refl _
+  · rename_i hlt; have := hlt; scalar_tac
 
 /-- `negative`: the zone's SOA, with the negative answer's TTL, at the end
 of the authority section, and `rcode`; or `Full`. -/
@@ -995,13 +1070,13 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   unfold responder.resolve.Server.negative at h
   obtain ⟨zr, hzr', h⟩ := bind_eq_ok h
   rw [hzr, ok.injEq] at hzr'; subst hzr'
-  obtain ⟨row, -, h⟩ := bind_eq_ok h
+  obtain ⟨row, hrow, h⟩ := bind_eq_ok h
   obtain ⟨oc, -, h⟩ := bind_eq_ok h
   obtain ⟨i, -, h⟩ := bind_eq_ok h
   obtain ⟨i1, -, h⟩ := bind_eq_ok h
   obtain ⟨mn, -, h⟩ := bind_eq_ok h
   obtain ⟨cl, -, h⟩ := bind_eq_ok h
-  obtain ⟨ttl, -, h⟩ := bind_eq_ok h
+  obtain ⟨ttl, httl, h⟩ := bind_eq_ok h
   obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
   simp only [uncurry_apply_pair] at h
   have hb' : Built MI s { rp with rcode := rcode } L := hb
@@ -1035,9 +1110,9 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
         Option.some.inj ((List.getElem?_eq_getElem hil).symm.trans hrs)
       rw [hty, DnsResponderStore.fin16_val, this]; exact hrk
     refine ⟨⟨hg2, by rw [hd2, hd], _, hb2, allFrom_ns ?_ ?_, hg0, he0⟩, e1, e2, e3⟩
-    · intro x hx; exact hf x (by simpa [Secs.all] using hx)
+    · exact ⟨fun x hx => hf.1 x (by simpa [Secs.all] using hx), fun x hx => hf.2 x (by simpa using hx)⟩
     · rw [hd] at hyh
-      exact Or.inr (Or.inl ⟨y, hyh, hty, rfl⟩)
+      exact Or.inr (Or.inl ⟨y, hyh, hty, soa_ttl_le MI hlaw hg hsoa hil hy hrow httl, rfl⟩)
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     obtain ⟨e, rfl⟩ := from_residual_err hr2
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
@@ -1076,9 +1151,10 @@ theorem addresses_of_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     split at h
     · rename_i hlt
       have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, -, h⟩ := bind_eq_ok h
+      obtain ⟨row, hrow, h⟩ := bind_eq_ok h
       split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
+      · rename_i hcond
+        obtain ⟨oc, -, h⟩ := bind_eq_ok h
         obtain ⟨st, -, h⟩ := bind_eq_ok h
         obtain ⟨b, -, h⟩ := bind_eq_ok h
         split at h
@@ -1086,7 +1162,8 @@ theorem addresses_of_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
           obtain ⟨b2, -, h⟩ := bind_eq_ok h
           split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h) h1
+            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
+              (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
             split at h
@@ -1262,7 +1339,7 @@ theorem referral_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Authority hph i .Own [] hi
-            (fun a l h => by cases h) h1
+            (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
@@ -1578,7 +1655,7 @@ theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     rw [responder.resolve.Server.add_once_loop] at h
     simp only [lt_false (by omega : rp.answers.val ≤ n.val), ↓reduceIte] at h
     obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-    obtain ⟨-, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) h1
+    obtain ⟨-, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
     simp only [uncurry_apply_pair] at h
     obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
     split at h
@@ -1604,7 +1681,7 @@ theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
         have := add_one_val hn1
         exact ih n1 r s' rp' (by omega) h
     · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨-, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) h1
+      obtain ⟨-, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
       simp only [uncurry_apply_pair] at h
       obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
       split at h
@@ -1670,7 +1747,7 @@ theorem node_loop0_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         · split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
             obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-              (fun a l h => by cases h) h1
+              (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
             obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -1786,7 +1863,7 @@ theorem node_loop1_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         · split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
             obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
-              (fun a l h => by cases h) h1
+              (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
             obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -1912,7 +1989,7 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
       obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
       obtain ⟨hil, y, hc, hy, -, hk, -⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c ho
       obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h) h1
+      obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
       simp only [uncurry_apply_pair] at h
       obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
       split at h
@@ -2013,7 +2090,7 @@ theorem wildcard_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           obtain ⟨m, hown⟩ := nameIn_owner hat
-          obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown h1
+          obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) h1
           have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hm1.keeps; rfl
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -2787,7 +2864,7 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
   simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
   obtain ⟨rfl, rfl⟩ := hal
-  refine ⟨⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx, open_add _ ho3⟩,
+  refine ⟨⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩,
     m', hm'v, hm'len.symm, fun st h' => ?_⟩
   rw [hs4, hst3, ok.injEq] at h'; subst h'
   rw [e1]; exact hatm
@@ -3036,7 +3113,7 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   obtain ⟨sec, -, h⟩ := bind_eq_ok h
   obtain ⟨turns, -, h⟩ := bind_eq_ok h
   have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
-    ⟨hg, rfl, Secs.empty, hb, fun x hx => by simp [Secs.all, Secs.empty] at hx, ⟨rfl, rfl, rfl⟩⟩
+    ⟨hg, rfl, Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩
   obtain ⟨g, d, L, hb', hf, -⟩ := follow_loop_inv MI hlaw ask turns _ s rp 0#usize rp.qname_len true 0#usize _ s' rp'
     le_rfl I0 hq h rfl
   exact ⟨g, d, L, hb', hf⟩
