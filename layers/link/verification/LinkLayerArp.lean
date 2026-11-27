@@ -1962,7 +1962,8 @@ def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
   before.nd.missedDeadline = false → ¬ before.nd.Overdue c now.val →
     after.nd = { before.nd with owedUp := after.nd.owedUp }
 
-private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
+/-- Relate the native ordered failure scan to silent station events and queued notices. -/
+theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     {index : Nat} {before after : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now index before after failed) :
     ∀ {q : _root_.Link.Calls.State}, StateInv c before q → before.now = now →
