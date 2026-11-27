@@ -196,6 +196,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArrivalInputs
 @[default_target] lean_lib TcpLayerTopCloseTwStay
 @[default_target] lean_lib TcpLayerTopCloseArriveTwLeaves
+@[default_target] lean_lib TcpLayerTopCloseArriveTwAccept
+@[default_target] lean_lib TcpLayerTopCloseArriveTwListener
 
 -- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
