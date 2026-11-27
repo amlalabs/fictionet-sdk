@@ -30,8 +30,7 @@ its addresses and ports plus the 4-microsecond clock, modulo 2^32. -/
 theorem isn_val (key : Array U8 32#usize) (ends : conn.Ends) (now : U64)
     (l r : fictionet_core.addresses.Address) (offset : U32)
     (addrs : addresses_of ends.network = ok (l, r))
-    (hash : fictionet_core.endpoints.isn_hash
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () key l
+    (hash : fictionet_core.endpoints.isn_hash key l
       ends.local_port r ends.remote_port = ok offset) :
     ∃ v : U32, isn key ends now = ok v ∧
       v.val = (offset.val + 250 * now.val) % 2 ^ 32 := by

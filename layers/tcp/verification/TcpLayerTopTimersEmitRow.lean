@@ -3,14 +3,14 @@ import TcpLayerTopTimersPlan
 import TcpLayerIsn
 import TcpLayerSegmentOut
 import TcpLayerSegmentFin
-import Entropy
+import Endpoints
 
 /-! # Phase 4 row-level emission helpers (`TcpLayerTopTimersEmitRow`)
 
 Exact specifications and invariant/RFC bridges for row-level transmission setup
 and hold/persist management:
-* `isn_hash_total`: totality of `fictionet_core.endpoints.isn_hash` over `ChaCha20`
-  for ALL IPv4 and IPv6 addresses (using `Entropy.chacha20_block_spec`).
+* `isn_hash_total`: totality of `fictionet_core.endpoints.isn_hash` (SipHash-2-4)
+  for ALL IPv4 and IPv6 addresses (from `EndpointsProofs.isn_hash_total`).
 * `isn_eq_tcpIsnOffset` & `ts_offset_eq_tcpTsOffset`: exact match with
   `RfcFormTcpReading.tcpIsnOffset` and `tcpTsOffset` (RFC 6528 §3 / RFC 7323 §7.1).
 * `seat_syn_iss_spec`: totality, field equations, `IsnKeyedOk` match (fresh),
@@ -31,330 +31,21 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersEmitRow
 
-/-! ## 1. Totality of `fictionet_core.endpoints.isn_hash` for all IPv4 and IPv6 addresses -/
+/-! ## 1. Totality of `fictionet_core.endpoints.isn_hash` and `ts_offset_hash` for all IPv4 and IPv6 addresses -/
 
-private theorem put_address_v4_total (out : Array U8 40#usize) (pos : Usize) (a : Array U8 4#usize)
-    (hpos : pos.val + 5 ≤ 40) :
-    ∃ pos' out', fictionet_core.endpoints.put_address out pos (.V4 a) = ok (pos', out') ∧
-      pos'.val = pos.val + 5 := by
-  have hloop : ∀ k (o : Array U8 40#usize) (i : Usize), 4 - i.val ≤ k →
-      ∃ o', fictionet_core.endpoints.put_address_loop0 o pos a i = ok o' := by
-    intro k; induction k with
-    | zero =>
-      intro o i hk
-      unfold fictionet_core.endpoints.put_address_loop0; rw [loop]
-      unfold fictionet_core.endpoints.put_address_loop0.body
-      have hnot : ¬ (i < 4#usize) := by intro h; have : i.val < 4 := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro o i hk
-      unfold fictionet_core.endpoints.put_address_loop0; rw [loop]
-      unfold fictionet_core.endpoints.put_address_loop0.body
-      by_cases hlt : i < 4#usize
-      · have hlt_v : i.val < 4 := hlt
-        have hb : (do
-            let i1 ← Array.index_usize a i
-            let i2 ← pos + 1#usize
-            let i3 ← i2 + i
-            let a1 ← Array.update o i3 i1
-            let i4 ← i + 1#usize
-            (ok (ControlFlow.cont (a1, i4)) :
-              Result (ControlFlow ((Array U8 40#usize) × Usize) (Array U8 40#usize))))
-            ⦃ r => ∃ o' i', r = ControlFlow.cont (o', i') ∧ i'.val = i.val + 1 ⦄ := by
-          step*
-        obtain ⟨r, hr, o', i', hr_eq, hi'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih o' i' (by omega)
-      · simp [hlt]
-  unfold fictionet_core.endpoints.put_address
-  dsimp only
-  obtain ⟨a1, ha1, -⟩ := ok_of_spec (Array.update_spec out pos 4#u8 (by simp; omega))
-  obtain ⟨o1, ho1⟩ := hloop 4 a1 0#usize (by decide)
-  obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (UScalar.add_spec (x := pos) (y := 5#usize) (by scalar_tac))
-  rw [ha1, bind_ok, ho1, bind_ok, hp1, bind_ok]
-  exact ⟨p1, o1, rfl, by simpa using hp1v⟩
-
-private theorem put_address_v6_total (out : Array U8 40#usize) (pos : Usize) (a : Array U8 16#usize)
-    (hpos : pos.val + 17 ≤ 40) :
-    ∃ pos' out', fictionet_core.endpoints.put_address out pos (.V6 a) = ok (pos', out') ∧
-      pos'.val = pos.val + 17 := by
-  have hloop : ∀ k (o : Array U8 40#usize) (i : Usize), 16 - i.val ≤ k →
-      ∃ o', fictionet_core.endpoints.put_address_loop1 o pos a i = ok o' := by
-    intro k; induction k with
-    | zero =>
-      intro o i hk
-      unfold fictionet_core.endpoints.put_address_loop1; rw [loop]
-      unfold fictionet_core.endpoints.put_address_loop1.body
-      have hnot : ¬ (i < 16#usize) := by intro h; have : i.val < 16 := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro o i hk
-      unfold fictionet_core.endpoints.put_address_loop1; rw [loop]
-      unfold fictionet_core.endpoints.put_address_loop1.body
-      by_cases hlt : i < 16#usize
-      · have hlt_v : i.val < 16 := hlt
-        have hb : (do
-            let i1 ← Array.index_usize a i
-            let i2 ← pos + 1#usize
-            let i3 ← i2 + i
-            let a1 ← Array.update o i3 i1
-            let i4 ← i + 1#usize
-            (ok (ControlFlow.cont (a1, i4)) :
-              Result (ControlFlow ((Array U8 40#usize) × Usize) (Array U8 40#usize))))
-            ⦃ r => ∃ o' i', r = ControlFlow.cont (o', i') ∧ i'.val = i.val + 1 ⦄ := by
-          step*
-        obtain ⟨r, hr, o', i', hr_eq, hi'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih o' i' (by omega)
-      · simp [hlt]
-  unfold fictionet_core.endpoints.put_address
-  dsimp only
-  obtain ⟨a1, ha1, -⟩ := ok_of_spec (Array.update_spec out pos 16#u8 (by simp; omega))
-  obtain ⟨o1, ho1⟩ := hloop 16 a1 0#usize (by decide)
-  obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (UScalar.add_spec (x := pos) (y := 17#usize) (by scalar_tac))
-  rw [ha1, bind_ok, ho1, bind_ok, hp1, bind_ok]
-  exact ⟨p1, o1, rfl, by simpa using hp1v⟩
-
-private theorem put_port_total (out : Array U8 40#usize) (pos : Usize) (port : U16)
-    (hpos : pos.val + 2 ≤ 40) :
-    ∃ pos' out', fictionet_core.endpoints.put_port out pos port = ok (pos', out') ∧
-      pos'.val = pos.val + 2 := by
-  unfold fictionet_core.endpoints.put_port
-  have hb : (do
-      let i ← lift (UScalar.cast .U8 port)
-      let out1 ← Array.update out pos i
-      let i1 ← port >>> 8#i32
-      let i2 ← pos + 1#usize
-      let i3 ← lift (UScalar.cast .U8 i1)
-      let out2 ← Array.update out1 i2 i3
-      let i4 ← pos + 2#usize
-      ok (i4, out2)) ⦃ r => r.1.val = pos.val + 2 ⦄ := by
-    step*
-  obtain ⟨⟨p1, out2⟩, hr, hp1⟩ := ok_of_spec hb
-  exact ⟨p1, out2, hr, hp1⟩
-
-private theorem prf_total (key : Array U8 32#usize) (msg : Slice U8) (hlen : msg.length < 40) :
-    ∃ a, fictionet_core.endpoints.prf
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () key msg = ok a := by
-  set mlen : Usize := Slice.len msg
-  have hmlen_v : mlen.val = msg.length := by simp [mlen]
-  have hmlen_lt : mlen.val < 40 := by omega
-  have hl0 : ∀ k (pad : Array U8 48#usize) (o : Usize), 8 - o.val ≤ k →
-      ∃ p', fictionet_core.endpoints.prf_loop0 mlen pad o = ok p' := by
-    intro k; induction k with
-    | zero =>
-      intro pad o hk
-      unfold fictionet_core.endpoints.prf_loop0; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop0.body
-      have hnot : ¬ (o < 8#usize) := by intro h; have : o.val < 8 := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro pad o hk
-      unfold fictionet_core.endpoints.prf_loop0; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop0.body
-      by_cases hlt : o < 8#usize
-      · have hlt_v : o.val < 8 := hlt
-        have hb : (do
-            let i ← lift (UScalar.cast .U64 mlen)
-            let i1 ← 8#usize * o
-            let i2 ← i >>> i1
-            let i3 ← lift (UScalar.cast .U8 i2)
-            let a ← Array.update pad o i3
-            let octet1 ← o + 1#usize
-            (ok (ControlFlow.cont (a, octet1)) :
-              Result (ControlFlow ((Array U8 48#usize) × Usize) (Array U8 48#usize))))
-            ⦃ r => ∃ p' o', r = ControlFlow.cont (p', o') ∧ o'.val = o.val + 1 ⦄ := by
-          step*
-        obtain ⟨r, hr, p', o', hr_eq, ho'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih p' o' (by omega)
-      · simp [hlt]
-  have hl1 : ∀ k (pad : Array U8 48#usize) (pos : Usize), mlen.val - pos.val ≤ k →
-      ∃ p', fictionet_core.endpoints.prf_loop1 msg mlen pad pos = ok p' := by
-    intro k; induction k with
-    | zero =>
-      intro pad pos hk
-      unfold fictionet_core.endpoints.prf_loop1; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop1.body
-      have hnot : ¬ (pos < mlen) := by intro h; have : pos.val < mlen.val := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro pad pos hk
-      unfold fictionet_core.endpoints.prf_loop1; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop1.body
-      by_cases hlt : pos < mlen
-      · have hlt_v : pos.val < mlen.val := hlt
-        have hb : (do
-            let i ← Slice.index_usize msg pos
-            let i1 ← 8#usize + pos
-            let a ← Array.update pad i1 i
-            let at1 ← pos + 1#usize
-            (ok (ControlFlow.cont (a, at1)) :
-              Result (ControlFlow ((Array U8 48#usize) × Usize) (Array U8 48#usize))))
-            ⦃ r => ∃ p' pos', r = ControlFlow.cont (p', pos') ∧ pos'.val = pos.val + 1 ⦄ := by
-          step*
-        obtain ⟨r, hr, p', pos', hr_eq, hpos'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih p' pos' (by omega)
-      · simp [hlt]
-  have hl20 : ∀ (pad : Array U8 48#usize) (done1 : Usize), done1.val < 6 →
-      ∀ k (word : U64) (shift : Usize), 8 - shift.val ≤ k →
-        ∃ w', fictionet_core.endpoints.prf_loop2_loop0 pad done1 word shift = ok w' := by
-    intro pad done1 hdone k; induction k with
-    | zero =>
-      intro word shift hk
-      unfold fictionet_core.endpoints.prf_loop2_loop0; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2_loop0.body
-      have hnot : ¬ (shift < 8#usize) := by intro h; have : shift.val < 8 := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro word shift hk
-      unfold fictionet_core.endpoints.prf_loop2_loop0; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2_loop0.body
-      by_cases hlt : shift < 8#usize
-      · have hlt_v : shift.val < 8 := hlt
-        have hb : (do
-            let i ← 8#usize * done1
-            let i1 ← i + shift
-            let i2 ← Array.index_usize pad i1
-            let i3 ← lift (core.convert.num.FromU64U8.from i2)
-            let i4 ← 8#usize * shift
-            let i5 ← i3 <<< i4
-            let word1 ← lift (word ||| i5)
-            let shift1 ← shift + 1#usize
-            (ok (ControlFlow.cont (word1, shift1)) :
-              Result (ControlFlow (U64 × Usize) U64)))
-            ⦃ r => ∃ w' s', r = ControlFlow.cont (w', s') ∧ s'.val = shift.val + 1 ⦄ := by
-          simp only [lift, bind_ok]
-          step*
-        obtain ⟨r, hr, w', s', hr_eq, hs'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih w' s' (by omega)
-      · simp [hlt]
-  have hl21 : ∀ (blk : Array U8 64#usize) k (st : Array U8 32#usize) (c : Usize), 32 - c.val ≤ k →
-      ∃ st', fictionet_core.endpoints.prf_loop2_loop1 st blk c = ok st' := by
-    intro blk k; induction k with
-    | zero =>
-      intro st c hk
-      unfold fictionet_core.endpoints.prf_loop2_loop1; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2_loop1.body
-      have hnot : ¬ (c < 32#usize) := by intro h; have : c.val < 32 := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro st c hk
-      unfold fictionet_core.endpoints.prf_loop2_loop1; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2_loop1.body
-      by_cases hlt : c < 32#usize
-      · have hlt_v : c.val < 32 := hlt
-        have hb : (do
-            let i ← Array.index_usize blk c
-            let a ← Array.update st c i
-            let copied1 ← c + 1#usize
-            (ok (ControlFlow.cont (a, copied1)) :
-              Result (ControlFlow ((Array U8 32#usize) × Usize) (Array U8 32#usize))))
-            ⦃ r => ∃ s' c', r = ControlFlow.cont (s', c') ∧ c'.val = c.val + 1 ⦄ := by
-          step*
-        obtain ⟨r, hr, s', c', hr_eq, hc'⟩ := ok_of_spec hb
-        simp only [hlt, ↓reduceIte, hr, hr_eq, bind_ok]
-        exact ih s' c' (by omega)
-      · simp [hlt]
-  have hl2 : ∀ (pad : Array U8 48#usize) (words : Usize), words.val ≤ 6 →
-      ∀ k (st : Array U8 32#usize) (d : Usize), words.val - d.val ≤ k →
-      ∃ st', fictionet_core.endpoints.prf_loop2
-        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () pad words st d = ok st' := by
-    intro pad words hw_le k; induction k with
-    | zero =>
-      intro st d hk
-      unfold fictionet_core.endpoints.prf_loop2; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2.body
-      have hnot : ¬ (d < words) := by intro h; have : d.val < words.val := h; omega
-      simp [hnot]
-    | succ k ih =>
-      intro st d hk
-      unfold fictionet_core.endpoints.prf_loop2; rw [loop]
-      unfold fictionet_core.endpoints.prf_loop2.body
-      by_cases hlt : d < words
-      · have hlt_v : d.val < words.val := hlt
-        obtain ⟨w, hw⟩ := hl20 pad d (by omega) 8 0#u64 0#usize (by decide)
-        obtain ⟨blk, hblk, -⟩ := EntropyProofs.chacha20_block_spec st w
-        obtain ⟨st1, hst1⟩ := hl21 blk 32 st 0#usize (by decide)
-        obtain ⟨d2, hd2, hd2v⟩ := ok_of_spec
-          (UScalar.add_spec (x := d) (y := 1#usize) (by scalar_tac))
-        simp only [hlt, ↓reduceIte, hw, bind_ok]
-        rw [show fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block () st w = ok blk from hblk,
-          bind_ok, hst1, bind_ok, hd2, bind_ok]
-        simp only [bind_ok]
-        have h1 : (1#usize).val = 1 := rfl
-        rw [h1] at hd2v
-        exact ih st1 d2 (by omega)
-      · simp [hlt]
-  unfold fictionet_core.endpoints.prf fictionet_core.endpoints.PRF_MESSAGE
-  dsimp only
-  have hlt40 : mlen < 40#usize := by simpa [UScalar.lt_equiv] using hmlen_lt
-  rw [ite_eq_left hlt40, bind_ok]
-  obtain ⟨p1, hp1⟩ := hl0 8 (Array.repeat 48#usize 0#u8) 0#usize (by decide)
-  rw [hp1, bind_ok]
-  obtain ⟨p2, hp2⟩ := hl1 mlen.val p1 0#usize (by omega)
-  rw [hp2, bind_ok]
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := 8#usize) (y := mlen) (by scalar_tac))
-  rw [hi1, bind_ok]
-  obtain ⟨w, hw, hwv⟩ := ok_of_spec (UScalar.div_ceil.spec i1 8#usize (by decide))
-  have hdiv : core.num.Usize.div_ceil i1 8#usize = ok w := by rw [core.num.Usize.div_ceil]; exact hw
-  rw [hdiv, bind_ok]
-  have h8 : (8#usize).val = 8 := rfl
-  rw [h8] at hi1v hwv
-  have hw_le6 : w.val ≤ 6 := by
-    have : i1.val ≤ 47 := by omega
-    rw [hwv, RttProofs.ceilDiv_eq]; omega
-  exact hl2 p2 w hw_le6 w.val key 0#usize (by omega)
-
-/-- `fictionet_core.endpoints.isn_hash` over `ChaCha20` is total for every IPv4 or IPv6
+/-- `fictionet_core.endpoints.isn_hash` (SipHash-2-4) is total for every IPv4 or IPv6
 4-tuple (matching the same-version endpoints produced by `addresses_of`). -/
 theorem isn_hash_total (key : Array U8 32#usize)
     (l r : fictionet_core.addresses.Address) (lp rp : U16) :
-    ∃ v : U32, fictionet_core.endpoints.isn_hash
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
-      key l lp r rp = ok v := by
-  unfold fictionet_core.endpoints.isn_hash
-  dsimp only
-  have hput : ∀ (out : Array U8 40#usize) (pos : Usize) (a : fictionet_core.addresses.Address),
-      pos.val + 17 ≤ 40 →
-      ∃ pos' out', fictionet_core.endpoints.put_address out pos a = ok (pos', out') ∧
-        pos'.val ≤ pos.val + 17 := by
-    intro out pos a hpos
-    cases a with
-    | V4 b =>
-      obtain ⟨p', o', hp', hpv⟩ := put_address_v4_total out pos b (by omega)
-      exact ⟨p', o', hp', by omega⟩
-    | V6 b =>
-      obtain ⟨p', o', hp', hpv⟩ := put_address_v6_total out pos b (by omega)
-      exact ⟨p', o', hp', by omega⟩
-  have h0 : (0#usize).val = 0 := rfl
-  obtain ⟨p1, m1, hm1, hp1⟩ := hput (Array.repeat 40#usize 0#u8) 0#usize l (by rw [h0]; omega)
-  rw [h0] at hp1
-  rw [hm1, bind_ok, uncurry_apply_pair]
-  obtain ⟨p2, m2, hm2, hp2⟩ := put_port_total m1 p1 lp (by omega)
-  rw [hm2, bind_ok, uncurry_apply_pair]
-  obtain ⟨p3, m3, hm3, hp3⟩ := hput m2 p2 r (by omega)
-  rw [hm3, bind_ok, uncurry_apply_pair]
-  obtain ⟨p4, m4, hm4, hp4⟩ := put_port_total m3 p3 rp (by omega)
-  rw [hm4, bind_ok, uncurry_apply_pair]
-  have hp4_lt : p4.val < 40 := by omega
-  have hs_spec : core.array.Array.index
-      (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-      m4 { «end» := p4 } ⦃ s => s.length = p4.val ⦄ := by
-    step*
-  obtain ⟨s, hs, hslen⟩ := ok_of_spec hs_spec
-  rw [hs, bind_ok]
-  obtain ⟨a, ha⟩ := prf_total key s (by omega)
-  rw [ha, bind_ok]
-  have hfw : fictionet_core.endpoints.first_word a ⦃ _ => True ⦄ := by
-    unfold fictionet_core.endpoints.first_word
-    simp only [lift, bind_ok]
-    step*
-  obtain ⟨off, hoff, -⟩ := ok_of_spec hfw
-  rw [hoff]
-  exact ⟨off, rfl⟩
+    ∃ v : U32, fictionet_core.endpoints.isn_hash key l lp r rp = ok v :=
+  EndpointsProofs.isn_hash_total key l lp r rp
+
+/-- `fictionet_core.endpoints.ts_offset_hash` (SipHash-2-4) is total for every IPv4 or IPv6
+4-tuple. -/
+theorem ts_offset_hash_total (key : Array U8 32#usize)
+    (l r : fictionet_core.addresses.Address) (lp rp : U16) :
+    ∃ v : U32, fictionet_core.endpoints.ts_offset_hash key l lp r rp = ok v :=
+  EndpointsProofs.ts_offset_hash_total key l lp r rp
 
 /-! ## 2. `addresses_of`, `isn`, `ts_offset`, and `seat_syn_iss` -/
 
@@ -414,16 +105,14 @@ theorem isn_spec (key : Array U8 32#usize) (ends : conn.Ends) (now : U64) :
       dsimp only [netSpec, laddr, raddr] at hoff ⊢
       rw [hlp, hrp]
       have hex : ∃ v, fictionet_core.endpoints.isn_hash
-          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-          () key (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok v := ⟨off, hoff⟩
+          key (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok v := ⟨off, hoff⟩
       rw [dite_eq_left hex]
       exact congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hoff))
     | V6 s d =>
       dsimp only [netSpec, laddr, raddr] at hoff ⊢
       rw [hlp, hrp]
       have hex : ∃ v, fictionet_core.endpoints.isn_hash
-          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-          () key (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok v := ⟨off, hoff⟩
+          key (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok v := ⟨off, hoff⟩
       rw [dite_eq_left hex]
       exact congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hoff))
   obtain ⟨v, hv, hvv⟩ := TcpLayerIsn.isn_val key ⟨net, lp, rp⟩ now laddr raddr off haddr hoff
@@ -439,35 +128,6 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
   rcases ends with ⟨net, lp, rp⟩
   dsimp only
   unfold ts_offset
-  have hkey_len : key.length = 32 := key.property
-  have h0_lt : (0#usize).val < key.length := by rw [hkey_len]; decide
-  obtain ⟨b0, hb0, -⟩ := ok_of_spec (Array.index_usize_spec key 0#usize h0_lt)
-  obtain ⟨k1, hk1, -⟩ := ok_of_spec (Array.update_spec key 0#usize (b0 ^^^ 84#u8) h0_lt)
-  have hk1_len : k1.length = 32 := k1.property
-  have h1_lt : (1#usize).val < k1.length := by rw [hk1_len]; decide
-  obtain ⟨b1, hb1, -⟩ := ok_of_spec (Array.index_usize_spec k1 1#usize h1_lt)
-  obtain ⟨k2, hk2, -⟩ := ok_of_spec (Array.update_spec k1 1#usize (b1 ^^^ 83#u8) h1_lt)
-  have hk2_eq : tcpTsKey key = k2 := by
-    unfold tcpTsKey
-    have h0 : ∃ b, key.index_usize 0#usize = ok b := ⟨b0, hb0⟩
-    rw [dite_eq_left h0]
-    have hb0' : Classical.choose h0 = b0 := ok_inj ((Classical.choose_spec h0).symm.trans hb0)
-    rw [hb0']
-    have h1 : ∃ k, key.update 0#usize (b0 ^^^ 84#u8) = ok k := ⟨k1, hk1⟩
-    rw [dite_eq_left h1]
-    have hk1' : Classical.choose h1 = k1 := ok_inj ((Classical.choose_spec h1).symm.trans hk1)
-    rw [hk1']
-    have h2 : ∃ b, k1.index_usize 1#usize = ok b := ⟨b1, hb1⟩
-    rw [dite_eq_left h2]
-    have hb1' : Classical.choose h2 = b1 := ok_inj ((Classical.choose_spec h2).symm.trans hb1)
-    rw [hb1']
-    have h3 : ∃ k, k1.update 1#usize (b1 ^^^ 83#u8) = ok k := ⟨k2, hk2⟩
-    rw [dite_eq_left h3]
-    exact ok_inj ((Classical.choose_spec h3).symm.trans hk2)
-  rw [hb0, bind_ok]
-  simp only [lift, bind_ok]
-  rw [hk1, bind_ok, hb1, bind_ok]
-  rw [hk2, bind_ok]
   set netSpec : Network := match net with
     | .V4 s d => .ipv4 s.bv d.bv
     | .V6 s d => .ipv6 s.bv d.bv
@@ -481,10 +141,9 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
     have ha := addresses_of_spec net
     cases net <;> simpa [netSpec, laddr, raddr] using ha
   rw [haddr, bind_ok, uncurry_apply_pair]
-  obtain ⟨v, hv⟩ := isn_hash_total k2 laddr raddr lp rp
+  obtain ⟨v, hv⟩ := ts_offset_hash_total key laddr raddr lp rp
   refine ⟨v, hv, ?_⟩
-  unfold tcpTsOffset tcpIsnOffset
-  rw [hk2_eq]
+  unfold tcpTsOffset
   have hlp : (UScalar.mk (UInt16.ofNat lp.val).toBitVec : U16) = lp := by
     apply UScalar.eq_of_val_eq
     change (UInt16.ofNat lp.val).toNat = lp.val
@@ -499,17 +158,15 @@ theorem ts_offset_spec (key : Array U8 32#usize) (ends : conn.Ends) :
   | V4 s d =>
     dsimp only [netSpec, laddr, raddr] at hv ⊢
     rw [hlp, hrp]
-    have hex : ∃ w, fictionet_core.endpoints.isn_hash
-        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-        () k2 (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok w := ⟨v, hv⟩
+    have hex : ∃ w, fictionet_core.endpoints.ts_offset_hash
+        key (tcpCoreAddrOf (.v4 s.bv)) lp (tcpCoreAddrOf (.v4 d.bv)) rp = ok w := ⟨v, hv⟩
     rw [dite_eq_left hex]
     exact (congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hv))).symm
   | V6 s d =>
     dsimp only [netSpec, laddr, raddr] at hv ⊢
     rw [hlp, hrp]
-    have hex : ∃ w, fictionet_core.endpoints.isn_hash
-        fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-        () k2 (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok w := ⟨v, hv⟩
+    have hex : ∃ w, fictionet_core.endpoints.ts_offset_hash
+        key (tcpCoreAddrOf (.v6 s.bv)) lp (tcpCoreAddrOf (.v6 d.bv)) rp = ok w := ⟨v, hv⟩
     rw [dite_eq_left hex]
     exact (congrArg UScalar.val (ok_inj ((Classical.choose_spec hex).symm.trans hv))).symm
 
