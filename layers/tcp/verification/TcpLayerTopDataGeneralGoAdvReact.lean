@@ -1491,6 +1491,35 @@ structure EstablishedRowFacts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
      | .On => tcpShiftFor config.receive_bytes.val
      | .Off => 0)
 
+/-- Timer and clock facts of the selected row after recording receive activity. -/
+structure EstablishedIdleFacts {B E : Type} (row : conn.Conn B E) : Prop where
+  keep_alive_ms : row.keep_alive_ms = seq.FAR ∨
+    (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)
+  user_timeout_ms : row.user_timeout_ms = seq.FAR ∨
+    (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  idle_off : row.idle = .Off ↔ row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR
+  keep_alive_from : row.keep_alive_from.val ≤ row.now.val
+  una_since : row.retrans.una_since.val ≤ row.now.val
+  outstanding_since : row.outstanding_since.val ≤ row.now.val
+  last_heard : row.last_heard.val ≤ row.now.val
+  probe_since : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val
+  user_timeout_valid : row.user_timeout_at ≠ seq.FAR →
+    row.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple row.state ∧
+      (row.send.una.val < row.send.max.val ∨
+        (row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val))
+  idle_positive : row.timers.idle ≠ seq.FAR →
+    IdleEligibleOrUserTimeoutActive row ∧
+      ∃ armed, armed ≤ row.now.val ∧ armed < row.timers.idle.val
+  idle_deadlines : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.keep_alive_ms = seq.FAR → row.keep_alive_owed = .No) ∧
+    (row.idle = .Off →
+      row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR ∧ row.keep_alive_owed = .No) ∧
+    (row.idle = .On →
+      row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row)
+  wake : row.timers.wake.val = min row.timers.retransmit.val
+    (min row.timers.ack.val (min row.timers.time_wait.val
+      (min row.timers.persist.val row.timers.idle.val)))
+
 /-- The advancing ACK whose native text stops before the retained FIN's
 backing run produces a processed host receive with the exact pending row. -/
 theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -1586,6 +1615,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     TcpLayerTopDataGeneralGoAdvTail.OpenTailSettingsFrame c final ∧
     EstablishedRowFacts laws config key final ∧
+    EstablishedIdleFacts final ∧
     TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps ack final.rtt env.rtt_valid ∧
@@ -1646,7 +1676,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   intro queue x es rest inc' l' receiveReactions trace
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have slotWf := rows.slot_wf at_ c slot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, oldFloor, oldCap, _, _, _, _, _, _, oldFin, room, _⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, oldFloor, oldCap, oldKeepClock,
+    oldUnaClock, oldOutstanding, oldHeard, _, _, oldFin, room, oldProbeClock, _⟩ :=
     slotWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have synAcked : c.send.iss.val < c.send.una.val := by
     apply Nat.lt_of_le_of_ne env.iss_le_una
@@ -1692,8 +1723,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact selected
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
-  obtain ⟨retransmit, _, _, _, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
-    _, _, _, tailAgreed, sendCold, ackView, _, _, rowSettings, _, _⟩ :=
+  obtain ⟨retransmit, _, _, wake, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
+    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, _, _, rowSettings, idleOff, idleOn⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -1818,7 +1849,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (witnessRows.slot_wf at_ c slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have activeWitness : ActiveRowInc mem laws s witness l at_ c witnessInc :=
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
-  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq⟩ :=
+  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
       selectedAck establishedRow finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
@@ -1838,7 +1869,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ackTimers, _, leftTimeWait, probe⟩ :=
+  obtain ⟨ackTimers, ackIdleOff, leftTimeWait, probe⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_timers _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sacks sackLen ack env.cold env.send_buf env.sacked
       env.iss_lo (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
@@ -1884,6 +1915,80 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [uintMax, far] at deadline
     rw [far, max_eq_right rtoRange.1]
     omega
+  have idleFacts : EstablishedIdleFacts final := by
+    have keepAlive := tailKeepAlive.trans ackIdle.keep_alive_ms
+    have timeout := tailTimeout.trans ackIdle.user_timeout_ms
+    have idle := tailIdle.trans ackIdle.idle
+    have oldKeepAlive := slotWf.2.2.2.2.2.2.2.2.2.2.1
+    have oldTimeout := slotWf.2.2.2.2.2.2.2.2.2.2.2.1
+    have oldIdle := slotWf.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have unaClock : final.retrans.una_since.val ≤ final.now.val := by
+      change final.incarnation.retrans.una_since.val ≤ _
+      rw [finalNow]
+      rcases finalTimers.1 with held | restarted
+      · rw [held]; exact oldUnaClock
+      · rw [restarted]
+    have outstanding : final.outstanding_since.val ≤ final.now.val := by
+      change final.incarnation.outstanding_since.val ≤ _
+      rw [finalNow]
+      rcases finalTimers.2.2.1 with held | restarted
+      · rw [held]; exact oldOutstanding
+      · rw [restarted]
+    have probeClock : final.retrans.probe_since = seq.FAR ∨
+        final.retrans.probe_since.val ≤ final.now.val := by
+      change final.incarnation.retrans.probe_since = seq.FAR ∨
+        final.incarnation.retrans.probe_since.val ≤ _
+      rw [finalNow]
+      rcases finalTimers.2.1 with held | cleared
+      · rw [held]; exact oldProbeClock
+      · exact Or.inl cleared
+    have wakeExact := wake.elim id (fun same =>
+      by
+        rw [same]
+        exact ackIdle.wake.elim id (fun same => by rw [same]; exact notBefore.timers_wake_eq at_ c slot))
+    have keepAliveBound : final.keep_alive_ms = seq.FAR ∨
+        (1 ≤ final.keep_alive_ms.val ∧ final.keep_alive_ms.val ≤ seq.FAR.val / 4) := by
+      rw [keepAlive]; exact oldKeepAlive
+    have timeoutBound : final.user_timeout_ms = seq.FAR ∨
+        (1 ≤ final.user_timeout_ms.val ∧ final.user_timeout_ms.val ≤ seq.FAR.val / 4) := by
+      rw [timeout]; exact oldTimeout
+    have idleBound : final.idle = .Off ↔ final.keep_alive_ms = seq.FAR ∧ final.user_timeout_ms = seq.FAR := by
+      rw [idle, keepAlive, timeout]; exact oldIdle
+    cases beforeIdle : c.idle with
+    | Off =>
+      obtain ⟨idleTimer, keepAt, timeoutAt, owed, keepFrom, heard⟩ := idleOff (ackIdle.idle.trans beforeIdle)
+      obtain ⟨ackTimer, ackKeepAt, ackTimeoutAt⟩ := ackIdleOff beforeIdle
+      obtain ⟨minimum, _, off, _⟩ := notBefore.idle_deadlines_exact at_ c slot
+      obtain ⟨keepFar, timeoutFar, noOwed⟩ := off beforeIdle
+      have finalKeepAt := keepAt.trans (ackKeepAt.trans keepFar)
+      have finalTimeoutAt := timeoutAt.trans (ackTimeoutAt.trans timeoutFar)
+      have finalNoOwed := owed.trans (ackIdle.keep_alive_owed.trans noOwed)
+      have offTimer : final.timers.idle = seq.FAR := by
+        apply UScalar.eq_of_val_eq
+        rw [idleTimer, ackTimer, minimum, keepFar, timeoutFar, Nat.min_self]
+      exact ⟨keepAliveBound, timeoutBound, idleBound,
+        by rw [keepFrom, ackIdle.keep_alive_from, finalNow]; exact oldKeepClock,
+        unaClock, outstanding,
+        by rw [heard, ackIdle.last_heard, finalNow]; exact oldHeard,
+        probeClock, fun finite => (finite finalTimeoutAt).elim, fun finite => (finite offTimer).elim,
+        ⟨by rw [offTimer, finalKeepAt, finalTimeoutAt, Nat.min_self],
+          fun _ => finalNoOwed, fun _ => ⟨finalKeepAt, finalTimeoutAt, finalNoOwed⟩,
+          fun on => by rw [idle, beforeIdle] at on; cases on⟩, wakeExact⟩
+    | On =>
+      obtain ⟨owed, keepFrom, heard, fields⟩ := idleOn (ackIdle.idle.trans beforeIdle)
+        (by rw [ackIdle.keep_alive_ms]; exact oldKeepAlive)
+        (by rw [ackIdle.user_timeout_ms]; exact oldTimeout)
+        (by rw [ackIdle.keep_alive_ms, ackIdle.user_timeout_ms]
+            intro both
+            rw [oldIdle.mpr both] at beforeIdle
+            cases beforeIdle)
+        (by rw [← finalSend]; exact stateFacts.syn_acked.le)
+        (by rw [← outstandingSince, ← tailNow]; exact outstanding)
+      exact ⟨keepAliveBound, timeoutBound, idleBound, by rw [keepFrom, tailNow],
+        unaClock, outstanding, by rw [heard, tailNow], probeClock, fields.ut_valid, fields.idle_pos,
+        ⟨fields.idle_min, fun _ => owed,
+          (fun off => by rw [idle, beforeIdle] at off; cases off),
+          fun _ => ⟨fields.ka_exact, fields.ut_exact⟩⟩, wakeExact⟩
   have finalProbe : final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR := by
     rw [finalSend, retrans]
     exact probe
@@ -1904,7 +2009,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [matched.2.1, matched.2.2.1, equal] at outstanding
     simp at outstanding
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
-    stateFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
+    stateFacts, idleFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
     by rw [reopen]; exact leftTimeWait, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
