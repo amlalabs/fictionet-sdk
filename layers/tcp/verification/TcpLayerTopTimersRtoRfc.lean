@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRfc
+import TcpLayerTopTimersChosen
 import TcpLayerTopTimersRetransmit
 import TcpProtoSpec.SendStream
 
@@ -33,6 +34,97 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersRtoRfc
 
 variable {Message : Type}
+
+/-- An actual first-segment handoff starts the same retry stall in the row and
+the endpoint log. Recording the handoff contributes no timer expiry. -/
+theorem arm_deferred_first_trace_count {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (a : Agreed) (tr : List (Entry Message))
+    (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true)
+    (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed)
+    (noFlight : earliestOutstanding a (proj tr) = none)
+    (noDeferred : deferredRtoOrigin a tr = none) :
+    let position := UInt32.ofNat plan.seq.val
+    let syn := decide (armed.incarnation.send.una = armed.incarnation.send.iss)
+    let after := tr ++ [.lowerDeferred now.val position syn]
+    earliestRtoPosition a after = some (UInt32.ofNat armed.incarnation.send.una.val) ∧
+      ordinaryRtoStallSince a after position = some armed.incarnation.retrans.una_since.val ∧
+      armed.incarnation.retrans.retransmissions.val =
+        min (retransmissionTimeouts a after position) U8.max ∧
+      proj after = proj tr := by
+  obtain ⟨same, _, clock, count, _⟩ :=
+    TcpLayerTopTimersChosen.arm_deferred_first_count_readback bR bM eR eM row armed plan now ready run
+  dsimp only
+  refine ⟨?_, ?_, ?_, proj_snoc_lowerDeferred _ _ _ _⟩
+  · rw [earliestRtoPosition_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred]
+    rw [same]
+  · rw [ordinaryRtoStallSince_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred, clock]
+  · rw [retransmissionTimeouts_snoc_lowerDeferred _ _ _ _ _ noFlight noDeferred, count]
+    rfl
+
+/-- The selected first handoff writes the armed row and records its retry
+origin in the endpoint history. The ordinary lower callback accompanies it. -/
+theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
+    (mem : memory.Memory M B E Rw Ow)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s : Tcp M B E Rw Ow) (now : U64) (at_ : Usize) (row armed : conn.Conn B E) (n : Usize)
+    (selected : s.prepared = Prepared.Row at_)
+    (rowCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (inRange : at_.val < n.val)
+    (oldRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
+    (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan
+      (TcpLayerTopTimersChosen.effNow s now) = ok armed)
+    (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Msg)) (reopened : Bool)
+    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (done : NoPendingEndpointObligations cfg a tr reopened)
+    (times : ∀ entry ∈ tr, entry.time ≤ (TcpLayerTopTimersChosen.effNow s now).val)
+    (noFlight : earliestOutstanding a (proj tr) = none)
+    (noDeferred : deferredRtoOrigin a tr = none) :
+    let tick := TcpLayerTopTimersChosen.effNow s now
+    let position := UInt32.ofNat s.built.plan.seq.val
+    let syn := decide (row.incarnation.send.una = row.incarnation.send.iss)
+    let history := tr ++ [.lowerDeferred tick.val position syn]
+    let event := TcpLayerTopTimersChosen.firstDeferredEvent at_ row s.built.plan tick
+    ∃ next marked, Tcp.deferred_chosen mem s now = ok next ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row next.rows at_ = ok (some marked) ∧
+      toHostLog ([.deferred tick.val (slotRecordId at_ row), event] : List (CallsEv Msg)) =
+        [.conn (slotRecordId at_ row)
+          ⟨some (endsToPair row.ends), none, .entry (.lowerDeferred tick.val position syn)⟩] ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a history reopened ∧
+      NoPendingEndpointObligations cfg a history reopened ∧
+      earliestRtoPosition a history = some (UInt32.ofNat marked.incarnation.send.una.val) ∧
+      ordinaryRtoStallSince a history position = some marked.incarnation.retrans.una_since.val ∧
+      marked.incarnation.retrans.retransmissions.val =
+        min (retransmissionTimeouts a history position) U8.max := by
+  let tick := TcpLayerTopTimersChosen.effNow s now
+  have sameSend := (TcpLayerTopTimersChosen.arm_deferred_first_send_frame
+    _ _ _ _ row armed s.built.plan tick arm).1
+  obtain ⟨rows, turn, run, _, _, reads⟩ := TcpLayerTopTimersChosen.deferred_chosen_row
+    mem laws s now at_ row armed n selected rowCount inRange oldRow arm
+  obtain ⟨position, clock, count, _⟩ := arm_deferred_first_trace_count
+    _ _ _ _ row armed s.built.plan tick a tr ready arm noFlight noDeferred
+  rw [sameSend] at position
+  have onlySyn : decide (armed.incarnation.send.una = armed.incarnation.send.iss) =
+      decide (row.incarnation.send.una = row.incarnation.send.iss) := by rw [sameSend]
+  simp only [onlySyn] at position clock count
+  obtain ⟨trace, pending⟩ :=
+    TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
+      cfgOf secret net tolPpm cfg a tr reopened tick.val _ _ valid done times noFlight noDeferred
+  refine ⟨_, TcpLayerTopTimersChosen.deferRow armed, run, ?_, ?_, trace, pending,
+    ?_, clock, count⟩
+  · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows at_ = _
+    simpa using reads at_
+  · exact (TcpLayerTopTimersChosen.first_deferred_event_readback at_ row s.built.plan tick).1
+  · simpa only [TcpLayerTopTimersChosen.deferRow, sameSend] using position
+
+#print axioms deferred_chosen_first_trace
 
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
