@@ -1179,6 +1179,79 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   refine ⟨o, ho, fun hn j hj y hy hz he => ?_⟩
   exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, he⟩
 
+/-- TYPEs that may be beside a CNAME (RFC 2181 10.1, RFC 4035 2.5). -/
+def Beside (k : Nat) : Prop := k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 47
+
+instance : DecidablePred Beside := fun k => by unfold Beside; infer_instance
+
+theorem beside_cname_eq (k : U16) :
+    responder.store.beside_cname k = ok (decide (Beside k.val)) := by
+  unfold responder.store.beside_cname responder.store.NXT
+  congr 1
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.or_eq_true, decide_eq_true_eq, UScalar.eq_equiv]
+  unfold Beside
+  constructor <;> intro h <;> scalar_tac
+
+/-- `other_than_cname`: false exactly when no row of zone `z` of a TYPE that
+may not be beside a CNAME, CNAME aside, is owned by the name. -/
+theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (z : Usize) (x : Slice U8)
+    (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
+    ∃ b, responder.store.Server.other_than_cname MI s z x = ok b ∧
+      (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+        ((recordRows MI s)[j]'hj).zone = z → ¬ Beside ((recordRows MI s)[j]'hj).kind.val →
+        ((recordRows MI s)[j]'hj).kind ≠ responder.store.CNAME → ¬ Dns.Name.Equiv y.name n) := by
+  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  obtain ⟨o, ho, hiff, -⟩ := scan_hit s.records_len.val
+    (responder.store.Server.other_than_cname_loop MI s z x) false
+    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).zone = z ∧ ¬ Beside ((recordRows MI s)[j]'hj).kind.val ∧
+      ((recordRows MI s)[j]'hj).kind ≠ responder.store.CNAME ∧ Dns.Name.Equiv y.name n)
+    (fun _ _ => True)
+    (by
+      intro i hi
+      obtain ⟨hil, y, b, hrec, hy, hown, hb⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      have hf := responder.store.Server.other_than_cname_loop.eq_1 MI s z x i
+      have hlt : i < s.records_len := by simpa using hi
+      simp only [hlt, ↓reduceIte, hrec, bind_ok, beside_cname_eq] at hf
+      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.other_than_cname_loop MI s z x) i
+        (records_room hi)
+      split at hf
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
+          bne_iff_ne, ne_eq] at hc
+        simp only [hown, bind_ok] at hf
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hf
+          right
+          refine ⟨?_, i1, hi1, hf.trans hnext⟩
+          rintro ⟨h, y', hy', -, -, -, he⟩
+          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
+          exact absurd (hb.mpr he) (by simp)
+        · simp only [↓reduceIte] at hf
+          left
+          exact ⟨⟨hil, y, hy.rr, hc.1.1, hc.1.2, hc.2, hb.mp rfl⟩, true, hf, by simp, trivial⟩
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
+          bne_iff_ne, ne_eq, not_and, not_not] at hc
+        right
+        refine ⟨?_, i1, hi1, hf.trans hnext⟩
+        rintro ⟨h, y', -, hz, hk, hc5, -⟩
+        exact hc5 (hc ⟨hz, hk⟩))
+    (by
+      intro i hi
+      have hf := responder.store.Server.other_than_cname_loop.eq_1 MI s z x i
+      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
+      simp only [this, ↓reduceIte] at hf
+      exact hf)
+    (s.records_len.val + 1) 0#usize (by omega)
+  refine ⟨o, ho, fun hn j hj y hy hz hk hc he => ?_⟩
+  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, hk, hc, he⟩
+
 end Rows
 
 /-! ## `block` -/
