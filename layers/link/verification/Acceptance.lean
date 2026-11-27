@@ -30,6 +30,7 @@ def x : ArrayLink :=
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
+    ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
     neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
     keep_ms := 60000#u64
     nd :=
@@ -58,7 +59,7 @@ def x : ArrayLink :=
     owed := Std.Array.repeat 8#usize NOTHING_OWED
     owed_start := 0#usize
     owed_len := 0#usize
-    owed_up := Std.Array.repeat 16#usize NOTHING_UP
+    owed_up := Std.Array.repeat 32#usize NOTHING_UP
     owed_up_start := 0#usize
     owed_up_len := 0#usize
     now := 0#u64
@@ -107,19 +108,33 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 W} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
-    obtain ⟨out', e, -, -, -, -, -, dst, src, -, how, -, ⟨-, -, -, -, -, -, pad, -, hwire⟩, -⟩ :=
+    obtain ⟨out', written, -, -, -, -, frame⟩ :=
       claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
         (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache
-    simp only [ok.injEq, Prod.mk.injEq, true_and] at e
-    subst e
-    have h6 := congrArg (List.take 6) hwire
-    simp [buffer, Link.Eth.header] at h6
-    rcases how with ⟨en, hen, -⟩ | ⟨-, rfl⟩ | ⟨a, b, c, d, hab, h14, -⟩
-    · simp at hen
-    · revert h6; decide
-    · simp only [allOnes, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil, List.cons.injEq] at hab
-      rw [← hab.1] at h14
-      revert h14; decide)
+    simp only [ok.injEq, Prod.mk.injEq, true_and] at written
+    subst out'
+    obtain ⟨-, dst, src, -, -, encoded⟩ := frame
+    obtain ⟨pad, -, wire⟩ := encoded.2.2
+    let data := (buffer.val.drop 14).map Link.ofWire
+    have headerWidth : (dst.toList ++ src.toList).length = 12 := by simp
+    have ipv4 : Link.u16 Link.Eth.etherTypeIPv4 = [8, 0] := by decide +kernel
+    have wireBytes :
+        Link.Eth.header ⟨dst, src, none, .typed Link.Eth.etherTypeIPv4 data⟩ ++ data ++
+          pad = (dst.toList ++ src.toList) ++ ([8, 0] ++ data ++ pad) := by
+      simp [Link.Eth.header, Link.Eth.Client.lengthType, ipv4, List.append_assoc]
+    change buffer.val.map Link.ofWire ++ List.replicate (MIN_FRAME.val - buffer.length) 0 =
+      Link.Eth.header ⟨dst, src, none, .typed Link.Eth.etherTypeIPv4 data⟩ ++ data ++
+        pad at wire
+    rw [wireBytes] at wire
+    have etherType := congrArg (fun bytes : Link.Bytes => (bytes.drop 12).take 2) wire
+    change ((buffer.val.map Link.ofWire ++ List.replicate (MIN_FRAME.val - buffer.length) 0).drop 12).take 2 =
+      (((dst.toList ++ src.toList) ++ ([8, 0] ++ data ++ pad)).drop 12).take 2 at etherType
+    have suffix : ((dst.toList ++ src.toList) ++ ([8, 0] ++ data ++ pad)).drop 12 =
+        [8, 0] ++ data ++ pad := by
+      rw [← headerWidth, List.drop_append_length]
+    rw [suffix] at etherType
+    have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
+    simp [buffer, MIN_FRAME, zero] at etherType)
   (pin := 691725683074896235)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
