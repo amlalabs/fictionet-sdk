@@ -1026,20 +1026,25 @@ state after.
 * Refused, with nothing changed, only when no datagram for the request could be
   sent whole: the request breaks a send rule, has no first hop, or is larger
   than EMTU_S (with DF set, or at a host that does not fragment). -/
-def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) :
+def Ipv4SendAtLimit (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) (mtu : Nat) :
     Ipv4SendResult → HostPaths → Prop
   | .sent hop wire, st' => ∃ d, Ipv4Sendable cfg st clockMs req hop d st' ∧
-      ((d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req) ∧ wire = [d]) ∨
+      ((d.header.totalLength.toNat ≤ mtu ∧ wire = [d]) ∨
        (cfg.discover4 = true ∧ d.header.df = true ∧
-         st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
+         mtu < d.header.totalLength.toNat ∧
          d.header.totalLength.toNat ≤ cfg.mtu4 ∧ IncreaseAllowed cfg st now (sendKey req) ∧
          wire = [d]) ∨
-       (st.sendLimit cfg (sendKey req) < d.header.totalLength.toNat ∧
-         Ipv4Fragmentation (st.sendLimit cfg (sendKey req)) d wire))
+       (mtu < d.header.totalLength.toNat ∧
+         Ipv4Fragmentation (mtu) d wire))
   | .refused, st' => st' = st ∧
       ¬ ∃ hop d st'', Ipv4Sendable cfg st clockMs req hop d st'' ∧
-        d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
+        d.header.totalLength.toNat ≤ mtu
   | .localError, st' => st' = st
+
+/-- IPv4 SEND with the path limit supplied by the route and discovery state. -/
+def Ipv4Send (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) :
+    Ipv4SendResult → HostPaths → Prop :=
+  Ipv4SendAtLimit cfg st now clockMs req (st.sendLimit cfg (sendKey req))
 
 /- RFC text (verbatim):
 RFC 1122 2.4:
