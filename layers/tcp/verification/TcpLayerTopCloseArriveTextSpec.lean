@@ -14,6 +14,7 @@ open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
 open TcpLayerTopCloseArriveUnaSpec TcpLayerTopCloseArriveAckSyncSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
+open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -100,8 +101,13 @@ theorem arrive_join_held_fin_at_reached {B E : Type}
       beforeFin.recv.edge = c.recv.edge ∧ beforeFin.recv.fin = false ∧
       beforeFin.state = c.state ∧ beforeFin.send = c.send ∧ beforeFin.now = c.now ∧
       final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.recv.fin = true ∧
-      final.recv.edge = c.recv.edge ∧ final.ack_owed = true := by
-  obtain ⟨beforeFin, joined, same, _, _, _, _, _, _, _, len, _, scan⟩ :=
+      final.recv.edge = c.recv.edge ∧ final.ack_owed = true ∧
+      RingWf lwB beforeFin.recv_buffer ∧
+      beforeFin.recv_buffer.storage = c.recv_buffer.storage ∧
+      beforeFin.recv_buffer.start = c.recv_buffer.start ∧
+      (∀ q, c.recv.next.val ≤ q → q < beforeFin.recv.next.val →
+        inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) q) := by
+  obtain ⟨beforeFin, joined, same, wf, storage, start, _, _, _, _, len, _, scan⟩ :=
     TcpLayerTopDataArriveText.arrive_join_early_held_spec lwB lwE c lo hi ringWf runs nextLe room
   have nextFin : beforeFin.recv.next = c.recv_cold.early_fin :=
     (Prod.mk.inj (TcpLayerArrive.ok_inj (scan.symm.trans reached))).1
@@ -124,8 +130,14 @@ theorem arrive_join_held_fin_at_reached {B E : Type}
   rw [fresh', nextFin] at afterNext
   change final.recv.next.val = c.recv_cold.early_fin.val + 1 at afterNext
   obtain ⟨done, edgeFinal⟩ := TcpLayerArrive.arrive_fin_fin_edge bR bM eR eM beforeFin final finRun
+  obtain ⟨reachedNext, reachedEarly, scanned, -, -, -, -, covers, -, -⟩ :=
+    TcpLayerTopDataRunsMem.assemble_runs_reached_mem_spec lwE c.early c.recv.next lo hi runs nextLe
+  have reachedFin : reachedNext = c.recv_cold.early_fin :=
+    (Prod.mk.inj (TcpLayerArrive.ok_inj (scanned.symm.trans reached))).1
+  rw [reachedFin, ← nextFin] at covers
   exact ⟨beforeFin, final, joined, finRun, nextFin, len, edge', fresh', nativeState, nativeSend,
-    nativeNow, afterNext, done, edgeFinal.trans edge', TcpLayerArrive.arrive_fin_ack_owed bR bM eR eM beforeFin final finRun⟩
+    nativeNow, afterNext, done, edgeFinal.trans edge',
+    TcpLayerArrive.arrive_fin_ack_owed bR bM eR eM beforeFin final finRun, wf, storage, start, covers⟩
 
 section Helpers
 
@@ -1646,9 +1658,44 @@ theorem take_text_fin_cap_readback {A : Type} (c : conn.Conn B E) (count : Usize
   · rw [capValue, minValue, roomValue]
 
 
+/-- The receive ring when the last text before a stored peer FIN has been
+joined. The FIN itself occupies no ring byte. -/
+def BackedFinReceiveBytes {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (c beforeFin : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) : Prop :=
+  let board := TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len
+  RingWf lwB beforeFin.recv_buffer ∧
+  (lwB.view beforeFin.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  beforeFin.recv_buffer.start = c.recv_buffer.start ∧
+  beforeFin.recv_buffer.len.val = c.recv_buffer.len.val + (c.recv_cold.early_fin.val - c.recv.next.val) ∧
+  (∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
+    inBoard board q ∨
+      (max position.val c.recv.next.val ≤ q ∧ q < min (position.val + seg.text.val) c.recv.edge.val)) ∧
+  (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB beforeFin.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
+  (∀ k, k < c.recv_cold.early_fin.val - c.recv.next.val →
+    let q := c.recv.next.val + k
+    ringByteAt lwB beforeFin.recv_buffer (c.recv_buffer.len.val + k) =
+      if inBoard board q then ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)
+      else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - position.val)) 0#u8).val)
+
+private theorem keptFin_copy_bounds {position base text edge cap q : Nat}
+    (inOrder : position ≤ base) (left : base ≤ q)
+    (textFits : cap ≤ text - (base - position)) (windowFits : cap ≤ edge - base)
+    (copied : q < base + cap) :
+    max position base ≤ q ∧ q < min (position + text) edge := by
+  omega
+
+private theorem keptFin_source_index {position base text offset cap k : Nat}
+    (inOrder : position ≤ base) (textFits : cap ≤ text - (base - position)) (copied : k < cap) :
+    base + k - position = (base - position) + k ∧
+      offset + (base + k - position) < offset + text := by
+  omega
+
 /-- A non-FIN arrival supplying new text at RCV.NXT consumes a stored FIN
 when its capped text reaches the start or interior of the backing run. -/
-theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) (lo : Nat)
     (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
@@ -1670,7 +1717,10 @@ theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
       beforeFin.recv.next = c.recv_cold.early_fin ∧
       beforeFin.state = c.state ∧ beforeFin.send = c.send ∧ beforeFin.now = c.now ∧
-      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 := by
+      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
+      BackedFinReceiveBytes lwB lwE c beforeFin seg bytes position ∧
+      final.recv_buffer = afterFin.recv_buffer ∧ final.early = afterFin.early ∧
+      beforeFin.recv.fin = false := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   have early : c.early.len ≠ 0#usize := by
@@ -1718,20 +1768,33 @@ theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   have maxBytes := usize_max_ge_slice_len bytes
   obtain ⟨from_, fromRun, fromValue⟩ := add_ok seg.at skipped (by omega)
   obtain ⟨to_, toRun, toValue⟩ := add_ok from_ capped (by omega)
-  obtain ⟨text, sliceRun, _, sliceLen⟩ := ok_of_spec
+  obtain ⟨text, sliceRun, sliceContents, sliceLen⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := from_, «end» := to_ } bytes
       (by change from_.val ≤ to_.val; omega)
       (by change to_.val ≤ bytes.length; omega))
-  dsimp only at sliceLen
+  dsimp only at sliceContents sliceLen
   let high := min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
   have highLe : high ≤ seq.LIMIT.val := (Nat.le_min.mp (Nat.le_refl high)).1.trans edge
   have starts : c.recv.next.val ≤ high :=
     Nat.le_min.mpr ⟨finAhead.trans finInside.le, Nat.le_add_right _ _⟩
-  obtain ⟨written, writeRun, writtenStorage, writtenLen, writtenCapacity, writtenWf, _⟩ :=
-    write_uncovered_total_spec iR iM eR eM lwB lwE c c.recv.next text ringWf runs.len_le
-      (Nat.le_refl _) (by omega) (by omega)
-  obtain ⟨extended, extendRun, extendStorage, _, extendLen, extendWf⟩ :=
-    ring_extend_total_spec iR iM lwB written capped writtenWf (by rw [writtenCapacity, writtenLen]; omega)
+  obtain ⟨writtenRow0, writeRun0, writtenEq, writtenWf, writtenCapacity, writtenStart,
+    writtenLen, _, oldBytes, uncoveredBytes⟩ :=
+    TcpLayerTopDataRunsMem.arrive_write_uncovered_bytes_spec lwB lwE c c.recv.next text lo high
+      ringWf runs (Nat.le_refl _) (by omega) (by
+        have limitValue : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have maxValue : U64.max = 2 ^ 64 - 1 := by
+          rw [U64.max_def]
+          simp only [U64.numBits, UScalarTy.numBits]
+        have limit : seq.LIMIT.val ≤ U64.max := by rw [limitValue, maxValue]; decide
+        exact (show c.recv.next.val + text.length ≤ seq.LIMIT.val by omega).trans limit)
+  let written := writtenRow0.recv_buffer
+  have writeRun : arrive.Conn.write_uncovered iR iM eR eM c c.recv.next text =
+      ok { c with recv_buffer := written } := writeRun0.trans (congrArg ok writtenEq)
+  obtain ⟨extended, extendRun, extendStorage, extendStart, extendLen, extendWf⟩ :=
+    ring_extend_total_spec iR iM lwB written capped writtenWf (by
+      change capped.val ≤ (lwB.view writtenRow0.recv_buffer.storage).length - writtenRow0.recv_buffer.len.val
+      rw [writtenCapacity, writtenLen]
+      omega)
   have wide : (UScalar.cast .U64 capped).val = capped.val := cast_u64_usize capped
   obtain ⟨newNext, newNextRun, newNextValue⟩ := add_ok c.recv.next (UScalar.cast .U64 capped) (by
     have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
@@ -1755,7 +1818,8 @@ theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
   obtain ⟨remaining, reached⟩ :=
     TcpLayerTopDataRunsMem.assemble_runs_reaches_stored_fin lwE c.early newNext
       c.recv_cold.early_fin lo high runs backed'
-  obtain ⟨beforeFin, afterFin, joined, finRun, stored, _, _, _, state, sender, now, finNext, done, _, _⟩ :=
+  obtain ⟨beforeFin, afterFin, joined, finRun, stored, joinedLen, _, beforeFresh, state, sender, now,
+    finNext, done, _, _, joinedWf, joinedStorage, joinedStart, joinedCoverage⟩ :=
     arrive_join_held_fin_at_reached lwB lwE writtenRow lo high extendWf runs
       nextBelow fits reached (by change c.recv_cold.early_fin.val < c.recv.edge.val; exact finInside)
       edge fresh
@@ -1765,8 +1829,112 @@ theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     incarnation.ack_owed := owed, incarnation.timers := timers,
     incarnation.recv := { changed.recv with
       unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 } }
+  have reachedAt : beforeFin.recv.next = c.recv_cold.early_fin := stored
+  have writtenLen' : written.len.val = c.recv_buffer.len.val := congrArg UScalar.val writtenLen
+  have extendedLen : extended.len.val = c.recv_buffer.len.val + capped.val := by
+    rw [extendLen, writtenLen']
+  have cappedAtFin : capped.val ≤ c.recv_cold.early_fin.val - c.recv.next.val := by
+    rw [cappedValue, capValue]
+    exact Nat.min_le_right _ _
+  have nextValue : newNext.val = c.recv.next.val + capped.val :=
+    newNextValue.trans (congrArg (c.recv.next.val + ·) wide)
+  have composedLen : beforeFin.recv_buffer.len.val =
+      c.recv_buffer.len.val + (c.recv_cold.early_fin.val - c.recv.next.val) := by as_aux_lemma =>
+    change beforeFin.recv_buffer.len.val =
+      extended.len.val + (c.recv_cold.early_fin.val - newNext.val) at joinedLen
+    rw [joinedLen, extendedLen, nextValue, Nat.add_assoc, ← Nat.sub_sub, Nat.add_sub_of_le cappedAtFin]
+  have ringOrigin (k : Nat) :
+      ringByteAt lwB beforeFin.recv_buffer k = ringByteAt lwB writtenRow0.recv_buffer k := by as_aux_lemma =>
+    change beforeFin.recv_buffer.storage = extended.storage at joinedStorage
+    change beforeFin.recv_buffer.start = extended.start at joinedStart
+    simp only [ringByteAt, joinedStorage, joinedStart, extendStorage, extendStart, written]
+  have capText : capped.val ≤ seg.text.val - (c.recv.next.val - position.val) := by
+    rw [cappedValue, capValue]
+    exact (Nat.min_le_left _ _).trans ((Nat.min_le_left _ _).trans (Nat.min_le_left _ _))
+  have capWindow : capped.val ≤ c.recv.edge.val - c.recv.next.val := by
+    rw [cappedValue, capValue]
+    exact (Nat.min_le_left _ _).trans ((Nat.min_le_left _ _).trans (Nat.min_le_right _ _))
+  have coverage : ∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
+      inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) q ∨
+        (max position.val c.recv.next.val ≤ q ∧ q < min (position.val + seg.text.val) c.recv.edge.val) := by as_aux_lemma =>
+    intro q left right
+    by_cases copied : q < newNext.val
+    · right
+      rw [nextValue] at copied
+      exact keptFin_copy_bounds inOrder left capText capWindow copied
+    · left
+      exact joinedCoverage q (Nat.le_of_not_gt copied) (by rwa [reachedAt])
+  have finishFits : c.recv_cold.early_fin.val ≤ high := by
+    obtain ⟨run, member, ending, _⟩ := backed
+    rw [← ending]
+    exact (runs.within run member).2
+  have ringBytes : BackedFinReceiveBytes lwB lwE c beforeFin seg bytes position := by as_aux_lemma =>
+    refine ⟨joinedWf, ?_, ?_, composedLen, coverage, ?_, ?_⟩
+    · change beforeFin.recv_buffer.storage = extended.storage at joinedStorage
+      rw [joinedStorage, extendStorage]
+      exact writtenCapacity
+    · change beforeFin.recv_buffer.start = extended.start at joinedStart
+      rw [joinedStart, extendStart]
+      exact writtenStart
+    · intro k hk
+      rw [ringOrigin]
+      exact oldBytes k hk
+    · intro k hk
+      dsimp only
+      have finishCapacity : c.recv_cold.early_fin.val ≤
+          c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :=
+        finishFits.trans (Nat.min_le_right _ _)
+      have available : k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+        have upper := Nat.sub_le_sub_right finishCapacity c.recv.next.val
+        rw [Nat.add_sub_cancel_left] at upper
+        exact hk.trans_le upper
+      rw [ringOrigin, uncoveredBytes k available]
+      by_cases held : inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len)
+          (c.recv.next.val + k)
+      · have noWrite : ¬ (c.recv.next.val ≤ c.recv.next.val + k ∧
+            c.recv.next.val + k < c.recv.next.val + text.length ∧
+            ¬ inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len)
+              (c.recv.next.val + k)) := fun writing => writing.2.2 held
+        rw [ite_eq_right_of_eq_false _ _ (eq_false noWrite),
+          ite_eq_left_of_eq_true _ _ (eq_true held)]
+      · have copied : c.recv.next.val + k < newNext.val := by
+          by_contra beyond
+          have beforeMarker : c.recv.next.val + k < beforeFin.recv.next.val := by
+            rw [reachedAt, ← Nat.add_sub_of_le finAhead]
+            exact Nat.add_lt_add_left hk _
+          exact held (joinedCoverage _ (Nat.le_of_not_gt beyond) beforeMarker)
+        have copiedIndex : k < capped.val := by
+          rw [nextValue] at copied
+          exact Nat.lt_of_add_lt_add_left copied
+        have textSize : text.length = capped.val := by
+          rw [sliceLen, toValue, Nat.add_sub_cancel_left]
+        have index : k < text.val.length := by
+          change k < text.length
+          rwa [textSize]
+        obtain ⟨source, sourceBound⟩ := keptFin_source_index (offset := seg.at.val)
+          inOrder capText copiedIndex
+        have originalIndex : seg.at.val + (c.recv.next.val + k - position.val) < bytes.val.length :=
+          sourceBound.trans_le fit
+        have sliced : text.val.getD k 0#u8 =
+            bytes.val.getD (seg.at.val + (c.recv.next.val + k - position.val)) 0#u8 := by
+          rw [List.getD_eq_getElem _ _ index, List.getD_eq_getElem _ _ originalIndex]
+          have item : text.val[k]? = bytes.val[seg.at.val + (c.recv.next.val + k - position.val)]? := by
+            rw [sliceContents]
+            have withinSlice : k < to_.val - from_.val := by
+              rw [toValue, Nat.add_sub_cancel_left]
+              exact copiedIndex
+            simp only [List.slice, List.getElem?_take_of_lt withinSlice, List.getElem?_drop]
+            rw [fromValue, skippedValue, source, Nat.add_assoc]
+          rw [List.getElem?_eq_getElem index, List.getElem?_eq_getElem originalIndex] at item
+          exact Option.some.inj item
+        have writtenAt : c.recv.next.val ≤ c.recv.next.val + k ∧
+            c.recv.next.val + k < c.recv.next.val + text.length ∧
+            ¬ inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len)
+              (c.recv.next.val + k) := ⟨Nat.le_add_right _ _, Nat.add_lt_add_left index _, held⟩
+        rw [ite_eq_left_of_eq_true _ _ (eq_true writtenAt),
+          ite_eq_right_of_eq_false _ _ (eq_false held), Nat.add_sub_cancel_left, sliced]
   refine ⟨decide (capped = offered), beforeFin, afterFin, final, ?_,
-    finRun, stored, state, sender, now, done, finNext⟩
+    finRun, stored, state, sender, now, done, finNext, ringBytes, rfl, rfl, beforeFresh⟩
   have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
   have noFlag : ((0#u8) != 0#u8) = false := by decide
@@ -1781,6 +1949,34 @@ theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     writeRun, extendRun, newNextRun, arrive_has_spec, noNewFin, noFlag,
     Bool.false_eq_true, Bool.false_and, joined, uncurry_apply_pair, changed, textRun, final, capped]
 
+
+theorem take_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) (lo : Nat)
+    (ringWf : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early lo
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val ≤ seq.LIMIT.val)
+    (fresh : c.recv.fin = false)
+    (inOrder : position.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - position.val < seg.text.val)
+    (noNewFin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (backed : ∃ run ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      run.2 = c.recv_cold.early_fin.val ∧
+      run.1 ≤ c.recv.next.val + min
+        (min (min (seg.text.val - (c.recv.next.val - position.val)) (c.recv.edge.val - c.recv.next.val))
+          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_cold.early_fin.val - c.recv.next.val)) :
+    ∃ (whole : Bool) (beforeFin afterFin final : conn.Conn B E),
+      arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (whole, final) ∧
+      arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
+      beforeFin.recv.next = c.recv_cold.early_fin ∧
+      beforeFin.state = c.state ∧ beforeFin.send = c.send ∧ beforeFin.now = c.now ∧
+      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 := by
+  obtain ⟨whole, beforeFin, afterFin, final, took, finish, atFin, state, sender, now,
+    consumed, next, -⟩ := take_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE c seg bytes position lo
+      ringWf runs kept edge fresh inOrder newText noNewFin fit backed
+  exact ⟨whole, beforeFin, afterFin, final, took, finish, atFin, state, sender, now, consumed, next⟩
 
 /-- A non-FIN segment at RCV.NXT consumes a stored FIN when its capped
 text reaches the start or interior of the FIN's backing run. -/
@@ -2399,7 +2595,7 @@ private theorem hold_fin_cases (c c' : conn.Conn B E) (at_ : U64)
 
 /-- The native text-arrival path can consume a previously queued FIN without
 a FIN bit on the segment that fills the gap. -/
-theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position textPos : U64) (lo : Nat)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (mask : ColdMaskSound c) (ringWf : RingWf lwB c.recv_buffer)
@@ -2424,7 +2620,9 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
       arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
       beforeFin.recv.next = c.recv_cold.early_fin ∧
       beforeFin.state = c.state ∧ beforeFin.send = c.send ∧ beforeFin.now = c.now ∧
-      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 := by
+      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
+      BackedFinReceiveBytes lwB lwE c beforeFin seg bytes textPos ∧
+      final.recv_buffer = beforeFin.recv_buffer ∧ final.early.len = 0#usize := by
   have stateSelf : { c with incarnation.state := c.state } = c := by cases c; rfl
   have stateRun : (match c.state with
       | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
@@ -2472,8 +2670,8 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
     rw [windowVal]
     exact Nat.sub_pos_of_lt (Nat.lt_of_le_of_lt keptS.1 keptS.2)
   obtain ⟨whole, beforeFin, afterFin, final, taken, finish, beforeNext, beforeState,
-      beforeSend, beforeNow, consumed, next⟩ :=
-    take_text_reaches_backed_fin iR iM eR eM lwB lwE s seg bytes textPos lo
+      beforeSend, beforeNow, consumed, next, storage, finalBuffer, finalRuns, beforeFresh⟩ :=
+    take_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE s seg bytes textPos lo
       (by rw [sRing]; exact ringWf) (by rw [sEarly, sNext, sEdge, sRing]; exact runs)
       keptS (by rw [sEdge]; exact edge.le) (sFin.trans fresh)
       (by rw [sNext]; exact inOrder) (by rw [sNext]; exact newText) noNewFin fit
@@ -2484,8 +2682,18 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
     change ¬ seq.LIMIT.val ≤ final.recv.next.val
     have below : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
     omega
+  have storage' : BackedFinReceiveBytes lwB lwE c beforeFin seg bytes textPos := by
+    simpa only [BackedFinReceiveBytes, sRing, sNext, sEdge, sEarly, sMarker] using storage
+  have actualState : beforeFin.state = .Established ∨ beforeFin.state = .FinWait1 ∨
+      beforeFin.state = .FinWait2 := by rw [beforeState, sState]; exact state
+  have beforeBound : beforeFin.recv.next.val < seq.LIMIT.val := by
+    rw [beforeNext]
+    exact Nat.lt_trans kept.2 edge
+  obtain ⟨ringAfterFin, runsAfterFin⟩ :=
+    arrive_fin_open_receive_storage actualState beforeFresh beforeBound finish
   refine ⟨beforeFin, afterFin, final, ?_, finish, beforeNext, beforeState.trans sState,
-    beforeSend.trans sSend, beforeNow.trans sNow, consumed, next⟩
+    beforeSend.trans sSend, beforeNow.trans sNow, consumed, next, storage',
+    finalBuffer.trans ringAfterFin, by rw [finalRuns, runsAfterFin]⟩
   have noFlag : ((0#u8) != 0#u8) = false := by decide
   have urgentRun' : (if (((seg.flags &&& arrive.URG) != 0#u8) && true) && (¬ c.recv.fin) then
       arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok s := by
@@ -2497,6 +2705,39 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
   simp only [bind_ok, nonempty, decide_true, Bool.true_and, ↓reduceIte, windowRun, openWindow,
     taken, uncurry_apply_pair, arrive_has_spec, noNewFin, noFlag, Bool.false_and,
     Bool.false_eq_true, noReset]
+
+theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position textPos : U64) (lo : Nat)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (mask : ColdMaskSound c) (ringWf : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early lo
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (fresh : c.recv.fin = false)
+    (positionRun : seq.lift_seq c.recv.next seg.seq = ok position)
+    (textPosRun : position + core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = ok textPos)
+    (inOrder : textPos.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPos.val < seg.text.val)
+    (noNewFin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (backed : ∃ run ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      run.2 = c.recv_cold.early_fin.val ∧
+      run.1 ≤ c.recv.next.val + min
+        (min (min (seg.text.val - (c.recv.next.val - textPos.val)) (c.recv.edge.val - c.recv.next.val))
+          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_cold.early_fin.val - c.recv.next.val)) :
+    ∃ (beforeFin afterFin final : conn.Conn B E),
+      arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
+      arrive.Conn.arrive_fin iR iM eR eM beforeFin = ok afterFin ∧
+      beforeFin.recv.next = c.recv_cold.early_fin ∧
+      beforeFin.state = c.state ∧ beforeFin.send = c.send ∧ beforeFin.now = c.now ∧
+      final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 := by
+  obtain ⟨beforeFin, afterFin, final, arrived, finished, atFin, beforeState, beforeSend, beforeNow,
+    consumed, next, -⟩ := arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE c seg bytes
+      position textPos lo state mask ringWf runs kept edge fresh positionRun textPosRun inOrder
+      newText noNewFin fit backed
+  exact ⟨beforeFin, afterFin, final, arrived, finished, atFin, beforeState, beforeSend,
+    beforeNow, consumed, next⟩
 
 theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
@@ -3315,10 +3556,12 @@ end ConnText
 #print axioms join_early_held_readback
 #print axioms take_text_fin_cap_readback
 #print axioms take_text_reaches_backed_fin
+#print axioms take_text_reaches_backed_fin_with_bytes
 #print axioms take_text_with_backed_fin
 #print axioms arrive_fin_open_timer_frame
 #print axioms arrive_fin_nonreceiving_timer_frame
 #print axioms arrive_text_reaches_backed_fin
+#print axioms arrive_text_reaches_backed_fin_with_bytes
 #print axioms arrive_text_open_total_timer_spec
 #print axioms arrive_text_open_total_frame_spec
 #print axioms arrive_text_open_total_spec
