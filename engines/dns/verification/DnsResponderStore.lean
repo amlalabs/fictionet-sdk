@@ -121,6 +121,22 @@ structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O 
   blocked : ∀ b ∈ blockedRows MI s, ∃ n, NameAt (octetsOf MI s) s.octets_len.val b.name.val b.len.val n ∧
     ∀ x ∈ (dataOf MI s).held, ¬ Dns.Name.AtOrBelow x.name n
 
+/-- The invariant reads the stage and sections arenas only through their
+lengths, and never the scratch: a call that writes them in place keeps it. -/
+theorem StoreGood.frame {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) (t : S) (t2 : X) (sc : fictionet_proto_dns.dns_message.Scratch)
+    (hst : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length)
+    (hsec : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rs →
+      ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
+        rs'.length = rs.length) :
+    StoreGood MI config { s with arenas := { s.arenas with stage := t, sections := t2 }, scratch := sc } := by
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, h10, h11, h12, h13, h14, h15⟩ := hg
+  obtain ⟨st', hst', hstl⟩ := hst st hst0
+  obtain ⟨sec', hsec', hsecl⟩ := hsec sec hsec0
+  exact ⟨⟨h1, h2, h3, h4, h5, h6, sec', st', hsec', hst', by omega, by omega, by
+    rw [hsecl, hstl]; exact h9⟩, h10, h11, h12, h13, h14, h15⟩
+
 end Inv
 
 /-! ## Helpers -/
