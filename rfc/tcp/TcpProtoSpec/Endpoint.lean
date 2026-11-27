@@ -4104,17 +4104,40 @@ def synLost (p : List Event) : Bool :=
       included in this calculation.
 -/
 
-/-- New data sent since the first duplicate ACK of the current run: the
-data limited transmit sent (RFC 5681 §3.2 step 2), reset on advancing ACK or
-retransmission timeout. -/
+/-- The last duplicate ACK received carried SACK information not reported
+before (RFC 5681 §3.2 step 1). -/
+def newSackInfo (p : List Event) : Bool :=
+  match (rxs p).getLast? with
+  | none => false
+  | some r =>
+    let earlier := (rxs p).dropLast.flatMap fun z => z.seg.sackValues.flatten
+    r.seg.sackValues.flatten.any fun b =>
+      !earlier.any fun e => SackBlock.within b e
+
+/-- The duplicate ACKs authorize a Limited Transmit send only before
+recovery, and only with new information when the peer uses SACK. -/
+def limitedTransmitAllowed (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  let p := proj tr
+  let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
+  decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
+    (!sackUsed || newSackInfo p)
+
+/-- Limited Transmit octets excluded from the loss threshold. A new send
+at SND.NXT uses the duplicate ACK allowance once the flight reaches cwnd.
+Advancing ACKs and retransmission timeouts reset the count. -/
 def limitedSent (a : Agreed) (tr : List (Entry Message)) : Nat :=
-  ((prefixes tr).foldl (fun acc pe => match pe.2 with
-    | .received x _ =>
-      if acksNew a (proj pe.1) x then (false, 0)
-      else if isDuplicateAck a (proj pe.1) x then (true, acc.2) else acc
-    | .sent x _ => if acc.1 then (true, acc.2 + newOctets a (proj pe.1) x.seg) else acc
-    | .timerExpired _ => (false, 0)
-    | _ => acc) (false, 0)).2
+  (prefixes tr).foldl (fun count (pre, event) =>
+    let p := proj pre
+    match event with
+    | .received x _ => if acksNew a p x then 0 else count
+    | .sent x _ =>
+      if limitedTransmitAllowed a pre &&
+          (congestionNow pre).any (fun c => decide (c.cwnd ≤ flightSize a p)) &&
+          (x.seg.header.seq == (sndState a p).nxt) then
+        count + newOctets a p x.seg
+      else count
+    | .timerExpired _ => 0
+    | _ => count) 0
 
 theorem limitedSent_snoc_received_old (a : Agreed) (tr : List (Entry Message))
     (x : Rx) (m : RecvMore) (h : acksNew a (proj tr) x = false) :
@@ -4122,7 +4145,6 @@ theorem limitedSent_snoc_received_old (a : Agreed) (tr : List (Entry Message))
   unfold limitedSent
   rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
   simp only [h, Bool.false_eq_true, ↓reduceIte]
-  split <;> rfl
 
 theorem limitedSent_snoc_report (a : Agreed) (tr : List (Entry Message))
     (t : Nat) (r : Report) : limitedSent a (tr ++ [.report t r]) = limitedSent a tr := by
@@ -4938,16 +4960,6 @@ def CaPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
       new SACK information.
 -/
 
-/-- The last duplicate ACK received carried SACK information not reported
-before (RFC 5681 §3.2 step 1). -/
-def newSackInfo (p : List Event) : Bool :=
-  match (rxs p).getLast? with
-  | none => false
-  | some r =>
-    let earlier := (rxs p).dropLast.flatMap fun z => z.seg.sackValues.flatten
-    r.seg.sackValues.flatten.any fun b =>
-      !earlier.any fun e => SackBlock.within b e
-
 /- RFC 5681 §2, verbatim:
 
   CONGESTION WINDOW (cwnd): A TCP state variable that limits the amount
@@ -5061,9 +5073,7 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
           (((withPrefix p).filter fun q => match q.2 with
             | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
             | _ => false).length) < iwSegs) ∧
-        let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
-        let limited := decide (1 ≤ dupAcks a pe.1 ∧ dupAcks a pe.1 ≤ 2) && !inRecovery a pe.1 &&
-          (!sackUsed || newSackInfo p)
+        let limited := limitedTransmitAllowed a pe.1
         let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
         ∀ i < x.seg.data.length,
           let y := x.seg.firstDataSeq + UInt32.ofNat i
