@@ -126,6 +126,56 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
 
 #print axioms deferred_chosen_first_trace
 
+/-- A first wired segment starts its native retry history without an expiry. -/
+theorem first_wire_retry_readback {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
+    (inactive : earliestRtoPosition a tr ≠ some (UInt32.ofNat row.send.una.val))
+    (noDeferred : deferredRtoOrigin a tr = none)
+    (noStall : stalledSince a tr (UInt32.ofNat row.send.una.val) = none)
+    (stream : streamSend a (proj tr) x.seg = true)
+    (occupies : TcpProtoSpec.occupies x.seg (UInt32.ofNat row.send.una.val) = true)
+    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat row.send.una.val))
+    (clock : row.retrans.una_since.val = x.t) (count : row.retrans.retransmissions = 0#u8) :
+    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val) =
+        some row.retrans.una_since.val ∧
+      row.retrans.retransmissions.val = min
+        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat row.send.una.val)) U8.max := by
+  constructor
+  · rw [ordinaryRtoStallSince, deferredRtoOrigin_snoc_sent, noDeferred]
+    simp only [Option.filter_none, Option.map_none, Option.none_or, clock]
+    unfold stalledSince at noStall ⊢
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [noStall]
+    simp [stream, occupies]
+  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest,
+      retransmissionTimeouts_of_no_position a tr _ inactive, count]
+    rfl
+
+/-- The first wire send after deferral carries the armed clock and count. -/
+theorem first_deferred_retry_readback {B E : Type} (waiting sent : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore) (origin : DeferredSend)
+    (deferred : deferredRtoOrigin a tr = some origin)
+    (position : origin.seq = UInt32.ofNat waiting.send.una.val)
+    (sendUna : sent.send.una = waiting.send.una)
+    (clockKept : sent.retrans.una_since = waiting.retrans.una_since)
+    (countKept : sent.retrans.retransmissions = waiting.retrans.retransmissions)
+    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat waiting.send.una.val) =
+      some waiting.retrans.una_since.val)
+    (count : waiting.retrans.retransmissions.val = min
+      (retransmissionTimeouts a tr (UInt32.ofNat waiting.send.una.val)) U8.max) :
+    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
+        some sent.retrans.una_since.val ∧
+      sent.retrans.retransmissions.val = min
+        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
+  constructor
+  · rw [sendUna, clockKept]
+    unfold ordinaryRtoStallSince at clock ⊢
+    rw [deferredRtoOrigin_snoc_sent]
+    simpa [deferred, position] using clock
+  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest, sendUna, countKept]
+    exact count
+
 /-- A receive cannot create a lower-layer handoff. An ACK that drains
 the outstanding wire range also ends an older handoff for that range. -/
 theorem deferredOrigin_after_idle_receive (a : Agreed) (tr : List (Entry Message))

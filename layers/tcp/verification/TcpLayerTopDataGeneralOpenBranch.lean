@@ -527,7 +527,9 @@ theorem aogw_ack_with_text {B E : Type}
           c'.state = textOutput.state ∧
           (TcpLayerTopInv.ColdMaskSound textOutput → TcpLayerTopInv.ColdMaskSound c') ∧
           c'.recv = textOutput.recv ∧ c'.recv_buffer = textOutput.recv_buffer ∧
-          c'.early = textOutput.early ∧ c'.recv_cold.early_fin = textOutput.recv_cold.early_fin) := by
+          c'.early = textOutput.early ∧ c'.recv_cold.early_fin = textOutput.recv_cold.early_fin ∧
+          (textOutput.ack_owed = true → c'.ack_owed = true) ∧
+          (c'.state ≠ .Closed → textOutput.ack_owed = true → c'.owes = true)) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -621,14 +623,14 @@ theorem aogw_ack_with_text {B E : Type}
         c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state ∧
         (TcpLayerTopInv.ColdMaskSound c6 → TcpLayerTopInv.ColdMaskSound c7) ∧
         c7.recv = c6.recv ∧ c7.recv_buffer = c6.recv_buffer ∧ c7.early = c6.early ∧
-        c7.recv_cold.early_fin = c6.recv_cold.early_fin := by
+        c7.recv_cold.early_fin = c6.recv_cold.early_fin ∧ (c6.ack_owed = true → c7.ack_owed = true) := by
       split at hposted
       · rw [← ok_inj hposted]
-        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl, id⟩
       · cases hs : c6.incarnation.state <;>
           simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
           rw [← ok_inj hposted] <;>
-          refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl⟩ <;>
+          refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, fun owed => by first | rfl | exact owed⟩ <;>
           intro sound <;>
           simpa only [TcpLayerTopInv.ColdMaskSound, TcpLayerTopInv.coldTx, TcpLayerTopInv.coldRx,
             conn.Conn.state, hs] using sound
@@ -647,7 +649,9 @@ theorem aogw_ack_with_text {B E : Type}
       · rw [← hc]; exact posted.2.1
       · rw [← hc]; exact posted.2.2.1
       · rw [← hc]; exact selected.1.trans posted.2.2.2.1
-      · rw [← hc, selected.1]; exact posted.2.2.2.2
+      · rw [← hc, selected.1]
+        obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, ack⟩ := posted
+        exact ⟨sound, recv, buffer, early, marker, ack, fun live _ => (live (selected.1.symm.trans (hclosed hb))).elim⟩
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
@@ -665,7 +669,9 @@ theorem aogw_ack_with_text {B E : Type}
         · rw [← hc]; exact posted.2.1
         · rw [← hc]; exact posted.2.2.1
         · rw [← hc]; exact selected.1.trans posted.2.2.2.1
-        · rw [← hc, selected.1]; exact posted.2.2.2.2
+        · rw [← hc, selected.1]
+          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, ack⟩ := posted
+          exact ⟨sound, recv, buffer, early, marker, ack, fun _ _ => rfl⟩
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_, ?_⟩
@@ -675,7 +681,11 @@ theorem aogw_ack_with_text {B E : Type}
         · rw [← hc]; exact posted.2.1
         · rw [← hc]; exact posted.2.2.1
         · rw [← hc]; exact selected.1.trans posted.2.2.2.1
-        · rw [← hc, selected.1]; exact posted.2.2.2.2
+        · rw [← hc, selected.1]
+          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, ack⟩ := posted
+          exact ⟨sound, recv, buffer, early, marker, ack, fun _ acked => by
+            have owed : c7.incarnation.ack_owed = true := ack acked
+            simp [owed] at hnot⟩
 
 theorem aogw_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
