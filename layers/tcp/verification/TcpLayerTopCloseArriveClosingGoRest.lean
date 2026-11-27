@@ -1023,10 +1023,12 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rtt_min_floor := r_rmf
       timers_wake_eq := t_wake
       owed_conn_replies := r_ocr
-      active_open_syn_due := r_aos
+      active_open_syn_due := fun state next => Or.inl (r_aos state next)
       ack_deadline_armed := by rw [hrid]; exact hreact
       unacked_rto_armed := fun t0 ht0 => ?_
-      zwp_armed := r_zwp
+      zwp_armed := fun b peer buffered => by
+        obtain ⟨persist, retransmit⟩ := r_zwp b peer buffered
+        exact ⟨fun same => (persist same).imp id (fun armed => armed.imp id Or.inr), retransmit⟩
       fin_queued_progress := r_fqp
       fin_queued_ready := r_fqr
       unsent_progress := r_up
