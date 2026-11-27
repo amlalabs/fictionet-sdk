@@ -35,6 +35,27 @@ namespace TcpLayerTopTimersRtoRfc
 
 variable {Message : Type}
 
+/-- The actual arming decision reads the physical send range and the retained
+handoff marker before choosing a new logical origin for the matched record. -/
+theorem first_deferred_origin_of_row {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (issUna : row.send.iss.val ≤ row.send.una.val)
+    (plan : output.Plan) (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true)
+    (origin : row.send.una = row.send.max → row.retrans.first_handoff = .None →
+      deferredRtoOrigin inc.agreed (entries inc.log) = none) :
+    earliestOutstanding inc.agreed inc.proto = none ∧
+      deferredRtoOrigin inc.agreed (entries inc.log) = none := by
+  obtain ⟨same, unused⟩ := TcpLayerTopTimersChosen.canArmDeferredFirst_origin row plan ready
+  have bounded : row.send.max.val - row.send.una.val ≤ 1073741826 := by rw [same]; simp
+  have unaMax : row.send.una.val ≤ row.send.max.val := by rw [same]
+  have wire := earliestOutstanding_of_row matched four issUna unaMax bounded
+  have noFlight : ¬ row.send.una.val < row.send.max.val := by rw [same]; exact Nat.lt_irrefl _
+  exact ⟨wire.trans (ite_eq_right noFlight), origin same unused⟩
+
 /-- An actual first-segment handoff starts the same retry stall in the row and
 the endpoint log. Recording the handoff contributes no timer expiry. -/
 theorem arm_deferred_first_trace_count {B E : Type}
