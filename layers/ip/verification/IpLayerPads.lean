@@ -51,9 +51,14 @@ private theorem route6_for_not_now (self : Host M A4 A6 R4 R6 Sl Re Ms Mb)
             split at h
             · simp at h
             · split at h
-              · split at h
-                · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
-                · simp at h
+              · cases hi : initialization6 { rq with source := .V6 s, options := () } d with
+                | ret b =>
+                  rw [hi] at h; simp only [bind_ok] at h
+                  split at h
+                  · cases hr : Host.next_hop6 mem self d <;> rw [hr] at h <;> simp at h
+                  · simp at h
+                | vis _ _ => rw [hi] at h; simp at h
+                | div => rw [hi] at h; simp at h
               · rcases hl6 : self.last6 with ⟨lsrc, ldst, lhop⟩
                 rw [hl6] at h
                 cases lhop with
