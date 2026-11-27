@@ -186,13 +186,13 @@ theorem rto_te_cond {net : Network} {now : U64}
     (hntw : r.state ≠ .TimeWait)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val)
     (hdiff : r.send.max.val - r.send.una.val ≤ 1073741826)
-    (huna_le : r.retrans.una_since.val ≤ now.val)
-    (hprobe_le : r.retrans.probe_since = seq.FAR ∨ r.retrans.probe_since.val ≤ now.val)
     (hr2s : r.retrans.r2_syn_ms = 180000#u64)
     (hcount : (rtoExpiryCount r).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat r.send.una.val)) U8.max)
     (stallFinite : (rtoSince r).val < seq.FAR.val)
+    (logicalClock : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) =
+      some (rtoSince r).val)
     (hret : r.timers.retransmit.val ≤ now.val)
     (finite : r.timers.retransmit ≠ seq.FAR)
     (hut : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -206,7 +206,10 @@ theorem rto_te_cond {net : Network} {now : U64}
       (Nat.le_of_lt flight) hdiff
     simp only [flight, ↓reduceIte] at heo
     have hproj : proj (entries inc.log) = inc.proto := rfl
-    rw [hproj, heo] at hy
+    have position : earliestRtoPosition inc.agreed (entries inc.log) =
+        some (UInt32.ofNat r.send.una.val) := by
+      simp [earliestRtoPosition, hproj, heo]
+    rw [position] at hy
     obtain rfl := Option.some.inj hy
     have hth' := thresholds_of_row hrm hft hiss hlt hr2s hsa
     dsimp only at hth'
@@ -228,17 +231,10 @@ theorem rto_te_cond {net : Network} {now : U64}
     let tr := entries inc.log
     have out : outstanding (sndState inc.agreed (proj tr)) pos = true :=
       TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
-    have finiteClock : (if r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64
-        then r.retrans.probe_since else r.retrans.una_since).val < seq.FAR.val := by
-      by_cases syn : r.send.una = r.send.iss <;> by_cases window : r.send.window = 0#u64 <;>
-        simpa [rtoSince, rtoZwp, rtoSyn, syn, window] using stallFinite
-    have clock := reached_of_row now R.val hrm hft hntw hiss hlt huna_le hprobe_le hsa
-      (Or.inl finiteClock)
-    dsimp only at clock
     change r2ReachedAtTimeout inc.agreed tr pos now.val (.timeoutsAndElapsed 4 R.val) = true at hreach
     change reached inc.agreed (tr ++ [.timerExpired now.val]) pos now.val
       (.timeoutsAndElapsed 4 R.val) = true at hreach
-    rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ out, clock] at hreach
+    rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ out] at hreach
     rw [Bool.and_eq_true] at hreach
     obtain ⟨after, time⟩ := hreach
     change decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) pos) =
@@ -253,12 +249,16 @@ theorem rto_te_cond {net : Network} {now : U64}
       have native : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
       rw [native]
       omega
-    have elapsed := of_decide_eq_true time
+    change (rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).any
+      (fun f => decide (f + R.val ≤ now.val)) = true at time
+    rw [logicalClock] at time
+    simp only [Option.any_some, decide_eq_true_eq] at time
+    have elapsed : R.val ≤ now.val - (rtoSince r).val := by omega
     by_contra hpa
     apply hnr2
     unfold R2Hit
     dsimp only
-    refine ⟨elapsed.1, count, hRlt, elapsed.2, fun hz => hpa ?_⟩
+    refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
     exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
