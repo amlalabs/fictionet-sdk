@@ -367,8 +367,8 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       unsent_progress := fun h => absurd h hnft }
   · exact incReopens_end_next inc (endInc inc x m) (listenNext inc x m) init hrec.2.2.2.1 hnres rfl
       (fun h => by cases h) (fun _ _ h => absurd h hnreop)
-  · intro _ _ reopened
-    cases reopened.1
+  · intro y m0 hcar
+    cases hcar.1
   · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
       fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
   · -- The next log listens on the row's binding, which no other record's overlaps.
