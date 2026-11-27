@@ -662,6 +662,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextArrive
 -- SYN-SENT: the peer SYN split (ACK x send MSS), the zero-MSS full-ring leaf, case e and SynSentRemainder.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentProcess
+-- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.

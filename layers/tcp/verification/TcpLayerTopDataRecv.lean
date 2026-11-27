@@ -1190,11 +1190,13 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have fresh : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row last) →
                 row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 last' := by
               intro oldFresh st
-              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho⟩ := oldFresh (hr_state ▸ st)
+              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf⟩ := oldFresh (hr_state ▸ st)
               refine ⟨by rw [hr_timers]; exact a, by rw [show row1.recv = row.recv from by rw [hrow'_eq]]; exact u,
                 hurg0 g, by rw [hr_rnext, hr_redge, marker]; exact f, by rw [hproto']; exact o,
                 by rw [hsc]; exact tb, by rw [hsc, hr_now]; exact Nat.le_trans ta hnow_mono,
-                by rw [hsc]; exact pl, by rw [hecn]; exact ec, by rw [hecn]; exact ho⟩
+                by rw [hsc]; exact pl, by rw [hecn]; exact ec, by rw [hecn]; exact ho,
+                by rw [marker]; exact ef, by rw [hproto']; exact bz, by rw [hr_agreed]; exact so,
+                by rw [show row1.retrans = row.retrans from by rw [hrow'_eq]]; exact pf⟩
             have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
               intro L hL
               subst hL
