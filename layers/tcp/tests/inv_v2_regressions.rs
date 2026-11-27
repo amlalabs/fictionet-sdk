@@ -2744,19 +2744,19 @@ fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
 }
 
 /// `#223` & `#224`:
-/// - `sent_idle_restart` must set `ecn.cwr_owed = true` when `Ecn::On` and idle
-///   restart lowers `cwnd` (RFC 3168 §6.1.2).
+/// - An idle restart that lowers `cwnd` with `Ecn::On` owes no CWR: CWR
+///   answers an ECN-Echo, and an idle restart is not one (RFC 3168 §6.1.2).
 /// - `row_would_owe_reset` must NOT refuse a segment with `Untaken` solely
 ///   because `keep_alive_at` is due when `user_timeout_at` is `FAR` (keep-alive
 ///   expiry itself never closes the row).
 #[test]
-fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
+fn reg_idle_restart_owes_no_cwr_and_keep_alive_at_does_not_block_take() {
     use fictionet_layer_tcp::Ecn;
     let mut a = make_host(1, 1, 82);
     let mut b = make_host(1, 1, 83);
     establish_pair(&mut a, &mut b, 0, 19023, 80, 10);
 
-    // Part 1: sent_idle_restart with Ecn::On lowers cwnd -> sets ecn.cwr_owed.
+    // Part 1: an idle restart with Ecn::On lowers cwnd and owes no CWR.
     a.rows[0].incarnation.agreed.ecn = Ecn::On;
     a.rows[0].incarnation.ecn.cwr_owed = false;
     a.rows[0].incarnation.congestion.cwnd = 10 * a.rows[0].incarnation.congestion.mss;
@@ -2771,8 +2771,8 @@ fn reg_idle_restart_sets_cwr_and_keep_alive_at_does_not_block_take() {
         "idle restart should lower cwnd"
     );
     assert!(
-        a.rows[0].incarnation.ecn.cwr_owed,
-        "#223: idle restart lowering cwnd with Ecn::On must set cwr_owed=true"
+        !a.rows[0].incarnation.ecn.cwr_owed,
+        "idle restart lowering cwnd with Ecn::On owes no CWR"
     );
 
     // Part 2: keep_alive_at due with owed-reset ring full must NOT cause Untaken.
@@ -6162,8 +6162,8 @@ fn reg_v21_closing_after_ack_updates_ts_recent() {
     );
 }
 
-/// v2.1 (`#432` `[F1]`/`[F2]`): `sent_idle_restart` runs inside `output::Conn::sent`
-/// against the live `rto_ms()` (RFC 5681 §4.1 / RFC 9438 §5.8), never against a
+/// v2.1 (`#432` `[F1]`/`[F2]`): the idle restart runs before a text segment is
+/// built, against the live `rto_ms()` (RFC 5681 §4.1 / RFC 9438 §5.8), never against a
 /// hardcoded 1s floor and never during `plan_row` on pure ACKs.
 #[test]
 fn reg_v21_idle_restart_uses_real_rto_not_hardcoded_1s() {

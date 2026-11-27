@@ -1166,12 +1166,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Applies idle-restart congestion adjustment after an idle period
-    /// exceeding RTO (RFC 5681 section 4.1, RFC 9438 section 5.8).
+    /// RFC 5681 section 4.1 restart after idle (RFC 9438 section 5.8), at
+    /// `now`, before a segment is planned and built: when no text went for
+    /// longer than the RTO and text is owed, cwnd is set to no more than
+    /// the initial window "before beginning transmission". The restart
+    /// answers no ECN-Echo, so it owes no CWR (RFC 3168 section 6.1.2).
     #[cold]
     #[inline(never)]
-    const fn sent_idle_restart(&mut self, idle: u64, rto: u64) {
-        let prev_cwnd = self.incarnation.congestion.cwnd;
+    pub const fn restart_after_idle(&mut self, now: u64) {
+        if (self.unsent() == 0) & matches!(self.incarnation.resend, Resend::No) {
+            return;
+        }
+        let idle = sub0(now, self.incarnation.last_send);
+        let rto = self.rto_ms();
         let algo = self.settings.algorithm;
         match algo {
             Algorithm::Reno => {
@@ -1189,12 +1196,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.congestion = c;
                 self.incarnation.cc.cubic = cb;
             }
-        }
-        if matches!(self.incarnation.agreed.ecn, Ecn::On)
-            & (self.incarnation.congestion.cwnd < prev_cwnd)
-        {
-            self.incarnation.ecn.cwr_owed = true;
-            self.refresh_cold_mask();
         }
     }
 
@@ -1377,9 +1378,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     max64(self.incarnation.send_cold.largest_flight_segment, plan.text);
                 if (self.incarnation.cold_mask & (COLD_TX | COLD_IW | COLD_LIMITED)) != 0 {
                     self.sent_cold(plan, prev_max, end, now);
-                }
-                if sub0(now, self.incarnation.last_send) > rto {
-                    self.sent_idle_restart(now - self.incarnation.last_send, rto);
                 }
                 self.incarnation.last_send = now;
                 if self.incarnation.timers.persist != FAR {
