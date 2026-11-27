@@ -2686,6 +2686,11 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
+    // The restart after idle lowers cwnd before the segment is planned and
+    // built (RFC 5681 section 4.1).
+    if sub0(now, row.incarnation.last_send) > row.rto_ms() {
+        row.restart_after_idle(now);
+    }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {
