@@ -1,4 +1,4 @@
-import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersEmitSent
 import TcpLayerTopTimersPlan
 import TcpLayerIsn
 import TcpLayerSegmentOut
@@ -654,10 +654,15 @@ the same clock update and builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (initial row checked : conn.Conn B E) (key : Array U8 32#usize)
+    (initial seated row checked : conn.Conn B E) (key : Array U8 32#usize)
     (built : output.Built) (now : U64) (seats : Bool) (plan : output.Plan)
     (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
-    (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok row)
+    (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok seated)
+    (idle rto : U64)
+    (idleRun : seq.sub0 now seated.incarnation.last_send = ok idle)
+    (rtoRun : conn.Conn.rto_ms bR bM eR eM seated = ok rto)
+    (restarted :
+      (if idle > rto then output.Conn.restart_after_idle bR bM eR eM seated now else ok seated) = ok row)
     (planned : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
     (earlier : plan.seq < row.incarnation.send.max)
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
@@ -706,7 +711,8 @@ theorem plan_row_denied_shape {B E : Type}
         | none => ok (0#u8, { current with now := clock }, built)
         | some out => ok (1#u8, { current with now := clock }, out)) := by
     unfold plan_row
-    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
+    rw [syn, bind_ok, selected, bind_ok, idleRun, bind_ok, rtoRun, bind_ok,
+      restarted, bind_ok, planned, bind_ok]
     simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
     simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
     rfl
@@ -779,15 +785,26 @@ theorem plan_row_result {B E : Type}
         seat_syn_iss_spec bR bM eR eM row key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       rw [seatedEq]
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨restarted, restartRun, run⟩ := bind_ok_inv run
+  have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+    split at restartRun
+    · obtain ⟨_, _, restartedEq⟩ :=
+        TcpLayerTopTimersEmitSent.restart_after_idle_frame bR bM eR eM selected restarted now restartRun
+      rw [restartedEq]
+      exact selectedTimer
+    · obtain rfl := ok_inj restartRun
+      exact selectedTimer
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-    exact ⟨selectedTimer, Or.inl rfl⟩
+    exact ⟨restartedTimer, Or.inl rfl⟩
   | Held =>
     obtain ⟨held, heldRun, finished⟩ := bind_ok_inv run
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer, Or.inl rfl⟩
+    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans restartedTimer, Or.inl rfl⟩
   | Segment plan =>
     dsimp only at run
     have builtFacts (current : conn.Conn B E) (clock : U64)
@@ -815,11 +832,11 @@ theorem plan_row_result {B E : Type}
       · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-          check_retrans_r1_r2_spec bR bM eR eM selected now
+          check_retrans_r1_r2_spec bR bM eR eM restarted now
         obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
         subst actualAllow
         subst actual
-        have checkedTimer : checked.incarnation.timers.retransmit = selected.incarnation.timers.retransmit := by
+        have checkedTimer : checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit := by
           cases allow with
           | false => rw [(denied rfl).2]
           | true =>
@@ -828,7 +845,7 @@ theorem plan_row_result {B E : Type}
         | true =>
           simp only [↓reduceIte] at run
           obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-          exact builtFacts checked clock (checkedTimer.trans selectedTimer)
+          exact builtFacts checked clock (checkedTimer.trans restartedTimer)
             (chooseClock checked clock time) plan finished
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -849,15 +866,15 @@ theorem plan_row_result {B E : Type}
           cases ack with
           | none =>
             obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-            exact ⟨timerEq.trans (checkedTimer.trans selectedTimer), Or.inl rfl⟩
+            exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl⟩
           | some ack =>
             obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
             exact builtFacts { checked with incarnation.timers := timers } clock
-              (timerEq.trans (checkedTimer.trans selectedTimer)) (chooseClock checked clock time) ack finished
+              (timerEq.trans (checkedTimer.trans restartedTimer)) (chooseClock checked clock time) ack finished
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-        exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+        exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
     · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-      exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+      exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
 
 /-- Planning, holding and denial retain the previously armed flight timer. -/
 theorem plan_row_retransmit_eq {B E : Type}
