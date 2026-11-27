@@ -1,0 +1,128 @@
+import TcpLayerTopCloseArriveClosingGo
+import TcpLayerTopCloseArriveTotal
+
+/-! # Phase 3 (close): the arms of a CLOSING or LAST-ACK arrival
+
+`TcpLayerTopCloseArriveClosingGo.close_quiet` takes the native run's return
+(`returns`) as an input. This module proves it:
+
+* `bumped_rel`: the host after the clock tick, with the selected row's clock
+  moved to the arrival clock, keeps `TcpTopRel`.
+* `close_returns`: the native open-row arrival on the ticked CLOSING or
+  LAST-ACK row returns (`arrive_open_general_with_sync_total_spec`, from the
+  slot's well-formedness on the bumped host).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
+open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed)
+open TcpLayerTopCloseArriveClosingGo
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveClosingArms
+
+/-! ## The host with the row ticked to the arrival clock -/
+
+/-- The arrival clock is the host clock stepped to `now`. -/
+theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    (arrivalClock s now).val = max now.val s.clock.val := by
+  unfold arrivalClock
+  by_cases hgt : now > s.clock
+  · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
+  · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+
+/-- The clock tick at the call's clock, then the selected row's clock moved
+to the arrival clock: `TcpTopRel` holds of the host this leaves, whose slot
+`i` holds the ticked row. -/
+theorem bumped_rel {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
+    ∃ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)),
+      TcpTopRel mem laws config key s1 L h ∧
+      SlotSome mem s1 i { row with now := arrivalClock s now } := by
+  obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
+    (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
+  let sC : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  have relC' : TcpTopRel mem laws config key sC
+      (l ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]) h := by
+    simpa only [List.append_nil] using relC
+  have hrows : sC.rows = s.rows := by dsimp only [sC]; split <;> rfl
+  have hclk : sC.clock = arrivalClock s now := by
+    dsimp only [sC, arrivalClock]; split <;> rfl
+  have hslotC : SlotSome mem sC i row := by
+    obtain ⟨n, hcount, hi, hread⟩ := hslot
+    exact ⟨n, by rw [hrows]; exact hcount, hi, by rw [hrows]; exact hread⟩
+  let row0 : conn.Conn Bf Rn := { row with now := arrivalClock s now }
+  obtain ⟨n1, hcount1, hi1, hread1⟩ := hslotC
+  obtain ⟨o, back, erow, emut⟩ := laws.rows.1 sC.rows i
+  rw [hread1] at erow
+  obtain rfl := TcpLayerArrive.ok_inj erow
+  obtain ⟨ecount, eread⟩ := laws.rows.2.1 sC.rows i row back emut row0
+  let s1 : Tcp M Bf Rn Rw Ow := { sC with rows := back (some row0) }
+  have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem sC s1 i row0 :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ecount,
+      fun j hj => by
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) j = _
+        rw [eread]; simp only [hj, ↓reduceIte],
+      by
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row0)) i = _
+        rw [eread]; simp⟩
+  have hle : row.now.val ≤ (arrivalClock s now).val := by
+    rw [arrivalClock_val]
+    exact Nat.le_trans (rel.clock_inv.row_now_le i row hslot) (Nat.le_max_right _ _)
+  have rel1 := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump relC'
+    ⟨n1, hcount1, hi1, hread1⟩ hup rfl rfl hle (by rw [hclk])
+  exact ⟨s1, _, rel1, ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩⟩
+
+#print axioms bumped_rel
+
+/-! ## The native run returns -/
+
+/-- **The native run on the ticked row returns** (`close_quiet`'s
+`returns`): on a selected CLOSING or LAST-ACK row, the open-row arrival of
+every decoding of `b`, on the row ticked to the arrival clock, returns. -/
+theorem close_returns {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (state : row.state = .Closing ∨ row.state = .LastAck) :
+    ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
+      ∃ (reply : arrive.Reply) (final : conn.Conn Bf Rn),
+        CloseRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now) reply final := by
+  intro dg src dst net bytes decoded sg harr
+  obtain ⟨-, -, -, -, hdec, hseg⟩ := harr
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := selected.target
+  obtain ⟨s1, L, rel1, hslot1⟩ := bumped_rel now rel hslot
+  obtain ⟨cs, -, hRows, -, -⟩ := rel1.witness
+  have wf := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot1
+  have sound := hRows.cold_mask_sound _ _ hslot1
+  have sync : TcpLayerTopCloseArriveTotal.SyncState
+      ({ row with now := arrivalClock s now } : conn.Conn Bf Rn).state := by
+    rcases state with h0 | h0
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h0))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h0))))
+  obtain ⟨h20, hmax, -, h4do, -⟩ := decode_received_ok_hdr_facts hdec
+  obtain ⟨sg', hseg', -, -, -, -, -, hat, htext, -⟩ := seg_of_spec decoded bytes h4do
+  rw [hseg] at hseg'
+  obtain rfl := Result.ok_injective hseg'
+  obtain ⟨final, hrun⟩ := TcpLayerTopCloseArriveTotal.arrive_open_general_with_sync_total_spec
+    (mem := mem) (laws := laws) { row with now := arrivalClock s now } sg bytes
+    (runSack row decoded sg (dgCeBit dg)) (runSackLen row decoded sg (dgCeBit dg))
+    (if sackUsed row decoded sg (dgCeBit dg) then dgCeBit dg else false)
+    sync wf sound (by omega) (by omega)
+  exact ⟨.None, final, hrun⟩
+
+#print axioms close_returns
+
+end TcpLayerTopCloseArriveClosingArms
