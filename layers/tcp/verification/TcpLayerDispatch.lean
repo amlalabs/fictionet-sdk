@@ -72,18 +72,18 @@ local notation "rowAwaits " r:max =>
        | conn.Bound.Any => none
        | conn.Bound.V4 a => some (AddressesRoutes.Address.v4 (UScalar.bv a))
        | conn.Bound.V6 a => some (AddressesRoutes.Address.v6 (UScalar.bv a)),
-     port := UInt16.ofNat (UScalar.val (conn.Ends.local_port (conn.Conn.ends r))),
+     port := UInt16.ofNat (UScalar.val (conn.Ends.local_port (conn.Incarnation.ends (conn.Conn.incarnation r)))),
      remote := none } : TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address)
 
 /-- The `Lookup.Records` of a list of optional rows. -/
 local notation "rowsRecords " rs:max =>
   ({ tcbs := List.filterMap (fun o => match o with
-       | some r => match conn.Conn.state r with
+       | some r => match conn.Incarnation.state (conn.Conn.incarnation r) with
          | conn.State.Closed | conn.State.Listen => none
-         | _ => some (endsPair (conn.Conn.ends r))
+         | _ => some (endsPair (conn.Incarnation.ends (conn.Conn.incarnation r)))
        | none => none) rs,
      listening := List.filterMap (fun o => match o with
-       | some r => match conn.Conn.state r with
+       | some r => match conn.Incarnation.state (conn.Conn.incarnation r) with
          | conn.State.Listen => some (rowAwaits r)
          | _ => none
        | none => none) rs } : TcpProtoSpec.Lookup.Records AddressesRoutes.Address)
@@ -670,20 +670,20 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : fictionet_layer_tcp.listen iR iM eR eM row key d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .ignore) ∧
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
       rep = .Reset sg.ack ∧ row' = row ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.offer_timestamps arr (.reply r)) ∧
+          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r)) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = true →
-      (rep = .None ∧ row'.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .opens) ∨
+      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .opens) ∨
       (arrive.reset_for sg = ok rep ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.offer_timestamps arr (.reply r))) ∧
+          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r))) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = false →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .ignore) := by
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
     rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]; rfl
@@ -731,6 +731,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           cases hl : arr.segment.tsValues with
           | nil => exact absurd hl hne
           | cons _ _ => rfl
+        change row.settings.offer_timestamps = true at hoff
         rw [hemp, hoff]; simp only [Bool.not_false, Bool.and_self, ↓reduceIte]; omega
     · left
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
@@ -1118,9 +1119,9 @@ theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       match res with
       | some idx =>
           idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-            ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
+            ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
                 TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.tcb (endsPair ends))) ∨
-             (r.state = .Listen ∧
+             (r.incarnation.state = .Listen ∧
                 TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.listen (rowAwaits r))))
       | none =>
           ∀ reply, TcpProtoSpec.ClosedOk arr reply →
