@@ -1326,10 +1326,14 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt none optCong emitCwndRed) rs →
     reply = .None ∧ final.state = .Established ∧ final.recv.fin = false ∧
-    final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    final.recv_cold.early_fin = c.recv_cold.early_fin ∧ TcpLayerArrive.KeptFin final ∧
+    (∃ held ∈ boardOf ((runsLaw laws).view final.early.rows) final.early.len,
+      held.2 = final.recv_cold.early_fin.val) ∧
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
+    Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1360,7 +1364,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   rw [route] at read
   obtain rfl := Option.some.inj read
   obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, _, quiet, finalState, _, _,
-    pending, marker, short, _, reports, native, ackOwed, owes, mask, bytesRead,
+    pending, marker, short, backed, reports, native, ackOwed, owes, mask, counted, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
       (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
@@ -1397,7 +1401,38 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       noFin verdict fit
   have sender := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
     establishedRow ackView rtt
-  exact ⟨quiet, finalState, pending, marker, geometry, sender, ackOwed, owes, mask, receive, needs, sync, buffer, early, urgent, clear, out⟩
+  have keptFinal : TcpLayerArrive.KeptFin final := by
+    change final.recv.next.val ≤ final.recv_cold.early_fin.val ∧
+      final.recv_cold.early_fin.val < final.recv.edge.val
+    rw [marker, geometry.edge]
+    exact ⟨short.le, kept.2⟩
+  have backing : ∃ held ∈ boardOf ((runsLaw laws).view final.early.rows) final.early.len,
+      held.2 = final.recv_cold.early_fin.val := by
+    rw [marker]
+    exact backed
+  have countValue : final.recv.unacknowledged.val = min (c.recv.unacknowledged.val + 1) U8.max := by
+    rw [counted]
+    unfold core.num.U8.saturating_add UScalar.saturating_add
+    simp only [UScalar.val, BitVec.toNat_ofNat]
+    have maxValue : UScalar.max UScalarTy.U8 = U8.max := by scalar_tac
+    rw [maxValue]
+    change min U8.max (c.recv.unacknowledged.val + 1) % 2 ^ UScalarTy.U8.numBits = _
+    have bounded : min U8.max (c.recv.unacknowledged.val + 1) < 2 ^ UScalarTy.U8.numBits := by scalar_tac
+    rw [Nat.mod_eq_of_lt bounded, Nat.min_comm]
+    rfl
+  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro impossible; cases impossible
+  have allowance := TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react
+    (l' := l') (nm' := slotRecordId at_ final) (c' := final) (inc' := inc') rowMatch connected notSynSent
+    (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj reacts)
+    (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl rfl
+    (by rw [countValue]; exact Nat.min_le_left _ _)
+  have unacked : Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro _ _ _
+    rw [countValue]
+    exact Nat.lt_min.mpr ⟨Nat.zero_lt_succ _, by rw [U8.max_eq]; decide⟩
+  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, ackOwed, owes, mask,
+    allowance, unacked, receive, needs, sync, buffer, early, urgent, clear, out⟩
 
 #print axioms goStep_adv_pending_fin
 
