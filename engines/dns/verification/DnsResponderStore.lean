@@ -1456,6 +1456,135 @@ theorem ttl_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   by_contra hne
   exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hc, hk, he, hcv, hne⟩
 
+/-- `delegating`: a zone it names holds an NS record of the zone's class
+owned by the zone's origin. -/
+theorem delegating_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (zone : Usize)
+    (hz : zone.val < s.zones_len.val) (o : Option Usize)
+    (h : responder.store.Server.delegating MI s zone = ok o) :
+    ∀ w, o = some w → ∃ (hzl : zone.val < (DnsResponderRun.zoneRows MI s).length)
+      (j : Nat) (hj : j < (recordRows MI s).length) (y : Dns.RR) (on : Dns.Name),
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).zone = w ∧ w ≠ zone ∧
+      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧
+      ((recordRows MI s)[j]'hj).class = ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class ∧
+      NameAt (octetsOf MI s) s.octets_len.val
+        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin.val
+        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin_len.val on ∧
+      Dns.Name.Equiv y.name on := by
+  obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
+  unfold responder.store.Server.delegating at h
+  rw [hzr, bind_ok] at h
+  set zr := (DnsResponderRun.zoneRows MI s)[zone.val]'hzl with hzrdef
+  obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+  rw [← hzrdef] at hon
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  obtain ⟨v, hv, -, hhit⟩ := scan_hit s.records_len.val
+    (responder.store.Server.delegating_loop MI s zone zr) none
+    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).zone ≠ zone ∧
+      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧
+      ((recordRows MI s)[j]'hj).class = zr.class ∧ Dns.Name.Equiv y.name on)
+    (fun j v => ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      v = some ((recordRows MI s)[j]'hj).zone ∧ ((recordRows MI s)[j]'hj).zone ≠ zone ∧
+      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧
+      ((recordRows MI s)[j]'hj).class = zr.class ∧ Dns.Name.Equiv y.name on)
+    (by
+      intro i hi
+      obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i hi
+      have hf := responder.store.Server.delegating_loop.eq_1 MI s zone zr i
+      have hlt : i < s.records_len := by simpa using hi
+      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
+      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.delegating_loop MI s zone zr) i
+        (records_room hi)
+      split at hf
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
+        obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_same_name_rfc oc oc _ _ y.name on _ _
+          hy.owner.1 hon.1 (drop_of_nameAt oc hov hy.owner) (drop_of_nameAt oc hov hon)
+        simp only [hoc, hb, bind_ok] at hf
+        cases b
+        · try simp only [Bool.false_eq_true, ↓reduceIte] at hf
+          refine Or.inr ⟨?_, i1, hi1, hf.trans hnext⟩
+          rintro ⟨h, y', hy', -, -, -, he⟩
+          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
+          exact absurd (hbv.mpr he) (by simp)
+        · try simp only [↓reduceIte] at hf
+          exact Or.inl ⟨⟨hil, y, hy.rr, hc.1.1, hc.1.2, hc.2, hbv.mp rfl⟩, _, hf, by simp,
+            hil, y, hy.rr, rfl, hc.1.1, hc.1.2, hc.2, hbv.mp rfl⟩
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and] at hc
+        refine Or.inr ⟨?_, i1, hi1, hf.trans hnext⟩
+        rintro ⟨h, y', -, h1, h2, h3, -⟩
+        exact hc ⟨h1, h2⟩ h3)
+    (by
+      intro i hi
+      have hf := responder.store.Server.delegating_loop.eq_1 MI s zone zr i
+      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
+      simp only [this, ↓reduceIte] at hf
+      exact hf)
+    (s.records_len.val + 1) 0#usize (by omega)
+  rw [hv, ok.injEq] at h
+  subst h
+  intro w hw
+  obtain ⟨j, -, -, hj, y, hy, hvw, hne, hk, hc, he⟩ := hhit (by rw [hw]; simp)
+  rw [hw, Option.some.injEq] at hvw
+  exact ⟨hzl, j, hj, y, on, hy, hvw.symm, hvw ▸ hne, hk, hc, hon, he⟩
+
+/-- `best_zone` names a zone in use of the class. -/
+theorem best_zone_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (x : Slice U8) (a : Usize)
+    (cls : U16) :
+    ∀ k (best : Option Usize) (bl i : Usize) r, s.zones_len.val - i.val ≤ k →
+      (∀ b, best = some b → ∃ hb : b.val < (DnsResponderRun.zoneRows MI s).length,
+        ((DnsResponderRun.zoneRows MI s)[b.val]'hb).class = cls) →
+      responder.store.Server.best_zone_loop MI s x a cls best bl i = ok r →
+      ∀ b, r = some b → ∃ hb : b.val < (DnsResponderRun.zoneRows MI s).length,
+        ((DnsResponderRun.zoneRows MI s)[b.val]'hb).class = cls := by
+  intro k
+  induction k with
+  | zero =>
+    intro best bl i r hk hbest h
+    rw [responder.store.Server.best_zone_loop] at h
+    have : ¬ i < s.zones_len := by simp only [UScalar.lt_equiv]; omega
+    simp only [this, ↓reduceIte, ok.injEq] at h
+    subst h; exact hbest
+  | succ k ih =>
+    intro best bl i r hk hbest h
+    rw [responder.store.Server.best_zone_loop] at h
+    by_cases hlt : i < s.zones_len
+    swap
+    · simp only [hlt, ↓reduceIte, ok.injEq] at h
+      subst h; exact hbest
+    have hi : i.val < s.zones_len.val := by simpa using hlt
+    obtain ⟨hil, hzr⟩ := zone_view MI hlaw hg i hi
+    simp only [hlt, ↓reduceIte, hzr, bind_ok] at h
+    obtain ⟨⟨b1, l1⟩, hp, h⟩ := bind_eq_ok h
+    obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+    have hi1v := add_val hi1
+    refine ih b1 l1 i1 r (by simp at hi1v; omega) ?_ h
+    intro b hb
+    split at hp
+    · rename_i hc
+      obtain ⟨o1, -, hp⟩ := bind_eq_ok hp
+      obtain ⟨c1, -, hp⟩ := bind_eq_ok hp
+      split at hp
+      · obtain ⟨l2, -, hp⟩ := bind_eq_ok hp
+        obtain ⟨bt, -, hp⟩ := bind_eq_ok hp
+        split at hp
+        · rw [ok.injEq, Prod.mk.injEq] at hp
+          rw [← hp.1, Option.some.injEq] at hb
+          subst hb
+          exact ⟨hil, by simpa using hc⟩
+        · rw [ok.injEq, Prod.mk.injEq] at hp
+          exact hbest b (hp.1 ▸ hb)
+      · rw [ok.injEq, Prod.mk.injEq] at hp
+        exact hbest b (hp.1 ▸ hb)
+    · rw [ok.injEq, Prod.mk.injEq] at hp
+      exact hbest b (hp.1 ▸ hb)
+
 end Rows
 
 /-! ## `block` -/
