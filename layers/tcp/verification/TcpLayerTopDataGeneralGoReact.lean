@@ -867,6 +867,40 @@ theorem peerFinSeq_snoc_received_nofin (a : Agreed) (p : List Event) (x : Rx)
     cases ht : x.taken <;>
       simp [receiveStep, receiveArrival, ht, hxf]
 
+/-- An empty arrival at a gap cannot consume a pending FIN ahead of RCV.NXT. -/
+private theorem peerFinSeq_snoc_received_at_gap (a : Agreed) (p : List Event) (x : Rx)
+    {rs : ReceiveState} (read : receiveState a p = some rs) (pending : rs.finDone = false)
+    (noFin : x.seg.header.flags.fin = false) (nothing : receivePositions a p x = [])
+    (gap : rs.next ∉ rs.queued) (ahead : rs.fin.any (fun f => lt32 f rs.next) = false) :
+    peerFinSeq a (p ++ [.received x]) = none := by
+  unfold peerFinSeq receiveState
+  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  change (receiveStep a (receiveState a p) (p, .received x)).bind _ = none
+  rw [read]
+  cases taken : x.taken with
+  | false => simp [receiveStep, receiveArrival, taken, pending]
+  | true =>
+    let queue := rs.queued.filter fun y => le32 rs.next y &&
+      match rs.fin with | none => true | some f => le32 y f
+    have absent : queue.contains rs.next = false := by
+      have missing : rs.next ∉ queue := fun found => gap (List.mem_filter.mp found).1
+      simpa using missing
+    have consumes : consumePositions queue.length rs.next queue = rs.next := by
+      cases queue.length <;> simp only [consumePositions, absent, Bool.false_eq_true, ↓reduceIte]
+    have arrival : receiveArrival a p (some rs) x =
+        some { next := rs.next, queued := queue.filter (le32 rs.next), fin := rs.fin, finDone := false } := by
+      unfold receiveArrival
+      simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+        pending, noFin, Bool.false_and, nothing, List.append_nil]
+      let next := if established a (p ++ [.received x]) then
+        consumePositions queue.length rs.next queue else rs.next
+      change some ({
+        next := next, queued := queue.filter (le32 next), fin := rs.fin,
+        finDone := rs.fin.any (fun f => lt32 f next) } : ReceiveState) = _
+      have same : next = rs.next := by simp only [next, consumes, ite_self]
+      rw [same, ahead]
+    simp [receiveStep, arrival]
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
 /-- The duplicate decision of the ACK check on the same-ACK slice, read from
@@ -943,6 +977,9 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
     (hrfin : c.recv.fin = false)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hseg : SegRel seg x.seg)
     (hact : x.d.action = .process) (hverd : x.d.verdict = .accept)
@@ -990,10 +1027,51 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
   obtain ⟨hended, hawait, habort, -⟩ :=
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact hverd env.phase hm.not_ended
-  obtain ⟨rsN, hrsN, -, hdoneN, hfinN, -⟩ := hm.rcv_sync hft (by rw [hest]; intro h; cases h)
-  have hpf : peerFinSeq inc.agreed (inc.proto ++ [.received x]) = none :=
-    peerFinSeq_snoc_received_nofin inc.agreed inc.proto x hrsN (hfinN hrfin)
-      (hdoneN.trans hrfin) hfin
+  obtain ⟨rsN, hrsN, next, hdoneN, hfinN, _, _, _, inQueue⟩ :=
+    hm.rcv_sync hft (by rw [hest]; intro h; cases h)
+  have pending := hdoneN.trans hrfin
+  have hpf : peerFinSeq inc.agreed (inc.proto ++ [.received x]) = none := by
+    by_cases kept : TcpLayerArrive.KeptFin c
+    · have bounds : c.recv.next.val ≤ c.recv_cold.early_fin.val ∧
+          c.recv_cold.early_fin.val < c.recv.edge.val := kept
+      have marker : keptPeerFin c = some (UInt32.ofNat c.recv_cold.early_fin.val) := by
+        rw [keptPeerFin, ite_eq_left ⟨hrfin, bounds.1, bounds.2⟩]
+      have pendingFin := (hfinN hrfin).trans marker
+      obtain ⟨run, member, finish⟩ := hm.kept_fin_backed hft (by rw [marker]; rfl)
+      have above : c.recv.next.val < c.recv_cold.early_fin.val := by
+        rw [← finish]
+        exact (hm.early_above_next hft run member).trans
+          (TcpLayerTopDataEarlyAbove.apart_lt _ runs.apart run member)
+      have serialBack {q : Nat} (after : c.recv.next.val < q) (inside : q < c.recv.edge.val) :
+          le32 (UInt32.ofNat q) (UInt32.ofNat c.recv.next.val) = false :=
+        TcpLayerTopDataProcPos.le32_ofNat_false after (by have := env.wnd_le; omega)
+      have gap : rsN.next ∉ rsN.queued := by
+        intro queued
+        rcases inQueue rsN.next queued with ⟨held, found, q, lo, hi, same⟩ | fin
+        · have late := hm.early_above_next hft held found
+          have upper := (runs.within held found).2.trans (Nat.min_le_left _ _)
+          have backward := serialBack (q := q) (by omega) (hi.trans_le upper)
+          rw [← same, ← next] at backward
+          simp [le32] at backward
+        · rw [pendingFin, Option.some.injEq, next] at fin
+          have backward := serialBack above bounds.2
+          rw [fin] at backward
+          simp [le32] at backward
+      have ahead : rsN.fin.any (fun f => lt32 f rsN.next) = false := by
+        have backward := serialBack above bounds.2
+        rw [pendingFin, next]
+        apply Bool.eq_false_of_not_eq_true
+        intro behind
+        change lt32 (UInt32.ofNat c.recv_cold.early_fin.val) (UInt32.ofNat c.recv.next.val) = true at behind
+        simp [le32, behind] at backward
+      have length : x.seg.segLen = 0 := by
+        have text : x.seg.data.length = 0 := by rw [← hseg.text, hempty]; rfl
+        simp [Segment.segLen, hsyn, hfin, text]
+      have noPositions : receivePositions inc.agreed inc.proto x = [] := by simp [receivePositions, length]
+      exact peerFinSeq_snoc_received_at_gap inc.agreed inc.proto x hrsN pending hfin noPositions gap ahead
+    · have marker : keptPeerFin c = none := (keptPeerFin_none_iff c).mpr
+        (fun facts => kept ⟨facts.2.1, facts.2.2⟩)
+      exact peerFinSeq_snoc_received_nofin inc.agreed inc.proto x hrsN ((hfinN hrfin).trans marker) pending hfin
   have hla : lastAck inc.agreed (inc.proto ++ [.received x]) = false := by
     unfold lastAck; simp [hpf]
   have htw : timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
