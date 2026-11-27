@@ -1033,8 +1033,6 @@ theorem n3_neg_lie_and_status :
   · intro h
     obtain ⟨-, -, -, -, hdec⟩ := h.2.2.2 server (client 40007) (b rLie) rfl
     obtain ⟨full, fb, sent, htr, -, hfull⟩ := hdec q7 decT_q7
-    have hza := (hfull.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp at ho) (zone, 1, configured)
-      (by simp [responder])).1
     -- `sent` decodes `b rLie` to `rLie`, so `sent.canon = rLie.canon` hence `sent.header.tc = false` and `sent.records = []`.
     obtain ⟨hresp, -, -, -, ⟨⟨act, hact, hcan⟩, -, -⟩, -, -, -, htrunc, htcIff, -⟩ := htr
     rw [dec_rLie, Except.ok.injEq] at hact
@@ -1058,6 +1056,10 @@ theorem n3_neg_lie_and_status :
       simpa [Message.canon, rLie] using this.symm
     have hrc : full.rcode = Rcode.noError := by
       unfold Message.rcode; rw [hfopt, ← hhh, hsr]; rfl
+    have hza := (hfull.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp at ho)
+      (fun ⟨⟨qn, hqn, h⟩, _⟩ => by simp at hqn; subst hqn; revert h; decide)
+      (fun ⟨h, _⟩ => by rw [hrc] at h; exact absurd h (by decide)) (zone, 1, configured)
+      (by simp [responder])).1
     obtain ⟨x, hx, -⟩ := hza.2.2.2.2 hrc wwwQ (by simp) (Or.inl rfl) wwwN (.question _ rfl) (by decide)
       (Or.inr (Or.inr (by decide))) wwwA (by simp) rfl rfl (Or.inl rfl)
     have hnot : x ∉ sent.records := by simp [Message.records, Message.additionalRRs, hans0, hauth0, hadd0]
