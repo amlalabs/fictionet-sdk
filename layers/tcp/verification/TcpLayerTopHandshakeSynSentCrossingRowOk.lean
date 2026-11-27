@@ -128,7 +128,7 @@ def crossingKept : List Fld :=
 def crossingNeeds : List Fld :=
   Fld.all.filter (Fld.Needs crossingChanged [] crossingKept false .SynSent .SynReceived)
 
-/-- The 38 fields of 61 the case proves. -/
+/-- The 39 fields of 62 the case proves. -/
 theorem crossingNeeds_eq :
     crossingNeeds =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .syn_recv_passive, .syn_recv_reopened,
@@ -139,7 +139,7 @@ theorem crossingNeeds_eq :
         .ack_timer_unacked, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
-        .rx_urgent_floor] := by
+        .rx_urgent_floor, .crossing_offers] := by
   decide
 
 #print axioms crossingNeeds_eq

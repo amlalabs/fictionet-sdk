@@ -41,7 +41,8 @@ theorem unaIssCrossingOffers_live {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have four : HasFourTuple
       ({ row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } :
         conn.Conn Bf Rn).state := by
-    rcases state with h | h <;> simp [HasFourTuple, h]
+    show HasFourTuple row.state
+    rcases state with h | h <;> rw [h] <;> trivial
   exact matched.crossing_offers four
 
 end TcpLayerTopCloseArriveUnaIssOffers

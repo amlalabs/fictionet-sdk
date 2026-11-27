@@ -537,6 +537,17 @@ theorem synAck_rx_urgent_floor {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
   intro _ _ _
   exact ⟨hup, fun _ v hv => by cases hv⟩
 
+/-- `crossing_offers` once the SYN,ACK establishes the connection: it asks nothing. -/
+theorem synAck_crossing_offers {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    (hest : established a' (inc.proto ++ [.received x]) = true) :
+    Fld.crossing_offers.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
+  intro _ e
+  rw [hest] at e
+  cases e
+
 /-- `rx_urgent_sync` without URG: no urgent pointer, none signaled. -/
 theorem synAck_rx_urgent_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
@@ -1812,6 +1823,7 @@ end TcpLayerTopHandshakeSynSentEstFields
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_ack_allowance_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_ack_timer_unacked
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_rx_urgent_floor
+#print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_crossing_offers
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_rx_urgent_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_recv_buf_bytes
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_kept_fin_backed
