@@ -708,6 +708,8 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       (min c.recv.edge.val (c.recv.next.val +
         ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
     (fresh : c.recv.fin = false)
     (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
     (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
@@ -717,9 +719,12 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
     (fit : sg.at.val + sg.text.val ≤ bytes.length) (remains : final.state = .Established) :
     afterAck.send.una = ack ∧ reply = .None ∧
-    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin := by
+    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    final.recv.next.val < c.recv_cold.early_fin.val ∧
+    ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
+      held.2 = c.recv_cold.early_fin.val := by
   obtain ⟨una, noReply, input, output, state, recv, buffer, early, marker, mask, textRun, stateAfter,
-    finalRecv, _, _, finalMarker, _⟩ :=
+    finalRecv, _, finalEarly, finalMarker, _⟩ :=
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have keptInput : TcpLayerArrive.KeptFin input := by
@@ -727,13 +732,22 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       input.recv_cold.early_fin.val < input.recv.edge.val
     rw [recv, marker]
     exact kept
-  obtain ⟨pending, held⟩ :=
+  have backedInput : ∃ held ∈ boardOf (lwE.view input.early.rows) input.early.len,
+      held.2 = input.recv_cold.early_fin.val := by
+    rw [early, marker]
+    exact backed
+  obtain ⟨pending, held, preserved⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
       state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
       (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
       (by rw [recv]; exact newText) noFin noUrg fit textRun (stateAfter.symm.trans remains)
-  exact ⟨una, noReply, by rw [finalRecv]; exact pending, finalMarker.trans (held.trans marker)⟩
+  obtain ⟨below, stillBacked⟩ := preserved backedInput
+  refine ⟨una, noReply, by rw [finalRecv]; exact pending, finalMarker.trans (held.trans marker), ?_, ?_⟩
+  · rw [finalRecv, ← marker]
+    exact below
+  · rw [finalEarly, ← marker]
+    exact stillBacked
 
 #print axioms advancing_ack_keeps_fin_after_inorder_text
 
