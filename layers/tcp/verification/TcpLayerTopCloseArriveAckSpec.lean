@@ -580,9 +580,7 @@ theorem ep_round_ack_total (c : conn.Conn B E) (ack : U64) :
       arrive.Conn.ep_round_ack iR iM eR eM c ack =
         ok { c with incarnation.send_cold.ep_seg_sent := segments } := by
   unfold arrive.Conn.ep_round_ack
-  unfold seq.min64
-  split <;> simp only [bind_ok]
-  all_goals exact ep_round_check_total iR iM eR eM c _
+  exact ep_round_check_total iR iM eR eM c _
 
 /-- SACK ingestion always returns on a well-formed scoreboard. It reports
 whether new data was learned and may reset the fast recovery round counter. -/
@@ -603,7 +601,6 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
       ColdMaskSound c' := by
   let sending := c.incarnation.send
   let last := c.incarnation.send_cold.ep_last_seq
-  let first := c.incarnation.send_cold.ep_first_seq
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   have hfour : (4#usize).val = 4 := rfl
   have husize_max : 4 ≤ UScalar.max UScalarTy.Usize := by
@@ -615,7 +612,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
         TcpLayerSackInv.RunsInv lwE runs sending.una.val sending.max.val →
         ∃ runs' covered' learned',
           arrive.Conn.ingest_sack_blocks_loop eR eM sending runs sack inspect limit
-              last first covered j learned = ok (sending, runs', covered', learned') ∧
+              last covered j learned = ok (sending, runs', covered', learned') ∧
           TcpLayerSackInv.RunsInv lwE runs' sending.una.val sending.max.val ∧
           (lwE.view runs'.rows).length = (lwE.view runs.rows).length := by
     intro k
@@ -661,7 +658,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
         obtain ⟨isNew, hisNew⟩ := hnew
         obtain ⟨runs', covered', learned', hrec, hruns', hcap'⟩ :=
           ih j' next
-            (covered || (((left <= last) && (last < right)) || ((left <= first) && (first < right))))
+            (covered || ((left <= last) && (last < right)))
             (learned || (added && isNew)) (by omega) (by omega) hnextinv
         refine ⟨runs', covered', learned', ?_, hruns', hcap'.trans hcap⟩
         simp only [valid, ↓reduceIte, hisNew, bind_ok, hadd, uncurry_apply_pair, hnext, hrec]
@@ -707,7 +704,7 @@ theorem ingest_sack_blocks_total_spec (lwE : PoolProofs.Lawful eR eM)
     unfold arrive.Conn.ingest_sack_blocks
     change (if UScalar.cast .Usize sack_len <= 4#usize
       then ok (UScalar.cast .Usize sack_len) else ok 4#usize) = ok limit at hlimitResult
-    dsimp only [sending, last, first] at hloop
+    dsimp only [sending, last] at hloop
     simp only [lift, bind_ok]
     rw [hlimitResult, bind_ok, hloop, bind_ok]
     simp only [uncurry_apply_pair]
