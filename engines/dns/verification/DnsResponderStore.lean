@@ -813,6 +813,21 @@ theorem scan_hit {α : Type} (len : Nat) (f : Usize → Result α) (miss : α) (
     · exact ⟨miss, hend i (by omega), by simp only [true_iff]; intro j h1 h2; omega,
         fun h => absurd rfl h⟩
 
+/-- A loop that returns `miss` from `i`: no index from `i` on has `P`. -/
+theorem scan_miss {α : Type} (len : Nat) (f : Usize → Result α) (miss : α) (P : Nat → Prop)
+    (hstep : ∀ i : Usize, i.val < len → f i = ok miss →
+      ¬ P i.val ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧ f i1 = ok miss) :
+    ∀ k (i : Usize), len - i.val ≤ k → f i = ok miss → ∀ j, i.val ≤ j → j < len → ¬ P j := by
+  intro k
+  induction k with
+  | zero => intro i hk _ j h1 h2; omega
+  | succ k ih =>
+    intro i hk hf j h1 h2
+    obtain ⟨hp, i1, hi1, hf1⟩ := hstep i (by omega) hf
+    by_cases hj : j = i.val
+    · subst hj; exact hp
+    · exact ih i1 (by omega) hf1 j (by omega) h2
+
 section Rows
 
 variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
@@ -1377,6 +1392,69 @@ theorem covered_congr (k : U16) (x x' : Slice U8) (d d' : Usize)
     rw [octet_congr x x' e e' (by rw [show e.val = d.val + 1 by scalar_tac,
       show e'.val = d'.val + 1 by scalar_tac]; exact h2)]
   · rfl
+
+/-- `ttl_ok` accepts: no record of the class, TYPE and owner whose
+`covered` is the new one's has another TTL. -/
+theorem ttl_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (cls kind : U16) (x : Slice U8)
+    (ttl : U32) (data : Slice U8) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat)
+    (h : responder.store.Server.ttl_ok MI s cls x kind ttl data = ok (.Ok ())) :
+    ∃ cover, responder.store.covered kind data 0#usize = ok cover ∧
+      ∀ j (hj : j < (recordRows MI s).length) y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+        ((recordRows MI s)[j]'hj).class = cls → ((recordRows MI s)[j]'hj).kind = kind →
+        Dns.Name.Equiv y.name n →
+        (∀ oc, responder.store.Server.octets MI s = ok oc →
+          responder.store.covered kind oc ((recordRows MI s)[j]'hj).data = ok cover) →
+        ((recordRows MI s)[j]'hj).ttl = ttl := by
+  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  unfold responder.store.Server.ttl_ok at h
+  obtain ⟨cover, hcov, h⟩ := bind_eq_ok h
+  refine ⟨cover, hcov, ?_⟩
+  have hall := scan_miss s.records_len.val
+    (responder.store.Server.ttl_ok_loop MI s cls x kind ttl cover) (.Ok ())
+    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).class = cls ∧ ((recordRows MI s)[j]'hj).kind = kind ∧
+      Dns.Name.Equiv y.name n ∧
+      (∀ oc, responder.store.Server.octets MI s = ok oc →
+        responder.store.covered kind oc ((recordRows MI s)[j]'hj).data = ok cover) ∧
+      ((recordRows MI s)[j]'hj).ttl ≠ ttl)
+    (by
+      intro i hi hfi
+      obtain ⟨hil, y, b, hrec, hy, hown, hb⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+      have hf := responder.store.Server.ttl_ok_loop.eq_1 MI s cls x kind ttl cover i
+      have hlt : i < s.records_len := by simpa using hi
+      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
+      rw [hf] at hfi
+      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.ttl_ok_loop MI s cls x kind ttl cover) i
+        (records_room hi)
+      split at hfi
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
+        simp only [hoc, hown, bind_ok] at hfi
+        obtain ⟨c, hcv, hfi⟩ := bind_eq_ok hfi
+        split at hfi
+        · simp at hfi
+        · rename_i hc2
+          refine ⟨?_, i1, hi1, hnext ▸ hfi⟩
+          rintro ⟨h, y', hy', -, -, he, hcv', -⟩
+          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
+          have := hcv' oc hoc
+          rw [hc.1.2] at hcv
+          rw [hcv, ok.injEq] at this
+          exact hc2 (by simp [hb.mpr he, this])
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and, not_not] at hc
+        refine ⟨?_, i1, hi1, hnext ▸ hfi⟩
+        rintro ⟨h, y', -, h1, h2, -, -, h3⟩
+        exact h3 (hc ⟨h1, h2⟩))
+    (s.records_len.val + 1) 0#usize (by omega) h
+  intro j hj y hy hc hk he hcv
+  by_contra hne
+  exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hc, hk, he, hcv, hne⟩
 
 end Rows
 
