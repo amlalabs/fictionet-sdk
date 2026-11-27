@@ -418,6 +418,8 @@ ESTABLISHED and the Agreed is swapped. This section widens the frame:
   `HasFourTuple` and the TIME-WAIT, CLOSING, LAST-ACK, FIN-WAIT-2 and LISTEN
   tests, which agree on SYN-SENT, ESTABLISHED and CLOSE-WAIT.
   `Fld.state_frame` carries `f` across a state change inside `StateNeutral`.
+* `CrossingStates s s'`: SYN-SENT -> SYN-RECEIVED (a crossing `<SYN>`), across
+  which the same tests agree. `Fld.state_frame_crossing`.
 * `rowMatchesInc_step`: the generic producer. The log side is any log `inc'`
   of the same record start and pair (the Agreed may change): the step names
   the groups of log observers its events keep (`Obs.KeptTo`, from the kind of
@@ -498,6 +500,22 @@ theorem timeWait_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
     (hn' : StateNeutral s' = true) : (s' = .TimeWait) = (s = .TimeWait) := by
   cases s <;> cases s' <;> simp_all [StateNeutral]
 
+/-- The state changes outside `StateNeutral` across which every state test of a
+`stateBlind` field agrees: SYN-SENT -> SYN-RECEIVED (a crossing `<SYN>`, RFC 9293
+section 3.10.7.3). Both have a 4-tuple and fail the LISTEN, TIME-WAIT, CLOSING,
+LAST-ACK and FIN-WAIT-2 tests. -/
+def CrossingStates : conn.State → conn.State → Bool
+  | .SynSent, .SynReceived => true
+  | _, _ => false
+
+theorem hasFourTuple_eq_of_crossing {s s' : conn.State} (hc : CrossingStates s s' = true) :
+    HasFourTuple s' = HasFourTuple s := by
+  cases s <;> cases s' <;> simp_all [CrossingStates, HasFourTuple]
+
+theorem timeWait_eq_of_crossing {s s' : conn.State} (hc : CrossingStates s s' = true) :
+    (s' = .TimeWait) = (s = .TimeWait) := by
+  cases s <;> cases s' <;> simp_all [CrossingStates]
+
 section
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -559,10 +577,41 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
       rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
 
+/-- A state-blind field holds after SYN-SENT -> SYN-RECEIVED (`CrossingStates`)
+that keeps every other part it reads. -/
+theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hb : f.stateBlind = true) (hc : CrossingStates row.state row'.state = true)
+    (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
+    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+  have hft := hasFourTuple_eq_of_crossing hc
+  have htw := timeWait_eq_of_crossing hc
+  cases f
+  all_goals try exact absurd hb Bool.false_ne_true
+  case listening_eq =>
+    dsimp only [Fld.holds] at h ⊢
+    rw [h]
+    cases hst : row.state <;> cases hst' : row'.state <;> simp_all [CrossingStates]
+  case state_sync =>
+    dsimp only [Fld.holds] at h ⊢
+    intro hf'
+    rw [hft] at hf'
+    have e := h hf'
+    cases hst : row.state <;> cases hst' : row'.state <;> simp_all [CrossingStates]
+  all_goals
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+
 /-- The parts of `f`'s row reads that need case work. -/
 def Fld.rowOk (changed : List Part) (s s' : conn.State) (f : Fld) : Bool :=
   f.rowReads.all (fun p => decide (p ∉ changed)) ||
     (f.stateBlind && StateNeutral s && StateNeutral s' &&
+      f.rowReads.all (fun p => decide (p = .state) || decide (p ∉ changed))) ||
+    (f.stateBlind && CrossingStates s s' &&
       f.rowReads.all (fun p => decide (p = .state) || decide (p ∉ changed)))
 
 /-- Whether the step keeps `f`'s log reads: `f` is in `keptF`, or `f` is a
@@ -617,9 +666,13 @@ theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
           (rowMatchesInc_field hm f)
     simp only [Fld.rowOk, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
       decide_eq_true_eq] at hk
-    rcases hk.2 with hA | ⟨⟨⟨hb, hn⟩, hn'⟩, hB⟩
+    rcases hk.2 with (hA | ⟨⟨⟨hb, hn⟩, hn'⟩, hB⟩) | ⟨⟨hb, hc⟩, hB⟩
     · exact f.row_frame (fun p hp => hrow p (hA p hp)) h1
     · refine f.state_frame hb hn hn' (fun p hp hne => hrow p ?_) h1
+      rcases hB p hp with e | e
+      · exact absurd e hne
+      · exact e
+    · refine f.state_frame_crossing hb hc (fun p hp hne => hrow p ?_) h1
       rcases hB p hp with e | e
       · exact absurd e hne
       · exact e
