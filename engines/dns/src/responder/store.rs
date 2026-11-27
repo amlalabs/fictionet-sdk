@@ -340,8 +340,9 @@ impl<M: Memory> Server<M> {
     }
 
     /// Whether any record of class `class` other than those of zone `skip`
-    /// is owned by the name or a name below it; with `ns_at` set, NS
-    /// records owned by the name itself do not count.
+    /// is owned by the name or a name below it; with `ns_at` set, NS and DS
+    /// records owned by the name itself (a cut's, RFC 4034 section 5) do
+    /// not count.
     fn data_below(&self, x: &[u8], a: usize, class: u16, skip: Option<usize>, ns_at: bool) -> bool {
         let mut i = 0;
         while i < self.records_len {
@@ -353,8 +354,9 @@ impl<M: Memory> Server<M> {
             if other & (row.class == class) {
                 let o = self.octets();
                 if zones::below(o, row.owner, x, a) {
-                    let at_ns = (row.kind == NS) & zones::same_name(o, row.owner, x, a);
-                    if !(ns_at & at_ns) {
+                    let cut_kind = (row.kind == NS) | (row.kind == DS);
+                    let at_cut = cut_kind & zones::same_name(o, row.owner, x, a);
+                    if !(ns_at & at_cut) {
                         return true;
                     }
                 }
@@ -449,10 +451,13 @@ impl<M: Memory> Server<M> {
     /// `ns` is refused unless it is an NS record owned by the origin.
     /// Where an outer zone held here delegates the origin, the NS records
     /// of that cut and of the new origin are the same RRSet and are kept in
-    /// both. Refused when the origin is blocked or already a zone of the
-    /// class, when the origin is in an outer zone held here that does not
-    /// delegate it, or when another zone holds data at or below the
-    /// origin (other than that cut's NS records). Returns the zone's index.
+    /// both. The DS records of that cut stay in the outer zone, which is
+    /// authoritative for them (RFC 4035 section 3.1.4.1), so zones are
+    /// added in any order. Refused when the origin is blocked or already a
+    /// zone of the class, when the origin is in an outer zone held here
+    /// that does not delegate it, or when another zone holds data at or
+    /// below the origin (other than that cut's NS and DS records). Returns
+    /// the zone's index.
     pub fn add_zone(
         &mut self,
         origin: &[u8],
@@ -521,7 +526,7 @@ impl<M: Memory> Server<M> {
 
     /// The origin may become a zone of `class`: not one already, not in an
     /// outer zone that does not delegate it, and no data of another zone
-    /// at or below it but the delegation's NS records.
+    /// at or below it but the delegation's NS and DS records.
     fn zone_place_ok(&self, origin: &[u8], class: u16) -> Result<(), Refusal> {
         match self.best_zone(origin, 0, class) {
             None => {}

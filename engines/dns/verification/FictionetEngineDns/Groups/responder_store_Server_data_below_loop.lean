@@ -7,6 +7,7 @@ public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
 public import FictionetEngineDns.Groups.responder_store_Server_octets
+public import FictionetEngineDns.Groups.responder_store_DS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,7 +54,8 @@ def responder.store.Server.data_below_loop
       if b
       then
         let b1 ← zones.same_name o row1.owner x a
-        if ns_at && ((row1.kind = responder.store.NS) && b1)
+        if ns_at && (((row1.kind = responder.store.NS) || (row1.kind =
+          responder.store.DS)) && b1)
         then
           let i1 ← i + 1#usize
           responder.store.Server.data_below_loop MemoryInst self x a «class»
