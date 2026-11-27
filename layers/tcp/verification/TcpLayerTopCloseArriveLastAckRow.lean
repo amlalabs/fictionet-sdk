@@ -80,7 +80,7 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   obtain ⟨h1, h2, -, -, h5, h6, h7, h8, h9, -, h11, -, -, -, h15, h16, -, -, -, -, -, h22, -, -,
-    -, h26, -, -, -, -, h31, h32, h33, -, -, -, h37, -, -, h40, -, -, -, h44, h45, h46, -, h48,
+    -, h26, -, -, -, -, h31, h32, h33, -, -, -, h37, -, -, h40, -, -, -, h44, -, h46, -, h48,
     -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
   -- `after_ack` did not answer `Go`: our FIN is acknowledged.
   have hfa : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
@@ -95,7 +95,8 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       | _ => exact absurd (h58.1 (by simp only [hf])).1 hgo
     · exact hfin
   obtain ⟨at', hsent, hat'⟩ := hfa
-  obtain ⟨hdrop, hcl, -, howes, hackow, htimers, -, hkaat, hutat, hkaow, hreopen, hrep⟩ :=
+  obtain ⟨hdrop, hcl, -, howes, hackow, htimers, -, hkaat, hutat, hkaow, -, hrep,
+    hrecvBuf, hearly, htwFar⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.2.1 hla
   have huna : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [h11]; split <;> rfl
@@ -111,25 +112,23 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       keep_alive_at := hkaat
       user_timeout_at := hutat
       keep_alive_owed := hkaow
-      reopen_tw_far := by show c2.reopen.tw_at_far = false; rw [hreopen]; try rfl
+      reopen_tw_far := htwFar
       rtt_config := h5
-      r1_ms := h44
       r2_syn_ms := h46
-      r2_ms := h45
       reports := hrep
       advice := fun hn => by show c2.retrans.negative_advice_owed = false; rw [h48]; exact hn
-      recv_storage := by show c2.recv.buffer.storage = _; rw [h15]
+      recv_storage := by show c2.recv_buffer.storage = _; rw [hrecvBuf]
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
       slot_wf := fun cs l => by
         refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
-        · rw [h15]; exact a1
-        · rw [h15]; exact a3
+        · rw [hrecvBuf]; exact a1
+        · rw [hrecvBuf]; exact a3
         · rw [h7]; exact a4
-        · rw [h15]; exact a5
+        · rw [hearly]; exact a5
         · rw [h9]; exact a6
-        · rw [h15]; exact a8
+        · rw [h15, hrecvBuf, hearly]; exact a8
         · rw [h26]; exact a9
-        · rw [h40]; exact a10
+        · rw [h40, h44]; exact a10
         · rw [h32]; exact a11
         · rw [h33]; exact a12
         · rw [h22, h32, h33]; exact a13

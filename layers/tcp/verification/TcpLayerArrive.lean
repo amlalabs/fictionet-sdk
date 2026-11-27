@@ -1834,6 +1834,17 @@ private theorem una_step_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p :
     · exact duplicate_ack_storage iR iM eR eM _ _ _ _ _ h
     · rw [← ok_inj h]
 
+/-- ACK advancement and duplicate handling leave receive storage in place. -/
+theorem una_step_receive_storage (x : conn.Conn B E) (sg : arrive.Seg) (p : U64)
+    (advancing : Bool) (duplicate : Bool → Bool) (ece newSack : Bool) (y : conn.Conn B E)
+    (run : (if advancing then
+        arrive.Conn.advance_una_inner iR iM eR eM x p sg.stamps ece
+      else do
+        let fin ← arrive.has sg.flags arrive.FIN
+        if duplicate fin then arrive.Conn.duplicate iR iM eR eM x sg.window ece newSack else ok x) = ok y) :
+    y.recv_buffer = x.recv_buffer ∧ y.early = x.early :=
+  Prod.mk.inj (Prod.mk.inj (una_step_ack_storage iR iM eR eM x sg p advancing duplicate ece newSack y run)).2
+
 private theorem ack_tail_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p u w : U64) (st : arrive.Step)
     (x1 : conn.Conn B E) (S1 : Result (conn.Conn B E))
     (hS1 : ∀ y, S1 = ok y → ackReceiveStorage y = ackReceiveStorage x0 ∧
