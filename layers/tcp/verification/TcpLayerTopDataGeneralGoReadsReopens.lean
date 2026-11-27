@@ -152,7 +152,7 @@ theorem incReopens_extendOwn_live {Secret : Type} {cfgOf : Secret → LocalConfi
                       a.proto.dropLast ++ proj (entries (extendOwn c evs).own) := by
                     show proj (entries (c.carried ++ (c.own ++ evs))) =
                       (proj (entries (a.carried ++ a.own))).dropLast ++ proj (entries (c.own ++ evs))
-                    rw [hc_car, entries_append, Uniq.proj_append,
+                    rw [hc_car, entries_append, Uniq.proj_append, resumeCarried_proj,
                       proj_entries_dropLast_of_received ha_last]
                     rfl
                   rwa [hpeq] at h1
