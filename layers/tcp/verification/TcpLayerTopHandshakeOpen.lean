@@ -1185,7 +1185,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
-    let row_fl : conn.Conn Bf Rn := { row with state := .Closed, owes := false, reset := .None }
+    let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
     let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
@@ -1199,7 +1199,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   let nm_old := slotRecordId at_ row
-  let row_fl : conn.Conn Bf Rn := { row with state := .Closed, owes := false, reset := .None }
+  let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
   let ev_fl : CallsEv Msg := .flushAbort t nm_old
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows at_
@@ -1223,7 +1223,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     unfold Tcp.flush_row_reset
     rw [hmut, bind_ok, uncurry_apply_pair]
     dsimp only
-    rw [hrst, hcl]
+    rw [hrst, show row.incarnation.state = .Closed from hcl]
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     exact howe
   have hfl_clk : s_fl.clock = eff := TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe
@@ -1279,7 +1279,9 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
     have kup : List.Forall₂ tcpReading.up (ups h) (l.flatMap CallsEv.up) := hRel.kept.up
     have kdn : List.Forall₂ tcpReading.down (downs h) (l.flatMap CallsEv.down) := hRel.kept.down
-    refine ⟨⟨by rwa [hthl], by rw [host'_eq]; exact ⟨ost', rfl⟩, by rwa [hrep_eq], hnd'⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨by rwa [hthl], by rw [host'_eq]; exact ⟨ost', rfl⟩, by rwa [hrep_eq], hnd',
+      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev_fl]),
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev_fl]).flatMap CallsEv.below = tookBelow tcpReading [] h
       rw [List.flatMap_append, kb]; simp [ev_fl, CallsEv.below]
     · show (l ++ [ev_fl]).flatMap CallsEv.above = tookAbove tcpReading [] h
@@ -1778,7 +1780,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
     refine ⟨⟨⟨cs, hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
-      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd'⟩, ?_, ?_, ?_, ?_⟩
+      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
+      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]),
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]
       simp [ev, he, xs, CallsEv.below, HostEv.below, tookBelow]
