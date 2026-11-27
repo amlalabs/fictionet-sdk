@@ -328,7 +328,7 @@ theorem dora_exchange :
       (some (.ackRequest request, ack, ackBytes, replyDest)) db1 ∧
     ClientRunOk 1 [2, 0, 0, 0, 0, 1] none src pol id run ∧ ClientRandomMust pol id ∧
     run.map (fun r => r.out.map (·.2.1)) = [[discoverMessage], [], [request], []] ∧
-    run.map (·.e) = [.boot none 0, .recv offer false 100, .select offer 200,
+    run.map (·.e) = [.boot none 0, .recv offer false 0, .select offer 0,
       .recv ack false 300] ∧
     (run.getLast?.map (·.s')).map (·.phase) = some .bound ∧
     (run.getLast?.map (·.s')).bind (·.lease) = some lease :=

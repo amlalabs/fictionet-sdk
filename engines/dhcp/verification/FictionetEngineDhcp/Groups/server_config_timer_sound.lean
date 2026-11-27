@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.host_address
+public import FictionetEngineDhcp.Groups.reserved_host
 public import FictionetEngineDhcp.Groups.server_config_Authority
 public import FictionetEngineDhcp.Groups.server_config_on_pool
 public import FictionetEngineDhcp.Groups.server_config_contiguous

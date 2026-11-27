@@ -1276,7 +1276,7 @@ theorem client_random_must_spec
   have hxid : ∀ w : UInt32, ∃ s',
       Client.new_transaction asRef cl inst ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
     intro w
-    unfold Client.new_transaction Client.transaction_sequence
+    unfold Client.new_transaction Client.select_xid Client.transaction_sequence
     rw [hpol]
     simp only [bind_ok]
     obtain ⟨i1, hi1, -⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
@@ -1485,7 +1485,7 @@ theorem restart_spec
       self'.next_at = some t ∧
       self'.phase = Phase.Init ∧
       self'.now = self.now ∧
-      self'.started_at = self.now ∧
+      self'.started_at = self.started_at ∧
       self'.tries = 0#u64 ∧
       self'.lease = none ∧
       self'.candidate = none ∧
@@ -1524,7 +1524,6 @@ theorem restart_spec
       offer_count := 0#usize
       choose_at := none
       tries := 0#u64
-      started_at := self.now
       known_tried := false
       inform_address := none }
   refine ⟨s', i2, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -1657,7 +1656,7 @@ theorem new_transaction_spec
   have h1 : (1#u64).val = 1 := rfl
   obtain ⟨i, hi_eq, hi_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
   have hi_nat : i.val = self.entropy_index.val + 1 := by omega
-  unfold Client.new_transaction
+  unfold Client.new_transaction Client.select_xid
   rw [transaction_sequence_spec, bind_ok]
   cases hp : self.config.transaction_identifiers with
   | Random =>

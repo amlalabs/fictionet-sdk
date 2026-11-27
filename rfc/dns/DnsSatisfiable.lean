@@ -204,27 +204,27 @@ def n1 : NegativeEntry := ⟨nxN, 1, .nameError, soaSent, [], [], 1010, 1310⟩
 def l1 : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40000) server (b q1),
       .received 1000 .udp server (client 40000) (b r1)],
-    some 1, some (.data [wwwA]), 1000, ([], [e1]), ([], [])⟩
+    some 1, some (.data [wwwA]), 1000, ([], [e1]), ([], []), 0, [server, server2], none, 0, false⟩
 def l2 : Lookup :=
   ⟨nxQ, [.sent 1010 .udp (client 40001) server (b q2),
       .received 1010 .udp server (client 40001) (b r2)],
-    some 1, some .nameError, 1010, ([e1], [e1]), ([], [n1])⟩
+    some 1, some .nameError, 1010, ([e1], [e1]), ([], [n1]), 0, [server, server2], none, 0, false⟩
 def l3 : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5),
       .sent 1020 (.tcp 1) (client 40100) server (b q6),
       .received 1020 (.tcp 1) server (client 40100) (b r6)],
-    some 3, some (.data [bigTxt]), 1020, ([e1], [e1]), ([n1], [n1])⟩
+    some 3, some (.data [bigTxt]), 1020, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 def l4 : Lookup :=
   ⟨wwwQ, [.sent 1020 (.tcp 1) (client 40100) server (b q7),
       .received 1020 (.tcp 1) server (client 40100) (b r7)],
-    some 1, some (.data [wwwA]), 1020, ([e1], [e1]), ([n1], [n1])⟩
+    some 1, some (.data [wwwA]), 1020, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 def l5 : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9),
       .sent 8500 .udp (client 40003) server2 (b q9),
       .sent 23500 .udp (client 40003) server2 (b q9),
       .sent 53500 .udp (client 40003) server2 (b q9)],
-    none, some .temporaryFailure, 1030, ([e1], [e1]), ([n1], [n1])⟩
+    none, some .temporaryFailure, 1030, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 
 /-- The second server, deemed dead after 120 s without a reply (RFC 2308
 7.2), held for five minutes against the query tuple. -/
@@ -687,9 +687,9 @@ theorem qsr_q9 : QuerySenderRules q9 :=
 
 theorem sendOk_of {q : Message} {qn : Question} {on : Transport} {src dst : Endpoint} {bs : Bytes}
     (he : Encodes q bs) (hs : QuerySenderRules q) (hq : q.question = [qn])
-    (hd : QueryAddressing dst) (hp : QueryPortRange src.port) (hax : qn.qtype.val ≠ RRType.axfr)
+    {servers : List Endpoint} (hd : QueryAddressing servers dst) (hp : QueryPortRange src.port) (hax : qn.qtype.val ≠ RRType.axfr)
     (hu : on = .udp → UdpRequestFits none bs) :
-    ∃ q', Encodes q' bs ∧ QuerySenderRules q' ∧ q'.question = [qn] ∧ QueryAddressing dst ∧
+    ∃ q', Encodes q' bs ∧ QuerySenderRules q' ∧ q'.question = [qn] ∧ QueryAddressing servers dst ∧
       QueryPortRange src.port ∧ ¬ (fun _ => False) src.port ∧ AxfrQueryTransportOk q' on ∧
       (on = .udp → UdpRequestFits none bs) := by
   refine ⟨q, he, hs, hq, hd, hp, id, ?_, hu⟩
@@ -714,6 +714,82 @@ theorem sendsTo_le (l : Lookup) (on : Transport) (dst : Endpoint) (qn : Question
       · exact Nat.succ_le_succ ih
       · exact Nat.le_succ_of_le ih
     | received => simpa [List.filter_cons, Event.isSent] using ih
+
+theorem sendsTcp_le (l : Lookup) (dst : Endpoint) (qn : Question) :
+    l.sendsTcp dst qn ≤ l.transmissions := by
+  unfold Lookup.sendsTcp Lookup.transmissions
+  generalize l.log = es
+  induction es with
+  | nil => exact Nat.le_refl _
+  | cons e es ih =>
+    cases e with
+    | sent t on' src dst' b' =>
+      cases on' with
+      | udp => simpa [List.filter_cons, Event.isSent] using Nat.le_succ_of_le ih
+      | tcp c =>
+        simp only [List.filter_cons, Event.isSent, ↓reduceIte]
+        split
+        · exact Nat.succ_le_succ ih
+        · exact Nat.le_succ_of_le ih
+    | received => simpa [List.filter_cons, Event.isSent] using ih
+
+/-- A query the log names is a transmission in the log. -/
+theorem queryAt_mem {l : Lookup} {j : Nat} {on : Transport} {qs qd : Endpoint} {q : Message}
+    (h : l.queryAt j = some (on, qs, qd, q)) : ∃ t b, Event.sent t on qs qd b ∈ l.log := by
+  unfold Lookup.queryAt at h
+  split at h
+  · rename_i t on' src dst b hj
+    split at h
+    · cases h
+      exact ⟨t, b, List.mem_of_getElem? hj⟩
+    · cases h
+  · cases h
+
+/-- A server the log received nothing from sent no reply. -/
+theorem replyAt_none_of {opq : Bool} {l : Lookup} {dst : Endpoint}
+    (h : ∀ t on rd b, Event.received t on dst rd b ∉ l.log) :
+    ∀ i on rd r, l.replyAt opq i ≠ some (on, dst, rd, r) := by
+  intro i on rd r hr
+  unfold Lookup.replyAt at hr
+  split at hr
+  · rename_i t on' src dst' b hi
+    split at hr
+    · simp only [Option.some.injEq, Prod.mk.injEq] at hr
+      obtain ⟨-, rfl, -, -⟩ := hr
+      exact h _ _ _ _ (List.mem_of_getElem? hi)
+    · cases hr
+  · cases hr
+
+/-- A lookup with work left, fewer transmissions than one server may get, no
+deadline, no server list or a server it heard nothing from, a requestor that
+names no host sources, no EDNS requirement and no TCP transmission has no
+reason to end with a soft error. -/
+theorem softError_none {p : Requestor} {l : Lookup}
+    (hw : l.transmissions + l.otherWork < p.limits.work)
+    (hr : l.transmissions < 1 + p.limits.retries) (hd : l.deadline = none)
+    (hs : l.servers = [] ∨ ∃ dst ∈ l.servers, ∀ i on rd r, l.replyAt p.opq i ≠ some (on, dst, rd, r))
+    (hsrc : p.sources = none) (he : l.ednsRequired = false)
+    (htcp : ∀ t c src dst b, Event.sent t (.tcp c) src dst b ∉ l.log) :
+    ¬ l.SoftErrorAllowed p := by
+  rintro (h | ⟨dst, h | h⟩ | ⟨t, h, -⟩ | h | ⟨h, -⟩ | ⟨i, j, q, r, c, qs, qd, -, -, h⟩ | h)
+  · omega
+  · have := sendsTo_le l .udp dst l.question; omega
+  · have := sendsTcp_le l dst l.question; omega
+  · rw [hd] at h; cases h
+  · rcases hs with hs | ⟨dst, hd, hno⟩
+    · exact h.1 hs
+    · obtain ⟨i, j, q, r, on, rd, -, hr, -⟩ := h.2 dst hd
+      exact hno _ _ _ _ hr
+  · rw [he] at h; cases h
+  · obtain ⟨t, b, hm⟩ := queryAt_mem h
+    exact htcp _ _ _ _ _ hm
+  · rcases hs with hs | ⟨dst, hd, hno⟩
+    · exact h.1 hs
+    · rcases h.2 dst hd with ⟨i, j, q, r, on, rd, -, hr, -⟩ | h | h | ⟨srcs, h, -⟩
+      · exact hno _ _ _ _ hr
+      · have := sendsTo_le l .udp dst l.question; omega
+      · have := sendsTcp_le l dst l.question; omega
+      · rw [hsrc] at h; cases h
 
 theorem requestor_timing_and_ports :
     MinIntervalOk requestor.rate requestor.minInterval ∧
@@ -851,14 +927,14 @@ theorem lookup_l1 : LookupOk requestor l1 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l1, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l1, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l1, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l1] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q1 qsr_q1 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q1 qsr_q1 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i hi
     cases hi
@@ -957,14 +1033,14 @@ theorem lookup_l2 : LookupOk requestor l2 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l2, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l2, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l2, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l2] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q2 qsr_q2 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q2 qsr_q2 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i hi
     cases hi
@@ -1008,16 +1084,16 @@ theorem lookup_l3 : LookupOk requestor l3 := by
       · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l3, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l3, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l3, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l3] at hm
     rcases hm with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · exact sendOk_of enc_q5 qsr_q5 rfl rfl (Or.inr (by decide)) (by decide)
+    · exact sendOk_of enc_q5 qsr_q5 rfl (by decide) (Or.inr (by decide)) (by decide)
         (fun _ => Or.inl (by decide +kernel))
-    · exact sendOk_of enc_q6 qsr_q6 rfl rfl (Or.inr (by decide)) (by decide)
+    · exact sendOk_of enc_q6 qsr_q6 rfl (by decide) (Or.inr (by decide)) (by decide)
         (fun h => by cases h)
   · intro i hi
     cases hi
@@ -1109,14 +1185,14 @@ theorem lookup_l4 : LookupOk requestor l4 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l4, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by simp [l4, Lookup.udpSendTimes]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by simp [l4, Lookup.udpSendTimes]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [l4] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q7 qsr_q7 rfl rfl (Or.inr (by decide)) (by decide) (fun h => by cases h)
+    exact sendOk_of enc_q7 qsr_q7 rfl (by decide) (Or.inr (by decide)) (by decide) (fun h => by cases h)
   · intro i hi
     cases hi
     exact ⟨0, q7, r7, answers_of (by
@@ -1150,7 +1226,7 @@ theorem lookup_l5 : LookupOk requestor l5 := by
   refine ⟨?_, by simp [l5, Event.time], hmin, hto, hbo, ?_, hexcl, hunp,
     fun i h => (by cases h), fun i j q r h => absurd h ans, by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), Or.inl (by decide),
-    fun _ _ => ⟨rfl, Or.inr ⟨.udp, server2, hsends5⟩⟩,
+    fun _ _ => ⟨rfl, Or.inr (Or.inl ⟨server2, Or.inl hsends5⟩)⟩,
     fun _ _ _ _ hi => (by cases hi), ?_,
     fun i h => (by cases h), fun _ => ⟨rfl, rfl⟩, fun h => (by cases h)⟩
   · intro i t on src dst bs h
@@ -1159,9 +1235,9 @@ theorem lookup_l5 : LookupOk requestor l5 := by
     rcases hm with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ |
       ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩
     all_goals
-      exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
+      exact sendOk_of enc_q9 qsr_q9 rfl (by decide) (Or.inr (by decide)) (by decide)
         (fun _ => Or.inl (by decide +kernel))
-  · intro dst k t1 t2 h1 h2
+  · intro dst k t1 t2 h1 h2 _
     by_cases hd : server2 = dst
     · subst hd
       simp [l5, Lookup.udpSendTimes, List.filterMap] at h1 h2
@@ -1899,7 +1975,8 @@ structure WorldRules : Prop where
     ResponseTransportOk (.tcp 1) (.tcp 1) (SessionUnavailable false false)
   endpointsValid : ∀ e ∈ [server, server2, client 40000, client 40001, client 40002, client 40003,
     client 40100, other], e.Valid ∧ Endpoint.SameFamily e server
-  queryAddressing : QueryAddressing server ∧ QueryAddressing server2
+  queryAddressing : QueryAddressing [server, server2] server ∧
+    QueryAddressing [server, server2] server2
   udpRequestFits : UdpRequestFits none (b q1) ∧ UdpRequestFits none (b q5)
   queryPortRange : ∀ p ∈ [40000, 40001, 40002, 40003, 40100], QueryPortRange p
   portExclusions : PortExclusionsUnavailable [] (fun _ => False)
@@ -2022,7 +2099,7 @@ theorem satisfiable : WorldRules where
     simp only [List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       exact ⟨⟨Or.inl rfl, by decide⟩, rfl⟩
-  queryAddressing := ⟨rfl, rfl⟩
+  queryAddressing := ⟨by decide, by decide⟩
   udpRequestFits := ⟨Or.inl (by decide +kernel), Or.inl (by decide +kernel)⟩
   queryPortRange := by
     intro p hp

@@ -274,7 +274,7 @@ theorem full_rcode_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
 
 /-- `reply::classify_header`, read against the decoded reply `r`: a
 truncated reply goes to TCP when it came over UDP and fails over TCP
-(RFC 2181 9); BADVERS, or an EDNS query answered without OPT with FORMERR,
+(RFC 2181 9); BADVERS to a query with OPT, or an EDNS query answered without OPT with FORMERR,
 NOTIMP or where EDNS is required, is an extension failure (RFC 6891 6.1.3,
 6.2.2); any other RCODE but NOERROR and NXDOMAIN is a server fault; NOERROR
 and NXDOMAIN go on to the answer section. -/
@@ -293,14 +293,14 @@ theorem classify_header_spec {B : Type} {R S A : Std.Usize} (octInst : message.O
       (r.header.tc = true → act = match route with
         | .Tcp _ => reply.HeaderAction.Truncated
         | .Udp _ _ => reply.HeaderAction.Tcp) ∧
-      (r.header.tc = false → r.rcode = 16 → act = .EdnsFailure) ∧
-      (r.header.tc = false → r.rcode ≠ 16 → p.edns = true → r.opt? = none →
+      (r.header.tc = false → r.rcode = 16 → p.edns = true → act = .EdnsFailure) ∧
+      (r.header.tc = false → ¬ (r.rcode = 16 ∧ p.edns = true) → p.edns = true → r.opt? = none →
         (r.rcode = 1 ∨ r.rcode = 4 ∨ p.request.edns = .Required) → act = .EdnsFailure) ∧
-      (r.header.tc = false → r.rcode ≠ 16 →
+      (r.header.tc = false → ¬ (r.rcode = 16 ∧ p.edns = true) →
         ¬ (p.edns = true ∧ r.opt? = none ∧
           (r.rcode = 1 ∨ r.rcode = 4 ∨ p.request.edns = .Required)) →
         r.rcode ≠ 0 → r.rcode ≠ 3 → act = .ServerFault) ∧
-      (r.header.tc = false → r.rcode ≠ 16 →
+      (r.header.tc = false → ¬ (r.rcode = 16 ∧ p.edns = true) →
         ¬ (p.edns = true ∧ r.opt? = none ∧
           (r.rcode = 1 ∨ r.rcode = 4 ∨ p.request.edns = .Required)) →
         (r.rcode = 0 ∨ r.rcode = 3) → act = .Answer) := by
@@ -350,14 +350,18 @@ theorem classify_header_spec {B : Type} {R S A : Std.Usize} (octInst : message.O
         fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, hrc, bind_ok, bind_tc_ok]
-    by_cases hb : r.rcode = 16
-    · have hy : rc = 16#u16 := h16.mpr hb
-      exact ⟨.EdnsFailure, by simp [hy], fun h => (by cases h), fun _ _ => rfl,
+    by_cases hb : r.rcode = 16 ∧ p.edns = true
+    · have hy : rc = 16#u16 := h16.mpr hb.1
+      exact ⟨.EdnsFailure, by simp [hy, hb.2], fun h => (by cases h), fun _ _ _ => rfl,
         fun _ h => absurd hb h, fun _ h => absurd hb h, fun _ h => absurd hb h⟩
-    · have hn16 : ¬ rc = 16#u16 := fun h => hb (h16.mp h)
+    · have hn16 : (decide (rc = 16#u16) && p.edns) = false := by
+        cases hpe : p.edns
+        · simp
+        · have : ¬ rc = 16#u16 := fun h => hb ⟨h16.mp h, hpe⟩
+          simp [this]
       by_cases hr : refused = true
       · exact ⟨.EdnsFailure, by simp [hn16, hrf, hr], fun h => (by cases h),
-          fun _ h => absurd h hb, fun _ _ _ _ _ => rfl,
+          fun _ h1 h2 => absurd ⟨h1, h2⟩ hb, fun _ _ _ _ _ => rfl,
           fun _ _ hn => absurd (hrfiff.mp hr) hn, fun _ _ hn => absurd (hrfiff.mp hr) hn⟩
       · have hrF : refused = false := by simpa using hr
         by_cases hans : r.rcode = 0 ∨ r.rcode = 3
@@ -365,7 +369,7 @@ theorem classify_header_spec {B : Type} {R S A : Std.Usize} (octInst : message.O
             rcases hans with h | h
             · exact Or.inl (h0.mpr h)
             · exact Or.inr (h3.mpr h)
-          refine ⟨.Answer, ?_, fun h => (by cases h), fun _ h => absurd h hb,
+          refine ⟨.Answer, ?_, fun h => (by cases h), fun _ h1 h2 => absurd ⟨h1, h2⟩ hb,
             fun _ _ hpe ho hx => absurd (hrfiff.mpr ⟨hpe, ho, hx⟩) hr, ?_, fun _ _ _ _ => rfl⟩
           · simp only [hn16, ↓reduceIte, hrf, bind_ok, bind_tc_ok, hrF, Bool.false_eq_true]
             rcases hz with h | h <;> simp [h]
@@ -376,7 +380,7 @@ theorem classify_header_spec {B : Type} {R S A : Std.Usize} (octInst : message.O
         · have hn0 : ¬ rc = 0#u16 := fun h => hans (Or.inl (h0.mp h))
           have hn3 : ¬ rc = 3#u16 := fun h => hans (Or.inr (h3.mp h))
           refine ⟨.ServerFault, by simp [hn16, hrf, hrF, hn0, hn3], fun h => (by cases h),
-            fun _ h => absurd h hb, fun _ _ hpe ho hx => absurd (hrfiff.mpr ⟨hpe, ho, hx⟩) hr,
+            fun _ h1 h2 => absurd ⟨h1, h2⟩ hb, fun _ _ hpe ho hx => absurd (hrfiff.mpr ⟨hpe, ho, hx⟩) hr,
             fun _ _ _ _ _ => rfl, fun _ _ _ hx => absurd hx hans⟩
 
 end DnsEngineTakeReplyHeader

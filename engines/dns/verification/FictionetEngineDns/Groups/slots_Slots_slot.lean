@@ -12,7 +12,8 @@ public import FictionetEngineDns.Groups.tick_open_choice_loop
 public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.table_ClientTo
-public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
+public import FictionetEngineDns.Groups.table_drop_where_loop
+public import FictionetEngineDns.Groups.table_QueryOf
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,12 +61,14 @@ def tick.Dns.finish
     let i ← lift (UScalar.cast .U64 p.remaining)
     let i1 ← 2#u64 * i
     let credits ← i1 + 1#u64
-    let self1 ← tick.Dns.clear_queries self slot
     let s ←
-      slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A) self1.lookups
+      slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A) self.lookups
         «at»
-    let i2 ← self1.client_credits - credits
-    Dns.enqueue { self1 with client_credits := i2, lookups := s }
+    let i2 ← self.client_credits - credits
+    let q ←
+      table.drop_where table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
+        self.output p.request.handle
+    Dns.enqueue { self with client_credits := i2, output := q, lookups := s }
       (Queued.Failed p.request.handle why)
   else ok self
 

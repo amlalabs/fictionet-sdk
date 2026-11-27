@@ -33,6 +33,7 @@ pub fn empty<const S: usize, const A: usize>() -> Pending<S, A> {
         udp_sends: [0; S],
         tcp_sends: [0; S],
         next: 0,
+        server_next: [0; S],
         remaining: 0,
         tcp: false,
         edns: false,
@@ -88,13 +89,16 @@ fn servers_valid<const S: usize>(servers: &[Endpoint; S], count: usize) -> bool 
 
 /// `beginLookup`, in the row's own place: a fresh clock and work context.
 /// The transmission, round and send tables are empty by their counts;
-/// only the per-server send counts are cleared.
+/// only the per-server send counts and send times are cleared. The
+/// servers in `unreachable` (a bit per server: this host has no source
+/// address of its family) start removed, so no round waits for them.
 pub fn begin<const S: usize, const A: usize>(
     row: &mut Pending<S, A>,
     request: &Lookup<S>,
     now: u64,
     work_limit: u32,
     udp_receive: u16,
+    unreachable: u64,
 ) {
     let edns = match request.edns {
         EdnsMode::Off => false,
@@ -104,12 +108,13 @@ pub fn begin<const S: usize, const A: usize>(
     row.request = *request;
     row.current = request.question.name;
     row.attempt_count = 0;
-    row.removed = 0;
+    row.removed = unreachable;
     row.round_count = 0;
     row.sent_count = 0;
     row.udp_sends = [0; S];
     row.tcp_sends = [0; S];
     row.next = now;
+    row.server_next = [0; S];
     row.remaining = work_limit;
     row.tcp = request.tcp_first;
     row.edns = edns;
@@ -133,6 +138,20 @@ pub fn sends<const S: usize, const A: usize>(
     } else {
         pending.udp_sends[server]
     }
+}
+
+/// RFC 1035 section 7.2: whether a UDP query may go to server `server`
+/// at `now`: its own retry wait since its last UDP query has passed, or it
+/// replied since.
+pub fn ready<const S: usize, const A: usize>(
+    pending: &Pending<S, A>,
+    server: usize,
+    now: u64,
+) -> bool {
+    if server >= S {
+        return false;
+    }
+    pending.server_next[server] <= now
 }
 
 /// Whether server `server` was removed after a failure (`removed`).
@@ -346,7 +365,8 @@ fn count_send<const S: usize, const A: usize>(pending: &mut Pending<S, A>, serve
 
 /// `sentState` for the lookup: keep the transmission, rotate the round,
 /// log the send, note a send at the middle EDNS size, arm the retry wait
-/// and use one unit of work.
+/// (for the lookup and, over UDP, for the server) and use one unit of
+/// work.
 pub fn record<const S: usize, const A: usize>(
     pending: &mut Pending<S, A>,
     server: usize,
@@ -380,6 +400,17 @@ pub fn record<const S: usize, const A: usize>(
     pending.preferred = None;
     pending.next = attempt.sent + delay;
     pending.remaining -= 1;
+    arm_server(pending, server);
+}
+
+/// RFC 1035 section 7.2: after a UDP send to server `server`, the server
+/// waits as long as the lookup does (`next`).
+fn arm_server<const S: usize, const A: usize>(pending: &mut Pending<S, A>, server: usize) {
+    if !pending.tcp {
+        if server < S {
+            pending.server_next[server] = pending.next;
+        }
+    }
 }
 
 /// `loseConnection` for one lookup: drop its transmissions on connection

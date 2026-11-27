@@ -123,6 +123,46 @@ fn relative_timer(
     }
 }
 
+/// `timesOk`: T1 before T2 before the end, or all three never (an
+/// infinite lease with no timers).
+fn times_ok(t1: Option<u64>, t2: Option<u64>, end: Option<u64>) -> bool {
+    let ordered = lt_t(t1, t2) & lt_t(t2, end);
+    let never = matches!(t1, None) & matches!(t2, None) & matches!(end, None);
+    ordered | never
+}
+
+/// `leaseTimers`: the lease's T1 and T2 relative to its start, from the
+/// server's (`given1`, `given2`, each the default when the server gave
+/// none), the defaults (`default1`, `default2`) and the lease's end (RFC
+/// 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn, MUST be
+/// earlier than the time at which the client's lease will expire", "T1
+/// defaults to (0.5 * duration_of_lease). T2 defaults to (0.875 *
+/// duration_of_lease)"). The server's when they are in order; else T2 is
+/// the server's when it is before the end, T1 the server's when it is
+/// before that T2, each otherwise its default; when even so they are out
+/// of order, both defaults; when those are too (a lease of zero seconds),
+/// the end itself, so the lease has expired at once.
+fn lease_timers(
+    given1: Option<u64>,
+    given2: Option<u64>,
+    default1: Option<u64>,
+    default2: Option<u64>,
+    end: Option<u64>,
+) -> (Option<u64>, Option<u64>) {
+    if times_ok(given1, given2, end) {
+        return (given1, given2);
+    }
+    let t2 = if lt_t(given2, end) { given2 } else { default2 };
+    let t1 = if lt_t(given1, t2) { given1 } else { default1 };
+    if times_ok(t1, t2, end) {
+        return (t1, t2);
+    }
+    if times_ok(default1, default2, end) {
+        return (default1, default2);
+    }
+    (end, end)
+}
+
 /// `ltT`: strict order of moments, `None` being never.
 fn lt_t(a: Option<u64>, b: Option<u64>) -> bool {
     match a {
@@ -690,6 +730,10 @@ pub struct Client<B, M: Memory, const OFFERS: usize, const OUT: usize> {
     discover_destination: u32,
     known_tried: bool,
     discover_sent: bool,
+    /// A DHCPNAK has refused a remembered address. It stays set: RFC 2131
+    /// section 3.2 step 3, "If the client receives a DHCPNAK message, it
+    /// cannot reuse its remembered network address", and the client keeps
+    /// no list of the addresses refused, so it never reboots again.
     reboot_rejected: bool,
     inform_address: Option<u32>,
     previous_address: Option<u32>,
@@ -1083,11 +1127,108 @@ fn spans_inside(
     all
 }
 
+/// Whether a parameter request list is one every message may carry: at
+/// least one code, none of them pad (0) or end (255) (RFC 2132 section
+/// 9.8: "Its minimum length is 1", "each octet is a valid DHCP option
+/// code"), and one that a DHCPINFORM sent before any DHCPDISCOVER keeps
+/// when it leaves out 51, 58 and 59 (RFC 2131 section 4.4.3).
+fn request_list_sound(codes: &[u8]) -> bool {
+    let mut framing = false;
+    let mut kept = false;
+    let mut i = 0;
+    while i < codes.len() {
+        let c = codes[i];
+        framing |= (c == 0) | (c == 255);
+        kept |= (c != 51) & (c != 58) & (c != 59);
+        i += 1;
+    }
+    kept & !framing
+}
+
+/// Whether the option values the configuration sends are valid: its
+/// parameter request list ([`request_list_sound`]) and a vendor class
+/// identifier of at least one octet (RFC 2132 section 9.13: "its minimum
+/// length is 1").
+fn values_sound(config: &ClientConfig, values: &[u8]) -> bool {
+    let prl = match config.prl {
+        Some(span) => request_list_sound(span_octets(values, span)),
+        None => true,
+    };
+    let vendor = match config.vendor_class {
+        Some(span) => span.length != 0,
+        None => true,
+    };
+    prl & vendor
+}
+
+/// The octets an option value of `length` octets takes: two more per
+/// instance of at most 255 octets (RFC 3396 section 5). A value longer
+/// than [`dhcp::MAX_MESSAGE`] counts as one octet past it, which no
+/// message holds.
+const fn option_octets(length: usize) -> usize {
+    if length > dhcp::MAX_MESSAGE {
+        return dhcp::MAX_MESSAGE + 1;
+    }
+    if length == 0 {
+        2
+    } else {
+        length + 2 * ((length - 1) / 255 + 1)
+    }
+}
+
+/// The octets of the option a configured span becomes, none when absent.
+const fn span_option_octets(span: Option<Span>) -> usize {
+    match span {
+        Some(s) => option_octets(s.length),
+        None => 0,
+    }
+}
+
+/// The longest message the client sends, in octets: the payload of a
+/// 576-octet IPv4 datagram after 20 octets of IP header and 8 of UDP. RFC
+/// 791 section 3.1: "All hosts must be prepared to accept datagrams of up
+/// to 576 octets" and "It is recommended that hosts only send datagrams
+/// larger than 576 octets if they have assurance that the destination is
+/// prepared to accept the larger datagrams"; a client being configured has
+/// no such assurance about the server.
+pub const MAX_SEND: usize = 548;
+
+/// Whether every message the client sends fits [`MAX_SEND`] octets. Each takes
+/// the 240 octets before the options, option 53 and the client identifier
+/// (61), and 'end'. The longest of the rest is a DHCPREQUEST selecting an
+/// offer (50, 54, 51 when a lease is requested, 55, 57 and 60) or a
+/// DHCPDECLINE (50, 54 and 56 holding "Address in use").
+fn sends_fit(config: &ClientConfig) -> bool {
+    let id = match config.client_id {
+        ClientId::Octets(span) => option_octets(span.length),
+        ClientId::Hardware => option_octets(1 + hardware(config).len()),
+        ClientId::Absent => 0,
+    };
+    let lease = match config.requested_lease {
+        Some(_) => 6,
+        None => 0,
+    };
+    let select =
+        16 + lease + span_option_octets(config.prl) + span_option_octets(config.vendor_class);
+    let decline = 28;
+    let rest = if select > decline { select } else { decline };
+    dhcp::MIN_MESSAGE + 4 + id + rest <= MAX_SEND
+}
+
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks
-/// on its own and the fallback part; room for six outputs; and a
-/// collection time within [`LIMIT`].
+/// on its own and the fallback part; room for six outputs; a collection
+/// time within [`LIMIT`]; and every message the client sends fitting a
+/// datagram ([`sends_fit`]).
 fn sound(config: &ClientConfig, out: usize) -> bool {
+    // RFC 2131 section 4.4.4: a known server is "the address of a DHCP
+    // server" the client may unicast to, a host address.
+    let known = match config.known_server {
+        Some(s) => host_address(s),
+        None => true,
+    };
     identity_sound(config)
+        & known
+        & sends_fit(config)
         & (config.maximum_size >= 576)
         & (config.request_attempts != 0)
         & fresh_identifiers(config.transaction_identifiers)
@@ -1119,6 +1260,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             defaults,
             arenas.vendors.as_ref(),
         ) {
+            return None;
+        }
+        if !values_sound(&config, arenas.values.as_ref()) {
             return None;
         }
         let need = layout(&config);
@@ -1217,7 +1361,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
     /// with no candidate lease being checked.
     pub fn wake(&self) -> Option<u64> {
-        let w = Time::earliest(self.lease_wake(), self.inform_wake());
+        let w = self.lease_wake();
         let at = match &self.candidate {
             Some(l) => Time::earliest(w, moment(l.expires)),
             None => Time::earliest(w, self.idle_wake()),
@@ -1241,14 +1385,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
                 _ => moment(l.expires),
             },
             None => None,
-        }
-    }
-
-    /// The moment an INFORM exchange gives up, while INFORMING.
-    fn inform_wake(&self) -> Option<Time> {
-        match self.phase {
-            Phase::Informing => Some(Time(self.started_at + 60000)),
-            _ => None,
         }
     }
 
@@ -1488,6 +1624,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.push(Output::Send(send));
     }
 
+    /// `emitClient` for a message whose 'xid' the client selected for it
+    /// alone (RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE).
+    fn emit_selected(&mut self, kind: Kind, xid: u32) {
+        let mut send = self.message(kind);
+        send.xid = xid;
+        self.push(Output::Send(send));
+    }
+
     /// `scheduleRetry`: the recommended backoff, sampled now.
     fn schedule_retry<E: Entropy>(&mut self, entropy: &E) {
         let attempt = if self.tries == 0 { 0 } else { self.tries - 1 };
@@ -1519,7 +1663,8 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// `restartClient`: stop using the lease and start again after a
-    /// random delay.
+    /// random delay. The process start time stays: the next exchange's
+    /// first send (`start`, `start_inform`) records its own.
     fn restart<E: Entropy>(&mut self, entropy: &E, delay: u64) {
         let jitter = draw(entropy, self.entropy_index, 9000);
         self.phase = Phase::Init;
@@ -1533,21 +1678,28 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.choose_at = None;
         self.tries = 0;
         self.known_tried = false;
-        self.started_at = self.now;
         self.inform_address = None;
     }
 
     /// `newTransaction`.
     fn new_transaction<E: Entropy>(&mut self, entropy: &E) {
+        let xid = self.select_xid(entropy);
+        self.xid = xid;
+        self.request_at = self.now;
+        self.tries = 1;
+    }
+
+    /// An 'xid' the client selects (RFC 2131 section 4.1): the next
+    /// sequential one after the last it selected since it started, when
+    /// identifiers are sequential, else a random word.
+    fn select_xid<E: Entropy>(&mut self, entropy: &E) -> u32 {
         let xid = match self.transaction_sequence() {
             Some(previous) => previous.wrapping_add(1),
             None => entropy.word(self.entropy_index),
         };
-        self.xid = xid;
         self.last_xid = Some(xid);
         self.entropy_index += 1;
-        self.request_at = self.now;
-        self.tries = 1;
+        xid
     }
 
     /// The previous identifier when identifiers are sequential.
@@ -1567,10 +1719,15 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// `startClient`.
+    /// Every start draws a new initial 'xid' (RFC 2131 section 4.1: "a
+    /// client may choose a different, random initial 'xid' each time the
+    /// client is rebooted, and subsequently use sequential 'xid's until the
+    /// next reboot").
     fn start<E: Entropy>(&mut self, entropy: &E) {
         self.started_at = self.now;
         self.clear_offers();
         self.choose_at = None;
+        self.last_xid = None;
         self.new_transaction(entropy);
         match self.reboot_address() {
             Some(address) => {
@@ -1778,10 +1935,15 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// A DISCOVER retransmission with a new identifier carries the seconds
-    /// since the start; every one goes to the limited broadcast address.
+    /// since the start and leaves no offer of the old identifier (RFC 2131
+    /// section 4.4.1: an offer whose 'xid' "does not match the 'xid' of the
+    /// most recent DHCPDISCOVER message" is discarded); every one goes to
+    /// the limited broadcast address.
     fn prepare_discover(&mut self, old_xid: u32) {
         if self.xid != old_xid {
             self.discover_secs = self.elapsed();
+            self.clear_offers();
+            self.choose_at = None;
         }
         self.discover_destination = BROADCAST;
     }
@@ -1902,11 +2064,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
 
     /// `timerKind` once neither the lease nor the candidate has expired.
     fn timer_after_expiry(&self, candidate: bool, t2: bool, t1: bool) -> Option<Timer> {
+        // RFC 2131 section 4.4.5 and Figure 5: BOUND moves to RENEWING at
+        // T1, and only RENEWING moves to REBINDING at T2.
         match self.phase {
             Phase::Bound => {
-                if t2 {
-                    return Some(Timer::Rebind);
-                }
                 if t1 {
                     return Some(Timer::Renew);
                 }
@@ -1914,11 +2075,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Phase::Renewing => {
                 if t2 {
                     return Some(Timer::Rebind);
-                }
-            }
-            Phase::Informing => {
-                if self.started_at + 60000 <= self.now {
-                    return Some(Timer::GiveUp);
                 }
             }
             _ => {}
@@ -1948,7 +2104,10 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Phase::Requesting => self.retry_or_give_up(),
             Phase::Rebooting => self.retry_or_give_up(),
             Phase::Informing => {
-                if self.tries >= 4 {
+                // RFC 2131 section 4.4.3: "60 seconds or 4 tries", taken at
+                // a retransmission moment.
+                let due = (self.tries >= 4) | (self.started_at + 60000 <= self.now);
+                if due & self.broadcast_tried() {
                     Some(Timer::GiveUp)
                 } else {
                     Some(Timer::Retry)
@@ -1964,11 +2123,29 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     fn retry_or_give_up(&self) -> Option<Timer> {
-        if self.config.request_attempts <= self.tries {
+        if (self.config.request_attempts <= self.tries) & self.broadcast_tried() {
             Some(Timer::GiveUp)
         } else {
             Some(Timer::Retry)
         }
+    }
+
+    /// Whether this exchange has sent to the limited broadcast address: the
+    /// client gives up only then (RFC 2131 section 4.4.4: "If the client
+    /// receives no response to DHCP messages sent to the IP address of a
+    /// known DHCP server, the DHCP client reverts to using the IP broadcast
+    /// address"). A retransmission always broadcasts (`known_tried`); the
+    /// first DHCPREQUEST of REQUESTING goes where the DHCPDISCOVER went, the
+    /// first message of the other exchanges to the known server if any.
+    fn broadcast_tried(&self) -> bool {
+        let first = match self.phase {
+            Phase::Requesting => self.discover_destination == BROADCAST,
+            _ => match self.config.known_server {
+                Some(_) => false,
+                None => true,
+            },
+        };
+        self.known_tried | first
     }
 
     /// One `ClientTimer` step, or `false` when no timer is due or the due
@@ -1999,13 +2176,14 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         }
         match timer {
             Timer::Choose => {
+                // With no acceptable offer the client waits for the next
+                // retransmission moment (RFC 2131 section 4.1: the backoff
+                // sets the delay between retransmissions).
                 let row = self.first_acceptable();
                 if row < OFFERS {
                     self.choose(entropy, row);
                 } else {
-                    self.clear_offers();
                     self.choose_at = None;
-                    self.retry(entropy);
                 }
             }
             Timer::Start => self.start(entropy),
@@ -2181,28 +2359,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(s) => s,
             None => return None,
         };
+        // RFC 2131 section 4.1: "DHCP clients MUST use the IP address
+        // provided in the 'server identifier' option for any unicast
+        // requests to the DHCP server", so it must be a host address.
+        if !host_address(server) {
+            return None;
+        }
         if !usable(yiaddr, facts.mask) {
             return None;
         }
-        let rel1 = relative_timer(duration, facts.renewal, 1, 2);
-        let rel2 = relative_timer(duration, facts.rebinding, 7, 8);
         let rel_end = deadline(0, duration);
-        let ordered = lt_t(rel1, rel2) & lt_t(rel2, rel_end);
-        let infinite = match duration {
-            Duration::Infinity => match rel1 {
-                None => match rel2 {
-                    None => true,
-                    Some(_) => false,
-                },
-                Some(_) => false,
-            },
-            Duration::Seconds(_) => false,
-        };
-        if !ordered {
-            if !infinite {
-                return None;
-            }
-        }
+        let (rel1, rel2) = lease_timers(
+            relative_timer(duration, facts.renewal, 1, 2),
+            relative_timer(duration, facts.rebinding, 7, 8),
+            relative_timer(duration, None, 1, 2),
+            relative_timer(duration, None, 7, 8),
+            rel_end,
+        );
         let origin = self.request_at;
         Some(Times {
             server,
@@ -2399,7 +2572,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.lease = Some(lease);
         self.candidate = None;
         self.next_at = None;
-        self.reboot_rejected = false;
         self.notice(Notice::Initialized(configuration));
     }
 
@@ -2545,7 +2717,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.chosen = None;
         self.clear_offers();
         self.choose_at = None;
-        self.reboot_rejected = false;
         self.notice(Notice::Initialized(configuration));
         self.push(Output::AnnounceAddress(address));
         match self.previous_address {
@@ -2564,17 +2735,25 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             Some(l) => (l.configuration.address, l.server),
             None => (0, 0),
         };
-        self.emit(Kind::Decline(address, server));
+        let xid = self.select_xid(entropy);
+        self.emit_selected(Kind::Decline(address, server), xid);
         self.restart(entropy, 10000);
     }
 
-    /// `bootClient`.
+    /// `bootClient`. A saved lease is rebooted only when its times are in
+    /// order (RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which,
+    /// in turn, MUST be earlier than the time at which the client's lease
+    /// will expire"), its server is a host address (section 4.1: the client
+    /// "MUST use the IP address provided in the 'server identifier' option
+    /// for any unicast requests"), and no DHCPNAK has refused a remembered
+    /// address.
     fn boot<E: Entropy>(&mut self, entropy: &E, saved: Option<Lease<B>>) {
         self.last_xid = None;
         self.restart(entropy, 0);
         match saved {
             Some(l) => {
-                if !self.reboot_rejected {
+                if times_ok(l.t1, l.t2, l.expires) & host_address(l.server) & !self.reboot_rejected
+                {
                     self.phase = Phase::InitReboot;
                     self.remembered = Some(l);
                     self.next_at = Some(self.now);
@@ -2590,20 +2769,23 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.inform_address = Some(address);
         self.started_at = self.now;
         self.known_tried = false;
+        self.last_xid = None;
         self.new_transaction(entropy);
         self.emit(Kind::Inform(address));
         self.schedule_retry(entropy);
     }
 
-    /// `releaseClient`.
-    fn release(&mut self) {
+    /// `releaseClient`. The DHCPRELEASE carries an 'xid' the client selects
+    /// (RFC 2131 Table 5).
+    fn release<E: Entropy>(&mut self, entropy: &E) {
         let lease = self.lease.take();
         let lease = match lease {
             Some(l) => l,
             None => return,
         };
         let address = lease.configuration.address;
-        self.emit(Kind::Release(address, lease.server));
+        let xid = self.select_xid(entropy);
+        self.emit_selected(Kind::Release(address, lease.server), xid);
         self.release_ahead = self.outputs.len();
         self.phase = Phase::Stopped;
         self.remembered = None;
@@ -2794,7 +2976,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
             }
             Command::Release => match &self.lease {
                 Some(_) => {
-                    self.release();
+                    self.release(entropy);
                     Answer::Consumed
                 }
                 None => Answer::Refused,
@@ -2997,7 +3179,17 @@ const fn u16_bytes(v: u16) -> [u8; 2] {
     [(v >> 8) as u8, v as u8]
 }
 
-/// Writes the filtered parameter request list (without codes 51, 58, 59) to `w`.
+/// Appends option `code` holding `value` ([`dhcp::Writer::option`]):
+/// false when it does not fit.
+fn put(w: &mut dhcp::Writer, code: u8, value: &[u8], out: &mut [u8]) -> bool {
+    match w.option(code, value, out) {
+        Ok(()) => true,
+        Err(_) => false,
+    }
+}
+
+/// Writes the filtered parameter request list (without codes 51, 58, 59) to
+/// `w`, in instances of 255 codes and a last shorter one.
 fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool {
     let mut chunk = [0u8; 255];
     let mut n = 0usize;
@@ -3008,19 +3200,16 @@ fn write_filtered_prl(w: &mut dhcp::Writer, prl: &[u8], out: &mut [u8]) -> bool 
             chunk[n] = c;
             n += 1;
             if n == 255 {
-                match w.option(55, &chunk, out) {
-                    Ok(()) => n = 0,
-                    Err(_) => return false,
+                if !put(w, 55, &chunk, out) {
+                    return false;
                 }
+                n = 0;
             }
         }
         i += 1;
     }
     if n > 0 {
-        match w.option(55, &chunk[..n], out) {
-            Ok(()) => true,
-            Err(_) => false,
-        }
+        put(w, 55, &chunk[..n], out)
     } else {
         true
     }
@@ -3035,20 +3224,84 @@ fn write_client_id(
 ) -> bool {
     match cfg.client_id {
         ClientId::Absent => true,
-        ClientId::Octets(id) => match w.option(61, span_octets(values, id), out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
+        ClientId::Octets(id) => put(w, 61, span_octets(values, id), out),
         ClientId::Hardware => {
             let hw = hardware(cfg);
             let mut id = [0u8; 17];
             id[0] = cfg.htype;
             id[1..1 + hw.len()].copy_from_slice(hw);
-            match w.option(61, &id[..1 + hw.len()], out) {
-                Ok(()) => true,
-                Err(_) => false,
-            }
+            put(w, 61, &id[..1 + hw.len()], out)
         }
+    }
+}
+
+/// Writes an address option (50 or 54) when there is an address.
+fn write_address(w: &mut dhcp::Writer, code: u8, address: Option<u32>, out: &mut [u8]) -> bool {
+    match address {
+        Some(a) => put(w, code, &u32_bytes(a), out),
+        None => true,
+    }
+}
+
+/// Writes the lease time option (51) when there is a lease time.
+fn write_lease(w: &mut dhcp::Writer, lease: Option<Duration>, out: &mut [u8]) -> bool {
+    match lease {
+        Some(d) => {
+            let word = match d {
+                Duration::Seconds(s) => s,
+                Duration::Infinity => u32::MAX,
+            };
+            put(w, 51, &u32_bytes(word), out)
+        }
+        None => true,
+    }
+}
+
+/// Writes the parameter request list (55) a send carries.
+fn write_request_list(
+    send: &Send,
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    match cfg.prl {
+        Some(span) => match send.prl {
+            Prl::Omitted => true,
+            Prl::Configured => put(w, 55, span_octets(values, span), out),
+            Prl::Filtered => write_filtered_prl(w, span_octets(values, span), out),
+        },
+        None => true,
+    }
+}
+
+/// Writes the maximum message size (57) and the vendor class (60) when the
+/// send carries them.
+fn write_extras(
+    send: &Send,
+    cfg: &ClientConfig,
+    values: &[u8],
+    w: &mut dhcp::Writer,
+    out: &mut [u8],
+) -> bool {
+    if !send.extras {
+        return true;
+    }
+    if !put(w, 57, &u16_bytes(cfg.maximum_size), out) {
+        return false;
+    }
+    match cfg.vendor_class {
+        Some(v) => put(w, 60, span_octets(values, v), out),
+        None => true,
+    }
+}
+
+/// Writes the message option (56) a send carries.
+fn write_diagnostic(send: &Send, w: &mut dhcp::Writer, out: &mut [u8]) -> bool {
+    match send.diagnostic {
+        Diagnostic::None => true,
+        Diagnostic::InUse => put(w, 56, b"Address in use", out),
+        Diagnostic::Released => put(w, 56, b"Released", out),
     }
 }
 
@@ -3060,65 +3313,34 @@ fn write_send_tail(
     w: &mut dhcp::Writer,
     out: &mut [u8],
 ) -> bool {
-    match cfg.prl {
-        Some(span) => match send.prl {
-            Prl::Omitted => {}
-            Prl::Configured => match w.option(55, span_octets(values, span), out) {
-                Ok(()) => {}
-                Err(_) => return false,
-            },
-            Prl::Filtered => {
-                if !write_filtered_prl(w, span_octets(values, span), out) {
-                    return false;
-                }
-            }
-        },
-        None => {}
+    if !write_request_list(send, cfg, values, w, out) {
+        return false;
     }
-    if send.extras {
-        let max_bytes = u16_bytes(cfg.maximum_size);
-        match w.option(57, &max_bytes, out) {
-            Ok(()) => {}
-            Err(_) => return false,
-        }
-        match cfg.vendor_class {
-            Some(v) => match w.option(60, span_octets(values, v), out) {
-                Ok(()) => {}
-                Err(_) => return false,
-            },
-            None => {}
-        }
+    if !write_extras(send, cfg, values, w, out) {
+        return false;
     }
-    match send.diagnostic {
-        Diagnostic::None => true,
-        Diagnostic::InUse => match w.option(56, b"Address in use", out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
-        Diagnostic::Released => match w.option(56, b"Released", out) {
-            Ok(()) => true,
-            Err(_) => false,
-        },
+    write_diagnostic(send, w, out)
+}
+
+/// The DHCP message type option's value for a send (RFC 2132 section 9.6).
+const fn message_type(kind: SendType) -> u8 {
+    match kind {
+        SendType::Discover => 1,
+        SendType::Request => 3,
+        SendType::Decline => 4,
+        SendType::Release => 7,
+        SendType::Inform => 8,
     }
 }
 
 impl Send {
-    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
-    /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
-    /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
-    /// its values arena `values` ([`Client::values`]). Callers may append
-    /// extra options before calling [`dhcp::Writer::finish`].
-    pub fn start_encode(
-        &self,
-        cfg: &ClientConfig,
-        values: &[u8],
-        out: &mut [u8],
-    ) -> Option<dhcp::Writer> {
+    /// The fixed fields of this send (RFC 2131 section 2).
+    fn fixed(&self, cfg: &ClientConfig) -> dhcp::Fixed {
         let hw = hardware(cfg);
         let hlen = hw.len();
         let mut chaddr = [0u8; 16];
         chaddr[..hlen].copy_from_slice(hw);
-        let fixed = dhcp::Fixed {
+        dhcp::Fixed {
             header: dhcp::Header {
                 op: 1,
                 htype: cfg.htype,
@@ -3134,59 +3356,39 @@ impl Send {
             },
             chaddr,
             overload: dhcp::Overload::None,
-        };
+        }
+    }
+
+    /// Starts encoding this client send into `out` via `protocols/dhcp`'s
+    /// [`dhcp::Writer`], writing the fixed header, magic cookie, and all
+    /// standard RFC 2131 Table 5 options, from the configuration `cfg` and
+    /// its values arena `values` ([`Client::values`]). Callers may append
+    /// extra options before calling [`dhcp::Writer::finish`].
+    pub fn start_encode(
+        &self,
+        cfg: &ClientConfig,
+        values: &[u8],
+        out: &mut [u8],
+    ) -> Option<dhcp::Writer> {
+        let fixed = self.fixed(cfg);
         let mut w = match dhcp::Writer::start(&fixed, &[], &[], out) {
             Ok(w) => w,
             Err(_) => return None,
         };
-        let msg_type = match self.kind {
-            SendType::Discover => 1u8,
-            SendType::Request => 3,
-            SendType::Decline => 4,
-            SendType::Release => 7,
-            SendType::Inform => 8,
-        };
-        let kind_bytes = [msg_type];
-        match w.option(53, &kind_bytes, out) {
-            Ok(()) => {}
-            Err(_) => return None,
+        if !put(&mut w, 53, &[message_type(self.kind)], out) {
+            return None;
         }
         if !write_client_id(cfg, values, &mut w, out) {
             return None;
         }
-        match self.requested_ip {
-            Some(a) => {
-                let bytes = u32_bytes(a);
-                match w.option(50, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_address(&mut w, 50, self.requested_ip, out) {
+            return None;
         }
-        match self.server_id {
-            Some(s) => {
-                let bytes = u32_bytes(s);
-                match w.option(54, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_address(&mut w, 54, self.server_id, out) {
+            return None;
         }
-        match self.lease_time {
-            Some(d) => {
-                let word = match d {
-                    Duration::Seconds(s) => s,
-                    Duration::Infinity => u32::MAX,
-                };
-                let bytes = u32_bytes(word);
-                match w.option(51, &bytes, out) {
-                    Ok(()) => {}
-                    Err(_) => return None,
-                }
-            }
-            None => {}
+        if !write_lease(&mut w, self.lease_time, out) {
+            return None;
         }
         if !write_send_tail(self, cfg, values, &mut w, out) {
             return None;
