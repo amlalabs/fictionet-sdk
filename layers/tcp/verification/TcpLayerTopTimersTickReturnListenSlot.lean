@@ -153,7 +153,8 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       pending_report_pullable := fun inc ha h => by
         obtain rfl := hact inc ha
         exact absurd hm.no_pending_obl h }
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, runsInv_empty _ _ _ _, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    TcpLayerSackInv.runs_clear_inv (runsLaw laws) X.early _ _ _ rfl, ?_, ?_, ?_, ?_, ?_,
     (fun h => by cases h), fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
       by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩,
     fun h => absurd h hnft⟩
