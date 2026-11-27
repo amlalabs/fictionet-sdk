@@ -86,9 +86,9 @@ theorem fin_unacked_position {Bf Rn : Type}
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
-    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     c.send.una.val ≤ at'.val ∧ c.send.max.val = at'.val + 1 ∧
       ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
@@ -202,9 +202,9 @@ theorem lastAck_fin_position {Bf Rn : Type}
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
-    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ c.send.una.val ≤ at'.val ∧
       c.send.max.val = at'.val + 1 ∧ ourFinSeq inc.proto = some (UInt32.ofNat at'.val) := by
@@ -342,9 +342,9 @@ theorem lastAck_rfc_after {Bf Rn : Type}
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
-    (hmax_buf : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hmax_buf : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (huna_iss : c.send.una = c.send.iss →
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
