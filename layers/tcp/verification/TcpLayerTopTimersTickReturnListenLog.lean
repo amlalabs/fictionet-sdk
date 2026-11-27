@@ -201,14 +201,17 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr rowI.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm
-      (listenRow { rowI with
-        incarnation.retrans := { rowI.incarnation.retrans with r1_advised := true, negative_advice_owed := true },
+      (listenRow { (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI) with
+        incarnation.retrans := { rowI.incarnation.retrans with
+          retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount rowI,
+          r1_advised := true, negative_advice_owed := true },
         reports := TcpLayerTopTimersTickReturnRows.r1Reports rowI,
         incarnation.cold_mask := cm } rs) (listenAfter inc) := by
   have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
     hawait cfgOf secret net timestamps hv0 hloc
-  exact TcpLayerTopTimersTickReturnRows.rmi_r1 h0 (fun h _ => h) true true _
-    (cm &&& ~~~conn.COLD_DEFERRED)
+  exact { h0 with
+    cong_sync := fun impossible => False.elim impossible
+    retrans_sync := fun impossible => False.elim impossible }
 
 end
 
