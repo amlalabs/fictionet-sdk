@@ -86,6 +86,14 @@ def arrive.Conn.enter_sack_recovery
                   { self.incarnation.congestion with recovery := r }
                   self.incarnation.cc.cubic data_flight
               ok (c2, ({ cubic := cb } : conn.Cc))
+          let c2 ←
+            if ece_block
+            then
+              do
+              let i2 ←
+                seq.min64 c.ssthresh self.incarnation.congestion.ssthresh
+              ok { c with ssthresh := i2 }
+            else ok c
           let self1 ←
             arrive.Conn.cap_successive_loss coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -97,7 +105,7 @@ def arrive.Conn.enter_sack_recovery
                     {
                       self.incarnation
                         with
-                        congestion := { c with cwnd := c.ssthresh }, cc := c1
+                        congestion := { c2 with cwnd := c2.ssthresh }, cc := c1
                     }
               } self.incarnation.send.una self.incarnation.congestion.cwnd
               self.incarnation.congestion.ssthresh
@@ -108,9 +116,6 @@ def arrive.Conn.enter_sack_recovery
               let i2 ←
                 seq.min64 self1.incarnation.congestion.cwnd
                   self.incarnation.congestion.cwnd
-              let i3 ←
-                seq.min64 self1.incarnation.congestion.ssthresh
-                  self.incarnation.congestion.ssthresh
               ok
                 {
                   self1
@@ -120,11 +125,7 @@ def arrive.Conn.enter_sack_recovery
                         self1.incarnation
                           with
                           congestion :=
-                            {
-                              self1.incarnation.congestion
-                                with
-                                cwnd := i2, ssthresh := i3
-                            }
+                            { self1.incarnation.congestion with cwnd := i2 }
                       }
                 }
             else ok self1
