@@ -29,7 +29,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentProcessStep
 
-open TcpLayerTopHandshakeSynSentTake (has_spec seatsIss arrive_row_with_synSent_spec
+open TcpLayerTopHandshakeSynSentTake (has_spec arrive_row_with_synSent_spec
   row_would_owe_reset_synSent_spec)
 
 /-! ## `arrive.Conn.arrive_syn_sent` with no send room -/
@@ -142,87 +142,6 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
 
 /-! ## The host's quiet front for a SYN-SENT row -/
 
-/-- The native quiet tick and second row lookup on a SYN-SENT row whose timers
-are not due, with the reset-ring check `wouldReset`. -/
-private theorem quiet_front {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {wouldReset : Bool}
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
-    (hign : syn_ignored sg.flags sy net = ok false)
-    (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i))
-    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
-    (hnow : clock.val = max now.val s.clock.val)
-    (oldClock : row.now.val ≤ clock.val)
-    (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    (resetWhenFull : ∀ ticked,
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
-        ok (some { row with now := clock }) →
-      ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
-      Tcp.row_would_owe_reset mem ticked i sg = ok wouldReset) :
-    ∃ rowsTick back ends present ecr,
-      let stepped : conn.Conn Bf Rn := { row with now := clock }
-      let ticked : Tcp M Bf Rn Rw Ow := { s with
-        clock := clock
-        rows := rowsTick
-        reports_owed := row.reports.pending || s.reports_owed
-        advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
-      TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded sg i
-        ticked stepped back ends wouldReset present ecr ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rowsTick i = ok (some stepped, back) ∧
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsTick =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsTick j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
-      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
-      TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr := by
-  obtain ⟨eff, hclock, heff, -, -⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
-  have he : eff = clock := UScalar.eq_of_val_eq (by rw [heff, hnow]; omega)
-  subst eff
-  let stepped : conn.Conn Bf Rn := { row with now := clock }
-  have rowClock : (if clock > row.now then clock else row.now) = clock := by
-    split
-    · rfl
-    · rename_i notLater
-      have notGreater : ¬ row.now.val < clock.val := notLater
-      exact UScalar.eq_of_val_eq (by omega)
-  obtain ⟨n, hcount, hi, hrow⟩ := hslot
-  obtain ⟨o, back, erow, emut⟩ := laws.rows.1 s.rows i
-  rw [hrow] at erow
-  obtain rfl := TcpLayerArrive.ok_inj erow
-  obtain ⟨ecount, eread⟩ := laws.rows.2.1 s.rows i row back emut stepped
-  let s2 : Tcp M Bf Rn Rw Ow := { s with
-    clock := clock
-    rows := back (some stepped)
-    reports_owed := row.reports.pending || s.reports_owed
-    advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
-  have htick : Tcp.tick_row_for_take mem { s with clock := clock } i clock =
-      ok (false, s2) := by
-    have e := TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem
-      { s with clock := clock } i clock row back emut hwake htw
-      (by change row.state ≠ .Closed; rw [hst]; exact conn.State.noConfusion)
-    simpa only [rowClock, stepped] using e
-  have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some stepped) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some stepped)) i = _
-    rw [eread]; simp
-  obtain ⟨o2, back2, erow2, emut2⟩ := laws.rows.1 s2.rows i
-  rw [hrow2] at erow2
-  obtain rfl := TcpLayerArrive.ok_inj erow2
-  obtain ⟨ends, hends, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
-  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  refine ⟨back (some stepped), back2, ends, present, ecr, ?_, emut2, ecount, ?_, hends, hmarks⟩
-  · exact TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
-      now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
-      hmarks hfind htick emut2 hst hends (resetWhenFull s2 hrow2)
-  · intro j other
-    rw [eread, ite_eq_right other]
-
 /-- A SYN with no RST and an acceptable ACK (when it has one) owes no reset
 from `row_would_owe_reset` on a SYN-SENT row. -/
 private theorem no_reset_of_process {M Bf Rn Rw Ow : Type}
@@ -251,17 +170,6 @@ private theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U6
   intro due
   exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
 
-/-- A row whose SYN was sent seats no ISS. -/
-private theorem seatsIss_false_of_sent {B E : Type} (row : conn.Conn B E) (sg : arrive.Seg)
-    (sent : row.send.iss.val < row.send.max.val) :
-    seatsIss row sg = false := by
-  apply Bool.eq_false_iff.mpr
-  intro seats
-  obtain ⟨_, same, _⟩ := (TcpLayerTopHandshakeSynSentTake.seatsIss_iff row sg).mp seats
-  have values := congrArg UScalar.val same
-  change row.send.max.val = row.send.iss.val at values
-  omega
-
 /-! ## The host's `take_general` -/
 
 /-- A SYN the SYN-SENT row processes: the host's `take_general` writes the
@@ -271,7 +179,7 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {i : Usize} {row after : conn.Conn Bf Rn} {clock : U64}
+    {i : Usize} {row after : conn.Conn Bf Rn} {clock effective : U64}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
@@ -287,6 +195,11 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
     (acceptable : ((sg.flags &&& arrive.ACK) != 0#u8) = true →
       ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
         ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (mss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
+      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok effective)
+    (positive : effective ≠ 0#u64)
     (arrival : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
@@ -309,12 +222,19 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl (reached_false hwake) hst
-  rw [seatsIss_false_of_sent stepped sg sent] at rowWith
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at rowWith
   rw [show stepped.agreed.receive_shift = row.agreed.receive_shift from rfl, arrival] at rowWith
+  have effectiveMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss sg.stamps.isSome =
+      ok effective := mss
   exact TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_none
-    mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst hnow oldClock hwake htw
+    mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw
     (fun ticked read => no_reset_of_process mem ticked i stepped sg read hst huna noRst acceptable)
+    (by
+      intro ticked read _
+      rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem ticked i stepped sg _ read hst
+        effective effectiveMss]
+      simp [positive])
     rowWith
 
 #print axioms take_general_synSent_process
@@ -398,16 +318,17 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl (reached_false hwake) hst
-  rw [seatsIss_false_of_sent stepped sg sent] at rowWith
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at rowWith
   rw [arrive_syn_sent_zeroMss_bare_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift noAck noRst synSet zero, replyRun, bind_ok] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
-    quiet_front (wouldReset := false) mem laws s net bytes sy ce now
-      hdec hseg hign hfind hslot hst hnow oldClock hwake htw (fun ticked read _ =>
+    TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)
+      mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw
+      (fun ticked read _ =>
         no_reset_of_process mem ticked i stepped sg read hst huna noRst
           (fun ackSet => absurd ackSet (by rw [noAck]; exact Bool.false_ne_true)))
+      (fun _ _ full => False.elim
+        (Nat.ne_of_lt room (by simpa only [Slice.len_val] using congrArg UScalar.val full)))
   have live : replyRow.state ≠ .Closed ∧ replyRow.state ≠ .Listen := by
     change row.state ≠ .Closed ∧ row.state ≠ .Listen
     rw [hst]; simp
@@ -547,16 +468,17 @@ theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl (reached_false hwake) hst
-  rw [seatsIss_false_of_sent stepped sg sent] at rowWith
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at rowWith
   rw [arrive_syn_sent_zeroMss_synAck_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift ack ackSet lifted inRange accepts noRst synSet zero,
     resetRun, bind_ok, reset_for_ack_spec sg ackSet noRst, bind_ok] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
-    quiet_front (wouldReset := false) mem laws s net bytes sy ce now
-      hdec hseg hign hfind hslot hst hnow oldClock hwake htw (fun ticked read _ =>
+    TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)
+      mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw
+      (fun ticked read _ =>
         no_reset_of_process mem ticked i stepped sg read hst huna noRst (fun _ => acceptable))
+      (fun _ _ full => False.elim
+        (Nat.ne_of_lt room (by simpa only [Slice.len_val] using congrArg UScalar.val full)))
   obtain ⟨tos, hop, marks⟩ : ∃ tos hop, TcpLayerTopHandshakeSynRecvTake.ResetMarks
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst closed tos hop := by
