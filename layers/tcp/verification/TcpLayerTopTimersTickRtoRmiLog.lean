@@ -526,6 +526,8 @@ theorem sndState_append_nonTxRx (a : Agreed) :
 theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     (xs : List (Entry M)) (e : Entry M) (hnt : IsNonWireTxRx e)
     (hnr2 : ∀ t' r, e ≠ Entry.user t' (.setR2 r))
+    (hnClose : ∀ t cause, e ≠ .wire (.closed t cause))
+    (hnDefer : ∀ t pos syn, e ≠ .lowerDeferred t pos syn)
     (hout : outstanding (sndState a (proj xs)) y = true) :
     thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
     stalledSince a (xs ++ [e]) y = stalledSince a xs y ∧
@@ -533,6 +535,17 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     transmissions a (xs ++ [e]) y = transmissions a xs y ∧
     (∀ th, reached a xs y now th = true → reached a (xs ++ [e]) y now th = true) := by
   have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
+  have origin : deferredRtoOrigin a (xs ++ [e]) = deferredRtoOrigin a xs := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases e with
+    | wire ev =>
+      cases ev with
+      | closed t cause => exact (hnClose t cause rfl).elim
+      | _ => rfl
+    | received x m => exact (hnt.2.1 x m rfl).elim
+    | lowerDeferred t pos syn => exact (hnDefer t pos syn rfl).elim
+    | _ => rfl
   have hr2_s : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
     unfold r2Now settingsNow
     rw [Settings.read_append]
@@ -543,7 +556,7 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
       | _ => rfl
     | _ => rfl
   have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
-    unfold thresholds; rw [hsnd, hr2_s]
+    unfold thresholds; rw [hsnd, hr2_s, origin]
   have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
   have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
     unfold probeTransmissions
@@ -565,11 +578,14 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | _ => simp
   have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
     simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
-  have oldest : earliestOutstanding a (proj (xs ++ [e])) = earliestOutstanding a (proj xs) := by
-    unfold earliestOutstanding
-    rw [hsnd]
+  have oldest : earliestRtoPosition a (xs ++ [e]) = earliestRtoPosition a xs := by
+    unfold earliestRtoPosition earliestOutstanding
+    rw [hsnd, origin]
+  have clock : rtoStallSince a (xs ++ [e]) y = rtoStallSince a xs y := by
+    unfold rtoStallSince rtoProbeSince ordinaryRtoStallSince
+    rw [hregime_s, origin, hpt_s, hst_s]
   have count : retransmissionTimeouts a xs y ≤ retransmissionTimeouts a (xs ++ [e]) y := by
-    by_cases current : earliestOutstanding a (proj xs) = some y
+    by_cases current : earliestRtoPosition a xs = some y
     · by_cases timer : ∃ t, e = .timerExpired t
       · obtain ⟨t, rfl⟩ := timer
         rw [retransmissionTimeouts_snoc_timeout, current]
@@ -578,36 +594,31 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
       · rw [retransmissionTimeouts_snoc_other a xs y e (fun t h => timer ⟨t, h⟩) hnt.2.1,
           oldest, current]
         simp
-    · have inactive : retransmissionTimeouts a xs y = 0 := by
-        cases xs using List.reverseRecOn with
-        | nil => rfl
-        | append_singleton prev last =>
-          unfold retransmissionTimeouts
-          rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
-            List.foldl_nil]
-          simp [current]
-      rw [inactive]
+    · rw [retransmissionTimeouts_of_no_position a xs y current]
       exact Nat.zero_le _
   refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
   induction th with
   | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]; exact id
-  | elapsed ms => unfold reached; rw [hregime_s, hpt_s, hst_s]; exact id
+  | elapsed ms => unfold reached; rw [clock]; exact id
   | timeouts n => simpa only [reached, decide_eq_true_eq] using
       (fun prior : n ≤ retransmissionTimeouts a xs y => prior.trans count)
   | timeoutsAndElapsed n ms =>
-    simp only [reached, hregime_s, hpt_s, hst_s, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [reached, clock, Bool.and_eq_true, decide_eq_true_eq]
     exact fun ⟨prior, elapsed⟩ => ⟨prior.trans count, elapsed⟩
   | both left right hleft hright =>
     simp only [reached, Bool.and_eq_true]
     exact fun ⟨priorLeft, priorRight⟩ => ⟨hleft priorLeft, hright priorRight⟩
 
-/-- Entries that neither send nor receive nor set R2. -/
-def StallQuiet (e : Entry M) : Prop := IsNonWireTxRx e ∧ ∀ t' r, e ≠ Entry.user t' (.setR2 r)
+/-- Backoff entries preserve the selected stall, its clock and threshold settings. -/
+def StallQuiet (e : Entry M) : Prop :=
+  IsNonWireTxRx e ∧ (∀ t' r, e ≠ Entry.user t' (.setR2 r)) ∧
+    (∀ t cause, e ≠ .wire (.closed t cause)) ∧ (∀ t pos syn, e ≠ .lowerDeferred t pos syn)
 
 theorem stallQuiet_of_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
     (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : StallQuiet e := by
-  refine ⟨backoff_nonTxRx h, fun t' r he => ?_⟩
-  rcases mem_backoff h with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases he
+  refine ⟨backoff_nonTxRx h, fun _ _ he => ?_, fun _ _ he => ?_, fun _ _ _ he => ?_⟩
+  all_goals
+    rcases mem_backoff h with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases he
 
 theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat) :
     ∀ (ys xs : List (Entry M)), (∀ e ∈ ys, StallQuiet e) →
@@ -618,7 +629,8 @@ theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat
       (∀ th, reached a xs y now th = true → reached a (xs ++ ys) y now th = true)
   | [], xs, _, _ => by simp
   | e :: ys, xs, h, hout => by
-    obtain ⟨h1, h2, h3, _, h5⟩ := stall_step cfg a y now xs e (h e (by simp)).1 (h e (by simp)).2 hout
+    obtain ⟨nonIO, noSetting, noClose, noDefer⟩ := h e (by simp)
+    obtain ⟨h1, h2, h3, _, h5⟩ := stall_step cfg a y now xs e nonIO noSetting noClose noDefer hout
     have hout' : outstanding (sndState a (proj (xs ++ [e]))) y = true := by
       rw [TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e (h e (by simp)).1]; exact hout
     obtain ⟨g1, g2, g3, g5⟩ := stall_append cfg a y now ys (xs ++ [e]) (fun x hx => h x (by simp [hx])) hout'
