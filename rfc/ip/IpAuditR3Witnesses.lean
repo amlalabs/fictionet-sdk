@@ -653,6 +653,18 @@ theorem r3_m3_withLinkParameters_guards :
     (testCfg.withLinkParameters ⟨500, 0⟩).defaultHopLimit = testCfg.defaultHopLimit := by
   simp [HostConfig.withLinkParameters, testCfg]
 
+/-- RFC 4861 6.3.4 with RFC 8200 5: the IPv6 link MTU IP uses follows a
+handed-up `LinkMTU` of at least 1280 octets up to the configured limit.
+A smaller advertisement leaves the current MTU in effect. -/
+theorem linkMtuAfter_follows_link :
+    linkMtuAfter 1500 none ⟨1500, 64⟩ = some 1500 ∧
+    linkMtuAfter 1500 (some 1500) ⟨1280, 0⟩ = some 1280 ∧
+    linkMtuAfter 1500 (some 1500) ⟨1279, 0⟩ = some 1500 ∧
+    linkMtuAfter 1400 (some 1280) ⟨1500, 0⟩ = some 1400 ∧
+    (testCfg.withLinkMtu6 (linkMtuAfter testCfg.mtu6 none ⟨1500, 64⟩)).mtu6 = 1280 ∧
+    (testCfg.withLinkMtu6 none).mtu6 = testCfg.mtu6 := by
+  simp [linkMtuAfter, HostConfig.withLinkMtu6, testCfg]
+
 /-- RFC 6946 §4 / RFC 8200 §4.5 concrete atomic IPv6 fragment (`nh = 44`,
 Fragment Header with `next = 17`, `offset = 0`, `M = 0`, 8-byte UDP payload). -/
 def atomicFrag6Pkt : List UInt8 :=
@@ -707,5 +719,6 @@ theorem rfc6946_neg_non_atomic_fragment_not_upper :
 #print axioms r3_m5_negative_directed_broadcast_some_rejected
 #print axioms rfc6946_pos_atomic_fragment_accepted
 #print axioms rfc6946_neg_non_atomic_fragment_not_upper
+#print axioms linkMtuAfter_follows_link
 
 end FictionetSpec.Ip.AuditR3Witnesses
