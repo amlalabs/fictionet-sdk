@@ -1630,4 +1630,59 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         exact ⟨t, L, hn, hI, hb, hrc, haa, hwa, fun j' y' hy' => hdone j' (hend j' y' hy') y' hy', h5, h255,
           j, y, hy, hy5, hyt⟩
 
+/-! ## NXDOMAIN -/
+
+/-- `nxdomain` completing the answer: NXDOMAIN with the zone's SOA in the
+authority section, the AA flag and the answer section as they were (RFC
+2308 2.1, RFC 1034 4.3.2 step 3c), or the name handed back to the caller
+(`Step::Missing`). -/
+theorem nxdomain_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held .Answer A s rp)
+    (z at_ len : Usize) (hz : z.val < s.zones_len.val) (ask : responder.Ask) {r s' rp'}
+    (h : responder.resolve.Server.nxdomain MI s rp z at_ len ask = ok (r, s', rp')) :
+    (r = .Ok .Done → AInv MI config held .Authority A s' rp' ∧ rp'.rcode = responder.write.NXDOMAIN ∧
+      rp'.aa = rp.aa) ∧ (∀ a l, r ≠ .Ok (.Next a l)) := by
+  unfold responder.resolve.Server.nxdomain at h
+  obtain ⟨st, -, h⟩ := bind_eq_ok h
+  obtain ⟨b, -, h⟩ := bind_eq_ok h
+  have tail : ∀ (rp0 : responder.write.Reply), AInv MI config held .Answer A s rp0 → ∀ {r1 s1 rp1},
+      responder.resolve.Server.negative MI s rp0 z responder.write.NXDOMAIN = ok (r1, s1, rp1) →
+      ∀ {res}, (do
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok responder.resolve.Step.Done, s1, rp1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          do
+          let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            responder.resolve.Step (core.convert.FromSame responder.resolve.Full) residual
+          ok (r1, s1, rp1)) = ok res →
+        (res.1 = .Ok .Done → AInv MI config held .Authority A res.2.1 res.2.2 ∧
+          res.2.2.rcode = responder.write.NXDOMAIN ∧ res.2.2.aa = rp0.aa) ∧
+        (∀ a l, res.1 ≠ .Ok (.Next a l)) := by
+    intro rp0 hI0 r1 s1 rp1 h1 res h
+    obtain ⟨-, hn1⟩ := negative_ainv MI hlaw hI0 (by simp [rank]) z hz _ h1
+    obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+    split at h
+    · rw [ok.injEq] at h; subst h
+      obtain ⟨I1, e1, e2, -⟩ := hn1 (branch_cont hcf)
+      exact ⟨fun _ => ⟨I1, e1, e2⟩, fun a l h => (by cases h)⟩
+    · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+      rw [ok.injEq] at h; subst h
+      obtain ⟨e, rfl⟩ := from_residual_err hr2
+      exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
+  split at h
+  · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+    simp only [uncurry_apply_pair] at h
+    exact tail _ (hI.head rp.rcode rp.aa true) h1 h
+  · obtain ⟨b1, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
+    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      simp only [uncurry_apply_pair] at h
+      exact tail _ hI h1 h
+
 end DnsResponderLookupNegative
