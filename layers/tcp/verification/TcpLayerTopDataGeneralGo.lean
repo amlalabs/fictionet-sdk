@@ -2851,6 +2851,7 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  iterate 2 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
   · simp only [lift, bind_ok] at h
@@ -2879,31 +2880,32 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨_, added⟩, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨incarnation, settings, owes, changed, now, bound, reset, generation, reports,
+          reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
+      have fields : incarnation.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
+          reopen = c1.reopen := by
+        split at hadded
+        · obtain ⟨evicted, hevicted, hadded⟩ := bind_ok_inv hadded
+          obtain ⟨⟨_, _⟩, -, hadded⟩ := bind_ok_inv hadded
+          simp only [uncurry_apply_pair] at hadded
+          unfold arrive.Conn.evict_highest_run at hevicted
+          iterate 3 (obtain ⟨_, -, hevicted⟩ := bind_ok_inv hevicted)
+          split at hevicted <;> cases ok_inj hevicted <;> cases ok_inj hadded <;> exact ⟨rfl, rfl⟩
+        · cases ok_inj hadded
+          exact ⟨rfl, rfl⟩
       cases added with
-      | none => rw [← ok_inj h]; exact h1
+      | none =>
+        rw [← ok_inj h]
+        exact ⟨fields.1.trans h1.1, fields.2.trans h1.2⟩
       | some idx =>
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
         have h2 := record_sack_recent_ts_at iR iM eR eM hc2
         have h3 := refresh_ts_at iR iM eR eM h
-        exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
-
-private theorem join_early_held_ts_at {c c' : conn.Conn B E}
-    (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.join_early_held at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    have h2 := refresh_ts_at iR iM eR eM h
-    exact ⟨h2.1, h2.2⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+        exact ⟨h3.1.trans (h2.1.trans (fields.1.trans h1.1)),
+          h3.2.trans (h2.2.trans (fields.2.trans h1.2))⟩
 
 private theorem text_taken_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :
@@ -2922,57 +2924,6 @@ private theorem text_taken_ts_at {c c' : conn.Conn B E}
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-
-private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
-    {pos : U64} {w : Bool}
-    (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_ts_at iR iM eR eM hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : c1.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧ c1.reopen = c.reopen := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl⟩
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_ts_at iR iM eR eM hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : c3.recv_cold.ts_recent_at = c2.recv_cold.ts_recent_at ∧
-              c3.reopen = c2.reopen := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
-            · have hj := join_early_held_ts_at iR iM eR eM hc3
-              exact ⟨hj.1, hj.2⟩
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact ⟨h3.1.trans h2.1, h3.2.trans h2.2⟩
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_ts_at iR iM eR eM hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
-
 
 private theorem arrive_fin_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') :
@@ -3018,6 +2969,72 @@ private theorem arrive_fin_ts_at {c c' : conn.Conn B E}
            · have h1 := arm_idle_ts_at iR iM eR eM h; exact ⟨h1.1, by rw [h1.2]⟩
            · rw [← ok_inj h]; exact ⟨rfl, rfl⟩)
 
+private theorem join_early_held_ts_at {c c' : conn.Conn B E}
+    (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
+    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+  unfold arrive.Conn.join_early_held at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨row, hrow, h⟩ := bind_ok_inv h
+  have previous : row.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+    split at hrow
+    · simp only [lift, bind_ok] at hrow
+      iterate 2 (obtain ⟨_, -, hrow⟩ := bind_ok_inv hrow)
+      exact (refresh_ts_at iR iM eR eM hrow).1
+    · rw [← ok_inj hrow]
+  split at h
+  · exact (arrive_fin_ts_at iR iM eR eM h).1.trans previous
+  · rw [← ok_inj h]; exact previous
+
+private theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    {pos : U64} {w : Bool}
+    (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
+    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+  unfold arrive.Conn.take_text at h
+  split at h
+  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+    have h1 := hold_early_ts_at iR iM eR eM hc1
+    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1.1
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    split at h
+    · rw [← (Prod.mk.inj (ok_inj h)).2]
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      have h1 : c1.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+        split at hc1
+        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
+          simp only [uncurry_apply_pair] at hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]
+        · iterate 4 (obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1)
+          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
+          have h2 := write_uncovered_ts_at iR iM eR eM hc2
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
+          have h3 : c3.recv_cold.ts_recent_at = c2.recv_cold.ts_recent_at := by
+            split at hc3
+            · rw [← ok_inj hc3]
+            · have joined := join_early_held_ts_at iR iM eR eM hc3
+              exact joined
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]
+          exact h3.trans h2.1
+      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
+      have h2 := text_taken_ts_at iR iM eR eM hc2
+      rw [← (Prod.mk.inj (ok_inj h)).2]
+      exact h2.1.trans h1
+
+
 /-- `arrive_text` keeps the time TS.Recent was recorded
 (`recv_cold.ts_recent_at`) unless it ends in TIME-WAIT: only the restore of
 a saved TIME-WAIT incarnation in `reset` writes it, and that restore leaves
@@ -3047,7 +3064,7 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       · obtain ⟨⟨_, c3⟩, hc3, hc2⟩ := bind_ok_inv hc2
         simp only [uncurry_apply_pair] at hc2
         have h3 := take_text_ts_at iR iM eR eM hc3
-        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3.1
+        rw [← (Prod.mk.inj (ok_inj hc2)).1]; exact h3
       · rw [← (Prod.mk.inj (ok_inj hc2)).1]
     · split at hc2
       · obtain ⟨⟨_, _⟩, -, hc2⟩ := bind_ok_inv hc2
@@ -3061,26 +3078,20 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
     · split at hc3
       · exact (arrive_fin_ts_at iR iM eR eM hc3).1
       · rw [← ok_inj hc3]
-    · rw [← ok_inj hc3]
+    · split at hc3
+      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
+        rcases TcpLayerTopCloseArriveTextSpec.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | eq <;>
+          rw [eq]
+      · rw [← ok_inj hc3]
   split at h
   · unfold arrive.Conn.reset at h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨state, synReceived⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair, TcpLayerTier1.reopen_has_saved_eq, bind_ok] at h
     split at h
-    · left
-      unfold arrive.Conn.restore_time_wait at h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hs1
-      rw [← ok_inj h]
+    · rename_i restoring
+      simp only [Bool.and_eq_true] at restoring
+      exact Or.inl (TcpLayerArrive.restore_time_wait_state iR iM eR eM
+        { c3 with incarnation.state := state } c' restoring.2 h)
     · right
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
