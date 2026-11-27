@@ -204,8 +204,8 @@ public import FictionetLayerIp.Groups.v4_ReturnRoute
 public import FictionetLayerIp.Groups.v4_send_echo_with_route_loop
 public import FictionetLayerIp.Groups.v4_reverse_source_route_loop0
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.v4_is_fragment
 public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public import FictionetLayerIp.Groups.cast6
