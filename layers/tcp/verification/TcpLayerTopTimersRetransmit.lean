@@ -43,7 +43,7 @@ abbrev clearLimitedTransmit {B E : Type} (row : conn.Conn B E) : conn.Conn B E :
       limited_sent := if limited then 0#u64 else row.send_cold.limited_sent
       limited_credit := if limited then 0#u8 else row.send_cold.limited_credit } }
 
-private theorem clearLimitedTransmit_run {B E : Type}
+theorem clearLimitedTransmit_run {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
@@ -52,7 +52,7 @@ private theorem clearLimitedTransmit_run {B E : Type}
   simp only [lift, bind_ok]
   split <;> rename_i h <;> simp [h]
 
-private theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
+theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
     ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   unfold clearLimitedTransmit
