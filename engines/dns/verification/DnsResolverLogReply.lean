@@ -500,7 +500,9 @@ and the server the engine finds it came from, a reply from that server is
 the last event of that server's record. -/
 def ReplyLast {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) (at_ : Usize)
     (route : Route) : Prop :=
-  ∀ p, (live s.lookups)[at_.val]? = some p → ∀ slot k, reply.Dns.route_server s slot route = ok k →
+  ∀ p, (live s.lookups)[at_.val]? = some p → ∀ slot k,
+    slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot →
+    reply.Dns.route_server s slot route = ok k →
     ∀ hk : k.val < S.val, k.val < cntOf p.request →
       lastSend ((lifeOf tr p.request.handle).filterMap
         (bevOf p.request.handle (serverOf p.request k.val hk))) = none
@@ -558,7 +560,7 @@ theorem take_reply_J {B : Type} {L S A C Q P X R : Usize} {m : Nat} {tr : List (
             obtain ⟨p3, hp3, hp3r⟩ := hr1
             rw [hp2] at hp3; cases hp3
             rw [hp3r] at hkc ⊢
-            exact hrep _ hpl slot server hserver hk hkc) s2 hs2
+            exact hrep _ hpl slot server hslot hserver hk hkc) s2 hs2
           refine ⟨hi2, hn2, ?_⟩
           obtain ⟨sn, hrs, -, -⟩ := DnsEngineTakeReplyServer.replied_spec s1 slot server _
             (List.getElem?_eq_getElem (by rw [s1.lookups.rows.property]; scalar_tac))
