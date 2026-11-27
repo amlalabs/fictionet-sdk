@@ -57,7 +57,7 @@ theorem tick_row_for_take_quiet {M Bf Rn Rw Ow : Type}
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (hest : row.state = .Established) (hnow : row.now = now1)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
-    (hfar : ((now1 = seq.FAR) && row.reopen.tw_at_far) = false) :
+    (hfar : ((now1 = seq.FAR) && row.incarnation.tw_at_far) = false) :
     ∃ rows2, Tcp.tick_row_for_take mem s at_ now1 =
         ok (false, { s with
           rows := rows2
@@ -73,14 +73,15 @@ theorem tick_row_for_take_quiet {M Bf Rn Rw Ow : Type}
   refine ⟨back (some row), ?_, hcnt, fun j => by
     rw [hread j]; by_cases hj : j = at_ <;> simp [hj, hrow]⟩
   have hng : ¬ (now1 > row.now) := by rw [hnow]; exact Nat.lt_irrefl _
-  have hrw : ({ row with state := conn.State.Established, now := row.now } : conn.Conn Bf Rn) = row := by
-    rw [← hest]
+  have nativeState : row.incarnation.state = .Established := hest
+  have hrw : ({ row with incarnation.state := conn.State.Established, now := row.now } : conn.Conn Bf Rn) = row := by
+    rw [← nativeState]
   unfold Tcp.tick_row_for_take
   rw [hmut_r, bind_ok]
-  simp only [hest, bind_ok, uncurry_apply_pair, hng, ↓reduceIte,
+  simp only [nativeState, bind_ok, uncurry_apply_pair, hng, ↓reduceIte,
     TcpLayerTopDataTick.seq_reached_spec, hquiet, hfar, Bool.false_eq_true]
   rw [hrw]
-  simp only [hest, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  simp only [nativeState, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
     simp only [Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte, bind_ok]
 
@@ -110,7 +111,7 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
     (hest : c.state = .Established)
     (hnow : c.now.val = max now.val s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
-    (hfar : ((c.now = seq.FAR) && c.reopen.tw_at_far) = false)
+    (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
     (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -183,8 +184,17 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c c s.key decoded sg bytes
       netR _ _ ce c.now ends hrt (Or.inr (Or.inl hest)) hends,
       hroute ends, hrun]
-  have hcst : ({ c with state := conn.State.Established } : conn.Conn Bf Rn) = c := by
-    rw [← hest]
+  have nativeState : c.incarnation.state = .Established := hest
+  have hcst : ({ c with incarnation.state := conn.State.Established } : conn.Conn Bf Rn) = c := by
+    rw [← nativeState]
+  have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
+        clock := c.now
+        rows := rows2
+        reports_owed := s.reports_owed || c.reports.pending
+        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg decoded.options.mss =
+      ok false := by
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2]
+    simp only [nativeState, Bool.and_false]
   obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -209,9 +219,9 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
     (owedLaw laws).as_ref, hseg_eta]
   split
   all_goals
-    simp only [hwo, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok, uncurry_apply_pair, hest,
+    simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok, uncurry_apply_pair, nativeState,
       hcst, hrw]
-    cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
+    cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
       simp [htos, hcs, hp, bind_ok, uncurry_apply_pair]
 
 #print axioms take_general_go_row
@@ -240,24 +250,25 @@ theorem arrive_open_same_ack_pure {B E : Type}
     intro hh; have : c.send.una.val < a.val := hh; omega
   have hnt : ¬ (sg.text > 0#usize) := by
     intro hh; have : (0#usize).val < sg.text.val := hh; simp at this; omega
-  have he : ({ c with
-      state := conn.State.Established,
-      idle := c.idle,
-      agreed := { c.agreed with stamps := c.agreed.stamps },
-      send := { c.send with fin := c.send.fin } } : conn.Conn B E) = c := by
-    rw [← hest]
+  have nativeState : c.incarnation.state = .Established := hest
+  have he : ({ c with incarnation := { c.incarnation with
+      state := conn.State.Established
+      idle := c.incarnation.idle
+      agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps }
+      send := { c.incarnation.send with fin := c.incarnation.send.fin } } } : conn.Conn B E) = c := by
+    rw [← nativeState]
   have bind_eq {α β : Type} {m : Result α} {k : α → Result β} {r : Result β} (P : α → Prop)
       (hm : ∃ a, m = ok a ∧ P a) (hk : ∀ a, P a → k a = r) : Std.bind m k = r := by
     obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hk a hpa
   unfold arrive.Conn.arrive_open
-  rw [hest]
+  rw [nativeState]
   simp only [bind_ok, uncurry_apply_pair, lift, hw]
   refine bind_eq (fun p : conn.Fin × Bool => p.1 = c.send.fin) ?_ ?_
   · cases c.send.fin <;> exact ⟨_, rfl, rfl⟩
   rintro ⟨f, b1⟩ hf
   dsimp only at hf; subst hf
-  refine bind_eq (fun p : conn.Idle × Bool => p.1 = c.idle) ?_ ?_
-  · cases c.idle <;> exact ⟨_, rfl, rfl⟩
+  refine bind_eq (fun p : conn.Idle × Bool => p.1 = c.incarnation.idle) ?_ ?_
+  · cases idle : c.incarnation.idle <;> exact ⟨_, rfl, rfl⟩
   rintro ⟨i8, b2⟩ hi
   dsimp only at hi; subst hi
   refine bind_eq (fun p : conn.Stamps × Bool => p.1 = c.agreed.stamps) ?_ ?_
@@ -548,12 +559,12 @@ theorem go_slice_persist_wake {B E : Type}
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -562,16 +573,17 @@ theorem go_slice_persist_wake {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
-    c'.timers.time_wait = c.timers.time_wait ∧ c'.reopen.tw_at_far = c.reopen.tw_at_far ∧
+    c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
   obtain ⟨view, _, rowNow, _, state, _, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, stateTail, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -632,12 +644,12 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -646,6 +658,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -654,7 +667,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
       seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val := by
   obtain ⟨_, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -689,12 +702,12 @@ theorem go_slice_ack_view {B E : Type}
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -703,11 +716,12 @@ theorem go_slice_ack_view {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ackView c' = ackView c2 := by
   exact (go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes).1
+    hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes).1
 
 #print axioms go_slice_ack_view
 
