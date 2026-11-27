@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickReturnRun
+import TcpLayerTopTimersTickRtoShape
 import TcpLayerTopTimersTickRtoRmiLog
 import TcpLayerTopTimersTickEcnRfc
 import TcpLayerTopTimersRtoRfc
@@ -340,6 +341,52 @@ theorem timeout_step_ok {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
   exact ⟨hcw, hss⟩
 
 #print axioms rtoR1Hit_iff
+/-- A nonclosing tick with a SYN physically outstanding keeps its selected
+ordinary clock and records the exact counted expiry through all reactions. -/
+theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn B E}
+    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff row clk)
+    (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok after)
+    (syn : row.send.una = row.send.iss)
+    (finite : after.timers.retransmit ≠ seq.FAR)
+    (position : earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val))
+    (clock : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some row.retrans.una_since.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)) U8.max) :
+    let history := entries inc.log ++ rtoEntries inc row after.congestion clk
+    let y := UInt32.ofNat after.send.una.val
+    earliestRtoPosition inc.agreed history = some y ∧
+      ordinaryRtoStallSince inc.agreed history y = some after.retrans.una_since.val ∧
+      after.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed history y) U8.max := by
+  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, unaSince, _, _, _, _, _, _, _,
+    _, _, _, native, _, _, unchanged⟩ :=
+    TcpLayerTopTimersTickRtoShape.tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨_, _, _, _, outstanding, _⟩ := branch
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := slot.slot_wf
+  obtain ⟨_, issUna, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, unaTime, _⟩ := live four
+  have unacknowledged := (synAcked_false_iff matched four issUna outstanding).mpr syn
+  have finiteClock : row.retrans.una_since.val < seq.FAR.val := by
+    have byTick := unaTime.trans slot.row_now_le
+    have armed : after.timers.retransmit.val < seq.FAR.val :=
+      Nat.lt_of_le_of_ne (by rw [deadline]; exact Nat.min_le_right _ _) (fun eq =>
+        finite (UScalar.eq_of_val_eq eq))
+    rw [deadline] at armed
+    omega
+  have sameUna : after.send.una = row.send.una := unchanged .sendUna (by decide)
+  exact TcpLayerTopTimersRtoRfc.syn_retry_history_after_backoff row after inc.agreed (entries inc.log)
+    clk.val (rtoCong inc row after.congestion) (!rtoZwp row && ectEver inc.proto)
+    (rtoR1Hit row clk) (rtoR1Report row clk) syn unacknowledged finiteClock position clock count
+    sameUna unaSince native.counted_expiry
+
+
 #print axioms synAcked_false_iff
 #print axioms ne_timeWait_of_outstanding
 #print axioms rto_te_cond
