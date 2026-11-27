@@ -117,7 +117,7 @@ theorem refresh_cold_mask_cc {x d : conn.Conn B E}
 
 theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    CcKeep x d ∧ d.send = x.send ∧ d.cc = x.cc := by
+    CcKeep x d ∧ d.send = x.send ∧ d.settings = x.settings := by
   unfold arrive.Conn.sample_from_ack at h
   obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -154,20 +154,37 @@ kept. -/
 theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps false = ok d)
-    (hreno : x.cc.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
+    (hreno : x.settings.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
     (hprev : x.send_cold.prev_loss_end = 0#u64) :
     ∃ cg, congestion.open_ack x.congestion acked una x.send.max = ok cg ∧
       d.congestion = cg ∧ ColdKeep x d ∧ d.ecn = x.ecn := by
   unfold arrive.Conn.advance_una_cold at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
+      cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.ecn = x.ecn := by
+    unfold conn.Conn.clear_limited_transmit at clearRun
+    simp only [lift, bind_ok] at clearRun
+    split at clearRun <;> rw [← ok_inj clearRun] <;>
+      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨hk1, hs1, hc1⟩ := sample_from_ack_cc hx1
-  have hrec1 : x1.congestion.recovery = x.congestion.recovery := by rw [hk1.1]
+  have cong : x1.congestion = x.congestion := hk1.1.trans clearCong
+  have send : x1.send = x.send := hs1.trans clearSend
+  have settings : x1.settings = x.settings := hc1.trans clearSettings
+  have ecn : x1.ecn = x.ecn := hk1.2.2.trans clearEcn
+  have cold : ColdKeep x x1 := by
+    obtain ⟨flight, budget, first, last, start, finish⟩ := clearCold
+    unfold ColdKeep
+    rw [hk1.2.1]
+    exact ⟨flight, budget, first, last, start, finish⟩
+  have hrec1 : x1.congestion.recovery = x.congestion.recovery :=
+    congrArg congestion.Congestion.recovery cong
   obtain ⟨⟨r1, wf⟩, hr1, h⟩ := bind_ok_inv h
-  have hwf : wf = false ∧ r1 = x.congestion.recovery := by
-    rw [← hrec1]
+  have hwf : wf = false ∧ r1 = x1.congestion.recovery := by
     revert hr1
     cases hk : x1.congestion.recovery <;> intro hr1
     · exact ⟨(Prod.mk.inj (ok_inj hr1)).2.symm, (Prod.mk.inj (ok_inj hr1)).1.symm⟩
@@ -176,7 +193,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨rfl, rfl⟩ := hwf
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
   obtain ⟨x3, hx3, h⟩ := bind_ok_inv h
-  have hcc1 : x1.cc.algorithm = .Reno := by rw [hc1]; exact hreno
+  have hcc1 : x1.settings.algorithm = .Reno := by rw [settings]; exact hreno
   rw [hcc1] at hx3
   simp only at hx3
   obtain ⟨y3, hy3, hx3⟩ := bind_ok_inv hx3
@@ -184,13 +201,14 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨cg, hcg, hy3⟩ := bind_ok_inv hy3
   rw [hx3e, ← ok_inj hy3] at h
   -- the previous loss window stays empty
-  have hpl : x1.send_cold.prev_loss_end = 0#u64 := by rw [hk1.2.1]; exact hprev
+  have hpl : x1.send_cold.prev_loss_end = 0#u64 := cold.2.2.2.2.2.trans hprev
   simp only [hpl, bne_self_eq_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨cg, ?_, ?_, ?_, hd.2.2.trans hk1.2.2⟩
-  · unfold congestion.new_ack at hcg
-    rw [hk1.1, hs1] at hcg
+  refine ⟨cg, ?_, ?_, ?_, hd.2.2.trans ecn⟩
+  · change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
+    rw [cong, send] at hcg
+    unfold congestion.new_ack at hcg
     revert hcg
     cases hk : x.congestion.recovery
     · intro hcg
@@ -204,8 +222,8 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   · unfold ColdKeep
     rw [hd.2.1]
     simp only
-    rw [hk1.2.1]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, by rw [hprev]⟩
+    obtain ⟨flight, budget, first, last, start, _⟩ := cold
+    exact ⟨flight, budget, first, last, start, hprev.symm⟩
 
 #print axioms advance_una_cold_open
 
