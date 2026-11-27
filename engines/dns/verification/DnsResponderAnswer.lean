@@ -7,7 +7,11 @@ import DnsResponderLift
   reply meets `Dns.Run.ServedOk` for them on any transport: the RFCs ask
   for a reply only to a query of a header's octets with QR clear (RFC 8906
   1, RFC 6891 6.1.1 and 7 through `MustReplyFormErr`), and octets that
-  decode with QR set are never a query to answer. -/
+  decode with QR set are never a query to answer.
+
+A non-QUERY opcode reaches a header-only answer. A complete query with an
+unsupported EDNS version selects BADVERS. The remaining requests select NOTIMP.
+-/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift
@@ -96,5 +100,49 @@ theorem answer_short_or_response {M Z R B O S X : Type} (MI : responder.Memory M
       exact absurd (hno q hq hqr) id
     · intro rs rd rb hr
       cases hr
+
+theorem answer_unsupported_finish {M Z R B O S X : Type}
+    (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
+    (Q : responder.read.Query) (hlen : 12 ≤ query.val.length)
+    (hqr : Dns.octet (wireOf query.val) 2 < 128)
+    (hread : responder.read.read query = ok Q) (hop : Q.flags.val / 2048 % 16 ≠ 0) :
+    ∃ r0, responder.write.Reply.empty Q.opt_present = ok r0 ∧
+      ∃ rcode, responder.resolve.Server.answer MI self on query out ask =
+        responder.write.Server.finish MI self Q { r0 with rcode } on out ∧
+      (rcode = responder.write.BADVERS ↔ Q.whole = true ∧
+        ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
+          version ≠ 0#u32) ∧
+      (rcode = responder.write.NOTIMP ∨ rcode = responder.write.BADVERS) := by
+  have h2 : 2 < query.val.length := by omega
+  have hbyte : (query.val[2]'h2).val < 128 := by simpa [octet_two, h2] using hqr
+  have hs : ¬ Slice.len query < 12#usize := by scalar_tac
+  obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
+  have route : responder.resolve.Server.answer MI self on query out ask =
+      responder.resolve.Server.unsupported MI self Q on out := by
+    unfold responder.resolve.Server.answer
+    simp [names_octet_two, h2, hs, Nat.not_le.mpr hbyte, hread, rop, opval, hop]
+  have setOpt (o : Option responder.read.Opt) (same : Q.opt = o) : { Q with opt := o } = Q := by
+    subst o
+    cases Q
+    rfl
+  refine ⟨_, rfl, ?_⟩
+  rw [route]
+  unfold responder.resolve.Server.unsupported
+  cases opt : Q.opt with
+  | none =>
+    refine ⟨responder.write.NOTIMP, ?_, ?_, Or.inl rfl⟩
+    · simp [opt, setOpt none opt, responder.write.Reply.empty]
+    · simp [opt, responder.write.NOTIMP, responder.write.BADVERS]
+  | some o =>
+    obtain ⟨v, version⟩ := DnsResponderOverflow.version_ok o
+    by_cases bad : Q.whole = true ∧ v.val ≠ 0
+    · refine ⟨responder.write.BADVERS, ?_, ?_, Or.inr rfl⟩
+      · simp [opt, version, bad.1, bad.2, responder.write.Reply.empty]
+        rw [← bad.1, setOpt _ opt]
+      · simp [opt, version, bad.1, bad.2]
+    · refine ⟨responder.write.NOTIMP, ?_, ?_, Or.inl rfl⟩
+      · simp [opt, version, bad, setOpt _ opt, responder.write.Reply.empty]
+      · simpa [opt, version, responder.write.NOTIMP, responder.write.BADVERS] using bad
 
 end DnsResponderAnswer
