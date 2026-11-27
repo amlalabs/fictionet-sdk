@@ -141,6 +141,12 @@ end Inv
 
 /-! ## Helpers -/
 
+/-- TYPEs that may be beside a CNAME (RFC 2181 10.1, RFC 4035 2.5). -/
+def Beside (k : Nat) : Prop := k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 47
+
+instance : DecidablePred Beside := fun k => by unfold Beside; infer_instance
+
+
 theorem eqv_trans {a b c : Dns.Name} (h1 : Dns.Name.Equiv a b) (h2 : Dns.Name.Equiv b c) :
     Dns.Name.Equiv a c := by unfold Dns.Name.Equiv at *; rw [h1, h2]
 
@@ -601,6 +607,126 @@ theorem cutsOf_props (origin : Dns.Name) (rs : List Dns.RR) :
     (fun acc n => by by_cases h : ∃ m ∈ acc, Dns.Name.Equiv m n <;> simp [h])
 
 end Cuts
+
+/-! ## A zone's rules after one more RR -/
+
+theorem zoneStructure_of (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
+    (hv : Dns.Name.Valid origin)
+    (hns : ∃ r ∈ rs, Dns.Name.Equiv r.name origin ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns)
+    (hsoa : ∃ s ∈ rs, Dns.Name.Equiv s.name origin ∧ s.rclass = cls ∧ s.type.val = Dns.RRType.soa ∧
+      ∀ r ∈ rs, (⟨origin, cutsOf origin rs⟩ : Dns.Zone).Contains r.name → r.rclass = cls →
+        r.type.val = Dns.RRType.soa → Dns.SameRR s r)
+    (hrr : ∀ r ∈ rs, Dns.Name.Valid r.name ∧ r.rclass = cls) (hnxt : Dns.ZoneNxtUnique rs) :
+    Dns.ZoneStructure ⟨origin, cutsOf origin rs⟩ cls rs := by
+  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_props origin rs
+  refine ⟨hv, hns, hsoa, ?_, hpw, ?_, hnxt⟩
+  · intro c hc
+    obtain ⟨r, hr, hk, hb, hne, rfl⟩ := hmem c hc
+    exact ⟨(hrr r hr).1, hb, hne, r, hr, eqv_refl _, (hrr r hr).2, hk⟩
+  · intro r hr _ hk hb hne
+    exact hcov r hr hk hb hne
+
+/-- What the code checks of a new RR `x` against the zone's RRs `rs`. -/
+structure NewRR (rs : List Dns.RR) (x : Dns.RR) : Prop where
+  cname : x.type.val = Dns.RRType.cname → ∀ b ∈ rs, Dns.Name.Equiv b.name x.name → Beside b.type.val
+  noCname : x.type.val ≠ Dns.RRType.cname → ¬ Beside x.type.val →
+    ∀ a ∈ rs, a.type.val = Dns.RRType.cname → ¬ Dns.Name.Equiv a.name x.name
+  dnameAbove : ∀ d ∈ rs, d.type.val = 39 →
+    ¬ (Dns.Name.AtOrBelow x.name d.name ∧ ¬ Dns.Name.Equiv x.name d.name)
+  dname : x.type.val = 39 → (∀ r ∈ rs, ¬ (Dns.Name.AtOrBelow r.name x.name ∧
+    ¬ Dns.Name.Equiv r.name x.name)) ∧ ∀ d ∈ rs, d.type.val = 39 → ¬ Dns.Name.Equiv d.name x.name
+  nxt : x.type.val = 30 → ∀ b ∈ rs, b.type.val = 30 → ¬ Dns.Name.Equiv b.name x.name
+  notSoa : x.type.val ≠ Dns.RRType.soa
+
+theorem nxt_snoc (rs : List Dns.RR) (x : Dns.RR) (h : Dns.ZoneNxtUnique rs) (hx : NewRR rs x) :
+    Dns.ZoneNxtUnique (rs ++ [x]) := by
+  intro a ha hat b hb hab
+  obtain ⟨hn, hc, ht⟩ := hab
+  simp only [List.mem_append, List.mem_singleton] at ha hb
+  rcases ha with ha | rfl <;> rcases hb with hb | rfl
+  · exact h a ha hat b hb ⟨hn, hc, ht⟩
+  · exact absurd hn (hx.nxt (by rw [← ht]; exact hat) a ha hat)
+  · exact absurd (eqv_symm hn) (hx.nxt hat b hb (by rw [← ht]; exact hat))
+  · rfl
+
+theorem cname_snoc (rs : List Dns.RR) (x : Dns.RR) (h : Dns.CnameExclusive rs) (hx : NewRR rs x) :
+    Dns.CnameExclusive (rs ++ [x]) := by
+  intro a ha hac b hb hbn hbc
+  simp only [List.mem_append, List.mem_singleton] at ha hb
+  have hbes : ∀ k, Beside k → k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 47 := fun k hk => hk
+  rcases ha with ha | rfl <;> rcases hb with hb | rfl
+  · exact h a ha hac b hb hbn hbc
+  · by_cases hxc : b.type.val = Dns.RRType.cname
+    · have := hx.cname hxc a ha (eqv_symm hbn)
+      rw [hac] at this; unfold Beside at this; simp [Dns.RRType.cname] at this
+    · by_cases hxb : Beside b.type.val
+      · rcases hbes _ hxb with h1 | h1 | h1 | h1 | h1 <;> simp [h1]
+      · exact absurd (eqv_symm hbn) (hx.noCname hxc hxb a ha hac)
+  · have := hx.cname hac b hb hbn
+    rcases hbes _ this with h1 | h1 | h1 | h1 | h1 <;> simp [h1]
+  · right; right; right; right; right; exact ⟨hac, rfl⟩
+
+theorem dname_snoc (rs : List Dns.RR) (x : Dns.RR) (h : DnameRules rs) (hx : NewRR rs x) :
+    DnameRules (rs ++ [x]) := by
+  intro d hd hdt
+  simp only [List.mem_append, List.mem_singleton] at hd
+  rcases hd with hd | rfl
+  · obtain ⟨h1, h2⟩ := h d hd hdt
+    refine ⟨fun r hr hab => ?_, fun d' hd' hdt' he => ?_⟩
+    · simp only [List.mem_append, List.mem_singleton] at hr
+      rcases hr with hr | rfl
+      · exact h1 r hr hab
+      · by_contra hne; exact hx.dnameAbove d hd hdt ⟨hab, hne⟩
+    · simp only [List.mem_append, List.mem_singleton] at hd'
+      rcases hd' with hd' | rfl
+      · exact h2 d' hd' hdt' he
+      · exact absurd (eqv_symm he) ((hx.dname hdt').2 d hd hdt)
+  · obtain ⟨h1, h2⟩ := hx.dname hdt
+    refine ⟨fun r hr hab => ?_, fun d' hd' hdt' he => ?_⟩
+    · simp only [List.mem_append, List.mem_singleton] at hr
+      rcases hr with hr | rfl
+      · by_contra hne; exact h1 r hr ⟨hab, hne⟩
+      · exact eqv_refl _
+    · simp only [List.mem_append, List.mem_singleton] at hd'
+      rcases hd' with hd' | rfl
+      · exact absurd he (h2 d' hd' hdt')
+      · rfl
+
+/-- A zone's rules after one more RR the code accepted. -/
+theorem zoneRules_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x : Dns.RR)
+    (h : ZoneRules ⟨origin, cutsOf origin rs⟩ cls rs) (hvalid : ∀ r ∈ rs, Dns.Name.Valid r.name)
+    (hxv : Dns.Name.Valid x.name) (hxc : x.rclass = cls) (hxb : Dns.Name.AtOrBelow x.name origin)
+    (hx : NewRR rs x)
+    (httl : ∀ a ∈ rs ++ [x], ∀ b ∈ rs ++ [x], Dns.SameRRSet a b → a.ttlRaw = b.ttlRaw) :
+    ZoneRules ⟨origin, cutsOf origin (rs ++ [x])⟩ cls (rs ++ [x]) := by
+  obtain ⟨hzs, hcn, hdn, ⟨hnx, -⟩, hcl⟩ := h
+  obtain ⟨hv, hns, ⟨s0, hs0, hs1, hs2, hs3, hs4⟩, -, -, -, -⟩ := hzs
+  have hnx' := nxt_snoc rs x hnx hx
+  refine ⟨?_, cname_snoc rs x hcn hx, dname_snoc rs x hdn hx, ⟨hnx', httl⟩, ?_⟩
+  · apply zoneStructure_of origin cls _ hv
+    · obtain ⟨r, hr, h1⟩ := hns
+      exact ⟨r, List.mem_append_left _ hr, h1⟩
+    · refine ⟨s0, List.mem_append_left _ hs0, hs1, hs2, hs3, fun r hr hc hrc hrt => ?_⟩
+      simp only [List.mem_append, List.mem_singleton] at hr
+      rcases hr with hr | rfl
+      · refine hs4 r hr ⟨hc.1, fun c hcm hrb => ?_⟩ hrc hrt
+        obtain ⟨hmem, -, -⟩ := cutsOf_props origin rs
+        obtain ⟨-, -, hcov2⟩ := cutsOf_props origin (rs ++ [x])
+        obtain ⟨q, hq, hqk, hqb, hqn, rfl⟩ := hmem c hcm
+        obtain ⟨c', hc', hqc'⟩ := hcov2 q (List.mem_append_left _ hq) hqk hqb hqn
+        exact hc.2 c' hc' (below_trans hrb hqc')
+      · exact absurd hrt hx.notSoa
+    · intro r hr
+      simp only [List.mem_append, List.mem_singleton] at hr
+      rcases hr with hr | rfl
+      · exact ⟨hvalid r hr, (hcl r hr).1⟩
+      · exact ⟨hxv, hxc⟩
+    · exact hnx'
+  · intro r hr
+    simp only [List.mem_append, List.mem_singleton] at hr
+    rcases hr with hr | rfl
+    · exact hcl r hr
+    · exact ⟨hxc, hxb⟩
 
 /-! ## Lawful arenas -/
 
@@ -1347,10 +1473,6 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   refine ⟨o, ho, fun hn j hj y hy hz he => ?_⟩
   exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, he⟩
 
-/-- TYPEs that may be beside a CNAME (RFC 2181 10.1, RFC 4035 2.5). -/
-def Beside (k : Nat) : Prop := k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 47
-
-instance : DecidablePred Beside := fun k => by unfold Beside; infer_instance
 
 theorem beside_cname_eq (k : U16) :
     responder.store.beside_cname k = ok (decide (Beside k.val)) := by
