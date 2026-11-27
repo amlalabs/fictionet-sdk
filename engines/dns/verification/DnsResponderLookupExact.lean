@@ -1908,15 +1908,19 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       rrOf (octetsOf MI s) ((recordRows MI s)[d.val]'hil) = some y ∧ y.rdata = .fields [] [t] [] ∧ t.Valid ∧
       y.type.val = 39 ∧
       (r = .Ok .Done → ∃ A1, ((A1 = A ∧ ∃ x ∈ A, Dns.SameRR x y) ∨ A1 = A ++ [y]) ∧
-        AInv MI config held .Answer A1 s' rp' ∧ rp'.rcode = responder.write.YXDOMAIN ∧ rp'.aa = rp.aa ∧
-        rp'.blocked = rp.blocked ∧ y.name.length ≤ m.length ∧
-        255 < (Dns.Name.flat (m.take (m.length - y.name.length) ++ t)).length) ∧
+        ((AInv MI config held .Answer A1 s' rp' ∧ rp'.rcode = responder.write.YXDOMAIN ∧ rp'.aa = rp.aa ∧
+          rp'.blocked = rp.blocked ∧ y.name.length ≤ m.length ∧
+          255 < (Dns.Name.flat (m.take (m.length - y.name.length) ++ t)).length) ∨
+         ((rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY) ∧ SameHead rp rp' ∧
+          y.name.length ≤ m.length ∧ Dns.Name.Valid (m.take (m.length - y.name.length) ++ t) ∧
+          AInv MI config held .Answer (A1 ++ [synthCname m y t]) s' rp'))) ∧
       (∀ a l, r = .Ok (.Next a l) → ∃ A1, ((A1 = A ∧ ∃ x ∈ A, Dns.SameRR x y) ∨ A1 = A ++ [y]) ∧
         SameHead rp rp' ∧ y.name.length ≤ m.length ∧
         Dns.Name.Valid (m.take (m.length - y.name.length) ++ t) ∧
         l.val = (Dns.Name.flat (m.take (m.length - y.name.length) ++ t)).length ∧
         StagedName MI s' rp' a (m.take (m.length - y.name.length) ++ t) ∧
-        AInv MI config held .Answer (A1 ++ [synthCname m y t]) s' rp') := by
+        AInv MI config held .Answer (A1 ++ [synthCname m y t]) s' rp' ∧
+        rp.qtype ≠ responder.store.CNAME ∧ rp.qtype ≠ responder.resolve.ANY) := by
   obtain ⟨hil, y, hrec, hrow⟩ := row_view MI hlaw (hI.good.toW MI none) d hd
   obtain ⟨t, hyt, htv, hy39⟩ := dname_target hrow hI.good.sizes.octets (hdk hil)
   obtain ⟨hyty, hycl, hytt⟩ := rrOf_fields hrow.rr
@@ -2002,7 +2006,7 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   · rename_i hg3
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨fun _ => ⟨A1, hA1, I1.head _ _ _, rfl, hsh1.2.1, hsh1.2.2, hle, ?_⟩, fun a l h => (by cases h)⟩
+    refine ⟨fun _ => ⟨A1, hA1, Or.inl ⟨I1.head _ _ _, rfl, hsh1.2.1, hsh1.2.2, hle, ?_⟩⟩, fun a l h => (by cases h)⟩
     rw [hm'len0]
     simp only [responder.names.NAME_MAX, gt_iff_lt] at hg3; scalar_tac
   rename_i hg3
@@ -2103,8 +2107,6 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
     obtain ⟨rfl, rfl, rfl⟩ := h
     obtain ⟨e, rfl⟩ := from_residual_err hr2
     exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
-  rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
   obtain ⟨g4, d4⟩ := keeps_good MI hm4.keeps g3
   have hyh := held_of_row MI s _ hil hrow.rr
   have hfx : FromZones held x := by
@@ -2120,19 +2122,35 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
     rfl
   have hxe : x = synthCname m y t := by
     unfold synthCname; rw [hycl, hytt, ← hi1m]
-  refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-  simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
-  obtain ⟨rfl, rfl⟩ := hal
-  refine ⟨A1, hA1, ⟨?_, ?_, ?_⟩, hle, hm'v, hm'len.symm, fun st h' => ?_, ?_⟩
-  · rw [ee2]; exact (hsh1.1)
-  · rw [ee3]; exact hsh1.2.1
-  · rw [ee4]; exact hsh1.2.2
-  · rw [hs4, hst3, ok.injEq] at h'; subst h'
-    rw [e1]; exact hatm
-  · rw [← hxe]
-    exact ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3,
+  have answerInv : AInv MI config held .Answer (A1 ++ [synthCname m y t]) s4 rp4 := by
+    rw [← hxe]
+    exact ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1),
+      allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3,
       by rw [show (L3.add .Answer x).an = L3.an ++ [x] from rfl, ha3]⟩
-
+  have headSame : SameHead rp rp4 :=
+    ⟨ee2.trans hsh1.1, ee3.trans hsh1.2.1, ee4.trans hsh1.2.2⟩
+  have queryType : rp4.qtype = rp.qtype :=
+    hm4.qtype.trans (hm3.qtype.trans (hm2.qtype.trans hm1.qtype))
+  split at h
+  · rename_i stop
+    have stopType : rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY := by
+      simpa only [queryType, Bool.or_eq_true, decide_eq_true_eq] using stop
+    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨fun _ => ⟨A1, hA1, Or.inr ⟨stopType, headSame, hle, hm'v, answerInv⟩⟩,
+      fun _ _ impossible => by cases impossible⟩
+  · rename_i follows
+    have followType : rp.qtype ≠ responder.store.CNAME ∧ rp.qtype ≠ responder.resolve.ANY := by
+      constructor <;> intro same <;> apply follows <;> simp [queryType, same]
+    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+    obtain ⟨rfl, rfl⟩ := hal
+    refine ⟨A1, hA1, headSame, hle, hm'v, hm'len.symm, ?_, answerInv, followType⟩
+    intro st h'
+    rw [hs4, hst3, ok.injEq] at h'; subst h'
+    rw [e1]; exact hatm
 
 /-! ## `followed`: a CNAME loop -/
 

@@ -111,10 +111,13 @@ theorem one_name_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
       (hb1 (first || rp.aa)) d at_ len hdl (fun hj' => hk) m hm.1 hm.2.1 hm.2.2 hdn
     refine ⟨fun hv => ?_, fun a l hv => ?_⟩
     · subst hv
-      obtain ⟨A1, -, -, e1, -⟩ := hdone rfl
-      rw [e1, YXDOMAIN_val]
+      obtain ⟨_, _, outcome⟩ := hdone rfl
+      rcases outcome with ⟨-, e1, -⟩ | ⟨-, ⟨e1, -, -⟩, -⟩
+      · rw [e1, YXDOMAIN_val]
+      · rw [e1]
+        exact h0
     · subst hv
-      obtain ⟨A1, -, ⟨e1, -, -⟩, -, hval, hl, hst1, I1⟩ := hnext a l rfl
+      obtain ⟨A1, -, ⟨e1, -, -⟩, -, hval, hl, hst1, I1, -⟩ := hnext a l rfl
       exact ⟨_, _, I1, e1.trans hrc, hval, hl, hst1⟩
   | absent hfr hst hbz hz hcut hex hne hdab hab =>
     rename_i st best z

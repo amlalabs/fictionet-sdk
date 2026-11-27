@@ -574,8 +574,9 @@ impl<M: Memory> Server<M> {
 
     /// A name below the DNAME record `d` (RFC 6672 section 3.2 step 3c): the
     /// DNAME, then a CNAME from the name to the name with the DNAME's owner
-    /// replaced by its target, then that name; YXDOMAIN when the new name
-    /// is longer than 255 octets (RFC 6672 section 2.2).
+    /// replaced by its target, then that name unless the QTYPE is CNAME or
+    /// `*`; YXDOMAIN when the new name is longer than 255 octets (RFC 6672
+    /// section 2.2).
     fn dname(&mut self, reply: &mut Reply, d: usize, at: usize, len: usize) -> Result<Step, Full> {
         self.add_once(reply, d)?;
         let row = self.record(d);
@@ -609,6 +610,12 @@ impl<M: Memory> Server<M> {
             },
         };
         self.push(reply, Part::Answer, synthesized)?;
+        // The synthesized CNAME is a CNAME like any other: a QTYPE of
+        // CNAME or `*` does not follow it (RFC 1034 section 4.3.2 step 3a).
+        let qtype = reply.qtype;
+        if (qtype == CNAME) | (qtype == ANY) {
+            return Ok(Step::Done);
+        }
         Ok(Step::Next {
             at: name,
             len: prefix + target_len,

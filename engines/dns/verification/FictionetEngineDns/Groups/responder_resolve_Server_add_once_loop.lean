@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.responder_names_NAME_MAX
 public import FictionetEngineDns.Groups.zones_skip_loop
 public import FictionetEngineDns.Groups.zones_labels_loop
+public import FictionetEngineDns.Groups.responder_resolve_ANY
 public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
@@ -163,8 +164,14 @@ def responder.resolve.Server.dname
           let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
           match cf1 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok (responder.resolve.Step.Next «name»
-              i3), self4, reply4)
+            if (reply4.qtype = responder.store.CNAME) || (reply4.qtype =
+              responder.resolve.ANY)
+            then
+              ok (core.result.Result.Ok responder.resolve.Step.Done, self4,
+                reply4)
+            else
+              ok (core.result.Result.Ok (responder.resolve.Step.Next «name»
+                i3), self4, reply4)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r2 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

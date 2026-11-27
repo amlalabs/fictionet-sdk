@@ -1405,6 +1405,7 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
   reach : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
     Dns.AnswerName qn A qn.qclass m
   nocut : ∀ v ∈ V, ¬ AtCut Zs qn v
+  later_qtype : first = false → qn.qtype.val ≠ Dns.RRType.cname ∧ qn.qtype.val ≠ Dns.RRType.any
 
 /-- What the walk from the names `V` gives once the answer completes. -/
 def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Message) (qn : Dns.Question)
@@ -1412,8 +1413,6 @@ def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Messa
     Prop :=
   ∃ W L, Built MI s' rp' L ∧ (∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val →
     full.header.aa = rp'.aa →
-    ((qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any) → full.rcode = Dns.Rcode.yxDomain →
-      RCok qn full) →
     (∀ v ∈ V ++ W, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v) ∧
     (∀ x ∈ full.answer, ProvE Zs q x) ∧
     (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ full.answer,
@@ -1456,7 +1455,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     intro zd hzd
     rw [← hW.zones] at hzd
     exact (hg.zones zd hzd).2.2.2.2
-  refine ⟨[m], L, hB, fun full hfa hfr hfaa hgap => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ?_,
+  refine ⟨[m], L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ?_,
     haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc,
       DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩,
     fun full hfa hfn hfr hfaa v hv => ?_⟩
@@ -1470,12 +1469,10 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
           · rw [hf] at h; cases h
           · left; rw [hfr, h, noerror_val]; rfl
           · right; left; rw [hfr, h, nxdomain_val]; rfl
-          · by_cases hq : qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any
-            · exact hgap hq (by rw [hfr, h, yxdomain_val]; rfl)
-            · simp only [not_or] at hq
-              refine Or.inr (Or.inr ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, h39, hcl, m,
-                answerName_mono (hW.reach hq.1 hq.2) (fun x hx => by rw [hfa]; exact hA x hx), hb, hne, t2, ht2,
-                hsub⟩)
+          · obtain ⟨notCname, notAny⟩ := hW.later_qtype hf
+            exact Or.inr (Or.inr ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, h39, hcl, m,
+              answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx),
+              hb, hne, t2, ht2, hsub⟩)
         exact settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
           (by rw [hfaa]; exact haa hf)
     · rw [List.mem_singleton] at hv; subst hv
@@ -2031,18 +2028,12 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI)
     have : (recordRows MI s)[d.val]'hj0 = (recordRows MI s)[d.val]'hil := rfl
     rw [this, hyr, Option.some.injEq] at hrr0; exact hrr0.symm
   subst e
-  obtain ⟨A1, hA1, hI1, hrc1, haa1, -, hyl, hlong⟩ := hdone rfl
-  obtain ⟨-, -, L, hB, -, -, hLA⟩ := hI1
+  obtain ⟨A1, hA1, outcome⟩ := hdone rfl
   have hym : y0 ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
     (DnsResponderStore.mem_zoneRRs MI s z.val y0).mpr ⟨d.val, hj0, by rw [hzz], hrr0⟩
   have hyc := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl y0 hym
   have hcy := contains_up hcont hmy0 hyc.2
   have hnex := not_exists_of MI hlaw hg z hzl st at_ m rest hW.named.1 hx hb3
-  have hsubyx : m.dnameSubstitute y0.name t = .yxdomain := by
-    rw [dnameSubstitute_below hmy0 hne0]
-    have : ¬ Dns.Name.wireLength (m.take (m.length - y0.name.length) ++ t) ≤ 255 := by
-      rw [← DnsResponderStore.flat_length]; omega
-    simp [this]
   have hycl : y0.rclass = qn.qclass := hyc.1.trans (Fin.ext (by rw [hzc, hW.qclass]))
   have hcopy : ∃ x ∈ A1, Dns.SameRR x y0 := by
     rcases hA1 with ⟨rfl, x, hx, hxs⟩ | rfl
@@ -2061,40 +2052,128 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI)
       · exact Or.inl hx
       · exact Or.inr (List.mem_singleton.mp hx)
   obtain ⟨x2, hx2, hx2s⟩ := hcopy
-  obtain ⟨w1, w2, w3, w4, w5, w6⟩ := yx_witness hx2s hyt hy39 hmy0 hne0 hsubyx
-  refine walk_close MI hW L hB ?_ ?_ ?_ ?_
-    (Or.inr (Or.inr (Or.inr ⟨hrc1, x2, by rw [hLA]; exact hx2, w1, w2.trans hycl, w3, w4, t, w5, w6⟩)))
-    (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
-    (fun _ _ _ _ _ => dsAt_of_not hncut)
-  · intro x hx
-    rw [hLA]
-    rcases hA1 with ⟨rfl, -⟩ | rfl
-    · exact hx
-    · exact List.mem_append_left _ hx
-  · intro full hfa hfr hfaa zd hin
-    have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
-    subst e
-    obtain ⟨hn0, hn1⟩ := yx_not full rp'.rcode hfr hrc1
-    refine ⟨fun he => absurd he hnex, fun h => by rcases h with h | h <;> contradiction,
-      fun h => absurd h hn0, ?_⟩
-    intro _ d' hd' _ hdt _ hmb _ target htg
-    have e := dname_unique (zone_rules MI hg z.val hzl).2.2.1 hym hd' hy39 hdt hmy0 hmb
-    subst e
-    rw [hyt] at htg
-    simp only [Dns.RData.fields.injEq, List.cons.injEq, and_true, true_and] at htg
-    subst htg
-    refine ⟨fun _ => ⟨by rw [hfr, hrc1, yxdomain_val]; rfl, by rw [hfaa, haa1]; exact hW.aaT MI,
-      x2, by rw [hfa, hLA]; exact hx2, hx2s⟩, fun n' hn' => by rw [hsubyx] at hn'; cases hn'⟩
-  · rw [hLA]
-    intro x hx
-    rcases hsub x hx with hx | rfl
-    · exact hW.prov x hx
-    · exact hprovY
-  · rw [hLA]
-    intro h5 h255 x hx hxc hx5 t' ht'
-    rcases hsub x hx with hx | rfl
-    · exact hW.targets h5 h255 x hx hxc hx5 t' ht'
-    · rw [hy39] at hx5; cases hx5
+  rcases outcome with ⟨hI1, hrc1, haa1, _, _, hlong⟩ | ⟨stopType, headSame, _, valid, answerInv⟩
+  · obtain ⟨-, -, L, hB, -, -, hLA⟩ := hI1
+    have hsubyx : m.dnameSubstitute y0.name t = .yxdomain := by
+      rw [dnameSubstitute_below hmy0 hne0]
+      have : ¬ Dns.Name.wireLength (m.take (m.length - y0.name.length) ++ t) ≤ 255 := by
+        rw [← DnsResponderStore.flat_length]; omega
+      simp [this]
+    obtain ⟨w1, w2, w3, w4, w5, w6⟩ := yx_witness hx2s hyt hy39 hmy0 hne0 hsubyx
+    refine walk_close MI hW L hB ?_ ?_ ?_ ?_
+      (Or.inr (Or.inr (Or.inr ⟨hrc1, x2, by rw [hLA]; exact hx2, w1, w2.trans hycl, w3, w4, t, w5, w6⟩)))
+      (fun hf => by rw [haa1]; exact hW.aaT MI) (fun _ _ => by rw [haa1]; exact hW.aaT MI)
+      (fun _ _ _ _ _ => dsAt_of_not hncut)
+    · intro x hx
+      rw [hLA]
+      rcases hA1 with ⟨rfl, -⟩ | rfl
+      · exact hx
+      · exact List.mem_append_left _ hx
+    · intro full hfa hfr hfaa zd hin
+      have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
+      subst e
+      obtain ⟨hn0, hn1⟩ := yx_not full rp'.rcode hfr hrc1
+      refine ⟨fun he => absurd he hnex, fun h => by rcases h with h | h <;> contradiction,
+        fun h => absurd h hn0, ?_⟩
+      intro _ d' hd' _ hdt _ hmb _ target htg
+      have e := dname_unique (zone_rules MI hg z.val hzl).2.2.1 hym hd' hy39 hdt hmy0 hmb
+      subst e
+      rw [hyt] at htg
+      simp only [Dns.RData.fields.injEq, List.cons.injEq, and_true, true_and] at htg
+      subst htg
+      refine ⟨fun _ => ⟨by rw [hfr, hrc1, yxdomain_val]; rfl, by rw [hfaa, haa1]; exact hW.aaT MI,
+        x2, by rw [hfa, hLA]; exact hx2, hx2s⟩, fun n' hn' => by rw [hsubyx] at hn'; cases hn'⟩
+    · rw [hLA]
+      intro x hx
+      rcases hsub x hx with hx | rfl
+      · exact hW.prov x hx
+      · exact hprovY
+    · rw [hLA]
+      intro h5 h255 x hx hxc hx5 t' ht'
+      rcases hsub x hx with hx | rfl
+      · exact hW.targets h5 h255 x hx hxc hx5 t' ht'
+      · rw [hy39] at hx5; cases hx5
+
+  · obtain ⟨-, -, L, hB, -, -, hLA⟩ := answerInv
+    have hrc1 := headSame.1.trans hW.rcode
+    have hsubstitute : m.dnameSubstitute y0.name t = .redirected (m.take (m.length - y0.name.length) ++ t) := by
+      rw [dnameSubstitute_below hmy0 hne0]
+      simp [valid.2]
+    have cnameType : (synthCname m y0 t).type.val = Dns.RRType.cname := by
+      unfold synthCname
+      rw [fin16_val, CNAME_val]
+      rfl
+    refine walk_close MI hW L hB ?_ ?_ ?_ ?_
+      (Or.inr (Or.inl hrc1))
+      (fun _ => by rw [headSame.2.1]; exact hW.aaT MI)
+      (fun _ _ => by rw [headSame.2.1]; exact hW.aaT MI)
+      (fun _ _ _ _ _ => dsAt_of_not hncut)
+    · intro x hx
+      rw [hLA]
+      apply List.mem_append_left
+      rcases hA1 with ⟨rfl, -⟩ | rfl
+      · exact hx
+      · exact List.mem_append_left _ hx
+    · intro full hfa hfr hfaa zd hin
+      have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
+      subst e
+      have noRecord : ∀ r ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2,
+          ¬ Dns.Name.Equiv r.name m := by
+        intro r member eqName
+        have facts := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl r member
+        exact hnex ⟨r, member, facts.1, facts.2, below_of_eqv eqName⟩
+      refine ⟨fun he => absurd he hnex,
+        fun _ _ _ r member _ eqName _ => absurd eqName (noRecord r member),
+        fun _ _ r member _ eqName _ => absurd eqName (noRecord r member), ?_⟩
+      intro _ d' hd' _ hdt _ hmb _ target htg
+      have e := dname_unique (zone_rules MI hg z.val hzl).2.2.1 hym hd' hy39 hdt hmy0 hmb
+      subst d'
+      rw [hyt] at htg
+      simp only [Dns.RData.fields.injEq, List.cons.injEq, and_true, true_and] at htg
+      subst target
+      constructor
+      · intro overflow
+        rw [hsubstitute] at overflow
+        cases overflow
+      intro n' redirects
+      rw [hsubstitute] at redirects
+      cases redirects
+      refine ⟨Or.inl ?_, ?_, ⟨x2, ?_, hx2s⟩, ⟨synthCname m y0 t, ?_, eqv_refl _, ?_, rfl⟩⟩
+      · rw [hfr, hrc1, noerror_val]
+        rfl
+      · rw [hfaa, headSame.2.1]
+        exact hW.aaT MI
+      · rw [hfa, hLA]
+        exact List.mem_append_left _ hx2
+      · rw [hfa, hLA]
+        simp
+      · exact ⟨hy39, cnameType, rfl, t, _, hyt, rfl, _, hsubstitute, eqv_refl _⟩
+    · rw [hLA]
+      intro x hx
+      rcases List.mem_append.mp hx with hx | hx
+      · rcases hsub x hx with hx | rfl
+        · exact hW.prov x hx
+        · exact hprovY
+      · rw [List.mem_singleton] at hx
+        subst hx
+        intro zd hzd hzc' hcx _ hex
+        exfalso
+        have e := zone_unique MI hg (by rw [hW.zones]; exact hzd) z.val hzl
+          (hzc'.trans hyc.1) hcx hcont
+        subst e
+        exact hnex hex
+    · intro notCname notAny
+      rcases stopType with stop | stop
+      · exact False.elim (notCname (by
+          rw [← hW.qtype]
+          change rp.qtype.val = _
+          rw [show rp.qtype = responder.store.CNAME from stop, CNAME_val]
+          rfl))
+      · exact False.elim (notAny (by
+          rw [← hW.qtype]
+          change rp.qtype.val = _
+          rw [show rp.qtype = responder.resolve.ANY from stop, DnsResponderLookupNegative.ANY_val]
+          rfl))
 
 theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {st : Slice U8} {best z : Usize}
@@ -2250,7 +2329,7 @@ theorem next_node (hlaw : DnsResponderArena.MemoryLawful MI)
   have hcy := DnsResponderLookupNegative.contains_congr (eqv_symm hym) hcont
   refine ⟨A ++ [y], t, ⟨hI1, by rw [hdat]; exact hW.zones, by rw [hsh.1]; exact hW.rcode, ⟨htv, hl, hsn⟩,
     by rw [hqt]; exact hW.qtype, by rw [hqc]; exact hW.qclass, fun h => (by cases h),
-    fun _ => ⟨by rw [hsh.2.1]; exact hW.aaT MI, hW.qname_in MI⟩, ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut⟩⟩
+    fun _ => ⟨by rw [hsh.2.1]; exact hW.aaT MI, hW.qname_in MI⟩, ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut, fun _ => ⟨h5, h255⟩⟩⟩
   · refine hW.settled' MI (fun x hx => List.mem_append_left _ hx) fun zd hin => ?_
     have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
     subst e
@@ -2338,7 +2417,11 @@ theorem next_dname (hlaw : DnsResponderArena.MemoryLawful MI)
     have : (recordRows MI s)[d.val]'hj0 = (recordRows MI s)[d.val]'hil := rfl
     rw [this, hyr, Option.some.injEq] at hrr0; exact hrr0.symm
   subst e
-  obtain ⟨A1, hA1, hsh, hyl, hvalid, hl, hsn, hI1⟩ := hnext a l rfl
+  obtain ⟨A1, hA1, hsh, hyl, hvalid, hl, hsn, hI1, noCname, noAny⟩ := hnext a l rfl
+  have h5 : qn.qtype.val ≠ Dns.RRType.cname := fun h => noCname ((kind_eq_iff _ _).mpr
+    (by show rp.qtype.val = _; rw [hW.qtype, h, CNAME_val]; rfl))
+  have h255 : qn.qtype.val ≠ Dns.RRType.any := fun h => noAny ((kind_eq_iff _ _).mpr
+    (by show rp.qtype.val = _; rw [hW.qtype, h, DnsResponderLookupNegative.ANY_val]; rfl))
   have hym : y0 ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
     (DnsResponderStore.mem_zoneRRs MI s z.val y0).mpr ⟨d.val, hj0, by rw [hzz], hrr0⟩
   have hyc := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl y0 hym
@@ -2363,7 +2446,7 @@ theorem next_dname (hlaw : DnsResponderArena.MemoryLawful MI)
     · exact List.mem_append_left _ (List.mem_append_left _ hx)
   refine ⟨A1 ++ [synthCname m y0 t], m.take (m.length - y0.name.length) ++ t, ⟨hI1, by rw [hdat]; exact hW.zones,
     by rw [hsh.1]; exact hW.rcode, ⟨hvalid, hl, hsn⟩, by rw [hqt]; exact hW.qtype, by rw [hqc]; exact hW.qclass,
-    fun h => (by cases h), fun _ => ⟨by rw [hsh.2.1]; exact hW.aaT MI, hW.qname_in MI⟩, ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut⟩⟩
+    fun h => (by cases h), fun _ => ⟨by rw [hsh.2.1]; exact hW.aaT MI, hW.qname_in MI⟩, ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut, fun _ => ⟨h5, h255⟩⟩⟩
   · refine hW.settled' MI hAA fun zd hin => ?_
     have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
     subst e
@@ -2455,7 +2538,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     have hAA : ∀ x ∈ A, x ∈ L.an := fun x hx => by rw [hN]; exact List.mem_append_left _ hx
     refine ⟨L.an, t, ⟨hI1, by rw [hdat]; exact hW.zones, hrc1, hni, by rw [hqt]; exact hW.qtype,
       by rw [hqc]; exact hW.qclass, fun h => (by cases h), fun _ => ⟨by rw [haa1]; exact hW.aaT MI, hW.qname_in MI⟩,
-      ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut⟩⟩
+      ?_, ?_, ?_, ?_, ?_, nocut_snoc hW.nocut hncut, fun _ => ⟨h5, h255⟩⟩⟩
     · refine hW.settled' MI hAA fun zd hin => ?_
       have e := inz_eq MI hg hW.zones z.val hzl (by rw [hzc, hW.qclass]) hcont hin
       subst e
@@ -2567,9 +2650,9 @@ theorem walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = [qn])
     obtain ⟨A1, t, hW1⟩ := walk_next MI hlaw hq ask hW h1
     obtain ⟨W, L, hB, hout, hds⟩ := ih (V ++ [m]) A1 t hW1
     have e : V ++ m :: W = (V ++ [m]) ++ W := by simp
-    refine ⟨m :: W, L, hB, fun full e1 e2 e3 e4 => ?_, fun full e1 e2 e3 e4 => by
+    refine ⟨m :: W, L, hB, fun full e1 e2 e3 => ?_, fun full e1 e2 e3 e4 => by
       rw [e]; exact hds full e1 e2 e3 e4⟩
-    obtain ⟨o1, o2, o3, o4, o5, -⟩ := hout full e1 e2 e3 e4
+    obtain ⟨o1, o2, o3, o4, o5, -⟩ := hout full e1 e2 e3
     rw [e]
     exact ⟨o1, o2, o3, o4, fun _ => o5 rfl, fun _ _ => o5 rfl⟩
 
@@ -2582,9 +2665,7 @@ a completed walk from the question's name (`Follows` from `follow_follows`),
 in the reply `full` the rows stand for, every served zone meets
 `Dns.ZoneAnswerComplete` (origin skipped for `Dns.Run.ParentDsAt`) and, at
 every reached name it contains but that origin, the DNAME and existing-name
-parts of `Dns.ZoneWildcardRules` (RFC 1034 4.3.2, RFC 6672 3.2). `hgap`: a
-YXDOMAIN reply to a CNAME or ANY query meets `RCok` (see the board QUESTION
-of CLAUDE-dns-done-exact-2). -/
+parts of `Dns.ZoneWildcardRules` (RFC 1034 4.3.2, RFC 6672 3.2). -/
 theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} (q : Dns.Message) (qn : Dns.Question) (hq : q.question = [qn])
     (hqcl : qn.qclass.val ≠ Dns.RRClass.any) (ask : responder.Ask)
@@ -2596,9 +2677,7 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (hm : DnsResponderLookupNegative.NameIs MI s rp 0#usize rp.qname_len qn.qname)
     (hqt : rp.qtype.val = qn.qtype.val) (hqc : rp.qclass.val = qn.qclass.val)
     (hB : Built MI s' rp' L) (full : Dns.Message) (hfa : full.answer = L.an) (hfr : full.rcode = rp'.rcode.val)
-    (hfaa : full.header.aa = rp'.aa)
-    (hgap : (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any) → full.rcode = Dns.Rcode.yxDomain →
-      RCok qn full) :
+    (hfaa : full.header.aa = rp'.aa) :
     ∀ zd ∈ (dataOf MI s).zones,
       Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt (dataOf MI s).zones q zd) ∧
       (∀ qn ∈ q.question, qn.qclass = zd.2.1 → ∀ n, Dns.AnswerName qn full.answer zd.2.1 n →
@@ -2607,11 +2686,11 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
     ⟨hI, rfl, hrc, hm, hqt, hqc, fun _ => ⟨rfl, eqv_refl _⟩, fun h => (by cases h), fun v hv => (by cases hv),
       fun x hx => (by cases hx), fun x hx => (by cases hx), fun _ _ x hx => (by cases hx),
-      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv)⟩
+      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv), fun h => by cases h⟩
   obtain ⟨W, L', hB', hout, -⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
-  obtain ⟨hrules, hprov, htar, hqn, -, haa⟩ := hout full hfa hfr hfaa hgap
+  obtain ⟨hrules, hprov, htar, hqn, -, haa⟩ := hout full hfa hfr hfaa
   intro zd hzd
   have hg := hI.good
   exact rules_of_visits (dataOf MI s).zones q full qn hq hqcl ([] ++ W) hqn htar hrules hprov zd hzd
@@ -2646,18 +2725,16 @@ theorem exact_visits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hm : DnsResponderLookupNegative.NameIs MI s rp 0#usize rp.qname_len qn.qname)
     (hqt : rp.qtype.val = qn.qtype.val) (hqc : rp.qclass.val = qn.qclass.val)
     (hB : Built MI s' rp' L) (full : Dns.Message) (hfa : full.answer = L.an) (hfr : full.rcode = rp'.rcode.val)
-    (hfaa : full.header.aa = rp'.aa)
-    (hgap : (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any) → full.rcode = Dns.Rcode.yxDomain →
-      RCok qn full) :
+    (hfaa : full.header.aa = rp'.aa) :
     ∃ W : List Dns.Name, ∀ n, Dns.AnswerName qn full.answer qn.qclass n → ∃ v ∈ W, Dns.Name.Equiv v n := by
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
     ⟨hI, rfl, hrc, hm, hqt, hqc, fun _ => ⟨rfl, eqv_refl _⟩, fun h => (by cases h), fun v hv => (by cases hv),
       fun x hx => (by cases hx), fun x hx => (by cases hx), fun _ _ x hx => (by cases hx),
-      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv)⟩
+      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv), fun h => by cases h⟩
   obtain ⟨W, L', hB', hout, -⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
-  obtain ⟨-, -, htar, hqn, -, -⟩ := hout full hfa hfr hfaa hgap
+  obtain ⟨-, -, htar, hqn, -, -⟩ := hout full hfa hfr hfaa
   exact ⟨[] ++ W, fun n han => answerName_visited hqn htar han⟩
 
 /-! ## A DS query at a cut -/
@@ -2683,19 +2760,14 @@ theorem ds_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
   have hW : WalkInv MI config held (dataOf MI s).zones q qn [] [] qn.qname true s rp 0#usize rp.qname_len :=
     ⟨hI, rfl, hrc, hm, hqt, hqc, fun _ => ⟨rfl, eqv_refl _⟩, fun h => (by cases h), fun v hv => (by cases hv),
       fun x hx => (by cases hx), fun x hx => (by cases hx), fun _ _ x hx => (by cases hx),
-      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv)⟩
+      fun _ _ => Dns.AnswerName.question qn.qname (eqv_refl _), fun v hv => (by cases hv), fun h => by cases h⟩
   obtain ⟨W, L', hB', hout, hds⟩ := walk MI hlaw hq ask hf [] [] qn.qname hW
   have e := DnsResponderLookupNegative.built_unique hB hB'
   subst e
   intro zd hzd qn' hqn' h43 hcl n han c hc hnc
   rw [hq, List.mem_singleton] at hqn'
   rw [hqn'] at h43 hcl han ⊢
-  have hgap : (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any) →
-      full.rcode = Dns.Rcode.yxDomain → RCok qn full := by
-    intro h _
-    exfalso
-    rcases h with h | h <;> (rw [h] at h43; revert h43; decide)
-  obtain ⟨-, -, htar, hqn, -, -⟩ := hout full hfa hfr hfaa hgap
+  obtain ⟨-, -, htar, hqn, -, -⟩ := hout full hfa hfr hfaa
   rw [← hcl] at han
   obtain ⟨v, hv, hvn⟩ := answerName_visited hqn htar han
   exact hds full hfa hfn hfr hfaa v hv h43 zd hzd hcl.symm c hc (eqv_trans' hvn hnc)

@@ -2667,16 +2667,17 @@ theorem map_drop_u8 (x : List Std.U8) (a : Nat) :
 /-! ## DNAME -/
 
 /-- `dname` for the DNAME row `d` and the name at `at_`: the DNAME, then a
-CNAME from the name to the name the DNAME's target makes of it, staged, and
-that name next; or YXDOMAIN; or `Full`. -/
-theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+CNAME from the name to the name the DNAME's target makes of it. Completion
+keeps the answer-only invariant, including on substitution overflow. -/
+theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
     (d at_ len : Usize) (hd : d.val < s.records_len.val)
     (hdk : ∀ hj : d.val < (recordRows MI s).length, ((recordRows MI s)[d.val]'hj).kind = responder.store.DNAME)
     (hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.dname MI s rp d at_ len = ok (r, s', rp')) :
-    StepOk MI config held s' rp' r := by
+    (r = .Ok .Done → Inv MI config held .Answer s' rp') ∧
+    (∀ a l, r = .Ok (.Next a l) → Inv MI config held .Answer s' rp' ∧ NameIn MI s' rp' a l) := by
   obtain ⟨hil, y, hrec, hrow⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) d hd
   obtain ⟨t, hyt, htv, hy39⟩ := dname_target hrow hI.good.sizes.octets (hdk hil)
   have hyh := held_of_row MI s _ hil hrow.rr
@@ -2693,7 +2694,12 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_res MI config held _ _ hr2
+    obtain ⟨_, rfl⟩ := from_residual_err hr2
+    constructor
+    · intro impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
   have I1 := hadd1 (branch_cont hcf)
   have hn1 := hn.moves hm1 hlaw
   obtain ⟨row, hrow1, h⟩ := bind_eq_ok h
@@ -2746,7 +2752,7 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_done MI (I1.head _ _ _)
+    exact ⟨fun _ => I1.head _ _ _, fun _ _ impossible => by cases impossible⟩
   rename_i hg3
   have hi3le : i3.val ≤ 255 := by
     simp only [responder.names.NAME_MAX, gt_iff_lt, not_lt] at hg3; scalar_tac
@@ -2756,7 +2762,11 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_err MI config held _ _ _
+    constructor
+    · intro impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
   rename_i nm
   obtain ⟨t2, st2, i', hs2, hst2, hl2, hnm, hrp2, hi'v, hfit2, hi'le, hP2⟩ :=
     stage_again_prefix MI hlaw s1 rp1 at_ pre st1 hst1 h2
@@ -2777,7 +2787,11 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   · subst ho3
     simp [core.option.Option.is_none] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_err MI config held _ _ _
+    constructor
+    · intro impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
   subst ho3
   simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at h
   have I3 := inv_restage hlaw I2 t3 i'' (by rw [← hrp3]; exact hs3 ▸ hm3) (fun st h' => by
@@ -2846,9 +2860,12 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_res MI config held _ _ hr2
-  rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
+    obtain ⟨_, rfl⟩ := from_residual_err hr2
+    constructor
+    · intro impossible
+      cases impossible
+    · intro _ _ impossible
+      cases impossible
   obtain ⟨g4, d4⟩ := keeps_good MI hm4.keeps g3
   have hfx : FromZones held x := by
     obtain ⟨-, hcl, htt⟩ := DnsResponderStore.rrOf_fields hrow.rr
@@ -2861,13 +2878,33 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     obtain ⟨-, rows3, -, hrows3, -⟩ := hb3
     obtain ⟨t4, rfl, -⟩ := push_spec MI hlaw _ _ .Answer _ rows3 hrows3 h4
     rfl
-  refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-  simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
-  obtain ⟨rfl, rfl⟩ := hal
-  refine ⟨⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩,
-    m', hm'v, hm'len.symm, fun st h' => ?_⟩
-  rw [hs4, hst3, ok.injEq] at h'; subst h'
-  rw [e1]; exact hatm
+  have answerInv : Inv MI config held .Answer s4 rp4 :=
+    ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1),
+      allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨fun _ => answerInv, fun _ _ impossible => by cases impossible⟩
+  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+    obtain ⟨rfl, rfl⟩ := hal
+    refine ⟨answerInv,
+      m', hm'v, hm'len.symm, fun st h' => ?_⟩
+    rw [hs4, hst3, ok.injEq] at h'; subst h'
+    rw [e1]; exact hatm
+
+theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    (d at_ len : Usize) (hd : d.val < s.records_len.val)
+    (hdk : ∀ hj : d.val < (recordRows MI s).length, ((recordRows MI s)[d.val]'hj).kind = responder.store.DNAME)
+    (hn : NameIn MI s rp at_ len) {r s' rp'}
+    (h : responder.resolve.Server.dname MI s rp d at_ len = ok (r, s', rp')) :
+    StepOk MI config held s' rp' r := by
+  obtain ⟨done, next⟩ := dname_answer_inv MI hlaw hI d at_ len hd hdk hn h
+  exact ⟨fun complete => (done complete).mono (by simp [rank]), next⟩
 
 /-! ## One name -/
 
