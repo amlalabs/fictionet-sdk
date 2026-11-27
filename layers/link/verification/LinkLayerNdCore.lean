@@ -10812,7 +10812,7 @@ theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (.request s.now.val (.withdraw (bytes16 address))
           (_root_.Link.Nd.Host.without q.nd.own (ip6Of address)) []) q' ∧
       RsFieldsUnchangedOrCleared s s' ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   obtain ⟨s', hw_exec, hw_eq, _, _, _, hinv'⟩ := withdraw_core inv address m hm
   let own' := _root_.Link.Nd.Host.without q.nd.own (ip6Of address)
@@ -10829,7 +10829,8 @@ theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     rw [state_at_self q s.now.val inv.clock_eq]
     by_cases hc : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) <;> simp [hc]
   exact ⟨s', q_w, hw_exec, hstep,
-    ⟨by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], Or.inl (by rw [hw_eq])⟩, hinv'⟩
+    ⟨by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], by rw [hw_eq], Or.inl (by rw [hw_eq])⟩, hinv',
+    fun cap => cap.frame (by rw [hw_eq]) (by rw [hw_eq]) (by rw [hw_eq])⟩
 
 /-- Spec for `discovery.Link.new_own` on an Ethernet link. -/
 theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet) (address : U128) (anycast : Bool) :
@@ -10938,7 +10939,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       (RsFieldsUnchangedOrCleared s s' ∨
         (s'.nd.solicitations = 0#u8 ∧
           s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
   obtain ⟨haddr_nz, haddr_ne1, haddr_nm, hcap⟩ := hvalid
   obtain ⟨hmc_exec, hmc_eq⟩ := is_multicast_spec address
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -11669,7 +11670,26 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       exact ⟨hs2_en.2.1.trans (by rw [hs1_nd_eq]), hs2_en.1.trans (by rw [hs1_nd_eq]),
         hs2_en.2.2.2.1.trans (by rw [hs1_nd_eq]), hs2_en.2.2.2.2.trans (by rw [hs1_nd_eq]),
         Or.inl (hs2_en.2.2.1.trans (by rw [hs1_nd_eq]))⟩
-  refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_⟩
+  have keepsCapacity (cap : ResolutionCapacity s) : ResolutionCapacity s' := by
+    have oldLength : q.nd.owedUp.length = s.owed_up_len.val := by
+      rw [inv.owed_up_eq]
+      simp [ringElems]
+    have length := congrArg List.length hs'_upeq
+    by_cases ordinary : s.owed_up_len.val < 16
+    · have room : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
+        simp [inv.maxOwedUp_eq, oldLength, Nat.not_le.mpr ordinary]
+      have single : reports.length ≤ 1 := by
+        dsimp only [reports]
+        split <;> simp
+      rw [room] at length
+      simp [ringElems, oldLength] at length
+      exact resolution_capacity_of_ordinary_length s' (by omega)
+    · have full : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
+        simp [inv.maxOwedUp_eq, oldLength, Nat.le_of_not_gt ordinary]
+      rw [full] at length
+      simp [ringElems, oldLength] at length
+      exact cap.frame hs'_keep.2.2.2.2.1 (by rw [hs'_nd]) (by omega)
+  refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_, keepsCapacity⟩
   exact
     { hinv_m with
       medium := by rw [hs'_keep.1]; exact inv.medium
@@ -11903,7 +11923,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
 /-- Unconditional full spec for `discovery.Link.request` (handles every
 `AddressRequest`, including unsupported finite lifetimes, invalid addresses,
 and full address tables as clean no-ops). -/
-theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.AddressRequest) :
     ∃ s' own' reports q',
       discovery.Link.request Mem s s.now rq = ok s' ∧
@@ -11912,7 +11932,7 @@ theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       (RsFieldsUnchangedOrCleared s s' ∨
         (s'.nd.solicitations = 0#u8 ∧
           s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
   cases rq with
   | Install address anycast pref val =>
     obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
@@ -11930,7 +11950,7 @@ theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         simp [core.option.Option.is_some, hb_life]
       have hlife' : (pref.map (·.val)).isSome ∨ (val.map (·.val)).isSome := by
         rcases hlife with h | h <;> simp [h]
-      refine ⟨s, q.nd.own, [], q_noop, hreq, ?_, Or.inl hrs_self, hinv_noop⟩
+      refine ⟨s, q.nd.own, [], q_noop, hreq, ?_, Or.inl hrs_self, hinv_noop, id⟩
       exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inl ⟨inv.supportsLifetimes_eq, hlife'⟩), rfl, rfl, rfl⟩⟩
     · have hp : pref = none := by cases pref with | none => rfl | some _ => exfalso; exact hlife (Or.inl rfl)
       have hv : val = none := by cases val with | none => rfl | some _ => exfalso; exact hlife (Or.inr rfl)
@@ -11964,7 +11984,7 @@ theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           · have hmc_t : _root_.Link.Nd.isMulticast (ip6Of address) = true :=
               (isMulticast_ip6Of_iff address).mpr hm'
             rw [hmc_t] at hmc; cases hmc
-        refine ⟨s, q.nd.own, [], q_noop, hinst, ?_, Or.inl hrs_self, hinv_noop⟩
+        refine ⟨s, q.nd.own, [], q_noop, hinst, ?_, Or.inl hrs_self, hinv_noop, id⟩
         exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inl hinv_a, rfl, rfl, rfl⟩⟩
       · push Not at hbad
         obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hbad
@@ -12082,11 +12102,37 @@ theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
                 owed_arp_rel := by rw [hring_eq]; exact hbase.owed_arp_rel
                 owed_nd_rel := by rw [hring_eq]; exact hbase.owed_nd_rel }
             rwa [← heq1] at hsame
-          refine ⟨s1, q.nd.own, [], q_noop, hinst, ?_, Or.inl ⟨by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], Or.inl (by rw [hs1_eq])⟩, hinv1⟩
+          refine ⟨s1, q.nd.own, [], q_noop, hinst, ?_, Or.inl ⟨by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq], Or.inl (by rw [hs1_eq])⟩, hinv1,
+            fun cap => cap.frame (by rw [hs1_eq]) (by rw [hs1_eq]) (by rw [hs1_eq])⟩
           exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inr ⟨hcap_hit, by simp [hno_own], by simp [hno_dups]⟩), rfl, rfl, rfl⟩⟩
   | Withdraw address =>
-    obtain ⟨s', q', hw, hstep, hrs, hinv'⟩ := withdraw_spec inv address
-    exact ⟨s', _root_.Link.Nd.Host.without q.nd.own (ip6Of address), [], q', hw, hstep, Or.inl hrs, hinv'⟩
+    obtain ⟨s', q', hw, hstep, hrs, hinv', keepsCapacity⟩ := withdraw_spec inv address
+    exact ⟨s', _root_.Link.Nd.Host.without q.nd.own (ip6Of address), [], q', hw, hstep, Or.inl hrs, hinv', keepsCapacity⟩
+
+theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (rq : fictionet_interface_packets.AddressRequest) :
+    ∃ s' own' reports q',
+      discovery.Link.request Mem s s.now rq = ok s' ∧
+      _root_.Link.Calls.Step c q
+        (.request s.now.val (readAddressRequest rq) own' reports) q' ∧
+      (RsFieldsUnchangedOrCleared s s' ∨
+        (s'.nd.solicitations = 0#u8 ∧
+          s'.nd.solicit_at.val = activeAt (s'.nd.enabled_at.val + s'.nd.rs_delay.val))) ∧
+      StateInv c s' q' := by
+  obtain ⟨s', own', reports, q', run, step, solicits, valid, _⟩ := request_spec_with_capacity inv rq
+  exact ⟨s', own', reports, q', run, step, solicits, valid⟩
+
+/-- An IPv6 address command preserves every pending resolution's terminal credit. -/
+theorem request_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {rq : fictionet_interface_packets.AddressRequest}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : discovery.Link.request Mem s s.now rq = ok s') : ResolutionCapacity s' := by
+  obtain ⟨next, _, _, _, native, _, _, _, preserves⟩ := request_spec_with_capacity inv rq
+  rw [run, ok.injEq] at native
+  rw [native]
+  exact preserves cap
+
+#print axioms request_preserves_resolution_capacity
 
 /-! ## Part 4A: `dad_timer`, `neighbour_timer`, `timers_loop0/1/2`, and `timers` -/
 
