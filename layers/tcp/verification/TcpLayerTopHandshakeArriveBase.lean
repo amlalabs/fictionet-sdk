@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeHostSpecs
 import TcpLayerHost
+import TcpLayerTopArriveOver
 
 /-! # Phase 1 arrival foundation: datagram reading, `Dropped`, and `Ignored`
 
@@ -369,6 +370,49 @@ def decodeErrorOf : fictionet_proto_tcp.segment.DecodeError → TcpProtoSpec.Dec
 
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
 returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
+theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (heff : eff.val = max s.clock.val now.val)
+    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
+      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
+    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hnet_pair : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
+        some (netSwap (netOf net)))
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key
+      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now
+      (.Upward (.Transport proto dg)) := by
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)
+  have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) hrec_raw
+  obtain ⟨hRel', hAt, hOT, hwit⟩ := step_host_non_conn_event_with
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
+    (fun _ _ hc => by simp [he] at hc) rfl rfl
+    (fun _ _ _ => ⟨hloc_eq, netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩)
+    (fun _ _ _ hc => by simp [he] at hc)
+    (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [he, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [he, CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
+  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], ⟨hRel', rfl, hwit⟩, hAt, hOT,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+/-- `arrive_transport_discarded_same_with` at the relation's own witness. -/
 theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -390,23 +434,61 @@ theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr))) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  let t := (tcpHostForm config.receive_bytes key).clock l now
-  let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)
-  have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) hrec_raw
-  obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
-    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
-    (fun _ _ hc => by simp [he] at hc) rfl rfl
-    (fun _ _ _ => ⟨hloc_eq, netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩)
-    (fun _ _ _ hc => by simp [he] at hc)
-    (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
-    (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
-    (by simp [he, CallsEv.up, HostEv.up, ups, answer])
-    (by simp [he, CallsEv.down, HostEv.down, downs, answer])
-  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
+    (arrive_transport_discarded_same_with now eff proto dg srcA dstA net bytes segIn decErr hRel heff
+      hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw hreads hrows hnb hdue)
 
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
+theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
+    (rel : TcpTopRel mem laws config key s l h)
+    (effVal : eff.val = max s.clock.val now.val)
+    (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
+      t ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+      ok (.Done, { s with clock := eff }))
+    (group : input.facts.broadcastDestination = true)
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (localAddress : input.ip.localAddress = tcpToAddr dst)
+    (pairNet : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+        some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key
+      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now
+      (.Upward (.Transport proto dg)) := by
+  let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let event : HostEv Msg := .ignored t arriving
+  have accepted : arriving.Accepted :=
+    ⟨netSwap (netOf net), pairNet _ _, by rw [inputBytes]; exact received_swap _ _ _ wire⟩
+  obtain ⟨nextRel, timing, onTime, hwit⟩ := step_host_non_conn_event_with
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    now eff event rel effVal hostTime
+    (fun _ _ hc => by simp [event] at hc) rfl rfl
+    (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving localAddress accepted group)
+    (fun _ _ _ hc => by simp [event] at hc)
+    (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
+    (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [event, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [event, CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
+  exact ⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], ⟨nextRel, rfl, hwit⟩, timing, onTime,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+/-- `arrive_transport_group_with` at the relation's own witness. -/
 theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -430,23 +512,10 @@ theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
-  let t := (tcpHostForm config.receive_bytes key).clock l now
-  let event : HostEv Msg := .ignored t arriving
-  have accepted : arriving.Accepted :=
-    ⟨netSwap (netOf net), pairNet _ _, by rw [inputBytes]; exact received_swap _ _ _ wire⟩
-  obtain ⟨nextRel, timing, onTime⟩ := step_host_non_conn_event
-    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
-    now eff event rel effVal hostTime
-    (fun _ _ hc => by simp [event] at hc) rfl rfl
-    (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving localAddress accepted group)
-    (fun _ _ _ hc => by simp [event] at hc)
-    (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
-    (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
-    (by simp [event, CallsEv.up, HostEv.up, ups, answer])
-    (by simp [event, CallsEv.down, HostEv.down, downs, answer])
-  exact ⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], nextRel, timing, onTime,
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
+  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
+    (arrive_transport_group_with now eff proto dg src dst net bytes input seg rel effVal hostTime
+      arrived group inputBytes localAddress pairNet below wire hreads hrows hnb hdue)
 
 #print axioms arrive_transport_setup
 #print axioms arrive_transport_group
