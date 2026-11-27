@@ -1145,7 +1145,11 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   reset : c'.reset = conn.Reset.None
   agreed : c'.agreed = row.agreed
   recv : c'.recv = row.recv
-  recv_buffer : c'.recv_buffer = row.recv_buffer
+  /-- The receive buffer is the row's, or (the zero-room reopen restore) the row's empty
+  buffer with its start reset: an empty buffer's start carries no observable state. -/
+  recv_buffer : c'.recv_buffer = row.recv_buffer ∨
+    (row.recv_buffer.len = 0#usize ∧ row.early.len = 0#usize ∧
+      c'.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize })
   early : c'.early = row.early
   settings : c'.settings = row.settings
   last_ack_sent : c'.last_ack_sent = row.last_ack_sent
@@ -1154,7 +1158,10 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   send_next : c'.send.next = row.send.next
   send_max : c'.send.max = row.send.max
   send_fin : c'.send.fin = row.send.fin
-  send_buf : c'.send_buffer = row.send_buffer
+  /-- The send buffer is the row's, or the row's empty buffer with its start reset. -/
+  send_buf : c'.send_buffer = row.send_buffer ∨
+    (row.send_buffer.len = 0#usize ∧
+      c'.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize })
   send_wl1 : c'.send.wl1 = row.send.wl1
   send_wl2 : c'.send.wl2 = row.send.wl2
   send_window : c'.send.window = row.send.window
@@ -1243,6 +1250,69 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
     (x.d.ceHonored = false ∧
       ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
       c'.ecn.ece_owed = row.ecn.ece_owed)
+
+namespace TwStayRel
+
+variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
+
+theorem send_buf_len (h : TwStayRel row c' now1 inc x) : c'.send_buffer.len = row.send_buffer.len := by
+  rcases h.send_buf with same | ⟨empty, reset⟩
+  · rw [same]
+  · rw [reset, empty]
+
+theorem send_buf_storage (h : TwStayRel row c' now1 inc x) :
+    c'.send_buffer.storage = row.send_buffer.storage := by
+  rcases h.send_buf with same | ⟨_, reset⟩
+  · rw [same]
+  · rw [reset]
+
+theorem send_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat)
+    (inside : k < row.send_buffer.len.val) :
+    ringByteAt lw c'.send_buffer k = ringByteAt lw row.send_buffer k := by
+  rcases h.send_buf with same | ⟨empty, _⟩
+  · rw [same]
+  · rw [empty] at inside; exact absurd inside (Nat.not_lt_zero _)
+
+theorem send_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
+    (wf : RingWf lw row.send_buffer) : RingWf lw c'.send_buffer := by
+  rcases h.send_buf with same | ⟨_, reset⟩
+  · rw [same]; exact wf
+  · rw [reset]
+    obtain ⟨half, _, _, _⟩ := wf
+    exact ⟨half, by simp, fun pos => by simpa using pos, fun _ => by simp⟩
+
+theorem recv_buf_len (h : TwStayRel row c' now1 inc x) : c'.recv_buffer.len = row.recv_buffer.len := by
+  rcases h.recv_buffer with same | ⟨empty, _, reset⟩
+  · rw [same]
+  · rw [reset, empty]
+
+theorem recv_buf_storage (h : TwStayRel row c' now1 inc x) :
+    c'.recv_buffer.storage = row.recv_buffer.storage := by
+  rcases h.recv_buffer with same | ⟨_, _, reset⟩
+  · rw [same]
+  · rw [reset]
+
+theorem recv_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat)
+    (inside : k < row.recv_buffer.len.val ∨ 0 < row.early.len.val) :
+    ringByteAt lw c'.recv_buffer k = ringByteAt lw row.recv_buffer k := by
+  rcases h.recv_buffer with same | ⟨empty, early, _⟩
+  · rw [same]
+  · rw [empty, early] at inside
+    rcases inside with inside | inside <;> exact absurd inside (Nat.not_lt_zero _)
+
+theorem recv_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
+    (wf : RingWf lw row.recv_buffer) : RingWf lw c'.recv_buffer := by
+  rcases h.recv_buffer with same | ⟨_, _, reset⟩
+  · rw [same]; exact wf
+  · rw [reset]
+    obtain ⟨half, _, _, _⟩ := wf
+    exact ⟨half, by simp, fun pos => by simpa using pos, fun _ => by simp⟩
+
+end TwStayRel
 
 /-- Unified post-state summary for exact-seq `<RST>` in `TIME-WAIT`
 (`x.d.action = .reset`). -/
@@ -1397,10 +1467,10 @@ private theorem TwStayPre.to_rel {Bf Rn : Type}
     TwStayRel row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
-    recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
+    recv := hp.recv, recv_buffer := .inl hp.recv_buffer, early := hp.early, settings := hp.settings,
     last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
     send_una := hp.send_una, send_next := hp.send_next, send_max := hp.send_max,
-    send_fin := hp.send_fin, send_buf := hp.send_buf, send_wl1 := hp.send_wl1,
+    send_fin := hp.send_fin, send_buf := .inl hp.send_buf, send_wl1 := hp.send_wl1,
     send_wl2 := hp.send_wl2, send_window := hp.send_window,
     send_max_window_eq := hp.send_max_window_eq, send_max_window_le := hp.send_max_window_le,
     sacked := hp.sacked, nagle := hp.nagle, cc := hp.cc, retrans := hp.retrans,
