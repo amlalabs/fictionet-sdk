@@ -1543,7 +1543,15 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (∀ e ∈ pProto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
-  sv.state = .TimeWait
+  sv.state = .TimeWait ∧
+  sv.send.una = sv.send.max ∧
+  sv.send.next = sv.send.max ∧
+  sv.recv.fin = true ∧
+  sv.ack_owed = false ∧
+  sv.recv.unacknowledged.val ≤ (ackAllowance prev.agreed pProto).1 ∧
+  ((ackAllowance prev.agreed pProto).2 = true → sv.recv.unacknowledged = 0#u8) ∧
+  sv.probes_unanswered.val ≤ keepAlivesUnanswered prev.agreed pProto ∧
+  sv.karn.active = false
 
 end TcpLayerTopTimersTickSlot
 
