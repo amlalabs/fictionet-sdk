@@ -1885,11 +1885,12 @@ theorem i32_succ {added a1 : I32} (hp : 0 ≤ added.val) (h : added + 1#i32 = ok
 
 theorem i32_zero_pos : (0 : Int) ≤ (0#i32 : I32).val := le_of_eq rfl
 
-/-- The answer section as it was, and SOA RRs in the authority section: the
-end of `negative`. -/
+/-- The answer section as it was, one SOA RR in the authority section and
+nothing after it: the end of `negative`. -/
 def NegEnd (MI : responder.Memory M Z R B O S X) (A : List Dns.RR) (s' : responder.Server M Z R B O S X)
     (rp' : responder.write.Reply) : Prop :=
-  ∀ L', Built MI s' rp' L' → L'.an = A ∧ ∀ x ∈ L'.ns, x.type.val = Dns.RRType.soa
+  ∀ L', Built MI s' rp' L' → L'.an = A ∧ (∀ x ∈ L'.ns, x.type.val = Dns.RRType.soa) ∧ L'.ns.length = 1 ∧
+    L'.gl = [] ∧ L'.ex = []
 
 theorem neg_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {held : List Dns.RR} {A : List Dns.RR}
@@ -1900,15 +1901,26 @@ theorem neg_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     (h : responder.resolve.Server.negative MI s rp z rc = ok (.Ok (), s', rp')) : NegEnd MI A s' rp' := by
   obtain ⟨hzl, hsl, y, mn, rn, ser, rf, rt, ex, mi, L, L', sent, -, -, hty, -, hb, -, hb', han, hns, hsent, -⟩ :=
     DnsResponderLookupAbsent.negative_soa MI hlaw hI (by simp [rank]) z hz rc h
+  have hfin := (((DnsResponderLookupTail.negative_fin MI hlaw hI.toInv (A := A)
+    (fun L2 hb2 => by obtain ⟨-, -, L3, hb3, -, -, ha3⟩ := hI; rw [← DnsResponderLookupNegative.built_unique hb3 hb2]; exact ha3)
+    z hz rc h).2 rfl).1 L' hb').1
   obtain ⟨-, -, L0, hb0, -, ho0, -⟩ := hI
   obtain ⟨hn0, -, -⟩ := ho0
   have e := DnsResponderLookupNegative.built_unique hb0 hb
+  have hns1 : L'.ns = [sent] := by rw [hns, ← e, hn0, List.nil_append]
+  have hsoa : sent.type.val = Dns.RRType.soa := by rw [hsent]; exact hty
   intro L2 hb2
   rw [← DnsResponderLookupNegative.built_unique hb' hb2]
-  refine ⟨han, fun x hx => ?_⟩
-  rw [hns, ← e, hn0, List.nil_append, List.mem_singleton] at hx
-  rw [hx, hsent]
-  exact hty
+  have hge : L'.gl = [] ∧ L'.ex = [] := by
+    rcases hfin with ⟨h0, -⟩ | ⟨hg, he, -⟩ | ⟨on, hn, -⟩
+    · rw [hns1] at h0; cases h0
+    · exact ⟨hg, he⟩
+    · have := (hn sent (by rw [hns1]; exact List.mem_singleton_self _)).1
+      rw [hsoa] at this; exact absurd this (by decide)
+  refine ⟨han, fun x hx => ?_, by rw [hns1]; rfl, hge⟩
+  rw [hns1, List.mem_singleton] at hx
+  rw [hx]
+  exact hsoa
 
 /-- How a name's scan ends when it completes the answer: `additional` from a
 reply with nothing past the answer section, or `negative` (`NegEnd`). -/
@@ -1929,14 +1941,13 @@ theorem additional_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hq0 : DnsResponderLookupTail.QK MI s rp (pickPart .All) L.an [] [] held := by
     intro L' hb'
     rw [← DnsResponderLookupNegative.built_unique hb hb']
-    exact ⟨fun x hx => by simp [hg0, he0] at hx, rfl, hn0, fun _ => hg0,
-      fun x hx => by simp [hg0, he0] at hx⟩
+    exact ⟨fun x hx => by simp [hg0, he0] at hx, rfl, hn0, fun _ => hg0, fun x hx => by simp [hg0, he0] at hx⟩
   unfold responder.resolve.Server.additional at h
   have hq := DnsResponderLookupTail.addresses_loop_q MI hlaw _ .All L.an [] [] _ .Answer s rp _ r s' rp' le_rfl hI0
     (by simp [rank, pickPart]) hq0 h hr
   intro L0 hb0 L' hb'
   rw [← DnsResponderLookupNegative.built_unique hb hb0]
-  obtain ⟨-, h2, h3, -⟩ := hq L' hb'
+  obtain ⟨-, h2, h3, -, -⟩ := hq L' hb'
   exact ⟨h2, by rw [h3, hn0]⟩
 
 theorem node_loop0_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -2584,7 +2595,7 @@ theorem aout_of_adone (hlaw : DnsResponderArena.MemoryLawful MI) {A0 : List Dns.
     rw [hk.2, hn1, List.append_nil, hk.1] at hx
     exact H L hb x hx nm six hat
   · intro L hb x hx nm six hat
-    obtain ⟨han, hns⟩ := hneg L hb
+    obtain ⟨han, hns, -⟩ := hneg L hb
     have hn : NoTarget x := by
       rcases List.mem_append.mp hx with hx' | hx'
       · rw [han] at hx'; exact hA0 x hx'
