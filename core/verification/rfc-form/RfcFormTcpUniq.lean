@@ -2152,6 +2152,127 @@ theorem recordAt_no_protocol_eq {Secret Message : Type}
     rw [leftPair, rightPair]
   · simp [active]
 
+private theorem singleton_protocol {Message : Type} (e : Ev Message) :
+    proj (entries [e]) = [] ∨ ∃ pe, proj (entries [e]) = [pe] := by
+  cases e with
+  | entry en =>
+    cases h : en.event? with
+    | none => exact Or.inl (by simp [entries, proj, h])
+    | some pe => exact Or.inr ⟨pe, by simp [entries, proj, h]⟩
+  | dropped => exact Or.inl rfl
+  | reset => exact Or.inl rfl
+
+private theorem projection_cons {Message : Type} (e : Ev Message) (es : List (Ev Message)) :
+    proj (entries (e :: es)) = proj (entries [e]) ++ proj (entries es) := by
+  exact (show proj (entries ([e] ++ es)) = _ by rw [entries_append, proj_append])
+
+/-- A projected event reads the exact source position that produced it. The
+number of protocol events before that source position is its projected index. -/
+theorem read_projected_event {Message : Type} (es : List (Ev Message)) (k : Nat) (pe : Event)
+    (read : (proj (entries es))[k]? = some pe) :
+    ∃ j e, es[j]? = some e ∧ (proj (entries (es.take j))).length = k ∧
+      proj (entries [e]) = [pe] := by
+  induction es generalizing k with
+  | nil => cases read
+  | cons e es ih =>
+    rw [projection_cons] at read
+    rcases singleton_protocol e with empty | ⟨head, project⟩
+    · rw [empty, List.nil_append] at read
+      obtain ⟨j, own, atOwn, before, readOwn⟩ := ih k read
+      refine ⟨j + 1, own, atOwn, ?_, readOwn⟩
+      simpa only [List.take_succ_cons, projection_cons, empty, List.nil_append] using before
+    · rw [project] at read
+      cases k with
+      | zero =>
+        obtain rfl := Option.some.inj read
+        exact ⟨0, e, rfl, rfl, project⟩
+      | succ k =>
+        obtain ⟨j, own, atOwn, before, readOwn⟩ := ih k read
+        refine ⟨j + 1, own, atOwn, ?_, readOwn⟩
+        simp only [List.take_succ_cons, projection_cons, project, List.length_append,
+          List.length_singleton, before, Nat.add_comm]
+
+private theorem incAt_read_own {Message : Type} (init tail : List (Inc Message)) (c : Inc Message) (j : Nat)
+    (inside : j < c.own.length) :
+    incAt (init ++ c :: tail) ((init.map fun x => x.own).flatten.length + j) = some c := by
+  induction init with
+  | nil => simp [incAt, inside]
+  | cons d rest ih =>
+    simp only [List.cons_append, List.map_cons, List.flatten_cons, List.length_append, incAt]
+    split
+    · omega
+    · convert ih using 2
+      omega
+
+/-- A protocol event owned by one incarnation identifies the original tagged
+event in the record log. The read returns that event's exact global projected
+index and the incarnation selected at the original position. -/
+theorem recReads_own_protocol_tag {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {init tail : List (Inc Message)} {c : Inc Message}
+    (reads : RecReads cfgOf secret tolPpm cfg log (init ++ c :: tail))
+    {k : Nat} {pe : Event} (read : (pevs c)[k]? = some pe) :
+    ∃ j tag, log[j]? = some tag ∧
+      (proj (entries ((log.take j).map Tagged.ev))).length = (init.map pevs).flatten.length + k ∧
+      proj (entries [tag.ev]) = [pe] ∧
+      incAt (init ++ c :: tail) j = some c ∧ TagOk c.pair tag := by
+  obtain ⟨i, e, readOwn, ownBefore, event⟩ := read_projected_event c.own k pe read
+  let earlier := (init.map fun x => x.own).flatten
+  let idx := earlier.length + i
+  have inside := (List.getElem?_eq_some_iff.mp readOwn).1
+  have flat : log.map Tagged.ev = earlier ++ c.own ++ (tail.map fun x => x.own).flatten := by
+    rw [reads.2.2.2.2.2.1]
+    simp [earlier, List.flatten_append, List.append_assoc]
+  have readFlat : (log.map Tagged.ev)[idx]? = some e := by
+    rw [flat, List.append_assoc, List.getElem?_append_right (by omega : earlier.length ≤ idx)]
+    simp only [idx, Nat.add_sub_cancel_left, List.getElem?_append_left inside, readOwn]
+  rw [List.getElem?_map] at readFlat
+  cases readTag : log[idx]? with
+  | none => simp [readTag] at readFlat
+  | some tag =>
+    have eventEq : tag.ev = e := Option.some.inj (by simpa only [readTag, Option.map_some] using readFlat)
+    have ownInc := incAt_read_own init tail c i inside
+    obtain ⟨d, selected, tagOk⟩ := reads.2.2.2.2.2.2.2.1 idx tag readTag
+    rw [ownInc] at selected
+    obtain rfl := Option.some.inj selected
+    refine ⟨idx, tag, readTag, ?_, by rwa [eventEq], ownInc, tagOk⟩
+    rw [List.map_take, flat, List.append_assoc, List.take_append, List.take_of_length_le (by omega : earlier.length ≤ idx)]
+    simp only [idx, Nat.add_sub_cancel_left, List.take_append_of_le_length (Nat.le_of_lt inside)]
+    rw [entries_append, proj_append, List.length_append, ownBefore, proj_entries_flatten]
+
+/-- Distinct source positions that project to protocol events have distinct
+projected indices, even when the events themselves have identical values. -/
+theorem projected_tag_index_unique {Message : Type} {log : List (Tagged Message)}
+    {i j : Nat} {a b : Tagged Message} {pa pb : Event}
+    (atA : log[i]? = some a) (atB : log[j]? = some b)
+    (projectA : proj (entries [a.ev]) = [pa]) (projectB : proj (entries [b.ev]) = [pb])
+    (same : (proj (entries ((log.take i).map Tagged.ev))).length =
+      (proj (entries ((log.take j).map Tagged.ev))).length) : i = j := by
+  let count (k : Nat) := (proj (entries ((log.take k).map Tagged.ev))).length
+  have mono {p q : Nat} (le : p ≤ q) : count p ≤ count q := by
+    have split : log.take p ++ (log.take q).drop p = log.take q := by
+      rw [show log.take p = (log.take q).take p by rw [List.take_take, Nat.min_eq_left le]]
+      exact List.take_append_drop _ _
+    unfold count
+    rw [← split, List.map_append, entries_append, proj_append, List.length_append]
+    omega
+  have increases {p : Nat} {x : Tagged Message} {pe : Event}
+      (source : log[p]? = some x) (projects : proj (entries [x.ev]) = [pe]) :
+      count (p + 1) = count p + 1 := by
+    obtain ⟨inside, real⟩ := List.getElem?_eq_some_iff.mp source
+    unfold count
+    rw [List.take_succ_eq_append_getElem inside, real, List.map_append, entries_append,
+      proj_append, List.map_singleton, projects, List.length_append, List.length_singleton]
+  change count i = count j at same
+  rcases Nat.lt_trichotomy i j with before | equal | after
+  · have steps := mono (Nat.succ_le_of_lt before)
+    rw [increases atA projectA] at steps
+    omega
+  · exact equal
+  · have steps := mono (Nat.succ_le_of_lt after)
+    rw [increases atB projectB] at steps
+    omega
+
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
 theorem subLog_append {Message : Type} (nm : Nat) (L₁ L₂ : List (HostEv Message)) :
@@ -2880,6 +3001,8 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms recReads_live_last_proto
 #print axioms recordAt_single_activeOpen
 #print axioms recordAt_no_protocol_eq
+#print axioms recReads_own_protocol_tag
+#print axioms projected_tag_index_unique
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
