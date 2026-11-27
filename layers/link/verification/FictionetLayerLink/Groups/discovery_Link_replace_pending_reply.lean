@@ -23,6 +23,7 @@ public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.discovery_dad_deadline
@@ -34,7 +35,7 @@ public import FictionetLayerLink.Groups.nd_Reply
 public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.Link_owe
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

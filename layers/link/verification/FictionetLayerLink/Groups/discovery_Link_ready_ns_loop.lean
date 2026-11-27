@@ -46,7 +46,7 @@ def discovery.Link.ready_ns_loop
   (i12 : Std.U64) (a2 : Array nd.Dest6 8#usize) (e : nd.Enabled)
   (i13 : Std.U64) (i14 : Std.U64) (w : When) (w1 : When) (i15 : Std.Usize)
   (t5 : Clause0_Owed) (i16 : Std.Usize) (i17 : Std.Usize)
-  (a3 : Array OwedUp 16#usize) (i18 : Std.Usize) (i19 : Std.Usize)
+  (a3 : Array OwedUp 32#usize) (i18 : Std.Usize) (i19 : Std.Usize)
   (i20 : Std.U64) (i21 : Std.U64) (w2 : When) (i22 : Std.U64) (now : Std.U64)
   (count : Std.Usize) (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.Usize
