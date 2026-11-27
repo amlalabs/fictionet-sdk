@@ -2187,8 +2187,8 @@ theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : Array
     have finalScan : final = scanned := finalEq.trans finalSame
     rw [finalScan]
     have exhausted := arp_failure_scan_finished trace
-    have stopped : scanned.owed_up_len.val = 16 ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
-      by_cases full : scanned.owed_up_len.val = 16
+    have stopped : scanned.owed_up_len.val = 32 ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
+      by_cases full : scanned.owed_up_len.val = 32
       · exact Or.inl full
       · right
         have cap := scannedInv.owed_up_len_le
@@ -4690,7 +4690,11 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       rw [hidx, Std.bind_ok]
       have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
       by_cases hlt8 : idx < 8#usize
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt8)]
+      · have hidx_ne : idx ≠ 8#usize := by
+          intro eq
+          rw [eq] at hlt8
+          exact (lt_irrefl _) hlt8
+        rw [ite_eq_right hidx_ne]
         have hidx_lt : idx.val < 8 := by scalar_tac
         obtain ⟨n, hn_get, hne, haddr⟩ := hidx_ok hidx_lt
         rw [held_eq_spec, Std.bind_ok, hn_get]
@@ -4938,10 +4942,11 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           rw [hs'_nb]
           have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set, hnb8]; exact hidx_lt) ∈ _ := List.getElem_mem _
           rwa [List.getElem_set_self] at hmem'
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt8)]
-        have hidx8 : idx.val = 8 := by
+      · have hidx8 : idx.val = 8 := by
           have : ¬ (idx.val < 8) := fun hc => hlt8 (by scalar_tac)
           omega
+        have hidx_eq : idx = 8#usize := UScalar.eq_of_val_eq hidx8
+        rw [ite_eq_left hidx_eq]
         obtain ⟨fp, hfp, hfp_le, hfp_ok, hfp_none⟩ := free_place_spec s s.now
         rw [hfp, Std.bind_ok]
         by_cases hfp8 : fp = 8#usize
