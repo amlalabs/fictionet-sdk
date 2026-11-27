@@ -121,6 +121,20 @@ theorem finIn_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : 
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_finIn rel target state sent
       quiet controls facts react synw procRow
 
+/-- `arrive_synSent_synAck_past` as the arrival of the FIN with no text on a
+zero window. -/
+theorem finZero_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckTextProcRowOk) : SynAckLeafArriveOk finZeroLeaf :=
+  fun rel target state sent quiet controls =>
+    TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_past rel target state sent
+      quiet
+      (fun hb ha hn hd hdec => by
+        obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
+        exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
+          obtain ⟨u, f, t0, w0⟩ := g6 sg hsg
+          exact ⟨u, Or.inr (by omega), Or.inr ⟨f, w0⟩⟩⟩)
+      facts react synw procRow
+
 /-! ## The composition -/
 
 /-- A `<SYN,ACK>` with URG, text or FIN falls in one of the six leaves. -/
@@ -214,5 +228,6 @@ end TcpLayerTopHandshakeSynSentEstTextCompose
 
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.textOut_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.finIn_arriveOk
+#print axioms TcpLayerTopHandshakeSynSentEstTextCompose.finZero_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.leaf_cases
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of
