@@ -5460,6 +5460,7 @@ that `neighbour_timer` moving `(sent, Nothing) → (sent, Multicast/Unicast)`
 strictly decreases the weight even when `ns_unheld` delays immediate emission. -/
 def cacheSlotWeight (n : nd.Neighbour6) : Nat :=
   if n.address == 0#u128 then 0
+  else if n.failed then 1
   else match n.entry.reach with
     | .Reachable => 60
     | .Delay => 40
@@ -5467,15 +5468,89 @@ def cacheSlotWeight (n : nd.Neighbour6) : Nat :=
         4 * (4 - n.sent.val) + (match n.want_ns with | .Nothing => 2 | _ => 0)
     | .Stale => 0
 
-/-- Number of `Resolve` ND frames in `s.owed` whose destination has no entry in `s.nd.cache`. -/
+abbrev liveCacheMatches (destination : U128) (n : nd.Neighbour6) : Bool :=
+  n.address != 0#u128 && !n.failed && n.address == destination
+
+abbrev resolveWithoutLive (cache : List nd.Neighbour6) : Owed → Bool
+  | .Arp _ => false
+  | .Nd out =>
+      match out.target_link with
+      | .Resolve => !(cache.any (liveCacheMatches out.destination))
+      | .Known => false
+
+/-- Number of `Resolve` ND frames in `s.owed` whose destination has no live entry in `s.nd.cache`. -/
 def unresolvedNoCacheCount (s : ArrayLink) : Nat :=
-  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP fun
-    | .Arp _ => false
-    | .Nd out =>
-        match out.target_link with
-        | .Resolve =>
-            !(s.nd.cache.val.any fun n => n.address != 0#u128 && n.address == out.destination)
-        | .Known => false
+  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP (resolveWithoutLive s.nd.cache.val)
+
+theorem cacheAny_set_eq {cache : List nd.Neighbour6} {slot : Nat} {before after : nd.Neighbour6}
+    {p : nd.Neighbour6 → Bool} (hrow : cache[slot]? = some before) (hsame : p after = p before) :
+    (cache.set slot after).any p = cache.any p := by
+  induction cache generalizing slot with
+  | nil => simp at hrow
+  | cons row tail ih =>
+    cases slot with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hrow
+      subst row
+      simp [hsame]
+    | succ slot =>
+      simp only [List.getElem?_cons_succ] at hrow
+      simp only [List.set_cons_succ, List.any_cons, ih hrow]
+
+theorem unresolvedNoCacheCount_expire {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
+    (hrow : s.nd.cache.val[slot]? = some row) (hfailed : row.failed = true)
+    (hcache : s'.nd.cache.val = s.nd.cache.val.set slot nd.NO_NEIGHBOUR6)
+    (hqueue : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+      ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :
+    unresolvedNoCacheCount s' = unresolvedNoCacheCount s := by
+  unfold unresolvedNoCacheCount
+  rw [hcache, hqueue]
+  apply List.countP_congr
+  intro item _
+  cases item with
+  | Arp _ => rfl
+  | Nd out =>
+    cases htarget : out.target_link with
+    | Known => simp [resolveWithoutLive, htarget]
+    | Resolve =>
+      have hsame : liveCacheMatches out.destination nd.NO_NEIGHBOUR6 =
+          liveCacheMatches out.destination row := by simp [liveCacheMatches, nd.NO_NEIGHBOUR6, hfailed]
+      simp only [resolveWithoutLive, htarget, cacheAny_set_eq hrow hsame]
+
+theorem unresolvedNoCacheCount_fail_le {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
+    {deadline : U64} (hrow : s.nd.cache.val[slot]? = some row) (hunicast : row.address ≠ nd.ALL_NODES)
+    (hcache : s'.nd.cache.val = s.nd.cache.val.set slot { row with failed := true, deadline := deadline })
+    (hqueue : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter fun
+        | .Arp _ => true
+        | .Nd out => !((out.destination == row.address) && (out.destination != nd.ALL_NODES))) :
+    unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s := by
+  unfold unresolvedNoCacheCount
+  rw [hcache, hqueue]
+  have hsub := List.filter_sublist
+    (p := fun (item : Owed) => match item with
+      | .Arp _ => true
+      | .Nd out => !((out.destination == row.address) && (out.destination != nd.ALL_NODES)))
+    (l := ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
+  refine Nat.le_trans (le_of_eq ?_) (hsub.countP_le (p := resolveWithoutLive s.nd.cache.val))
+  apply List.countP_congr
+  intro item hitem
+  cases item with
+  | Arp _ => rfl
+  | Nd out =>
+    cases htarget : out.target_link with
+    | Known => simp [resolveWithoutLive, htarget]
+    | Resolve =>
+      have hkeep := (List.mem_filter.mp hitem).2
+      have hdest : row.address ≠ out.destination := by
+        intro heq
+        change (!((out.destination == row.address) && (out.destination != nd.ALL_NODES))) = true at hkeep
+        have hsame : (out.destination == row.address) = true := beq_iff_eq.mpr heq.symm
+        have hnotAll : (out.destination != nd.ALL_NODES) = true := bne_iff_ne.mpr (heq ▸ hunicast)
+        simp only [hsame, hnotAll, Bool.and_true, Bool.not_true, Bool.false_eq_true] at hkeep
+      have hsame : liveCacheMatches out.destination { row with failed := true, deadline := deadline } =
+          liveCacheMatches out.destination row := by simp [liveCacheMatches, beq_false_of_ne hdest]
+      simp only [resolveWithoutLive, htarget, cacheAny_set_eq hrow hsame]
 
 /-- Whether `unheld_since` is still live at `s.now` while no IPv4 addresses are configured. -/
 def unheldZeroLive (s : ArrayLink) : Bool :=
@@ -5543,63 +5618,84 @@ theorem linkRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ no
     exact Nat.add_le_add_left (hmono_ind (pureExactArpDue s) (pureExactArpDue s) rfl) _
 
 theorem cacheSlotWeight_reachable_to_stale (n : nd.Neighbour6)
-    (hnz : n.address ≠ 0#u128) (hr : n.entry.reach = .Reachable) :
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Reachable) :
     cacheSlotWeight { n with entry := { n.entry with reach := .Stale } } + 60 = cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
-  simp [cacheSlotWeight, hbz, hr]
+  simp [cacheSlotWeight, hbz, hlive, hr]
 
 theorem cacheSlotWeight_delay_to_probe (n : nd.Neighbour6) (sent' : U8) (wn' : nd.Solicit)
-    (hnz : n.address ≠ 0#u128) (hr : n.entry.reach = .Delay) :
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Delay) :
     cacheSlotWeight { n with entry := { n.entry with reach := .Probe }, sent := sent', want_ns := wn' } <
       cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
-  simp only [cacheSlotWeight, hbz, Bool.false_eq_true, ↓reduceIte, hr]
+  simp only [cacheSlotWeight, hbz, hlive, Bool.false_eq_true, ↓reduceIte, hr]
   cases wn' <;> dsimp only <;> omega
 
 theorem cacheSlotWeight_retrans_want_ns (n : nd.Neighbour6) (wn' : nd.Solicit)
-    (hnz : n.address ≠ 0#u128) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
     (hwn : n.want_ns = .Nothing) (hwn' : wn' ≠ .Nothing) :
     cacheSlotWeight { n with want_ns := wn' } + 2 = cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
   cases wn' with
   | Nothing => exact absurd rfl hwn'
   | Multicast =>
-    rcases hr with hr | hr <;> simp [cacheSlotWeight, hbz, hr, hwn]
+    rcases hr with hr | hr <;> simp [cacheSlotWeight, hbz, hlive, hr, hwn]
   | Unicast =>
-    rcases hr with hr | hr <;> simp [cacheSlotWeight, hbz, hr, hwn]
+    rcases hr with hr | hr <;> simp [cacheSlotWeight, hbz, hlive, hr, hwn]
 
 theorem cacheSlotWeight_sent_inc (n : nd.Neighbour6) (sent' : U8)
-    (hnz : n.address ≠ 0#u128) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
     (hsent : n.sent.val < 4) (hsent' : sent'.val = n.sent.val + 1) :
     cacheSlotWeight { n with sent := sent', want_ns := .Nothing } + 2 ≤ cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
   rcases hr with hr | hr <;>
-  · simp only [cacheSlotWeight, hbz, Bool.false_eq_true, ↓reduceIte, hr, hsent']
+  · simp only [cacheSlotWeight, hbz, hlive, Bool.false_eq_true, ↓reduceIte, hr, hsent']
     cases n.want_ns <;> dsimp only <;> omega
 
 theorem cacheSlotWeight_delete (n : nd.Neighbour6)
-    (hnz : n.address ≠ 0#u128) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
     (hsent : n.sent.val ≤ 3) :
     cacheSlotWeight nd.NO_NEIGHBOUR6 + 4 ≤ cacheSlotWeight n := by
   have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
   have h0 : cacheSlotWeight nd.NO_NEIGHBOUR6 = 0 := by simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]
   rw [h0]
   rcases hr with hr | hr <;>
-  · simp only [cacheSlotWeight, hbz, Bool.false_eq_true, ↓reduceIte, hr]
+  · simp only [cacheSlotWeight, hbz, hlive, Bool.false_eq_true, ↓reduceIte, hr]
     cases n.want_ns <;> dsimp only <;> omega
 
 theorem cacheSlotWeight_le_60 (n : nd.Neighbour6) : cacheSlotWeight n ≤ 60 := by
   unfold cacheSlotWeight
-  split
+  split_ifs
+  · omega
   · omega
   · cases n.entry.reach <;> dsimp only <;> first | omega | (cases n.want_ns <;> dsimp only <;> omega)
 
 theorem cacheSlotWeight_incomplete_le_18 (n : nd.Neighbour6)
     (hr : n.entry.reach = .Incomplete) : cacheSlotWeight n ≤ 18 := by
   unfold cacheSlotWeight
-  split
+  split_ifs
+  · omega
   · omega
   · rw [hr]; dsimp only; cases n.want_ns <;> dsimp only <;> omega
+
+theorem cacheSlotWeight_failed (n : nd.Neighbour6)
+    (hnz : n.address ≠ 0#u128) (hfailed : n.failed = true) :
+    cacheSlotWeight n = 1 := by
+  simp [cacheSlotWeight, beq_false_of_ne hnz, hfailed]
+
+theorem cacheSlotWeight_fail (n : nd.Neighbour6) (deadline : U64)
+    (hnz : n.address ≠ 0#u128) (hlive : n.failed = false)
+    (hr : n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) (hsent : n.sent.val ≤ 3) :
+    cacheSlotWeight { n with failed := true, deadline := deadline } < cacheSlotWeight n := by
+  rw [cacheSlotWeight_failed { n with failed := true, deadline := deadline } hnz rfl]
+  have hdelete := cacheSlotWeight_delete n hnz hlive hr hsent
+  omega
+
+theorem cacheSlotWeight_expire (n : nd.Neighbour6)
+    (hnz : n.address ≠ 0#u128) (hfailed : n.failed = true) :
+    cacheSlotWeight nd.NO_NEIGHBOUR6 < cacheSlotWeight n := by
+  rw [cacheSlotWeight_failed _ hnz hfailed]
+  simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]
 
 theorem linkRank_set_arp_due_exact (s : ArrayLink) (due' : U64)
     (heq : due'.val = pureExactArpDue s) :
