@@ -166,7 +166,7 @@ private theorem v4_dest_least
       then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.Arguments)
       else
         let (self2, hop) ← step
-        let (most, _) := self2.payload_max
+        let most ← Host.payload_max4 mem self2 (core.num.U32.from_be_bytes d)
         match hop with
         | none => ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.NoRoute)
         | some next_hop =>
@@ -188,15 +188,15 @@ private theorem v4_dest_least
       | ret pair =>
         rw [hstep] at h; simp only [bind_ok] at h
         rcases pair with ⟨self2, hop⟩
-        cases hop with
-        | none =>
-          have h' : (ok (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.NoRoute) :
-              Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-                fictionet_interface_datagrams.SendRefusal)) =
-              ok (fictionet_core.layer.Sending.Now hd) := h
-          simp at h'
-        | some nh => exact now_branch_least v4.HEADER self2.payload_max.1 rq nh hd h
+        change (Host.payload_max4 mem self2 (core.num.U32.from_be_bytes d) >>= _) = _ at h
+        cases hmost : Host.payload_max4 mem self2 (core.num.U32.from_be_bytes d) with
+        | ret most =>
+          rw [hmost] at h
+          cases hop with
+          | none => simp at h
+          | some nh => exact now_branch_least v4.HEADER most rq nh hd (by simpa only [bind_tc_ok] using h)
+        | vis _ _ => rw [hmost] at h; simp at h
+        | div => rw [hmost] at h; simp at h
       | vis _ _ => rw [hstep] at h; simp at h
       | div => rw [hstep] at h; simp at h
   | vis _ _ => rw [hs] at h; simp at h
@@ -232,7 +232,7 @@ private theorem v4_ttl_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb) (o : Option 
                         ok (some a)
                       else Host.next_hop4_for mem hst source destination rq.tos
                   ok (hst, o2)
-              let (most, _) := self2.payload_max
+              let most ← Host.payload_max4 mem self2 destination
               match hop with
               | none => ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.NoRoute)
               | some next_hop =>
@@ -267,7 +267,7 @@ private theorem v4_ttl_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb) (o : Option 
                         ok (some a)
                       else Host.next_hop4_for mem hst source destination rq.tos
                   ok (hst, o2)
-              let (most, _) := self2.payload_max
+              let most ← Host.payload_max4 mem self2 destination
               match hop with
               | none => ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.NoRoute)
               | some next_hop =>
@@ -296,7 +296,7 @@ private theorem v4_ttl_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb) (o : Option 
           | false => simp at h
           | true =>
             simp only [↓reduceIte] at h
-            exact v4_dest_least rq d _ hd h
+            exact v4_dest_least mem rq d _ hd h
         | vis _ _ => rw [hi4] at h; simp at h
         | div => rw [hi4] at h; simp at h
       · cases hh4 : Host.holds4 mem hst (core.num.U32.from_be_bytes src) with
@@ -306,7 +306,7 @@ private theorem v4_ttl_least (hst : Host M A4 A6 R4 R6 Sl Re Ms Mb) (o : Option 
           | false => simp at h
           | true =>
             simp only [↓reduceIte] at h
-            exact v4_dest_least rq d _ hd h
+            exact v4_dest_least mem rq d _ hd h
         | vis _ _ => rw [hh4] at h; simp at h
         | div => rw [hh4] at h; simp at h
     | vis _ _ => rw [hs] at h; simp at h
