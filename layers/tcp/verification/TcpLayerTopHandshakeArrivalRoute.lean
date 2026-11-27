@@ -84,6 +84,57 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
 
 #print axioms phase_one_transport_target
 
+/-- The listener selected in storage owns the RFC listening endpoint for
+this decoded pair. -/
+theorem selected_listener_dispatch
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (sp dp : U16) (slot : Usize) (row : conn.Conn Bf Rn)
+    (network : network_of src dst = ok (some net))
+    (find : Tcp.find_for mem host net sp dp = ok (some slot))
+    (selected : SlotSome mem host slot row) (state : row.state = .Listen)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
+    (rows : RowsInv mem laws config key host cs log) :
+    dp = row.ends.local_port ∧ ∀ incoming : HostForm.Arriving,
+      incoming.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat dp.val⟩, ⟨tcpToAddr src, UInt16.ofNat sp.val⟩⟩ →
+      discardsSyn incoming.arrival = false → discardsBroadcast incoming.arrival = false →
+      ∃ listener, Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) ∧
+        Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener) := by
+  obtain ⟨count, countRun, _⟩ := rows.count_ok
+  obtain ⟨lookup, lookupRun, found, _⟩ := find_for_spec laws.rows host count countRun net sp dp
+  rw [find] at lookupRun
+  obtain rfl := TcpLayerArrive.ok_inj lookupRun
+  obtain ⟨selectedRow, selectedSlot, matchResult⟩ := found slot rfl
+  have rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row) := by
+    obtain ⟨_, _, _, read⟩ := selected
+    exact read
+  obtain ⟨_, _, _, selectedRead⟩ := selectedSlot
+  have selectedEq : selectedRow = row := Option.some.inj (TcpLayerArrive.ok_inj (selectedRead.symm.trans rowRead))
+  subst selectedRow
+  obtain ⟨listenerMatch, noConn⟩ : MatchesPeerListen row net dp ∧
+      ∀ j other, SlotSome mem host j other → ¬ MatchesPeerConn other net sp dp := by
+    rcases matchResult with conn | listener
+    · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, state] at conn)
+    · exact listener
+  refine ⟨listenerMatch.2.1.symm, fun incoming pair admitted unicast => ?_⟩
+  let listener : Lookup.Awaits AddressesRoutes.Address :=
+    ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
+  have named : Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener) :=
+    congrArg Lookup.Records.listening (recordAt_listen reads rows selected state)
+  refine ⟨listener, ⟨?_, ?_, ?_, ?_⟩, named⟩
+  · simp only [Lookup.discardsIngress]
+    exact Bool.or_eq_false_iff.mpr ⟨unicast, admitted⟩
+  · intro heldPair
+    obtain ⟨j, other, stored, state, endpoints⟩ :=
+      (mem_held_tcbs_iff reads rows incoming.pair).mp heldPair
+    rw [pair] at endpoints
+    exact noConn j other stored ((matchesPeerConn_iff_endsToPair other src dst net _ _ network).mpr ⟨state, endpoints⟩)
+  · exact (mem_held_listening_iff reads rows listener).mpr ⟨slot, row, selected, state, rfl⟩
+  · rw [pair]
+    exact ((matchesPeerListen_iff_takes row src dst net _ _ network).mp listenerMatch).2
+
 /-- The actual rejected SYN leaves the offer pending when the selected
 listener's reset ring is full. The policy readback relates the native
 listener's Timestamp setting to the selected host record. -/
@@ -158,43 +209,12 @@ theorem arrive_phase_one_listener_zero_mss_full
     rw [netOf_source_of_network network] at actual
     simpa [discardsSyn, HostForm.Arriving.arrival, incoming, broadcast, sourceValid] using actual
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
-  obtain ⟨count, countRun, _⟩ := rows.count_ok
-  obtain ⟨lookup, lookupRun, found, _⟩ := find_for_spec laws.rows host count countRun net
-    decoded.fields.source_port decoded.fields.destination_port
-  rw [find] at lookupRun
-  obtain rfl := TcpLayerArrive.ok_inj lookupRun
-  obtain ⟨selectedRow, selectedSlot, matchResult⟩ := found slot rfl
+  obtain ⟨listener, dispatch, named⟩ :=
+    (selected_listener_dispatch src dst net _ _ slot row network find selected state reads rows).2
+      incoming incomingPair admitted unicast
   have rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row) := by
     obtain ⟨_, _, _, read⟩ := selected
     exact read
-  obtain ⟨_, _, _, selectedRead⟩ := selectedSlot
-  have selectedEq : selectedRow = row := Option.some.inj (TcpLayerArrive.ok_inj
-    (selectedRead.symm.trans rowRead))
-  subst selectedRow
-  obtain ⟨listenerMatch, noConn⟩ : MatchesPeerListen row net decoded.fields.destination_port ∧
-      ∀ j other, SlotSome mem host j other →
-        ¬ MatchesPeerConn other net decoded.fields.source_port decoded.fields.destination_port := by
-    rcases matchResult with conn | listener
-    · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, state] at conn)
-    · exact listener
-  let listener : Lookup.Awaits AddressesRoutes.Address :=
-    ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
-  have named : Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener) := by
-    exact congrArg Lookup.Records.listening
-      (recordAt_listen reads rows selected state)
-  have dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) := by
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, HostForm.Arriving.arrival, incoming]
-      exact Bool.or_eq_false_iff.mpr ⟨unicast, admitted⟩
-    · intro heldPair
-      obtain ⟨j, other, stored, state, pair⟩ :=
-        (mem_held_tcbs_iff reads rows incoming.pair).mp heldPair
-      rw [incomingPair] at pair
-      exact noConn j other stored ((matchesPeerConn_iff_endsToPair other src dst net _ _ network).mpr ⟨state, pair⟩)
-    · exact (mem_held_listening_iff reads rows listener).mpr
-        ⟨slot, row, selected, state, rfl⟩
-    · rw [incomingPair]
-      exact ((matchesPeerListen_iff_takes row src dst net _ _ network).mp listenerMatch).2
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
   refine TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard
     now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
