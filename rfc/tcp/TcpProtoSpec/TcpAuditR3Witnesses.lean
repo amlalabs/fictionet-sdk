@@ -2047,7 +2047,12 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
           · exact forall_occupies f1Data1.seg (fun y => occupies openSyn.seg y = false) (by decide +kernel) y hy
           · exact forall_occupies f1Data1.seg (fun y => occupies synAckAck.seg y = false) (by decide +kernel) y hy
           · exact absurd rfl hne
-      · intro k e h1 h2; exfalso; omega)
+      · intro k e h1 h2; exfalso; omega
+      · intro s' n' hs' y hy
+        dsimp only [f1NegNoRetxTr, List.take] at hs'; cases hs'
+        exact forall_occupies f1Data1.seg
+          (fun y => lt32 y (sndState agreed (proj (f1NegNoRetxTr.take (4 + 1)))).una = true)
+          (by decide +kernel) y hy)
   have hre : reactionEnd f1NegNoRetxTr 4 = 5 := by decide +kernel
   rw [hre] at hk2
   rcases (show k = 4 by omega) with rfl
@@ -2068,6 +2073,110 @@ theorem pending_rtt_samples_karn_pos : PendingRttSamplesOk agreed f1PosKarnTr :=
 theorem pending_rtt_samples_no_retx_neg :
     ¬ PendingRttSamplesOk agreed f1NegNoRetxTr :=
   fun h => h2_f1_rtt_per_rtt_no_retx_neg h.rttPerRttOk
+
+/-! ### RFC 6298 §3: the timed segment is measured once it is acknowledged
+
+Without Timestamps, 500 octets `[ISS+1, ISS+501)` (ISS = 1000) go once. A
+partial ACK of `ISS+251` does not acknowledge the segment and owes no
+sample; the ACK of `ISS+501` does and owes one. -/
+
+def f1Data500 : Tx := mkTx 20 1001 5001 fAck (data := List.replicate 500 7)
+def f1AckPart : Rx := mkRx 50 5001 1251 fAck 5001
+def f1AckWhole : Rx := mkRx 50 5001 1501 fAck 5001
+
+/-- The handshake (its SYN sampled), the 500 octets, then the ACK `ack`. -/
+def f1CoverTr (ack : Rx) : List (Entry Unit) :=
+  [.sent openSyn (sMore),
+   .received peerSynAck (rMore),
+   .rtt 10 9,
+   .sent synAckAck (sMore),
+   .sent f1Data500 (sMore),
+   .received ack (rMore),
+   .user 55 .status]
+
+/-- The partial ACK of `ISS+251` makes no Karn sample of the 500 octets
+possible: its last octets `ISS+251 ..` stay unacknowledged. -/
+theorem f1_partial_ack_no_sampling : ¬ RttSamplingPossible agreed (f1CoverTr f1AckPart) 4 5 := by
+  intro h
+  have whole := (h.1 (by decide +kernel)).2.2 f1Data500 sMore rfl 1251 (by decide +kernel)
+  revert whole; decide +kernel
+
+/-- **Partial ACK, positive:** the log with no sample after the partial ACK
+of `ISS+251` meets `RttPerRttOk`. -/
+theorem f1_partial_ack_owes_none : RttPerRttOk agreed (f1CoverTr f1AckPart) := by
+  intro i j s n x m hij hre hs hr hss hso hocc hkarn
+  have hltj : j < 7 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [f1CoverTr] at hr; try cases hr)
+  · rcases (show i = 0 by omega) with rfl
+    exact ⟨2, by omega, by decide +kernel, 10, 9, rfl⟩
+  · exfalso
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [f1CoverTr] at hs; try cases hs)
+    · rcases hocc with ⟨y, hy1, hy2, _⟩
+      have hno := forall_occupies openSyn.seg
+        (fun y => outstanding (sndState agreed (proj ((f1CoverTr f1AckPart).take 5))) y = false)
+        (by decide +kernel) y hy1
+      rw [hno] at hy2; cases hy2
+    · rcases hocc with ⟨y, hy1, _, _⟩
+      exact forall_occupies synAckAck.seg (fun _ => False) (by decide +kernel) y hy1
+    · exact f1_partial_ack_no_sampling hkarn
+
+/-- **Whole ACK, negative:** the ACK of `ISS+501` acknowledges every octet of
+the once-sent 500; a log with no sample after it fails `RttPerRttOk`. -/
+theorem f1_whole_ack_owes_one : ¬ RttPerRttOk agreed (f1CoverTr f1AckWhole) := by
+  intro h
+  have ⟨k, hk1, hk2, t, r, hk⟩ := h 4 5 f1Data500 sMore f1AckWhole rMore
+    (by omega) (by decide +kernel) rfl rfl (by decide +kernel)
+    (by
+      intro j hj hne z m hz _ y hy _
+      have hlt : j < 5 := (List.getElem?_eq_some_iff.1 hz).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [f1CoverTr, List.take] at hz; try cases hz)
+      · exact forall_occupies f1Data500.seg (fun y => occupies openSyn.seg y = false)
+          (by decide +kernel) y hy
+      · exact forall_occupies f1Data500.seg (fun y => occupies synAckAck.seg y = false)
+          (by decide +kernel) y hy
+      · exact absurd rfl hne)
+    ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    (by
+      refine ⟨?_, fun hts => absurd hts (by decide +kernel)⟩
+      intro _
+      refine ⟨?_, ?_, ?_⟩
+      · intro i' s' n' hi' hs' hss' hocc'
+        rcases (show i' = 0 ∨ i' = 1 ∨ i' = 2 ∨ i' = 3 ∨ i' = 4 by omega) with
+          rfl | rfl | rfl | rfl | rfl <;>
+          (dsimp only [f1CoverTr] at hs'; try cases hs')
+        · exfalso; rcases hocc' with ⟨y', hy1, hy2, _⟩
+          have hno := forall_occupies openSyn.seg
+            (fun y => outstanding (sndState agreed (proj ((f1CoverTr f1AckWhole).take 5))) y = false)
+            (by decide +kernel) y' hy1
+          rw [hno] at hy2; cases hy2
+        · exfalso; rcases hocc' with ⟨y', hy1, _, _⟩
+          exact forall_occupies synAckAck.seg (fun _ => False) (by decide +kernel) y' hy1
+        · intro j hj hne z m hz _ y hy _
+          have hltj : j < 5 := (List.getElem?_eq_some_iff.1 hz).1
+          rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+            rfl | rfl | rfl | rfl | rfl <;>
+            (dsimp only [f1CoverTr, List.take] at hz; try cases hz)
+          · exact forall_occupies f1Data500.seg (fun y => occupies openSyn.seg y = false)
+              (by decide +kernel) y hy
+          · exact forall_occupies f1Data500.seg (fun y => occupies synAckAck.seg y = false)
+              (by decide +kernel) y hy
+          · exact absurd rfl hne
+      · intro k e h1 h2; exfalso; omega
+      · intro s' n' hs' y hy
+        dsimp only [f1CoverTr, List.take] at hs'; cases hs'
+        exact forall_occupies f1Data500.seg
+          (fun y => lt32 y (sndState agreed (proj ((f1CoverTr f1AckWhole).take (5 + 1)))).una = true)
+          (by decide +kernel) y hy)
+  have hre : reactionEnd (f1CoverTr f1AckWhole) 5 = 6 := by decide +kernel
+  rw [hre] at hk2
+  rcases (show k = 5 by omega) with rfl
+  cases hk
 
 /-- With Timestamps, the cumulative ACK of `f1NegTsTr` echoes `1020`, the
 TSval of the retransmission sent 10 ms before it: a sample is possible and

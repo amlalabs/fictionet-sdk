@@ -2693,10 +2693,12 @@ def TsEchoRecent (tr : List (Entry Message)) (j : Nat) : Prop :=
     ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
       ∃ v ∈ s.seg.tsValues, v.1 = q.2
 
-/-- Karn permits an RTT sample when the ACK covers only singly sent data and
-no intervening loss obscures timing; with Timestamps a sample is possible
-when the ACK echoes a TSval this end sent less than 2^31 ms before
-(`TsEchoRecent`). -/
+/-- Karn permits an RTT sample when the ACK covers only singly sent data, no
+intervening loss obscures timing, and the ACK acknowledges every octet of
+the segment sent at `i` (RFC 6298 §3: the segment is measured from its
+transmission to its acknowledgment, and a partial ACK does not acknowledge
+it); with Timestamps a sample is possible when the ACK echoes a TSval
+this end sent less than 2^31 ms before (`TsEchoRecent`). -/
 def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Prop :=
   (tsOkNow a (proj (tr.take j)) = false →
       (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
@@ -2708,7 +2710,9 @@ def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : P
         match e with
         | .lossDetected _ _ | .timerExpired _ => False
         | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
-        | _ => True)) ∧
+        | _ => True) ∧
+      (∀ s n, (tr.take j)[i]? = some (.sent s n) → ∀ y, occupies s.seg y = true →
+        lt32 y (sndState a (proj (tr.take (j + 1)))).una = true)) ∧
   (tsOkNow a (proj (tr.take j)) = true → TsEchoRecent tr j)
 
 theorem tsEchoRecent_append (tr tail : List (Entry Message)) (j : Nat) (hj : j < tr.length) :
@@ -2731,15 +2735,15 @@ theorem rttSamplingPossible_append (a : Agreed) (tr tail : List (Entry Message))
   unfold RttSamplingPossible
   rw [htake (Nat.le_succ _), htake (Nat.le_refl _), tsEchoRecent_append tr tail j hj]
   refine and_congr_left fun _ => ?_
-  constructor <;> intro h hts <;> obtain ⟨cover, gap⟩ := h hts
-  · refine ⟨?_, ?_⟩
+  constructor <;> intro h hts <;> obtain ⟨cover, gap, whole⟩ := h hts
+  · refine ⟨?_, ?_, whole⟩
     · intro k tx n hk htx hstream hack
       exact cover k tx n hk (by rwa [hget hk]) (by rwa [htake (by omega)]) hack
     · intro k e hik hkj he
       have step := gap k e hik hkj (by rwa [hget hkj])
       cases e <;> try exact step
       simpa only [htake (show k ≤ j + 1 by omega)] using step
-  · refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, whole⟩
     · intro k tx n hk htx hstream hack
       exact cover k tx n hk (by rwa [hget hk] at htx) (by rwa [htake (by omega)] at hstream) hack
     · intro k e hik hkj he
