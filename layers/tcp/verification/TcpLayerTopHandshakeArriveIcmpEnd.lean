@@ -4785,12 +4785,14 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
                                 part.Same row row1 := by
                               rw [rowShape]
-                              cases part <;> first
-                                | exact (kept (by simp)).elim
-                                | exact Nat.le_refl _
-                                | first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
-                                    | exact ⟨rfl, rfl, rfl, rfl⟩
-                                    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+                              cases part
+                              case agreed => exact (kept (by simp)).elim
+                              case congestion => exact (kept (by simp)).elim
+                              case now => exact Nat.le_refl _
+                              all_goals
+                                first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
+                                  | exact ⟨rfl, rfl, rfl, rfl⟩
+                                  | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
                             have generation : row1.generation = row.generation := by rw [rowShape]
                             have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
                                 (l ++ [.clockTick t]) (reductionBatch reported current) t
