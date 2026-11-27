@@ -455,6 +455,83 @@ theorem sack_recovery_congestion {x d : conn.Conn B E}
   rw [hd.1]
   exact ⟨heq, by rw [hw]; exact Nat.min_le_left _ _, hd.2⟩
 
+/-- A changed ACK window bypasses duplicate counting. During fast recovery it
+still refreshes the recovery round and can reduce the SACK send window. -/
+theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
+    {ece newSack : Bool}
+    (moved : c.incarnation.has_rx_ack_window = false ∨
+      c.incarnation.last_rx_ack_window ≠ window)
+    (run : arrive.Conn.duplicate iR iM eR eM c window ece newSack = ok d) :
+    (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
+    d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
+    d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc := by
+  let fast := match c.incarnation.congestion.recovery with | .Fast => true | _ => false
+  have recoveryCase :
+      (match c.incarnation.congestion.recovery with
+       | .None => ok (congestion.Recovery.None, false)
+       | .Fast => ok (congestion.Recovery.Fast, true)
+       | .Timeout => ok (congestion.Recovery.Timeout, false)) =
+        ok (c.incarnation.congestion.recovery, fast) := by
+    unfold fast
+    cases c.incarnation.congestion.recovery <;> rfl
+  unfold arrive.Conn.duplicate at run
+  have run := (congrArg (fun x => Std.bind x _) recoveryCase).symm.trans run
+  simp only [bind_ok, uncurry_apply_pair] at run
+  have same : { c with incarnation.congestion.recovery := c.incarnation.congestion.recovery } = c := rfl
+  rw [same] at run
+  obtain ⟨rounded, roundRun, run⟩ := bind_ok_inv run
+  have roundFrame : ∃ count, rounded = { c with incarnation.send_cold.ep_seg_sent := count } := by
+    cases hf : fast
+    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at roundRun
+      exact ⟨c.incarnation.send_cold.ep_seg_sent, (ok_inj roundRun).symm⟩
+    · simp only [hf, ↓reduceIte] at roundRun
+      exact TcpLayerArrive.ep_round_check_result iR iM eR eM c rounded false roundRun
+  obtain ⟨count, rfl⟩ := roundFrame
+  have skips : ((¬ c.incarnation.has_rx_ack_window) ||
+      (c.incarnation.last_rx_ack_window != window)) = true := by
+    rcases moved with hu | hw
+    · simp [hu]
+    · simp [hw]
+  change (if ((¬ c.incarnation.has_rx_ack_window) ||
+      (c.incarnation.last_rx_ack_window != window)) = true then _ else _) = _ at run
+  simp only [skips, ↓reduceIte] at run
+  have notFast (h : c.incarnation.congestion.recovery ≠ .Fast) : fast = false := by
+    unfold fast
+    cases hc : c.incarnation.congestion.recovery
+    · rfl
+    · exact (h hc).elim
+    · rfl
+  let rounded : conn.Conn B E := { c with incarnation.send_cold.ep_seg_sent := count }
+  change (do
+    let (repair, sack) ← match rounded.incarnation.congestion.repair with
+      | .Partial => ok (congestion.Repair.Partial, false)
+      | .Sack => ok (congestion.Repair.Sack, true)
+    let ready := { rounded with incarnation.congestion.repair := repair }
+    if fast && sack then arrive.Conn.sack_recovery iR iM eR eM ready else ok ready) = ok d at run
+  have finish (eq : d = rounded) :
+      (c.incarnation.congestion.recovery ≠ .Fast → d = c) ∧
+      d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
+      d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc := by
+    subst d
+    refine ⟨fun h => ?_, rfl, le_rfl, rfl⟩
+    exact (ok_inj (by simpa only [notFast h, Bool.false_eq_true, ↓reduceIte] using roundRun)).symm
+  cases hr : rounded.incarnation.congestion.repair
+  · rw [hr, bind_ok] at run
+    simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ← hr] at run
+    exact finish (ok_inj run).symm
+  · rw [hr, bind_ok] at run
+    simp only [uncurry_apply_pair, Bool.and_true, ← hr] at run
+    cases hf : fast
+    · simp only [hf, Bool.false_eq_true, ↓reduceIte] at run
+      exact finish (ok_inj run).symm
+    · simp only [hf, ↓reduceIte] at run
+      obtain ⟨hc, hl, hcc⟩ := sack_recovery_congestion run
+      have isFast : c.incarnation.congestion.recovery = .Fast := by
+        by_contra h
+        rw [notFast h] at hf
+        cases hf
+      exact ⟨fun h => (h isFast).elim, hc, hl, hcc⟩
+
 private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
     (hq : DupQuiet c0 c') (hi : seq.min64 c'.cwnd c0.cwnd = ok i)
     (hi1 : seq.min64 c'.ssthresh c0.ssthresh = ok i1) :
