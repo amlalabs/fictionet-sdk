@@ -7,6 +7,7 @@ public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_STAGE_FIXED
+public import FictionetEngineDns.Groups.responder_STAGE_HEADROOM
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,8 +60,9 @@ def responder.Server.new
       let stage ← i2 + i3
       let s2 ←
         MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage
-      let i4 := Slice.len s2
-      if i4 < stage
+      let stage_len := Slice.len s2
+      let b ← responder.stage_fits stage_len
+      if (stage_len < stage) || (¬ b)
       then ok none
       else
         let s3 ← fictionet_proto_dns.dns_message.Scratch.new
