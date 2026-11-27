@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveSpec
 import TcpLayerArrive
 import TcpLayerTopCloseArriveAckOfSynSpec
+import TcpLayerTopDataRfcRx
 
 /-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for synchronized-state arrivals
 
@@ -245,6 +246,53 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
   obtain ⟨row, run, sent, challenge, frame, limit, interval, bound, _⟩ :=
     owe_challenge_ack_window_spec iR iM eR eM c
   exact ⟨row, run, sent, challenge, frame, limit, interval, bound⟩
+
+/-- Read the modeled challenge condition from a suppressed native admission. -/
+theorem native_challenge_arrival_ok {M : Type} {lcfg : LocalConfig} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {c : conn.Conn B E}
+    (clock : x.t = c.now.val)
+    (limit : c.settings.challenge_limit.val = challengeLimitNow cfg tr)
+    (interval : c.settings.challenge_interval_ms.val = challengeIntervalNow cfg tr)
+    (count : c.incarnation.challenge.count.val ≤
+      TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr c.incarnation.challenge.window_ms.val)
+    (host : x.d.hostThrottled = false)
+    (suppressed : x.d.throttled = true → challengeAckAvailable c = false) :
+    ChallengeArrivalOk lcfg cfg a tr x := by
+  apply TcpLayerTopDataRfcRx.challengeArrivalOk_of_window host
+    (nativeCount := c.incarnation.challenge.count.val) (start := c.incarnation.challenge.window_ms.val)
+  intro blocked
+  rcases challengeAckUnavailable (suppressed blocked) with zero | ⟨live, reached⟩
+  · exact Or.inl (limit.symm.trans zero)
+  · exact Or.inr ⟨by rw [clock, ← interval]; exact live, by rwa [← limit], count⟩
+
+/-- The exact native challenge write preserves the count bound when its
+admission is recorded in the receive history. -/
+theorem native_challenge_window_count_after {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {x : Rx} {m : RecvMore} {c after : conn.Conn B E}
+    (run : conn.Conn.owe_challenge_ack iR iM eR eM c = ok after)
+    (clock : x.t = c.now.val)
+    (window : c.incarnation.challenge.window_ms.val ≤ c.now.val)
+    (count : c.incarnation.challenge.count.val ≤
+      TcpLayerTopDataRfcRx.challengeCountSince lcfg a tr c.incarnation.challenge.window_ms.val)
+    (recorded : challengeAckAvailable c = true → challengeAnswered lcfg a (proj tr) x = true) :
+    after.incarnation.challenge.window_ms.val ≤ after.now.val ∧
+      after.incarnation.challenge.count.val ≤
+        TcpLayerTopDataRfcRx.challengeCountSince lcfg a (tr ++ [.received x m])
+          after.incarnation.challenge.window_ms.val := by
+  obtain ⟨result, read, sent, challenge, frame, _, _, _, admission, started, used⟩ :=
+    owe_challenge_ack_window_spec iR iM eR eM c
+  rw [run] at read
+  obtain rfl := Result.ok_injective read
+  have start : (challengeWindowStart c).val ≤ c.now.val := challengeWindowStart_le_now c window
+  rw [frame]
+  change challenge.window_ms.val ≤ c.now.val ∧ challenge.count.val ≤ _
+  rw [started, used, admission]
+  refine ⟨start, TcpLayerTopDataRfcRx.challengeCountSince_received_bound x m
+    (challengeAckAvailable c) ?_ (fun yes => ⟨recorded yes, by rwa [clock]⟩)⟩
+  unfold challengeWindowStart challengeWindowUsed
+  cases restarted : challengeWindowRestart c
+  · simpa [restarted] using count
+  · simp [restarted]
 
 /-- Total spec for `arrive.Conn.paws_rejects_fields`. -/
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
@@ -492,6 +540,96 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
         ok { self2 with changed := true }) = ok { c1 with incarnation.cold_mask := cm }
       rw [hcm', bind_ok])
 
+private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
+    (limit : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (bounded : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824) :
+    ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
+      wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val ∧
+      seq.in_window c.incarnation.recv.next wnd pos =
+        ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
+  have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
+      wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
+    unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
+  have hwrap : (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val = c.incarnation.recv.next.val + wnd.val := by
+    change (c.incarnation.recv.next.bv + wnd.bv).toNat = c.incarnation.recv.next.bv.toNat + wnd.bv.toNat
+    rw [BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by
+      have h1 : c.incarnation.recv.next.bv.toNat = c.incarnation.recv.next.val := rfl
+      have h2 : wnd.bv.toNat = wnd.val := rfl
+      omega)
+  have hinw : seq.in_window c.incarnation.recv.next wnd pos =
+      ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
+    unfold seq.in_window
+    simp only [lift, bind_ok]
+    congr 1
+    by_cases h1 : c.incarnation.recv.next <= pos
+    · have h1v : c.incarnation.recv.next.val ≤ pos.val := h1
+      by_cases h2 : pos < core.num.U64.wrapping_add c.incarnation.recv.next wnd
+      · have h2v : pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val := h2
+        simp [h1, h2, show c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val by omega]
+      · have h2v : ¬ (pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val) := h2
+        simp [h1, h2, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
+    · have h1v : ¬ (c.incarnation.recv.next.val ≤ pos.val) := h1
+      simp [h1, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
+  exact ⟨wnd, hwnd, hwndv, hinw⟩
+
+/-- An in-window RST away from RCV.NXT enters the native challenge path in
+every state, including SYN-RECEIVED. -/
+theorem arrive_reset_runs_challenge (c : conn.Conn B E) (sequence : U32) (pos : U64)
+    (limit : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (bounded : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (read : seq.lift_seq c.incarnation.recv.next sequence = ok pos)
+    (inside : c.incarnation.recv.next.val < pos.val ∧
+      pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)) :
+    arrive.Conn.arrive_reset iR iM eR eM c sequence = (do
+      let after ← conn.Conn.owe_challenge_ack iR iM eR eM c
+      ok (if after.incarnation.ack_owed then { after with owes := true } else after)) := by
+  obtain ⟨wnd, window, size, accept⟩ := receive_window_range_spec iR iM eR eM c pos limit bounded
+  have different : pos ≠ c.incarnation.recv.next := by
+    intro same
+    rw [same] at inside
+    exact (Nat.lt_irrefl _) inside.1
+  have admits : c.incarnation.recv.next.val ≤ pos.val ∧
+      pos.val < c.incarnation.recv.next.val + wnd.val := by rw [size]; omega
+  unfold arrive.Conn.arrive_reset
+  rw [read, bind_ok]
+  simp only [different, ↓reduceIte, window, bind_ok, accept, admits, and_self, decide_true]
+  congr 1
+  funext after
+  cases after.incarnation.ack_owed <;> rfl
+
+/-- A synchronized or active opening SYN enters the native challenge path. -/
+theorem arrive_open_syn_runs_challenge (c : conn.Conn B E) (seg : arrive.Seg)
+    (limit : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (selected : c.incarnation.state ≠ conn.State.SynReceived ∨
+      (c.reopen.from_tw = false ∧ c.incarnation.opened = conn.Opened.Active)) :
+    arrive.Conn.arrive_open_syn iR iM eR eM c seg = (do
+      let after ← conn.Conn.owe_challenge_ack iR iM eR eM c
+      ok (true, if after.incarnation.ack_owed then { after with owes := true } else after)) := by
+  have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  obtain ⟨_, position, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
+  unfold arrive.Conn.arrive_open_syn
+  rw [position, bind_ok]
+  cases state : c.incarnation.state with
+  | SynReceived =>
+    rcases selected with other | ⟨fromTw, opened⟩
+    · exact (other state).elim
+    have frame : ({ c with incarnation.state := .SynReceived, incarnation.opened := .Active }
+        : conn.Conn B E) = c := by rw [← state, ← opened]
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, TcpLayerTier1.reopen_has_saved_eq,
+      fromTw, Bool.false_and, Bool.false_eq_true, opened, frame]
+    congr 1
+    funext after
+    cases after.incarnation.ack_owed <;> rfl
+  | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+    have frame : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    rw [← state, frame]
+    congr 1
+    funext after
+    cases after.incarnation.ack_owed <;> rfl
+
 /-- Total spec for 2H `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
     (hns : c.incarnation.state ≠ conn.State.SynReceived)
@@ -540,30 +678,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
     unfold arrive.Conn.arrive_reset
     rw [hpos, bind_ok]
     simp only [heq, ↓reduceIte, hrst]
-  · obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
-        wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
-      unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
-    have hwrap : (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val = c.incarnation.recv.next.val + wnd.val := by
-      change (c.incarnation.recv.next.bv + wnd.bv).toNat = c.incarnation.recv.next.bv.toNat + wnd.bv.toNat
-      rw [BitVec.toNat_add]
-      exact Nat.mod_eq_of_lt (by
-        have h1 : c.incarnation.recv.next.bv.toNat = c.incarnation.recv.next.val := rfl
-        have h2 : wnd.bv.toNat = wnd.val := rfl
-        omega)
-    have hinw : seq.in_window c.incarnation.recv.next wnd pos =
-        ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
-      unfold seq.in_window
-      simp only [lift, bind_ok]
-      congr 1
-      by_cases h1 : c.incarnation.recv.next <= pos
-      · have h1v : c.incarnation.recv.next.val ≤ pos.val := h1
-        by_cases h2 : pos < core.num.U64.wrapping_add c.incarnation.recv.next wnd
-        · have h2v : pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val := h2
-          simp [h1, h2, show c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val by omega]
-        · have h2v : ¬ (pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val) := h2
-          simp [h1, h2, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
-      · have h1v : ¬ (c.incarnation.recv.next.val ≤ pos.val) := h1
-        simp [h1, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
+  · obtain ⟨wnd, hwnd, hwndv, hinw⟩ := receive_window_range_spec iR iM eR eM c pos hrx_lim hW
     have hpos_ne_val : pos.val ≠ c.incarnation.recv.next.val := fun hv => heq (UScalar.eq_of_val_eq hv)
     by_cases hin : c.incarnation.recv.next.val < pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
     · obtain ⟨c1, howe, sent, ch, hc1, hlim_eq, hint_eq, hch_le⟩ := owe_challenge_ack_spec iR iM eR eM c
@@ -1607,6 +1722,8 @@ end AeneasSpecs
 
 #print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
+#print axioms TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok
+#print axioms TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
 #print axioms TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.heard_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec
