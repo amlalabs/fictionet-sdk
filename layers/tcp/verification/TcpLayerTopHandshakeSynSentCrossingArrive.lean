@@ -430,7 +430,9 @@ def crossingAgreed {B E : Type} (mss : Option U16) (v : IpVersion) (after : conn
 
 /-- Named: the per-slot clauses of the row a crossing `<SYN>` leaves
 (`ProcRowOk`), from the relation before the arrival, the SYN-SENT row and its
-match, the decoded segment and the native run. -/
+match, the decoded segment, the native run of the crossing branch
+(`SynSentCrossingGuard`), the network the row is on, and what the new log
+agrees and receives (`AgreedOk`, `RecvOk`). -/
 def CrossingRowOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -467,6 +469,18 @@ def CrossingRowOk : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes
       row.agreed.receive_shift = ok (.None, after) →
+    SynSentCrossingGuard mem row decoded →
+    NetMatches net row.ends.network →
+    network inc.pair = some (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)) →
+    AgreedOk (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version
+      (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.received x])
+      (crossingAgreed decoded.options.mss
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version after) →
+    RecvOk (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net))
+      (tcpLocalConfigOf config.receive_bytes key)
+      (crossingAgreed decoded.options.mss
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).version after)
+      inc.proto x →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal at_ = ok (some after) →
@@ -858,7 +872,8 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     rfl ports dispatch challenge agreedOk receive
   have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due slot state sent list matched
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock callTime.symm quietAtClock decode
-    segment received header optionsRep rfl rfl ports arrival count atRow other
+    segment received header optionsRep rfl rfl ports arrival
+    (controls hb addresses netRead datagram decode) reverseNetwork pairNetwork agreedOk receive count atRow other
   let afterHost : Tcp M Bf Rn Rw Ow :=
     { base with
       clock := nativeClock
