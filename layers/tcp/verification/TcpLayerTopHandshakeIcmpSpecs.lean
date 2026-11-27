@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeIcmpTrace
 import TcpLayerTopRecoverable
+import TcpLayerTopTimersRtoSpecs
 import CodecMeaning
 
 /-! # Phase 1 ICMP per-function `*_spec` lemmas, quoted-header bridge, and 2-event `HostReads`
@@ -1390,6 +1391,65 @@ theorem seqInFlight_eq_false_of_outside_lift {M : Type} {a : Agreed} {p : List E
     · rw [ite_eq_right issued] at flight
       cases flight
   · exact Bool.eq_false_iff.mpr flight
+
+/-- Hard ICMP restores a passive row to LISTEN and clears an active row.
+Both paths retain settings and allocations and refresh the cold mask. -/
+theorem hard_icmp_close_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    ∃ after : conn.Conn B E,
+      icmp.Conn.hard_icmp_close bR bM eR eM row =
+        ok ((match row.incarnation.opened with | .Passive => true | .Active => false), after) ∧
+      after.state = (match row.incarnation.opened with | .Passive => .Listen | .Active => .Closed) ∧
+      after.settings = row.settings ∧ after.reports = row.reports ∧
+      after.generation = row.generation ∧ after.ends = row.ends ∧
+      after.send_buffer.storage = row.send_buffer.storage ∧ after.send_buffer.len = 0#usize ∧
+      after.recv_buffer.storage = row.recv_buffer.storage ∧ after.recv_buffer.len = 0#usize ∧
+      after.early.rows = row.early.rows ∧ after.early.len = 0#usize ∧
+      ColdMaskSound after ∧
+      (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      after.reopen.saved = none ∧ after.reopen.from_tw = false ∧ after.tw_at_far = false := by
+  unfold icmp.Conn.hard_icmp_close
+  cases opened : row.incarnation.opened with
+  | Active =>
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+      reduceCtorEq]
+    have same : ({ row with incarnation.opened := .Active } : conn.Conn B E) = row := by
+      rw [← opened]
+    rw [same]
+    obtain ⟨_, closed, _, run, shape, deferred, saved, fromTw, _⟩ :=
+      TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+    rw [run, bind_ok]
+    simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
+    let cleared := { closed with
+      send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
+      recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
+      early := { closed.early with len := 0#usize } }
+    obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
+    rw [refresh, bind_ok]
+    have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
+    refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, rfl, sound,
+      kept.trans deferred, ?_, ?_, ?_⟩
+    all_goals simp only [cleared, shape]
+    · exact saved
+    · exact fromTw
+  | Passive =>
+    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+    have same : ({ row with incarnation.opened := .Passive } : conn.Conn B E) = row := by
+      rw [← opened]
+    rw [same]
+    obtain ⟨_, listener, _, run, shape, deferred, _, fromTw, saved⟩ :=
+      TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
+    rw [run, bind_ok]
+    obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
+    rw [refresh, bind_ok]
+    have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM listener mask refresh
+    refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sound,
+      kept.trans deferred, by rw [shape]; exact saved, by rw [shape]; exact fromTw, ?_⟩ <;>
+      rw [shape]
+
+#print axioms hard_icmp_close_spec
 
 theorem abort_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
