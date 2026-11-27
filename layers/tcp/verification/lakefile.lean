@@ -1049,3 +1049,6 @@ package layerTcp where
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
+
+@[default_target]
+lean_lib TcpLayerTopDataArriveQuiet
