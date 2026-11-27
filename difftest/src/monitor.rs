@@ -5,7 +5,7 @@
 //! run's log after the run: frames as each side sent them, and as the link
 //! delivered them to the other side.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use crate::link::Direction;
@@ -111,8 +111,10 @@ struct Side {
     last_ack: Option<u32>,
     last_tsval: Option<u32>,
     reset: bool,
-    /// What this side was delivered from its peer.
-    heard_tsvals: HashSet<u32>,
+    /// The earliest delivery of each timestamp value from the peer.
+    heard_tsvals: HashMap<u32, i64>,
+    /// The timestamp this side last echoed, with its earliest delivery time.
+    echoed_timestamp: Option<(u32, i64)>,
     heard_right_edge: Option<u32>,
     heard_end: Option<u32>,
     heard_una: Option<u32>,
@@ -245,6 +247,24 @@ fn take(side: &mut Side, now: i64, start: u32, mut data_end: u32, mut fin: bool)
         side.heard_fin = None;
         side.owed_acks.push((now, h.wrapping_add(1), true));
     }
+}
+
+/// RFC 7323 sections 4.3, 5.3 and 5.5. An observed echo establishes a
+/// timestamp the receiver has already recorded. Use its earliest possible
+/// delivery to bound how long that observation can support a PAWS rejection.
+fn stale_timestamp(side: &mut Side, now: i64, t: &Tcp, peer: Option<&wire::TcpOptions>) -> bool {
+    const PAWS_IDLE_US: i64 = 24 * 24 * 60 * 60 * 1_000_000;
+    let Some((val, _)) = t.options.timestamps else {
+        return false;
+    };
+    side.heard_tsvals.entry(val).or_insert(now);
+    let negotiated = side.syn.as_ref().is_some_and(|o| o.timestamps.is_some())
+        && peer.is_some_and(|o| o.timestamps.is_some());
+    negotiated
+        && t.flags & (flag::SYN | flag::RST) == 0
+        && side.echoed_timestamp.is_some_and(|(echo, heard)| {
+            now - heard <= PAWS_IDLE_US && (1..(1 << 31)).contains(&echo.wrapping_sub(val))
+        })
 }
 
 /// The window update of RFC 9293 3.10.7.4 on `side`, for an ACK in
@@ -775,10 +795,14 @@ impl Monitor {
             side.last_ack
                 .map_or(t.ack, |l| if seq_lt(l, t.ack) { t.ack } else { l }),
         );
-        let echo_bad = match t.options.timestamps {
-            Some((_, ecr)) => !side.heard_tsvals.is_empty() && !side.heard_tsvals.contains(&ecr),
-            None => false,
-        };
+        let echo_bad = t.options.timestamps.is_some_and(|(_, echo)| {
+            if let Some(&delivered) = side.heard_tsvals.get(&echo) {
+                side.echoed_timestamp = Some((echo, delivered));
+                false
+            } else {
+                !side.heard_tsvals.is_empty()
+            }
+        });
         let tsval_back = match (t.options.timestamps, side.last_tsval) {
             (Some((val, _)), Some(last)) => seq_lt(val, last),
             _ => false,
@@ -902,8 +926,8 @@ impl Monitor {
         side.heard_count += 1;
         side.last_heard_us = Some(now);
         let rcv_nxt = side.heard_end;
-        if let Some((val, _)) = t.options.timestamps {
-            side.heard_tsvals.insert(val);
+        if stale_timestamp(side, now, t, sender_syn.as_ref()) {
+            return;
         }
         if t.has(flag::SYN) {
             side.heard_end = Some(t.seq.wrapping_add(t.len()));
