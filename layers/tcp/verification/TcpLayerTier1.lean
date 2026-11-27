@@ -3006,13 +3006,12 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
   refine ⟨?_, ?_, ?_⟩
   · intro idle
     rw [TcpLayerUser.set_timestamps_readback]
-    rcases idle with h | h | ⟨h, hm⟩
-    · simp only [conn.Conn.state, h, conn.Conn.send_cold]
-      rw [← h]
-    · simp only [conn.Conn.state, h, conn.Conn.send_cold]
-      rw [← h]
-    · simp only [conn.Conn.state, h, conn.Conn.send, hm, lt_irrefl, ↓reduceIte, conn.Conn.send_cold]
-      rw [← h]
+    have hClosed : TcpLayerUser.connSynOfferUnsettled c = false := by
+      rcases idle with h | h | ⟨h, hm⟩
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, h]
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, h]
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, conn.Conn.send, h, hm]
+    simp only [hClosed, Bool.false_eq_true, ↓reduceIte]
   · intro hoff
     cases hsnap : c.incarnation.send_cold.active_ts_offer <;> cases offer : c.settings.offer_timestamps <;>
       cases hsc : c.incarnation.agreed.scaling <;> cases hsk : c.incarnation.agreed.sack

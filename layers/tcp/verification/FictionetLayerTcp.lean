@@ -342,7 +342,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_reports
 public import FictionetLayerTcp.Groups.conn_Conn_set_hop_limit
 public import FictionetLayerTcp.Groups.conn_Conn_set_tos
 public import FictionetLayerTcp.Groups.conn_Conn_set_r2
-public import FictionetLayerTcp.Groups.conn_Conn_set_timestamps
+public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public import FictionetLayerTcp.Groups.conn_Conn_take_negative_advice
 public import FictionetLayerTcp.Groups.conn_Conn_urgent_remaining
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
