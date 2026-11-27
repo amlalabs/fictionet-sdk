@@ -526,6 +526,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopTimersBurstSent
 -- Phase 4: step_clock, deferred, offer_reset, and Prepared.Reset emit/unsent.
 @[default_target] lean_lib TcpLayerTopTimersReset
+-- Phase 4: timerRowDeferred discharge (prepare selects Prepared.Row at_ -> Layer.deferred).
+@[default_target] lean_lib TcpLayerTopTimersRowDeferred
 -- Phase 4: BurstHost — choose_len / prepare_emit / prepare_unsent strict burst decrease.
 @[default_target] lean_lib TcpLayerTopTimersBurstHost
 -- Phase 4: Quietness after prepare = ok (none, s'), Clause 4 advance, and o = none OnTime / not Due.
