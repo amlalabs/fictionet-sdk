@@ -3320,7 +3320,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     simp [hsix] at hpr
   · have hpr6 : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simp at hpr; exact hpr)
     have hproto6 : (tcpErroredOf e).protocol = 6 := by simp [tcpErroredOf, hpr6]
-    obtain ⟨bs, hbs, _, hbs_read, hbs_bounds⟩ := errored_bytes_spec e
+    obtain ⟨bs, hbs, hbs_shape, hbs_read, hbs_bounds⟩ := errored_bytes_spec e
     by_cases hlen2 : Slice.len bs < 2#usize
     · refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
       intro _ _ pair
@@ -3817,7 +3817,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 true (some msg)
                           hRel heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
-                          hreading (Or.inr (Or.inr ⟨ordinary, settings, rfl, rfl⟩)) ?_
+                          hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_
                         refine ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                           by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                           by dsimp [s']; split <;> rfl, by dsimp [s']; split; exact Or.inl rfl; exact Or.inr rfl,
@@ -3863,7 +3863,79 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           ↓reduceIte, nativeEffect.2.1] at hrep_prefix
                         cases pending : row.reports.pending <;>
                           simpa only [final, pending, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
-                      -- The selected PMTU route needs the path-limit correspondence.
-                      exact ?_
+                      have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := by
+                        rw [hends_eq]
+                        change b = v6
+                        exact hv6_eq_b.symm
+                      by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
+                          else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
+                      · have unchanged := path_mtu_below_floor
+                          mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                          mem.coreconvertAsRefSelf_RunsSliceRunInst
+                          mem.coreconvertAsMutSelf_RunsSliceRunInst
+                          row mtu qtl qihl
+                          (by rw [selectedFamily]; exact below)
+                        have reducedEq : reduced = row := ok_inj (path.symm.trans unchanged)
+                        have rowEq : row1 = row := by
+                          rw [reducedEq] at capped
+                          simpa using capped
+                        have notSoft : (tcpErroredOf e).soft = false := by
+                          obtain ⟨said, read, _, _, isMtu⟩ := icmp_reading_spec msg v6
+                          have kind := isMtu mtu (ok_inj (read.symm.trans hreading))
+                          rcases kind with ⟨hv6, kind⟩ | ⟨hv6, kind, code⟩
+                          · simp [IcmpError.soft, hv6, ← hkind_eq, kind]
+                          · simp [IcmpError.soft, hv6, ← hkind_eq, ← hcode_eq, kind, code]
+                        have noFeedback : ∀ a pre limit, (tcpErroredOf e).pathMtuFeedback a pre limit = none := by
+                          intro a pre limit
+                          by_cases long : 8 ≤ (tcpErroredOf e).control.bytes.length
+                          · have bounds2 := hbs_bounds hbs_ge2
+                            have span : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
+                              ⟨by omega, bounds2.2⟩
+                            rw [← hbs_read] at long
+                            simp only [tcpOcts, List.length_map, hbs_shape, ite_eq_left span,
+                              List.slice, List.length_take, List.length_drop] at long
+                            have bounds8 : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
+                              ⟨by omega, bounds2.2⟩
+                            have native := icmp_reading_mtu_wire e msg v6 mtu hmsg bounds8 hreading
+                            cases family : v6
+                            · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
+                                simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
+                              have wire : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := by
+                                simpa only [family, Bool.false_eq_true, ↓reduceIte] using native.symm
+                              apply icmpPathMtuFeedback_ipv4_explicit_none _ _ _ _ family
+                              · rw [wire]
+                                intro value
+                                exact rejected.1 (UScalar.eq_of_val_eq value)
+                              · left
+                                rw [wire]
+                                have belowNative := rejected.2
+                                change mtu.val < icmp.MTU_MIN_V4.val at belowNative
+                                rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at belowNative
+                                exact belowNative
+                            · have rejected : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
+                              have wire : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := by
+                                simpa only [family, ↓reduceIte] using native.symm
+                              apply icmpPathMtuFeedback_ipv6_none _ _ _ _ family
+                              left
+                              rw [wire]
+                              change mtu.val < icmp.MTU_MIN_V6.val at rejected
+                              rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
+                              exact rejected
+                          · simp [IcmpError.pathMtuFeedback, long, guard, Option.bind]
+                        refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
+                          hRel heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
+                          (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_
+                        have rowFrame : ({ row with changed := row.changed, incarnation.soft_error := row.soft_error } :
+                            conn.Conn Bf Rn) = row := by cases row; rfl
+                        dsimp only [final]
+                        rw [rowEq, rowFrame]
+                        split
+                        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
+                            (hback_of row).1, (hback_of row).2⟩
+                        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl,
+                            (hback_of row).1, (hback_of row).2⟩
+                      · -- The selected PMTU route needs the path-limit correspondence.
+                        exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
