@@ -6,15 +6,14 @@ import TcpLayerTopTimersUserTimeout
 /-! # Phase 4 pure-RFC auxiliary-entry snoc lemmas (`TcpLayerTopTimersAuxRfc`)
 
 Single-step `ValidTraceUntimed`, `EndpointTraceUntimed`, and
-`NoPendingEndpointObligations` preservation for the five non-close, non-sent,
-non-received entries emitted by `retransmit_timeout`, `check_fast_retrans_r1_r2`,
-and `sent_cold` idle restart:
+`NoPendingEndpointObligations` preservation for timer and handoff entries:
 
 * `Entry.timerExpired t` (non-closing timeout / ECN timer hold release)
 * `Entry.negativeAdvice t` (R1 negative advice)
 * `Entry.report t .excessiveRetransmission` (R1 application report)
 * `Entry.congestion t c` (RTO backoff / idle restart cwnd record)
 * `Entry.wire (.cwndReduced t)` (ECN cwnd reduction record)
+* `Entry.lowerDeferred t y syn` (the first segment's deferred handoff)
 
 Uses the clean `NotInRxOrLossReaction` barrier predicate so reaction entries
 (`.report`, `.congestion`, `.wire (.cwndReduced _)`) chained after `.timerExpired`,
@@ -251,13 +250,14 @@ private theorem range_filter_snoc_false (n : Nat) (p : Nat → Bool) (h : p n = 
     (List.range (n + 1)).filter p = (List.range n).filter p := by
   rw [List.range_succ, List.filter_append, List.filter_cons, List.filter_nil, h]; simp
 
-/-- The five auxiliary non-close, non-sent, non-received entries emitted by Phase 4. -/
+/-- Auxiliary timer and handoff entries emitted by the TCP progress path. -/
 inductive TimerAuxEntry where
   | timerExpired
   | negativeAdvice
   | reportR1
   | congestion (c : CongestionVars)
   | cwndReduced
+  | lowerDeferred (position : UInt32) (syn : Bool)
 
 def TimerAuxEntry.toEntry {M : Type} (t : Nat) : TimerAuxEntry → Entry M
   | .timerExpired => .timerExpired t
@@ -265,13 +265,14 @@ def TimerAuxEntry.toEntry {M : Type} (t : Nat) : TimerAuxEntry → Entry M
   | .reportR1 => .report t .excessiveRetransmission
   | .congestion c => .congestion t c
   | .cwndReduced => .wire (.cwndReduced t)
+  | .lowerDeferred position syn => .lowerDeferred t position syn
 
 /-- Entry-specific justification side condition for each `TimerAuxEntry`. -/
 def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) : TimerAuxEntry → Prop
   | .timerExpired =>
       userTimeoutExpiredAt a tr t = false ∧
-      (∀ y, earliestOutstanding a (proj tr) = some y →
+      (∀ y, earliestRtoPosition a tr = some y →
         ∀ r2, (thresholds cfg a tr y).2 = some r2 →
         r2ReachedAtTimeout a tr y t r2 = true → probesAnswered a (proj tr) = true) ∧
       (∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
@@ -283,7 +284,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
   | .negativeAdvice => True
   | .reportR1 =>
-      ∃ y, outstanding (sndState a (proj tr)) y = true ∧
+      ∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧
         reached a tr y t (thresholds cfg a tr y).1 = true ∧
         probesAnswered a (proj tr) = false
   | .congestion c =>
@@ -301,6 +302,8 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
             r.d.action = .process ∧ r.seg.header.flags.ece = true ∧
             ecnMayMark (proj (tr.take j)) = true ∧
             reducedThisWindow a (tr.take j) = false))
+  | .lowerDeferred _ _ =>
+      earliestOutstanding a (proj tr) = none ∧ deferredRtoOrigin a tr = none
 
 /-- Expiry records preserve the path limit and the active IP option floor. -/
 theorem smssCap_snoc_timerExpired {M : Type} (lcfg : LocalConfig) (net : Network)
@@ -316,7 +319,7 @@ theorem smssCap_snoc_timerExpired {M : Type} (lcfg : LocalConfig) (net : Network
   simp only [smssCap, hproj, routeOptionFloor, userRoute, hlast, hroutes]
 
 /-- Unified single-step preservation of `EndpointTraceUntimed`,
-`NoPendingEndpointObligations`, and `NotInRxOrLossReaction` for all five
+`NoPendingEndpointObligations`, and `NotInRxOrLossReaction` for each
 `TimerAuxEntry` kinds. Note: for `.timerExpired`/`.negativeAdvice` (`isReaction = false`),
 `hbar` is NOT needed (`NotInRxOrLossReaction` is established automatically); for
 `.reportR1`/`.congestion`/`.cwndReduced`, `hbar` guarantees `reactionEnd` at all prior
@@ -357,6 +360,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     · change txs (proj tr ++ []) = _; rw [List.append_nil]
     · change txs (proj tr ++ []) = _; rw [List.append_nil]
     · change txs (proj tr ++ [.cwndReduced t]) = _; exact txs_snoc_cwndReduced (proj tr) t
+    · change txs (proj tr ++ []) = _; rw [List.append_nil]
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) := by
     change rxs (proj (tr ++ [kind.toEntry t])) = rxs (proj tr)
     rw [TcpLayerTopDataRfc.proj_append]
@@ -366,6 +370,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     · change rxs (proj tr ++ []) = _; rw [List.append_nil]
     · change rxs (proj tr ++ []) = _; rw [List.append_nil]
     · change rxs (proj tr ++ [.cwndReduced t]) = _; exact rxs_snoc_cwndReduced (proj tr) t
+    · change rxs (proj tr ++ []) = _; rw [List.append_nil]
   have hre_rx : ∀ {j : Nat} (r : Rx) (m' : RecvMore), j < tr.length → tr[j]? = some (.received r m') →
       reactionEnd tr' j = reactionEnd tr j := fun {j} r m' hj hget => by
     cases hrx : e.isReaction with
@@ -518,7 +523,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq
           cases kind with
-          | negativeAdvice | reportR1 | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hi
+          | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
           | timerExpired =>
             simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
               Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hi
@@ -596,7 +601,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             have := (List.getElem?_eq_some_iff.mp hk).1; simp [tr'] at this; omega
           subst hkeq
           cases kind with
-          | negativeAdvice | reportR1 | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hk
+          | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hk
           | timerExpired =>
             simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
               Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hk
@@ -657,7 +662,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq
           cases kind with
-          | timerExpired | negativeAdvice | reportR1 | congestion _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
+          | timerExpired | negativeAdvice | reportR1 | congestion _ | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
           | cwndReduced =>
             obtain ⟨j, hjlt, hmid, hdisj⟩ := hcond
             refine ⟨j, hjlt, fun k hjk hkl tk => by rw [List.getElem?_append_left hkl]; exact hmid k hjk hkl tk, ?_⟩
@@ -969,7 +974,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
             have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
           subst hieq
           cases kind with
-          | negativeAdvice | reportR1 | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hi
+          | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
           | timerExpired =>
             simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
               Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hi
@@ -1054,7 +1059,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
         subst hieq
         cases kind with
-        | timerExpired | negativeAdvice | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hi
+        | timerExpired | negativeAdvice | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
         | reportR1 =>
           simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
             Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.report.injEq] at hi
@@ -1106,7 +1111,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
         subst hieq
         cases kind with
-        | negativeAdvice | reportR1 | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hi
+        | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
         | timerExpired =>
           simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
             Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hi
@@ -1159,7 +1164,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
         subst hieq
         cases kind with
-        | negativeAdvice | reportR1 | congestion _ | cwndReduced => simp [tr', e, TimerAuxEntry.toEntry] at hi
+        | negativeAdvice | reportR1 | congestion _ | cwndReduced | lowerDeferred _ _ => simp [tr', e, TimerAuxEntry.toEntry] at hi
         | timerExpired =>
           simp only [tr', e, TimerAuxEntry.toEntry, List.getElem?_append_right (Nat.le_refl _),
             Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.timerExpired.injEq] at hi
@@ -1178,8 +1183,33 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       · exact Or.inr ⟨j, te, hji, by rwa [List.getElem?_append_left (by omega)],
           by rwa [inResponse_append_of_lt tr [e] hilt], by rwa [inResponse_append_of_lt tr [e] hklt]⟩
 
+/-- Recording a first handoff preserves the endpoint trace and its completed
+obligations. The marker only introduces the retry clock for the next expiry. -/
+theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
+    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (reopened : Bool) (t : Nat) (position : UInt32) (syn : Bool)
+    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (done : NoPendingEndpointObligations cfg a tr reopened)
+    (times : ∀ entry ∈ tr, entry.time ≤ t)
+    (noFlight : earliestOutstanding a (proj tr) = none)
+    (noDeferred : deferredRtoOrigin a tr = none) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.lowerDeferred t position syn]) reopened ∧
+    NoPendingEndpointObligations cfg a (tr ++ [.lowerDeferred t position syn]) reopened := by
+  have kept : ValidTraceUntimed cfgOf secret net tolPpm a
+      (proj (tr ++ [.lowerDeferred t position syn])) := by
+    rw [proj_snoc_lowerDeferred]
+    exact valid.2.2.2.2.1
+  obtain ⟨trace, pending, _⟩ := endpointTraceUntimed_and_noPending_snoc_aux
+    cfgOf secret net tolPpm cfg a tr reopened t
+    (.lowerDeferred position syn) valid done times (fun impossible => by cases impossible)
+    kept ⟨noFlight, noDeferred⟩ trivial
+  exact ⟨trace, pending⟩
+
 #print axioms validTraceUntimed_snoc_cwndReduced
 #print axioms notInRxOrLossReaction_snoc_barrier
 #print axioms endpointTraceUntimed_and_noPending_snoc_aux
+#print axioms endpointTraceUntimed_and_noPending_snoc_firstDeferred
 
 end TcpLayerTopTimersAuxRfc
