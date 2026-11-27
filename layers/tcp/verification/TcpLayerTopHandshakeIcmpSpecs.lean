@@ -1424,6 +1424,45 @@ theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
       message bounds reading version protocol flight nonzero, ite_eq_left ⟨floor, decrease⟩]
     rfl
 
+/-- A path reduction respects the connection's negotiated fields and its mandatory close rules. -/
+theorem pathMtuReduced_eventOk (net : Network) (cfg : LocalConfig) (a : Agreed)
+    (p : List Event) (t limit : Nat)
+    (agreed : AgreedOk net.version cfg.rcvShiftWanted p a)
+    (live : ended p = false)
+    (reset : awaitingRstClose p = false)
+    (abort : pendingAbort a p = false)
+    (lastAck : lastAck a p = true → ourFinAcked a p = false)
+    (timeWait : timeWait a p = true → t < twAnchor a p + 2 * mslMs)
+    (bound : fixedHeaderLen ≤ limit ∧ limit ≤ maxSegmentLen net) :
+    EventOk net cfg a (p, .pathMtuReduced t limit) := by
+  let reduction : Event := .pathMtuReduced t limit
+  have rx : rxs (p ++ [reduction]) = rxs p := by
+    simp [rxs, List.filterMap_append, reduction, Event.rx?]
+  have tx : txs (p ++ [reduction]) = txs p := by
+    simp [txs, List.filterMap_append, reduction, Event.tx?]
+  have ours : ourSyns (p ++ [reduction]) = ourSyns p := by
+    simp [ourSyns, tx]
+  have peer : peerSyn (p ++ [reduction]) = peerSyn p := by
+    simp [peerSyn, rx]
+  have peers : peerSyns (p ++ [reduction]) = peerSyns p := by
+    simp [peerSyns, rx, TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.findSome?_append, reduction]
+  have handshake : handshakeSeen (p ++ [reduction]) = handshakeSeen p := by
+    simp [handshakeSeen, peer, ours]
+  have crossed : crossingSyns (p ++ [reduction]) = crossingSyns p := by
+    simp [crossingSyns, ours, rx]
+  have scale : windowScaleSeen (p ++ [reduction]) = windowScaleSeen p := by
+    simp [windowScaleSeen, ours, peers]
+  have settled : crossingOptionsSettled (p ++ [reduction]) = crossingOptionsSettled p := by
+    simp [crossingOptionsSettled, crossingAckSeen, tx, rx, ours, peers]
+  have agreedAfter : AgreedOk net.version cfg.rcvShiftWanted (p ++ [reduction]) a := by
+    unfold AgreedOk at agreed ⊢
+    rw [peer, handshake, peers, ours, crossed, scale, settled]
+    exact agreed
+  refine ⟨agreedAfter, live, fun h => by simp [reset] at h, fun h => by simp [abort] at h,
+    fun active acked => by simp [lastAck active] at acked, ?_, bound⟩
+  intro active due
+  exact (Nat.not_le_of_gt (timeWait active) due).elim
+
 /-- A path reduction leaves the prior packets, clocks and ACK count intact. -/
 theorem validTraceUntimed_append_icmp_path_reduction {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
