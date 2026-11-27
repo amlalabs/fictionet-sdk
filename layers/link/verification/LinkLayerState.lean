@@ -2931,6 +2931,30 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
         · intro r hr; change r ∈ (arrayMutBack arenas.routers6 r1).val at hr
           rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
 
+/-- A newly constructed Link has the entire upward ring available for notices. -/
+theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
+    (medium : Medium) (address : Std.Array U8 6#usize) (seed : U64) (s : ArrayLink)
+    (run : fictionet_layer_link.Link.new Mem config arenas medium address seed = ok (some s)) :
+    ResolutionCapacity s := by
+  cases medium with
+  | Ip =>
+    have empty := (new_ok_bare_ip config arenas address seed s run).2.2.2.2.2.1
+    exact resolution_capacity_of_ordinary_length s (by rw [empty]; decide)
+  | Ethernet =>
+    obtain ⟨individual, _, _, _, q, steps, _, inv⟩ := new_ok_refines_eth config arenas address seed s run
+    have initial : q = _root_.Link.Calls.State.initial (linkCfg address individual s.nd.reachable_ms.val) := by
+      generalize trace : ([] : List _root_.Link.Calls.Ev) = events at steps
+      cases steps with
+      | nil start => exact start
+      | snoc _ _ => simp at trace
+    have empty : q.nd.owedUp = [] := by rw [initial]; rfl
+    have len := congrArg List.length inv.owed_up_eq
+    rw [empty] at len
+    have zero : s.owed_up_len.val = 0 := by simpa [ringElems] using len.symm
+    exact resolution_capacity_of_ordinary_length s (by omega)
+
+#print axioms new_resolution_capacity
+
 /-! ## Clock advancement (`tick`) and ARP table expiry flushing -/
 
 /-- Advancing `s.now` to `now'` (`s.now ≤ now'`) preserves `StateInv` via `State.at`. -/
