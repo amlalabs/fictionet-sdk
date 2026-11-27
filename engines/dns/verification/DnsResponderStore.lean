@@ -141,6 +141,29 @@ end Inv
 
 /-! ## Helpers -/
 
+theorem eqv_trans {a b c : Dns.Name} (h1 : Dns.Name.Equiv a b) (h2 : Dns.Name.Equiv b c) :
+    Dns.Name.Equiv a c := by unfold Dns.Name.Equiv at *; rw [h1, h2]
+
+theorem eqv_symm {a b : Dns.Name} (h : Dns.Name.Equiv a b) : Dns.Name.Equiv b a := by
+  unfold Dns.Name.Equiv at *; rw [h]
+
+theorem eqv_refl (a : Dns.Name) : Dns.Name.Equiv a a := rfl
+
+theorem below_congr {a a' b b' : Dns.Name} (ha : Dns.Name.Equiv a a') (hb : Dns.Name.Equiv b b')
+    (h : Dns.Name.AtOrBelow a b) : Dns.Name.AtOrBelow a' b' := by
+  unfold Dns.Name.Equiv at ha hb; unfold Dns.Name.AtOrBelow at *; rw [← ha, ← hb]; exact h
+
+theorem below_trans {a b c : Dns.Name} (h1 : Dns.Name.AtOrBelow a b) (h2 : Dns.Name.AtOrBelow b c) :
+    Dns.Name.AtOrBelow a c := by
+  unfold Dns.Name.AtOrBelow at *; exact List.IsSuffix.trans h2 h1
+
+theorem below_refl (a : Dns.Name) : Dns.Name.AtOrBelow a a := by
+  unfold Dns.Name.AtOrBelow; exact List.suffix_refl _
+
+theorem below_of_eqv {a b : Dns.Name} (h : Dns.Name.Equiv a b) : Dns.Name.AtOrBelow a b := by
+  unfold Dns.Name.Equiv at h; unfold Dns.Name.AtOrBelow; rw [h]
+
+
 theorem ite_t {α : Sort _} {c : Prop} [Decidable c] (h : c) (a b : α) :
     (if c then a else b) = a := by simp [h]
 
@@ -1796,6 +1819,100 @@ theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       exact hbbv.mp rfl
     · intro hz'
       exact ttl_ok_spec MI hlaw hg _ kind owner ttl data n hv hx h
+
+theorem zone_of_row {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) {j : Nat} (hj : j < (recordRows MI s).length) :
+    ∃ hz : ((recordRows MI s)[j]'hj).zone.val < (DnsResponderRun.zoneRows MI s).length,
+      ((DnsResponderRun.zoneRows MI s)[((recordRows MI s)[j]'hj).zone.val]'hz).class =
+        ((recordRows MI s)[j]'hj).class := by
+  obtain ⟨y, hy⟩ := hg.rows _ (List.getElem_mem hj)
+  have hzo := hy.zone
+  cases hq : (DnsResponderRun.zoneRows MI s)[((recordRows MI s)[j]'hj).zone.val]? with
+  | none => rw [hq] at hzo; cases hzo
+  | some zr =>
+    rw [hq, Option.map_some, Option.some.injEq] at hzo
+    obtain ⟨hz, he⟩ := List.getElem?_eq_some_iff.mp hq
+    exact ⟨hz, by rw [he]; exact hzo⟩
+
+/-- `cut_partner` naming a second zone: the record is NS, the other zone is in
+use, of the zone's class, and either has its origin at the owner or already
+holds NS records owned by it. -/
+theorem cut_partner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (zone : Usize)
+    (hz : zone.val < s.zones_len.val) (owner : Slice U8) (kind : U16) (n : Dns.Name)
+    (hv : Dns.Name.Valid n) (hx : wireOf owner.val = n.flat) (other : Usize)
+    (h : responder.store.Server.cut_partner MI s zone owner kind = ok (.Ok (some other))) :
+    kind = responder.store.NS ∧ other ≠ zone ∧
+    ∃ (hzl : zone.val < (DnsResponderRun.zoneRows MI s).length)
+      (hol : other.val < (DnsResponderRun.zoneRows MI s).length),
+      ((DnsResponderRun.zoneRows MI s)[other.val]'hol).class =
+        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class ∧
+      ((∃ on, NameAt (octetsOf MI s) s.octets_len.val
+          ((DnsResponderRun.zoneRows MI s)[other.val]'hol).origin.val
+          ((DnsResponderRun.zoneRows MI s)[other.val]'hol).origin_len.val on ∧
+          Dns.Name.Equiv on n) ∨
+        AtIn MI s other n (· = responder.store.NS)) := by
+  have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
+      n.flat ++ [] := by simpa [wireOf] using hx
+  obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  unfold responder.store.Server.cut_partner at h
+  simp only [hzr, bind_ok] at h
+  obtain ⟨o, ho, h⟩ := bind_eq_ok h
+  have hbz := best_zone_spec MI hlaw hg owner 0#usize _ (s.zones_len.val + 1) none 0#usize 0#usize o
+    (by omega) (by simp) ho
+  cases o with
+  | none => simp at h
+  | some best =>
+    obtain ⟨hbl, hbc⟩ := hbz best rfl
+    simp only [hoc, bind_ok] at h
+    split at h
+    · rename_i hne
+      simp only [bne_iff_ne, ne_eq] at hne
+      have hbv : best.val < s.zones_len.val := by rw [← zoneRows_length MI hg]; exact hbl
+      obtain ⟨hbl', hbr⟩ := zone_view MI hlaw hg best hbv
+      obtain ⟨on, hon⟩ := (hg.zoneRowsOk best.val hbl).origin
+      obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.zones_same_name_rfc oc owner _ 0#usize on n _ _
+        hon.1 hv (drop_of_nameAt oc hov hon) hy0
+      simp only [hbr, hb, bind_ok] at h
+      cases b
+      · simp at h
+      simp only [↓reduceIte] at h
+      obtain ⟨o2, ho2, h⟩ := bind_eq_ok h
+      cases o2 with
+      | none => simp at h
+      | some outer =>
+        simp only at h
+        split at h
+        · unfold responder.store.delegation_data at h
+          split at h
+          · rename_i hk
+            simp only [ok.injEq, core.result.Result.Ok.injEq, Option.some.injEq] at h
+            subst h
+            exact ⟨hk, hne, hzl, hbl, hbc, Or.inl ⟨on, hon, hbiff.mp rfl⟩⟩
+          · split at h <;> simp at h
+        · simp at h
+    · rename_i heq
+      simp only [bne_iff_ne, ne_eq, not_not] at heq
+      obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+      obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.zones_same_name_rfc oc owner _ 0#usize on n _ _
+        hon.1 hv (drop_of_nameAt oc hov hon) hy0
+      simp only [hb, bind_ok] at h
+      split at h
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨o2, ho2, h⟩ := bind_eq_ok h
+        simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+        subst h
+        obtain ⟨hzl2, j, hj, y, on', hy, hjz, hne, hk, hc2, hon', he⟩ :=
+          delegating_spec MI hlaw hg zone hz _ ho2 other rfl
+        obtain ⟨hzo, hzoc⟩ := zone_of_row MI hg hj
+        rw [hjz] at hzo
+        refine ⟨hc.1, hne, hzl, hzo, ?_, Or.inr ⟨j, hj, y, hy, hjz, hk, ?_⟩⟩
+        · have := hzoc; simp only [hjz] at this; rw [this, hc2]
+        · rw [nameAt_unique hon' hon] at he
+          exact eqv_trans he (hbiff.mp hc.2)
+      · simp at h
 
 end Rows
 
