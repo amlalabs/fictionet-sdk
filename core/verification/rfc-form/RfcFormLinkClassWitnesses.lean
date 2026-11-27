@@ -606,14 +606,17 @@ theorem resolution_reserve_preserves_fifo :
   let ndDone := { beforeReservedFailures.at 3000 with nd :=
     { ndBase with
       since := fun a => if a = yLl then 3000 else ndBase.since a
+      failedUntil := fun a =>
+        if a = yLl then some (min (2 ^ 64 - 2) (3000 + 3000)) else ndBase.failedUntil a
       missedDeadline := missed } }
   let arpDone := { ndDone with
     failed4 := [(xIp, 6000)]
     nd := { ndDone.nd with owedUp := ndDone.nd.owedUp ++ [Up.unreachable xIp] } }
   refine ⟨ndDone, arpDone, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨by decide, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, deadline, ?_⟩
-    all_goals simp [ndDone, ndBase, beforeReservedFailures, arpProbing, State.initial, TimerAfter, nudStep,
-      maxMulticastSolicit, Checks.y]
+    all_goals simp [ndDone, ndBase, beforeReservedFailures, arpProbing, State.initial, TimerAfter,
+      NdState.applyNud, nudStep, maxMulticastSolicit, Checks.y, resolutionReserve,
+      Config.resolutionOwedUp, ordinaryReports]
   · simp [ndDone, ndBase, NdState.setEntry, NdState.act]
   · have retries : ndDone.ArpRetriesExhausted xIp := by
       change (arpProbing 3000 [0, 1000, 2000]).ArpRetriesExhausted xIp
