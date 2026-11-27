@@ -47,7 +47,9 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
     (hmw : mw = (if off > c.send.max_window then off else c.send.max_window))
     (hpos : seq.lift_seq c.recv.next seg.seq = ok p)
     (hu : arrive.Conn.update_window iR iM eR eM
-      { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } }
+      { c with
+        incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
+        incarnation.send := { c.send with max_window := mw } }
       p c.send.una seg.window = ok y)
     (hsw : c.send.window ≠ 0#u64) (hy0 : y.send.window ≠ 0#u64)
     (hyid : y.idle = .Off) (hyfin : y.send.fin = .None) :
@@ -66,14 +68,16 @@ theorem arrive_ack_with_pred_data_eq {B E : Type}
   have hs00 : ¬ ((0#u8 : U8) > 0#u8) := by
     intro h; have := (uscalar_lt_iff _ _).mp h; simp at this
   have htw : arrive.Conn.take_window iR iM eR eM
-      { c with has_rx_ack_window := true, last_rx_ack_window := seg.window,
-               send := { c.send with max_window := mw } } p c.send.una c.send.una off = ok y := by
+      { c with
+        incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
+        incarnation.send := { c.send with max_window := mw } } p c.send.una c.send.una off = ok y := by
     exact take_window_same_ack iR iM eR eM _ y p c.send.una off seg.window hoff hsw hu
   clear hu
   cases c
+  cases ‹conn.Incarnation›
   simp only at hst hlift huna hoff hmw hpos htw hsw hlo hlow hgt hnlt hle ⊢
   subst hst
-  cases ‹conn.Sending B›
+  cases ‹conn.Sending›
   simp only at huna hlift hoff hmw hpos htw hsw hlo hlow hgt hnlt hle ⊢
   cases ‹conn.Agreed›
   simp only at hoff htw ⊢
@@ -102,12 +106,14 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
     (hlt : c.send.una < ack) (hle : ack ≤ c.send.max)
     (hoff : core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift = ok off)
     (hmw : mw = (if off > c.send.max_window then off else c.send.max_window))
-    (ha : arrive.Conn.advance_una_inner iR iM eR eM { c with send := { c.send with max_window := mw } }
+    (ha : arrive.Conn.advance_una_inner iR iM eR eM
+      { c with incarnation.send := { c.send with max_window := mw } }
       ack seg.stamps false = ok z)
     (hzmax : ack ≤ z.send.max)
     (hpos : seq.lift_seq z.recv.next seg.seq = ok p)
     (hu : arrive.Conn.take_window iR iM eR eM
-      { z with has_rx_ack_window := true, last_rx_ack_window := seg.window } p c.send.una ack off =
+      { z with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window }
+        p c.send.una ack off =
         ok y)
     (hz0 : z.send.window ≠ 0#u64) (hy0 : y.send.window = 0#u64 →
       alive.Conn.zwp_acked iR iM eR eM y = ok y)
@@ -126,9 +132,10 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
   · have hzw := hy0 hyz
     clear hy0
     cases c
+    cases ‹conn.Incarnation›
     simp only at hst hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
     subst hst
-    cases ‹conn.Sending B›
+    cases ‹conn.Sending›
     simp only at hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
     cases ‹conn.Agreed›
     simp only at hoff ha hu ⊢
@@ -147,9 +154,10 @@ theorem arrive_ack_with_pred_ack_eq {B E : Type}
         Bool.or_true]
   clear hy0
   cases c
+  cases ‹conn.Incarnation›
   simp only at hst hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule hu ⊢
   subst hst
-  cases ‹conn.Sending B›
+  cases ‹conn.Sending›
   simp only at hsyn hlift hlt hle hoff hmw ha hlo hlow hgt hule ⊢
   cases ‹conn.Agreed›
   simp only at hoff ha ⊢
