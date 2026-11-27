@@ -1029,6 +1029,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataArriveDueKeep
 @[default_target] lean_lib TcpLayerTopTimersColdReset
 @[default_target] lean_lib TcpLayerTopTimersOfferRow
+@[default_target] lean_lib TcpLayerTopTimersOfferRowInputs
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
 @[default_target] lean_lib TcpLayerTopTimersRowEmit
 @[default_target] lean_lib TcpLayerTopPhases
