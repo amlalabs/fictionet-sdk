@@ -47,7 +47,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   owed : Clause0_Owed
   owed_start : Std.Usize
   owed_len : Std.Usize
-  owed_up : Array OwedUp 16#usize
+  owed_up : Array OwedUp 32#usize
   owed_up_start : Std.Usize
   owed_up_len : Std.Usize
   now : Std.U64

@@ -11,10 +11,10 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.elapsed
-public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_Nd_resolved
-public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,7 +49,7 @@ def discovery.Link.prune_owed_loop0
     (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
-    (Array OwedUp 16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
+    (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
     When × Std.U64)
   := do
   if k < self.owed_len

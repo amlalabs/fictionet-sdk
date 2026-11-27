@@ -42,7 +42,7 @@ def Link.freed_at_loop
   (t1 : Clause0_Neighbours) (i1 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 16#usize)
+  (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 32#usize)
   (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (w : When)
   (i8 : Std.U64) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize) :
