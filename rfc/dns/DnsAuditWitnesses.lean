@@ -1620,4 +1620,234 @@ theorem q1_neg_cname_nx_any_nodata :
 #print axioms q1_pos_cname_any_stop
 #print axioms q1_neg_cname_nx_any_nodata
 
+
+/-! ### Q1 at a wildcard owner: a CNAME or ANY query ends at the name it asks about
+
+A name with no data that the wildcard `*.w.ex.` covers takes the
+wildcard's CNAME with its own name as owner (RFC 4592 3.3.1, RFC 1034
+4.3.3). A CNAME or ANY query there answers with that CNAME and does not
+follow it (RFC 1034 4.3.2 step 3a), whether its target `gone.ex.` does not
+exist or its target `t.ex.` holds an A RR. -/
+
+/-- The only wildcard node `foo.w.ex.` can match, in a zone whose only
+owners holding the label "*" are `*.w.ex.`, is `*.w.ex.`. -/
+theorem wc_src_equiv {conf : List RR}
+    (hconf : ∀ w ∈ conf, Label.canon wildcardLabel ∈ Name.canon w.name → w.name = wcCnameOwnerN)
+    {n src : Name} (heq : Name.Equiv n wcQueryN) (hsrc : WildcardSource zone 1 conf n src) :
+    Name.Equiv src wcCnameOwnerN := by
+  obtain ⟨-, -, k, -, hkl, -, -, rfl, w, hw, -, -, hab⟩ := hsrc
+  have hmem : Label.canon wildcardLabel ∈ Name.canon w.name := hab.subset (List.mem_cons_self ..)
+  have hwn := hconf w hw hmem
+  rw [hwn] at hab
+  have hnc : Name.canon n = Name.canon wcQueryN := heq
+  have hlen : n.length = 3 := by
+    have := congrArg List.length hnc; simpa [Name.canon] using this
+  have hk : k = 1 := by
+    have hsub : List.IsSuffix (Name.canon (wildcardLabel :: n.drop k)) (Name.canon wcCnameOwnerN) := hab
+    have hlen2 : (wildcardLabel :: n.drop k).length ≤ wcCnameOwnerN.length := by
+      have := hsub.length_le; simpa [Name.canon] using this
+    match k with
+    | 0 => exfalso; simp at hlen2; omega
+    | 1 => rfl
+    | 2 =>
+      exfalso
+      have h2 : Name.canon (n.drop 2) = Name.canon (wcQueryN.drop 2) := by
+        unfold Name.canon; rw [List.map_drop, List.map_drop]; exact congrArg (List.drop 2) hnc
+      have hsub' : List.IsSuffix (Label.canon wildcardLabel :: Name.canon (wcQueryN.drop 2))
+          (Name.canon wcCnameOwnerN) := by
+        rw [← h2]; exact hsub
+      revert hsub'; decide
+    | 3 =>
+      exfalso
+      have h3 : Name.canon (n.drop 3) = Name.canon (wcQueryN.drop 3) := by
+        unfold Name.canon; rw [List.map_drop, List.map_drop]; exact congrArg (List.drop 3) hnc
+      have hsub' : List.IsSuffix (Label.canon wildcardLabel :: Name.canon (wcQueryN.drop 3))
+          (Name.canon wcCnameOwnerN) := by
+        rw [← h3]; exact hsub
+      revert hsub'; decide
+    | k + 4 => exfalso; have := hkl; omega
+  subst hk
+  have hdrop1 : Name.canon (n.drop 1) = Name.canon (wcQueryN.drop 1) := by
+    unfold Name.canon; rw [List.map_drop, List.map_drop]; exact congrArg (List.drop 1) hnc
+  show Label.canon wildcardLabel :: Name.canon (n.drop 1) = Name.canon wcCnameOwnerN
+  rw [hdrop1]; decide
+
+/-- `*.w.ex.` covers `foo.w.ex.` (and every name Equiv to it) in a zone of
+`zone` where `foo.w.ex.` does not exist and `w.ex.` and `*.w.ex.` do. -/
+theorem wc_src_of {conf : List RR} {n : Name} (heq : Name.Equiv n wcQueryN)
+    (hne : ¬ zone.NameExists 1 conf wcQueryN)
+    (hpar : zone.NameExists 1 conf (wcQueryN.drop 1)) (hwc : zone.NameExists 1 conf wcCnameOwnerN) :
+    WildcardSource zone 1 conf n (wildcardLabel :: n.drop 1) := by
+  have hnc : Name.canon n = Name.canon wcQueryN := heq
+  have hlen : n.length = 3 := by
+    have := congrArg List.length hnc; simpa [Name.canon] using this
+  have hdrop1 : Name.Equiv (n.drop 1) (wcQueryN.drop 1) := by
+    show Name.canon (n.drop 1) = Name.canon (wcQueryN.drop 1)
+    unfold Name.canon; rw [List.map_drop, List.map_drop]; exact congrArg (List.drop 1) hnc
+  have hsrc_eq : Name.Equiv (wildcardLabel :: n.drop 1) wcCnameOwnerN := by
+    show Label.canon wildcardLabel :: Name.canon (n.drop 1) = Name.canon wcCnameOwnerN
+    rw [show Name.canon (n.drop 1) = Name.canon (wcQueryN.drop 1) from hdrop1]; decide
+  exact ⟨⟨by unfold Name.AtOrBelow; rw [hnc]; decide, fun c hc => by simp at hc⟩,
+    fun h => hne ((nameExists_congr heq).mp h),
+    1, by decide, by omega, (nameExists_congr hdrop1).mpr hpar,
+    fun j hj1 hj2 => by omega, rfl, (nameExists_congr hsrc_eq).mpr hwc⟩
+
+/-- A CNAME or ANY query for `foo.w.ex.` in a zone of `zone` whose only
+wildcard is the CNAME `wc` at `*.w.ex.`, answered NOERROR (AA) with `wc`
+alone, `foo.w.ex.` as its owner, meets `ZoneAnswerComplete` and
+`ZoneWildcardRules`, whatever `wc`'s target holds. -/
+theorem wc_stop {conf : List RR} {wc : RR} {qt : Fin (2 ^ 16)}
+    (hzs : ZoneStructure zone 1 conf) (hqt : qt.val = RRType.cname ∨ qt.val = RRType.any)
+    (hstar : ∀ w ∈ conf, Label.canon wildcardLabel ∈ Name.canon w.name → w.name = wcCnameOwnerN)
+    (honly : ∀ a ∈ conf, Name.Equiv a.name wcCnameOwnerN → a = wc)
+    (hnone : ∀ a ∈ conf, ¬ Name.Equiv a.name wcQueryN)
+    (hnd : ∀ d ∈ conf, d.type.val ≠ 39)
+    (hne : ¬ zone.NameExists 1 conf wcQueryN)
+    (hpar : zone.NameExists 1 conf (wcQueryN.drop 1)) (hwcx : zone.NameExists 1 conf wcCnameOwnerN) :
+    ZoneAnswerComplete zone 1 conf ⟨hdr 220 false 0 false false 0, [⟨wcQueryN, qt, 1⟩], [], [], []⟩
+        ⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ ∧
+      ZoneWildcardRules zone 1 conf ⟨hdr 220 false 0 false false 0, [⟨wcQueryN, qt, 1⟩], [], [], []⟩
+        ⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ := by
+  have hrc : (⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ :
+      Message).rcode = Rcode.noError := rfl
+  have hnx : (⟨hdr 220 true 0 true false 0, [⟨wcQueryN, qt, 1⟩], [{ wc with name := wcQueryN }], [], []⟩ :
+      Message).rcode ≠ Rcode.nxDomain := by rw [hrc]; decide
+  constructor
+  · refine ⟨hzs, fun _ _ => rfl, fun _ _ _ _ _ _ _ _ => hnx, ?_, ?_⟩
+    · intro _ qn hqn _ h1 h2 _ _ _ _ _ _ _ _
+      simp at hqn; subst hqn
+      rcases hqt with h | h
+      · exact absurd h h1
+      · exact absurd h h2
+    · intro _ qn hqn _ n han _ _ a ha _ hanm _
+      simp at hqn; subst hqn
+      exact absurd (hanm.trans (answerName_noFollow hqt han)) (hnone a ha)
+  · intro qn hqn _ n han _
+    simp at hqn; subst hqn
+    have heq := answerName_noFollow hqt han
+    refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd), fun _ _ => ⟨fun _ => hnx,
+      ?_, fun _ _ h => absurd h hnx, fun hno => absurd ⟨_, wc_src_of heq hne hpar hwcx⟩ hno⟩,
+      fun hex => absurd ((nameExists_congr heq).mp hex) hne⟩
+    intro src hsrc _ a ha _ hanm _
+    have hae := honly a ha (hanm.trans (wc_src_equiv hstar heq hsrc))
+    subst hae
+    exact ⟨_, List.mem_singleton_self _, ⟨⟨heq.symm, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩⟩
+
+@[simp] def wcCnameGoneRR : RR := ⟨wcCnameOwnerN, 5, 1, 300, .cname goneN⟩
+@[simp] def wcGoneData : List RR := [soaRR, ns1RR, nsA, wcCnameGoneRR]
+@[simp] def wcQCname : Question := ⟨wcQueryN, 5, 1⟩
+@[simp] def wcQAny : Question := ⟨wcQueryN, 255, 1⟩
+@[simp] def qWcCname : Message := ⟨hdr 220 false 0 false false 0, [wcQCname], [], [], []⟩
+@[simp] def qWcAny : Message := ⟨hdr 220 false 0 false false 0, [wcQAny], [], [], []⟩
+@[simp] def rWcGoneCnameNx : Message :=
+  ⟨hdr 220 true 0 true false 3, [wcQCname], [{ wcCnameGoneRR with name := wcQueryN }], [soaSent], []⟩
+@[simp] def rWcTAnyNoData : Message := ⟨hdr 220 true 0 true false 0, [wcQAny], [], [soaSent], []⟩
+
+theorem zsWcGone : ZoneStructure zone 1 wcGoneData := by
+  refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
+  · intro r hr _ _ ht
+    simp [wcGoneData] at hr
+    rcases hr with rfl | rfl | rfl | rfl <;> simp at ht
+    exact sameRR_refl _
+  · intro r hr _ ht _ hne
+    simp [wcGoneData] at hr
+    rcases hr with rfl | rfl | rfl | rfl <;> simp at ht
+    exact absurd rfl hne
+  · intro a ha ht
+    simp [wcGoneData] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
+    simp [wcGoneData] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
+
+theorem wcGone_star : ∀ w ∈ wcGoneData,
+    Label.canon wildcardLabel ∈ Name.canon w.name → w.name = wcCnameOwnerN := by
+  intro w hw hmem
+  simp [wcGoneData] at hw
+  rcases hw with rfl | rfl | rfl | rfl
+  all_goals first | rfl | (revert hmem; decide)
+
+theorem audit_star : ∀ w ∈ auditZoneData,
+    Label.canon wildcardLabel ∈ Name.canon w.name → w.name = wcCnameOwnerN := by
+  intro w hw hmem
+  simp [auditZoneData] at hw
+  rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first | rfl | (revert hmem; decide)
+
+theorem wcGone_only : ∀ a ∈ wcGoneData, Name.Equiv a.name wcCnameOwnerN → a = wcCnameGoneRR := by
+  intro a ha h
+  simp [wcGoneData] at ha
+  rcases ha with rfl | rfl | rfl | rfl
+  all_goals first | rfl | exact absurd h (by decide)
+
+theorem audit_only : ∀ a ∈ auditZoneData, Name.Equiv a.name wcCnameOwnerN → a = wcCnameRR := by
+  intro a ha h
+  simp [auditZoneData] at ha
+  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first | rfl | exact absurd h (by decide)
+
+/-- Q1 positive at a wildcard owner: CNAME and ANY queries for `foo.w.ex.`,
+which `*.w.ex. CNAME gone.ex.` covers (`gone.ex.` does not exist), and
+CNAME and ANY queries for `foo.w.ex.` with `*.w.ex. CNAME t.ex.` (`t.ex.`
+holds an A RR), each answered NOERROR with the CNAME owned by `foo.w.ex.`
+alone, meet `ZoneAnswerComplete` and `ZoneWildcardRules`. -/
+theorem q1_pos_wildcard_cname_any_stop :
+    (ZoneAnswerComplete zone 1 wcGoneData qWcCname
+        ⟨hdr 220 true 0 true false 0, [wcQCname], [{ wcCnameGoneRR with name := wcQueryN }], [], []⟩ ∧
+      ZoneWildcardRules zone 1 wcGoneData qWcCname
+        ⟨hdr 220 true 0 true false 0, [wcQCname], [{ wcCnameGoneRR with name := wcQueryN }], [], []⟩) ∧
+    (ZoneAnswerComplete zone 1 wcGoneData qWcAny
+        ⟨hdr 220 true 0 true false 0, [wcQAny], [{ wcCnameGoneRR with name := wcQueryN }], [], []⟩ ∧
+      ZoneWildcardRules zone 1 wcGoneData qWcAny
+        ⟨hdr 220 true 0 true false 0, [wcQAny], [{ wcCnameGoneRR with name := wcQueryN }], [], []⟩) ∧
+    (ZoneAnswerComplete zone 1 auditZoneData qWcCname
+        ⟨hdr 220 true 0 true false 0, [wcQCname], [{ wcCnameRR with name := wcQueryN }], [], []⟩ ∧
+      ZoneWildcardRules zone 1 auditZoneData qWcCname
+        ⟨hdr 220 true 0 true false 0, [wcQCname], [{ wcCnameRR with name := wcQueryN }], [], []⟩) ∧
+    (ZoneAnswerComplete zone 1 auditZoneData qWcAny
+        ⟨hdr 220 true 0 true false 0, [wcQAny], [{ wcCnameRR with name := wcQueryN }], [], []⟩ ∧
+      ZoneWildcardRules zone 1 auditZoneData qWcAny
+        ⟨hdr 220 true 0 true false 0, [wcQAny], [{ wcCnameRR with name := wcQueryN }], [], []⟩) := by
+  have hg1 : ∀ a ∈ wcGoneData, ¬ Name.Equiv a.name wcQueryN := by decide
+  have hg2 : ∀ d ∈ wcGoneData, d.type.val ≠ 39 := by decide
+  have ha1 : ∀ a ∈ auditZoneData, ¬ Name.Equiv a.name wcQueryN := by decide
+  have ha2 : ∀ d ∈ auditZoneData, d.type.val ≠ 39 := by decide
+  refine ⟨wc_stop zsWcGone (Or.inl rfl) wcGone_star wcGone_only hg1 hg2 (by decide) (by decide) (by decide),
+    wc_stop zsWcGone (Or.inr rfl) wcGone_star wcGone_only hg1 hg2 (by decide) (by decide) (by decide),
+    wc_stop auditZoneStructure (Or.inl rfl) audit_star audit_only ha1 ha2 (by decide) (by decide) (by decide),
+    wc_stop auditZoneStructure (Or.inr rfl) audit_star audit_only ha1 ha2 (by decide) (by decide) (by decide)⟩
+
+/-- Q1 negative at a wildcard owner: NXDOMAIN to the CNAME query for
+`foo.w.ex.` under `*.w.ex. CNAME gone.ex.` (the wildcard covers the name, and
+QTYPE CNAME takes the CNAME itself), and NODATA to the ANY query for
+`foo.w.ex.` under `*.w.ex. CNAME t.ex.` (leaving out the synthesized CNAME
+the QTYPE selects), fail `ZoneWildcardRules`. -/
+theorem q1_neg_wildcard_cname_nx_any_nodata :
+    ¬ ZoneWildcardRules zone 1 wcGoneData qWcCname rWcGoneCnameNx ∧
+    ¬ ZoneWildcardRules zone 1 auditZoneData qWcAny rWcTAnyNoData := by
+  constructor
+  · intro h
+    have hnd : ¬ zone.DnameMatch 1 wcGoneData wcQueryN := by
+      rintro ⟨d, hd, -, ht, -⟩
+      simp [wcGoneData] at hd
+      rcases hd with rfl | rfl | rfl | rfl <;> simp at ht
+    exact ((h wcQCname (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1 (by decide) hnd).1
+      ⟨_, wc_src_of rfl (by decide) (by decide) (by decide), Or.inl rfl⟩ (by decide)
+  · intro h
+    have hnd : ¬ zone.DnameMatch 1 auditZoneData wcQueryN := by
+      rintro ⟨d, hd, -, ht, -⟩
+      simp [auditZoneData] at hd
+      rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+    obtain ⟨x, hx, -⟩ := ((h wcQAny (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1
+      (by decide) hnd).2.1 _ (wc_src_of rfl (by decide) (by decide) (by decide)) rfl wcCnameRR (by simp) rfl
+      (by decide) (Or.inr rfl)
+    cases hx
+
+#print axioms wc_src_equiv
+#print axioms wc_src_of
+#print axioms wc_stop
+#print axioms q1_pos_wildcard_cname_any_stop
+#print axioms q1_neg_wildcard_cname_nx_any_nodata
+
 end Dns.AuditWitnesses
