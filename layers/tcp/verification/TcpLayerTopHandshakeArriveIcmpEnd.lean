@@ -5134,10 +5134,67 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rw [logSplit]
                               exact TcpLayerTopFrameHostRows.rowsInv_after step pathReads pathRows.1
                                 batchReads (logSplit ▸ postClock) rowChecks changedPairs
+                            have owedLog : owedState (l ++ reductionCalls reported current) = owedState l := by
+                              unfold owedState
+                              rw [owedFrom_append]
+                              cases owedFrom OwedState.empty l <;> rfl
+                            have reportLog : pendingReports (l ++ reductionCalls reported current) =
+                                pendingReports l := by
+                              unfold pendingReports
+                              rw [pendingReportsFrom_append]
+                              cases pendingReportsFrom [] l <;> rfl
+                            have postKept : Kept (tcpHostForm config.receive_bytes key) tcpReading
+                                (l ++ reductionCalls reported current)
+                                (h ++ [.below (.Upward (.Error p e))]) := by
+                              refine ⟨⟨⟨csNext, nextReads⟩,
+                                by rw [owedLog]; exact hRel.kept.allowed.2.1,
+                                by rw [reportLog]; exact hRel.kept.allowed.2.2.1,
+                                postClock.non_decreasing,
+                                unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+                                  (by simp [reductionCalls, reductionBatch, reductionTags]),
+                                hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+                              · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
+                                simp [tcpHostForm, HostCalls.form, reductionCalls, reductionBatch, reductionTags,
+                                  CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below,
+                                  hostBelowToCalls, tookBelow, tcpReading]
+                              · rw [List.flatMap_append, hRel.kept.above, tookAbove_append, List.nil_append]
+                                simp [tcpHostForm, HostCalls.form, reductionCalls, reductionBatch, reductionTags,
+                                  CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
+                              · change List.Forall₂ tcpReading.up (ups _) ((_ ++ _).flatMap CallsEv.up)
+                                rw [ups_append, List.flatMap_append]
+                                exact forall₂_append hRel.kept.up (by
+                                  simp [reductionCalls, reductionBatch, reductionTags, ups, Calls.Ev.asUp,
+                                    CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
+                              · change List.Forall₂ tcpReading.down (downs _) ((_ ++ _).flatMap CallsEv.down)
+                                rw [downs_append, List.flatMap_append]
+                                exact forall₂_append hRel.kept.down (by
+                                  simp [reductionCalls, reductionBatch, reductionTags, downs, Calls.Ev.asDown,
+                                    CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down])
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
-                              exact ?_
+                              refine
+                                { kept := postKept
+                                  clock_inv := postClock
+                                  host_queue := ?_
+                                  witness := ⟨csNext, nextReads, postRows, ?_, ?_⟩
+                                  no_wire_close := ?_
+                                  open_first := ?_ }
+                              · exact ?_
+                              · exact ?_
+                              · exact ?_
+                              · rw [reductionCallsLog]
+                                refine clockedRel.no_wire_close.append ?_
+                                change NoWireClose [_ , _, _]
+                                exact (NoWireClose.conn (by intro _ impossible; cases impossible)).append
+                                  ((NoWireClose.conn (by intro _ impossible; cases impossible)).append
+                                    (NoWireClose.conn (by intro _ impossible; cases impossible)))
+                              · rw [reductionCallsLog]
+                                refine clockedRel.open_first.append ?_
+                                change NoActiveOpen [_ , _, _]
+                                exact (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
+                                  ((NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
+                                    (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)))
                             refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
                               ⟨reductionCalls reported current, postRel, atCalls, ?_,
                                 (fun impossible => by cases impossible),
