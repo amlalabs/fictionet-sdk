@@ -8,11 +8,12 @@ public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.Client_locate
 public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_received_mask
-public import FictionetEngineDhcp.Groups.host_address
+public import FictionetEngineDhcp.Groups.reserved_host
 public import FictionetEngineDhcp.Groups.Client_ack_for
 public import FictionetEngineDhcp.Groups.Client_awaits_check
 public import FictionetEngineDhcp.Groups.Client_inform_ack

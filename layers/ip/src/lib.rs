@@ -97,6 +97,9 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
 /// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
 pub type Send = IpSend<u32, ()>;
 
+/// UDP's protocol number (RFC 768).
+const UDP: u8 = 17;
+
 /// The most octets a 16-bit length field says.
 ///
 /// RFC 791 3.1: "Total Length is the length of the datagram ... in octets,
@@ -270,6 +273,44 @@ impl Config {
     }
 }
 
+/// Whether an IPv4 SEND with a source on this network (`source`, in
+/// 0.0.0.0/8) to `destination` is the one such SEND IP makes: part of an
+/// address initialization (`initializing`, from the binding that acquires
+/// the host's address), over UDP, from 0.0.0.0 exactly, to the limited
+/// broadcast address. RFC 1122 section 3.2.1.3 (a) and (b): {0, 0} and {0,
+/// Host-number} "MUST NOT be sent, except as a source address as part of
+/// an initialization procedure by which the host learns its own IP
+/// address"; this host's one such procedure, DHCP (RFC 2131 section 4.1),
+/// broadcasts from {0, 0} over UDP. It names no port.
+const fn initialization4(send: &Send, source: u32, destination: u32) -> bool {
+    send.initializing & (send.protocol == UDP) & (source == 0) & (destination == u32::MAX)
+}
+
+/// The top 104 bits of every solicited-node multicast group,
+/// `FF02:0:0:0:0:1:FF00::/104` (RFC 4291 section 2.7.1).
+const SOLICITED_NODE_PREFIX: u128 = 0x00ff_0200_0000_0000_0000_0000_01ff;
+
+/// The all-routers multicast group `FF02::2` (RFC 4291 section 2.7.1).
+const ALL_ROUTERS6: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
+
+/// Whether an IPv6 SEND from the unspecified address `::` to `destination`
+/// is one of address initialization, the datagram itself saying so: an
+/// initializing `ICMPv6` datagram with Hop Limit 255 to a solicited-node
+/// group (Duplicate Address Detection's Neighbor Solicitation, RFC 4862
+/// section 5.4.2: "the IP Source Address is set to the unspecified
+/// address" and "the solicited-node multicast address of the target") or
+/// to all-routers (a Router Solicitation, RFC 4861 sections 6.3.7 and 4.1).
+/// RFC 4291 section 2.5.2: `::` is used "in the Source Address field of any
+/// IPv6 packets sent by an initializing host before it has learned its own
+/// address". The initialization flag alone is not enough.
+const fn initialization6(send: &Send, destination: u128) -> bool {
+    let group = ((destination >> 24) == SOLICITED_NODE_PREFIX) | (destination == ALL_ROUTERS6);
+    send.initializing
+        & (send.protocol == ipv6::ICMPV6)
+        & matches!(send.hop_limit, Some(255))
+        & group
+}
+
 /// The mask of a prefix of `prefix` bits of 32.
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
@@ -374,7 +415,32 @@ pub struct Host<M: Memory> {
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
     pub link_mtu6: u32,
+    /// Whether a binding of the host's acquires its IPv4 address on a link
+    /// that addresses its frames, and so takes a unicast for it (`v4`'s
+    /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
+    acquiring4: Acquiring,
     pmtu4: [PathMtu4; PMTU4_SLOTS],
+}
+
+/// Whether the host takes a unicast IPv4 datagram to an address it does
+/// not hold because a binding of its own is acquiring its address.
+///
+/// RFC 2131 section 4.1: "If the broadcast bit is not set ... the server
+/// unicasts DHCPOFFER and DHCPACK messages to the client's hardware
+/// address and 'yiaddr' address", before the client holds it; RFC 1122
+/// section 3.2.1.3: "A host MUST silently discard an incoming datagram
+/// that is not destined for the host".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acquiring {
+    /// No: a datagram not destined for the host is discarded.
+    No,
+    /// A binding acquires the host's address, and the link addresses its
+    /// frames (Ethernet): a UDP datagram, whole, in a frame to this
+    /// interface's own link address, to a unicast address the host does
+    /// not hold, is handed up for that binding alone
+    /// (`Specific::Acquiring`). It never makes the address the host's, and
+    /// no ICMP error answers it.
+    OnLink,
 }
 
 impl<M: Memory> Host<M> {
@@ -422,6 +488,7 @@ impl<M: Memory> Host<M> {
             groups6: [NO_GROUP6; GROUPS],
             pmtu6: [NO_PMTU6; PMTU6_SLOTS],
             link_mtu6: 0,
+            acquiring4: Acquiring::No,
             pmtu4: [NO_PMTU4; PMTU4_SLOTS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
@@ -1173,7 +1240,7 @@ impl<M: Memory> Host<M> {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         if source == 0 {
-            if !send.initializing {
+            if !initialization6(send, destination) {
                 return Err(Sending::Never(SendRefusal::Arguments));
             }
         } else {
@@ -1197,8 +1264,8 @@ impl<M: Memory> Host<M> {
     /// TTL on IPv4, a source not assigned to this host or a this-network
     /// source outside address initialization, a this-network or loopback
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
-    /// no route, or a datagram longer than its length field says or the
-    /// link carries (this host does not fragment what it sends).
+    /// no route, or a datagram longer than its length field or MTU
+    /// permits. IPv4 uses the current path MTU and sends atomic datagrams.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -1219,15 +1286,15 @@ impl<M: Memory> Host<M> {
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 let source = u32::from_be_bytes(s);
+                let destination = u32::from_be_bytes(d);
                 let init_src = source >> 24 == 0;
                 if init_src {
-                    if !send.initializing {
+                    if !initialization4(send, source, destination) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
                 } else if !self.holds4(source) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let destination = u32::from_be_bytes(d);
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
@@ -1240,7 +1307,7 @@ impl<M: Memory> Host<M> {
                 } else {
                     self.next_hop4_for(source, destination, send.tos)
                 };
-                (v4::HEADER, self.payload_max.0, hop)
+                (v4::HEADER, self.payload_max4(destination), hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
@@ -1472,6 +1539,16 @@ impl<M: Memory> Ip<M> {
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
         );
+    }
+
+    /// Records whether an application is acquiring this interface's IPv4
+    /// address on a link that addresses its frames.
+    pub const fn set_acquiring4(&mut self, acquiring: bool) {
+        self.host.acquiring4 = if acquiring {
+            Acquiring::OnLink
+        } else {
+            Acquiring::No
+        };
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -1757,8 +1834,11 @@ impl<M: Memory> Holds for Ip<M> {
                     Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
                     Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
                 }
-            } else if matches!(slot.key.version, Version::V6) {
-                v6::released(&mut self.host, unit);
+            } else {
+                match slot.key.version {
+                    Version::V4 => v4::released(&mut self.host, slot.cast, unit),
+                    Version::V6 => v6::released(&mut self.host, unit),
+                }
             }
         }
         self.reasm.release();

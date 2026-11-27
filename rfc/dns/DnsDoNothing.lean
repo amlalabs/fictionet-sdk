@@ -97,15 +97,17 @@ with a soft error instead of asking again over TCP. -/
 def tcIgnored : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5)],
-    none, some .temporaryFailure, 1020, ([e1], [e1]), ([n1], [n1])⟩
+    none, some .temporaryFailure, 1020, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 
 theorem tcIgnored_fails : ¬ LookupOk requestor tcIgnored := by
   intro h
   have ha : tcIgnored.Answers true 1 0 q5 r5 :=
     answers_of (by decide +kernel)
-  obtain ⟨on, ⟨qs, qd, hq⟩, ht | ⟨hw, -⟩⟩ := h.2.2.2.2.2.2.2.2.2.1 1 0 q5 r5 ha rfl
+  obtain ⟨on, ⟨qs, qd, hq⟩, ht | ⟨-, -, hw⟩⟩ := h.2.2.2.2.2.2.2.2.2.1 1 0 q5 r5 ha rfl
   swap
-  · exact absurd hw (by decide +kernel)
+  · exact softError_none (by decide +kernel) (by decide +kernel) rfl
+      (Or.inr ⟨server2, by simp [tcIgnored], replyAt_none_of (by simp [tcIgnored])⟩) rfl rfl
+      (fun t c src dst b hm => by simp [tcIgnored] at hm) hw
   have hq0 : tcIgnored.queryAt 0 = some (.udp, client 40002, server, q5) := by decide +kernel
   rw [hq0] at hq
   cases hq

@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.table_drop_where_loop
+public import FictionetEngineDns.Groups.table_QueryOf
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.table_OwnedBy
@@ -108,10 +109,17 @@ def Dns.cancel
   Result (Dns L S A C Q P X)
   := do
   let (credits, s) ← lookup.remove_handle self.lookups handle
-  let i ← self.client_credits - credits
-  let q ←
-    table.drop_where table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
-      self.output handle
-  ok { self with client_credits := i, output := q, lookups := s }
+  if credits > 0#u64
+  then
+    let i ← self.client_credits - credits
+    let q ←
+      table.drop_where table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
+        self.output handle
+    ok { self with client_credits := i, output := q, lookups := s }
+  else
+    let q ←
+      table.drop_where table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
+        self.output handle
+    ok { self with output := q, lookups := s }
 
 end fictionet_engine_dns

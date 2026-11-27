@@ -5,6 +5,7 @@ public import FictionetEngineDhcp.Groups.BROADCAST
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
+public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,7 +42,10 @@ def Client.prepare_discover
     let i ←
       Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
         self
-    ok { self with discover_secs := i, discover_destination := BROADCAST }
+    let self1 ←
+      Client.clear_offers coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst { self with discover_secs := i }
+    ok { self1 with choose_at := none, discover_destination := BROADCAST }
   else ok { self with discover_destination := BROADCAST }
 
 end fictionet_engine_dhcp

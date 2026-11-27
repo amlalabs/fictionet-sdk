@@ -2586,6 +2586,8 @@ def QuestionsMatch (msg : Slice U8) : List dns_message.Event → List Dns.Questi
       qev.kind.val = q.qtype.val ∧ qev.class.val = q.qclass.val ∧
       qev.name.wire.start.val < qev.name.wire.end.val ∧
       qev.name.wire.end.val + 4 ≤ msg.val.length ∧
+      (∃ tbl tbl', Dns.decodeQuestion wire(msg.val) tbl qev.name.wire.start.val =
+        .ok (q, qev.name.wire.end.val + 4, tbl')) ∧
       QuestionsMatch msg evs qs
   | _, _ => False
 
@@ -2616,7 +2618,7 @@ theorem questionsMatch_append (msg : Slice U8) : ∀ evs1 qs1 evs2 qs2,
   | cons e es ih =>
     intro qs1 evs2 qs2 h1 h2
     cases e <;> cases qs1 <;> simp [QuestionsMatch] at h1 ⊢
-    exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, ih _ _ _ h1.2.2.2.2 h2⟩
+    exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, ih _ _ _ h1.2.2.2.2.2 h2⟩
 
 theorem recordsMatch_append (msg : Slice U8) (sec : dns_message.Section) : ∀ evs1 rs1 evs2 rs2,
     RecordsMatch msg sec evs1 rs1 → RecordsMatch msg sec evs2 rs2 →
@@ -2792,6 +2794,7 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
           pos.val + 5 * k ≤ e ∧ e ≤ msg.val.length ∧
           ∃ lRem evsQ posE mE,
             evsQ.length = k ∧ QuestionsMatch msg evsQ qs ∧
+            (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = pos.val) ∧
             posE.val = e ∧
             ((c1 = 0 ∧ c2 = 0 ∧ c3 = 0 ∧
               List.foldlM (parseStep msg) (pos, m, evs, none, false) l =
@@ -2877,10 +2880,17 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
             (by simpa [hopt] using hcomp) (by omega) (by rw [hsec0]; exact hcnt0)
         simp only [hsec0, ↓reduceIte, Nat.add_sub_cancel, show (0 : Nat) ≠ 1 by decide,
           show (0 : Nat) ≠ 2 by decide, show (0 : Nat) ≠ 3 by decide] at hdone_iff hcont_props
+        have hhead1 : ∀ (qev' : dns_message.Question) (rest tail : List dns_message.Event),
+            dns_message.Event.Question qev :: tail = .Question qev' :: rest →
+              qev'.name.wire.start.val = pos.val := by
+          intro qev' rest tail h2
+          simp only [List.cons.injEq, dns_message.Event.Question.injEq] at h2
+          rw [← h2.1, hqs]
         have hqmatch1 : QuestionsMatch msg [.Question qev] [q] := by
-          refine ⟨hqk, hqc, ?_, ?_, trivial⟩
+          refine ⟨hqk, hqc, ?_, ?_, ⟨tbl, tbl1, ?_⟩, trivial⟩
           · rw [hqs]; omega
           · omega
+          · rw [hqs, hqe]; exact hdq
         simp only [Bind.bind, Except.bind]
         cases hdqs : Dns.decodeQuestions wire(msg.val) k tbl1 e1 with
         | error errRest =>
@@ -2925,7 +2935,8 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
                   ok (DnsRData.mkUsize e1, { m1 with out := none }, evs ++ [.Question qev], none, true) := by
                 simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hdone]
               refine ⟨ls, [.Question qev], DnsRData.mkUsize e1, { m1 with out := none },
-                rfl, hqmatch1, DnsRData.mkUsize_val _ (by omega), Or.inl ?_⟩
+                rfl, hqmatch1, fun qev' rest h => hhead1 qev' rest [] h,
+                DnsRData.mkUsize_val _ (by omega), Or.inl ?_⟩
               refine ⟨hall0.1, hall0.2.1, hall0.2.2, ?_, (hdone_props hdone).2.2.2⟩
               rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
             · have hposC : c1 > 0 ∨ c2 > 0 ∨ c3 > 0 := by omega
@@ -2945,7 +2956,8 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
                 · rw [h4] at hst1; simp at hst1; exact absurd hst1 hndone
                 · simp [h4] at hst1; omega
               refine ⟨ls, [.Question qev], DnsRData.mkUsize e1, { m1 with out := none },
-                rfl, hqmatch1, DnsRData.mkUsize_val _ (by omega), Or.inr ⟨hposC, hfuel_ls,
+                rfl, hqmatch1, fun qev' rest h => hhead1 qev' rest [] h,
+                DnsRData.mkUsize_val _ (by omega), Or.inr ⟨hposC, hfuel_ls,
                 fold_step_cons msg x ls _ _ hstep0, m1.section.val, hsec_pos, hsec_le3, ?_, ?_, ?_, hready1⟩⟩
               · intro hc1p; by_contra hne1
                 have hgt1 : 1 < ({ m1 with out := none } : RM).section.val := by simp; omega
@@ -2980,9 +2992,10 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
               c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls)
               (fun _ => hready1)
             rw [DnsRData.mkUsize_val _ (by omega), hdqs] at hih
-            obtain ⟨heF_ge, heF_le, lRem, evsQ', posE, mE, hlenQ', hqm', hposE, hcases⟩ := hih.2 (by omega)
+            obtain ⟨heF_ge, heF_le, lRem, evsQ', posE, mE, hlenQ', hqm', -, hposE, hcases⟩ := hih.2 (by omega)
             refine ⟨by omega, heF_le, lRem, .Question qev :: evsQ', posE, mE, by simp [hlenQ'],
-              questionsMatch_append msg [.Question qev] [q] evsQ' qs hqmatch1 hqm', hposE, ?_⟩
+              questionsMatch_append msg [.Question qev] [q] evsQ' qs hqmatch1 hqm',
+              fun qev' rest h => hhead1 qev' rest evsQ' h, hposE, ?_⟩
             rcases hcases with ⟨hc10, hc20, hc30, hfoldE, hoptE⟩ | ⟨hposC, hfl, hfoldE, secN, hs1, hs3, h1, h2, h3, hrN⟩
             · left; refine ⟨hc10, hc20, hc30, ?_, hoptE⟩
               rw [fold_step_cons msg x ls _ _ hstep0, hfoldE, List.append_assoc]; rfl
@@ -3134,7 +3147,7 @@ theorem questionsMatch_length (msg : Slice U8) :
   | cons e es ih =>
     intro qs hm
     cases e <;> cases qs <;> simp [QuestionsMatch] at hm
-    exact congrArg Nat.succ (ih _ hm.2.2.2.2)
+    exact congrArg Nat.succ (ih _ hm.2.2.2.2.2)
 
 /-- Predicate that a single `dns_message.Record` event carries the fields of `o : Dns.Opt`. -/
 def OptRecMatches (msg : Slice U8) (rec : dns_message.Record) (o : Dns.Opt) : Prop :=
@@ -3849,6 +3862,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
            evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
            Dns.decodeHeader wire(msg.val) = m.header ∧
            QuestionsMatch msg evsQ m.question ∧
+           (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
            RecordsMatch msg .Answer evsAn (m.answer.map .rr) ∧
            RecordsMatch msg .Authority evsNs (m.authority.map .rr) ∧
            RecordsMatch msg .Additional evsAr m.additional ∧
@@ -3863,6 +3877,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
         | some qs =>
           ∃ h evsQ rest, evs = .Header h :: (evsQ ++ rest) ∧
             evsQ.length = qs.length ∧ QuestionsMatch msg evsQ qs ∧
+            (∀ qev rest', evsQ = .Question qev :: rest' → qev.name.wire.start.val = 12) ∧
             (∀ e ∈ rest, match e with | .Record _ _ => True | _ => False)
         | none =>
           errOpt.isSome = true ∧
@@ -3997,13 +4012,13 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
         Bind.bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
       by_cases h12eq : 12 = msg.val.length
       · rw [ite_eq_right (not_not.mpr h12eq)]
-        exact ⟨by simp, by simp [h12eq], hdr, [], [], [], [], rfl, rfl, trivial, trivial, trivial, trivial, rfl, rfl, by simp [Dns.optCount]⟩
+        exact ⟨by simp, by simp [h12eq], hdr, [], [], [], [], rfl, rfl, trivial, (fun _ _ h => by cases h), trivial, trivial, trivial, rfl, rfl, by simp [Dns.optCount]⟩
       · rw [ite_eq_left h12eq]
         right; left; exact h12eq
     · intro _
       simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = 0 from hc00,
         Dns.decodeQuestions, pure, Except.pure]
-      exact ⟨hdr, [], [], rfl, rfl, trivial, fun _ h => by cases h⟩
+      exact ⟨hdr, [], [], rfl, rfl, trivial, (fun _ _ h => by cases h), fun _ h => by cases h⟩
     · intro o ho
       simp only [Dns.recoveredOpt, List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
         show Dns.be16 wire(msg.val) 4 = 0 from hc00, show Dns.be16 wire(msg.val) 6 = 0 from hc10,
@@ -4657,11 +4672,11 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
               · rw [ite_eq_left htr] at hd; simp only [Except.ok.injEq] at hd; cases hd; exact ⟨rfl, rfl⟩
               rw [ite_eq_right htr] at hd; cases hd
           exact ⟨he, hp, hdr, [], evsAn, evsNs, evsAr, by simpa using hevs, hm_q.2,
-            by rw [hm_q.1]; trivial, h1, h2, h3, h4, h5, h6⟩
+            by rw [hm_q.1]; trivial, (fun _ _ h => by cases h), h1, h2, h3, h4, h5, h6⟩
       · intro _
         simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hc00,
           Dns.decodeQuestions, pure, Except.pure]
-        exact ⟨hdr, [], evsR, rfl, rfl, trivial, hallR⟩
+        exact ⟨hdr, [], evsR, rfl, rfl, trivial, (fun _ _ h => by cases h), hallR⟩
       · intro o ho
         obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
         exact ⟨hoptT, rec, List.mem_cons_of_mem _ hmem, horm⟩
@@ -4702,7 +4717,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
       | ok rq =>
         obtain ⟨qs, eQ, tblQ⟩ := rq
         rw [show (12#usize : Usize).val = 12 from rfl, hdq] at hqloop
-        obtain ⟨heQ_ge, heQ_le, lRem, evsQ, posE, mE, hlenQ, hqm, hposE, hcases⟩ := hqloop.2 hc0p
+        obtain ⟨heQ_ge, heQ_le, lRem, evsQ, posE, mE, hlenQ, hqm, hhead, hposE, hcases⟩ := hqloop.2 hc0p
         rcases hcases with ⟨hc10, hc20, hc30, hfoldE, hoptE⟩ | ⟨hposR, hfuelR, hfoldE, secNext, hs1N, hs3N, h1N, h2N, h3N, hreadyN⟩
         · refine ⟨p0, posE, mE, .Header hdr :: evsQ, none, hp0,
             by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH]; simpa using hfoldE, ?_, ?_, ?_, ?_⟩
@@ -4721,12 +4736,12 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
               throw, throwThe, MonadExceptOf.throw]
             by_cases htr : eQ = msg.val.length
             · simp only [htr, ne_eq, not_true_eq_false, ↓reduceIte]
-              exact ⟨by simp, by rw [hposE, htr], hdr, evsQ, [], [], [], by simp, by simp, hqm, trivial, trivial, trivial, rfl, rfl, by decide⟩
+              exact ⟨by simp, by rw [hposE, htr], hdr, evsQ, [], [], [], by simp, by simp, hqm, hhead, trivial, trivial, trivial, rfl, rfl, by decide⟩
             · simp only [htr, ne_eq, not_false_eq_true, ↓reduceIte]
               right; left; rw [hposE]; exact htr
           · intro _
             simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
-            exact ⟨hdr, evsQ, [], by simp, by rw [questionsMatch_length msg evsQ qs hqm], hqm, fun _ h => by cases h⟩
+            exact ⟨hdr, evsQ, [], by simp, by rw [questionsMatch_length msg evsQ qs hqm], hqm, hhead, fun _ h => by cases h⟩
           · intro o ho
             unfold Dns.recoveredOpt at ho
             simp only [List.length_map, show ¬ msg.val.length < 12 by omega, ↓reduceIte,
@@ -4771,10 +4786,10 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
                   · rw [ite_eq_left htr] at hd; simp only [Except.ok.injEq] at hd; cases hd; exact ⟨rfl, rfl⟩
                   rw [ite_eq_right htr] at hd; cases hd
               exact ⟨he, hp, hdr, evsQ, evsAn, evsNs, evsAr, by rw [hevs]; simp [List.append_assoc],
-                hm_q.2, by rw [hm_q.1]; exact hqm, h1, h2, h3, h4, h5, h6⟩
+                hm_q.2, by rw [hm_q.1]; exact hqm, hhead, h1, h2, h3, h4, h5, h6⟩
           · intro _
             simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
-            exact ⟨hdr, evsQ, evsR, rfl, questionsMatch_length msg evsQ qs hqm, hqm, hallR⟩
+            exact ⟨hdr, evsQ, evsR, rfl, questionsMatch_length msg evsQ qs hqm, hqm, hhead, hallR⟩
           · intro o ho
             obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
             exact ⟨hoptT, rec, List.mem_cons_of_mem _ (List.mem_append_right _ hmem), horm⟩
@@ -4864,7 +4879,7 @@ theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
     | error _ => rw [hd] at hdec; exact hdec
     | ok m =>
       rw [hd] at hdec
-      obtain ⟨he, hp, h, evsQ, evsAn, evsNs, evsAr, hevs, hdh, hqm, hrmAn, hrmNs, hrmAr, hpan, hpns, hoc⟩ := hdec
+      obtain ⟨he, hp, h, evsQ, evsAn, evsNs, evsAr, hevs, hdh, hqm, -, hrmAn, hrmNs, hrmAr, hpan, hpns, hoc⟩ := hdec
       refine ⟨he, hp, h, evsQ, evsAn, evsNs, evsAr, hevs, hdh,
         questionsMatch_length msg evsQ m.question hqm, ?_, ?_,
         recordsMatch_length msg .Additional evsAr m.additional hrmAr, hpan, hpns, hoc⟩
@@ -4880,7 +4895,7 @@ theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
     | none => rw [hq] at h; exact h
     | some qs =>
       rw [hq] at h
-      obtain ⟨h', evsQ, rest, hevs, hlen, -, hrest⟩ := h
+      obtain ⟨h', evsQ, rest, hevs, hlen, -, -, hrest⟩ := h
       exact ⟨h', evsQ, rest, hevs, hlen, hrest⟩
 
 end DnsMessage

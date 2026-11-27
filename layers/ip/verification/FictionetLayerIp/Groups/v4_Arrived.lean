@@ -9,7 +9,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ip_protocol_TCP
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_specific
@@ -100,6 +100,7 @@ def v4.quoted
               | v4.Cast4.Broadcast => ok false
               | v4.Cast4.Multicast => ok false
               | v4.Cast4.Not => ok false
+              | v4.Cast4.Acquiring => ok false
             let s1 ← v4.specific memoryMemoryInst host b
             ok (some (fictionet_interface_datagrams.Up.Upward
               (fictionet_interface_datagrams.Upward.Error protocol
@@ -128,6 +129,7 @@ def v4.quoted
             | v4.Cast4.Broadcast => ok false
             | v4.Cast4.Multicast => ok false
             | v4.Cast4.Not => ok false
+            | v4.Cast4.Acquiring => ok false
           let s1 ← v4.specific memoryMemoryInst host b
           ok (some (fictionet_interface_datagrams.Up.Upward
             (fictionet_interface_datagrams.Upward.Error protocol

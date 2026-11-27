@@ -278,17 +278,17 @@ theorem sampleAck_d59 : sampleAckMsg.durationOpt 59 = none := by decide +kernel
 
 theorem sampleAck_leaseFrom :
     Dhcp.LeaseFrom 1000 sampleAckMsg sampleSpecLease := by
-  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_, ?_, ?_, ?_⟩
-  · rw [sampleAck_d51]; rfl
-  · intro d hd; rw [sampleAck_d58] at hd; cases hd
-  · intro d hd; rw [sampleAck_d59] at hd; cases hd
-  · unfold Dhcp.LeaseTimesOk; decide
+  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_,
+    Dhcp.leaseTimers_of_ordered sampleAck_d51 sampleAck_d58 sampleAck_d59 (fun h => by cases h)
+      (by unfold Dhcp.LeaseTimesOk; decide), by decide +kernel⟩
+  rw [sampleAck_d51]; rfl
 
 theorem sampleAck_leaseShould0 :
     Dhcp.LeaseTimesShould 0 1000 sampleAckMsg sampleSpecLease := by
   unfold Dhcp.LeaseTimesShould
   rw [sampleAck_d51, sampleAck_d58, sampleAck_d59]
   dsimp only
+  intro _
   refine ⟨⟨1801000, rfl, by decide, by decide⟩, ⟨3151000, rfl, by decide, by decide⟩⟩
 
 theorem sampleAck_matches :

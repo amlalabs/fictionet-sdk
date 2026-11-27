@@ -167,7 +167,7 @@ theorem r3_c3_pos_keepalive_computed_checksum (mode : TunnelMode) :
         headerLen, maxLength, List.length_cons, List.length_nil, List.isEmpty_nil,
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, false_implies, true_and]
       omega
-    have hok : SourceOk (tunnelFacts6 mode) exHost6 :=
+    have hok : SourceOk (tunnelFacts6 mode) exHost6 reqKeepalive.destination :=
       Or.inl ⟨List.mem_cons_self, by decide, by decide⟩
     have hsent := sendVia_allowed (tunnelFacts6 mode) reqKeepalive exHost6 hfit rfl hok rfl
     simp only [sendVia, ipAddrs, reqKeepalive, reqZeroTunnel, exHost6, exPeer6] at hsent

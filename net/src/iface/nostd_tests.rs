@@ -59,9 +59,12 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
         .unwrap();
 
     let slice = &mut sockets.tcp.rows.storage.as_mut()[..1];
-    let mut udp = sockets
-        .udp
-        .make_tx_view::<false>(slice, &sockets.udp_addresses, 0);
+    let mut udp = sockets.udp.make_tx_view::<false, true>(
+        slice,
+        &mut sockets.kept[..],
+        &sockets.udp_addresses,
+        0,
+    );
     assert!(matches!(
         iface.stack.prepare_udp_eth(&mut udp),
         UdpEthStep::DrainLink

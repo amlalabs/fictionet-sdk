@@ -14,7 +14,6 @@ public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
 public import FictionetEngineDns.Groups.Dns_has_connection
-public import FictionetEngineDns.Groups.Dns_established
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

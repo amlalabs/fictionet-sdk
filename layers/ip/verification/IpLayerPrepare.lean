@@ -120,7 +120,7 @@ private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (ds.map (Whole.Ev.outTooBig (max now.val h0.now.val))) q1 ∧
       q1 = { q with owed := q1.owed } ∧
-      q1.owed = q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ∧
+      q1.owed = q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ∧
       h1.want_wake = h0.want_wake ∧
       h1.icmp.count = h0.icmp.count ∧
       h1.icmp.len.val + ds.length = h0.icmp.len.val ∧
@@ -128,7 +128,8 @@ private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (ds ≠ [] → h1.now.val = max now.val h0.now.val) ∧
       (∀ f rest, q1.owed = f :: rest →
         decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-          f.bytes.length ≤ q1.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes)) := by
+          f.bytes.length ≤ min (q1.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+              (q1.paths.sendLimit (q1.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes))) := by
   by_cases hz : (h0.icmp.len != 0#usize) = true
   · obtain ⟨i', n', q1, ds, hsettle, hft, hnnil, hncons, hinv1⟩ :=
       IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 { s with host := h0 } q now
@@ -284,7 +285,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max now.val s.host.now.val)) ∧
-      (o = none → q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) = []) ∧
+      (o = none → q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) = []) ∧
       (q'.owed = [] → o = none) ∧
       (o = none → q'.owed = []) ∧
       (∀ f rest, q'.owed = f :: rest →
@@ -293,13 +294,14 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hd.requested.bytes.val = f.bytes.length ∧
           hd.requested.tos.val = f.tos ∧ hd.least.val = 0 ∧
           (decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-            f.bytes.length ≤ q'.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes))) ∧
+            f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+              (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))) ∧
       (∀ kr ∈ q'.reasm, max now.val s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
   obtain ⟨ww1, hww_step, hww1_ne0, hww1_arm, hww1_wt, hww1_gt, hww1_clr⟩ :=
     prepare_want_wake_spec s.host.want_wake now s.host.now
   let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax, linkMtu := hinv.linkMtu,
+    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -307,7 +309,7 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
       sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
       defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound,
-      v4Live := hinv.v4Live, pmtu := hinv.pmtu }
+      v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
   have hr46z : (s.host.routes4_len ||| s.host.routes6_len) = 0#usize := by
     rw [hinv.defaults.2.1, hinv.defaults.2.2]; decide
   have hprep_body :
@@ -399,19 +401,24 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hfmem : f ∈ q2.owed := by rw [hq2]; exact List.mem_cons_self
     have hflen : f.bytes.length ≤ c.mtu.val := (hinv2.owedOk f hfmem).1
     refine ⟨hd, hsome, hl, by omega, hnh, hby, htos, hleast, fun h6 => ?_⟩
-    rw [hpaths2]
     cases hq1o : q1.owed with
     | nil =>
       rw [hq1o, List.nil_append] at hx
       have hfx : f ∈ x := by rw [← hx, hq2]; exact List.mem_cons_self
       have h1280 := hxs f hfx
-      rw [← hpaths2]
-      exact fits_sendLimit (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hinv2.paths _ (by omega)
+      exact fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl hinv2.paths
+        (by omega) hinv2.pmax.2.2.2.1 hinv2.pmax.2.2.2.2
     | cons f1 r1 =>
       rw [hq1o, List.cons_append, hq2] at hx
       injection hx with hf1 _
       subst hf1
-      exact hfits1 f r1 hq1o h6
+      have unchanged : q2.linkMtu6 = q1.linkMtu6 := by
+        apply IpLayerRuns.runs_linkMtu_frame hruns2
+        intro parameters present
+        have noInput := (hio2 (.linkMtu parameters) present).1
+        simp [Whole.whole, Machines.Rfc.ofSteps] at noInput
+      simpa only [hpaths2, Whole.State.cfg6, HostConfig.withLinkMtu6, unchanged] using
+        hfits1 f r1 hq1o h6
   · intro kr hkr
     rw [← ht1]
     exact hndue2 kr hkr

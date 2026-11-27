@@ -93,11 +93,232 @@ theorem start_spec (q : Slice U8) (h12 : 12 ≤ q.val.length) :
     ∃ Q, responder.read.start q = ok Q ∧
       Q.id.val = Dns.be16 wire(q.val) 0 ∧ Q.flags.val = Dns.be16 wire(q.val) 2 ∧
       Q.qdcount.val = Dns.be16 wire(q.val) 4 ∧
-      Q.questions.val = 0 ∧ Q.opts.val = 0 := by
+      Q.questions.val = 0 ∧ Q.opts.val = 0 ∧ Q.first = none ∧ Q.opt = none := by
   obtain ⟨i, hi, hiv⟩ := be16_spec q 0#usize (by simp; omega)
   obtain ⟨f, hf, hfv⟩ := be16_spec q 2#usize (by simp; omega)
   obtain ⟨c, hc, hcv⟩ := be16_spec q 4#usize (by simp; omega)
-  refine ⟨_, by unfold responder.read.start; simp [hi, hf, hc]; rfl, hiv, hfv, hcv, rfl, rfl⟩
+  refine ⟨_, by unfold responder.read.start; simp [hi, hf, hc]; rfl, hiv, hfv, hcv, rfl, rfl, rfl, rfl⟩
+
+/-! ## What the reader keeps of the events -/
+
+/-- The first question among events, as `take` keeps it. -/
+def firstAsked (evs : List fictionet_proto_dns.dns_message.Event) : Option responder.read.Asked :=
+  evs.findSome? fun e => match e with
+    | .Question a => some ⟨a.name.wire, a.kind, a.class⟩
+    | _ => none
+
+/-- Whether an event is an OPT record of the additional section. -/
+def isOptEvent : fictionet_proto_dns.dns_message.Event → Bool
+  | .Record .Additional r => r.kind == 41#u16
+  | _ => false
+
+/-- Whether an event is a question. -/
+def isQuestionEvent : fictionet_proto_dns.dns_message.Event → Bool
+  | .Question _ => true
+  | _ => false
+
+/-- The first OPT record among events, as `take` keeps it. -/
+def firstOpt (evs : List fictionet_proto_dns.dns_message.Event) : Option responder.read.Opt :=
+  evs.findSome? fun e => match e with
+    | .Record .Additional r => if r.kind = 41#u16 then some ⟨r.class, r.ttl⟩ else none
+    | _ => none
+
+/-- What a query read from the events `evs` holds: their first question
+and how many questions, their first OPT record of the additional section
+and how many. -/
+def Kept (query : responder.read.Query) (evs : List fictionet_proto_dns.dns_message.Event) : Prop :=
+  query.first = firstAsked evs ∧ query.questions.val = evs.countP isQuestionEvent ∧
+  query.opt = firstOpt evs ∧ query.opts.val = evs.countP isOptEvent
+
+theorem firstAsked_none (evs : List fictionet_proto_dns.dns_message.Event)
+    (h : evs.countP isQuestionEvent = 0) : firstAsked evs = none := by
+  induction evs with
+  | nil => rfl
+  | cons e es ih =>
+    cases e with
+    | Question a => simp [List.countP_cons, isQuestionEvent] at h
+    | Header _ =>
+      simp only [List.countP_cons, isQuestionEvent] at h
+      simp [firstAsked, List.findSome?_cons] at ih ⊢
+      exact ih (by simpa using h)
+    | Record _ _ =>
+      simp only [List.countP_cons, isQuestionEvent] at h
+      simp [firstAsked, List.findSome?_cons] at ih ⊢
+      exact ih (by simpa using h)
+
+theorem firstOpt_none (evs : List fictionet_proto_dns.dns_message.Event)
+    (h : evs.countP isOptEvent = 0) : firstOpt evs = none := by
+  induction evs with
+  | nil => rfl
+  | cons e es ih =>
+    have h' : es.countP isOptEvent = 0 := by
+      rw [List.countP_cons] at h; omega
+    have hih := ih h'
+    cases e with
+    | Header _ => simpa [firstOpt, List.findSome?_cons] using hih
+    | Question _ => simpa [firstOpt, List.findSome?_cons] using hih
+    | Record sec r =>
+      cases sec with
+      | Answer => simpa [firstOpt, List.findSome?_cons] using hih
+      | Authority => simpa [firstOpt, List.findSome?_cons] using hih
+      | Additional =>
+        by_cases hk : r.kind = 41#u16
+        · simp [List.countP_cons, isOptEvent, hk] at h
+        · simpa [firstOpt, List.findSome?_cons, hk] using hih
+
+theorem firstAsked_append (evs : List fictionet_proto_dns.dns_message.Event)
+    (e : fictionet_proto_dns.dns_message.Event) :
+    firstAsked (evs ++ [e]) = (firstAsked evs).or (firstAsked [e]) := by
+  unfold firstAsked
+  rw [List.findSome?_append]
+
+theorem firstOpt_append (evs : List fictionet_proto_dns.dns_message.Event)
+    (e : fictionet_proto_dns.dns_message.Event) :
+    firstOpt (evs ++ [e]) = (firstOpt evs).or (firstOpt [e]) := by
+  unfold firstOpt
+  rw [List.findSome?_append]
+
+theorem firstAsked_some (evs : List fictionet_proto_dns.dns_message.Event)
+    (h : 0 < evs.countP isQuestionEvent) : (firstAsked evs).isSome := by
+  obtain ⟨e, he, hq⟩ := List.countP_pos_iff.mp h
+  unfold firstAsked
+  rw [List.findSome?_isSome_iff]
+  refine ⟨e, he, ?_⟩
+  cases e <;> simp_all [isQuestionEvent]
+
+theorem firstOpt_some (evs : List fictionet_proto_dns.dns_message.Event)
+    (h : 0 < evs.countP isOptEvent) : (firstOpt evs).isSome := by
+  obtain ⟨e, he, hq⟩ := List.countP_pos_iff.mp h
+  unfold firstOpt
+  rw [List.findSome?_isSome_iff]
+  refine ⟨e, he, ?_⟩
+  cases e with
+  | Header _ => simp [isOptEvent] at hq
+  | Question _ => simp [isOptEvent] at hq
+  | Record sec r =>
+    cases sec <;> simp_all [isOptEvent]
+
+/-- `take` keeps `Kept` as the events grow by one. -/
+theorem take_kept (query query' : responder.read.Query) (evs : List fictionet_proto_dns.dns_message.Event)
+    (ev : fictionet_proto_dns.dns_message.Event) (hk : Kept query evs)
+    (hq : query.questions.val + 1 ≤ Usize.max) (ho : query.opts.val + 1 ≤ Usize.max)
+    (ht : responder.read.take query ev = ok query') : Kept query' (evs ++ [ev]) := by
+  obtain ⟨hf, hqc, hop, hoc⟩ := hk
+  unfold responder.read.take at ht
+  cases ev with
+  | Header _ =>
+    rw [ok.injEq] at ht; subst ht
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [firstAsked_append, hf]; simp [firstAsked]
+    · rw [List.countP_append, hqc]; simp [isQuestionEvent]
+    · rw [firstOpt_append, hop]; simp [firstOpt]
+    · rw [List.countP_append, hoc]; simp [isOptEvent]
+  | Question asked =>
+    obtain ⟨n, hn, hnv⟩ := usize_succ query.questions hq
+    have hop' : firstOpt (evs ++ [fictionet_proto_dns.dns_message.Event.Question asked]) = firstOpt evs := by
+      rw [firstOpt_append]; simp [firstOpt]
+    have hoc' : (evs ++ [fictionet_proto_dns.dns_message.Event.Question asked]).countP isOptEvent = evs.countP isOptEvent := by
+      rw [List.countP_append]; simp [isOptEvent]
+    have hqc' : (evs ++ [fictionet_proto_dns.dns_message.Event.Question asked]).countP isQuestionEvent = evs.countP isQuestionEvent + 1 := by
+      rw [List.countP_append]; simp [isQuestionEvent]
+    by_cases h0 : query.questions = 0#usize
+    · have h0v : query.questions.val = 0 := by simp [h0]
+      have hn' := hn
+      rw [h0] at hn'
+      simp only [h0, ↓reduceIte, bind_ok, hn', ok.injEq] at ht
+      subst ht
+      have hnone : firstAsked evs = none := firstAsked_none evs (by omega)
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show _ = _
+        rw [firstAsked_append, hnone]; simp [firstAsked]
+      · show _ = _
+        rw [hqc']; simp only at hnv ⊢; omega
+      · show _ = _
+        rw [hop', hop]
+      · show _ = _
+        rw [hoc', hoc]
+    · simp only [h0, ↓reduceIte, bind_ok, hn, ok.injEq] at ht
+      subst ht
+      have hpos : 0 < evs.countP isQuestionEvent := by
+        have : query.questions.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simp [h]))
+        omega
+      have hsome := firstAsked_some evs hpos
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show _ = _
+        rw [firstAsked_append, hf]
+        cases h : firstAsked evs with
+        | none => rw [h] at hsome; cases hsome
+        | some a => rfl
+      · show _ = _
+        rw [hqc']; simp only at hnv ⊢; omega
+      · show _ = _
+        rw [hop', hop]
+      · show _ = _
+        rw [hoc', hoc]
+  | Record sec record =>
+    obtain ⟨n, hn, hnv⟩ := usize_succ query.opts ho
+    have hfa' : firstAsked (evs ++ [fictionet_proto_dns.dns_message.Event.Record sec record]) = firstAsked evs := by
+      rw [firstAsked_append]; simp [firstAsked]
+    have hqc' : (evs ++ [fictionet_proto_dns.dns_message.Event.Record sec record]).countP isQuestionEvent = evs.countP isQuestionEvent := by
+      rw [List.countP_append]; simp [isQuestionEvent]
+    have hplain : firstOpt [fictionet_proto_dns.dns_message.Event.Record sec record] = none → isOptEvent (fictionet_proto_dns.dns_message.Event.Record sec record) = false →
+        query' = query → Kept query' (evs ++ [fictionet_proto_dns.dns_message.Event.Record sec record]) := by
+      intro h1 h2 h3
+      subst h3
+      refine ⟨by rw [hfa', hf], by rw [hqc', hqc], ?_, ?_⟩
+      · rw [firstOpt_append, hop, h1]; simp
+      · rw [List.countP_append, hoc]; simp [h2]
+    cases sec with
+    | Answer =>
+      simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ht
+      exact hplain (by simp [firstOpt]) (by simp [isOptEvent]) ht.symm
+    | Authority =>
+      simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ht
+      exact hplain (by simp [firstOpt]) (by simp [isOptEvent]) ht.symm
+    | Additional =>
+      by_cases hk : record.kind = 41#u16
+      · have hoc' : (evs ++ [fictionet_proto_dns.dns_message.Event.Record .Additional record]).countP isOptEvent =
+            evs.countP isOptEvent + 1 := by
+          rw [List.countP_append]; simp [isOptEvent, hk]
+        by_cases h0 : query.opts = 0#usize
+        · have h0v : query.opts.val = 0 := by simp [h0]
+          have hn' := hn
+          rw [h0] at hn'
+          simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn',
+            ok.injEq] at ht
+          subst ht
+          have hnone : firstOpt evs = none := firstOpt_none evs (by omega)
+          refine ⟨?_, ?_, ?_, ?_⟩
+          · show _ = _
+            rw [hfa', hf]
+          · show _ = _
+            rw [hqc', hqc]
+          · show _ = _
+            rw [firstOpt_append, hnone]; simp [firstOpt, hk]
+          · show _ = _
+            rw [hoc']; simp only at hnv ⊢; omega
+        · simp only [bind_ok, hk, h0, decide_true, Bool.and_self, Bool.and_true, ↓reduceIte, hn,
+            ok.injEq] at ht
+          subst ht
+          have hpos : 0 < evs.countP isOptEvent := by
+            have : query.opts.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simp [h]))
+            omega
+          have hsome := firstOpt_some evs hpos
+          refine ⟨?_, ?_, ?_, ?_⟩
+          · show _ = _
+            rw [hfa', hf]
+          · show _ = _
+            rw [hqc', hqc]
+          · show _ = _
+            rw [firstOpt_append, hop]
+            cases h : firstOpt evs with
+            | none => rw [h] at hsome; cases hsome
+            | some a => rfl
+          · show _ = _
+            rw [hoc']; simp only at hnv ⊢; omega
+      · simp only [bind_ok, hk, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          ok.injEq] at ht
+        exact hplain (by simp [firstOpt, hk]) (by simp [isOptEvent, hk]) ht.symm
 
 /-! ## One event -/
 
@@ -225,7 +446,8 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize)
       Rel s1.2.1 s1.1 events1 ended1 s1 ∧
       query1.id = query.id ∧ query1.flags = query.flags ∧ query1.qdcount = query.qdcount ∧
       query1.questions.val ≤ events1.val ∧ query1.opts.val ≤ events1.val ∧
-      events1.val ≤ events.val + 1 := by
+      events1.val ≤ events.val + 1 ∧
+      (Kept query evs → Kept query1 s1.2.2.1) := by
   have hltu : turn < turns := by scalar_tac
   obtain ⟨turn1, hturn1, hturn1v⟩ := usize_succ turn (by omega)
   simp only [step, Bool.false_eq_true, ↓reduceIte] at hstep
@@ -251,19 +473,19 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize)
       have h2 := Result.ok.injEq.mp hstep
       subst h2
       refine ⟨query, events, .Last, turn1, by simp [hnext, hendr, hturn1], hturn1v,
-        ⟨rfl, rfl, hev, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega⟩
+        ⟨rfl, rfl, hev, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega, id⟩
     | Err err =>
       have h2 := Result.ok.injEq.mp hstep
       subst h2
       refine ⟨query, events, .Failed, turn1, by simp [hnext, hendr, hturn1], hturn1v,
-        ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega⟩
+        ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega, id⟩
   | some res =>
     cases res with
     | Err err =>
       have h2 := Result.ok.injEq.mp hstep
       subst h2
       refine ⟨query, events, .Failed, turn1, by simp [hnext, hturn1], hturn1v,
-        ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega⟩
+        ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩, rfl, rfl, rfl, hqe, hoe, by omega, id⟩
     | Ok f =>
       cases f with
       | More ev =>
@@ -272,14 +494,14 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize)
         obtain ⟨query', htake, hid, hfl, hqd, hqs, hos⟩ := take_spec query ev hq1 ho1
         refine ⟨query', events2, .More, turn1, by simp [hnext, htake, hev2, hturn1], hturn1v,
           ⟨rfl, rfl, by simp [hev2v, hev], Or.inl ⟨rfl, rfl, rfl⟩⟩, hid, hfl, hqd,
-          by omega, by omega, by omega⟩
+          by omega, by omega, by omega, fun hk => take_kept query query' evs ev hk hq1 ho1 htake⟩
       | Last ev =>
         have h2 := Result.ok.injEq.mp hstep
         subst h2
         obtain ⟨query', htake, hid, hfl, hqd, hqs, hos⟩ := take_spec query ev hq1 ho1
         refine ⟨query', events2, .Last, turn1, by simp [hnext, htake, hev2, hturn1], hturn1v,
           ⟨rfl, rfl, by simp [hev2v, hev], Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩, hid, hfl, hqd,
-          by omega, by omega, by omega⟩
+          by omega, by omega, by omega, fun hk => take_kept query query' evs ev hk hq1 ho1 htake⟩
 
 theorem fold_nil (q : Slice U8) (st sF : St) (h : List.foldlM (step q) st [] = ok sF) : sF = st := by
   have : (List.foldlM (step q) st [] : Result St) = ok st := rfl
@@ -307,38 +529,40 @@ theorem loop_spec (q : Slice U8) (turns : Std.Usize) (hturns : turns.val ≤ Usi
       turn.val + l.length = turns.val →
       Rel reader pos events ended st →
       query.questions.val ≤ events.val → query.opts.val ≤ events.val → events.val ≤ turn.val →
+      Kept query st.2.2.1 →
       ∃ query' events' ended',
         responder.read.read_loop q reader query pos events ended turns turn =
           ok (sF.2.1, query', sF.1, events', ended') ∧
         Rel sF.2.1 sF.1 events' ended' sF ∧
-        query'.id = query.id ∧ query'.flags = query.flags ∧ query'.qdcount = query.qdcount := by
+        query'.id = query.id ∧ query'.flags = query.flags ∧ query'.qdcount = query.qdcount ∧
+        Kept query' sF.2.2.1 := by
   intro l
   induction l with
   | nil =>
-    intro st sF reader query pos events ended turn hfold hlen hrel _ _ _
+    intro st sF reader query pos events ended turn hfold hlen hrel _ _ _ hkept
     have hsF := fold_nil q st sF hfold
     subst hsF
     have hge : ¬ (turn < turns) := by simp at hlen; scalar_tac
     obtain ⟨p, r, evs, err, dn⟩ := sF
     obtain ⟨rfl, rfl, hev, hend⟩ := hrel
-    refine ⟨query, events, ended, ?_, ⟨rfl, rfl, hev, hend⟩, rfl, rfl, rfl⟩
+    refine ⟨query, events, ended, ?_, ⟨rfl, rfl, hev, hend⟩, rfl, rfl, rfl, hkept⟩
     unfold responder.read.read_loop
     simp [hge]
   | cons x l ih =>
-    intro st sF reader query pos events ended turn hfold hlen hrel hqe hoe het
+    intro st sF reader query pos events ended turn hfold hlen hrel hqe hoe het hkept
     have hlt : turn.val < turns.val := by simp at hlen; omega
     change Aeneas.Std.bind (step q st x) (fun s => List.foldlM (step q) s l) = ok sF at hfold
     obtain ⟨s1, hs1, hfold'⟩ := bind_eq_ok hfold
     obtain ⟨p, r, evs, err, dn⟩ := st
     obtain ⟨rfl, rfl, hev, hend⟩ := hrel
     rcases hend with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, herr⟩ | ⟨rfl, rfl, herr⟩
-    · obtain ⟨query1, events1, ended1, turn1, heq, hturn1, hrel1, hid, hfl, hqd, hq1, ho1, he1⟩ :=
+    · obtain ⟨query1, events1, ended1, turn1, heq, hturn1, hrel1, hid, hfl, hqd, hq1, ho1, he1, hk1⟩ :=
         loop_step q turns turn r query p events evs s1 x hlt hturns hev hs1 hqe hoe het
-      obtain ⟨query', events', ended', hloop, hrelF, hid', hfl', hqd'⟩ :=
+      obtain ⟨query', events', ended', hloop, hrelF, hid', hfl', hqd', hkF⟩ :=
         ih s1 sF s1.2.1 query1 s1.1 events1 ended1 turn1 hfold' (by simp at hlen; omega) hrel1
-          hq1 ho1 (by omega)
+          hq1 ho1 (by omega) (hk1 hkept)
       exact ⟨query', events', ended', by rw [heq, hloop], hrelF, by rw [hid', hid],
-        by rw [hfl', hfl], by rw [hqd', hqd]⟩
+        by rw [hfl', hfl], by rw [hqd', hqd], hkF⟩
     all_goals
       have hs : step q (p, r, evs, err, true) x = ok (p, r, evs, err, true) := by simp [step]
       rw [hs, ok.injEq] at hs1
@@ -346,37 +570,57 @@ theorem loop_spec (q : Slice U8) (turns : Std.Usize) (hturns : turns.val ≤ Usi
       rw [fold_done q l _ rfl, ok.injEq] at hfold'
       subst hfold'
       refine ⟨query, events, _, loop_done q turns turn _ query _ events _ (by simp),
-        ⟨rfl, rfl, hev, ?_⟩, rfl, rfl, rfl⟩
+        ⟨rfl, rfl, hev, ?_⟩, rfl, rfl, rfl, hkept⟩
       first
         | exact Or.inr (Or.inl ⟨rfl, rfl, herr⟩)
         | exact Or.inr (Or.inr ⟨rfl, rfl, herr⟩)
 
 /-! ## The whole read -/
 
-/-- RFC 1035 4.1.1: `read` returns on every query of at least a header; the
-query's ID, flag word and QDCOUNT are the header's; it saw OPT exactly when
-`Dns.optScan` finds one (RFC 6891 6.1.1); it took the query whole exactly when
-the query decodes. -/
-theorem read_rfc (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
+/-- RFC 1035 4.1.1, RFC 6891 6.1.1, the reader's events: what `read_rfc` states,
+and what the query keeps of the reader's events (`Kept`): for a query that
+decodes, the events of its questions and records; for a question section
+that decodes, its question events; the OPT record recovered. -/
+theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
     (h12 : 12 ≤ q.val.length) :
-    ∃ Q, responder.read.read q = ok Q ∧
+    ∃ Q evs, responder.read.read q = ok Q ∧
       Q.id.val = Dns.be16 wire(q.val) 0 ∧ Q.flags.val = Dns.be16 wire(q.val) 2 ∧
       Q.qdcount.val = Dns.be16 wire(q.val) 4 ∧
       Q.opt_present = decide ((Dns.optScan true wire(q.val)).count > 0) ∧
-      (Q.whole = true ↔ ∃ m, Dns.decodeLenient wire(q.val) = .ok m) := by
-  obtain ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, -, ⟨res, -, hres, hdec⟩, -⟩ :=
-    DnsMessage.read_message_rfc q hmax
-  subst hres
+      (Q.whole = true ↔ ∃ m, Dns.decodeLenient wire(q.val) = .ok m) ∧
+      Kept Q evs ∧
+      (match Dns.decodeLenient wire(q.val) with
+       | .ok m =>
+         ∃ h evsQ evsAn evsNs evsAr,
+           evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
+           DnsMessage.QuestionsMatch q evsQ m.question ∧
+           (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
+           DnsMessage.RecordsMatch q .Answer evsAn (m.answer.map .rr) ∧
+           DnsMessage.RecordsMatch q .Authority evsNs (m.authority.map .rr) ∧
+           DnsMessage.RecordsMatch q .Additional evsAr m.additional
+       | .error _ => True) ∧
+      (match Dns.receivedQuestions wire(q.val) with
+       | some qs =>
+         ∃ h evsQ rest, evs = .Header h :: (evsQ ++ rest) ∧
+           DnsMessage.QuestionsMatch q evsQ qs ∧
+           (∀ qev rest', evsQ = .Question qev :: rest' → qev.name.wire.start.val = 12) ∧
+           (∀ e ∈ rest, match e with | .Record _ _ => True | _ => False)
+       | none => ∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
+      (∀ o, Dns.recoveredOpt true wire(q.val) = some o →
+        ∃ rec, .Record .Additional rec ∈ evs ∧ DnsMessage.OptRecMatches q rec o) := by
+  obtain ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, hdec, hqsm, hrec⟩ :=
+    DnsMessage.parse_message_full q hmax
   have hfold' : List.foldlM (step q) (0#usize, p0, [], none, false)
       (List.range (q.val.length + 2)) = ok (posF, pF, evs, errOpt, true) := hfold
-  obtain ⟨Q0, hstart, hid, hfl, hqd, hqs, hos⟩ := start_spec q h12
+  obtain ⟨Q0, hstart, hid, hfl, hqd, hqs, hos, hfirst0, hopt0⟩ := start_spec q h12
   obtain ⟨turns, hturns, hturnsv⟩ := ok_of_spec (UScalar.add_spec (x := Slice.len q) (y := 2#usize)
     (by scalar_tac))
   have hturnsv' : turns.val = q.val.length + 2 := by simpa using hturnsv
-  obtain ⟨query', events', ended', hloop, hrelF, hid', hfl', hqd'⟩ :=
+  obtain ⟨query', events', ended', hloop, hrelF, hid', hfl', hqd', hkept⟩ :=
     loop_spec q turns (by omega) (List.range (q.val.length + 2)) _ _ p0 Q0 0#usize 0#usize
       .More 0#usize hfold' (by simp [hturnsv']) ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
       (by simp [hqs]) (by simp [hos]) (by simp)
+      ⟨by rw [hfirst0]; rfl, by rw [hqs]; rfl, by rw [hopt0]; rfl, by rw [hos]; rfl⟩
   obtain ⟨-, -, hev, hend⟩ := hrelF
   have hend' : (ended' = .Last ∧ errOpt = none) ∨ (ended' = .Failed ∧ errOpt.isSome = true) := by
     rcases hend with ⟨-, h, -⟩ | ⟨h1, -, h2⟩ | ⟨h1, -, h2⟩
@@ -395,7 +639,8 @@ theorem read_rfc (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
   obtain ⟨b, hbm, hbiff⟩ := hb
   refine ⟨{ query' with
       whole := ((b && decide (posF = Slice.len q)) && decide (events' > 0#usize)),
-      opt_present := decide ((Dns.optScan true wire(q.val)).count > 0) }, ?_, ?_, ?_, ?_, rfl, ?_⟩
+      opt_present := decide ((Dns.optScan true wire(q.val)).count > 0) }, evs, ?_, ?_, ?_, ?_, rfl,
+      ?_, hkept, ?_, ?_, fun o ho => (hrec o ho).2⟩
   · unfold responder.read.read
     rcases hend' with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp only [ok.injEq] at hbm <;> subst hbm <;>
       simp [hp0, hstart, hturns, hloop, hopt]
@@ -428,5 +673,32 @@ theorem read_rfc (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
         · exact absurd hp h
         · exact absurd h hne
       · rintro ⟨m, hm⟩; cases hm
+  · cases hd : Dns.decodeLenient wire(q.val) with
+    | ok m =>
+      rw [hd] at hdec
+      obtain ⟨-, -, h, evsQ, evsAn, evsNs, evsAr, hevs, -, hqm, hhd, han, hns, har, -⟩ := hdec
+      exact ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hqm, hhd, han, hns, har⟩
+    | error e => trivial
+  · have hq := hqsm h12
+    cases hr : Dns.receivedQuestions wire(q.val) with
+    | none => rw [hr] at hq; exact hq.2
+    | some qs =>
+      rw [hr] at hq
+      obtain ⟨h, evsQ, rest, hevs, -, hqm, hhd, hrest⟩ := hq
+      exact ⟨h, evsQ, rest, hevs, hqm, hhd, hrest⟩
+
+/-- RFC 1035 4.1.1: `read` returns on every query of at least a header; the
+query's ID, flag word and QDCOUNT are the header's; it saw OPT exactly when
+`Dns.optScan` finds one (RFC 6891 6.1.1); it took the query whole exactly when
+the query decodes. -/
+theorem read_rfc (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
+    (h12 : 12 ≤ q.val.length) :
+    ∃ Q, responder.read.read q = ok Q ∧
+      Q.id.val = Dns.be16 wire(q.val) 0 ∧ Q.flags.val = Dns.be16 wire(q.val) 2 ∧
+      Q.qdcount.val = Dns.be16 wire(q.val) 4 ∧
+      Q.opt_present = decide ((Dns.optScan true wire(q.val)).count > 0) ∧
+      (Q.whole = true ↔ ∃ m, Dns.decodeLenient wire(q.val) = .ok m) := by
+  obtain ⟨Q, -, h1, h2, h3, h4, h5, h6, -⟩ := read_events q hmax h12
+  exact ⟨Q, h1, h2, h3, h4, h5, h6⟩
 
 end DnsResponderRead

@@ -129,9 +129,11 @@ pub enum HeaderAction {
     Truncated,
     /// Truncated over UDP: the lookup moves to TCP.
     Tcp,
-    /// BADVERS, or the extension refused or missing where it is needed.
+    /// BADVERS to a query with OPT, or the extension refused or missing
+    /// where it is needed.
     EdnsFailure,
-    /// An RCODE other than NOERROR and NXDOMAIN.
+    /// An RCODE other than NOERROR and NXDOMAIN (BADVERS to a query without
+    /// OPT among them, RFC 1035 section 7.2).
     ServerFault,
     /// NOERROR or NXDOMAIN: the answer section decides.
     Answer,
@@ -178,7 +180,7 @@ pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A
         return truncation(route);
     }
     let rcode = msg.full_rcode();
-    if rcode == 16 {
+    if (rcode == 16) & p.edns {
         return HeaderAction::EdnsFailure;
     }
     if edns_refused(p, msg, rcode) {
@@ -338,7 +340,7 @@ impl<
                 Taken::Ended
             }
             HeaderAction::Tcp => self.again_over_tcp(at, slot, server),
-            HeaderAction::EdnsFailure => self.again_classic(at, slot),
+            HeaderAction::EdnsFailure => self.again_classic(at, slot, server),
             HeaderAction::ServerFault => {
                 let before = self.lookups.count;
                 self.server_fault(at, slot, server, *route, msg.id());
@@ -355,6 +357,16 @@ impl<
         }
     }
 
+    /// RFC 1035 section 7.2 with RFC 6891 section 6.2.2: a reply from
+    /// server `server` ends its retry wait, so the query without OPT may go
+    /// to it at once; a query is retransmitted only to a server that has
+    /// not replied.
+    fn replied(&mut self, slot: usize, server: usize) {
+        if server < S {
+            self.lookups.rows[slot].server_next[server] = self.now;
+        }
+    }
+
     /// After a truncated UDP reply from server `server`: `retryTcp` there.
     fn again_over_tcp(&mut self, at: usize, slot: usize, server: usize) -> Taken {
         if server >= crate::lookup::server_count(&self.lookups.rows[slot].request) {
@@ -365,13 +377,15 @@ impl<
         Taken::Again
     }
 
-    /// After a failed extension: `retryClassic` when the lookup may go on
-    /// without EDNS, otherwise the lookup ends (`EdnsUnavailable`).
-    fn again_classic(&mut self, at: usize, slot: usize) -> Taken {
+    /// After a failed extension from server `server`: `retryClassic` when
+    /// the lookup may go on without EDNS, at once at that server
+    /// (`replied`), otherwise the lookup ends (`EdnsUnavailable`).
+    fn again_classic(&mut self, at: usize, slot: usize, server: usize) -> Taken {
         let mode = self.lookups.rows[slot].request.edns;
         let on = self.lookups.rows[slot].edns;
         if on & matches!(mode, EdnsMode::Optional) {
             self.retry_classic(slot);
+            self.replied(slot, server);
             return Taken::Again;
         }
         self.finish(at, Failure::EdnsUnavailable);

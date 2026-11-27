@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.AddressRequest
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_add4
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.NO_CIDR4

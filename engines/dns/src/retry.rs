@@ -44,7 +44,8 @@ impl<
     }
 
     /// `retryClassic`: the lookup in slot `slot` asks again without OPT,
-    /// in a new round, now.
+    /// in a new round, now: at once at the server that replied, at another
+    /// when that one's own retry time has come (`udp_wait`).
     pub(crate) fn retry_classic(&mut self, slot: usize) {
         self.restart(slot);
         let row = &mut self.lookups.rows[slot];
@@ -55,12 +56,16 @@ impl<
     }
 
     /// `retryTcp`: the lookup in slot `slot` asks again over TCP, now, at
-    /// its server `server` (the one that truncated).
+    /// its server `server` (the one that truncated) while that server is
+    /// eligible over TCP; one already removed (board ruling (ii)) is not
+    /// waited for, and the retry goes to a server that is.
     pub(crate) fn retry_tcp(&mut self, slot: usize, server: usize) {
         self.restart(slot);
+        let retry = self.config.retry_limit;
         let row = &mut self.lookups.rows[slot];
         row.tcp = true;
-        row.preferred = Some(server as u8);
+        let keep = lookup::eligible(row, server, retry);
+        row.preferred = if keep { Some(server as u8) } else { None };
         self.spend(slot);
     }
 
@@ -68,7 +73,9 @@ impl<
     /// position `at` in slot `slot`: with no other live server the lookup
     /// fails (`noServers`); otherwise the server is removed, leaves the
     /// round (which starts again when every other live server was tried),
-    /// and the lookup is due now (the spec's `immediate` choice).
+    /// and the lookup is due now (the spec's `immediate` choice); a UDP
+    /// query still waits for the next server's own retry time
+    /// (`udp_wait`, RFC 1035 section 7.2).
     pub(crate) fn remove_server(&mut self, at: usize, slot: usize, server: usize) {
         if !lookup::others_live(&self.lookups.rows[slot], server) {
             self.finish(at, Failure::NoServers);

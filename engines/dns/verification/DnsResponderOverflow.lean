@@ -127,6 +127,7 @@ theorem answer_overflow_finish {M Z R B O S X : Type} (MI : responder.Memory M Z
   obtain ⟨o, ho, hov⟩ := opcode_spec Q
   have ho0 : o = 0#u16 := by apply UScalar.eq_of_val_eq; rw [hov, hop]; rfl
   subst ho0
+  have hq0 : Q.qdcount.val ≠ 0 := by omega
   have hq1 : Q.qdcount.val ≠ 1 := by omega
   obtain ⟨whole, id, flags, qdcount, questions, first, opts, opt, opt_present⟩ := Q
   have ho' : ∀ w f os op, responder.read.Query.opcode
@@ -138,10 +139,10 @@ theorem answer_overflow_finish {M Z R B O S X : Type} (MI : responder.Memory M Z
     unfold responder.resolve.Server.answer
     cases opt with
     | none =>
-      simp [hoct, hc, hread, ho', hq1, responder.write.Reply.empty]
+      simp [hoct, hc, hread, ho', hq0, hq1, responder.write.Reply.empty]
     | some op =>
       obtain ⟨v, hv⟩ := version_ok op
-      simp [hoct, hc, hread, ho', hq1, hv, responder.write.Reply.empty]
+      simp [hoct, hc, hread, ho', hq0, hq1, hv, responder.write.Reply.empty]
   | false =>
     refine ⟨opt_present, _, rfl, ?_⟩
     unfold responder.resolve.Server.answer responder.resolve.Server.malformed
@@ -247,7 +248,7 @@ theorem answer_overflow_rfc {M Z R B O S X : Type} (MI : responder.Memory M Z R 
   obtain ⟨h12, hb2, Q, hread, hop, hqd, hid⟩ := overflow_query_reads query hmax qm hdec hqr hov
   obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
   have hform : responder.write.FORMERR.val = 1 := by unfold responder.write.FORMERR; rfl
-  obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr⟩ :=
+  obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr, -, -⟩ :=
     DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
       hlaw hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
   refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩

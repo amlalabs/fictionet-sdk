@@ -22,9 +22,9 @@ theorem hostSameCore_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
     HostSameCore h1 { h2 with pmtu6 := h1.pmtu6 } := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, a21, a22, a23, _, a25⟩ := hs
+    a20, a21, a22, a23, _, acq, a25⟩ := hs
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, a21, a22, a23, rfl, a25⟩
+    a20, a21, a22, a23, rfl, acq, a25⟩
 
 /-- `PathsInv` holds of the records the entries stand for, whatever they are,
 while they are within their bounds. -/
@@ -44,7 +44,7 @@ theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
+    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
     groups4 := hinv.groups4, groups6 := hinv.groups6,
     last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
     reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -53,7 +53,7 @@ theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     paths := pathsInv_with_pmtu hinv.paths ok, sent4Atomic := hinv.sent4Atomic,
     heldNone := hinv.heldNone, defaults := hinv.defaults,
     frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live,
-    pmtu := ⟨rfl, ok⟩ }
+    pmtu := ⟨rfl, ok⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
 
 /-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/
@@ -86,7 +86,7 @@ theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       IpLayerPmtu.TableOk c.mtu.val t.val ∧
       ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6) ∧
       (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-        TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths now.val (Whole.key6 q0) mtu.val sent
+        TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
           { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }) := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   -- No change: the entries stay.
@@ -97,7 +97,7 @@ theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         IpLayerPmtu.TableOk c.mtu.val t.val ∧
         ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6) ∧
         (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-          TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths now.val (Whole.key6 q0) mtu.val sent
+          TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
             { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }) := by
     intro htb hwhy
     refine ⟨s.host.pmtu6, htb, hinv.pmtu.2, fun _ => rfl, fun h1280 pr hpr => ?_⟩
@@ -192,15 +192,18 @@ theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨t, a, htb, htv, hav⟩ := IpLayerPmtu.too_big6_spec mem s.host now orig.destination mtu
         (by rw [hcfg]; omega)
       have ht : s.host.pmtu6.val.length = 61 := by simp
-      have hlinkMtu : IpLayerPmtu.linkMtu6 s.host = c.mtu.val := by
-        unfold IpLayerPmtu.linkMtu6; simp only [hinv.linkMtu.1, ↓reduceIte, hcfg]
       have hslot : IpLayerPmtu.slotOf (Whole.key6 q0).destination = orig.destination.val % 61 := by
         show IpLayerPmtu.slotOf (destination6 q0) = _
         rw [destination6_eq q0 hq40, ← hqdst]
         exact IpLayerPmtu.slotOf_natBytes _ (by have := orig.destination.hmax; simpa using this)
-      have hrec := fun sent => IpLayerPmtu.too_big6_received (hostOf c e4 e6 g4 g6) rfl rfl
-        (hostOf_mtu6 c e4 e6 g4 g6) (by omega) ht hinv.pmtu.1 hinv.pmtu.2 (k := Whole.key6 q0) rfl now mtu
-        hge_v a (by rw [hslot, hav, hlinkMtu]) sent
+      let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
+      obtain ⟨_, _, native, floor, bounded⟩ := hinv.pmax
+      have positive : 0 < cfg.mtu6 := by
+        change min c.mtu.val 1280 ≤ cfg.mtu6 at floor
+        omega
+      have hrec := fun sent => IpLayerPmtu.too_big6_received_effective cfg rfl rfl
+        floor bounded positive ht hinv.pmtu.1 hinv.pmtu.2 (k := Whole.key6 q0) rfl now mtu
+        hge_v a (by simp only [hslot, hav, cfg, native, IpLayerPmtu.hostMtu6]) sent
       refine ⟨t, (by
         unfold v6.too_big
         exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by

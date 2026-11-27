@@ -683,9 +683,15 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             RttSpec.FiniteTcp.expire ⟨RttProofs.config c.rtt_config, hvalid⟩ (RttProofs.tcp c.rtt) true ∧
           (RttProofs.tcp rtt1).Bounded ∧
           rto.val = min (RttProofs.tcp rtt1).rto seq.FAR.val ∧
-          c' = { synR1Row c with
-            incarnation.rtt := rtt1,
-            incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } }) ∧
+          ∃ idleAt wakeAt keepAliveAt userTimeoutAt : U64,
+            (c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val →
+              idleAt.val = min keepAliveAt.val userTimeoutAt.val) ∧
+            c' = { synR1Row c with
+              incarnation.rtt := rtt1,
+              incarnation.timers := { c.timers with
+                retransmit := core.num.U64.saturating_add now rto, idle := idleAt, wake := wakeAt },
+              incarnation.keep_alive_at := keepAliveAt,
+              incarnation.user_timeout_at := userTimeoutAt }) ∧
       (¬ SynR2Due c now → c.send.max ≠ c.send.una →
         c'.state = c.state ∧
         c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧ c'.changed = c.changed ∧
@@ -960,20 +966,38 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     · -- Nothing in flight: only the estimator and the timer back off.
       obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopHandshakeSynSentSpecs.rto_ms_spec bR bM eR eM
         ({ R1x with incarnation.rtt := rtt1 } : conn.Conn B E)
-      refine ⟨{ R1x with
-          incarnation.rtt := rtt1,
-          incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } },
-        ?_, fun h => absurd h hR2, fun _ _ => ⟨rtt1, rto, hrtt1_eq, hrtt1_bnd, hrto_v, rfl⟩,
+      let armed : conn.Conn B E := { R1x with
+        incarnation.rtt := rtt1,
+        incarnation.timers := { c.timers with retransmit := core.num.U64.saturating_add now rto } }
+      obtain ⟨idleOn, hIdleOn⟩ := TcpLayerTopHandshakeRowSpecs.idle_on_spec bR bM eR eM armed
+      obtain ⟨idleAt, wakeAt, hArm, hIdleAt, -⟩ :=
+        TcpLayerTopCloseArriveSpec.arm_idle_general_spec bR bM eR eM armed
+      let finish : conn.Conn B E :=
+        if idleOn then { armed with
+          incarnation.timers := { armed.timers with idle := idleAt, wake := wakeAt },
+          incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal armed,
+          incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal armed }
+        else armed
+      refine ⟨finish, ?_, fun h => absurd h hR2, fun _ _ => ?_,
         fun _ hne => absurd hfl hne⟩
-      rto_prefix
-      split
-      · rename_i hc
-        exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-      · apply bind_ok_congr (a := rtt1)
-        · simpa [huna'] using hrtt1
-        apply bind_ok_congr (a := rto)
-        · exact hrto
-        simp only [lift, bind_ok]; rfl
+      · rto_prefix
+        split
+        · rename_i hc
+          exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
+        · apply bind_ok_congr (a := rtt1)
+          · simpa [huna'] using hrtt1
+          apply bind_ok_congr (a := rto)
+          · exact hrto
+          simp only [lift, bind_ok]
+          change (do
+            let b ← alive.Conn.idle_on bR bM eR eM armed
+            if b then alive.Conn.arm_idle bR bM eR eM armed else ok armed) = ok finish
+          rw [hIdleOn, bind_ok]
+          cases idleOn <;> simp [finish, hArm]
+      · refine ⟨rtt1, rto, hrtt1_eq, hrtt1_bnd, hrto_v, ?_⟩
+        cases idleOn
+        · exact ⟨_, _, _, _, id, rfl⟩
+        · exact ⟨_, _, _, _, fun _ => hIdleAt, rfl⟩
     · -- The SYN is in flight: the full timeout.
       let cwr1 : Bool := if ecnOn c.incarnation.agreed.ecn then true else c.incarnation.ecn.cwr_owed
       let red1 : U64 := if ecnOn c.incarnation.agreed.ecn then c.incarnation.send.max
@@ -1712,7 +1736,7 @@ theorem tick_syn_spec {B E : Type}
           · have hfl1 : s1.send.max = s1.send.una := by
               show s1.incarnation.send.max = s1.incarnation.send.una
               rw [hs1_send]; exact hfl
-            obtain ⟨rtt1, rto, hexp, hbd, hrto_v, hs2_eq⟩ := hs2_nf hr2s hfl1
+            obtain ⟨rtt1, rto, hexp, hbd, hrto_v, _, _, _, _, hIdleAt, hs2_eq⟩ := hs2_nf hr2s hfl1
             obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
             have hs2x := hs2_eq
             unfold synR1Row at hs2x
@@ -1747,7 +1771,7 @@ theorem tick_syn_spec {B E : Type}
               exact h
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c _ now w_out hs1_ack hs1_ao hs1_per
             exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
-              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hs1_id,
+              hdef_nf, hcms_nf, hs1_tw, hs1_twf.trans htw_far.2, hw_out_v, hIdleAt hs1_id,
               congrArg conn.Sending.iss hs1_send, congrArg conn.Sending.una hs1_send,
               congrArg conn.Sending.max hs1_send, congrArg conn.Sending.window hs1_send,
               congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,

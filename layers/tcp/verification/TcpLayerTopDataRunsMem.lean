@@ -413,6 +413,53 @@ theorem assemble_runs_reaches_stored_fin {E : Type}
   exact ⟨remaining, endEq ▸ reached⟩
 
 
+/-- A scan that starts below a backed FIN and stops without reaching it
+leaves a run ending at that same FIN. -/
+theorem assemble_runs_retains_fin_before_gap {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) {r remaining : assemble.Runs E}
+    {next fin joined : U64} {lo hi : Nat} (inv : RunsInv lw r lo hi)
+    (backed : ∃ run ∈ boardOf (lw.view r.rows) r.len, run.2 = fin.val)
+    (before : next.val ≤ fin.val) (notFinished : joined ≠ fin)
+    (run : assemble.Runs.reached eR eM r next = ok (joined, remaining)) :
+    joined.val < fin.val ∧ ∃ held ∈ boardOf (lw.view remaining.rows) remaining.len,
+      held.2 = fin.val := by
+  obtain ⟨backing, member, endAt⟩ := backed
+  have within := (inv.within backing member).2
+  have inWindow : next.val ≤ hi := by omega
+  obtain ⟨actual, rest, scanned, _, _, _, _, consumed, _, retained⟩ :=
+    assemble_runs_reached_mem_spec lw r next lo hi inv inWindow
+  rw [run] at scanned
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj scanned)
+  have boundary : ¬ inBoard (boardOf (lw.view r.rows) r.len) fin.val := by
+    rw [← endAt]
+    exact run_end_not_inBoard inv.apart member
+  have noCross : joined.val ≤ fin.val := by
+    by_contra past
+    exact boundary (consumed fin.val before (by omega))
+  have distinct : joined.val ≠ fin.val :=
+    fun equal => notFinished (UScalar.eq_of_val_eq equal)
+  have stopped : joined.val < fin.val := Nat.lt_of_le_of_ne noCross distinct
+  have nonempty : backing.1 < backing.2 := by
+    generalize board : boardOf (lw.view r.rows) r.len = table
+    rw [board] at member
+    have apart := inv.apart
+    rw [board] at apart
+    cases table with
+    | nil => cases member
+    | cons first rest => exact (apart_head_start apart member).2
+  have lastByte : inBoard (boardOf (lw.view r.rows) r.len) (fin.val - 1) :=
+    ⟨backing, member, by omega, by omega⟩
+  obtain ⟨held, retainedRun, left, right⟩ :=
+    (retained (fin.val - 1)).mpr ⟨lastByte, by omega⟩
+  have noLater : held.2 ≤ fin.val := by
+    by_contra past
+    exact boundary ((retained fin.val).mp ⟨held, retainedRun, by omega, by omega⟩).1
+  exact ⟨stopped, held, retainedRun, by omega⟩
+
+#print axioms assemble_runs_retains_fin_before_gap
+
 /-! ## Exact `assemble.Runs.add_at` membership -/
 
 private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (start stop : U64)

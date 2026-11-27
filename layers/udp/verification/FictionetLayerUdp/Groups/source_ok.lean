@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.DHCP_SERVER_PORT
-public import FictionetLayerUdp.Groups.DHCP_CLIENT_PORT
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 @[expose] public section
@@ -27,23 +25,17 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/lib.rs' -/
 def source_ok
   («local» : fictionet_core.addresses.Address)
-  (remote : fictionet_core.addresses.Address) (src_port : Std.U16)
-  (dst_port : Std.U16) (source4 : Std.U32) (source6 : Std.U128) :
+  (remote : fictionet_core.addresses.Address) (source4 : Std.U32)
+  (source6 : Std.U128) :
   Result Bool
   := do
   match «local» with
   | fictionet_core.addresses.Address.V4 a =>
     match remote with
-    | fictionet_core.addresses.Address.V4 d =>
+    | fictionet_core.addresses.Address.V4 _ =>
       let n ← lift (core.num.U32.from_be_bytes a)
-      if source4 != 0#u32
-      then
-        let b ← group4 source4
-        ok ((¬ b) && ((n = 0#u32) || (n = source4)))
-      else
-        let i ← lift (core.num.U32.from_be_bytes d)
-        ok ((((n = 0#u32) && (i = core.num.U32.MAX)) && (src_port =
-          DHCP_CLIENT_PORT)) && (dst_port = DHCP_SERVER_PORT))
+      let b ← group4 source4
+      ok (((source4 != 0#u32) && (¬ b)) && ((n = 0#u32) || (n = source4)))
     | fictionet_core.addresses.Address.V6 _ => ok false
   | fictionet_core.addresses.Address.V6 a =>
     match remote with
