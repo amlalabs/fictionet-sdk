@@ -1,6 +1,7 @@
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTier1
+import TcpLayerTopHandshakeConnSpecs
 
 /-! # Phase 4 `output.Conn.retransmit_timeout` specification (`TcpLayerTopTimersRetransmit`)
 
@@ -464,7 +465,10 @@ private theorem retransmit_timeout_r2 {B E : Type}
         fun _ => ⟨rs, hrs_eq, hrow'_eq⟩⟩
 
 /-- The deferred first segment still has no flight to rebuild after its RTO. -/
-def WaitingBackoff {B E : Type} (marked after : conn.Conn B E) (now : U64) : Prop :=
+def WaitingBackoff {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (marked after : conn.Conn B E) (now : U64) : Prop :=
   ∃ (rtt : fictionet_core.rtt.Tcp) (deadline : U64),
     (RttProofs.tcp rtt).Bounded ∧
     rtt.rto.val = min 60000 (2 * marked.rtt.rto.val) ∧
@@ -472,7 +476,15 @@ def WaitingBackoff {B E : Type} (marked after : conn.Conn B E) (now : U64) : Pro
     rtt.short_syn_timeout =
       (marked.rtt.short_syn_timeout || decide (marked.send.una = marked.send.iss)) ∧
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
-    after = { marked with incarnation.timers := { marked.timers with retransmit := deadline }, incarnation.rtt := rtt }
+    let backed := { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+    (marked.incarnation.idle = .Off ∧ after = backed) ∨
+    (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
+      alive.Conn.arm_idle bR bM eR eM backed = ok after ∧
+      after = { backed with
+        incarnation.keep_alive_at := ka
+        incarnation.user_timeout_at := ut
+        incarnation.timers.idle := idle
+        incarnation.timers.wake := wake })
 
 private theorem retransmit_rto_waiting {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -484,13 +496,9 @@ private theorem retransmit_rto_waiting {B E : Type}
     (bounded : (RttProofs.tcp marked.rtt).Bounded)
     (floor : 1000 ≤ marked.rtt.rto.val) (cap : marked.rtt.rto.val ≤ 60000) :
     ∃ after,
-      (do
-        let rtt ← fictionet_core.rtt.Tcp.expire marked.rtt_config marked.rtt
-          (marked.send.una = marked.send.iss)
-        let rto ← conn.Conn.rto_ms bR bM eR eM { marked with incarnation.rtt := rtt }
-        let deadline ← lift (core.num.U64.saturating_add now rto)
-        ok { marked with incarnation.timers := { marked.timers with retransmit := deadline }, incarnation.rtt := rtt }) = ok after ∧
-      WaitingBackoff marked after now ∧ (RttProofs.tcp after.rtt).estimate =
+      output.Conn.backoff_waiting_first bR bM eR eM marked now
+        (decide (marked.send.una = marked.send.iss)) = ok after ∧
+      WaitingBackoff bR bM eR eM marked after now ∧ (RttProofs.tcp after.rtt).estimate =
         (RttProofs.tcp marked.rtt).estimate := by
   let syn : Bool := decide (marked.send.una = marked.send.iss)
   obtain ⟨rtt, expiry, rttBounded, rttValue, rttFloor, rttCap, rttShort⟩ :=
@@ -507,12 +515,42 @@ private theorem retransmit_rto_waiting {B E : Type}
   rw [expiry] at selected
   have same := ok_inj selected
   subst actual
-  refine ⟨_, ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap, rttShort, deadlineValue, rfl⟩, ?_⟩
-  · rw [expiry, bind_ok, rtoRead, bind_ok]
-    simp only [lift, bind_ok, deadline]
-  · change (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate
+  let backed : conn.Conn B E :=
+    { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+  have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
+  have runTail : output.Conn.backoff_waiting_first bR bM eR eM marked now syn =
+      (do
+        let active ← alive.Conn.idle_on bR bM eR eM backed
+        if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) := by
+    unfold output.Conn.backoff_waiting_first
+    rw [expiry, bind_ok, rtoRead, bind_ok]
+    simp only [lift, bind_ok]
+    rfl
+  by_cases off : marked.incarnation.idle = .Off
+  · have inactive : alive.Conn.idle_on bR bM eR eM backed = ok false := by
+      unfold alive.Conn.idle_on
+      change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
+      rw [off]
+    refine ⟨backed, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+      rttShort, deadlineValue, Or.inl ⟨off, rfl⟩⟩, sameEstimate⟩
+    rw [inactive, bind_ok]
+    rfl
+  · have enabled : marked.incarnation.idle = .On := by
+      cases read : marked.incarnation.idle
+      · exact (off read).elim
+      · rfl
+    obtain ⟨ka, ut, idle, wake, arm, _, _, _, _, _⟩ :=
+      TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM backed
+    have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
+      unfold alive.Conn.idle_on
+      change (match marked.incarnation.idle with | .Off => ok false | .On => ok true) = _
+      rw [enabled]
+    refine ⟨_, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+      rttShort, deadlineValue, Or.inr ⟨enabled, ka, ut, idle, wake, arm, rfl⟩⟩, sameEstimate⟩
+    rw [active, bind_ok]
+    exact arm
 
 open Classical in
 private theorem retransmit_timeout_backoff {B E : Type}
@@ -558,7 +596,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
       else { clearLimitedTransmit row with incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
-      ((row.send.max = row.send.una ∧ WaitingBackoff rowR1 row' now) ∨
+      ((row.send.max = row.send.una ∧ WaitingBackoff bR bM eR eM rowR1 row' now) ∨
        (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
         (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
@@ -990,7 +1028,7 @@ theorem retransmit_timeout_spec {B E : Type}
               incarnation.tw_at_far := false,
               reopen := rs })) ∧
       (¬ r2Hit →
-        (row.send.max = row.send.una ∧ WaitingBackoff rowR1 row' now) ∨
+        (row.send.max = row.send.una ∧ WaitingBackoff bR bM eR eM rowR1 row' now) ∨
         (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
           (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
@@ -1109,7 +1147,8 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
   rcases waiting with ⟨_, rtt, deadline, _, doubled, _, _, _, timer, shape⟩ | ⟨conflict, _⟩
-  · by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
+  · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+      by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
       simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
         ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at shape doubled ⊢ <;>

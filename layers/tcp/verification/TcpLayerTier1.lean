@@ -539,6 +539,29 @@ private theorem close_row_fields {B E : Type}
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl⟩
 
+/-- Rearming idle updates only the timer bundle and the two idle deadlines. -/
+theorem arm_idle_update {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E)
+    (run : alive.Conn.arm_idle iR iM eR eM row = ok after) :
+    ∃ timers keepAlive userTimeout,
+      after = { row with incarnation := { row.incarnation with
+        timers := timers, keep_alive_at := keepAlive, user_timeout_at := userTimeout } } := by
+  unfold alive.Conn.arm_idle at run
+  obtain ⟨⟨state, _⟩, test, run⟩ := bind_ok_inv run
+  have same : state = row.incarnation.state := by
+    cases hs : row.incarnation.state <;> rw [hs] at test <;>
+      exact (Prod.mk.inj (ok_inj test)).1.symm
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨keepAlive, _, run⟩ := bind_ok_inv run
+  obtain ⟨userTimeout, _, run⟩ := bind_ok_inv run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨timers, _, run⟩ := bind_ok_inv run
+  exact ⟨timers, keepAlive, userTimeout, by rw [← ok_inj run, same]⟩
+
 theorem r1_r2_thresholds_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
@@ -812,11 +835,21 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         ¬ (cleared.incarnation.send.window = 0#u64 ∧ cleared.incarnation.probe_answered = .Yes ∧ decide (cleared.incarnation.send.una = cleared.incarnation.send.iss) = false)) :=
       fun hp => hcond (hcond_iff.mpr hp)
     by_cases empty : cleared.incarnation.send.max = cleared.incarnation.send.una
-    · rw [ite_eq_left empty] at h
+    · rw [ite_eq_left empty, output.Conn.backoff_waiting_first] at h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      rw [← ok_inj h]
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      have frame : c'.incarnation.state = cleared.incarnation.state ∧
+          c'.incarnation.retrans.r1_advised = b1 ∧
+          c'.incarnation.retrans.negative_advice_owed = b2 ∧ c'.reports = rep := by
+        split at h
+        · obtain ⟨_, _, _, updated⟩ := arm_idle_update iR iM eR eM _ _ h
+          rw [updated]
+          exact ⟨rfl, rfl, rfl, rfl⟩
+        · rw [← ok_inj h]
+          exact ⟨rfl, rfl, rfl, rfl⟩
+      rw [frame.1, frame.2.1, frame.2.2.1, frame.2.2.2]
       exact ⟨fun hp => False.elim (hnot_p (by rw [hsince_def, hr2_def]; exact hp)),
         fun _ => rfl,
         fun hr1 => hr1_post (by rw [hsince_def]; exact hr1),

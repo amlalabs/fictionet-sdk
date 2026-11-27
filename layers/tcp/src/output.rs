@@ -1676,9 +1676,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         if self.incarnation.send.max == self.incarnation.send.una {
-            self.incarnation.rtt =
-                Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
-            self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+            self.backoff_waiting_first(now, syn);
             return;
         }
         self.sacked.clear();
@@ -1748,6 +1746,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.timers.persist = now;
         }
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+    }
+    /// Backs off the RTO for a first segment still waiting for the link.
+    #[cold]
+    #[inline(never)]
+    fn backoff_waiting_first(&mut self, now: u64, syn: bool) {
+        self.incarnation.rtt =
+            Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
+        self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
+        if self.idle_on() {
+            self.arm_idle();
+        }
     }
 }
 
