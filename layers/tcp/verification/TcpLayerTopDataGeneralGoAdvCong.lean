@@ -1492,6 +1492,94 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The ordinary advancing ACK's congestion record, using fields kept by its receive tail. -/
+theorem adv_cong_sync_of_ack_view (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hseg : SegRel sg x.seg) (hack : x.seg.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established)
+    (view : ackView c' = ackView c2) (cold : ColdKeep c2 c')
+    (vagr : c'.agreed = c2.agreed)
+    (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
+    (vlast : c'.last_rx_ack_window = c2.last_rx_ack_window)
+    (hiu : c.send.iss.val < c.send.una.val)
+    (hact : x.d.action = .process)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
+    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
+    (hreno : c.settings.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
+    (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64)
+    (quiet : c2.congestion.recovery ≠ .Fast) :
+    Fld.cong_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
+        [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
+          c'.congestion.mss.val⟩]))) := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have hestL : established inc.agreed inc.proto = true := by
+    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+      rw [hss.2.2.2.1]; exact decide_eq_true hiu
+    unfold established; rw [env.peer_syn, hsynA]; rfl
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
+  -- the ACK check's row
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  rw [hlift] at liftAck
+  obtain rfl := TcpLayerArrive.ok_inj liftAck
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (outside (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
+  -- the congestion state
+  obtain ⟨bytes', cg, hcg, hc2, hk2, -⟩ := adv_open_congestion (iR := iR) (iM := iM) lwE env.sacked
+    hlim env.cong.1 hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev quiet
+  have hopen := open_ack_step hcg
+  -- the log
+  have hnew : acksNew inc.agreed inc.proto x = true := by
+    unfold acksNew
+    rw [env.snd_una, huna']
+    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
+        (by have := env.flight_le; omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    have := env.flight_le
+    constructor <;> omega
+  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans hk2 cold
+  refine adv_cong_sync_open hm hft hestL hact hack hnew hnf hprev
+    (by rw [vcong, hc2]; exact hopen) (by rw [vsend, una2']; exact hadv)
+    (by rw [vsend, una2']; exact huna') (by rw [vsend, una2']; exact range.2)
+    (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
+    ⟨k1, k2, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_
+    (by have := env.flight_le; omega) (by rw [hest]; intro h; cases h)
+  rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
+  have hb : sg.window.val < 65536 := sg.window.hBounds
+  exact (Nat.mod_eq_of_lt hb).symm
+
+
+#print axioms adv_cong_sync_of_ack_view
+
 /-- `cong_sync` of the processed row on the ESTABLISHED, accepted, pre-FIN
 slice whose ACK advances SND.UNA to `ack`, outside fast recovery, with Reno,
 ECN off and no previous loss window: the record's new log is the receive,
@@ -1534,72 +1622,14 @@ theorem adv_cong_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
-  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  have hestL : established inc.agreed inc.proto = true := by
-    have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-      have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
-      rw [hss.2.2.2.1]; exact decide_eq_true hiu
-    unfold established; rw [env.peer_syn, hsynA]; rfl
-  -- the receive tail after the ACK check
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, vcong, -, vends, -⟩ := view
-  obtain ⟨vcold, vagr, vhas, vlast⟩ :=
+  obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  -- the ACK check's row
-  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded flight
-  rw [hgo] at selected
-  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
-  subst sameStep sameRow
-  rw [hlift] at liftAck
-  obtain rfl := TcpLayerArrive.ok_inj liftAck
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra hn
-    have h1 := (outside (by omega)).1
-    cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
-  have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
-  -- the congestion state
-  obtain ⟨bytes', cg, hcg, hc2, hk2, -⟩ := adv_open_congestion (iR := iR) (iM := iM) lwE env.sacked
-    hlim env.cong.1 hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev quiet
-  have hopen := open_ack_step hcg
-  -- the log
-  have hnew : acksNew inc.agreed inc.proto x = true := by
-    unfold acksNew
-    rw [env.snd_una, huna']
-    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
-    simp only [TcpProtoSpec.Before.lt32,
-      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
-        (by have := env.flight_le; omega),
-      Bool.and_eq_true, decide_eq_true_eq]
-    have := env.flight_le
-    constructor <;> omega
-  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans hk2 (ColdKeep.of_eq vcold)
-  refine adv_cong_sync_open hm hft hestL hact hack hnew hnf hprev
-    (by rw [vcong, hc2]; exact hopen) (by rw [vsend, una2']; exact hadv)
-    (by rw [vsend, una2']; exact huna') (by rw [vsend, una2']; exact range.2)
-    (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
-    ⟨k1, k2, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_
-    (by have := env.flight_le; omega) (by rw [hest]; intro h; cases h)
-  rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
-  have hb : sg.window.val < 65536 := sg.window.hBounds
-  exact (Nat.mod_eq_of_lt hb).symm
+  exact adv_cong_sync_of_ack_view lwB lwE env hm hseg hack hgo hest view (ColdKeep.of_eq cold)
+    agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hreno hnf hecn hprev quiet
 
 #print axioms adv_cong_sync_slice
 
