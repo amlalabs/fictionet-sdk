@@ -2221,6 +2221,30 @@ private theorem acquisition_meaning_fields (p : List UInt8) (d : Ipv4Datagram)
     · cases read
   · cases read
 
+theorem acceptedAcquiring4_not_addressed {cfg : HostConfig} {mode : Bool}
+    {p : List UInt8} {link : StackBoundary.LinkCast}
+    (accepted : AcceptedAcquiring4 cfg mode p link true) :
+    ¬ Addressed4 cfg p link := by
+  obtain ⟨hw, _, d, meaning, takes⟩ := accepted
+  obtain ⟨_, _, _, _, dst⟩ := acquisition_meaning_fields p d meaning
+  intro addressed
+  have destined := ((addressed4_iff cfg p link hw.1).mp addressed).1
+  rw [← dst] at destined
+  exact takes.2.2.2.2.2.1 destined
+
+theorem acceptedAcquiring4_whole {cfg : HostConfig} {mode : Bool}
+    {p : List UInt8} {link : StackBoundary.LinkCast}
+    (accepted : AcceptedAcquiring4 cfg mode p link true) :
+    Whole4 p := by
+  obtain ⟨_, _, d, meaning, takes⟩ := accepted
+  obtain ⟨mf, offset, _, _, _⟩ := acquisition_meaning_fields p d meaning
+  refine ⟨mf.symm.trans takes.2.2.2.1, ?_⟩
+  have off := takes.2.2.2.2.1
+  rw [offset, BitVec.toNat_ofNat, Nat.mod_eq_of_lt] at off
+  · exact off
+  · unfold v4FragmentOffset
+    exact Nat.mod_lt _ (by decide)
+
 private theorem addr4_from_header (p : List UInt8) (i : Nat) (value : U32)
     (read : value.val = be32 p i) : addr4 (slice p i 4) = value.bv := by
   unfold addr4
@@ -2437,6 +2461,119 @@ theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   exact ⟨by rw [hpkt, hs], by rw [hpkt, hd], rfl,
     by rw [hpkt, hstart, hend, hp], by rw [hpkt, ho], by rw [hpkt, ht],
     rfl, dest, rfl, source, rfl, rfl⟩
+
+/-- An unaddressed IPv4 datagram reaches only the acquisition receiver. The
+fallback leaves the host untouched and reports the formal receive result. -/
+theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (addresses : Slice Cidr4)
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
+    (fits : host.v4_len.val ≤ addresses.length)
+    (list : addresses.val.take host.v4_len.val = e4)
+    (acquiring : Bool)
+    (mode : acquiring = (match host.acquiring4 with | .No => false | .OnLink => true))
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (taken : v4.taken p = ok (some h))
+    (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    ∃ a u, v4.acquired mem host link p = ok a ∧
+      Recv4WithAcquiring (hostOf c e4 e6 g4 g6) acquiring (wire p.val) (castOf link) u true ∧
+      ((a = .Done ∧ u = .none) ∨
+        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
+          ∀ pr dg, up = .Upward (.Transport pr dg) →
+            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4) := by
+  obtain ⟨r, run, valid⟩ := ok_of_spec (taken_spec p)
+  rw [taken, Result.ok.injEq] at run
+  subst r
+  obtain ⟨hw, clean, _, ⟨d, meaning, _⟩, headerLen, totalLen, _, _, _, mf, fo, _, pr, src, dst⟩ := valid
+  let w := wire p.val
+  let cfg := hostOf c e4 e6 g4 g6
+  change WellFormed4 w at hw
+  change h.total_len.val = v4TotalLength w at totalLen
+  have gate := acquired4_gate mem host h link addresses read fits
+  have accept := acquired4_accepted mem host h c e4 e6 g4 g6 addresses read fits list acquiring
+    mode link w hw clean d meaning ordinary src dst pr mf fo
+  have ordinaryDrop : Recv4 cfg w (castOf link) .none true := fun a => ordinary a.1.2.2.1
+  obtain ⟨yes, ran, accepted⟩ := ok_of_spec accept
+  cases yes with
+  | false =>
+    refine ⟨.Done, .none, ?_, ⟨ordinaryDrop, fun accepts => ?_⟩, Or.inl ⟨rfl, rfl⟩⟩
+    · simp [v4.acquired, taken, ran, bind_ok]
+    · exact Bool.false_ne_true (accepted.mpr accepts.1)
+  | true =>
+    have takes := accepted.mp rfl
+    rw [ran, Result.ok.injEq] at gate
+    symm at gate
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', list] at gate
+    obtain ⟨⟨_, _, udp, _, _, validDest, _, _, _, _⟩, scanClear⟩ := gate
+    simp only [List.any_eq_false, acquisitionBroadcast, decide_eq_true_eq] at scanClear
+    have slen : 20 ≤ w.length := hw.1
+    have hdlen : (destination4 w).length = 4 := by simp [destination4, slice]; omega
+    have hslen : (source4 w).length = 4 := by simp [source4, slice]; omega
+    have hdBits : addr4 (destination4 w) = h.destination.bv := addr4_from_header w 16 h.destination dst
+    have hsBits : addr4 (source4 w) = h.source.bv := addr4_from_header w 12 h.source src
+    have dstB : cfg.broadcast4 (destination4 w) = false := by
+      apply Bool.eq_false_iff.mpr
+      change ¬ (hostOf c e4 e6 g4 g6).broadcast4 (destination4 w) = true
+      rw [← natBytes_addr4 _ hdlen, hdBits, UScalar.bv_toNat, broadcast4_hostOf_iff]
+      rintro ⟨e, isMember, short, hit⟩
+      exact scanClear e isMember ⟨short, Or.inr hit⟩
+    have srcB : cfg.broadcast4 (source4 w) = false := by
+      apply Bool.eq_false_iff.mpr
+      change ¬ (hostOf c e4 e6 g4 g6).broadcast4 (source4 w) = true
+      rw [← natBytes_addr4 _ hslen, hsBits, UScalar.bv_toNat, broadcast4_hostOf_iff]
+      rintro ⟨e, isMember, short, hit⟩
+      exact scanClear e isMember ⟨short, Or.inl hit⟩
+    have notZero : zero4 (destination4 w) = false := by
+      apply Bool.eq_false_iff.mpr
+      intro zero
+      change (destination4 w == [0, 0, 0, 0]) = true at zero
+      have zeroBits : h.destination.bv = 0 := by
+        rw [← hdBits, beq_iff_eq.mp zero]
+        decide
+      apply validDest
+      have value := congrArg BitVec.toNat zeroBits
+      rw [UScalar.bv_toNat] at value
+      rw [value]
+      decide
+    obtain ⟨pkt, pktRun, pktVal, pktLen⟩ := ok_of_spec (show
+        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
+          { «end» := h.total_len } ⦃ sl => sl.val = p.val.slice 0 h.total_len.val ∧ sl.length = h.total_len.val ⦄ by
+      step as ⟨sl, hsl, hsll⟩
+      · change h.total_len.val ≤ p.length
+        rw [totalLen]
+        exact hw.2.2.2.2.1.trans (wire_length p.val).le
+      · exact ⟨hsl, hsll⟩)
+    have pktWire : wire pkt.val = datagram4 w := by
+      rw [pktVal, totalLen]; unfold datagram4; simp [List.slice, w, wire_take]
+    let interfaces := e4.map (fun e => natBytes 4 e.address.val)
+    have ifaceOk : InterfaceAddresses cfg false interfaces := by
+      intro a
+      simp only [Bool.false_eq_true, ↓reduceIte, cfg, interfaces, hostOf_local4,
+        List.any_eq_true, List.mem_map, beq_iff_eq]
+      exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩
+    obtain ⟨dg, dgRun, dgPkt, dgRead⟩ := datagram_acquiring_readback mem host cfg h link pkt w
+      interfaces hw pktWire headerLen totalLen (by simp [dstB, notZero]) srcB
+    have upper : cfg.upper4 17 = true := rfl
+    let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
+    refine ⟨.Up (.Upward (.Transport h.protocol dg)), .transport 17 received, ?_,
+      Or.inr ⟨⟨takes, upper⟩, rfl, interfaces, ifaceOk, rfl⟩,
+      Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩⟩
+    · unfold v4.acquired
+      simp only [taken, bind_ok, ran, Bool.true_eq, ↓reduceIte]
+      rw [pktRun, bind_ok, dgRun, bind_ok]
+    · intro proto dat eq
+      injection eq with eq
+      injection eq with _ eq
+      subst dat
+      have minLen : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
+      rw [dgPkt]
+      refine ⟨by omega, ?_⟩
+      rw [pktWire]
+      unfold datagram4 byteAt
+      rw [List.getElem?_take_of_lt (by omega)]
+      exact hw.2.1
 
 theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
