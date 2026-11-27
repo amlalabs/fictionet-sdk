@@ -5060,21 +5060,14 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rw [stateRead] at four notSynSent
                               obtain ⟨oldMss, rcvShift, sndShift, stamps, paws, settled⟩ :=
                                 matchedPath.agreed_sync four notSynSent
-                              obtain ⟨_, nativeAgreement, nativeShape⟩ := show
-                                row1.reports = row.reports ∧ row1.agreed = reduced.agreed ∧
-                                PathMtuWrite row reduced reported.val
-                                  (TcpLayerTopRowPathNative.rowIpHeader row)
-                                  (TcpLayerTopRowPath.rowOptions row) from by
-                                obtain ⟨_, reports, _, _, _, _, same, _⟩ := nativeEffect
-                                exact ⟨reports, same, written⟩
-                              obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, shape⟩ := nativeShape
+                              obtain ⟨_, _, _, _, _, _, nativeAgreement, _⟩ := nativeEffect
+                              obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, shape⟩ := written
                               have sendBound : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
                                 rw [nativeAgreement, shape]
                                 exact smaller
                               have exactMss : sendMss.val ≤ row.agreed.send_mss.val := by
                                 rw [rowShape] at sendBound
                                 exact sendBound
-                              simp only [TcpLayerTopFrame.Fld.holds] at *
                               rw [rowShape]
                               refine ⟨Nat.le_trans exactMss oldMss, rcvShift, sndShift, stamps, paws, ?_⟩
                               rw [establishedRead, nextSyns.2.2, settledRead]
@@ -5255,13 +5248,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · exact ?_
                               · rw [reductionCallsLog]
                                 refine clockedRel.no_wire_close.append ?_
-                                change NoWireClose [_ , _, _]
+                                change NoWireClose [_, _, _]
                                 exact (NoWireClose.conn (by intro _ impossible; cases impossible)).append
                                   ((NoWireClose.conn (by intro _ impossible; cases impossible)).append
                                     (NoWireClose.conn (by intro _ impossible; cases impossible)))
                               · rw [reductionCallsLog]
                                 refine clockedRel.open_first.append ?_
-                                change NoActiveOpen [_ , _, _]
+                                change NoActiveOpen [_, _, _]
                                 exact (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
                                   ((NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
                                     (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)))
