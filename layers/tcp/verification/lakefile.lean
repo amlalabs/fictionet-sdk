@@ -392,6 +392,9 @@ package layerTcp where
 -- Phase 2 Data: relational TcpTopInv -> OnTime / Recoverable bridge.
 @[default_target] lean_lib TcpLayerTopDataRelOnTime
 
+-- No connection log carries a source route (the reading's arrivals and OPEN calls).
+@[default_target] lean_lib TcpLayerTopRouteFree
+
 -- Phase 2 Data: shared sentBefore, stream, ring, and host-step helpers for call_send / call_receive.
 @[default_target] lean_lib TcpLayerTopDataUserHelpers
 
