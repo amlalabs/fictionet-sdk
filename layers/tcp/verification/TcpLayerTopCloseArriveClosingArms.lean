@@ -858,7 +858,7 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
     · intro recover
       rw [hL] at hOT
       simpa only [L, List.append_assoc] using hOT (onC recover)
-  | ackStage hverd hflags _ hstep _ =>
+  | ackStage hverd hflags hact hstep _ =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, hnotgo, hgo_reply⟩ := hstep
     by_cases hstepGo : step = .Go
     · subst hstepGo
@@ -894,7 +894,7 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
         state hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
         hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
-        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2
+        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv' rfl rfl hcnt' hother' hat'
       -- the host step
       have hb : tcpReading.below (downs h) (.record b) =
