@@ -1003,7 +1003,7 @@ private theorem syn_ignored_clean (dgram : fictionet_interface_datagrams.Datagra
   | V4 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V4 ns nd) f seg hf
   | V6 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V6 ns nd) f seg hf
 
-private theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
+theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) :
     matches_peer row network sp dp = matches_row row ends := by
