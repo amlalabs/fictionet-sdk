@@ -352,6 +352,14 @@ def connSynOfferUnsettled {B E : Type} (row : conn.Conn B E) : Bool :=
     | .Awaited | .Arrived => true
   | _ => false
 
+theorem connSynOfferUnsettled_iff {B E : Type} (row : conn.Conn B E) :
+    connSynOfferUnsettled row = true ↔
+      (row.state = .SynSent ∧ row.send.iss < row.send.max) ∨
+      (row.state = .SynReceived ∧ row.send_cold.crossing ≠ .Settled) := by
+  unfold connSynOfferUnsettled
+  cases row.state <;> simp
+  cases row.send_cold.crossing <;> simp
+
 theorem syn_offer_unsettled_readback {B E : Type}
     (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
     (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
@@ -388,7 +396,7 @@ theorem set_timestamps_readback {B E : Type}
     split <;> rfl
   · simp only [bind_ok, ite_eq_right h]
 
-private theorem set_timestamps_preserves_unsettled_syn_offer {B E : Type}
+theorem set_timestamps_preserves_unsettled_syn_offer {B E : Type}
     (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
     (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (on : Bool)
@@ -414,9 +422,8 @@ theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
     (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
     conn.Conn.syn_timestamp_offer br bm er em row' =
       conn.Conn.syn_timestamp_offer br bm er em row := by
-  have hOpen : connSynOfferUnsettled row = true := by
-    simp [connSynOfferUnsettled, hState, hSent]
-  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on hOpen hSet
+  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on
+    ((connSynOfferUnsettled_iff row).mpr (.inl ⟨hState, hSent⟩)) hSet
 
 /-- An unsettled crossing also retains the Timestamp offer read by negotiation. -/
 theorem set_timestamps_preserves_crossing_syn_offer {B E : Type}
@@ -427,15 +434,11 @@ theorem set_timestamps_preserves_crossing_syn_offer {B E : Type}
     (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
     conn.Conn.syn_timestamp_offer br bm er em row' =
       conn.Conn.syn_timestamp_offer br bm er em row := by
-  have hOpen : connSynOfferUnsettled row = true := by
-    unfold connSynOfferUnsettled
-    rw [hState]
-    cases hc : row.send_cold.crossing
-    · exact (hCross hc).elim
-    · rfl
-    · rfl
-  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on hOpen hSet
+  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on
+    ((connSynOfferUnsettled_iff row).mpr (.inr ⟨hState, hCross⟩)) hSet
 
+#print axioms connSynOfferUnsettled_iff
+#print axioms set_timestamps_preserves_unsettled_syn_offer
 #print axioms syn_offer_unsettled_readback
 #print axioms set_timestamps_preserves_crossing_syn_offer
 #print axioms syn_timestamp_offer_readback
