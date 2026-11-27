@@ -1,5 +1,7 @@
-//! The seeded scenario generator: one seed fixes the whole run (the
-//! connections and what each application does when, the link's
+//! The seeded scenario generator.
+//!
+//! One seed fixes the whole run (the connections and what each application
+//! does when, the link's
 //! impairments, the segments and ICMP errors the network injects, and the
 //! UDP datagrams), drawn with weighted choices. Not coverage-guided.
 
@@ -65,7 +67,7 @@ impl Rng {
     }
 
     /// One of `items`.
-    pub fn pick<T: Copy>(&mut self, items: &[T]) -> T {
+    pub const fn pick<T: Copy>(&mut self, items: &[T]) -> T {
         items[(self.next() % items.len() as u64) as usize]
     }
 }
@@ -174,13 +176,13 @@ pub struct Conn {
 /// A segment the network injects into a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Forge {
-    /// RST at the receiver's RCV.NXT as the wire shows it.
+    /// RST at the receiver's `RCV.NXT` as the wire shows it.
     RstExact,
     /// RST this far inside the receive window.
     RstInWindow(u32),
-    /// RST 2^30 octets below RCV.NXT (outside any window).
+    /// RST 2^30 octets below `RCV.NXT` (outside any window).
     RstBelow,
-    /// RST 0x6000_0000 above RCV.NXT (outside any window).
+    /// RST `0x6000_0000` above `RCV.NXT` (outside any window).
     RstAbove,
     /// SYN with an in-window sequence number (RFC 5961 4).
     Syn,
@@ -634,6 +636,7 @@ fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
 /// The scenario of `seed`; `linux_every` is how often (one seed in so many)
 /// a seed is drawn to run against Linux too.
 #[must_use]
+#[allow(clippy::too_many_lines, reason = "the whole draw in its fixed order")]
 pub fn generate(seed: u64, linux_every: u64) -> Scenario {
     let linux = linux_every > 0 && seed.is_multiple_of(linux_every);
     let mut r = Rng::new(seed);

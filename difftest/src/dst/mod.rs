@@ -232,12 +232,16 @@ pub struct Classified {
     pub detail: String,
 }
 
-fn stack_of_peer(p: PeerKind) -> &'static str {
+const fn stack_of_peer(p: PeerKind) -> &'static str {
     peer_name(p)
 }
 
 /// Classifies the runs of one seed.
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "the three kinds of difference, in order"
+)]
 pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classified> {
     let mut found = Vec::new();
     // Any finding the run cannot attribute, on the same item, counts as
@@ -405,20 +409,24 @@ pub struct Summary {
 
 impl Summary {
     fn add(&mut self, seed: u64, runs: &[(Pairing, Judged)], classified: Vec<Classified>) {
-        for (p, j) in runs {
+        for (p, _) in runs {
             *self.runs.entry(p.name()).or_default() += 1;
-            let _ = j;
         }
-        let mut seen: Vec<Key> = Vec::new();
+        let ours: std::collections::BTreeSet<String> = classified
+            .iter()
+            .filter(|c| c.stack == "ours" && matches!(c.verdict, Verdict::Wrong))
+            .map(|c| c.pairing.clone())
+            .collect();
+        for p in ours {
+            *self.ours_failed.entry(p).or_default() += 1;
+        }
+        let mut counted: Vec<Key> = Vec::new();
         for c in classified {
             let k = key(&c);
-            if c.stack == "ours" && c.verdict != Verdict::Allowed && !seen.contains(&k) {
-                *self.ours_failed.entry(c.pairing.clone()).or_default() += 1;
-            }
-            if seen.contains(&k) {
+            if counted.contains(&k) {
                 continue;
             }
-            seen.push(k.clone());
+            counted.push(k.clone());
             self.distinct
                 .entry(k)
                 .and_modify(|d| {
@@ -427,7 +435,7 @@ impl Summary {
                         d.seed_list.push(seed);
                     }
                 })
-                .or_insert(Distinct {
+                .or_insert_with(|| Distinct {
                     first: c,
                     seed,
                     seeds: 1,
@@ -451,6 +459,10 @@ fn reproduces(scenario: &Scenario, k: &Key) -> bool {
 }
 
 /// The candidates one step smaller than `s`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one candidate kind after another, in the order shrinking tries them"
+)]
 fn smaller(s: &Scenario) -> Vec<Scenario> {
     let mut out = Vec::new();
     for i in 0..s.conns.len() {
@@ -631,13 +643,10 @@ fn print_run(out: &world::Outcome, j: &Judged, p: Pairing) -> String {
 }
 
 fn print_frames(out: &world::Outcome) -> String {
-    let mut lines: Vec<(i64, String)> = crate::suite::trace(&crate::run::Outcome {
+    let mut lines: Vec<String> = crate::suite::trace(&crate::run::Outcome {
         events: out.events.clone(),
         ..crate::run::Outcome::default()
-    })
-    .into_iter()
-    .map(|l| (0, l))
-    .collect();
+    });
     if std::env::var_os("DST_DELIVERED").is_some() {
         for e in out.events.iter().filter(|e| !e.sent) {
             let line = crate::wire::parse(&e.frame)
@@ -648,20 +657,22 @@ fn print_frames(out: &world::Outcome) -> String {
             } else {
                 ">P"
             };
-            lines.push((
-                e.time_us,
-                format!("{:>10.6} {to} {line}", e.time_us as f64 / 1e6),
-            ));
+            lines.push(format!("{:>10.6} {to} {line}", e.time_us as f64 / 1e6));
         }
     }
     for (t, l) in &out.injected_lines {
-        lines.push((*t, format!("{:>10.6} N> {l}", *t as f64 / 1e6)));
+        lines.push(format!("{:>10.6} N> {l}", *t as f64 / 1e6));
     }
-    lines.into_iter().map(|(_, l)| l + "\n").collect()
+    lines.into_iter().map(|l| l + "\n").collect()
 }
 
 /// Runs the part; gives the printed report and whether Fictionet passed.
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "a replay of one seed and a run over many, side by side"
+)]
 pub fn run_all(o: &DstOptions) -> (String, bool) {
     let started = Instant::now();
     let mut text = String::new();
@@ -899,5 +910,8 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
 }
 
 fn indent(s: &str) -> String {
-    s.lines().map(|l| format!("    {l}\n")).collect()
+    s.lines().fold(String::new(), |mut out, l| {
+        let _ = writeln!(out, "    {l}");
+        out
+    })
 }

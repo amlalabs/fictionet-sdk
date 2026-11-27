@@ -159,17 +159,17 @@ struct Side {
     /// took the first as lost. A SYN,ACK after a SYN of the same ISN is a
     /// simultaneous open (RFC 9293 3.5, figure 8), not a resend.
     syn_resent: bool,
-    /// Whether the last SYN this side sent carried ACK.
-    syn_acked: bool,
+    /// The flags of the last SYN this side sent.
+    syn_flags: u8,
     /// The segments carrying new data sent into an open window while
     /// `initial_open`: when, their new octets, and the duplicate ACKs
     /// heard before each.
     initial_flight: Vec<(i64, u64, u64)>,
-    /// The largest window delivered to this side (MAX.SND.WND, RFC 5961 5.2).
+    /// The largest window delivered to this side (`MAX.SND.WND`, RFC 5961 5.2).
     max_heard_window: u32,
-    /// Data a receiver may discard: delivered with an ACK below SND.UNA -
-    /// MAX.SND.WND (RFC 5961 5.2, which RFC 9293 3.10.7.4 says SHOULD be
-    /// done), or without TSopt once timestamps were negotiated (RFC 7323
+    /// Data a receiver may discard: delivered with an ACK below
+    /// `SND.UNA - MAX.SND.WND` (RFC 5961 5.2, which RFC 9293 3.10.7.4 says SHOULD be
+    /// done), or without a Timestamps option once timestamps were negotiated (RFC 7323
     /// 3.2: SHOULD be dropped). No ACK is owed for it; an ACK that covers
     /// it shows the receiver took it after all: (start, end, FIN).
     maybe: Vec<(u32, u32, bool)>,
@@ -530,10 +530,16 @@ impl Monitor {
             .any(|e| seq_lt(t.seq, e));
         side.largest = side.largest.max(len);
         side.peer_mss = smss;
-        // A resend of data (a retransmission timeout, or fast retransmit)
-        // ends the initial flight: the loss window (RFC 5681 3.1) or
-        // recovery (3.2) bounds what goes after it.
-        if len > 0 && side.snd_max.is_some_and(|m| seq_lt(t.seq, m)) {
+        // A retransmission timeout ends the initial flight: the loss
+        // window (RFC 5681 3.1) bounds what goes after it. (A resend into a
+        // shut window is a zero-window probe, and a resend not at SND.UNA
+        // no timeout.)
+        if timer
+            && len > 0
+            && open
+            && side.heard_una == Some(t.seq)
+            && side.snd_max.is_some_and(|m| seq_lt(t.seq, m))
+        {
             side.initial_open = false;
         }
         if side.initial_open && open && new > 0 {
@@ -593,6 +599,10 @@ impl Monitor {
     /// it may be). Zero-window probes are not counted. Otherwise it lies between the two, and only what no
     /// SMSS there allows is a MUST failure; what only the peer's MSS would
     /// forbid is a note.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the initial-window rules of RFC 5681 3.1 together"
+    )]
     fn initial_window_rules(&mut self) {
         let mut found = Vec::new();
         for side in self.sides.values() {
@@ -680,14 +690,14 @@ impl Monitor {
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
         let side = self.sides.entry(key).or_default();
         let resent =
-            side.isn == Some(t.seq) && side.syn.is_some() && side.syn_acked == t.has(flag::ACK);
+            side.isn == Some(t.seq) && side.syn.is_some() && side.syn_flags == t.flags & flag::ACK;
         // A new ISN is a new connection on the same ends; a passive side's
         // first SYN,ACK keeps what it heard of the peer's SYN.
         if side.isn.is_some_and(|isn| isn != t.seq) {
             *side = Side::default();
         }
         side.syn_resent |= resent;
-        side.syn_acked = t.has(flag::ACK);
+        side.syn_flags = t.flags & flag::ACK;
         side.syn = Some(t.options.clone());
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));
@@ -985,6 +995,10 @@ impl Monitor {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the receiver's view of one segment, step by step as RFC 9293 3.10.7.4 takes it"
+    )]
     fn delivered(&mut self, now: i64, ip: &wire::Ip, t: &Tcp) {
         // The receiver's view: the key of the receiver's own sends.
         let key = reverse(&key_of(ip, t));

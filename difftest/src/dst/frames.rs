@@ -164,7 +164,7 @@ pub fn udp(
     u.extend_from_slice(&[0, 0]);
     u.extend_from_slice(payload);
     let base = pseudo(src, dst, 17, len);
-    if checksum == Checksum::OnesForZero && payload.len() >= 2 && payload.len() % 2 == 0 {
+    if checksum == Checksum::OnesForZero && payload.len() >= 2 && payload.len().is_multiple_of(2) {
         // Make the one's complement sum of everything 0xffff, so the
         // checksum computed over it is 0, then write 0xffff for it.
         let at = len - 2;
