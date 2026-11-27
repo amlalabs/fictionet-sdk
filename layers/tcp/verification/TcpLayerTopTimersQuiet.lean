@@ -5,7 +5,7 @@ import TcpLayerTopTimersBurstHost
 
 Proves:
 1. **`build_some_of_plan`**: whenever `output.Conn.plan c = ok (.Segment pl)` on a
-   well-formed row (`TxChecksumAndMtuOk c` and `c.state ≠ .SynSent → c.agreed.send_mss.val ≤ 1460`),
+   well-formed row (`TxChecksumAndMtuOk c` and `c.incarnation.state ≠ .SynSent → c.incarnation.agreed.send_mss.val ≤ 1460`),
    `output.Conn.build c pl ≠ ok none`.
 2. **`tick_quiet_timers`** + **`plan_segment_of_persist_due`** + **`offer_none_quiet`**:
    whenever `Tcp.offer mem s at_ now = ok (none, s1)` on a non-deferred well-formed row
@@ -220,11 +220,11 @@ private theorem fill_sack_bound {B E : Type}
       · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
         exact ⟨rfl, rfl, rfl, rfl, Nat.zero_le _⟩
     obtain ⟨⟨opts2, used2, out1⟩, hloop0, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨a0, b0, d0, e0, ho0⟩ := fill_sack_loop0_bound 4 c.recv_cold.sack_recent opts1 opts2 cap rows
-      c.recv.early.len used1 used2 out out1 0#usize c.recv_cold.sack_recent_len (by simp) h1_p.2.2.2.2 hloop0
+    obtain ⟨a0, b0, d0, e0, ho0⟩ := fill_sack_loop0_bound 4 c.incarnation.recv_cold.sack_recent opts1 opts2 cap rows
+      c.early.len used1 used2 out out1 0#usize c.incarnation.recv_cold.sack_recent_len (by simp) h1_p.2.2.2.2 hloop0
     obtain ⟨⟨opts3, out2⟩, hloop1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨a1, b1, d1, e1, ho1⟩ := fill_sack_loop1_bound c.recv.early.len.val opts2 opts3 cap rows
-      c.recv.early.len used2 out1 out2 0#usize (by simp) ho0 hloop1
+    obtain ⟨a1, b1, d1, e1, ho1⟩ := fill_sack_loop1_bound c.early.len.val opts2 opts3 cap rows
+      c.early.len used2 out1 out2 0#usize (by simp) ho0 hloop1
     simp only [lift, bind_ok] at h
     obtain rfl := ok_inj h
     have hcv : (UScalar.cast UScalarTy.U8 out2).val = out2.val := by
@@ -239,25 +239,25 @@ private theorem sack_blocks_cap_bound {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (has_text : Bool) (cap : Usize)
     (h : output.Conn.sack_blocks_cap iR iM eR eM c has_text = ok cap) :
-    cap.val ≤ (match c.agreed.stamps with | .On => 3 | .Off => 4) := by
+    cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) := by
   unfold output.Conn.sack_blocks_cap at h
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   split at h
-  · obtain rfl := ok_inj h; cases c.agreed.stamps <;> simp
+  · obtain rfl := ok_inj h; cases c.incarnation.agreed.stamps <;> simp
   · obtain ⟨st, hst, h⟩ := bind_ok_inv h
-    have hst_e : st = (match c.agreed.stamps with | .On => true | .Off => false) := by
-      cases hs : c.agreed.stamps <;> rw [hs] at hst <;> exact (ok_inj hst).symm
+    have hst_e : st = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;> exact (ok_inj hst).symm
     obtain ⟨mb, hmb, h⟩ := bind_ok_inv h
-    have hmb_v : mb.val = (match c.agreed.stamps with | .On => 3 | .Off => 4) := by
+    have hmb_v : mb.val = (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) := by
       rw [hst_e] at hmb
-      cases hs : c.agreed.stamps <;> rw [hs] at hmb <;> simp at hmb <;> subst hmb <;> rfl
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb <;> simp at hmb <;> subst hmb <;> rfl
     obtain ⟨raw, hraw, h⟩ := bind_ok_inv h
     have hraw_le : raw.val ≤ mb.val := by
       split at hraw
       · rename_i hlt; obtain rfl := ok_inj hraw; exact Nat.le_of_lt hlt
       · obtain rfl := ok_inj hraw; exact le_refl _
     split at h
-    · obtain rfl := ok_inj h; cases c.agreed.stamps <;> simp
+    · obtain rfl := ok_inj h; cases c.incarnation.agreed.stamps <;> simp
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨fit, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
@@ -268,7 +268,7 @@ private theorem sack_blocks_cap_bound {B E : Type}
         have hraw64 : (UScalar.cast UScalarTy.U64 raw).val = raw.val := by
           rw [UScalar.cast_val_eq]
           have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
-          rw [h64]; exact Nat.mod_eq_of_lt (by cases hs : c.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
+          rw [h64]; exact Nat.mod_eq_of_lt (by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
         have hfle : fit.val ≤ raw.val := by
           have : ¬ (UScalar.cast UScalarTy.U64 raw).val < fit.val := hge
           rw [hraw64] at this; omega
@@ -277,7 +277,7 @@ private theorem sack_blocks_cap_bound {B E : Type}
           have hmin : 4 < 2 ^ UScalarTy.Usize.numBits := by
             rcases System.Platform.numBits_eq with h | h <;>
               (simp only [UScalarTy.numBits, h]; decide)
-          exact Nat.mod_eq_of_lt (by cases hs : c.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
+          exact Nat.mod_eq_of_lt (by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
         rw [hfv]; omega
 
 private theorem options_bound {B E : Type}
@@ -294,17 +294,18 @@ private theorem options_bound {B E : Type}
     unfold fictionet_proto_tcp.segment.Summary.absent at hopts0
     obtain rfl := ok_inj hopts0; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨⟨s, st_on⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hs_eq : s = c.agreed.stamps ∧
-      st_on = (match c.agreed.stamps with | .On => true | .Off => false) := by
-    cases hs : c.agreed.stamps <;> rw [hs] at hst <;>
+  have hs_eq : s = c.incarnation.agreed.stamps ∧
+      st_on = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+    cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;>
       exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm, (Prod.mk.inj (ok_inj hst)).2.symm⟩
   obtain ⟨rfl, hst_on⟩ := hs_eq
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨opts1, hopts1, h⟩ := bind_ok_inv h
   have hopts1_p : opts1.mss = none ∧ opts1.window_scale = none ∧
       opts1.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧
       opts1.sack_len = 0#u8 ∧
-      (flags &&& arrive.SYN = 0#u8 → opts1.timestamps.isSome = (match c.agreed.stamps with | .On => true | .Off => false)) := by
+      (flags &&& arrive.SYN = 0#u8 → opts1.timestamps.isSome = (match c.incarnation.agreed.stamps with | .On => true | .Off => false)) := by
     split at hopts1
     · rename_i hcond
       obtain ⟨_, _, hopts1⟩ := bind_ok_inv hopts1
@@ -313,14 +314,14 @@ private theorem options_bound {B E : Type}
       refine ⟨hopts0_p.1, hopts0_p.2.1, hopts0_p.2.2.2.1, hopts0_p.2.2.2.2, fun hns => ?_⟩
       rw [hst_on] at hcond
       simp only [hns, bne_self_eq_false, Bool.false_and, Bool.or_false] at hcond
-      cases hs : c.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
     · rename_i hcond
       obtain rfl := ok_inj hopts1
       refine ⟨hopts0_p.1, hopts0_p.2.1, hopts0_p.2.2.2.1, hopts0_p.2.2.2.2, fun hns => ?_⟩
       rw [hopts0_p.2.2.1]
       rw [hst_on] at hcond
       simp only [hns, bne_self_eq_false, Bool.false_and, Bool.or_false] at hcond
-      cases hs : c.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
   split at h
   · -- SYN branch: `sack_len = 0`, at most MSS(4) + WS(3) + TS(10) + SP(2) = 19 ≤ 40
     obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -343,13 +344,13 @@ private theorem options_bound {B E : Type}
     · obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
       have hcap_b := sack_blocks_cap_bound iR iM eR eM _ has_text cap hcap
       dsimp only at hcap_b
-      have hcap_4 : cap.val ≤ 4 := by cases hs : c.agreed.stamps <;> rw [hs] at hcap_b <;> dsimp only at hcap_b <;> omega
+      have hcap_4 : cap.val ≤ 4 := by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b <;> dsimp only at hcap_b <;> omega
       split at h
       · obtain ⟨a, b, d, e, hsl⟩ := fill_sack_bound iR iM eR eM _ opts1 opts cap hcap_4 hopts1_p.2.2.2.1 h
         have hob := optBytesR_len_bound opts
         rw [a, hopts1_p.1, b, hopts1_p.2.1, e, hopts1_p.2.2.1, d] at hob
         refine ⟨le_trans hsl hcap_4, ?_⟩
-        cases hs : c.agreed.stamps <;> rw [hs] at hcap_b hts_e <;> dsimp only at hcap_b hts_e <;>
+        cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b hts_e <;> dsimp only at hcap_b hts_e <;>
           cases ht : opts1.timestamps <;> rw [ht] at hts_e hob <;> simp at hts_e hob <;> split at hob <;> omega
       · obtain rfl := ok_inj h
         have hob := optBytesR_len_bound opts1
@@ -387,7 +388,7 @@ private theorem data_mss_cold_le {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (m : U64)
     (h : output.Conn.data_mss_cold iR iM eR eM c = ok m) :
-    m.val ≤ c.agreed.send_mss.val := by
+    m.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss_cold at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
@@ -402,7 +403,7 @@ private theorem data_mss_le {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (m : U64)
     (h : output.Conn.data_mss iR iM eR eM c = ok m) :
-    m.val ≤ c.agreed.send_mss.val := by
+    m.val ≤ c.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss at h
   simp only [lift, bind_ok] at h
   split at h
@@ -456,6 +457,7 @@ private theorem sendable_pick_le_mss {B E : Type}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       rw [min64_val h]; omega
@@ -502,7 +504,7 @@ private theorem plan_text_le_1460 {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
-    (hmss : HasFourTuple c.state → c.state ≠ .SynSent → c.state ≠ .TimeWait → c.agreed.send_mss.val ≤ 1460)
+    (hmss : HasFourTuple c.incarnation.state → c.incarnation.state ≠ .SynSent → c.incarnation.state ≠ .TimeWait → c.incarnation.agreed.send_mss.val ≤ 1460)
     (hp : output.Conn.plan iR iM eR eM c = ok (output.Planned.Segment pl)) :
     pl.text.val ≤ 1460 := by
   have hseg : ∀ o, output.segment_or_nothing o = ok (output.Planned.Segment pl) → o = some pl := by
@@ -516,12 +518,12 @@ private theorem plan_text_le_1460 {B E : Type}
           let i ← output.Conn.fits iR iM eR eM c1 unsent m
           let fits ← seq.min64 i ts_room
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
-          if fits > 0#u64 then ok (output.Planned.Segment { seq := c1.send.next, text := fits, flags := i1 })
-          else ok (output.Planned.Segment { seq := c1.send.next, text := 1#u64, flags := i1 })
+          if fits > 0#u64 then ok (output.Planned.Segment { seq := c1.incarnation.send.next, text := fits, flags := i1 })
+          else ok (output.Planned.Segment { seq := c1.incarnation.send.next, text := 1#u64, flags := i1 })
         else do
-          let b1 ← match c1.keep_alive_owed with | .No => ok false | .Owed => ok true
-          if (b1 && (c1.send.max = c1.send.una)) && (¬ c1.ack_owed) then do
-            let i ← c1.send.next - 1#u64
+          let b1 ← match c1.incarnation.keep_alive_owed with | .No => ok false | .Owed => ok true
+          if (b1 && (c1.incarnation.send.max = c1.incarnation.send.una)) && (¬ c1.incarnation.ack_owed) then do
+            let i ← c1.incarnation.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else do
             let o ← output.Conn.plan_ack iR iM eR eM c1
@@ -550,7 +552,7 @@ private theorem plan_text_le_1460 {B E : Type}
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           rw [plan_ack_text_zero iR iM eR eM c1 p ho]; exact Nat.zero_le _
   have hecn_hold : ∀ (c1 : conn.Conn B E) (unsent : U64),
-      c1.agreed.send_mss.val ≤ 1460 →
+      c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_ecn_hold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent hm h
@@ -583,7 +585,7 @@ private theorem plan_text_le_1460 {B E : Type}
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         exact htail_cold c1 unsent m ts_room _ (by omega) h
   have hnew_tx : ∀ (c1 : conn.Conn B E) (unsent : U64) (counted : Bool),
-      c1.agreed.send_mss.val ≤ 1460 →
+      c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new_tx iR iM eR eM c1 unsent counted = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent counted hm h
@@ -611,10 +613,12 @@ private theorem plan_text_le_1460 {B E : Type}
                 obtain ⟨_, _, hi1⟩ := bind_ok_inv hi1
                 simp only [lift, bind_ok] at hi1
                 obtain ⟨_, _, hi1⟩ := bind_ok_inv hi1
+                obtain ⟨_, _, hi1⟩ := bind_ok_inv hi1
                 obtain ⟨t1, ht1, hi1⟩ := bind_ok_inv hi1
-                have := min64_val ht1
                 obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi1)
-                omega
+                split at ht1
+                · obtain rfl := ok_inj ht1; exact Nat.zero_le _
+                · have bound := min64_val ht1; omega
               · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hi1); exact le_refl _
             obtain ⟨_, _, rfl⟩ := Prod.mk.inj (ok_inj htxt)
             omega
@@ -626,12 +630,15 @@ private theorem plan_text_le_1460 {B E : Type}
           · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); dsimp only; omega
           · obtain rfl := output.Planned.Segment.inj (ok_inj h); dsimp only; omega
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact htail_cold { c1 with send := s, congestion := { c1.congestion with recovery := r, repair := r1 } }
-            unsent m ts_room _ (by omega) h
+          let c2 : conn.Conn B E := { c1 with
+            incarnation.send := s
+            incarnation.congestion.recovery := r
+            incarnation.congestion.repair := r1 }
+          exact htail_cold c2 unsent m ts_room _ (by omega) h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact htail_cold { c1 with congestion := { c1.congestion with recovery := r } } unsent m ts_room _ (by omega) h
+        exact htail_cold { c1 with incarnation.congestion.recovery := r } unsent m ts_room _ (by omega) h
   have hnew_text : ∀ (c1 : conn.Conn B E) (unsent txt : U64),
-      c1.agreed.send_mss.val ≤ 1460 → txt.val ≤ c1.agreed.send_mss.val →
+      c1.incarnation.agreed.send_mss.val ≤ 1460 → txt.val ≤ c1.incarnation.agreed.send_mss.val →
       output.Conn.plan_new_text iR iM eR eM c1 unsent txt = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent txt hm htm h
@@ -646,7 +653,7 @@ private theorem plan_text_le_1460 {B E : Type}
       split at h
       · obtain ⟨f, hf_ok, h⟩ := bind_ok_inv h
         simp only [lift, bind_ok] at h
-        have hf_le := fits_le_mss iR iM eR eM c1 unsent c1.agreed.send_mss f hf_ok
+        have hf_le := fits_le_mss iR iM eR eM c1 unsent c1.incarnation.agreed.send_mss f hf_ok
         have h1u : (1#u64).val = 1 := rfl
         split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); dsimp only; omega)
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -660,8 +667,40 @@ private theorem plan_text_le_1460 {B E : Type}
           | some p =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
             rw [plan_ack_text_zero iR iM eR eM _ p ho]; exact Nat.zero_le _
+  have hlimited (c1 : conn.Conn B E) (unsent : U64) (hm : c1.incarnation.agreed.send_mss.val ≤ 1460)
+      (next : Result output.Planned) (keep : next = ok (.Segment pl) → pl.text.val ≤ 1460)
+      (run : (do
+        let offered ← output.Conn.plan_limited_transmit iR iM eR eM c1 unsent
+        match offered with
+        | none => next
+        | some chosen => ok (.Segment chosen)) = ok (.Segment pl)) : pl.text.val ≤ 1460 := by
+    obtain ⟨offered, limited, run⟩ := bind_ok_inv run
+    cases offered with
+    | none => exact keep run
+    | some chosen =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj run)
+      unfold output.Conn.plan_limited_transmit at limited
+      obtain ⟨_, _, limited⟩ := bind_ok_inv limited
+      split at limited
+      · cases ok_inj limited
+      · obtain ⟨mss, mssResult, limited⟩ := bind_ok_inv limited
+        obtain ⟨room, roomResult, limited⟩ := bind_ok_inv limited
+        obtain ⟨_, _, limited⟩ := bind_ok_inv limited
+        obtain ⟨text, textResult, limited⟩ := bind_ok_inv limited
+        obtain ⟨_, _, limited⟩ := bind_ok_inv limited
+        simp only [lift, bind_ok] at limited
+        obtain ⟨_, _, limited⟩ := bind_ok_inv limited
+        obtain ⟨_, _, limited⟩ := bind_ok_inv limited
+        split at limited
+        · cases ok_inj limited
+        · obtain rfl := Option.some.inj (ok_inj limited)
+          have mssBound := data_mss_cold_le iR iM eR eM c1 mss mssResult
+          have roomBound := min64_val roomResult
+          have textBound := min64_val textResult
+          dsimp only
+          omega
   have hnew_cold : ∀ (c1 : conn.Conn B E) (unsent : U64),
-      c1.agreed.send_mss.val ≤ 1460 →
+      c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new_cold iR iM eR eM c1 unsent = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent hm h
@@ -671,39 +710,42 @@ private theorem plan_text_le_1460 {B E : Type}
     · unfold output.Conn.plan_new_initial at h
       simp only [lift, bind_ok] at h
       split at h
-      · exact hnew_tx c1 unsent true hm h
-      · obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        have hat_p : a = c1.agreed ∧ txt.val ≤ c1.agreed.send_mss.val := by
+      · exact hlimited c1 unsent hm _ (hnew_tx c1 unsent true hm) h
+      · apply hlimited c1 unsent hm _ _ h
+        intro h
+        obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
+        have hat_p : a = c1.incarnation.agreed ∧ txt.val ≤ c1.incarnation.agreed.send_mss.val := by
           split at hat
           · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-            exact ⟨rfl, sendable_pick_le_mss iR iM eR eM c1 true unsent c1.agreed.send_mss t1 ht1⟩
+            exact ⟨rfl, sendable_pick_le_mss iR iM eR eM c1 true unsent c1.incarnation.agreed.send_mss t1 ht1⟩
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat); exact ⟨rfl, Nat.zero_le _⟩
         obtain ⟨rfl, htm⟩ := hat_p
         exact hnew_text c1 unsent txt hm htm h
-    · exact hnew_tx c1 unsent false hm h
+    · exact hlimited c1 unsent hm _ (hnew_tx c1 unsent false hm) h
   have hnew_fast : ∀ (c1 : conn.Conn B E) (unsent : U64),
-      c1.agreed.send_mss.val ≤ 1460 →
+      c1.incarnation.agreed.send_mss.val ≤ 1460 →
       (do
         let (a, text) ←
           if unsent > 0#u64 then do
-            let text1 ← output.Conn.sendable_unsent iR iM eR eM c1 unsent c1.agreed.send_mss
-            ok (c1.agreed, text1)
-          else ok (c1.agreed, 0#u64)
-        output.Conn.plan_new_text iR iM eR eM { c1 with agreed := a } unsent text) =
+            let text1 ← output.Conn.sendable_unsent iR iM eR eM c1 unsent c1.incarnation.agreed.send_mss
+            ok (c1.incarnation.agreed, text1)
+          else ok (c1.incarnation.agreed, 0#u64)
+        output.Conn.plan_new_text iR iM eR eM { c1 with incarnation := { c1.incarnation with agreed := a } } unsent text) =
           ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 unsent hm h
     obtain ⟨⟨a, txt⟩, hat, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hat_p : a = c1.agreed ∧ txt.val ≤ c1.agreed.send_mss.val := by
+    have hat_p : a = c1.incarnation.agreed ∧ txt.val ≤ c1.incarnation.agreed.send_mss.val := by
       split at hat
       · obtain ⟨t1, ht1, hat⟩ := bind_ok_inv hat
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-        exact ⟨rfl, sendable_unsent_le_mss iR iM eR eM c1 unsent c1.agreed.send_mss t1 ht1⟩
+        exact ⟨rfl, sendable_unsent_le_mss iR iM eR eM c1 unsent c1.incarnation.agreed.send_mss t1 ht1⟩
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat); exact ⟨rfl, Nat.zero_le _⟩
     obtain ⟨rfl, htm⟩ := hat_p
     exact hnew_text c1 unsent txt hm htm h
-  have hnew : ∀ (c1 : conn.Conn B E), c1.agreed.send_mss.val ≤ 1460 →
+  have hnew : ∀ (c1 : conn.Conn B E), c1.incarnation.agreed.send_mss.val ≤ 1460 →
       output.Conn.plan_new iR iM eR eM c1 = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro c1 hm h
@@ -711,26 +753,28 @@ private theorem plan_text_le_1460 {B E : Type}
     obtain ⟨unsent, _, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hf_eq : f = c1.send.fin := by
-        cases h1 : c1.send.fin <;> rw [h1] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
+      have hf_eq : f = c1.incarnation.send.fin := by
+        cases h1 : c1.incarnation.send.fin <;> rw [h1] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
       obtain ⟨⟨owed, b1⟩, hob, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have howed_eq : owed = c1.keep_alive_owed := by
-        cases h1 : c1.keep_alive_owed <;> rw [h1] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
+      have howed_eq : owed = c1.incarnation.keep_alive_owed := by
+        cases h1 : c1.incarnation.keep_alive_owed <;> rw [h1] at hob <;> exact (Prod.mk.inj (ok_inj hob)).1.symm
       subst hf_eq; subst howed_eq
       split at h
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         rw [plan_ack_text_zero iR iM eR eM _ pl (hseg o h ▸ ho)]; exact Nat.zero_le _
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
+        simp only [lift, bind_ok] at h
         split at h
         · exact hnew_cold _ unsent hm h
         · exact hnew_fast c1 unsent hm h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
+      simp only [lift, bind_ok] at h
       split at h
       · exact hnew_cold c1 unsent hm h
       · exact hnew_fast c1 unsent hm h
-  have hopen : HasFourTuple c.state → c.state ≠ .SynSent → c.state ≠ .TimeWait →
+  have hopen : HasFourTuple c.incarnation.state → c.incarnation.state ≠ .SynSent → c.incarnation.state ≠ .TimeWait →
       output.Conn.plan_open iR iM eR eM c = ok (output.Planned.Segment pl) →
       pl.text.val ≤ 1460 := by
     intro hft hns hntw h
@@ -805,7 +849,7 @@ private theorem plan_text_le_1460 {B E : Type}
               have hi4_le := min64_val hi4
               rw [hte]; dsimp only at hm_le; omega
   unfold output.Conn.plan at hp
-  cases hst : c.state <;> rw [hst] at hp <;> dsimp only at hp
+  cases hst : c.incarnation.state <;> rw [hst] at hp <;> dsimp only at hp
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
     rw [plan_ack_text_zero iR iM eR eM c pl (hseg o hp ▸ ho)]; exact Nat.zero_le _
   · obtain ⟨o, ho, hp⟩ := bind_ok_inv hp
@@ -848,17 +892,17 @@ private theorem build_some_of_text_le {B E : Type}
       rcases System.Platform.numBits_eq with h | h <;>
         (simp only [UScalarTy.numBits, h]; decide)
     exact Nat.mod_eq_of_lt (by omega)
-  have hml_ge : 65515 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf c_now.ends.network) := by
-    cases c_now.ends.network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
+  have hml_ge : 65515 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf c_now.incarnation.ends.network) := by
+    cases c_now.incarnation.ends.network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
   have hfull : ∀ {c1 : conn.Conn B E} (win : U16),
       output.Conn.full_header_len iR iM eR eM c1 pl win (UScalar.cast UScalarTy.Usize pl.text) = ok none →
-      c1.ends.network = c_now.ends.network → False := by
+      c1.incarnation.ends.network = c_now.incarnation.ends.network → False := by
     intro c1 win hf hnet
     unfold output.Conn.full_header_len at hf
     obtain ⟨outg, houtg, hf⟩ := bind_ok_inv hf
     obtain ⟨hsl, hob⟩ := outgoing_options_bound iR iM eR eM c1 pl win outg houtg
     obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
-      (TcpSegmentRfc.header_len_spec c1.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
+      (TcpSegmentRfc.header_len_spec c1.incarnation.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
     rw [hr_hl] at hf
     obtain rfl := ok_inj hf
     unfold TcpSegmentRfc.HlOut at hsp
@@ -896,7 +940,7 @@ theorem build_some_of_plan {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_now : conn.Conn B E) (pl : output.Plan)
     (_hnow : c_now = { c with now := c_now.now })
-    (hmss : HasFourTuple c.state → c.state ≠ .SynSent → c.state ≠ .TimeWait → c.agreed.send_mss.val ≤ 1460)
+    (hmss : HasFourTuple c.incarnation.state → c.incarnation.state ≠ .SynSent → c.incarnation.state ≠ .TimeWait → c.incarnation.agreed.send_mss.val ≤ 1460)
     (hp : output.Conn.plan iR iM eR eM c = ok (output.Planned.Segment pl)) :
     output.Conn.build iR iM eR eM c_now pl ≠ ok none :=
   build_some_of_text_le iR iM eR eM c_now pl (plan_text_le_1460 iR iM eR eM c pl hmss hp)
