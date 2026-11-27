@@ -63,6 +63,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (hbr : TickEcnRelease row now)
+    (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -104,7 +105,7 @@ theorem tick_row_ecn_release_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   have hnc : now.val ≤ s.clock.val := by rw [hnow]
   have hold0 := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   obtain ⟨hft, rowI, r2, a', at', pt', wt', hk, hr2, hack_s, hpers, hwt, hrow1⟩ :=
-    tick_ecn_shape bR bM eR eM (slotInv_now_bump hold0 hle hclk) hnow.symm hbr hrun
+    tick_ecn_shape bR bM eR eM (slotInv_now_bump hold0 hle hclk) hnow.symm hbr noHandoff hrun
   obtain ⟨f1, f2, f3, f4, f5, f6, _, f8, f9, f10, _, f12, _, _, f15, _, _, _, _, _, _⟩ :=
     idleKept_fields hk
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
@@ -413,6 +414,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (release : TickEcnRelease row now)
+    (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -432,7 +434,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨⟨es, atNow, own, timed, kept, records⟩, _, _, state⟩ :=
-    tick_row_ecn_release_rel rel hR hRows oldNotBefore oldDue clock slot read release noRetry run
+    tick_row_ecn_release_rel rel hR hRows oldNotBefore oldDue clock slot read release noHandoff noRetry run
   have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
@@ -454,6 +456,7 @@ theorem tick_row_out_ecn_release {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
     (release : TickEcnRelease row now)
+    (noHandoff : row.retrans.first_handoff = .None)
     (noRetry : ∀ cs, RowsInv mem laws config key s cs l →
       ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
         earliestRtoPosition inc.agreed (entries inc.log) = none)
@@ -465,7 +468,7 @@ theorem tick_row_out_ecn_release {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     TickRowOut mem laws config key s l h at_ row now closed s' := by
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
   exact (tick_row_out_ecn_release_with_records rel hR hRows oldNotBefore oldDue
-    clock slot read release (noRetry cs hRows) run tick).1
+    clock slot read release noHandoff (noRetry cs hRows) run tick).1
 
 end
 
