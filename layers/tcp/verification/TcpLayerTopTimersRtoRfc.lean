@@ -711,6 +711,77 @@ private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
       simpa [List.append_assoc] using ih (acc ++ [y])
   simpa [prefixes] using aux [] xs
 
+private theorem rto_reaction_keeps_r1 {M : Type} (cfg : EndpointConfig)
+    (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32) (t n : Nat)
+    (reaction : (∃ c, e = .congestion t c) ∨
+      e = .wire (.cwndReduced t) ∨ e = .negativeAdvice t)
+    (position : earliestRtoPosition a tr = some y)
+    (threshold : (thresholds cfg a tr y).1 = .timeouts n)
+    (count : n ≤ retransmissionTimeouts a tr y) :
+    earliestRtoPosition a (tr ++ [e]) = some y ∧
+      (thresholds cfg a (tr ++ [e]) y).1 = .timeouts n ∧
+      n ≤ retransmissionTimeouts a (tr ++ [e]) y ∧
+      probesAnswered a (proj (tr ++ [e])) = probesAnswered a (proj tr) := by
+  have noReceive : ∀ r m, e ≠ .received r m := by
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl <;> intro r m h <;> cases h
+  have noTimer : ∀ t', e ≠ .timerExpired t' := by
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl <;> intro t' h <;> cases h
+  have send : sndState a (proj (tr ++ [e])) = sndState a (proj tr) := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl
+    · exact congrArg (sndState a) (List.append_nil _)
+    · exact TcpLayerTopTimersUserTimeout.sndState_snoc_nonTxRx a (proj tr) _
+        (by intro _ h; cases h) (by intro _ h; cases h)
+    · exact congrArg (sndState a) (List.append_nil _)
+  have probes : probesAnswered a (proj (tr ++ [e])) = probesAnswered a (proj tr) := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl
+    · exact congrArg (probesAnswered a) (List.append_nil _)
+    · exact TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a (proj tr) _
+        (by intro _ h; cases h) (by intro _ h; cases h)
+    · exact congrArg (probesAnswered a) (List.append_nil _)
+  have origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl <;>
+      unfold deferredRtoOrigin <;> rw [prefixes_snoc_local, List.foldl_append,
+        List.foldl_cons, List.foldl_nil]
+  have setting : r2Now cfg (tr ++ [e]) = r2Now cfg tr := by
+    unfold r2Now settingsNow
+    rw [Settings.read_append]
+    rcases reaction with ⟨c, rfl⟩ | rfl | rfl <;> rfl
+  have keptPos : earliestRtoPosition a (tr ++ [e]) = some y := by
+    unfold earliestRtoPosition earliestOutstanding at *
+    simpa only [send, origin] using position
+  have keptThreshold : thresholds cfg a (tr ++ [e]) y = thresholds cfg a tr y := by
+    unfold thresholds
+    rw [send, origin, setting]
+  have keptCount := retransmissionTimeouts_snoc_other a tr y e noTimer noReceive
+  rw [keptPos] at keptCount
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at keptCount
+  exact ⟨keptPos, by rw [keptThreshold, threshold], by rw [keptCount]; exact count, probes⟩
+
+private theorem rto_reactions_keep_r1 {M : Type} (cfg : EndpointConfig)
+    (a : Agreed) (y : UInt32) (t n : Nat) : ∀ (ys : List (Entry M)) (xs : List (Entry M)),
+    (∀ e ∈ ys, (∃ c, e = .congestion t c) ∨
+      e = .wire (.cwndReduced t) ∨ e = .negativeAdvice t) →
+    earliestRtoPosition a xs = some y →
+    (thresholds cfg a xs y).1 = .timeouts n →
+    n ≤ retransmissionTimeouts a xs y →
+    probesAnswered a (proj xs) = false →
+    earliestRtoPosition a (xs ++ ys) = some y ∧
+    (thresholds cfg a (xs ++ ys) y).1 = .timeouts n ∧
+    n ≤ retransmissionTimeouts a (xs ++ ys) y ∧
+    probesAnswered a (proj (xs ++ ys)) = false := by
+  intro ys
+  induction ys with
+  | nil => intro xs _ h1 h2 h3 h4; simpa using And.intro h1 ⟨h2, h3, h4⟩
+  | cons e rest ih =>
+    intro xs hall h1 h2 h3 h4
+    obtain ⟨nextPos, nextThreshold, nextCount, nextProbes⟩ :=
+      rto_reaction_keeps_r1 cfg a xs e y t n (hall e List.mem_cons_self) h1 h2 h3
+    have kept := ih (xs ++ [e]) (fun e' he' => hall e' (List.mem_cons_of_mem e he'))
+      nextPos nextThreshold nextCount (nextProbes.trans h4)
+    simpa [List.append_assoc] using kept
+
 /-- Master RFC preservation theorem for `retransmit_timeout` Branch 4 (non-closing RTO backoff):
 composes up to 5 sequential `TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_aux`
 steps, preserving `EndpointTraceUntimed`, `NoPendingEndpointObligations`, and
@@ -730,8 +801,9 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
       TimerAuxCond net cfg a (tr ++ [.timerExpired t]) t (.congestion c) ∧
       CongestionRecordOk (cfgOf secret) net a (tr ++ [.timerExpired t]) c)
     (hcond_r1 : emitR1Rep = true →
-      ∃ y, earliestOutstanding a (proj tr) = some y ∧
-        reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
+      ∃ y n, earliestRtoPosition a tr = some y ∧
+        (thresholds cfg a tr y).1 = .timeouts n ∧
+        n ≤ retransmissionTimeouts a (tr ++ [.timerExpired t]) y ∧
         probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
@@ -863,138 +935,50 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         (if emitNegAdv then [.negativeAdvice t] else [])) := by
       dsimp only [tr4, tr3, tr2]
       simp only [List.append_assoc]
-    have hmid_nonTxRx : ∀ e ∈ (optCongEntry t emitCong ++
+    have reactions : ∀ e ∈ (optCongEntry t emitCong ++
         (if emitCwndRed then [.wire (.cwndReduced t)] else []) ++
         (if emitNegAdv then [.negativeAdvice t] else []) : List (Entry M)),
-        TcpLayerTopTimersUserTimeout.IsNonWireTxRx e ∧
-        (∀ t' r, e ≠ .user t' (.setR2 r)) ∧ (∀ t', e ≠ .timerExpired t') := by
+        (∃ c, e = .congestion t c) ∨
+          e = .wire (.cwndReduced t) ∨ e = .negativeAdvice t := by
       intro e he
-      have hne_all : ∀ e' : Entry M,
-          (∃ c, e' = .congestion t c) ∨
-          e' = .wire (.cwndReduced t) ∨ e' = .negativeAdvice t →
-          TcpLayerTopTimersUserTimeout.IsNonWireTxRx e' ∧
-            (∀ t' r, e' ≠ .user t' (.setR2 r)) ∧ (∀ t', e' ≠ .timerExpired t') := by
-        rintro _ (⟨c, rfl⟩ | rfl | rfl) <;>
-          exact ⟨⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-                  (fun _ h => by cases h), (fun _ h => by cases h)⟩, (fun _ _ h => by cases h), (fun _ h => by cases h)⟩
       simp only [List.mem_append] at he
       rcases he with ((h2 | h3) | h4)
       · cases emitCong with
         | none => simp [optCongEntry] at h2
-        | some c => simp [optCongEntry] at h2; exact hne_all e (Or.inl ⟨c, h2⟩)
+        | some c => exact Or.inl ⟨c, by simpa [optCongEntry] using h2⟩
       · cases emitCwndRed with
         | false => simp at h3
-        | true => simp at h3; exact hne_all e (Or.inr (Or.inl h3))
+        | true => exact Or.inr (Or.inl (by simpa using h3))
       · cases emitNegAdv with
         | false => simp at h4
-        | true => simp at h4; exact hne_all e (Or.inr (Or.inr h4))
-    obtain ⟨y, heo, hreach, hpa⟩ := hcond_r1 hr1
-    have heo1 : earliestOutstanding a (proj tr1) = some y := by rw [hproj1]; exact heo
-    have hpa1 : probesAnswered a (proj tr1) = false := by rw [hproj1]; exact hpa
-    have hth1 : thresholds cfg a tr1 y = thresholds cfg a tr y := by
+        | true => exact Or.inr (Or.inr (by simpa using h4))
+    obtain ⟨y, n, oldest, threshold, count, answered⟩ := hcond_r1 hr1
+    have oldest1 : earliestRtoPosition a tr1 = some y :=
+      (earliestRtoPosition_snoc_timer a tr t).trans oldest
+    have noAnswer1 : probesAnswered a (proj tr1) = false := by rw [hproj1, answered]
+    have origin1 : deferredRtoOrigin a tr1 = deferredRtoOrigin a tr :=
+      deferredRtoOrigin_snoc_timer a tr t
+    have settings1 : r2Now cfg tr1 = r2Now cfg tr := by
+      change r2Now cfg (tr ++ [.timerExpired t]) = r2Now cfg tr
+      unfold r2Now settingsNow
+      rw [Settings.read_append]
+      rfl
+    have threshold1 : thresholds cfg a tr1 y = thresholds cfg a tr y := by
       unfold thresholds
-      rw [hproj1]
-      simp [tr1, r2Now, lastCall]
-    rw [← hth1] at hreach
-    have hinv_step : ∀ (xs : List (Entry M)) (e : Entry M),
-        TcpLayerTopTimersUserTimeout.IsNonWireTxRx e →
-        (∀ t' r, e ≠ .user t' (.setR2 r)) →
-        (∀ t', e ≠ .timerExpired t') →
-        earliestOutstanding a (proj xs) = some y →
-        earliestOutstanding a (proj (xs ++ [e])) = some y ∧
-        probesAnswered a (proj (xs ++ [e])) = probesAnswered a (proj xs) ∧
-        thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
-        reached a (xs ++ [e]) y t (thresholds cfg a xs y).1 =
-          reached a xs y t (thresholds cfg a xs y).1 := by
-      intro xs e hnt hnr2 hntimer heo_x
-      have hout_x := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo_x
-      have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
-      have hpa_s := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_probesAnswered a xs e hnt
-      have heo' : earliestOutstanding a (proj (xs ++ [e])) = some y := by
-        unfold earliestOutstanding at *
-        simpa only [hsnd] using heo_x
-      have hr2_s : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
-        unfold r2Now settingsNow
-        rw [Settings.read_append]
-        cases e with
-        | user t' c =>
-          cases c with
-          | setR2 r => exact absurd rfl (hnr2 t' r)
-          | _ => rfl
-        | _ => rfl
-      have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
-        unfold thresholds; rw [hsnd, hr2_s]
-      have hpaw_s : adoptedZero a (proj (xs ++ [e])) = adoptedZero a (proj xs) := by
-        unfold adoptedZero effectiveWindow; rw [hsnd]
-      have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout_x
-      have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
-        unfold probeTransmissions
-        rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        dsimp only; rw [hsnd, hout_x]
-        cases e with
-        | sent x m => exact absurd rfl (hnt.1 x m)
-        | received r m => exact absurd rfl (hnt.2.1 r m)
-        | _ => simp
-      have htx_s : transmissions a (xs ++ [e]) y = transmissions a xs y := by
-        unfold transmissions
-        rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        dsimp only; rw [hsnd, hout_x]
-        cases e with
-        | sent x m => exact absurd rfl (hnt.1 x m)
-        | received r m => exact absurd rfl (hnt.2.1 r m)
-        | _ => simp
-      have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) =
-          zeroWindowRegime a (proj xs) := by
-        simp only [zeroWindowRegime, hsnd, hpaw_s]
-      have hcount_s : retransmissionTimeouts a (xs ++ [e]) y = retransmissionTimeouts a xs y := by
-        rw [retransmissionTimeouts_snoc_other a xs y e hntimer hnt.2.1, heo']
-        simp
-      have hreach_s : reached a (xs ++ [e]) y t (thresholds cfg a xs y).1 =
-          reached a xs y t (thresholds cfg a xs y).1 := by
-        generalize (thresholds cfg a xs y).1 = th
-        induction th with
-        | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
-        | elapsed ms => unfold reached; rw [hregime_s, hpt_s, hst_s]
-        | timeouts n => unfold reached; rw [hcount_s]
-        | timeoutsAndElapsed n ms => unfold reached; rw [hcount_s, hregime_s, hpt_s, hst_s]
-        | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
-      exact ⟨heo', hpa_s, hth_s, hreach_s⟩
-    have hinv_list : ∀ (ys : List (Entry M)) (xs : List (Entry M)),
-        (∀ e ∈ ys, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e ∧
-          (∀ t' r, e ≠ .user t' (.setR2 r)) ∧ (∀ t', e ≠ .timerExpired t')) →
-        earliestOutstanding a (proj xs) = some y →
-        reached a xs y t (thresholds cfg a xs y).1 = true →
-        probesAnswered a (proj xs) = false →
-        earliestOutstanding a (proj (xs ++ ys)) = some y ∧
-        reached a (xs ++ ys) y t (thresholds cfg a (xs ++ ys) y).1 = true ∧
-        probesAnswered a (proj (xs ++ ys)) = false := by
-      intro ys; induction ys with
-      | nil => intro xs _ h1 h2 h3; simpa using And.intro h1 (And.intro h2 h3)
-      | cons e rest ih =>
-        intro xs hall h1 h2 h3
-        obtain ⟨hnt, hnr2, hntimer⟩ := hall e List.mem_cons_self
-        obtain ⟨h1', hpa', hth', hr'⟩ := hinv_step xs e hnt hnr2 hntimer h1
-        have h2' : reached a (xs ++ [e]) y t (thresholds cfg a (xs ++ [e]) y).1 = true := by
-          rw [hth', hr', h2]
-        have h3' : probesAnswered a (proj (xs ++ [e])) = false := by rw [hpa', h3]
-        have hres := ih (xs ++ [e]) (fun e' he' => hall e' (List.mem_cons_of_mem e he')) h1' h2' h3'
-        simpa [List.append_assoc] using hres
-    obtain ⟨heo4, hreach4, hpa4⟩ := hinv_list _ tr1 hmid_nonTxRx heo1 hreach hpa1
-    rw [← htr4_eq] at heo4 hreach4 hpa4
-    have hout4 := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo4
+      rw [hproj1, origin1, settings1]
+    obtain ⟨finalPos, finalThreshold, finalCount, finalProbes⟩ :=
+      rto_reactions_keep_r1 cfg a y t n _ tr1 reactions oldest1
+        (by rw [threshold1, threshold]) count noAnswer1
+    rw [← htr4_eq] at finalPos finalThreshold finalCount finalProbes
+    have reachedR1 : reached a tr4 y t (thresholds cfg a tr4 y).1 = true := by
+      simp [finalThreshold, reached, finalCount]
     exact endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr4 reopened t
       .reportR1 htr4 hno4 ht4 (fun _ => hbar4)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj5]; exact hvalid4)
-      ⟨y, hout4, hreach4, hpa4⟩ trivial
+      ⟨y, Or.inr finalPos, reachedR1, finalProbes⟩ trivial
   · have hr1f : emitR1Rep = false := Bool.eq_false_iff.mpr hr1
     simp only [hr1f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
     exact ⟨htr4, hno4, hbar4⟩
-
-#print axioms sndState_wnd_isSome_of_synAcked
-#print axioms thresholds_of_row
-#print axioms reached_of_row
-#print axioms r2_timeout_close_rfc
-#print axioms rto_backoff_burst_rfc
 
 end TcpLayerTopTimersRtoRfc
 
