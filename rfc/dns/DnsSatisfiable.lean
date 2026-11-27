@@ -1690,7 +1690,9 @@ theorem responderFull_of {q full : Message}
     (hns : NegativeSoaTtl zone configured q full) :
     ResponderFullOk responder q full :=
   ⟨hcd, ⟨false, hrec⟩, haa, ⟨hcomp, haxfr⟩, hadd, hnotimp,
-    fun _ _ _ _ _ z hz => by simp [responder] at hz; subst hz; exact ⟨hza, hwc, hns⟩⟩
+    fun _ _ _ _ _ z hz => by
+      simp [responder] at hz; subst hz
+      exact servedZoneRules_of ⟨hza, hwc, hns⟩ (dsAtCutRules_of_no_cuts rfl)⟩
 
 theorem served_s1 : ServedOk responder s1 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩

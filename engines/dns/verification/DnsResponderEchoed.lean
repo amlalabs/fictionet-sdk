@@ -408,10 +408,7 @@ theorem echo_served (p : Dns.Run.Responder) (hopq : p.opq = true)
       (∀ o, m.opt? = some o → o.version.val = 0) →
       ¬ Dns.Run.TransferRefusal m (echoMsg payload Q rcode q) →
       ¬ Dns.Run.ServerFailure (echoMsg payload Q rcode q) →
-      ∀ z ∈ p.zones,
-        Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m (echoMsg payload Q rcode q) ∧
-        Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m (echoMsg payload Q rcode q) ∧
-        Dns.NegativeSoaTtl z.1 z.2.2 m (echoMsg payload Q rcode q)) :
+      ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones m (echoMsg payload Q rcode q) z) :
     AnswerServes p on (wireOf query.val) (.Reply len) out' := by
   obtain ⟨hlen, htake⟩ := hw
   have hdw : Dns.decodeWith p.opq (wireOf query.val) = .ok m := by rw [hopq]; exact hd
