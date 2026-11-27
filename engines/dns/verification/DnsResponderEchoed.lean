@@ -238,7 +238,9 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         Wrote len out' (echoMsg self.config.udp_payload Q rcode q) ∧
         Dns.Wire.MessageFits (echoMsg self.config.udp_payload Q rcode q) ∧
-        Dns.SenderRules (echoMsg self.config.udp_payload Q rcode q) := by
+        Dns.SenderRules (echoMsg self.config.udp_payload Q rcode q) ∧
+        (echoMsg self.config.udp_payload Q rcode q).rcode = rcode.val ∧
+        (Dns.Encode.message (echoMsg self.config.udp_payload Q rcode q)).length ≤ 288 := by
   obtain ⟨hlz, hlr, hlb, hlo, hls, hlx⟩ := hlaw
   obtain ⟨s, back, hm, hr, hb⟩ := hls self.arenas.stage
   rw [hst0, ok.injEq] at hr
@@ -376,7 +378,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     simp [echoMsg, echoReply, hdrOf]
   rw [hE] at hsent
   rcases hsent with ⟨-, hw⟩ | ⟨hbig, -⟩ | ⟨hbig, -⟩
-  · exact ⟨hw, by simpa [echoMsg] using hfits, by simpa [echoMsg] using hsend⟩
+  · exact ⟨hw, by simpa [echoMsg] using hfits, by simpa [echoMsg] using hsend, hrcv, hlenE'⟩
   · omega
   · omega
 
@@ -448,5 +450,58 @@ theorem echo_served (p : Dns.Run.Responder) (hopq : p.opq = true)
       obtain ⟨hs, hdo, hiff⟩ := hsome o ho
       refine ⟨⟨optOf payload rcode.val (doOf Q) false, by rw [hopt, hs]; rfl, rfl, by simp [optOf, hdo]⟩,
         fun _ => hiff⟩
+
+/-! ## The three branches -/
+
+/-- What the three branches share: the reader's view of a query that decodes
+with one question, staged by `expand`, and `finish` on the echoing reply. -/
+theorem echo_common (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
+    (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hsec : ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max)
+    (hmax : query.val.length + 65600 ≤ Usize.max)
+    (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
+    (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
+    (rcode : Std.U16)
+    (hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ (rcode.val = Dns.Rcode.badVers ∧ ∃ o, m.opt? = some o)) :
+    ∃ Q asked, responder.read.read query = ok Q ∧
+      Q.id.val = Dns.be16 (wireOf query.val) 0 ∧ Q.flags.val = Dns.be16 (wireOf query.val) 2 ∧
+      12 ≤ query.val.length ∧ Dns.octet (wireOf query.val) 2 < 128 ∧
+      Q.flags.val / 2048 % 16 = 0 ∧ Q.whole = true ∧ Q.qdcount.val = 1 ∧ Q.first = some asked ∧
+      asked.kind.val = q.qtype.val ∧ asked.class.val = q.qclass.val ∧
+      (m.opt? = none → Q.opt_present = false ∧ Q.opt = none) ∧
+      (∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
+        op.payload.val = o.udpPayloadSize.val ∧
+        op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) ∧
+      ∃ s back, MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut self.arenas.stage = ok (s, back) ∧
+      ∃ len1 s1, responder.read.expand query asked.name.start s 0#usize = ok (some len1, s1) ∧
+      ∃ len self' out', responder.write.Server.finish MI
+          { self with arenas := { self.arenas with stage := back s1 } } Q
+          (echoReply Q.opt.isSome rcode len1 asked) on out = ok (.Reply len, self', out') ∧
+        DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+        Wrote len out' (echoMsg self.config.udp_payload Q rcode q) ∧
+        Dns.Wire.MessageFits (echoMsg self.config.udp_payload Q rcode q) ∧
+        Dns.SenderRules (echoMsg self.config.udp_payload Q rcode q) ∧
+        (echoMsg self.config.udp_payload Q rcode q).rcode = rcode.val ∧
+        (Dns.Encode.message (echoMsg self.config.udp_payload Q rcode q)).length ≤ 288 := by
+  obtain ⟨h12, hqr8, Q, evs, hread, hid, hfl, hqdQ, hW, hopQ, hk, hn, hs, hev⟩ :=
+    DnsResponderBare.decoded_reads query hmax m hd hqr
+  obtain ⟨asked, hfirst, hstart, hkind, hclass, hat, hle, hv⟩ :=
+    DnsResponderEcho.first_asked query m hd Q evs hk hev q [] hq
+  have hrc' : rcode.val ≤ Dns.Rcode.yxDomain ∨ (rcode.val = Dns.Rcode.badVers ∧ Q.opt.isSome = true) := by
+    rcases hrc with h | ⟨h1, o, ho⟩
+    · exact Or.inl h
+    · obtain ⟨-, op, hQo, -⟩ := hs o ho
+      exact Or.inr ⟨h1, by simp [hQo]⟩
+  obtain ⟨s, back, hm, len1, s1, hexp, len, self', out', hfin, hfr, hol, hw, hfits, hsend, hrcv, hlenE⟩ :=
+    echo_finish MI self Q on query out asked q rcode hlaw st0 hst0 hstl hmax0 hrows1 hsec hmax hat hle hv
+      hstart hkind.symm hclass.symm hrc' hout hout'
+  exact ⟨Q, asked, hread, hid, hfl, h12, hqr8, by rw [hopQ, hop], hW, by rw [hqdQ, hq]; rfl, hfirst,
+    hkind, hclass, hn, hs, s, back, hm, len1, s1, hexp, len, self', out', hfin, hfr, hol, hw, hfits, hsend,
+    hrcv, hlenE⟩
 
 end DnsResponderEchoed
