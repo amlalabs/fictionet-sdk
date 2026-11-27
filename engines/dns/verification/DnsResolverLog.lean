@@ -32,17 +32,28 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+/-- What a reply's header shows, as the engine reads it: its full RCODE
+(RFC 6891 6.1.3), TC (RFC 1035 4.1.1), whether it came over TCP, and whether
+it carries OPT. -/
+structure ReplyFacts where
+  rcode : Nat
+  tc : Bool
+  tcp : Bool
+  opt : Bool
+
 /-- What a run shows of its lookups. -/
 inductive LEv (S : Usize) where
   | begin (request : Lookup S)
-  | out (time : U64) (o : Output)
-  | reply (handle : U64) (time : U64) (src : Option Dns.Endpoint)
+  | out (time : U64) (o : Output) (peer : Option Dns.Endpoint)
+  | reply (handle : U64) (time : U64) (src : Option Dns.Endpoint) (facts : ReplyFacts)
+  | spend (handle : U64)
 
 /-- An event's time, if it has one. -/
 def LEv.time? {S : Usize} : LEv S → Option Nat
   | .begin _ => none
-  | .out t _ => some t.val
-  | .reply _ t _ => some t.val
+  | .out t _ _ => some t.val
+  | .reply _ t _ _ => some t.val
+  | .spend _ => none
 
 /-- Whether an event begins the lookup with handle `h`. -/
 def LEv.begins {S : Usize} (h : U64) : LEv S → Bool
@@ -67,8 +78,8 @@ inductive BEv where
 
 /-- An event of the lookup `h` for server `d`. -/
 def bevOf {S : Usize} (h : U64) (d : Dns.Endpoint) : LEv S → Option BEv
-  | .out t (.Query h' (.Udp _ rem) _ _ _) => if h' = h ∧ epOf rem = d then some (.send t.val) else none
-  | .reply h' _ src => if h' = h ∧ src = some d then some .reply else none
+  | .out t (.Query h' (.Udp _ rem) _ _ _) _ => if h' = h ∧ epOf rem = d then some (.send t.val) else none
+  | .reply h' _ src _ => if h' = h ∧ src = some d then some .reply else none
   | _ => none
 
 /-- A queued UDP query of the lookup `h` to server `d`, as sent at `now`. -/
@@ -115,18 +126,50 @@ def sendCount (es : List BEv) : Nat := es.countP BEv.isSend
 
 /-- Whether an event is a query of the lookup `h` the driver took. -/
 def LEv.queryOf {S : Usize} (h : U64) : LEv S → Bool
-  | .out _ (.Query h' ..) => decide (h' = h)
+  | .out _ (.Query h' ..) _ => decide (h' = h)
   | _ => false
+
+/-- Whether an event is a unit of the lookup `h`'s work spent on an action that
+is not a transmission (RFC 1035 7.1: a retransmission timeout, a TCP open, a
+server's removal, a retry without OPT or over TCP, a smaller EDNS offer, a
+query lost unsent with its connection). -/
+def LEv.isSpend {S : Usize} (h : U64) : LEv S → Bool
+  | .spend h' => decide (h' = h)
+  | _ => false
+
+/-- Whether an event is a unit of the lookup `h`'s work: a query the driver
+took, or work spent on another action. -/
+def LEv.worksFor {S : Usize} (h : U64) (e : LEv S) : Bool :=
+  e.queryOf h || e.isSpend h
 
 /-- Whether a queued output is a query of the lookup `h`. -/
 def qIs (h : U64) : Queued → Bool
   | .Query h' .. => decide (h' = h)
   | _ => false
 
-/-- RFC 1035 7.1: the transmissions of the lookup `h` the run shows, and those
-still queued. -/
+/-- RFC 1035 7.1: the work of the lookup `h` the run shows (its transmissions
+and its other actions), and its transmissions still queued. -/
 def workOf {S : Usize} (tr : List (LEv S)) (xs : List Queued) (h : U64) : Nat :=
-  (lifeOf tr h).countP (LEv.queryOf h) + xs.countP (qIs h)
+  (lifeOf tr h).countP (LEv.worksFor h) + xs.countP (qIs h)
+
+theorem countP_query_le_works {S : Usize} (h : U64) (l : List (LEv S)) :
+    l.countP (LEv.queryOf h) ≤ l.countP (LEv.worksFor h) :=
+  List.countP_mono_left (fun e _ he => by simp [LEv.worksFor, he])
+
+theorem countP_works_eq {S : Usize} (h : U64) (l : List (LEv S)) :
+    l.countP (LEv.worksFor h) = l.countP (LEv.queryOf h) + l.countP (LEv.isSpend h) := by
+  induction l with
+  | nil => rfl
+  | cons e l ih =>
+    simp only [List.countP_cons, ih]
+    have : (if LEv.worksFor h e = true then 1 else 0) =
+        (if LEv.queryOf h e = true then 1 else 0) + (if LEv.isSpend h e = true then 1 else 0) := by
+      cases e with
+      | out t o pe =>
+        cases o <;> simp only [LEv.worksFor, LEv.queryOf, LEv.isSpend, Bool.or_false] <;> split <;> simp_all
+      | spend h' => simp only [LEv.worksFor, LEv.queryOf, LEv.isSpend, Bool.false_or]; split <;> simp_all
+      | _ => simp [LEv.worksFor, LEv.queryOf, LEv.isSpend]
+    omega
 
 /-- Whether a queued output is a query. -/
 def isQuery : Queued → Bool
