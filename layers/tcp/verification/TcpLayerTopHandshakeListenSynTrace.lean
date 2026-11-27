@@ -2156,7 +2156,7 @@ private theorem start_sending_listen_readback {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c s1 : conn.Conn B E)
     (hlis : c.state = .Listen) (hs1 : user.Conn.start_sending bR bM eR eM c = ok s1) :
-    (RttProofs.config s1.rtt_config).Valid ∧
+    ((RttProofs.config s1.rtt_config).Valid ∧
     (RttProofs.tcp s1.rtt).Bounded ∧
     1000 ≤ s1.rtt.rto.val ∧ s1.rtt.rto.val ≤ 60000 ∧
     1000 ≤ s1.rtt_config.minimum.val ∧
@@ -2187,8 +2187,8 @@ private theorem start_sending_listen_readback {B E : Type}
     s1.send_cold.ts_bytes_at = 0#u64 ∧
     s1.send_cold.urgent_active = false ∧
     s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
-    s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ s1.settings = c.settings ∧
-    s1.incarnation.tw_at_far = c.incarnation.tw_at_far := by
+    s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms) ∧ s1.settings = c.settings ∧
+    s1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧ s1.send_cold.active_ts_offer = .Current := by
   unfold user.Conn.start_sending at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -2240,12 +2240,12 @@ private theorem start_sending_listen_readback {B E : Type}
   have hge1000 : 1000 ≤ rt.rto.val := by omega
   have hle60000 : rt.rto.val ≤ 60000 := by omega
   obtain rfl := ok_inj hs1
-  refine ⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
+  refine ⟨⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
     rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
     (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
     (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-    (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl, rfl, rfl⟩
+    (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY]⟩
 
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -2343,12 +2343,13 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  have hs1_facts := start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
+  obtain ⟨hs1_facts, s1_settings, s1_far, -⟩ :=
+    start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
-      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn, s1_settings, s1_far⟩ := hs1_facts
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
   obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
   have capacityEq : capacity = Slice.len (lw.view s1.recv_buffer.storage) := by
     unfold ring.Ring.capacity at capacityRead
@@ -2648,6 +2649,56 @@ theorem accept_syn_full_spec {B E : Type}
        | .Off => 0) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
+/-- The native accepted row has zero send MSS when its incoming MSS cannot
+cover the header and the listener's negotiated Timestamp options. -/
+theorem accept_syn_zero_of_header {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (listen : c.state = .Listen)
+    (small : mss.val + 20 ≤ synHdrSize (c.settings.offer_timestamps && seg.stamps.isSome))
+    (run : user.Conn.accept_syn bR bM eR eM c (some mss) ws sack seg ends now = ok c') :
+    c'.agreed.send_mss = 0#u64 := by
+  unfold user.Conn.accept_syn at run
+  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
+  obtain ⟨_, settings, _, current⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
+  have offer : TcpLayerUser.connSynTimestampOffer initial = c.settings.offer_timestamps := by
+    unfold TcpLayerUser.connSynTimestampOffer
+    rw [current]
+    exact congrArg conn.Settings.offer_timestamps settings
+  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
+  have readMss := (TcpLayerTier1.agree_parts bR bM eR eM _ _ _ _ _ _ agreed agreeRun).1
+  have exactMss := TcpLayerTier1.send_mss_for_val bR bM eR eM _ _ _ _ readMss
+  change agreed.agreed.send_mss.val = min (min mss.val _) initial.send_cold.path_mss.val -
+    (if TcpLayerUser.connSynTimestampOffer initial && seg.stamps.isSome then 12 else 0) at exactMss
+  rw [offer] at exactMss
+  have noMss : agreed.agreed.send_mss = 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [exactMss]
+    have cap (limit path : Nat) : min (min mss.val limit) path ≤ mss.val :=
+      (Nat.min_le_left _ _).trans (Nat.min_le_left _ _)
+    have capped := cap (TcpLayerTier1.ownMss initial.ends.network) initial.send_cold.path_mss.val
+    cases stamp : c.settings.offer_timestamps && seg.stamps.isSome <;>
+      simp only [stamp, synHdrSize, fixedHeaderLen, Bool.false_eq_true, ↓reduceIte] at small ⊢
+    all_goals exact Nat.sub_eq_zero_of_le (by clear * - capped small; omega)
+  iterate 4 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  rename_i finalAgreement finalAgreementRun
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨armed, armRun, run⟩ := bind_ok_inv run
+  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
+  obtain rfl := ok_inj run
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
+  unfold arrive.Conn.offer_window at offerRun
+  iterate 6 (obtain ⟨_, _, offerRun⟩ := bind_ok_inv offerRun)
+  obtain rfl := ok_inj offerRun
+  change finalAgreement.send_mss = 0#u64
+  split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact noMss
+
 #print axioms accept_syn_with_estimator_spec
+#print axioms accept_syn_zero_of_header
 
 end TcpLayerTopHandshakeListenSynTrace
