@@ -1385,7 +1385,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
         QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ r.answer, SameRR x a) :
     ZoneAnswerComplete zone 1 configured q r := by
   have hnc : ∀ c ∈ configured, c.type.val ≠ RRType.cname := by decide
-  refine ⟨zoneStructure, ?_, ?_, ?_, ?_⟩
+  refine ⟨zoneStructure, ?_, ?_, ?_, ?_, fun _ _ _ _ _ _ _ x hx _ _ => hno x hx⟩
   · rintro hrc ⟨qn', hqn', hz, hc⟩
     rw [hq, List.mem_singleton] at hqn'; subst hqn'
     exact haa hrc hz hc
@@ -1419,6 +1419,7 @@ theorem wildcard_of {q r : Message} {qn : Question} (hq : q.question = [qn])
   have heq := answerName_no_cname hno han
   refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd),
     fun hne _ => ⟨fun ⟨src, hw, _⟩ => absurd hw (no_wildcard _ _),
+      fun src hw => absurd hw (no_wildcard _ _),
       fun src hw => absurd hw (no_wildcard _ _),
       fun src hw => absurd hw (no_wildcard _ _),
       fun _ => habsent (fun h => hne ((nameExists_congr heq).mpr h))⟩,
