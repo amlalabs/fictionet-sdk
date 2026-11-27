@@ -79,3 +79,9 @@ package engineDns where
 -- 5.2.3; RFC 1035 2.3.4, 3.1, 4.1, 4.2.1; RFC 1122 3.2.1.3; RFC 5452 9.2;
 -- RFC 6891 6.2.3), with witnesses.
 @[default_target] lean_lib DnsResolverRun
+-- The resolver's run invariant: queued outputs, lookup rows and the entropy
+-- draw keep what DnsResolverRun asks.
+@[default_target] lean_lib DnsResolverInv
+-- The invariant through Transition.tick: expiry, service, sends, opens and
+-- idle closes.
+@[default_target] lean_lib DnsResolverTick
