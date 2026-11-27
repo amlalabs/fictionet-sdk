@@ -1364,11 +1364,13 @@ theorem withdraw4_loop_spec (len : Usize) (hlen : len.val ≤ 4) :
     rw [hsub, List.take_succ_cons]
     rfl
 
-theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+/-- Address commands change the local IPv4 addresses and the ARP deadline. -/
+theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q', fictionet_layer_link.Link.address4 Mem s rq = ok s' ∧
       _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧
+      s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } := by
   cases rq with
   | Install addr =>
     unfold fictionet_layer_link.Link.address4
@@ -1376,7 +1378,7 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     by_cases hmem : addr ∈ s.addresses.val.take s.addresses_len.val
     · simp only [hmem, decide_true, ↓reduceIte]
       have hin : (0x0800, bytes4 addr) ∈ q.addrs4 := (ours_iff_mem_addrs4 inv addr).mpr hmem
-      refine ⟨s, q, rfl, ?_, inv⟩
+      refine ⟨s, q, rfl, ?_, inv, rfl⟩
       simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hin, _root_.Link.Eth.etherTypeIPv4]
     · simp only [hmem, decide_false, Bool.false_eq_true, ↓reduceIte, mem_addrs_mut, array_as_mut_eq, Std.bind_ok]
       have hlen4 : s.addresses.to_slice.len = 4#usize := by
@@ -1418,7 +1420,7 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact list_take_append_set s.addresses.val s.addresses_len.val _ addr (by rw [addrs_len_4]; omega)
         have hcap_f : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = false := by
           rw [inv.maxAddrs4_eq, hqlen]; simp; omega
-        refine ⟨s', q', hrun, ?_, ?_⟩
+        refine ⟨s', q', hrun, ?_, ?_, rfl⟩
         · simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hnot_in, hcap_f, q', _root_.Link.Eth.etherTypeIPv4]
         · exact
             { inv with
@@ -1443,7 +1445,7 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           dsimp only; rw [hlen4, ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), hback_id]
         have hcap_t : (c.maxAddrs4.any (· ≤ q.addrs4.length)) = true := by
           rw [inv.maxAddrs4_eq, hqlen]; simp; have := inv.addrs4_len; omega
-        refine ⟨s, q, hrun, ?_, inv⟩
+        refine ⟨s, q, hrun, ?_, inv, rfl⟩
         simp [_root_.Link.Calls.Step, readAddress4Request, hcap_t]
   | Withdraw addr =>
     unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4
@@ -1467,7 +1469,7 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have hf : q.addrs4.filter (fun p => p != (0x0800, bytes4 addr)) = q.addrs4 :=
           List.filter_eq_self.mpr fun p hp => bne_iff_ne.mpr fun e => hno4 (e ▸ hp)
         simp [q', hf]
-      refine ⟨s, q', rfl, ?_, by rwa [hq_eq]⟩
+      refine ⟨s, q', rfl, ?_, by rwa [hq_eq], rfl⟩
       simp [_root_.Link.Calls.Step, readAddress4Request, q', _root_.Link.Eth.etherTypeIPv4]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
       have hidx_lt : idx.val < s.addresses_len.val := by
@@ -1525,7 +1527,7 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             (s.addresses.val.drop (idx.val + 1)).take (s.addresses_len.val - 1 - idx.val) :=
           List.filter_eq_self.mpr fun x hx => bne_iff_ne.mpr fun e => hnd.2.1.1 (e ▸ hx)
         simp [List.filter_append, hf1, hf2]
-      refine ⟨s', q', hrun, ?_, ?_⟩
+      refine ⟨s', q', hrun, ?_, ?_, rfl⟩
       · simp [_root_.Link.Calls.Step, readAddress4Request, q', _root_.Link.Eth.etherTypeIPv4]
       · exact
           { inv with
@@ -1541,6 +1543,16 @@ theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                 simp [bne, h, hne]
             arp_due_bound := fun hpos n member kept want =>
               ((hdue1_pos hpos).1 n member kept want).trans (active_arpRetryAt_le s1 n) }
+
+theorem address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (rq : fictionet_interface_packets.Address4Request) :
+    ∃ s' q', fictionet_layer_link.Link.address4 Mem s rq = ok s' ∧
+      _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q' ∧
+      StateInv c s' q' := by
+  obtain ⟨s', q', run, step, valid, _⟩ := address4_spec_with_frame inv rq
+  exact ⟨s', q', run, step, valid⟩
+
+#print axioms address4_spec_with_frame
 
 /-! ## Part 5: ARP wire emission (`write_arp`, owed reply, `request_header`, `write_request`) -/
 
