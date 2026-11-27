@@ -221,23 +221,41 @@ theorem events_time {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets 
     ∀ e ∈ eventsOf2 inst s c a s', ∀ t, e.time? = some t → t = s.now.val := by
   have hsp : ∀ e ∈ spendsOf s s', ∀ t, e.time? = some t → t = s.now.val := by
     intro e he t ht
-    rw [(spends_nb (d := ⟨[], 0⟩) s s' 0#u64 e he).2.2] at ht; cases ht
+    rw [(spends_nb (d := ⟨[], 0⟩) s s' 0#u64 e he).2.2.1] at ht; cases ht
+  have hen : ∀ e ∈ endsOf s s', ∀ t, e.time? = some t → t = s.now.val := by
+    intro e he t ht
+    unfold endsOf at he
+    obtain ⟨p, -, he⟩ := List.mem_filterMap.mp he
+    split at he
+    · cases he
+    · cases he; cases ht
   intro e he t ht
   unfold eventsOf2 at he
   split at he
   · rcases List.mem_append.mp he with he | he
-    · split at he
-      · simp at he; subst he; simp [LEv.time?] at ht
-      · cases he
-    · exact hsp e he t ht
+    · rcases List.mem_append.mp he with he | he
+      · unfold beginsOf at he
+        split at he
+        · rcases List.mem_cons.mp he with he | he
+          · subst he; cases ht
+          · split at he
+            · cases he
+            · simp at he; subst he; cases ht
+        · cases he
+      · exact hsp e he t ht
+    · exact hen e he t ht
   · simp at he; subst he; simp [LEv.time?] at ht; omega
   · cases he
   · rcases List.mem_append.mp he with he | he
-    · split at he
-      · simp at he; subst he; simp [LEv.time?] at ht; omega
-      · cases he
+    · rcases List.mem_append.mp he with he | he
+      · split at he
+        · simp at he; subst he; simp [LEv.time?] at ht; omega
+        · cases he
+      · exact hsp e he t ht
+    · exact hen e he t ht
+  · rcases List.mem_append.mp he with he | he
     · exact hsp e he t ht
-  · exact hsp e he t ht
+    · exact hen e he t ht
 
 theorem pairwise_of_all {α : Type} {R : α → α → Prop} :
     ∀ (l : List α), (∀ a ∈ l, ∀ b ∈ l, R a b) → l.Pairwise R := by
@@ -370,7 +388,7 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
         cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
       subst hx
       obtain ⟨p, hp, hph, hpq, -⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
-      refine ⟨p.request, by rw [← hph]; exact hi2.begun p hp, ?_⟩
+      refine ⟨p.request, by rw [← hph]; exact (hi2.begun p hp).1, ?_⟩
       have hrow := live_rowOk hinv hi2.slots p hp
       rw [hpq]
       unfold questionOf

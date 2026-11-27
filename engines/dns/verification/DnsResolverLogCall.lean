@@ -73,24 +73,39 @@ noncomputable def spendsOf {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : 
       List.replicate (wst s p'.request.handle - wst s' p'.request.handle) (.spend p'.request.handle)
     else []
 
+/-- The end of every lookup that lived at the start of a call and not at its end. -/
+noncomputable def endsOf {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : List (LEv S) :=
+  (live s.lookups).filterMap fun p =>
+    if ∃ p' ∈ live s'.lookups, p'.request.handle = p.request.handle then none
+    else some (.ended p.request.handle)
+
 /-- A request the engine admits: room for it, and a valid request. -/
 def Admits {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S) : Prop :=
   Dns.lookup_room s = ok true ∧ lookup.valid req = ok true
+
+/-- What a `Lookup` input shows: the begin of a request the engine admitted,
+and its end when its lookup did not live (it timed out at once, or no slot
+was free). -/
+noncomputable def beginsOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S)
+    (s' : Dns L S A C Q P X) : List (LEv S) :=
+  if ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) ∧ Admits s req then
+    .begin req :: (if ∃ p ∈ live s'.lookups, p.request.handle = req.handle then []
+      else [.ended req.handle])
+  else []
 
 /-- What one call shows of the lookups. -/
 noncomputable def eventsOf2 {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
     (s : Dns L S A C Q P X) (c : Call S B R) (a : Returned) (s' : Dns L S A C Q P X) : List (LEv S) :=
   match c, a with
   | .step (.Lookup req), _ =>
-    (if ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) ∧ Admits s req
-      then [.begin req] else []) ++ spendsOf s s'
+    beginsOf s req s' ++ spendsOf s s' ++ endsOf s s'
   | .step .Drain, .stepped (some o) => [.out s.now o (peerOf s o)]
   | .step .Drain, _ => []
   | .reply route msg, .replied at_ _ =>
     (match (live s.lookups)[at_.val]? with
     | some p => [.reply p.request.handle s.now (srcOf s route) (factsOf inst route msg)]
-    | none => []) ++ spendsOf s s'
-  | _, _ => spendsOf s s'
+    | none => []) ++ spendsOf s s' ++ endsOf s s'
+  | _, _ => spendsOf s s' ++ endsOf s s'
 
 /-- A reply event keeps `Inv2` when nothing is queued. -/
 theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
@@ -129,7 +144,8 @@ theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl,
     fun xs hxs p hp => by rw [hwk xs hxs]; exact h.worked xs hxs p hp,
     fun xs hxs h' hnl => by rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl⟩
-  · rw [lastBegin_snoc]; exact h.begun p hp
+  · rw [lastBegin_snoc, endedIn_snoc]
+    simp [LEv.begins, LEv.endsFor, (h.begun p hp).1, (h.begun p hp).2]
   · rcases List.mem_append.mp he with he | he
     · exact h.clock e he t ht
     · simp at he; subst he; simp [LEv.time?] at ht; omega
@@ -233,7 +249,8 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · simp only; rw [hrec ys hys]; exact h.1.capped _ hxs hh d hnl
     · simp only; rw [hwork ys hys]; exact h.1.worked _ hxs p hp
     · simp only; rw [hwork ys hys]; exact h.1.workCap _ hxs hh hnl
-    · rw [lastBegin_snoc]; exact h.1.begun p hp
+    · rw [lastBegin_snoc, endedIn_snoc]
+      simp [LEv.begins, LEv.endsFor, (h.1.begun p hp).1, (h.1.begun p hp).2]
     · rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
       exact h.1.queries _ hxs hh route id qq opt (List.mem_cons_of_mem _ hm)
     · rcases List.mem_append.mp he with he | he
@@ -393,14 +410,71 @@ theorem spends_works {L S A C Q P X : Usize} (s0 s : Dns L S A C Q P X) (hh : U6
         · exact ⟨⟨p', hp', he⟩, h2⟩
 
 theorem spends_nb {L S A C Q P X : Usize} {d : Dns.Endpoint} (s0 s : Dns L S A C Q P X) (hh : U64) :
-    ∀ e ∈ spendsOf s0 s, e.begins hh = false ∧ bevOf hh d e = none ∧ e.time? = none := by
+    ∀ e ∈ spendsOf s0 s, e.begins hh = false ∧ bevOf hh d e = none ∧ e.time? = none ∧
+      e.endsFor hh = false := by
   intro e he
   unfold spendsOf at he
   obtain ⟨p', -, he⟩ := List.mem_flatMap.mp he
   split at he
   · obtain ⟨-, rfl⟩ := List.mem_replicate.mp he
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   · cases he
+
+/-- Events that carry no time, begin nothing, are no record entry and no
+work, and end no live lookup keep `K`. -/
+theorem K.tail {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)} {s : Dns L S A C Q P X}
+    (h : K m tr s)
+    (hev : ∀ e ∈ ev, e.time? = none ∧ (∀ hh, e.begins hh = false ∧ e.worksFor hh = false ∧
+      ∀ d, bevOf hh d e = none) ∧ ∀ p ∈ live s.lookups, e.endsFor p.request.handle = false) :
+    K m (tr ++ ev) s := by
+  obtain ⟨hi, xs, hxs⟩ := h
+  have hlife : ∀ hh, lifeOf (tr ++ ev) hh = lifeOf tr hh ++ ev :=
+    fun hh => lifeOf_append_nb _ _ hh (fun e he => ((hev e he).2.1 hh).1)
+  have hrec : ∀ ys hh d t, recordOfServer (tr ++ ev) ys t hh d = recordOfServer tr ys t hh d := by
+    intro ys hh d t
+    unfold recordOfServer
+    rw [hlife, List.filterMap_append, List.filterMap_eq_nil_iff.mpr
+      (fun e he => ((hev e he).2.1 hh).2.2 d), List.append_nil]
+  have hwork : ∀ ys hh, workOf (tr ++ ev) ys hh = workOf tr ys hh := by
+    intro ys hh
+    have h0 : ev.countP (LEv.worksFor hh) = 0 :=
+      List.countP_eq_zero.mpr (fun e he => by rw [((hev e he).2.1 hh).2.1]; decide)
+    unfold workOf
+    rw [hlife, List.countP_append, h0, Nat.add_zero]
+  refine ⟨⟨hi.slots, hi.handles, fun p hp => ?_, hi.servers, hi.queries, fun e he t ht => ?_,
+    fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
+    fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, hi.sendsCap,
+    fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_⟩, xs, hxs⟩
+  · rw [lastBegin_append_nb _ _ _ (fun e he => ((hev e he).2.1 _).1)]
+    refine ⟨(hi.begun p hp).1, ?_⟩
+    have h0 : ev.any (LEv.endsFor p.request.handle) = false :=
+      List.any_eq_false.mpr (fun e he => by rw [(hev e he).2.2 p hp]; decide)
+    unfold endedIn
+    rw [hlife, List.any_append, h0, Bool.or_false]
+    exact (hi.begun p hp).2
+  · rcases List.mem_append.mp he with he | he
+    · exact hi.clock e he t ht
+    · rw [(hev e he).1] at ht; cases ht
+  · rw [hrec]; exact hi.backoff ys hys hh d
+  · rw [hrec] at ht0; exact hi.armed ys hys p hp j hj hjc t0 ht0
+  · rw [hrec]; exact hi.counted ys hys p hp j hj hjc
+  · rw [hrec]; exact hi.strays ys hys p hp d hd
+  · rw [hrec]; exact hi.capped ys hys hh d hnl
+  · rw [hwork]; exact hi.worked ys hys p hp
+  · rw [hwork]; exact hi.workCap ys hys hh hnl
+
+theorem K.ends {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s0 s : Dns L S A C Q P X}
+    (h : K m tr s) : K m (tr ++ endsOf s0 s) s := by
+  refine K.tail h (fun e he => ?_)
+  unfold endsOf at he
+  obtain ⟨p, -, he⟩ := List.mem_filterMap.mp he
+  split at he
+  · cases he
+  · rename_i hn
+    cases he
+    refine ⟨rfl, fun hh => ⟨rfl, rfl, fun d => rfl⟩, fun p' hp' => ?_⟩
+    simp only [LEv.endsFor, decide_eq_false_iff_not]
+    intro he; exact hn ⟨p', hp', he.symm⟩
 
 /-- The work a call spent, appended after its other events, keeps `K`, when
 those events began none of the lookups that lived through the call and
@@ -435,10 +509,16 @@ theorem K.spends {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)}
     fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, hi.sendsCap,
     fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_⟩, xs, hxs⟩
   · rw [lastBegin_append_nb _ _ _ (fun e he => (spends_nb (d := ⟨[], 0⟩) s0 s _ e he).1)]
-    exact hi.begun p hp
+    refine ⟨(hi.begun p hp).1, ?_⟩
+    have h0 : (spendsOf s0 s).any (LEv.endsFor p.request.handle) = false :=
+      List.any_eq_false.mpr (fun e he => by
+        rw [(spends_nb (d := ⟨[], 0⟩) s0 s p.request.handle e he).2.2.2]; decide)
+    unfold endedIn
+    rw [hlife, List.any_append, h0, Bool.or_false]
+    exact (hi.begun p hp).2
   · rcases List.mem_append.mp he with he | he
     · exact hi.clock e he t ht
-    · rw [(spends_nb (d := ⟨[], 0⟩) s0 s 0#u64 e he).2.2] at ht; cases ht
+    · rw [(spends_nb (d := ⟨[], 0⟩) s0 s 0#u64 e he).2.2.1] at ht; cases ht
   · rw [hrec]; exact hi.backoff ys hys hh d
   · rw [hrec] at ht0; exact hi.armed ys hys p hp j hj hjc t0 ht0
   · rw [hrec]; exact hi.counted ys hys p hp j hj hjc
@@ -532,9 +612,9 @@ theorem K.begin_dead {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
     fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp d hd => ?_, hi.sendsCap,
     fun xs hxs hh d hnl => ?_, fun xs hxs p hp => ?_, fun xs hxs hh hnl => ?_⟩, xs0, hxs0⟩
-  · rw [lastBegin_snoc]
+  · rw [lastBegin_snoc, endedIn_snoc]
     simp only [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree p hp)))]
-    exact hi.begun p hp
+    simp [LEv.begins, LEv.endsFor, Ne.symm (hfree p hp), (hi.begun p hp).1, (hi.begun p hp).2]
   · rcases List.mem_append.mp he with he | he
     · exact hi.clock e he t ht
     · simp at he; subst he; cases ht
@@ -564,14 +644,24 @@ theorem handle_used {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Looku
   obtain ⟨p, hp, rfl⟩ := h; exact ⟨p, hp, rfl⟩
 
 /-- A `Lookup` input keeps `K`, with the begin event when the engine admitted
-the request. -/
+the request, and its end when its lookup does not live. -/
 theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (req : Lookup S) (out : Option Output) (s' : Dns L S A C Q P X)
     (h : K m tr s) (hl : Dns.lookup s req = ok (out, s')) :
-    K m (tr ++ (if ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) ∧ Admits s req
-        then [.begin req] else [])) s' := by
+    K m (tr ++ beginsOf s req s') s' := by
   have hdead : ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) →
       ∀ p ∈ live s.lookups, p.request.handle ≠ req.handle := fun hn p hp he => hn ⟨p, hp, he⟩
+  -- the begin and, when the lookup does not live, its end
+  have hboth : ∀ s1 : Dns L S A C Q P X, K m (tr ++ [.begin req]) s1 →
+      (∀ p ∈ live s1.lookups, p.request.handle ≠ req.handle) →
+      K m (tr ++ (.begin req :: [.ended req.handle])) s1 := by
+    intro s1 hk hn
+    have := K.tail (ev := [.ended req.handle]) hk (fun e he => by
+      simp at he; subst he
+      exact ⟨rfl, fun hh => ⟨rfl, rfl, fun d => rfl⟩, fun p hp => by
+        simp only [LEv.endsFor, decide_eq_false_iff_not]; exact fun he => hn p hp he.symm⟩)
+    simpa using this
+  unfold beginsOf
   unfold Dns.lookup at hl
   ok_simp hl
   obtain ⟨b, hb, hl⟩ := hl
@@ -579,7 +669,9 @@ theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · rw [ok_eq_ok, Prod.mk.injEq] at hl
     obtain ⟨-, rfl⟩ := hl
     split
-    · rename_i hc; exact K.begin_dead req h (hdead hc.1)
+    · rename_i hc
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hc.1 ⟨p, hp, he⟩))]
+      exact hboth s (K.begin_dead req h (hdead hc.1)) (hdead hc.1)
     · rw [List.append_nil]; exact h
   · rename_i hbf
     have hbf' : b = false := by simpa using hbf
@@ -590,8 +682,7 @@ theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     ok_simp hl
     obtain ⟨b1, hb1, hl⟩ := hl
     split at hl
-    · rename_i hb1t
-      ok_simp hl
+    · ok_simp hl
       obtain ⟨s1, hs1, hl⟩ := hl
       simp only [Prod.mk.injEq] at hl
       obtain ⟨-, rfl⟩ := hl
@@ -599,16 +690,23 @@ theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       ok_simp hs1
       obtain ⟨bv, hbv, hs1⟩ := hs1
       have hroom : Dns.lookup_room s = ok true := by rw [hb1]; simp_all
+      have henq : ∀ x, Dns.enqueue s x = ok s1 → live s1.lookups = live s.lookups := by
+        intro x hx
+        unfold Dns.enqueue at hx; ok_simp hx; obtain ⟨res, q2, -, rfl⟩ := hx; rfl
       split at hs1
       · rename_i hvt
         subst hvt
         rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hnb, hroom, hbv⟩)]
         have hK0 := K.begin_dead req h hfree
         split at hs1
-        · exact K.enqueue _ _ rfl hK0 s1 hs1
-        · rcases begin_inv2 s req h hbv hfree s1 hs1 with ⟨hK, -⟩ | rfl
-          · exact hK
-          · exact hK0
+        · have hl1 := henq _ hs1
+          rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p (hl1 ▸ hp) he))]
+          exact hboth s1 (K.enqueue _ _ rfl hK0 s1 hs1) (fun p hp => hfree p (hl1 ▸ hp))
+        · rcases begin_inv2 s req h hbv hfree s1 hs1 with ⟨hK, p1, hp1, hp1r⟩ | rfl
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r]⟩)]
+            simpa using hK
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p hp he))]
+            exact hboth _ hK0 hfree
       · rename_i hvf
         have hbv' : bv = false := by simpa using hvf
         subst hbv'
@@ -646,8 +744,8 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
     (hdr : (∃ e, c = .step (.Tick e)) ∨ (∃ r msg, c = .reply r msg) → Drained s)
     (hc : Called inst s c a s') (hcfg : s'.config = s.config) :
     K m (tr ++ eventsOf2 inst s c a s') s' := by
-  have hspend : K m tr s' → K m (tr ++ spendsOf s s') s' := fun hk => by
-    have := K.spends (ev := []) h (by simpa using hk) (fun _ _ e he => by cases he) hcfg
+  have hspend : K m tr s' → K m (tr ++ (spendsOf s s' ++ endsOf s s')) s' := fun hk => by
+    have := K.ends (s0 := s) (K.spends (ev := []) h (by simpa using hk) (fun _ _ e he => by cases he) hcfg)
     simpa using this
   cases c with
   | take at_ r msg => exact absurd rfl (hnt at_ r msg)
@@ -665,13 +763,13 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
           ⟨_, List.getElem?_eq_getElem hlen⟩
         have hev : eventsOf2 inst s (.reply route msg : Call S B R) (.replied at_ t) s' =
             [.reply p0.request.handle s.now (srcOf s route) (factsOf inst route msg)] ++
-              spendsOf s s' := by
+              spendsOf s s' ++ endsOf s s' := by
           simp only [eventsOf2, hp0]
-        rw [hev, ← List.append_assoc]
+        rw [hev, ← List.append_assoc, ← List.append_assoc]
         have hJ : J m (tr ++ [.reply p0.request.handle s.now (srcOf s route) (factsOf inst route msg)]) s :=
           ⟨Inv2.snoc_reply h.1 hn _ _ _, hn, h.2⟩
-        refine K.spends h (K.of_J (take_reply_J inst s at_ route msg hJ
-          (replyLast_of_event tr s h.1.slots at_ route p0 hp0 _) _ ht')) ?_ hcfg
+        refine K.ends (K.spends h (K.of_J (take_reply_J inst s at_ route msg hJ
+          (replyLast_of_event tr s h.1.slots at_ route p0 hp0 _) _ ht')) ?_ hcfg)
         intro hh _ e he
         simp at he; subst he
         simp [LEv.begins, LEv.worksFor, LEv.queryOf, LEv.isSpend]
@@ -681,7 +779,7 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
         have hnil : (live s.lookups)[at_.val]? = none := by
           rw [live_getElem? _ h.1.slots]; simp [hat]
         have hev : eventsOf2 inst s (.reply route msg : Call S B R) (.replied at_ t) s =
-            spendsOf s s := by
+            spendsOf s s ++ endsOf s s := by
           simp only [eventsOf2, hnil, List.nil_append]
         rw [hev]; exact hk
   | step input =>
@@ -695,17 +793,21 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
         unfold Dns.step at hst
         have hk := lookup_K s req out s' h hst
         have hev : eventsOf2 inst s (.step (.Lookup req) : Call S B R) (.stepped out) s' =
-            (if ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) ∧ Admits s req
-              then [.begin req] else []) ++ spendsOf s s' := rfl
-        rw [hev, ← List.append_assoc]
-        refine K.spends h hk ?_ hcfg
+            beginsOf s req s' ++ spendsOf s s' ++ endsOf s s' := rfl
+        rw [hev, ← List.append_assoc, ← List.append_assoc]
+        refine K.ends (K.spends h hk ?_ hcfg)
         intro hh ⟨p, hp, hph⟩ e he
+        unfold beginsOf at he
         split at he
         · rename_i hcnd
-          simp at he; subst he
-          refine ⟨?_, by simp [LEv.worksFor, LEv.queryOf, LEv.isSpend]⟩
-          simp only [LEv.begins, decide_eq_false_iff_not]
-          intro hr; exact hcnd.1 ⟨p, hp, hph.trans hr.symm⟩
+          rcases List.mem_cons.mp he with he | he
+          · subst he
+            refine ⟨?_, by simp [LEv.worksFor, LEv.queryOf, LEv.isSpend]⟩
+            simp only [LEv.begins, decide_eq_false_iff_not]
+            intro hr; exact hcnd.1 ⟨p, hp, hph.trans hr.symm⟩
+          · split at he
+            · cases he
+            · simp at he; subst he; exact ⟨rfl, rfl⟩
         · cases he
       | Drain =>
         have := drain_K s out s' h hst
@@ -714,7 +816,8 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
         | some o => simpa [eventsOf2] using this
       | Tick e =>
         have hn := drained_noq (hdr (Or.inl ⟨e, rfl⟩))
-        have hev : eventsOf2 inst s (.step (.Tick e) : Call S B R) (.stepped out) s' = spendsOf s s' := by
+        have hev : eventsOf2 inst s (.step (.Tick e) : Call S B R) (.stepped out) s' =
+            spendsOf s s' ++ endsOf s s' := by
           simp [eventsOf2]
         rw [hev]
         apply hspend
@@ -731,7 +834,7 @@ theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m
           obtain ⟨-, rfl⟩ := hst; exact h
       | _ =>
         have hev : ∀ (inp : Input S), (∀ req, inp ≠ .Lookup req) → inp ≠ .Drain →
-            eventsOf2 inst s (.step inp : Call S B R) (.stepped out) s' = spendsOf s s' := by
+            eventsOf2 inst s (.step inp : Call S B R) (.stepped out) s' = spendsOf s s' ++ endsOf s s' := by
           intro inp h1 h2
           cases inp <;> simp_all [eventsOf2]
         rw [hev _ (by intro _ h; cases h) (by intro h; cases h)]
