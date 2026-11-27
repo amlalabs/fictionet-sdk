@@ -2001,7 +2001,7 @@ theorem h2_f1_rtt_per_rtt_karn_pos : RttPerRttOk agreed f1PosKarnTr := by
   · rcases (show i = 0 by omega) with rfl
     exact ⟨2, by omega, by decide +kernel, 10, 9, rfl⟩
   · exfalso
-    have ⟨hnoRetx, hnoEv⟩ := hkarn (by decide +kernel)
+    have ⟨hnoRetx, hnoEv⟩ := hkarn.1 (by decide +kernel)
     have h4so := hnoRetx 4 f1Data1 sMore (by omega) rfl (by decide +kernel)
       ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
     have hbad := h4so 6 (by decide) (by omega) f1Retx1 sMore rfl (by decide +kernel) 1001
@@ -2075,7 +2075,7 @@ owed (RFC 7323 §4.1). -/
 theorem f1_ts_echo_recent : RttSamplingPossible agreedTs f1NegTsTr 4 6 :=
   ⟨fun hts => absurd hts (by decide +kernel), fun _ =>
     ⟨f1TsAckAll, rMore, rfl, (1030, 1020), by decide +kernel, 5, f1TsRetx1, sMore, by omega, rfl,
-      by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩⟩
+      by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
 
 /-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
@@ -2120,7 +2120,9 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
       s.t ≤ t → t - s.t < 2147483648 → ∀ v ∈ s.seg.tsValues, v.1 ≠ echo) :
     ¬ RttSamplingPossible agreedTs (f1TsEchoTr t echo) 4 6 := by
   intro h
-  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ := h.2 (by decide +kernel)
+  have prefix6 : (f1TsEchoTr t echo).take 6 = f1NegTsTr.take 6 := rfl
+  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ :=
+    h.2 (by rw [prefix6]; decide +kernel)
   obtain ⟨rfl, rfl⟩ : x = f1TsAckEcho t echo ∧ m = rMore := by
     simp only [f1TsEchoTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
       Option.some.injEq, Entry.received.injEq] at hx
