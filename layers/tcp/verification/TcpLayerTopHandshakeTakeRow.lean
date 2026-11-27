@@ -94,7 +94,7 @@ theorem no_opening_reset {M Bf Rn Rw Ow : Type}
 
 -- The shared writeback proof for the selected state.
 set_option hygiene false in
-macro "take_row_proof" hst2:ident opening:ident : tactic => `(tactic| (
+macro "take_selected_row" hst2:ident opening:ident "after" dispatch:tacticSeq : tactic => `(tactic| (
   unfold TakeOut Tcp.take_general
   rw [hclk, bind_ok]
   simp only [uncurry_apply_pair]
@@ -108,10 +108,7 @@ macro "take_row_proof" hst2:ident opening:ident : tactic => `(tactic| (
     | rw [seg_stamps_none sg hst]
     | rw [seg_stamps_some sg _ hst]
   all_goals
-    rw [hfind, bind_ok]
-    dsimp only
-    rw [htick, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    ($dispatch:tacticSeq)
     rw [(owedLaw laws).as_ref, bind_ok]
     refine ⟨fun ⟨hfull, hwr⟩ => ?_, fun hnot r1 row' tos hop harr hm => ?_⟩
     · simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
@@ -171,6 +168,14 @@ macro "take_row_proof" hst2:ident opening:ident : tactic => `(tactic| (
               erw [howe, bind_ok]))
 
 set_option hygiene false in
+macro "take_row_proof" hst2:ident opening:ident : tactic => `(tactic| (
+  take_selected_row $hst2:ident $opening:ident after
+    rw [hfind, bind_ok]
+    dsimp only
+    rw [htick, bind_ok]
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]))
+
+set_option hygiene false in
 macro "take_row_proof" hst2:ident : tactic => `(tactic| (
   have opening (_ : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :=
     TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
@@ -204,6 +209,43 @@ theorem take_general_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M B
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2 opening
+
+/-- After a closing tick, the real receive selects the listener with a
+second lookup and uses the already computed arrival time. -/
+theorem take_general_after_tick_listen_room_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (sy : Syns) (ce : Bool) (now now1 : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
+    (initial at_ : Usize) (clocked s2 : Tcp M Bf Rn Rw Ow) (row2 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends)
+    (present : Bool) (ecr : U32)
+    (hclk : Tcp.step_clock mem s now = ok (now1, clocked))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hmarks : StampMarks sg present ecr)
+    (hfind : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some initial))
+    (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (true, s2))
+    (next : Tcp.find_for mem s2 net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hst2 : row2.state = .Listen)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed)) :
+    TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
+  have hrw (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := (room full).elim
+  have opening (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
+  take_selected_row hst2 opening after
+    rw [hfind, bind_ok]
+    dsimp only
+    rw [htick, bind_ok]
+    simp only [uncurry_apply_pair, ↓reduceIte]
+    rw [next, bind_ok]
+    dsimp only
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a SYN-SENT row. -/
 theorem take_general_synSent_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -259,6 +301,7 @@ theorem take_general_lastAck_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
 #print axioms take_general_lastAck_spec
 
 #print axioms take_general_listen_spec
+#print axioms take_general_after_tick_listen_room_spec
 #print axioms take_general_synSent_spec
 
 end TcpLayerTopHandshakeTakeRow
