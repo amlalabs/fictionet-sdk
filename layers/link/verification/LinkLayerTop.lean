@@ -3498,25 +3498,25 @@ theorem resolve4_busy_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ### Unconditional `now`, `rsFields`, and `SolicitAtInv` preservation across all `Link` operations -/
 
-private abbrev LinkTuple17 :=
+private abbrev LinkTuple18 :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
-    Std.Array Neighbour 8#usize × U64 × ArrayNd × Std.Array Owed 8#usize ×
+    Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × ArrayNd × Std.Array Owed 8#usize ×
     Usize × Usize × Std.Array OwedUp 16#usize × Usize × Usize × U64 × U64 × When × U64
 
-private abbrev LinkTuple38 :=
+private abbrev LinkTuple39 :=
   Medium × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
-    Std.Array Neighbour 8#usize × U64 × Std.Array nd.Own 4#usize × Usize ×
+    Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × nd.Loopback × U8 × U64 × U64 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 16#usize × Usize × Usize × U64 × U64 × When × U64
 
-private def tuple17NowRs (r : LinkTuple17) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, n, _, _, _, _, _, _, now_v, _, _, _) := r
+private def tuple18NowRs (r : LinkTuple18) : U64 × (U8 × U64 × U64 × U64 × When) :=
+  let (_, _, _, _, _, _, _, n, _, _, _, _, _, _, now_v, _, _, _) := r
   (now_v, rsFields n)
 
-private def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, i20, _, _, _) := r
+private def tuple39NowRs (r : LinkTuple39) : U64 × (U8 × U64 × U64 × U64 × When) :=
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, i20, _, _, _) := r
   (i20, (i9, i10, i13, i14, w))
 
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}
@@ -3690,17 +3690,17 @@ private theorem remove_router_now_rs {s s' : ArrayLink} {r : U128}
 
 private theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple17),
+  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple18),
       discovery.Link.drop_owed_na_to_loop Mem st dst size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.drop_owed_na_to_loop
     unfold discovery.Link.drop_owed_na_to_loop.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -3720,23 +3720,23 @@ private theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
 private theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.drop_owed_na Mem s addr = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple17),
+  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple18),
       discovery.Link.drop_owed_na_loop Mem st addr size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.drop_owed_na_loop
     unfold discovery.Link.drop_owed_na_loop.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -3756,24 +3756,24 @@ private theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
 private theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple17),
+  have hloop : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple18),
       discovery.Link.expire_anycast_owed_loop Mem st now size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.expire_anycast_owed_loop
     unfold discovery.Link.expire_anycast_owed_loop.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -3793,24 +3793,24 @@ private theorem expire_anycast_owed_now_rs {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
 private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U128} {en : nd.Entry}
     (h : discovery.Link.resolve_owed_na Mem s now dst en = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple17),
+  have hloop : ∀ (link : Std.Array U8 6#usize) (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple18),
       discovery.Link.resolve_owed_na_loop Mem st now dst link size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     intro link size
     delta discovery.Link.resolve_owed_na_loop
     unfold discovery.Link.resolve_owed_na_loop.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -3845,7 +3845,7 @@ private theorem resolve_owed_na_now_rs {s s' : ArrayLink} {now : U64} {dst : U12
   · obtain ⟨sl, -, h⟩ := bind_ok_elim h
     obtain ⟨res, hlp, h⟩ := bind_ok_elim h
     have hn := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
+    rcases res with ⟨_, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _, _⟩
     rw [← ok.injEq.mp h]
     exact Prod.mk.inj hn
 
@@ -3886,6 +3886,30 @@ private theorem finish_apply6_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize
   have h3 := resolve_owed_na_now_rs h
   exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
 
+private theorem fail_resolution6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
+    (run : discovery.Link.fail_resolution6 Mem s now addr = ok s') :
+    s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
+  unfold discovery.Link.fail_resolution6 at run
+  obtain ⟨_, queued, append, run⟩ := bind_pair_ok_elim run
+  have appended := owe_up_now_rs append
+  split at run
+  · obtain ⟨kept, drop, run⟩ := bind_ok_elim run
+    have dropped := drop_owed_na_to_now_rs drop
+    obtain ⟨_, -, run⟩ := bind_ok_elim run
+    obtain ⟨_, -, run⟩ := bind_ok_elim run
+    split at run
+    · obtain ⟨_, -, run⟩ := bind_ok_elim run
+      obtain ⟨_, -, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
+      obtain ⟨_, _, -, run⟩ := bind_pair_ok_elim run
+      have scheduled := schedule_now_rs run
+      exact ⟨scheduled.1.trans (dropped.1.trans appended.1),
+        scheduled.2.trans (dropped.2.trans appended.2)⟩
+    · rw [← ok.injEq.mp run]
+      exact ⟨dropped.1.trans appended.1, dropped.2.trans appended.2⟩
+  · rw [← ok.injEq.mp run]
+    exact appended
+
 private theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     {after1 : Option nd.Entry} {act : nd.Actions} {conf : discovery.Confirmed}
     (h : discovery.Link.apply6 Mem s now addr after1 act conf = ok s') :
@@ -3898,41 +3922,54 @@ private theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     · exact remove_router_now_rs hs1
     · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl⟩
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h2 : s2.now = s1.now ∧ rsFields s2.nd = rsFields s1.nd := by
-    split at hs2
-    · obtain ⟨⟨_, s3⟩, how, hs2⟩ := bind_ok_elim hs2
-      have ha := owe_up_now_rs how
-      have hb := drop_owed_na_to_now_rs hs2
-      exact ⟨hb.1.trans ha.1, hb.2.trans ha.2⟩
-    · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  cases after1 with
-  | none =>
-    dsimp only at h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · have failed := fail_resolution6_now_rs h
+    exact ⟨failed.1.trans h1.1, failed.2.trans h1.2⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    cases after1 with
+    | none =>
+      dsimp only at h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨s3, hne, h⟩ := bind_ok_elim h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq] at h; rw [← h]
-      have h3 := note_ns_evicted_now_rs hne
-      exact ⟨h3.1.trans (h2.1.trans h1.1), by simpa [rsFields] using h3.2.trans (h2.2.trans h1.2)⟩
-    · rw [ok.injEq] at h; rw [← h]
-      exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
-  | some en =>
-    dsimp only at h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨s3, hne, h⟩ := bind_ok_elim h
+        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, -, h⟩ := bind_ok_elim h
+        rw [ok.injEq] at h; rw [← h]
+        have h3 := note_ns_evicted_now_rs hne
+        exact ⟨h3.1.trans h1.1, by simpa [rsFields] using h3.2.trans h1.2⟩
+      · rw [ok.injEq] at h; rw [← h]
+        exact ⟨h1.1, h1.2⟩
+    | some en =>
+      dsimp only at h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        split at h
+        · rw [ok.injEq] at h; rw [← h]; exact ⟨h1.1, h1.2⟩
+        · obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+          have h3 : s3.now = s1.now ∧ rsFields s3.nd = rsFields s1.nd := by
+            split at hs3
+            · exact note_ns_evicted_now_rs hs3
+            · rw [ok.injEq] at hs3; rw [← hs3]; exact ⟨rfl, rfl⟩
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_elim h
+          have h5 := finish_apply6_now_rs h
+          exact ⟨h5.1.trans (h3.1.trans h1.1),
+                 h5.2.trans (h3.2.trans h1.2)⟩
       · obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-        have h3 : s3.now = s2.now ∧ rsFields s3.nd = rsFields s2.nd := by
+        have h3 : s3.now = s1.now ∧ rsFields s3.nd = rsFields s1.nd := by
           split at hs3
           · exact note_ns_evicted_now_rs hs3
           · rw [ok.injEq] at hs3; rw [← hs3]; exact ⟨rfl, rfl⟩
@@ -3945,26 +3982,8 @@ private theorem apply6_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_elim h
         have h5 := finish_apply6_now_rs h
-        exact ⟨h5.1.trans (h3.1.trans (h2.1.trans h1.1)),
-               h5.2.trans (h3.2.trans (h2.2.trans h1.2))⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-      have h3 : s3.now = s2.now ∧ rsFields s3.nd = rsFields s2.nd := by
-        split at hs3
-        · exact note_ns_evicted_now_rs hs3
-        · rw [ok.injEq] at hs3; rw [← hs3]; exact ⟨rfl, rfl⟩
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_elim h
-      have h5 := finish_apply6_now_rs h
-      exact ⟨h5.1.trans (h3.1.trans (h2.1.trans h1.1)),
-             h5.2.trans (h3.2.trans (h2.2.trans h1.2))⟩
+        exact ⟨h5.1.trans (h3.1.trans h1.1),
+               h5.2.trans (h3.2.trans h1.2)⟩
 
 private theorem dad_timer_now_rs {s s' : ArrayLink} {now : U64} {at' : Usize}
     (h : discovery.Link.dad_timer Mem s now at' = ok s') :
@@ -3991,42 +4010,44 @@ private theorem neighbour_timer_now_rs {s s' : ArrayLink} {now : U64} {n : nd.Ne
     (h : discovery.Link.neighbour_timer Mem s now n = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.neighbour_timer at h
-  cases hr : n.entry.reach <;> rw [hr] at h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact apply6_now_rs h
+  split at h
+  · exact apply6_now_rs h
+  · cases hr : n.entry.reach <;> rw [hr] at h
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact apply6_now_rs h
+      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact apply6_now_rs h
+      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact apply6_now_rs h
-    · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact apply6_now_rs h
-    · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact apply6_now_rs h
-    · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact apply6_now_rs h
+      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact apply6_now_rs h
+      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl⟩
 
 private theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.timers Mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
-  have hloop0 : ∀ (st : ArrayLink) (at' : Usize) (res : LinkTuple38),
+  have hloop0 : ∀ (st : ArrayLink) (at' : Usize) (res : LinkTuple39),
       discovery.Link.timers_loop0 Mem st now at' = ok res →
-      tuple38NowRs res = (st.now, rsFields st.nd) := by
+      tuple39NowRs res = (st.now, rsFields st.nd) := by
     delta discovery.Link.timers_loop0
     unfold discovery.Link.timers_loop0.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple38) =>
-        ∀ st at' res, f st at' = ok res → tuple38NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple39) =>
+        ∀ st at' res, f st at' = ok res → tuple39NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple38 => tuple38NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple39 => tuple39NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st at' res hres
     dsimp only at hres
@@ -4042,16 +4063,16 @@ private theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
       obtain ⟨at1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 at1 res hres).trans (Prod.ext h1.1 h1.2)
     · rw [ok.injEq] at hres; rw [← hres]; rfl
-  have hloop1 : ∀ (st : ArrayLink) (pl : Usize) (res : LinkTuple17),
+  have hloop1 : ∀ (st : ArrayLink) (pl : Usize) (res : LinkTuple18),
       discovery.Link.timers_loop1 Mem st now pl = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     delta discovery.Link.timers_loop1
     unfold discovery.Link.timers_loop1.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st pl res, f st pl = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st pl res, f st pl = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st pl res hres
     dsimp only at hres
@@ -4116,10 +4137,10 @@ private theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨res0, hl0, h⟩ := bind_ok_elim h
   have hn0 := Prod.mk.inj (hloop0 s 0#usize res0 hl0)
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, now0, _, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, now0, _, _, _⟩
   obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
   have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
-  rcases res1 with ⟨_, _, _, _, _, _, n0, _, _, _, _, _, _, now1, _, _, _⟩
+  rcases res1 with ⟨_, _, _, _, _, _, _, n0, _, _, _, _, _, _, now1, _, _, _⟩
   obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
   have hn2 := hloop2 n0 0#usize n1 hl2
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -4201,13 +4222,13 @@ private theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128
     have h2 := resolve6_now_now_rs h
     exact ⟨h2.1.trans h1.1, fun hsol => solicitAtInv_of_rsFields h2.2 (h1.2 hsol)⟩
 
-private theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink}
-    (h : discovery.Link.drop_oldest_unresolved Mem s = ok s') :
+private theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink} {addr : U128}
+    (h : discovery.Link.drop_oldest_unresolved Mem s addr = ok s') :
     s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by
-  have hloop : ∀ m a t i t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size k res,
-      discovery.Link.drop_oldest_unresolved_loop Mem m a t i t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size k = ok res →
+  have hloop : ∀ m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size k res,
+      discovery.Link.drop_oldest_unresolved_loop Mem m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 addr size k = ok res →
       res.now = i6 ∧ rsFields res.nd = rsFields n := by
-    intro m a t i t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size
+    intro m a t i broadcasts t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7 w i8 size
     delta discovery.Link.drop_oldest_unresolved_loop
     refine Lean.Order.fix_induct _
       (motive := fun (f : Usize → Result ArrayLink) =>
@@ -4230,22 +4251,22 @@ private theorem drop_oldest_unresolved_now_rs {s s' : ArrayLink}
     · rw [ok.injEq] at hres; rw [← hres]; exact ⟨rfl, rfl⟩
   unfold discovery.Link.drop_oldest_unresolved at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
+  exact hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h
 
 private theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') :
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
-  have hloop0 : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple17),
+  have hloop0 : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkTuple18),
       discovery.Link.prune_owed_loop0 Mem st now size k = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
+      tuple18NowRs res = (st.now, rsFields st.nd) := by
     intro size
     delta discovery.Link.prune_owed_loop0
     unfold discovery.Link.prune_owed_loop0.mutual
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st k res, f st k = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (motive := fun (f : ArrayLink → Usize → Result LinkTuple18) =>
+        ∀ st k res, f st k = ok res → tuple18NowRs res = (st.now, rsFields st.nd))
       (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
+        result_admissible_ok (fun res : LinkTuple18 => tuple18NowRs res = (st.now, rsFields st.nd)))
       ?_
     intro f ih st k res hres
     dsimp only at hres
@@ -4266,59 +4287,6 @@ private theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
       obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 k1 res hres).trans (Prod.ext h1.1 h1.2)
     · rw [ok.injEq] at hres; rw [← hres]; rfl
-  have hloop1 : ∀ (size : Usize) (st : ArrayLink) (j : Usize) (res : LinkTuple17),
-      discovery.Link.prune_owed_loop1 Mem st size j = ok res →
-      tuple17NowRs res = (st.now, rsFields st.nd) := by
-    intro size
-    delta discovery.Link.prune_owed_loop1
-    unfold discovery.Link.prune_owed_loop1.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkTuple17) =>
-        ∀ st j res, f st j = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkTuple17 => tuple17NowRs res = (st.now, rsFields st.nd)))
-      ?_
-    intro f ih st j res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨item, -, hres⟩ := bind_ok_elim hres
-      cases item with
-      | Arp _ =>
-        obtain ⟨j1, -, hres⟩ := bind_ok_elim hres
-        exact ih st j1 res hres
-      | Nd _ =>
-        dsimp only at hres
-        split at hres
-        · obtain ⟨j1, -, hres⟩ := bind_ok_elim hres
-          exact ih st j1 res hres
-        · obtain ⟨o, -, hres⟩ := bind_ok_elim hres
-          cases o with
-          | none =>
-            dsimp only at hres
-            obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-            split at hres
-            · obtain ⟨j1, -, hres⟩ := bind_ok_elim hres
-              exact ih st j1 res hres
-            · obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-              obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-              obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-              split at hres
-              · obtain ⟨st1, hdrop, hres⟩ := bind_ok_elim hres
-                have hd := drop_oldest_unresolved_now_rs hdrop
-                exact (ih st1 j res hres).trans (Prod.ext hd.1 hd.2)
-              · obtain ⟨j1, -, hres⟩ := bind_ok_elim hres
-                have hr := ih _ j1 res hres
-                exact hr
-          | some _ =>
-            dsimp only at hres
-            obtain ⟨_, _, -, hres⟩ := bind_pair_ok_elim hres
-            obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-            obtain ⟨j1, -, hres⟩ := bind_ok_elim hres
-            have hr := ih _ j1 res hres
-            exact hr
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
   unfold discovery.Link.prune_owed at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   have h1 : s1.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s1) := by
@@ -4330,15 +4298,12 @@ private theorem prune_owed_now_solicit {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res0, hlp0, h⟩ := bind_ok_elim h
   have hn0 := hloop0 (Slice.len sl) s2 0#usize res0 hlp0
-  rcases res0 with ⟨_, _, _, _, _, _, n_v0, _, _, _, _, _, _, now_v0, _, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, n_v0, _, _, _, _, _, _, now_v0, _, _, _⟩
   have hn0_eq := Prod.mk.inj hn0
-  obtain ⟨res1, hlp1, h⟩ := bind_ok_elim h
-  have hn1 := hloop1 (Slice.len sl) _ 0#usize res1 hlp1
-  rcases res1 with ⟨_, _, _, _, _, _, n_v1, _, _, _, _, _, _, now_v1, _, _, _⟩
-  have hn1_eq := Prod.mk.inj hn1
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [← ok.injEq.mp h]
-  refine ⟨hn1_eq.1.trans (hn0_eq.1.trans (h2.1.trans h1.1)), fun hsol => ?_⟩
-  exact solicitAtInv_of_rsFields (hn1_eq.2.trans (hn0_eq.2.trans h2.2)) (h1.2 hsol)
+  refine ⟨hn0_eq.1.trans (h2.1.trans h1.1), fun hsol => ?_⟩
+  exact solicitAtInv_of_rsFields (hn0_eq.2.trans h2.2) (h1.2 hsol)
 
 private theorem confirm6_rs_eq {s s' : ArrayLink} {now : U64} {cf : fictionet_interface_packets.Confirm}
     (h : discovery.Link.confirm6 Mem s now cf = ok s') : rsFields s'.nd = rsFields s.nd := by
