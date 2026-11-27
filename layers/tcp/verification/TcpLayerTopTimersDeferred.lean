@@ -868,6 +868,16 @@ open TcpLayerTopTimersBurstRows
 def ColdTxSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
 
+/-- The saved sequence, RTT, and transmit readbacks used after restoring TIME-WAIT. -/
+structure SavedBurstRowWf (saved : conn.Incarnation) : Prop where
+  iss_le_max : saved.send.iss.val ≤ saved.send.max.val
+  max_lt : saved.send.max.val < seq.LIMIT.val
+  rtt_bounded : (RttProofs.tcp saved.rtt).Bounded
+  rto_floor : 1000 ≤ saved.rtt.rto.val
+  una_max : saved.send.una = saved.send.max
+  next_max : saved.send.next = saved.send.max
+  restore : ∃ clock, TcpLayerTopTimersTickSlot.SavedRestoreWf saved clock
+
 /-- Row invariants shared by the deferred walk and the timer offer proofs. -/
 structure BurstRowWf {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -881,8 +891,7 @@ structure BurstRowWf {Bf Rn : Type}
   listen_wake : row.state = .Listen → row.timers.wake = seq.FAR
   reopen_tw : ∀ {saved : conn.Incarnation},
     row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-    saved.send.iss.val ≤ saved.send.max.val ∧ saved.send.max.val < seq.LIMIT.val ∧
-    (RttProofs.tcp saved.rtt).Bounded ∧ 1000 ≤ saved.rtt.rto.val
+    SavedBurstRowWf saved
   idle_exact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
     (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
     (row.idle = conn.Idle.On →
@@ -983,8 +992,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         cases impossible
   have hreopen_tw : ∀ {saved : conn.Incarnation},
       row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-      saved.send.iss.val ≤ saved.send.max.val ∧ saved.send.max.val < seq.LIMIT.val ∧
-      (RttProofs.tcp saved.rtt).Bounded ∧ 1000 ≤ saved.rtt.rto.val := by
+      SavedBurstRowWf saved := by
     intro saved hsr hftw hsaved
     have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -996,12 +1004,14 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
     subst old
     unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
-    rcases hbody with
-      ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hiss, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbnd, hrto, _⟩
-    exact ⟨Nat.le_of_lt hiss, hmax, hbnd, hrto⟩
+    rcases hbody with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, hiss, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, hbnd, hrto, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      huna, hnext, _, _, _, _, _, _, _, native⟩
+    exact ⟨Nat.le_of_lt hiss, hmax, hbnd, hrto, huna, hnext, ⟨_, native⟩⟩
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
     fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,

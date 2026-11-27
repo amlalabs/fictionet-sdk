@@ -1688,7 +1688,7 @@ private theorem tick_quiet_timers {B E : Type}
                   have sameSaved : row.reopen.saved = some sv := by
                     rw [← hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2]
                     exact present
-                  obtain ⟨_, _, _, savedFloor⟩ := hwf_now.burst.reopen_tw
+                  have savedWf := hwf_now.burst.reopen_tw
                     (hidle_basic.1.symm.trans saved.1)
                     (hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2 ▸ saved.2.1) sameSaved
                   have recorded : marked.reopen.saved = some sv := by rw [markedReopen, present]
@@ -1709,7 +1709,7 @@ private theorem tick_quiet_timers {B E : Type}
                     have same := continues rfl
                     subst after
                     right; left
-                    refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedFloor,
+                    refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
                       rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
                       by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
                       by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
