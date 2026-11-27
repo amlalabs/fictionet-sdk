@@ -973,14 +973,13 @@ theorem store_ready (MI : responder.Memory M Z R B O S X)
     omega
 
 /-- The responder call contracts from the store and answer proofs, once
-the encoder converse and the ordinary lookup branch are available. -/
+the ordinary lookup branch is available. -/
 def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
-    (encodable : DnsResponderStore.EncodableSound MI)
     (lookup : DnsResponderAnswerAll.LookupServes MI (DnsResponderStore.StoreGood MI)) :
     AnswerContracts MI where
   Good := DnsResponderStore.StoreGood MI
   new := fun _ => DnsResponderStore.new_good MI
-  store := DnsResponderStore.store_good encodable
+  store := DnsResponderStore.store_good
   answer := answer_of_lookup MI _ (store_ready MI) (by
     intro config s s' good frame
     obtain ⟨stage, sections, scratch, rfl, stageLength, sectionsLength⟩ := frame
