@@ -320,7 +320,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
   | dadEnd t _ => obtain ⟨hle, _, -, -, _, _, -, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | rs t _ _ _ _ _ => obtain ⟨hle, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | nud t _ _ => obtain ⟨hle, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | resolve t _ => obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | resolve t _ => obtain ⟨hle, -, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
     obtain ⟨hle, -, -, -, -, -, -, -, _, -, hrest⟩ := hs
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
@@ -1996,7 +1996,11 @@ private theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     have hmiss : _root_.Link.Calls.missedAt c q1.nd now1.val false := by
       simp [_root_.Link.Calls.missedAt, inv1.nd_not_missed, bare_not_overdue inv1 now1.val]
     have hq1_at : q1.at now1.val = q1 := LinkLayerNdWire.state_at_self inv1.clock_eq
-    have hst : _root_.Link.Calls.Step c q1 (.confirm now1.val (readConfirm cf)) q1 := by
+    -- the confirmation clears any failure cooldown for the neighbor
+    let q1' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with
+      failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } }
+    have inv1' : BareIpInv c s1 q1' := { inv1 with }
+    have hst : _root_.Link.Calls.Step c q1 (.confirm now1.val (readConfirm cf)) q1' := by
       refine ⟨by rw [inv1.clock_eq], false, hmiss, Or.inl ⟨ip6Of cf.neighbor, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩⟩
       have hcache := inv1.nd_cache_none (ip6Of cf.neighbor)
       have hnud_none : _root_.Link.Nd.Host.nudStep (q1.nd.cache (ip6Of cf.neighbor))
@@ -2006,10 +2010,11 @@ private theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         intro n a; unfold _root_.Link.Calls.NdState.act
         simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, _root_.Link.Calls.pushOwedUp_nil]
       simp only [hnud_none, Option.any_none, hact_nil, hq1_at]
-      have hset : { q1.nd.setEntry now1.val (ip6Of cf.neighbor) none false with missedDeadline := false } = q1.nd := by
+      have hset : { q1.nd.setObservedEntry now1.val (ip6Of cf.neighbor) none false with missedDeadline := false } =
+          { q1.nd with failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } := by
         have hm := inv1.nd_not_missed
         have hns := inv1.nd_owedNs_nil
-        unfold _root_.Link.Calls.NdState.setEntry
+        unfold _root_.Link.Calls.NdState.setObservedEntry _root_.Link.Calls.NdState.setEntry
         simp only [hcache, Option.map_none, ne_eq, not_true_eq_false, decide_false, Bool.or_self,
           Bool.false_eq_true, and_false, ↓reduceIte, hns, List.filter_nil]
         cases hnd : q1.nd
@@ -2017,7 +2022,7 @@ private theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         subst hm hns
         congr 1
         funext x; split_ifs with hx
-        · rw [hx, hcache]
+        · subst hx; exact hcache.symm
         · rfl
       rw [hset]
     let es := [_root_.Link.Calls.Ev.tick now1.val, .confirm now1.val (readConfirm cf)]
@@ -2028,9 +2033,9 @@ private theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readConfirm, bytes16, _root_.Link.Calls.linkBytes16])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Done, s1, es, rfl, ⟨q1, hrun', hkept', inv1⟩,
+    exact ⟨.Done, s1, es, rfl, ⟨q1', hrun', hkept', inv1'⟩,
       fun e he => by rw [hclk_eq]; simp [es] at he; rcases he with rfl | rfl <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
-      bare_onTime hrun' inv1 _ _⟩
+      bare_onTime hrun' inv1' _ _⟩
   | Report addr =>
     dsimp only
     unfold discovery.Link.report
