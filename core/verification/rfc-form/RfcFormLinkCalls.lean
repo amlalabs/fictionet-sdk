@@ -1413,7 +1413,7 @@ def xRecognition : Recognition where
 
 /-- Station X, holding `xLl` for IPv6, with the one-minute ARP timeout. -/
 def x : Config :=
-  { station := ⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩⟩
+  { station := ⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩, []⟩
     vars₀ := ⟨1500, 0, 30000, 30000, 1000⟩
     transmits := 1
     loopback := false

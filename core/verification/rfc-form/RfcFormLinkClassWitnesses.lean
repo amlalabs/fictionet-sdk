@@ -395,6 +395,44 @@ namespace ClassWitnesses
 
 open Link.Eth Link.Examples
 
+/-- The station configured with the directed broadcast of its test network. -/
+private def directedBroadcast : Bytes := [192, 0, 2, 255]
+
+private def stationWithBroadcast : Config := { Checks.y with ipv4Broadcasts := [directedBroadcast] }
+
+private def directedArp : Arp.Packet := { arpRequest with spa := directedBroadcast }
+
+private def directedArpPayload : Bytes := Arp.bytes directedArp ++ List.replicate 18 0
+
+private def directedArpWire : Bytes :=
+  broadcast.toList ++ xMac.toList ++ [8, 6] ++ directedArpPayload
+
+private def directedArpFrame : Frame :=
+  ⟨broadcast, xMac, none, .typed etherTypeArp directedArpPayload⟩
+
+set_option maxRecDepth 4096 in
+/-- A recognized Ethernet ARP request from a configured directed broadcast is ignored. -/
+theorem directed_arp_sender_discarded :
+    Step stationWithBroadcast Checks.afterTook (.arpIgnored directedArpWire directedArpFrame) Checks.afterTook := by
+  have packet : Arp.ofFrame directedArpFrame = some (.ok directedArp) := rfl
+  refine ⟨⟨.envelope, false, Or.inl rfl⟩, ⟨.ok directedArp, packet⟩, ?_, rfl⟩
+  exact Or.inr (Or.inr ⟨directedArp, packet, rfl, Or.inl rfl⟩)
+
+/-- A recognized Ethernet ARP request with individual addresses cannot take the discard step. -/
+theorem ordinary_arp_sender_not_discarded (next : State) :
+    ¬ Step stationWithBroadcast Checks.afterTook (.arpIgnored Checks.requestFrame Checks.requestDecoded) next := by
+  intro h
+  rcases h.2.2.1 with foreign | ⟨llc, framed⟩ | ⟨packet, decoded, group⟩
+  · exact foreign (Or.inr (Or.inr (Or.inl rfl)))
+  · cases framed
+  · rw [Checks.request_packet, Option.some.injEq, Except.ok.injEq] at decoded
+    subst decoded
+    rcases group.2 with sender | target
+    · change false = true at sender
+      cases sender
+    · change false = true at target
+      cases target
+
 /-- Positive: right after Y learned X (at 0), X's entry is fresh under the
 one-minute timeout, so a send to X may map through it. -/
 theorem fresh_after_took :
