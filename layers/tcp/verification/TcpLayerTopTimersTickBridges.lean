@@ -45,7 +45,9 @@ private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
 
 /-! ## 1. `r2_r1_prefix_rfc` -/
 
-open TcpLayerTopTimersTickCloseR2Rfc (r2_measures_snoc)
+open TcpLayerTopTimersTickCloseR2Rfc (r2_measures_snoc deferredRtoOrigin_snoc_metadata
+  r2_cond_snoc_metadata r2_cond_snoc_negAdv)
+open TcpLayerTopTimersUserTimeout (IsNonWireTxRx)
 
 private theorem r2_negAdv_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
@@ -103,62 +105,57 @@ private theorem r2_reportR1_step {Secret M : Type}
   · exact le_refl _
 
 private theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) :
+    (tr : List (Entry M)) (t : Nat)
+    (noDeferred : deferredRtoOrigin a tr = none) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
     userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by
-  have hproj_na : proj (tr ++ [.negativeAdvice t]) = proj tr := by
-    rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
-  have htr1_eq : tr ++ [.negativeAdvice t, .report t .excessiveRetransmission] =
-      tr ++ [.negativeAdvice t] ++ [.report t .excessiveRetransmission] := by simp [List.append_assoc]
-  have hproj_both : proj (tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]) = proj tr := by
-    rw [htr1_eq, TcpLayerTopDataRfc.proj_append, hproj_na]; simp [proj, Entry.event?]
-  have hnt_na : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (.negativeAdvice t : Entry M) :=
+  let trAdvice := tr ++ [Entry.negativeAdvice t]
+  have noDeferredAdvice : deferredRtoOrigin a trAdvice = none :=
+    (deferredRtoOrigin_snoc_metadata a tr (.negativeAdvice t)
+      ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
+        (fun _ h => by cases h), (fun _ h => by cases h)⟩
+      (fun _ _ _ h => by cases h) (fun _ _ h => by cases h)).trans noDeferred
+  have reportNonWire : IsNonWireTxRx (Entry.report (Message := M) t .excessiveRetransmission) :=
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-     (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  have hnt_r1 : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (.report t .excessiveRetransmission : Entry M) :=
-    ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-     (fun _ h => by cases h), (fun _ h => by cases h)⟩
-  obtain ⟨hinv_na, hut_na⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt_na
-    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-  obtain ⟨hinv_r1, hut_r1⟩ := r2_measures_snoc cfg a t (tr ++ [.negativeAdvice t]) (.report t .excessiveRetransmission)
-    hnt_r1 (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-  have hut_both : userTimeoutExpiredAt a (tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]) t =
-      userTimeoutExpiredAt a tr t := by rw [htr1_eq, hut_r1, hut_na]
-  have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
-      TimerCloseCond cfg a (tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]) t .r2Timeout := by
-    intro ⟨hut, ⟨y, r2, hpa, heo, hth2, hr2, hsyn⟩, hece⟩
-    have hout : outstanding (sndState a (proj tr)) y = true :=
-      TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding heo
-    obtain ⟨hth_na, htx_na, hre_na⟩ := hinv_na y hout
-    obtain ⟨hth_r1, htx_r1, hre_r1⟩ := hinv_r1 y (by rwa [hproj_na])
-    refine ⟨by rw [hut_both, hut], ⟨y, r2, by rw [hproj_both]; exact hpa,
-      by rw [hproj_both]; exact heo,
-      by rw [htr1_eq, hth_r1, hth_na, hth2], by rw [htr1_eq, (hre_r1 r2).2, (hre_na r2).2, hr2],
-      fun haw f hf => hsyn (by rw [hproj_both] at haw; exact haw) f (by rw [htr1_eq, htx_r1, htx_na] at hf; exact hf)⟩, ?_⟩
-    intro i x m hi ha hece_f hecn hred c hc hcwnd hno_te
-    have hilt : i < tr.length := by
-      by_contra hge
-      rw [List.getElem?_append_right (Nat.not_lt.mp hge)] at hi
-      have hm := List.mem_of_getElem? hi
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with h | h <;> cases h
-    rw [List.getElem?_append_left hilt] at hi
-    rw [List.take_append_of_le_length (by omega)] at hecn hred hc
-    have hre_eq : rtoAtReaction cfg.rto a (tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]) i =
-        rtoAtReaction cfg.rto a tr i :=
-      TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction cfg.rto a tr
-        (.negativeAdvice t) [.report t .excessiveRetransmission] rfl hilt
-    rw [hre_eq]
-    exact hece i x m hi ha hece_f hecn hred c hc hcwnd (fun j h1 h2 e' hj =>
-      hno_te j h1 (by simp; omega) e' (by rw [List.getElem?_append_left h2]; exact hj))
-  refine ⟨hut_both, fun kind hk hcond => ?_⟩
-  rcases hk with rfl | rfl
-  · exact hr2_trans hcond
-  · exact ⟨hr2_trans hcond.1, by rw [hproj_both]; exact hcond.2.1,
-      by rw [hproj_both]; exact hcond.2.2⟩
+      (fun _ h => by cases h), (fun _ h => by cases h)⟩
+  have reportProjection :
+      proj (trAdvice ++ [.report t .excessiveRetransmission]) = proj trAdvice := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    exact List.append_nil _
+  have reportReaction : ∀ i x m, trAdvice[i]? = some (.received x m) →
+      rtoAtReaction cfg.rto a (trAdvice ++ [.report t .excessiveRetransmission]) i =
+        rtoAtReaction cfg.rto a trAdvice i := by
+    intro i x m found
+    have inside := (List.getElem?_eq_some_iff.mp found).1
+    change i < (tr ++ [Entry.negativeAdvice t]).length at inside
+    have atMost : i ≤ tr.length := by
+      rw [List.length_append, List.length_singleton] at inside
+      omega
+    rcases Nat.lt_or_eq_of_le atMost with prior | rfl
+    · have both := TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction cfg.rto a tr
+        (.negativeAdvice t) [.report t .excessiveRetransmission] rfl prior
+      have advice := TcpLayerTopHandshakeReclaim.rtoAtReaction_snoc_nonReaction cfg.rto a tr
+        (.negativeAdvice t) rfl prior
+      simpa only [trAdvice, List.append_assoc, List.cons_append, List.nil_append] using
+        both.trans advice.symm
+    · change (tr ++ [Entry.negativeAdvice t])[tr.length]? = some (.received x m) at found
+      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at found
+      cases found
+  obtain ⟨timeoutAdvice, closeAdvice⟩ := r2_cond_snoc_negAdv cfg a tr t noDeferred
+  obtain ⟨timeoutReport, closeReport⟩ := r2_cond_snoc_metadata cfg a trAdvice t
+    (.report t .excessiveRetransmission) reportProjection reportNonWire reportReaction
+    (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h) noDeferredAdvice
+  dsimp only
+  have entries : tr ++ [.negativeAdvice t, .report t .excessiveRetransmission] =
+      trAdvice ++ [.report t .excessiveRetransmission] :=
+    (List.append_assoc tr [.negativeAdvice t] [.report t .excessiveRetransmission]).symm
+  rw [entries]
+  exact ⟨timeoutReport.trans timeoutAdvice,
+    fun kind kindOk close => closeReport kind kindOk (closeAdvice kind kindOk close)⟩
 
 private theorem reportR1_after_negativeAdvice {M : Type}
     (net : Network) (cfg : EndpointConfig) (a : Agreed)
@@ -172,10 +169,11 @@ private theorem reportR1_after_negativeAdvice {M : Type}
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
      (fun _ h => by cases h), (fun _ h => by cases h)⟩
   obtain ⟨hinv, _⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) hnt
-    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   obtain ⟨y, hout, hreach, hpa⟩ := hr1
   obtain ⟨hth, _, hr⟩ := hinv y hout
-  exact ⟨y, by rwa [hproj], by rw [hth, (hr _).1, hreach], by rwa [hproj]⟩
+  exact ⟨y, Or.inl (by rwa [hproj]), by rw [hth, (hr _).1, hreach], by rwa [hproj]⟩
 
 private theorem r2_r1_prefix_trace {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
@@ -226,7 +224,8 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
       reached a tr y t (thresholds cfg a tr y).1 = true ∧
-      probesAnswered a (proj tr) = false) :
+      probesAnswered a (proj tr) = false)
+    (noDeferred : deferredRtoOrigin a tr = none) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
@@ -237,7 +236,7 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by
   have trace := r2_r1_prefix_trace cfgOf secret net tolPpm cfg a tr reopened t htr hno ht hr1_cond
-  have cond := r2_cond_snoc_r1 cfg a tr t
+  have cond := r2_cond_snoc_r1 cfg a tr t noDeferred
   exact ⟨trace.1, trace.2.1, trace.2.2.1, trace.2.2.2, cond.1, cond.2⟩
 
 /-! ## 2. `idle_due_true_far_rfc` -/
@@ -1652,7 +1651,8 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
           | _ => rfl
         rw [hst_eq, hdup_s, hir_s, hle_s]; exact ⟨ih_dup, ih_ir, ih_le⟩
       | report _ _ | rtt _ _ | rttCleared _ | negativeAdvice _ | sourceSelected _ _
-      | interfaceMtus _ _ | icmp _ _ | memoryLost _ | optionReset _ _ _ | refused _ _ _ | reclaimed _ =>
+      | interfaceMtus _ _ | icmp _ _ | memoryLost _ | optionReset _ _ _ | refused _ _ _ | reclaimed _
+      | lowerDeferred _ _ _ =>
         rw [hproj_snoc, hdup_s, hir_s, hle_s]
         exact ⟨ih_dup, ih_ir, ih_le⟩
   obtain ⟨h1, h2, h3⟩ := hmain tr hshape0 hevs hloss_ok hmaxWnd
@@ -1683,6 +1683,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     (hnot_lis : row.state ≠ .Listen)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (huna_eq : row.send.una = row.send.max)
+    (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hcong_clean : HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
       inRecovery inc.agreed (entries inc.log) = false ∧
@@ -1891,10 +1892,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           unfold rtoStep; dsimp only
           have hp_eq : proj (entries inc.log ++ [.timerExpired now.val]) = inc.proto :=
             proj_snoc_timerExpired (entries inc.log) now.val
-          have heo_none' : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = false := by
-            change (earliestOutstanding inc.agreed inc.proto).isSome = false
-            rw [heo_none hft]; rfl
-          rw [heo_none']; simp only [Bool.false_eq_true, ↓reduceIte, hp_eq]
+          rw [noRetryPosition]
+          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hp_eq]
           have hest_f : (rt.shortSyn && established inc.agreed inc.proto && !established inc.agreed (proj (entries inc.log))) = false := by
             change (rt.shortSyn && established inc.agreed inc.proto && !established inc.agreed inc.proto) = false
             cases established inc.agreed inc.proto <;> simp
