@@ -4137,10 +4137,12 @@ def sentAcks (a : Agreed) (tr : List Event) : List (UInt32 × Nat) :=
        TS.Recent value.
 -/
 
-/-- Last.ACK.sent: "the ACK field from the last segment sent" (RFC 7323 §4.3
-rule 1), if one carried ACK. -/
+/-- Last.ACK.sent is the ACK field from the last connection acknowledgment.
+A reset reply acknowledges the segment it answers in that segment's sequence
+space. -/
 def lastAckSentIn (tr : List Event) : Option UInt32 :=
-  ((txs tr).filter (·.seg.header.flags.ack)).getLast?.map (·.seg.header.ack)
+  ((txs tr).filter fun t => t.seg.header.flags.ack && !t.seg.header.flags.rst).getLast?.map
+    (·.seg.header.ack)
 
 /-- The RCV.NXT last announced: the ACK field of the last non-<RST> segment
 sent with ACK (an <RST> reply's ACK field is SEG.SEQ+SEG.LEN of the segment
@@ -5204,11 +5206,18 @@ def rxEffect (a : Agreed) (c : Option TsConn) (p : List Event) (x : Rx) :
                 lastRecordMs := if record then x.t else c.lastRecordMs })
       else (byWindow, some (tick c))
 
-/-- A sent segment updates Last.ACK.sent when it carries ACK (RFC 7323 §4.3
-rule 1) and the time of the last segment. -/
+/-- A sent segment records its time. An ACK of the connection's receive
+sequence advances Last.ACK.sent (RFC 7323 §4.3). -/
 def tsAfterSend (c : TsConn) (x : Tx) : TsConn :=
-  { c with st := if x.seg.header.flags.ack then { c.st with lastAckSent := x.seg.header.ack } else c.st,
-           lastSegmentMs := x.t }
+  { c with
+    st := if x.seg.header.flags.ack && !x.seg.header.flags.rst then
+      { c.st with lastAckSent := x.seg.header.ack }
+    else c.st
+    lastSegmentMs := x.t }
+
+theorem tsAfterSend_rst (c : TsConn) (x : Tx) (reset : x.seg.header.flags.rst = true) :
+    tsAfterSend c x = { c with lastSegmentMs := x.t } := by
+  simp [tsAfterSend, reset]
 
 def tsStep (a : Agreed) (c : Option TsConn) (pe : List Event × Event) : Option TsConn :=
   match pe.2 with
