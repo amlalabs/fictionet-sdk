@@ -137,7 +137,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     exact (Nat.lt_irrefl _) h
   have hwf := restoredRow_slotWf (last := (cs (slotRecordId i rI)).getLast?) (l := l) (l' := l')
     (nm := slotRecordId i rI) saved mask hsv hst hI.slot_wf hmBase ⟨hsh1, hsh2⟩ hka hut
-    hI.rtt_min_floor.2 (TcpLayerTopHandshakeSynRecvEndNextListenSlot.runsInv_empty _ _ _ _)
+    hI.rtt_min_floor.2 (TcpLayerSackInv.runs_clear_inv (runsLaw laws) rI.sacked _ _ _ rfl)
   have hact : ∀ inc', ActiveAt laws cs' l' i X inc' → inc' = resumedNext prev inc := by
     intro inc' ha
     have h2 := ha.2.1
