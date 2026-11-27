@@ -588,6 +588,91 @@ theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
 
 #print axioms peer_fin_selected_wire_controls
 
+/-- Read negotiation from the matched row when the incoming ACK first
+settles a crossed handshake. The disabled send shift is the native
+agreement readback for a peer that did not offer scaling. -/
+theorem peer_fin_crossing_settlement_options {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (openRow : IsOpenDataState row.state)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
+    (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (crossed : crossingSyns inc.proto = true)
+    (unsettled : crossingOptionsSettled inc.proto = false) :
+    (windowScaleSeen inc.proto = false → inc.agreed.rcvShift = 0 ∧ inc.agreed.sndShift = 0) ∧
+      ((!((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
+          (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty))) = true →
+        inc.agreed.tsOk = false) := by
+  have four := open_data_has_four_tuple openRow
+  have notSynSent := (open_data_state_ne openRow).2.2.2.2
+  obtain ⟨_, recvShift, sendShift, stamps, _, settled⟩ := matched.agreed_sync four notSynSent
+  have notEstablished : established inc.agreed inc.proto = false := by
+    cases state : established inc.agreed inc.proto
+    · rfl
+    · have contradiction := settled state crossed
+      rw [unsettled] at contradiction
+      cases contradiction
+  obtain ⟨ourScale, bothStamps⟩ := offers notEstablished crossed unsettled
+  constructor
+  · intro noScale
+    have scalingOff : row.agreed.scaling = .Off := by
+      cases scale : row.agreed.scaling with
+      | Off => rfl
+      | On =>
+        have peerScale := (matched.agreed_scaling_sync four notSynSent).mp scale
+        simp [windowScaleSeen, ourScale, peerScale] at noScale
+    have recvZero := rows.receive_shift_sync i row slot four
+    rw [scalingOff] at recvZero
+    cases state : row.state <;> simp [IsOpenDataState, state] at openRow
+    all_goals exact ⟨recvShift.trans (by simpa [state] using recvZero), sendShift.trans (sendShiftOff scalingOff)⟩
+  · intro noStamps
+    cases enabled : row.agreed.stamps with
+    | Off => simpa [enabled] using stamps
+    | On =>
+      obtain ⟨peer, ours⟩ := bothStamps enabled
+      simp [peer, ours] at noStamps
+
+#print axioms peer_fin_crossing_settlement_options
+
+/-- Append a processed non-SYN arrival through the exact negotiation facts
+required if its ACK settles the crossing. -/
+theorem validTraceUntimed_snoc_peer_fin {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {a : Agreed} {p : List Event} {x : Rx}
+    (valid : ValidTraceUntimed cfgOf secret net tolPpm a p)
+    (endedBefore : ended p = false) (noReset : awaitingRstClose p = false)
+    (noAbort : pendingAbort a p = false)
+    (lastAckOpen : lastAck a p = true → ourFinAcked a p = false)
+    (notTimeWait : timeWait a p = false)
+    (ports : ConnectionPortsOk (p ++ [.received x]))
+    (noCap : (cfgOf secret).maxSndWndCap = none)
+    (time : ∀ last, p.getLast? = some last → last.time ≤ x.t)
+    (nonSyn : x.seg.header.flags.syn = false)
+    (settlement : crossingSyns p = true → crossingOptionsSettled p = false →
+      crossingAckSeen (p ++ [.received x]) = true →
+      (windowScaleSeen p = false → a.rcvShift = 0 ∧ a.sndShift = 0) ∧
+        ((!((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
+            (ourSyns p).any (fun o => !o.tsValues.isEmpty))) = true → a.tsOk = false))
+    (recv : RecvOk net (cfgOf secret) a p x) :
+    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) := by
+  have agreed := TcpLayerTopCloseArriveTwRfc.agreedOk_snoc_tw_nonSyn nonSyn
+    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed valid) settlement
+  have event : EventOk net (cfgOf secret) a (p, .received x) :=
+    ⟨agreed, endedBefore,
+      (fun h => by rw [noReset] at h; cases h),
+      (fun h => by rw [noAbort] at h; cases h),
+      (fun h acked => by rw [lastAckOpen h] at acked; cases acked),
+      (fun h => by rw [notTimeWait] at h; cases h),
+      recv⟩
+  exact TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received valid ports
+    (fun cap someCap => by rw [noCap] at someCap; cases someCap) time event
+
+#print axioms validTraceUntimed_snoc_peer_fin
+
 /-! ## Section 3: Processed-row interface (`PeerFinGoStep` & `PeerFinGoInputs`) -/
 
 /-- The row-level half of a peer-`<FIN>` arrival on an open data row (`Established`,
