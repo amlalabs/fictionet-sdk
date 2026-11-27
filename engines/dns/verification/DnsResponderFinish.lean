@@ -440,4 +440,67 @@ theorem record_size_spec (r : fictionet_proto_dns.dns_message.Record) (h : recSi
   rw [hbv, hav, hs1, hs2, h10]
   rfl
 
+theorem slice_cons_at {α : Type} (l : List α) (n upto : Nat) (h1 : n < upto) (h2 : upto ≤ l.length) :
+    l.slice n upto = l[n]'(by omega) :: l.slice (n + 1) upto := by
+  unfold List.slice
+  rw [List.drop_eq_getElem_cons (by omega)]
+  rw [show upto - n = (upto - (n + 1)) + 1 by omega, List.take_succ_cons]
+
+theorem sizeSum_step (rows : List fictionet_proto_dns.dns_message.Record) (n upto : Nat)
+    (h1 : n < upto) (h2 : upto ≤ rows.length) :
+    sizeSum rows n upto = recSize (rows[n]'(by omega)) + sizeSum rows (n + 1) upto := by
+  unfold sizeSum
+  rw [slice_cons_at rows n upto h1 h2]
+  simp
+
+theorem sizeSum_nil (rows : List fictionet_proto_dns.dns_message.Record) (n : Nat) :
+    sizeSum rows n n = 0 := by
+  simp [sizeSum, List.slice]
+
+theorem row_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (rows : Slice fictionet_proto_dns.dns_message.Record)
+    (hrows : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (n : Std.Usize) (hn : n.val < rows.length) :
+    responder.write.Server.row MI self n = ok (rows.val[n.val]'(by simpa [Slice.length] using hn)) := by
+  have hlt : n < Slice.len rows := by scalar_tac
+  obtain ⟨v, hv, hveq⟩ := ok_of_spec (Slice.index_usize_spec rows n (by scalar_tac))
+  unfold responder.write.Server.row
+  simp only [hrows, bind_ok, hlt, ↓reduceIte, hv, hveq]
+
+/-- `section_size`'s loop adds up the rows' sizes. -/
+theorem section_size_loop_spec (MI : responder.Memory M Z R B O S X)
+    (self : responder.Server M Z R B O S X) (rows : Slice fictionet_proto_dns.dns_message.Record)
+    (hrows : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (upto : Std.Usize) (hup : upto.val ≤ rows.length) :
+    ∀ (k : Nat) (size n : Std.Usize), upto.val - n.val = k → n.val ≤ upto.val →
+      size.val + sizeSum rows.val n.val upto.val ≤ Usize.max →
+      ∃ v : Std.Usize, responder.write.Server.section_size_loop MI self upto size n = ok v ∧
+        v.val = size.val + sizeSum rows.val n.val upto.val := by
+  intro k
+  induction k with
+  | zero =>
+    intro size n hk hn hb
+    have he : n.val = upto.val := by omega
+    have hlt : ¬ n < upto := by scalar_tac
+    refine ⟨size, ?_, by rw [he, sizeSum_nil]; simp⟩
+    rw [responder.write.Server.section_size_loop]
+    simp [hlt]
+  | succ k ih =>
+    intro size n hk hn hb
+    have hlt : n < upto := by scalar_tac
+    have hnl : n.val < rows.length := by omega
+    have hrl : upto.val ≤ rows.val.length := by simpa [Slice.length] using hup
+    have hstep := sizeSum_step rows.val n.val upto.val (by omega) hrl
+    have hrec : recSize (rows.val[n.val]'(by simpa [Slice.length] using hnl)) ≤ Usize.max := by omega
+    obtain ⟨i, hi, hiv⟩ := record_size_spec _ hrec
+    obtain ⟨size1, hs1, hs1v⟩ := ok_of_spec (UScalar.add_spec (x := size) (y := i) (by
+      rw [hiv, UScalar.max_USize_eq]; omega))
+    obtain ⟨n1, hn1, hn1v⟩ := ok_of_spec (UScalar.add_spec (x := n) (y := 1#usize) (by scalar_tac))
+    have hn1v' : n1.val = n.val + 1 := by simpa using hn1v
+    obtain ⟨v, hv, hvv⟩ := ih size1 n1 (by omega) (by omega) (by rw [hs1v, hn1v', hiv]; omega)
+    refine ⟨v, ?_, by rw [hvv, hs1v, hiv, hn1v', hstep]; omega⟩
+    rw [responder.write.Server.section_size_loop]
+    simp only [hlt, ↓reduceIte, row_spec MI self rows hrows n hnl, bind_ok, hi, hs1, hn1]
+    exact hv
+
 end DnsResponderFinish
