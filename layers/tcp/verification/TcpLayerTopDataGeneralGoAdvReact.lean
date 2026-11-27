@@ -1329,6 +1329,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     final.recv_cold.early_fin = c.recv_cold.early_fin ∧
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
+    final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1359,7 +1360,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   rw [route] at read
   obtain rfl := Option.some.inj read
   obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, _, quiet, finalState, _, _,
-    pending, marker, short, _, reports, native, bytesRead,
+    pending, marker, short, _, reports, native, ackOwed, owes, mask, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
       (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
@@ -1396,7 +1397,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       noFin verdict fit
   have sender := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
     establishedRow ackView rtt
-  exact ⟨quiet, finalState, pending, marker, geometry, sender, receive, needs, sync, buffer, early, urgent, clear, out⟩
+  exact ⟨quiet, finalState, pending, marker, geometry, sender, ackOwed, owes, mask, receive, needs, sync, buffer, early, urgent, clear, out⟩
 
 #print axioms goStep_adv_pending_fin
 
