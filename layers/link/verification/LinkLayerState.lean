@@ -467,6 +467,22 @@ theorem after_spec (at' size : Usize) (h : at'.val < size.val) (hsize : size.val
       rw [this, Nat.mod_self]; rfl
   exact LinkStationSend.ok_of_spec sp
 
+theorem resolution_notices_spec : RESOLUTION_NOTICES = ok 16#usize := by
+  unfold RESOLUTION_NOTICES NEIGHBOURS nd.NEIGHBOURS6
+  obtain ⟨sum, run, value⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := 8#usize) (y := 8#usize) (by scalar_tac))
+  have exactSum : sum = 16#usize := by scalar_tac
+  simpa only [exactSum] using run
+
+theorem up_capacity_spec : UP_CAPACITY = ok 32#usize := by
+  unfold UP_CAPACITY
+  rw [resolution_notices_spec, Std.bind_ok]
+  unfold OWED_UP
+  obtain ⟨sum, run, value⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := 16#usize) (y := 16#usize) (by scalar_tac))
+  have exactSum : sum = 32#usize := by scalar_tac
+  simpa only [exactSum] using run
+
 theorem advance_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.advance Mem s now =
       ok { s with now := if now > s.now then now else s.now } := by
@@ -479,7 +495,7 @@ abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
 
 private theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neighbour)
     (entry : s.neighbours.val[index.val]? = some row)
-    (blocked : s.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row t) :
+    (blocked : s.owed_up_len.val = 32 ∨ ¬ ArpFailureDue row t) :
     ∃ next, next.val = index.val + 1 ∧
       fictionet_layer_link.Link.fail_due_arp_loop Mem s t index =
         fictionet_layer_link.Link.fail_due_arp_loop Mem s t next := by
@@ -523,21 +539,20 @@ private theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row
       | true =>
         rw [due] at elapsed
         have full := blocked.resolve_right (fun noDue => noDue ⟨kept, attempts, elapsed⟩)
-        have refuse : fictionet_layer_link.Link.owe_up Mem s (.Unreachable4 row.address) =
+        have refuse : fictionet_layer_link.Link.queue_up Mem s (.Unreachable4 row.address) 32#usize =
             ok (false, s) := by
-          unfold fictionet_layer_link.Link.owe_up
-          have room : ¬ (s.owed_up_len < OWED_UP) := by
-            have cap : OWED_UP.val = 16 := by simp [OWED_UP]
+          unfold fictionet_layer_link.Link.queue_up
+          have room : ¬ (s.owed_up_len < 32#usize) := by
             scalar_tac
           rw [ite_eq_right room]
-        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, refuse, Bool.false_eq_true, add]
+        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec, refuse, Bool.false_eq_true, add]
         change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
         simp only [Bind.bind, Std.bind_ok]
     · simp only [Std.bind_ok, attempts, ↓reduceIte, add]
 
 /-- The ARP scan preserves pending work when the notice queue is full or no row is due. -/
 theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
-    (blocked : s.owed_up_len.val = 16 ∨ ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row t) :
+    (blocked : s.owed_up_len.val = 32 ∨ ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row t) :
     fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
   have size : s.neighbours.val.length = 8 := s.neighbours.property
   have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
@@ -940,64 +955,76 @@ theorem ringElems_push {α : Type} [Inhabited α] (buf : List α) (start len cap
     rw [LinkStationSend.getD_eq _ _ _ hlt, List.getElem_set_self]
 
 /-- Enqueuing with room appends exactly one item to the native upward queue. -/
-theorem owe_up_spec (s : ArrayLink) (item : OwedUp)
-    (hs : s.owed_up_start.val < 16) (hlen : s.owed_up_len.val < 16) :
-    ∃ s', fictionet_layer_link.Link.owe_up Mem s item = ok (true, s') ∧
+theorem queue_up_spec (s : ArrayLink) (item : OwedUp) (limit : Usize)
+    (hs : s.owed_up_start.val < 32) (capacity : limit.val ≤ 32)
+    (hlen : s.owed_up_len.val < limit.val) :
+    ∃ s', fictionet_layer_link.Link.queue_up Mem s item limit = ok (true, s') ∧
       s'.owed_up_start = s.owed_up_start ∧
       s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
       s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16 =
-        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 ++ [item] := by
-  unfold fictionet_layer_link.Link.owe_up
-  have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
-  have hlt : s.owed_up_len < OWED_UP := by scalar_tac
+      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
+        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [item] := by
+  unfold fictionet_layer_link.Link.queue_up
+  have hlt : s.owed_up_len < limit := hlen
   rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
   obtain ⟨at', hat, hatv⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_up_start) (y := s.owed_up_len) (by scalar_tac))
-  rw [hat, Std.bind_ok]
+  rw [hat, Std.bind_ok, up_capacity_spec, Std.bind_ok]
   obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize,
-      (if at' ≥ OWED_UP then at' - OWED_UP else ok at') = ok at1 ∧
-      at1.val = (s.owed_up_start.val + s.owed_up_len.val) % 16 := by
-    by_cases hge : at' ≥ OWED_UP
+      (if at' ≥ 32#usize then at' - 32#usize else ok at') = ok at1 ∧
+      at1.val = (s.owed_up_start.val + s.owed_up_len.val) % 32 := by
+    by_cases hge : at' ≥ 32#usize
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
       obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-        (Usize.sub_spec (x := at') (y := OWED_UP) (by scalar_tac))
+        (Usize.sub_spec (x := at') (y := 32#usize) (by scalar_tac))
       refine ⟨r, hr, ?_⟩
-      have h1 : s.owed_up_start.val + s.owed_up_len.val ≥ 16 := by scalar_tac
-      have h2 : s.owed_up_start.val + s.owed_up_len.val - 16 < 16 := by omega
+      have h1 : s.owed_up_start.val + s.owed_up_len.val ≥ 32 := by scalar_tac
+      have h2 : s.owed_up_start.val + s.owed_up_len.val - 32 < 32 := by omega
       rw [Nat.mod_eq_sub_mod h1, Nat.mod_eq_of_lt h2]; scalar_tac
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
       refine ⟨at', rfl, ?_⟩
-      have hlt16 : s.owed_up_start.val + s.owed_up_len.val < 16 := by
-        have : ¬ (at'.val ≥ 16) := fun hc => hge (by scalar_tac)
+      have hlt32 : s.owed_up_start.val + s.owed_up_len.val < 32 := by
+        have : ¬ (at'.val ≥ 32) := fun hc => hge (by scalar_tac)
         omega
-      rw [Nat.mod_eq_of_lt hlt16]; omega
+      rw [Nat.mod_eq_of_lt hlt32]; omega
   rw [hat1, Std.bind_ok]
-  have hat1_16 : at1.val < 16 := by rw [hat1v]; omega
-  have size : s.owed_up.val.length = 16 := s.owed_up.property
+  have hat1_32 : at1.val < 32 := by rw [hat1v]; omega
+  have size : s.owed_up.val.length = 32 := s.owed_up.property
   obtain ⟨arr1, harr1, harr1v⟩ := LinkStationSend.ok_of_spec
-    (Array.update_spec s.owed_up at1 item (by simpa [size] using hat1_16))
+    (Array.update_spec s.owed_up at1 item (by simpa [size] using hat1_32))
   rw [harr1, Std.bind_ok]
   obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
   rw [hlen1, Std.bind_ok]
   let s' : ArrayLink := { s with owed_up := arr1, owed_up_len := len1 }
   refine ⟨s', rfl, rfl, by scalar_tac, rfl, ?_⟩
-  have hbv : s'.owed_up.val = s.owed_up.val.set ((s.owed_up_start.val + s.owed_up_len.val) % 16) item := by
+  have hbv : s'.owed_up.val = s.owed_up.val.set ((s.owed_up_start.val + s.owed_up_len.val) % 32) item := by
     change arr1.val = _
     have setValue : (s.owed_up.set at1 item).val = s.owed_up.val.set at1.val item := by
       simp [Std.Array.set]
     rw [harr1v, setValue, hat1v]
   have hlen_eq : s'.owed_up_len.val = s.owed_up_len.val + 1 := by scalar_tac
   rw [hbv, hlen_eq]
-  exact ringElems_push s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 item s.owed_up.property hs hlen
+  exact ringElems_push s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 item s.owed_up.property hs (by omega)
+
+/-- Ordinary notices use the original admission threshold and the shared FIFO. -/
+theorem owe_up_spec (s : ArrayLink) (item : OwedUp)
+    (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val < 16) :
+    ∃ s', fictionet_layer_link.Link.owe_up Mem s item = ok (true, s') ∧
+      s'.owed_up_start = s.owed_up_start ∧
+      s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
+      s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
+      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
+        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [item] := by
+  unfold fictionet_layer_link.Link.owe_up
+  exact queue_up_spec s item OWED_UP hs (by simp [OWED_UP]) (by simpa [OWED_UP] using hlen)
 
 /-- A due IPv4 row with queue space is put into cooldown and its notice is appended
 before the scan continues. -/
 theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Neighbour)
     (entry : s.neighbours.val[index.val]? = some row) (pending : row.kept = .Unresolved)
     (attempts : row.sent = ARP_ATTEMPTS) (elapsed : spaced row.asked now = ok true)
-    (start : s.owed_up_start.val < 16) (room : s.owed_up_len.val < 16) :
+    (start : s.owed_up_start.val < 32) (room : s.owed_up_len.val < 32) :
     ∃ updated next,
       fictionet_layer_link.Link.fail_due_arp_loop Mem s now index =
         fictionet_layer_link.Link.fail_due_arp_loop Mem updated now next ∧
@@ -1007,8 +1034,8 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
       updated.neighbours.val = s.neighbours.val.set index.val
         { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No } ∧
       updated.owed_up_len.val = s.owed_up_len.val + 1 ∧
-      ringElems updated.owed_up.val updated.owed_up_start.val updated.owed_up_len.val 16 =
-        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 ++ [.Unreachable4 row.address] := by
+      ringElems updated.owed_up.val updated.owed_up_start.val updated.owed_up_len.val 32 =
+        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [.Unreachable4 row.address] := by
   obtain ⟨indexBound, _⟩ := List.getElem?_eq_some_iff.mp entry
   have sliceBound : index.val < s.neighbours.to_slice.length := by
     simpa [Slice.length, Array.val_to_slice] using indexBound
@@ -1029,7 +1056,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
   have readRow : read = row := by
     exact (by simpa only [Array.val_to_slice] using readValue : read = _).trans rowValue
   obtain ⟨queued, queuedRun, -, queuedLength, queuedState, queue⟩ :=
-    owe_up_spec s (.Unreachable4 row.address) start room
+    queue_up_spec s (.Unreachable4 row.address) 32#usize start (by decide) room
   have neighbours : queued.neighbours = s.neighbours := by
     have frame := congrArg (fun q : ArrayLink => q.neighbours) queuedState
     exact frame
@@ -1052,7 +1079,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
   refine ⟨updated, next, ?_, nextValue, ?_, ?_, queuedLength, queue⟩
   · rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
     simp only [array_as_ref_eq, Std.bind_ok, readResult, readRow, pending, attempts, elapsed,
-      queuedRun, add, ↓reduceIte, lift]
+      up_capacity_spec, queuedRun, add, ↓reduceIte, lift]
     simp only [array_as_mut_eq, Std.bind_ok]
     change ((if true = true then do
           let (current, replace) ← queued.neighbours.to_slice.index_mut_usize index
@@ -1077,14 +1104,14 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
 structure ArpFailureUpdate (now : U64) (index : Nat) (before after : ArrayLink) (row : Neighbour) : Prop where
   entry : before.neighbours.val[index]? = some row
   due : ArpFailureDue row now
-  room : before.owed_up_len.val < 16
+  room : before.owed_up_len.val < 32
   fields : after = { before with
     neighbours := after.neighbours, owed_up := after.owed_up, owed_up_len := after.owed_up_len }
   neighbours : after.neighbours.val = before.neighbours.val.set index
     { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
   length : after.owed_up_len.val = before.owed_up_len.val + 1
-  queue : ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 16 =
-    ringElems before.owed_up.val before.owed_up_start.val before.owed_up_len.val 16 ++ [.Unreachable4 row.address]
+  queue : ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32 =
+    ringElems before.owed_up.val before.owed_up_start.val before.owed_up_len.val 32 ++ [.Unreachable4 row.address]
 
 /-- The ARP failure scan visits rows in order, with one queued notice for each cooled row. -/
 inductive ArpFailureScan (now : U64) :
@@ -1092,7 +1119,7 @@ inductive ArpFailureScan (now : U64) :
   | done (s : ArrayLink) : ArpFailureScan now 8 s s []
   | skip {index : Nat} {s final : ArrayLink} {row : Neighbour} {failed : List U32}
       (entry : s.neighbours.val[index]? = some row)
-      (blocked : s.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row now)
+      (blocked : s.owed_up_len.val = 32 ∨ ¬ ArpFailureDue row now)
       (rest : ArpFailureScan now (index + 1) s final failed) :
       ArpFailureScan now index s final failed
   | expire {index : Nat} {s updated final : ArrayLink} {row : Neighbour} {failed : List U32}
@@ -1102,7 +1129,7 @@ inductive ArpFailureScan (now : U64) :
 
 /-- The native scan has a complete finite trace of skipped and failed rows. -/
 theorem fail_due_arp_read (s : ArrayLink) (now : U64)
-    (start : s.owed_up_start.val < 16) (length : s.owed_up_len.val ≤ 16) :
+    (start : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32) :
     ∃ final failed, fictionet_layer_link.Link.fail_due_arp Mem s now = ok final ∧
       ArpFailureScan now 0 s final failed := by
   classical
@@ -1112,7 +1139,7 @@ theorem fail_due_arp_read (s : ArrayLink) (now : U64)
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice, state.neighbours.property]
   have scan : ∀ (fuel : Nat) (index : Usize) (state : ArrayLink),
-      8 - index.val = fuel → index.val ≤ 8 → state.owed_up_start.val < 16 → state.owed_up_len.val ≤ 16 →
+      8 - index.val = fuel → index.val ≤ 8 → state.owed_up_start.val < 32 → state.owed_up_len.val ≤ 32 →
       ∃ final failed, fictionet_layer_link.Link.fail_due_arp_loop Mem state now index = ok final ∧
         ArpFailureScan now index.val state final failed := by
     intro fuel
@@ -1130,18 +1157,18 @@ theorem fail_due_arp_read (s : ArrayLink) (now : U64)
         omega
       let row := state.neighbours.val[index.val]'inArena
       have entry : state.neighbours.val[index.val]? = some row := List.getElem?_eq_getElem inArena
-      by_cases blocked : state.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row now
+      by_cases blocked : state.owed_up_len.val = 32 ∨ ¬ ArpFailureDue row now
       · obtain ⟨next, nextValue, native⟩ := fail_due_arp_skip state now index row entry blocked
         obtain ⟨final, failed, run, rest⟩ := ih next state (by omega) (by omega) head size
         rw [native, run]
         exact ⟨final, failed, rfl, .skip entry blocked (by simpa only [nextValue] using rest)⟩
       · have due : ArpFailureDue row now := Classical.not_not.mp (fun notDue => blocked (Or.inr notDue))
-        have room : state.owed_up_len.val < 16 := by
-          have notFull : state.owed_up_len.val ≠ 16 := fun full => blocked (Or.inl full)
+        have room : state.owed_up_len.val < 32 := by
+          have notFull : state.owed_up_len.val ≠ 32 := fun full => blocked (Or.inl full)
           omega
         obtain ⟨updated, next, native, nextValue, frame, rows, count, items⟩ :=
           fail_due_arp_step state now index row entry due.1 due.2.1 due.2.2 head room
-        have updatedHead : updated.owed_up_start.val < 16 := by
+        have updatedHead : updated.owed_up_start.val < 32 := by
           have startFrame := congrArg (fun s : ArrayLink => s.owed_up_start) frame
           rw [startFrame]
           exact head
@@ -1151,6 +1178,300 @@ theorem fail_due_arp_read (s : ArrayLink) (now : U64)
         exact ⟨final, row.address :: failed, rfl,
           .expire ⟨entry, due, room, frame, rows, count, items⟩ (by simpa only [nextValue] using rest)⟩
   exact scan 8 0#usize s rfl (by decide) start length
+
+/-- A live IPv4 resolution needs an upward slot until it completes. -/
+def isPendingArp (row : Neighbour) : Bool :=
+  match row.kept with
+  | .Unresolved => true
+  | _ => false
+
+/-- A live IPv6 multicast resolution needs an upward slot until it completes. -/
+def isPendingNd (row : nd.Neighbour6) : Bool :=
+  (row.address != 0#u128 && decide (¬ row.failed = true)) &&
+    match row.entry.reach with
+    | .Incomplete => true
+    | _ => false
+
+def pendingArpCount (s : ArrayLink) : Nat := s.neighbours.val.countP isPendingArp
+
+def pendingNdCount (s : ArrayLink) : Nat := s.nd.cache.val.countP isPendingNd
+
+/-- Every live resolution owns room for one terminal notice in the shared ring. -/
+def ResolutionCapacity (s : ArrayLink) : Prop :=
+  s.owed_up_len.val + pendingArpCount s + pendingNdCount s ≤ 32
+
+theorem pending_arp_count_le (s : ArrayLink) : pendingArpCount s ≤ 8 := by
+  have h := List.countP_le_length (p := isPendingArp) (l := s.neighbours.val)
+  have length : s.neighbours.val.length = 8 := s.neighbours.property
+  exact Nat.le_trans h (by rw [length])
+
+theorem pending_nd_count_le (s : ArrayLink) : pendingNdCount s ≤ 8 := by
+  have h := List.countP_le_length (p := isPendingNd) (l := s.nd.cache.val)
+  have length : s.nd.cache.val.length = 8 := s.nd.cache.property
+  exact Nat.le_trans h (by rw [length])
+
+theorem resolution_capacity_of_ordinary_length (s : ArrayLink) (ordinary : s.owed_up_len.val ≤ 16) :
+    ResolutionCapacity s := by
+  have arp := pending_arp_count_le s
+  have nd := pending_nd_count_le s
+  unfold ResolutionCapacity
+  omega
+
+theorem ResolutionCapacity.room_for_arp {s : ArrayLink} (cap : ResolutionCapacity s)
+    {row : Neighbour} (mem : row ∈ s.neighbours.val) (pending : row.kept = .Unresolved) :
+    s.owed_up_len.val < 32 := by
+  have positive : 0 < pendingArpCount s :=
+    List.countP_pos_iff.mpr ⟨row, mem, by simp [isPendingArp, pending]⟩
+  unfold ResolutionCapacity at cap
+  omega
+
+theorem ResolutionCapacity.room_for_nd {s : ArrayLink} (cap : ResolutionCapacity s)
+    {row : nd.Neighbour6} (mem : row ∈ s.nd.cache.val)
+    (pending : isPendingNd row = true) :
+    s.owed_up_len.val < 32 := by
+  have positive : 0 < pendingNdCount s := List.countP_pos_iff.mpr ⟨row, mem, pending⟩
+  unfold ResolutionCapacity at cap
+  omega
+
+theorem ResolutionCapacity.frame {s after : ArrayLink} (cap : ResolutionCapacity s)
+    (arp : after.neighbours = s.neighbours) (nd : after.nd.cache = s.nd.cache)
+    (len : after.owed_up_len.val ≤ s.owed_up_len.val) :
+    ResolutionCapacity after := by
+  unfold ResolutionCapacity pendingArpCount pendingNdCount at *
+  rw [arp, nd]
+  omega
+
+private theorem countP_set_slot {α : Type} (predicate : α → Bool) (rows : List α) (index : Nat)
+    (row replace : α) (read : rows[index]? = some row) :
+    (rows.set index replace).countP predicate + (if predicate row then 1 else 0) =
+      rows.countP predicate + (if predicate replace then 1 else 0) := by
+  obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp read
+  have parts : rows = rows.take index ++ rows[index] :: rows.drop (index + 1) := by
+    conv_lhs => rw [← List.take_append_drop index rows, List.drop_eq_getElem_cons inside]
+  have take : (rows.take index).length = index := by simp [List.length_take, Nat.min_eq_left (Nat.le_of_lt inside)]
+  have updated : rows.set index replace = rows.take index ++ replace :: rows.drop (index + 1) := by
+    conv_lhs =>
+      rw [parts, List.set_append, take, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self, List.set_cons_zero]
+  conv_lhs => rw [updated]
+  conv_rhs => rw [parts]
+  simp only [List.countP_append, List.countP_cons, eq]
+  omega
+
+theorem ResolutionCapacity.replace_arp {s after : ArrayLink} (cap : ResolutionCapacity s)
+    {index : Nat} {row replace : Neighbour} (read : s.neighbours.val[index]? = some row)
+    (arp : after.neighbours.val = s.neighbours.val.set index replace)
+    (nd : after.nd.cache = s.nd.cache)
+    (changeInUse : after.owed_up_len.val + (if isPendingArp replace then 1 else 0) ≤
+      s.owed_up_len.val + (if isPendingArp row then 1 else 0)) :
+    ResolutionCapacity after := by
+  have changeInCount := countP_set_slot isPendingArp s.neighbours.val index row replace read
+  unfold ResolutionCapacity pendingArpCount pendingNdCount at *
+  rw [arp, nd]
+  omega
+
+theorem ResolutionCapacity.replace_nd {s after : ArrayLink} (cap : ResolutionCapacity s)
+    {index : Nat} {row replace : nd.Neighbour6} (read : s.nd.cache.val[index]? = some row)
+    (arp : after.neighbours = s.neighbours)
+    (nd : after.nd.cache.val = s.nd.cache.val.set index replace)
+    (changeInUse : after.owed_up_len.val + (if isPendingNd replace then 1 else 0) ≤
+      s.owed_up_len.val + (if isPendingNd row then 1 else 0)) :
+    ResolutionCapacity after := by
+  have changeInCount := countP_set_slot isPendingNd s.nd.cache.val index row replace read
+  unfold ResolutionCapacity pendingArpCount pendingNdCount at *
+  rw [arp, nd]
+  omega
+
+/-- ARP transfers one outstanding resolution's reservation to the queued notice. -/
+theorem ArpFailureUpdate.preserves_capacity {s after : ArrayLink} {now : U64}
+    {index : Nat} {row : Neighbour} (run : ArpFailureUpdate now index s after row)
+    (cap : ResolutionCapacity s) :
+    ResolutionCapacity after := by
+  have cache : after.nd.cache = s.nd.cache := by conv_lhs => rw [run.fields]
+  refine cap.replace_arp run.entry run.neighbours cache ?_
+  simp [isPendingArp, run.due.1, run.length]
+
+theorem ArpFailureScan.preserves_capacity {s final : ArrayLink} {now : U64}
+    {index : Nat} {failed : List U32} (scan : ArpFailureScan now index s final failed)
+    (cap : ResolutionCapacity s) :
+    ResolutionCapacity final := by
+  induction scan with
+  | done => exact cap
+  | skip _ _ _ rest => exact rest cap
+  | expire step _ rest => exact rest (step.preserves_capacity cap)
+
+private theorem count_resolution_slots {Row : Type} (pending : Row → Bool)
+    (scan : Slice Row → Usize → Usize → Result Usize)
+    (unroll : ∀ sl tally index,
+      scan sl tally index = if index < sl.len then do
+        let row ← sl.index_usize index
+        let total ← if pending row then tally + 1#usize else ok tally
+        let next ← index + 1#usize
+        scan sl total next
+      else ok tally)
+    (sl : Slice Row) (length : sl.val.length = 8) :
+    ∀ fuel (index tally : Usize), 8 - index.val = fuel → tally.val ≤ index.val →
+      index.val ≤ 8 →
+      ∃ result, scan sl tally index = ok result ∧
+        result.val = tally.val + (sl.val.drop index.val).countP pending := by
+  have slots : sl.len = 8#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Slice.length, length]
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro index tally remaining counted atMost
+    have atEnd : ¬ index < sl.len := by rw [slots]; scalar_tac
+    rw [unroll, ite_eq_right atEnd]
+    have empty : sl.val.drop index.val = [] := List.drop_eq_nil_of_le (by omega)
+    exact ⟨tally, rfl, by rw [empty]; rfl⟩
+  | succ fuel ih =>
+    intro index tally remaining counted atMost
+    have within : index.val < sl.val.length := by omega
+    have atRow : index < sl.len := by rw [slots]; scalar_tac
+    rw [unroll, ite_eq_left atRow]
+    obtain ⟨row, read, value⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec sl index (by simpa [Slice.length] using within))
+    rw [read, Std.bind_ok]
+    have drop : sl.val.drop index.val = row :: sl.val.drop (index.val + 1) := by
+      rw [List.drop_eq_getElem_cons within, value]
+    obtain ⟨next, advance, nextVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+    change next.val = index.val + 1 at nextVal
+    cases matchPending : pending row with
+    | false =>
+      rw [ite_eq_right Bool.false_ne_true, Std.bind_ok, advance, Std.bind_ok]
+      obtain ⟨total, run, totalVal⟩ := ih next tally (by omega) (by omega) (by omega)
+      refine ⟨total, run, ?_⟩
+      simp [drop, matchPending, totalVal, nextVal]
+    | true =>
+      rw [ite_eq_left rfl]
+      obtain ⟨incremented, step, incrementedVal⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := tally) (y := 1#usize) (by scalar_tac))
+      change incremented.val = tally.val + 1 at incrementedVal
+      rw [step, Std.bind_ok, advance, Std.bind_ok]
+      obtain ⟨total, run, totalVal⟩ := ih next incremented (by omega) (by omega) (by omega)
+      refine ⟨total, run, ?_⟩
+      simp only [drop, matchPending, List.countP_cons, ite_true, totalVal, nextVal, incrementedVal]
+      omega
+
+private theorem count_arp_resolutions (s : ArrayLink) :
+    ∃ count, Link.has_resolution_credit_loop0 s.neighbours.to_slice 0#usize 0#usize = ok count ∧
+      count.val = pendingArpCount s := by
+  have unroll (sl : Slice Neighbour) (tally index : Usize) :
+      Link.has_resolution_credit_loop0 sl tally index = if index < sl.len then do
+        let row ← sl.index_usize index
+        let total ← if isPendingArp row then tally + 1#usize else ok tally
+        let next ← index + 1#usize
+        Link.has_resolution_credit_loop0 sl total next
+      else ok tally := by
+    rw [Link.has_resolution_credit_loop0.eq_1]
+    split
+    · congr 1
+      funext row
+      cases kind : row.kept <;> simp [isPendingArp, kind, Std.bind_ok]
+    · rfl
+  obtain ⟨total, run, val⟩ := count_resolution_slots isPendingArp _ unroll s.neighbours.to_slice
+    (by rw [Array.val_to_slice]; exact s.neighbours.property) 8 0#usize 0#usize (by decide)
+      (by decide) (by decide)
+  exact ⟨total, run, by simpa [pendingArpCount, Array.val_to_slice] using val⟩
+
+private theorem count_nd_resolutions (s : ArrayLink) :
+    ∃ count, Link.has_resolution_credit_loop1 s.nd.cache.to_slice 0#usize 0#usize = ok count ∧
+      count.val = pendingNdCount s := by
+  have unroll (sl : Slice nd.Neighbour6) (tally index : Usize) :
+      Link.has_resolution_credit_loop1 sl tally index = if index < sl.len then do
+        let row ← sl.index_usize index
+        let total ← if isPendingNd row then tally + 1#usize else ok tally
+        let next ← index + 1#usize
+        Link.has_resolution_credit_loop1 sl total next
+      else ok tally := by
+    rw [Link.has_resolution_credit_loop1.eq_1]
+    split
+    · congr 1
+      funext row
+      cases kind : row.entry.reach <;> simp [isPendingNd, kind, Std.bind_ok]
+    · rfl
+  obtain ⟨total, run, val⟩ := count_resolution_slots isPendingNd _ unroll s.nd.cache.to_slice
+    (by rw [Array.val_to_slice]; exact s.nd.cache.property) 8 0#usize 0#usize (by decide)
+      (by decide) (by decide)
+  exact ⟨total, run, by simpa [pendingNdCount, Array.val_to_slice] using val⟩
+
+/-- Native admission checks both live resolutions and all unread reports. -/
+theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
+    (width : s.owed_up_len.val ≤ 32) :
+    Link.has_resolution_credit Mem s ipv6 = ok (decide (
+      (ipv6 = true ∨ pendingArpCount s < 15) ∧
+      pendingArpCount s + pendingNdCount s < 16 ∧
+      s.owed_up_len.val + pendingArpCount s + pendingNdCount s < 32)) := by
+  obtain ⟨arp, arpRun, arpVal⟩ := count_arp_resolutions s
+  obtain ⟨nd, ndRun, ndVal⟩ := count_nd_resolutions s
+  have arpBound := pending_arp_count_le s
+  have ndBound := pending_nd_count_le s
+  obtain ⟨sum, sumRun, sumVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := arp) (y := nd) (by scalar_tac))
+  obtain ⟨used, usedRun, usedVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := s.owed_up_len) (y := sum) (by scalar_tac))
+  obtain ⟨arpMax, arpMaxRun, arpMaxVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.sub_spec (x := 16#usize) (y := 1#usize) (by scalar_tac))
+  have arpLimit : (arp < arpMax) ↔ pendingArpCount s < 15 := by
+    change arp.val < arpMax.val ↔ pendingArpCount s < 15
+    scalar_tac
+  have liveLimit : (sum < 16#usize) ↔ pendingArpCount s + pendingNdCount s < 16 := by
+    change sum.val < (16#usize).val ↔ _
+    scalar_tac
+  have physicalLimit :
+      (used < 32#usize) ↔ s.owed_up_len.val + pendingArpCount s + pendingNdCount s < 32 := by
+    change used.val < (32#usize).val ↔ _
+    scalar_tac
+  unfold Link.has_resolution_credit
+  simp only [mem_nb_ref, mem_cache_ref, array_as_ref_eq, Std.bind_ok, arpRun, ndRun, sumRun,
+    resolution_notices_spec, arpMaxRun, usedRun, up_capacity_spec]
+  cases ipv6 <;> simp [arpLimit, liveLimit, physicalLimit]
+  all_goals split <;> simp_all
+  all_goals split <;> simp_all
+
+theorem pending_arp_count_lt_of_available_slot {s : ArrayLink} {row : Neighbour}
+    (member : row ∈ s.neighbours.val) (notPending : isPendingArp row = false) :
+    pendingArpCount s < 8 := by
+  have length : s.neighbours.val.length = 8 := s.neighbours.property
+  apply Nat.lt_of_lt_of_le (List.countP_lt_length_iff.mpr ⟨row, member, by simp [notPending]⟩)
+  rw [length]
+
+theorem pending_nd_count_lt_of_available_slot {s : ArrayLink} {row : nd.Neighbour6}
+    (member : row ∈ s.nd.cache.val) (notPending : isPendingNd row = false) :
+    pendingNdCount s < 8 := by
+  have length : s.nd.cache.val.length = 8 := s.nd.cache.property
+  apply Nat.lt_of_lt_of_le (List.countP_lt_length_iff.mpr ⟨row, member, by simp [notPending]⟩)
+  rw [length]
+
+/-- When a default table has a slot for a new resolution, denial of its
+reservation implies unread upward work will wake the driver. -/
+theorem denied_resolution_has_upward_work {s : ArrayLink} {ipv6 : Bool}
+    (width : s.owed_up_len.val ≤ 32)
+    (available : if ipv6 then pendingNdCount s < 8 else pendingArpCount s < 8)
+    (denied : Link.has_resolution_credit Mem s ipv6 = ok false) :
+    0 < s.owed_up_len.val := by
+  have arp := pending_arp_count_le s
+  have nd := pending_nd_count_le s
+  rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_false_iff_not] at denied
+  by_contra noWork
+  apply denied
+  cases ipv6 <;> simp_all <;> omega
+
+/-- Once the native admission guard succeeds, a single new live row can
+use its reservation without displacing any previously admitted report. -/
+theorem ResolutionCapacity.admitted {s after : ArrayLink} {ipv6 : Bool}
+    (width : s.owed_up_len.val ≤ 32)
+    (guard : Link.has_resolution_credit Mem s ipv6 = ok true)
+    (sameLength : after.owed_up_len = s.owed_up_len)
+    (oneNew : pendingArpCount after + pendingNdCount after ≤
+      pendingArpCount s + pendingNdCount s + 1) :
+    ResolutionCapacity after := by
+  rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_true_eq] at guard
+  unfold ResolutionCapacity
+  rw [sameLength]
+  have available := guard.2.2
+  omega
 
 /-! ## Conversions between translated interface types and `Link.Calls` -/
 
@@ -1237,7 +1558,7 @@ current head and changes only the clock and upward FIFO cursor. -/
 theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp)
     (head : Std.Array.index_usize s.owed_up s.owed_up_start = ok item)
     (nonempty : 0 < s.owed_up_len.val)
-    (start : s.owed_up_start.val < 16)
+    (start : s.owed_up_start.val < 32)
     (ndQuiet : max now.val s.now.val < s.due.val)
     (arpQuiet : max now.val s.now.val < s.arp_due.val) :
     ∃ nextStart nextLength,
@@ -1245,7 +1566,7 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
         Mem s now = ok (.Up (queuedNotice item),
           { s with now := if now > s.now then now else s.now
                    owed_up_start := nextStart, owed_up_len := nextLength }) ∧
-      nextStart.val = (s.owed_up_start.val + 1) % 16 ∧ nextLength.val + 1 = s.owed_up_len.val := by
+      nextStart.val = (s.owed_up_start.val + 1) % 32 ∧ nextLength.val + 1 = s.owed_up_len.val := by
   let t : U64 := if now > s.now then now else s.now
   have time : t.val = max now.val s.now.val := by
     dsimp [t]; split <;> scalar_tac
@@ -1257,13 +1578,12 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
     rw [time]; omega
   have hasHead : s.owed_up_len ≠ 0#usize := by
     intro zero; rw [zero] at nonempty; scalar_tac
-  obtain ⟨nextStart, advance, advanceVal⟩ := after_spec s.owed_up_start OWED_UP
-    (by unfold OWED_UP; exact start) (by unfold OWED_UP; scalar_tac)
+  obtain ⟨nextStart, advance, advanceVal⟩ := after_spec s.owed_up_start 32#usize start (by scalar_tac)
   obtain ⟨nextLength, shorten, shortenVal⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
   refine ⟨nextStart, nextLength, ?_, ?_, by scalar_tac⟩
   swap
-  · simpa only [show OWED_UP.val = 16 by unfold OWED_UP; rfl] using advanceVal
+  · exact advanceVal
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
   simp only [hasHead, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   unfold Link.pull_owed
@@ -1274,7 +1594,7 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
   rw [ite_eq_right arpNotDue, Std.bind_ok]
   have empty : core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-  cases item <;> simp [hasHead, head, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+  cases item <;> simp [hasHead, head, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request
@@ -1393,6 +1713,7 @@ def linkCfg (address : Std.Array U8 6#usize)
   maxAddrs4 := some 4
   maxAddrs6 := some 4
   maxOwedUp := some 16
+  maxResolutionOwedUp := some 32
   supportsLifetimes := false
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
@@ -1780,6 +2101,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   maxAddrs4_eq : c.maxAddrs4 = some 4
   maxAddrs6_eq : c.maxAddrs6 = some 4
   maxOwedUp_eq : c.maxOwedUp = some 16
+  maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32
   supportsLifetimes_eq : c.supportsLifetimes = false
   -- 2. Clock
   clock_eq : q.arp.clock = s.now.val
@@ -1841,10 +2163,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring
-  owed_up_start_lt : s.owed_up_start.val < 16
-  owed_up_len_le : s.owed_up_len.val ≤ 16
+  owed_up_start_lt : s.owed_up_start.val < 32
+  owed_up_len_le : s.owed_up_len.val ≤ 32
   owed_up_eq : q.nd.owedUp =
-    (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp
+    (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
   -- 7. ND own addresses & DAD
   ipv6_enabled : q.nd.ipv6Disabled = false
   own_len_le : s.nd.own_len.val ≤ 4
@@ -2335,6 +2657,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               maxAddrs4_eq := rfl
               maxAddrs6_eq := rfl
               maxOwedUp_eq := rfl
+              maxResolutionOwedUp_eq := rfl
               supportsLifetimes_eq := rfl
               clock_eq := rfl
               addrs4_len := by simp
@@ -2633,6 +2956,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       maxAddrs4_eq := inv.maxAddrs4_eq
       maxAddrs6_eq := inv.maxAddrs6_eq
       maxOwedUp_eq := inv.maxOwedUp_eq
+      maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
       supportsLifetimes_eq := inv.supportsLifetimes_eq
       clock_eq := rfl
       addrs4_len := inv.addrs4_len
