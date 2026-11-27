@@ -2653,7 +2653,61 @@ theorem newRR_of_rules {s : responder.Server M Z R B O S X} (zone : Usize) (n : 
     rw [kind_eq_iff, NXT_val]; rw [hbt', fin16_val] at hbt; exact hbt
   · rw [hxv]; exact hsoa
 
+theorem push_view (hlaw : DnsResponderArena.MemoryLawful MI) (s s' : responder.Server M Z R B O S X)
+    (row : responder.RecordRow) (x : Dns.RR) (hrr : rrOf (octetsOf MI s) row = some x)
+    (hroom : s.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (h : responder.store.Server.push_row MI s row = ok s') :
+    octetsOf MI s' = octetsOf MI s ∧ DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s ∧
+    blockedRows MI s' = blockedRows MI s ∧ s'.octets_len = s.octets_len ∧
+    s'.records_len.val = s.records_len.val + 1 ∧ s'.zones_len = s.zones_len ∧
+    (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s'.arenas.records).length =
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length ∧
+    (∀ z, zoneRRs MI s' z = zoneRRs MI s z ++ (if row.zone.val = z then [x] else [])) ∧
+    (dataOf MI s').held = (dataOf MI s).held ++ [x] ∧
+    (∀ z zr, (zoneOf MI s' z zr).1.origin = (zoneOf MI s z zr).1.origin) := by
+  obtain ⟨t, i1, hs', hi1, hlen, htake⟩ := push_row_spec MI hlaw s s' row hroom h
+  have hrows' : recordRows MI s' = recordRows MI s ++ [row] := by rw [hs']; exact htake
+  have ho' : octetsOf MI s' = octetsOf MI s := by rw [hs']; rfl
+  refine ⟨ho', by rw [hs']; rfl, by rw [hs']; rfl, by rw [hs'], by rw [hs']; exact hi1,
+    by rw [hs'], by rw [hs']; exact hlen, ?_, ?_, ?_⟩
+  · intro z
+    simp only [zoneRRs]
+    rw [hrows', ho', List.filter_append, List.filterMap_append]
+    congr 1
+    by_cases hz : row.zone.val = z
+    · simp [hz, hrr]
+    · simp [hz]
+  · simp only [dataOf]
+    rw [hrows', ho', List.filterMap_append]
+    simp [hrr]
+  · intro z zr; simp only [zoneOf, ho']
+
 end Push
+
+/-! ## `add_record` -/
+
+section AddRecord
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+/-- What the store needs of `Server::encodable`: it writes only the stage, in
+place, and the scratch; and what it accepts is RDATA the spec decodes, its
+octets as the encoder writes them. The codec's proofs (`DnsEncoder.emitter_rfc`)
+give the converse direction only; see the board, QUESTION 2. -/
+def EncodableSound : Prop :=
+  ∀ (s s' : responder.Server M Z R B O S X) (owner owner_len : Usize) (kind cls : U16)
+    (data data_len : Usize) (b : Bool),
+    responder.store.Server.encodable MI s owner owner_len kind cls data data_len = ok (b, s') →
+    (∃ t sc, s' = { s with arenas := { s.arenas with stage := t, sections := s.arenas.sections }, scratch := sc } ∧
+      ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+        ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length) ∧
+    (b = true → data.val + data_len.val ≤ (octetsOf MI s).length →
+      ∃ rd tbl, Dns.decodeRData (octetsOf MI s) false [] (Dns.rdataFormat kind.val cls.val) data.val
+          (data.val + data_len.val) = .ok (rd, tbl) ∧
+        Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd)
+
+end AddRecord
 
 /-! ## The constructor -/
 
