@@ -989,6 +989,8 @@ private theorem call_close_sync
         exact hm.rx_urgent_sync hft_r hr_ne_ss hnf
       early_above_next := fun _ => by
         rw [hr1_eq']; exact hm.early_above_next hft_r
+      kept_fin_backed := fun _ => by
+        rw [hr1_eq']; exact hm.kept_fin_backed hft_r
       rx_urgent_floor := fun _ _ hnf => by
         rw [hinc1_proto, hinc1_ent, receivedStream_snoc_close, rcvUpOffset_snoc_closeRequested, hr1_eq']
         rw [hr1_eq'] at hnf

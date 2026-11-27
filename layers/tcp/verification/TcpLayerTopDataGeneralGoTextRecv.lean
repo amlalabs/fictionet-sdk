@@ -194,6 +194,7 @@ theorem rx_clauses_procInc {B E : Type}
       peerOctets inc.agreed (inc.proto ++ [.received x]) := by unfold peerOctets; rw [o4]
   rw [hp, ha, hdl]
   unfold RcvSyncAt RecvBufAt RecvEarlyAt RxUrgentAt at *
+  simp only [keptPeerFin] at h1 ⊢
   rw [hrecv, hcold, hbuf, hearly, o1, o2, o3, o4, o4', o5, o6, o7]
   exact ⟨h1, h2, h3, h4⟩
 

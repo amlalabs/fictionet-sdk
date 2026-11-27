@@ -770,7 +770,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
   rw [hacc] at hacc1; obtain rfl := ok_inj hacc1
-  obtain ⟨acceptedFacts, _, keepSettings, keepFar⟩ := accept_syn_with_estimator_spec
+  obtain ⟨acceptedFacts, _, keepSettings, keepFar, _⟩ := accept_syn_with_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) { row with now := eff } row' mss ws sack_perm sg ends eff hlis hacc
@@ -1101,11 +1101,14 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
   have hset_snoc := settings_snoc_received tcpEndpointConfig (entries inc.log) rx more
   obtain ⟨oldNagle, oldCubic, oldR2, oldTimeout, oldKeepOn, oldKeepMs, oldReports, oldClass, oldHop, oldOpened⟩ :=
     hrm.settings_sync
-  have keepSettings : row'.settings = row.settings :=
-    (accept_syn_with_estimator_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  have readback :=
+    accept_syn_with_estimator_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hlis hacc).2.2.1
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hlis hacc
+  have keepSettings : row'.settings = row.settings := readback.2.2.1
+  have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2
+  clear readback
   have hss_nil : sendStream (entries inc'.log) = [] := by
     rw [hlog']
     simp only [sendStream, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
@@ -1269,7 +1272,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       unsent_syn_no_syns := fun _ _ => by rw [hproto']; rfl
       rcv_sync := fun _ _ => by
         refine ⟨{ next := rx.seg.header.seq + 1, queued := [], fin := none, finDone := false },
-          ?_, hrnxt_u32.symm, h1_rfin.symm, (fun _ => rfl), ?_, ?_, ?_, ?_⟩
+          ?_, hrnxt_u32.symm, h1_rfin.symm, (fun _ => (keptPeerFin_fresh row' marker).symm),
+          ?_, ?_, ?_, ?_⟩
         · rw [hproto']
           exact hrs'
         · rw [hproto', h1_rfin]
@@ -1500,6 +1504,9 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         simp [TcpLayerSackInv.boardOf, h1_el] at hr0
       early_above_next := fun _ r0 hr0 => by
         simp [TcpLayerSackInv.boardOf, h1_el] at hr0
+      kept_fin_backed := fun _ active => by
+        rw [keptPeerFin_fresh row' marker] at active
+        cases active
       rx_urgent_floor := fun _ _ _ => by
         dsimp only [inc']
         rw [hproto']
@@ -3288,6 +3295,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       recv_buf_bytes := ?_
       recv_early_bytes := ?_
       early_above_next := ?_
+      kept_fin_backed := ?_
       rx_urgent_floor := ?_ }
   all_goals first
     | exact fun impossible => (noTuple impossible).elim

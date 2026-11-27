@@ -69,12 +69,25 @@ theorem text_open_zero_window {B E : Type}
     unfold Rx.taken
     rw [beq_false_of_ne hverd]; rfl
   obtain ⟨rs, hrs, hrn, hrfd, hrfin, hpf, -, hsa2, hqu⟩ := hrcv
+  have noMarker : keptPeerFin c = none := by
+    rw [keptPeerFin_none_iff]
+    intro bounds
+    rw [hzero] at bounds
+    exact (Nat.not_lt_of_ge bounds.2.1) bounds.2.2
+  have modelMarker : rs.fin = none := (hrfin hfin0).trans noMarker
+  have finalMarker : keptPeerFin c6 = none := by
+    rw [keptPeerFin_none_iff]
+    intro bounds
+    rw [hnext6, hedge6, hzero] at bounds
+    exact (Nat.not_lt_of_ge bounds.2.1) bounds.2.2
   have hrs_nil : rs.queued = [] := by
     apply List.eq_nil_iff_forall_not_mem.mpr
     intro y hy
-    obtain ⟨r, hr, q, h1, h2, -⟩ := hqu y hy
-    have := hruns.within r hr
-    omega
+    rcases hqu y hy with ⟨r, hr, q, h1, h2, -⟩ | finish
+    · have := hruns.within r hr
+      omega
+    · rw [modelMarker] at finish
+      cases finish
   have hqq : x.d.queued = rs.queued := by rw [hq_nil, hrs_nil]
   have hrs' := receiveState_snoc_untaken a p x rs htk hrs hqq
   have hrcvd' := rcvdData_snoc_untaken a p x rs htk hrs hqq
@@ -88,7 +101,7 @@ theorem text_open_zero_window {B E : Type}
     hpeer hnxt (Nat.le_refl _) (by omega) (by omega) hsa2
   obtain ⟨hb1, hb2, hb3, hb4⟩ := hbuf
   refine ⟨receiveQueueOk_untaken a p x rs htk hrs hqq, ?_, ?_, ?_⟩
-  · refine ⟨rs, hrs', ?_, by rw [hfin6]; exact hrfd, by rw [hfin6]; exact hrfin,
+  · refine ⟨rs, hrs', ?_, by rw [hfin6]; exact hrfd, fun _ => modelMarker.trans finalMarker.symm,
       by rw [hpf', hfin6]; exact hpf, ?_, ?_, ?_⟩
     · rw [hrn, hnext6]
     · rw [hedge6, hnext6]; exact hsa'.1
