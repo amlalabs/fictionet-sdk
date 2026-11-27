@@ -2057,104 +2057,6 @@ private theorem agree_full_spec {B E : Type}
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
-private theorem offer_window_le_room {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (edge' : U64)
-    (hbuf0 : c.recv_buffer.len = 0#usize)
-    (hed0 : c.recv.edge = c.recv.next)
-    (hsh : c.agreed.receive_shift.val ≤ 14)
-    (hnxt_lt : c.recv.next.val < seq.LIMIT.val - 2 ^ 31)
-    (hoff : arrive.Conn.offer_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } }) :
-    edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length := by
-  unfold arrive.Conn.offer_window at hoff
-  obtain ⟨w, hw, hoff⟩ := bind_ok_inv hoff
-  have hw_le : w.val ≤ (lw.view c.recv_buffer.storage).length := by
-    unfold conn.Conn.window_offered at hw
-    have hkept : conn.Conn.receive_window bR bM eR eM c = ok 0#u64 := by
-      unfold conn.Conn.receive_window seq.sub0
-      rw [hed0]; congr 1; apply UScalar.eq_of_val_eq
-      rw [TcpLayerScoreboard.sat_val]; simp
-    have hroom : conn.Conn.room bR bM eR eM c = ok (UScalar.cast .U64 (Slice.len (lw.view c.recv_buffer.storage))) := by
-      unfold conn.Conn.room ring.Ring.room
-      rw [lw.as_ref, bind_ok, hbuf0]
-      obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := 0#usize) (by scalar_tac))
-      have hd_eq : d = Slice.len (lw.view c.recv_buffer.storage) := UScalar.eq_of_val_eq (by simpa using hdv.1)
-      rw [hd, hd_eq, bind_ok]
-    have hroom_v : (UScalar.cast .U64 (Slice.len (lw.view c.recv_buffer.storage))).val = (lw.view c.recv_buffer.storage).length := by
-      rw [UScalar.cast_val_eq, Slice.len_val]
-      apply Nat.mod_eq_of_lt
-      have hb := (Slice.len (lw.view c.recv_buffer.storage)).hBounds
-      rw [Slice.len_val] at hb
-      rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hb ⊢; omega)
-    rw [hkept, bind_ok, hroom, bind_ok] at hw
-    split at hw
-    · rw [← ok_inj hw]; simp
-    · obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-      obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-      split at hw
-      · obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
-          (UScalar.ShiftLeft_IScalar_spec 1#u64 31#i32 (UScalar.size .U64) (by decide) (by decide) rfl)
-        rw [hi2, bind_ok] at hw
-        have hi2_val : i2.val = 2 ^ 31 := by
-          rw [hi2v]; simp only [UScalar.size_def, UScalarTy.numBits, Nat.shiftLeft_eq]
-          have h31 : (31#i32).toNat = 31 := by decide
-          rw [h31]; norm_num
-        obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := i2) (by
-          have : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-          omega))
-        rw [hi3, bind_ok] at hw
-        have hnot_ge : ¬ (c.recv.next >= i3) := by
-          intro hge
-          have hge_v : i3.val ≤ c.recv.next.val := hge
-          have : i3.val = seq.LIMIT.val - 2 ^ 31 := by rw [hi3v.1, hi2_val]
-          omega
-        simp only [hnot_ge, ↓reduceIte] at hw
-        rw [← ok_inj hw, hroom_v]
-      · rw [← ok_inj hw]; simp
-  have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by simp [UScalarTy.numBits]; omega
-  obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec (UScalar.ShiftRight_spec w c.agreed.receive_shift hsh_lt)
-  rw [hwsh, bind_ok] at hoff
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec wsh 65535#u64
-  rw [hfld, bind_ok] at hoff
-  obtain ⟨fsh, hfsh, hfshv, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
-  rw [hfsh, bind_ok] at hoff
-  have hfsh_le_w : fsh.val ≤ w.val := by
-    rw [hfshv, Nat.shiftLeft_eq]
-    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-    have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
-      have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-      have : fld.val * 2 ^ c.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hf1 hpow
-      have : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-      omega
-    rw [Nat.mod_eq_of_lt hlt64]
-    have h1 : fld.val * 2 ^ c.agreed.receive_shift.val ≤ wsh.val * 2 ^ c.agreed.receive_shift.val :=
-      Nat.mul_le_mul_right _ (by omega)
-    rw [hwshv, Nat.shiftRight_eq_div_pow] at h1
-    exact Nat.le_trans h1 (Nat.div_mul_le_self w.val _)
-  obtain ⟨ed, hed, hedv⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next) (y := fsh) (by
-    have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-    have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-    have : fsh.val ≤ 65535 * 2 ^ 14 := by
-      rw [hfshv, Nat.shiftLeft_eq]
-      have hlt64 : fld.val * 2 ^ c.agreed.receive_shift.val < UScalar.size .U64 := by
-        have := Nat.mul_le_mul hf1 hpow
-        have : UScalar.size .U64 = 2 ^ 64 := by scalar_tac
-        omega
-      rw [Nat.mod_eq_of_lt hlt64]
-      exact Nat.mul_le_mul hf1 hpow
-    have : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    scalar_tac))
-  rw [hed, bind_ok] at hoff
-  unfold seq.max64 at hoff
-  by_cases hlt : c.recv.edge < ed
-  · simp only [hlt, ↓reduceIte, bind_ok] at hoff
-    have heq_ed : ed = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
-    rw [← heq_ed]; omega
-  · simp only [hlt, ↓reduceIte, bind_ok] at hoff
-    have heq_ed : c.recv.edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
-    rw [← heq_ed, hed0]; omega
-
 private theorem start_sending_listen_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2429,62 +2331,43 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     change s1.recv_buffer.len.val ≤ _
     rw [s1_rbl]
     exact Nat.zero_le _
-  have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
-    rw [s2_rcv]
-    change (i8.val - i8.val) + a.send_mss.val ≤ U64.max
-    rw [ha_mss]
-    have hsm : s2.agreed.send_mss.val ≤ 1460 := by
-      have h2 : netMaxMss ends.network ≤ 1460 := by cases ends.network <;> simp [netMaxMss]
-      omega
-    have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
-    omega
-  have h1u64 : (1#u64).val = 1 := rfl
-  have hnxt0 : s2.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max := by
-    rw [s2_rcv]
-    change i8.val + 65535 * 2 ^ 14 ≤ U64.max
-    have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
+  have nextBound : i8.val ≤ 8589934592 := by
+    have one : (1#u64 : U64).val = 1 := rfl
     have seqBound : seg.seq.val < 2 ^ 32 := seg.seq.hBounds
+    clear * - hi8v hi7v hsq hcyc seqBound one
+    omega
+  have hnxt0 : s2.recv.next.val + 65535 ≤ U64.max := by
+    rw [s2_rcv]
+    change i8.val + 65535 ≤ U64.max
+    rw [U64.max_eq]
     omega
   let s3 : conn.Conn B E := { accepted with incarnation.cold_mask := m }
-  obtain ⟨edge', hoff, -, hnxt_le_ed, hed_le⟩ :=
-    offer_window_spec bR bM eR eM lw s3 hbuf0 shiftBoundA hkept0 hnxt0
+  obtain ⟨edge', hoff, _, hedge, room⟩ := offer_syn_window_bounds bR bM eR eM lw s3 hbuf0 hnxt0
   have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv_buffer.storage).length := by
-    have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hsq_lt : seg.seq.val < 2 ^ 32 := seg.seq.hBounds
-    have empty : s2.recv_buffer.len = 0#usize := by
-      rw [s2_buffer]
-      exact s1_rbl
-    have zeroWindow : s2.recv.edge = s2.recv.next := by
-      rw [s2_rcv]
-    have beforeWrap : s2.recv.next.val < seq.LIMIT.val - 2 ^ 31 := by
-      rw [s2_rcv]
-      change i8.val < seq.LIMIT.val - 2 ^ 31
-      have one : (1#u64 : U64).val = 1 := rfl
-      clear * - hi8v hi7v hsq hcyc hsq_lt hlim one
-      omega
-    have room := offer_window_le_room bR bM eR eM lw s3 edge'
-      empty zeroWindow shiftBoundA beforeWrap hoff
-    change edge'.val - s2.recv.next.val ≤ (lw.view s2.recv_buffer.storage).length at room
+    change edge'.val - s2.recv.next.val ≤
+      (lw.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val at room
     rw [s2_rcv, s2_buffer] at room
-    exact room
-  rw [hoff, bind_ok] at h
-  obtain rfl := ok_inj h
-  have hpow : 2 ^ a.receive_shift.val ≤ 2 ^ 14 :=
-    Nat.pow_le_pow_right (by omega) shiftBoundA
-  have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
-    change edge'.val ≤ max s2.recv.edge.val
-      (s2.recv.next.val + 65535 * 2 ^ a.receive_shift.val) at hed_le
-    rw [s2_rcv] at hed_le
-    change edge'.val ≤ max i8.val (i8.val + 65535 * 2 ^ a.receive_shift.val) at hed_le
-    rw [max_eq_right (Nat.le_add_right _ _)] at hed_le
+    exact room.trans (Nat.sub_le _ _)
+  have edgeBound : edge'.val ≤ i8.val + 65535 := by
+    change edge'.val ≤ s2.recv.next.val + 65535 at hedge
+    rw [s2_rcv] at hedge
+    exact hedge
+  have hedge_diff_raw : edge'.val - i8.val ≤ 65535 := by
+    clear * - edgeBound
     omega
+  have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
+    have positive : 1 ≤ 2 ^ a.receive_shift.val := Nat.pow_pos (by decide)
+    have bound := Nat.mul_le_mul_left 65535 positive
+    rw [Nat.mul_one] at bound
+    exact hedge_diff_raw.trans bound
   have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
-    have h2 : 65535 * 2 ^ a.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul_left 65535 hpow
     omega
   have hedge_lim : edge'.val < seq.LIMIT.val - 1 := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hsq_lt : seg.seq.val < 2 ^ 32 := by have := seg.seq.hBounds; exact this
+    clear * - edgeBound nextBound hlim
     omega
+  rw [hoff, bind_ok] at h
+  obtain rfl := ok_inj h
   have hwnd_le : seg.window.val < 65536 := seg.window.hBounds
   refine ⟨⟨hcms_m,
     by rw [s2_rcfg]; exact s1_rv,
@@ -2699,9 +2582,7 @@ theorem accept_syn_zero_of_header {B E : Type}
   obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
   obtain rfl := ok_inj run
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
-  unfold arrive.Conn.offer_window at offerRun
-  iterate 6 (obtain ⟨_, _, offerRun⟩ := bind_ok_inv offerRun)
-  obtain rfl := ok_inj offerRun
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
   change finalAgreement.send_mss = 0#u64
   split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact noMss
 

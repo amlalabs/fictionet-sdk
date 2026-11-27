@@ -519,6 +519,38 @@ theorem window_offered_spec {B E : Type}
       exact ⟨_, rfl⟩
 
 /-- The SYN,ACK's window, unscaled: RCV.NXT + min(room, 65535). -/
+theorem offer_syn_window_bounds {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E)
+    (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
+    (hnxt_add : c.recv.next.val + 65535 ≤ U64.max) :
+    ∃ edge' : U64,
+      arrive.Conn.offer_syn_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
+      c.recv.next.val ≤ edge'.val ∧
+      edge'.val ≤ c.recv.next.val + 65535 ∧
+      edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
+  simp only [bind_ok, lw.as_ref]
+  obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
+    (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
+      (by simpa [Slice.len_val] using hbuf_le))
+  rw [hrm, bind_ok]
+  simp only [bind_ok]
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
+  rw [hfld, bind_ok]
+  have hf : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
+  obtain ⟨ed, hed, hedv⟩ := ok_of_spec
+    (UScalar.add_spec (x := c.recv.next) (y := fld) (by scalar_tac))
+  rw [hed, bind_ok]
+  have room : (UScalar.cast .U64 rm).val ≤
+      (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    rw [← Slice.len_val, ← hrmv.1, UScalar.cast_val_eq]
+    exact Nat.mod_le _ _
+  have offeredRoom := (Nat.min_le_left (UScalar.cast .U64 rm).val (65535#u64).val).trans room
+  exact ⟨ed, rfl, by omega, by omega, by rw [hfldv] at *; omega⟩
+
 theorem offer_syn_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -530,20 +562,8 @@ theorem offer_syn_window_spec {B E : Type}
       arrive.Conn.offer_syn_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ c.recv.next.val + 65535 := by
-  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
-  simp only [bind_ok, lw.as_ref]
-  obtain ⟨rm, hrm, -⟩ := ok_of_spec
-    (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
-      (by simpa [Slice.len_val] using hbuf_le))
-  rw [hrm, bind_ok]
-  simp only [bind_ok]
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
-  rw [hfld, bind_ok]
-  have hf : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-  obtain ⟨ed, hed, hedv⟩ := ok_of_spec
-    (UScalar.add_spec (x := c.recv.next) (y := fld) (by scalar_tac))
-  rw [hed, bind_ok]
-  exact ⟨ed, rfl, by omega, by omega⟩
+  obtain ⟨edge, run, lower, upper, _⟩ := offer_syn_window_bounds bR bM eR eM lw c hbuf_le hnxt_add
+  exact ⟨edge, run, lower, upper⟩
 
 theorem offer_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
