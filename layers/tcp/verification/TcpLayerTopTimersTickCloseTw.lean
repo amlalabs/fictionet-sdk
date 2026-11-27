@@ -1,10 +1,12 @@
-import TcpLayerTopTimersTickCloseRow
+import TcpLayerTopTimersTickCloseRel
+import TcpLayerTopCloseSpec
+import TcpLayerTopCloseHelpers
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseTw`): the TIME-WAIT close of a row tick
 
 `Conn::tick` (`layers/tcp/src/output.rs` `pub fn tick`) at `now` on a TIME-WAIT row
 whose 2 MSL timer is reached (`time_wait_due`: `timers.time_wait` reached, or
-`now = FAR` with `reopen.tw_at_far`) queues the normal close report and deletes the
+`now = FAR` with `incarnation.tw_at_far`) queues the normal close report and deletes the
 TCB (`close_row`; RFC 9293 section 3.10.8, TIME-WAIT TIMEOUT: "delete the TCB,
 enter the CLOSED state, and return"). The record logs
 `timerCloseEntries t .timeWaitDone`: `.closed t .timeWaitDone` and the report
@@ -25,7 +27,6 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopTimersTickCloseSlot
 open TcpLayerTopTimersTickCloseRel
-open TcpLayerTopTimersTickCloseRow
 open TcpLayerTopTimersCloseRfc
 open TcpLayerScoreboard (ok_inj)
 
@@ -37,6 +38,39 @@ section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
+    {l l' : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
+    {clock bumped : U64} {reports : conn.Reports} {ro ao : Bool}
+    (slot : SlotInv laws config key cs l clock ro ao i row)
+    (four : HasFourTuple row.state) (clockBound : bumped.val ≤ clock.val) :
+    let closed := TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports }
+    SlotInv laws config key cs' l' clock (closed.reports.pending || ro)
+      (closed.retrans.negative_advice_owed || ao) i closed := by
+  let closed := TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports }
+  have cold : ColdMaskSound closed := by
+    apply coldMaskSound_closed (row0 := row) (row1 := closed) rfl
+    · intro tx
+      apply slot.cold_mask_sound.1
+      have readback : coldTx closed = (coldTx { row with incarnation.state := .Closed }) := rfl
+      rw [readback] at tx
+      simp only [coldTx, conn.Conn.state, Bool.or_eq_true, Bool.and_eq_true, Bool.false_eq_true,
+        false_and, or_false] at tx ⊢
+      tauto
+    · intro rx
+      apply slot.cold_mask_sound.2
+      have readback : coldRx closed =
+          coldRx { row with reopen := TcpLayerTopCloseSpec.reopenStateNoneVal } := rfl
+      rw [readback] at rx
+      simp only [coldRx, TcpLayerTopCloseSpec.reopenStateNoneVal, Bool.or_eq_true, Bool.false_eq_true,
+        or_false] at rx ⊢
+      tauto
+  obtain ⟨recv, send, _, _, _, _, sack, early, _⟩ := slot.slot_wf
+  exact slotInv_closed (row0 := row) (row1 := closed) slot four rfl clockBound
+    (fun flag => (Bool.or_eq_false_iff.mp flag).1) (fun flag => (Bool.or_eq_false_iff.mp flag).1)
+    cold rfl rfl rfl rfl recv send sack early rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw row.cold_mask).1
+    rfl rfl rfl rfl
 
 /-- **The TIME-WAIT close of a row tick.** -/
 theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -58,7 +92,7 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))) :
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -76,54 +110,45 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have hft : HasFourTuple row.state := by rw [htw.1]; trivial
   have hlive : row.state ≠ .Closed := by rw [htw.1]; exact fun h0 => by cases h0
   rw [output_tick_bumped] at hrun
-  have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
-  obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := tick_premises hS hft
-  have hspec := TcpLayerTopTimersTickRto.output_tick_spec
+  have due : TcpLayerTopCloseSpec.isTimeWaitDue row now = true :=
+    (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row now).mpr
+      ⟨htw.1, htw.2.imp (fun finite => ⟨finite.2, finite.1⟩) id⟩
+  let bumped := if row.now.val < now.val then now else row.now
+  let reports := { row.reports with close := conn.CloseReport.Normal, pending := true }
+  have nativeDue : conn.Conn.time_wait_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := bumped } now = ok true := by
+    rw [TcpLayerTopCloseSpec.time_wait_due_spec]
+    change ok (TcpLayerTopCloseSpec.isTimeWaitDue row now) = ok true
+    rw [due]
+  have closed := TcpLayerTopCloseSpec.tick_time_wait_due_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row now p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
-  dsimp only at hspec
-  obtain ⟨row', htick, _, htwb, _⟩ := hspec
-  rw [hrun] at htick
-  have h1 : row1 = row' := ok_inj htick
-  subst h1
-  obtain ⟨rs, row'', _, hcl, hrow, hdef, htwf, hftw, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { ({ row with now := if row.now.val < now.val then now else row.now } : conn.Conn Bf Rn) with
-      owes := true,
-      reports := { row.reports with close := conn.CloseReport.Normal, pending := true } }
-  have h2 : row1 = row'' := ok_inj ((htwb htw).symm.trans hcl)
-  subst h2
-  have hclk : row1.now.val ≤ s.clock.val := by
-    rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
+    row now nativeDue
+  rw [hrun] at closed
+  have actual : row1 = TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports } :=
+    Result.ok_injective closed
+  have bumpedLe : bumped.val ≤ s.clock.val := by
+    unfold bumped
+    split
+    · rw [hnow]
+    · exact hRel.clock_inv.row_now_le at_ row hslot
   have hcause : CloseCause.timeWaitDone ≠ .toListenTimeout := fun h0 => by cases h0
   obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_with_timing (row := row) (row1 := row1)
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeWaitDone) (r := .closedNormally) (crRow := .Normal)
-    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) (Or.inl ⟨rfl, rfl⟩) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause
-    (fun cs hold cs' l' => by
-      obtain ⟨hrw, hsw, _, _, _, _, hsb, hri, _⟩ := hold.slot_wf
-      have hcm := hold.cold_mask_sound
-      exact slotInv_closed (row0 := row) (row1 := row1) hold hft (by rw [hrow]) hclk
-        (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
-        (coldMaskSound_closed (row0 := row) (row1 := row1) (by rw [hrow])
-          (fun hc => hcm.1 (coldTx_close_row (row := row) (row1 := row1) hc (by rw [hrow])
-            (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-            (by rw [hrow]) (by simp [hrow]) (by rw [hrow])))
-          (fun hc => hcm.2 (coldRx_close_row (row := row) (row1 := row1) hc (by rw [hrow])
-            (by rw [hrow]) (by simp [hrow]) (by rw [hrow]; exact hftw) (by rw [hrow])
-            (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))))
-        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]; exact hrw) (by rw [hrow]; exact hsw) (by rw [hrow]; exact hsb)
-        (by rw [hrow]; exact hri)
-        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]) (by subst hrow; rfl) (by rw [hrow]) hdef
-        (by rw [hrow]; exact htwf) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
-    (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
+    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
+    (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual])
+    (Or.inl ⟨rfl, rfl⟩) (by rw [actual]) (by rw [actual]) (by rw [actual])
+    (by rw [actual]) (by rw [actual]) (by
+      rw [actual]
+      change row.reports.r1 = (row.reports.r1 || false)
+      rw [Bool.or_false]) hcause
+    (fun _ equal => by cases equal)
+    (fun _ hold _ _ => by
+      rw [actual]
+      exact time_wait_closed_slot hold hft bumpedLe)
+    (fun _ inc net hold hlast hrmi _ htr0 htimes => by
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val .timeWaitDone htr0 hrmi.no_pending_obl
@@ -145,7 +170,7 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           htr0.2.2.2.2.1 (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htimes)
           hrmi.not_ended hrmi.not_awaiting_rst hrmi.not_pending_abort
           (fun h0 => by rw [hsla] at h0; cases h0) (fun _ _ => rfl) ⟨hstw, hanchor⟩)
-  exact ⟨_, hrel, hat, hown, by rw [hrow], by rw [hrow], by rw [hrow], rfl, post⟩
+  exact ⟨_, hrel, hat, hown, by rw [actual], by rw [actual], by rw [actual], rfl, post⟩
 
 theorem tick_row_tw_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
@@ -166,7 +191,7 @@ theorem tick_row_tw_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))) :
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -198,7 +223,7 @@ theorem tick_row_tw_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))) :
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
