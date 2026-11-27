@@ -4743,6 +4743,19 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact nextPending
                           · rw [incAfterCongestionEntries,
                               TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
-                        exact ?_
+                        by_cases cut : min reduced.send_cold.path_mss.val pathCap <
+                            min row.send_cold.path_mss.val pathCap
+                        · by_cases connected : established incPath.agreed incPath.proto = true
+                          · obtain ⟨reported, current, init, selected, nextReads, atCalls, nextOk,
+                                nextPath, nextRoom, nextPending, nextCongestion, cwnd, ssthresh, smss⟩ :=
+                              reducedRecord cut connected
+                            refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
+                              ⟨reductionCalls reported current, ?_, atCalls, ?_,
+                                (fun impossible => by cases impossible),
+                                (fun _ impossible => by cases impossible)⟩⟩
+                            · exact ?_
+                            · exact ?_
+                          · exact ?_
+                        · exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
