@@ -102,6 +102,7 @@ public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
 public import FictionetLayerLink.Groups.Link_owe
+public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_sending6
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
