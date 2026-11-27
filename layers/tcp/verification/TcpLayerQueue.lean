@@ -596,9 +596,10 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   | Ok decoded =>
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · finp
-    · obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+    apply ite_ok h
+    · intro h; finp
+    · intro h
+      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry] at h
       obtain ⟨o, _, h⟩ := bind_ok_inv h
       cases o with
@@ -633,6 +634,10 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
               rw [← (Prod.mk.inj (ok_inj h)).2]
               exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq1
           | some _ =>
+            obtain ⟨b0, _, h⟩ := bind_ok_inv h
+            cases b0
+            case true => simp only [↓reduceIte] at h; finp
+            simp only [Bool.false_eq_true, ↓reduceIte] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             apply ite_ok h
             · intro h
@@ -696,6 +701,10 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
                 rw [← (Prod.mk.inj (ok_inj h)).2]
                 exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq4
         · intro h
+          obtain ⟨b0, _, h⟩ := bind_ok_inv h
+          cases b0
+          case true => simp only [↓reduceIte] at h; finp
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           apply ite_ok h
           · intro h
