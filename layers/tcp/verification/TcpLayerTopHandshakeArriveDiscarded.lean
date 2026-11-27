@@ -131,21 +131,21 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
             (back : Option (conn.Conn Bf Rn) → Rw),
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
-            row.recv.early.len = 0#usize ∧
-            ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv.buffer.storage).length ∧
-            r_buf.start = row.recv.buffer.start ∧
-            r_buf.len = row.recv.buffer.len ∧
-            (∀ k, k < row.recv.buffer.len.val →
-              ((bufLaw laws).view r_buf.storage).val[(row.recv.buffer.start.val + k) %
-                ((bufLaw laws).view row.recv.buffer.storage).length]? =
-              ((bufLaw laws).view row.recv.buffer.storage).val[(row.recv.buffer.start.val + k) %
-                ((bufLaw laws).view row.recv.buffer.storage).length]?) ∧
+            row.early.len = 0#usize ∧
+            ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
+            r_buf.start = row.recv_buffer.start ∧
+            r_buf.len = row.recv_buffer.len ∧
+            (∀ k, k < row.recv_buffer.len.val →
+              ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
+                ((bufLaw laws).view row.recv_buffer.storage).length]? =
+              ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
+                ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
-            s_out = { s1 with rows := back (some { row with recv := { row.recv with buffer := r_buf } }) }) by
+            s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) by
       obtain ⟨s_out, htk, heq | ⟨at_, row, r_buf, back, hrow_at, hearly0, hblen, hbst, hbrl, hblive, hmut1, hs_out⟩⟩ := hstep
       · exact hfinish_equiv s_out heq (by simpa using htk)
       · subst hs_out
-        let row_new : conn.Conn Bf Rn := { row with recv := { row.recv with buffer := r_buf } }
+        let row_new : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
         obtain ⟨hcnt_new, hrow_new⟩ := laws.rows.2.1 s.rows at_ row back hmut1 row_new
         have hRel_new := tcpTopRel_replace_recv_buf_free
           (s_a := { s1 with rows := back (some row_new) }) (s_b := s1)
@@ -255,7 +255,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   if (((((false && b1) && b2) && (row.send.window > 0#u64)) && (win > 0#u16)) && decide (¬ b3 = true)) = true
                   then A f b1 i17 b2 b3
                   else
-                    let t := back (some { row with state := st_v, idle := i17, send := { row.send with fin := f } })
+                    let t := back (some { row with incarnation.state := st_v, incarnation.idle := i17, incarnation.send := { row.send with fin := f } })
                     Tcp.take_general mem
                       { rows := t,
                         owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
@@ -269,14 +269,14 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                         advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
                         deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
                         deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                        clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock }
+                        clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
                       net bytes syns false eff) =
                 ok (.Dropped, { s1 with rows := back (some row) }) := by
             rintro st_v m_fin m_idl A hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
             rw [hm_fin, bind_ok, uncurry_apply_pair, hm_idl, bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
               Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
               ite_eq_right_of_eq_false _ _ Bool.false_eq_true, ← hst_e]
-            have hrow_id : ({ row with state := row.state, idle := row.idle, send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
+            have hrow_id : ({ row with incarnation.state := row.state, incarnation.idle := row.idle, incarnation.send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
             rw [hrow_id]
             exact htg_drop _ rfl
           -- Helper to close any non-fast branch where `if false then ... else take_general` fires
@@ -284,7 +284,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
               row.state = st_v → row.send.fin = fin_v → row.idle = idl_v →
               ∃ s_out,
                 Tcp.take_general mem
-                  { rows := back (some { row with state := st_v, idle := idl_v, send := { row.send with fin := fin_v } }),
+                  { rows := back (some { row with incarnation.state := st_v, incarnation.idle := idl_v, incarnation.send := { row.send with fin := fin_v } }),
                     owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed,
                     owed_start := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_start,
                     owed_len := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).owed_len,
@@ -296,26 +296,26 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                     advice_owed := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).advice_owed,
                     deferred_mask := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_mask,
                     deferred_at := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).deferred_at,
-                    clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock }
+                    clock := ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).clock, link_mtu := s.link_mtu }
                   net bytes syns false eff = ok (.Dropped, s_out) ∧
                 (TcpRowsEquiv mem s_out s1 ∨
                   ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
                     (back : Option (conn.Conn Bf Rn) → Rw),
                     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
-                    row.recv.early.len = 0#usize ∧
-                    ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv.buffer.storage).length ∧
-                    r_buf.start = row.recv.buffer.start ∧
-                    r_buf.len = row.recv.buffer.len ∧
-                    (∀ k, k < row.recv.buffer.len.val →
-                      ((bufLaw laws).view r_buf.storage).val[(row.recv.buffer.start.val + k) %
-                        ((bufLaw laws).view row.recv.buffer.storage).length]? =
-                      ((bufLaw laws).view row.recv.buffer.storage).val[(row.recv.buffer.start.val + k) %
-                        ((bufLaw laws).view row.recv.buffer.storage).length]?) ∧
+                    row.early.len = 0#usize ∧
+                    ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
+                    r_buf.start = row.recv_buffer.start ∧
+                    r_buf.len = row.recv_buffer.len ∧
+                    (∀ k, k < row.recv_buffer.len.val →
+                      ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
+                        ((bufLaw laws).view row.recv_buffer.storage).length]? =
+                      ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
+                        ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
                     mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
-                    s_out = { s1 with rows := back (some { row with recv := { row.recv with buffer := r_buf } }) }) := by
+                    s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) := by
             intro st_v fin_v idl_v hst_e hfin_e hidl_e
             rw [← hst_e, ← hfin_e, ← hidl_e]
-            have hrow_id : ({ row with state := row.state, idle := row.idle, send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
+            have hrow_id : ({ row with incarnation.state := row.state, incarnation.idle := row.idle, incarnation.send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
             rw [hrow_id, htg_drop _ rfl]
             exact ⟨_, rfl, Or.inl heq_row⟩
           -- Split on `row.state`: all 10 non-Established states immediately drop the `then` branch
@@ -329,20 +329,20 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
               case h_1 hidle_off =>
                 rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok]
                 have hrow_eta :
-                    ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
+                    ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
                   rw [← hest, ← hidle_off, ← hfin_n]
                 have hrow_eta_ag :
-                    ({ row with state := .Established, idle := .Off, agreed := row.agreed, send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
+                    ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.agreed := row.agreed, incarnation.send := { row.send with fin := .None } } : conn.Conn Bf Rn) = row := by
                   rw [← hest, ← hidle_off, ← hfin_n]
                 have hrow_eta_recv : ∀ r : ring.Ring Bf,
-                    ({ row with state := .Established, idle := .Off, agreed := row.agreed, send := { row.send with fin := .None }, recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) =
-                    { row with recv := { row.recv with buffer := r } } := fun r => by
+                    ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.agreed := row.agreed, incarnation.send := { row.send with fin := .None }, recv_buffer := r } : conn.Conn Bf Rn) =
+                    { row with recv_buffer := r } := fun r => by
                   rw [← hest, ← hidle_off, ← hfin_n]
                 rw [hrow_eta, Bool.and_true, Bool.and_true, Bool.and_true]
                 -- Check the fast-path row guard
                 by_cases hrow_ok :
                     ((((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
-                      (row.recv.early.len = 0#usize)) && (row.send.window > 0#u64)) &&
+                      (row.early.len = 0#usize)) && (row.send.window > 0#u64)) &&
                       (win > 0#u16)) && decide (¬ b_rch = true)) = true
                 · rw [ite_eq_left_of_eq_true _ _ (eq_true hrow_ok)]
                   simp only [Bool.and_eq_true, decide_eq_true_eq] at hrow_ok
@@ -355,7 +355,9 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                   have hconn_m : MatchesPeerConn row net sp dp := by
                     rcases hmatch with hc | ⟨hl, -⟩
                     · exact hc
-                    · unfold MatchesPeerListen at hl; rw [hest] at hl; cases hl.1
+                    · unfold MatchesPeerListen at hl
+                      rw [show row.state = .Established from hest] at hl
+                      cases hl.1
                   obtain ⟨hpc_flip, hml_flip, pc, hpc, hpc_lt⟩ := pseudo_const_flip_net net row.ends.network hconn_m.2.2.2
                   obtain ⟨⟨pc', hpc', htxsum'⟩, htxmax'⟩ := htx_ok
                   rw [hpc_flip, hpc] at hpc'; obtain rfl := ok_inj hpc'
@@ -449,11 +451,11 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                           row = ok w ∧
-                          w.val = ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val := by
+                          w.val = ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
                         unfold conn.Conn.room ring.Ring.room
                         rw [(bufLaw laws).as_ref, bind_ok]
                         obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec
-                          (x := Slice.len ((bufLaw laws).view row.recv.buffer.storage)) (y := row.recv.buffer.len)
+                          (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
                           (by rw [Slice.len_val]; exact hwf_row.1.2.1))
                         rw [hd, bind_ok]
                         exact ⟨UScalar.cast .U64 d, rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv, Slice.len_val]⟩
@@ -464,7 +466,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                             (UScalar.cast .U64 text <= rwnd)) && (UScalar.cast .U64 text <= rm)) && (i33 = 0#u64)) = true
                       · rw [ite_eq_left_of_eq_true _ _ (eq_true hdata_cond)]
                         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata_cond
-                        have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val := by
+                        have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
                           have h1 : (UScalar.cast .U64 text).val ≤ rm.val := hdata_cond.1.2
                           rw [TcpLayerArrive.cast_usize_u64, hrmv] at h1; exact h1
                         obtain ⟨s2, hs2, hs2v, hs2l⟩ := ok_of_spec
@@ -475,7 +477,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                           have hsl : s2.length = s2.val.length := rfl
                           omega
                         obtain ⟨r_buf, sum1, hcopy, hsum1, hblen, hbst, hbrl, hblive⟩ :=
-                          copy_into_free_spec (bufLaw laws) row.recv.buffer sum_hdr s2 hwf_row.1
+                          copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.1
                             (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.1.2.1; omega)
                         have hholds_all : CodecMeaning.Holds sum1 (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
                           have h1 := CodecMeaning.holds_foldl s2.val _ _ hhdr_holds
@@ -486,7 +488,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
                         rw [hsum_hdr, bind_ok, Slice.index_SliceIndexRangeFromUsizeSliceInst, hs2, bind_ok,
                           hcopy, bind_ok, uncurry_apply_pair, hv, bind_ok,
                           hbne_u16 v 0#u16 hv_ne, ite_eq_left_of_eq_true _ _ (eq_true rfl), hrow_eta_recv]
-                        exact ⟨{ s1 with rows := back (some { row with recv := { row.recv with buffer := r_buf } }) }, rfl,
+                        exact ⟨{ s1 with rows := back (some { row with recv_buffer := r_buf }) }, rfl,
                           Or.inr ⟨at_, row, r_buf, back, hrow_at, hearly0, hblen, hbst, hbrl, hblive, hmut1_row, rfl⟩⟩
                       · rw [ite_eq_right_of_eq_false _ _ (eq_false hdata_cond), htg_drop _ rfl]
                         exact ⟨_, rfl, Or.inl heq_row⟩
@@ -537,7 +539,7 @@ theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
             refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
             exact hbind_false_drop _ _ _ _ hst_ne
               (by split <;> (rename_i h; exact ⟨_, by rw [h]⟩))
-              (by split <;> (rename_i h; exact ⟨_, by rw [h]⟩)))
+              (by split <;> (rename_i h; exact ⟨_, by rw [show row.idle = _ from h]⟩)))
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast), htg_drop _ rfl]
         exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false h20), htg_drop _ rfl]
