@@ -17,14 +17,22 @@ import DnsEncFlat
 * `ZoneRowOk`: every zone row in use has a valid origin in line, a CLASS
   from 1 to 253, and its SOA row (RFC 1035 4.2.1).
 * `ZoneRules`: each zone's configured data meets `ZoneStructure` (RFC 2181 6,
-  6.1, 5.3.2), `CnameExclusive` (RFC 1034 3.6.2, RFC 2181 10.1),
+  6.1, 5.3.2; RFC 4034 5: DS RRs only at the zone's cuts), `CnameExclusive`
+  (RFC 1034 3.6.2, RFC 2181 10.1),
   `DnameRules` (RFC 6672 2.4) and `ZoneTtlsUniform` (RFC 2181 5.2), and every
   RR of it is of the zone's CLASS at or below its origin.
 * `HeldTtls`: every RRSet across all zones has one TTL (RFC 2181 5.2: "In no
   case may a server send an RRSet with TTLs not all equal").
 * `OriginsDistinct`: two zones of one CLASS have different origins.
 * `BlockedOk`: every blocked row is a valid name in line, and no record is at
-  or below a blocked name. -/
+  or below a blocked name.
+
+`new_good`, `add_zone_good`, `add_record_good` and `block_good` prove that
+`Server::new` establishes it and every store call keeps it (`store_good` is
+`AnswerContracts.store`), given `EncodableSound`. `add_zone` runs `add_record`
+on a zone that has its SOA RR but not yet its apex NS RRs; `StoreGoodW` is the
+invariant short of that zone's apex NS RRs, and the proofs of the calls are
+made for it. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun
@@ -4841,28 +4849,276 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     · rw [ok.injEq, Prod.mk.injEq] at hp
       exact hstay hp.1.symm hp.2.symm
 
+/-- A refused call that left everything read as it was keeps the invariant. -/
+theorem good_of_kept {config : responder.Config} {s t : responder.Server M Z R B O S X}
+    {w : Option Nat} (hg : StoreGoodW MI w config s) (hk : Kept MI s t) : StoreGoodW MI w config t := by
+  refine good_of_view MI hg hk.config ?_ ?_ ?_ hk.zones_len hk.records_len hk.blocked_len
+    hk.octets_len ?_ ?_ ?_ hk.octets hk.octets_length hk.stage hk.sections
+  · simp only [DnsResponderRun.zoneRows, hk.zones, hk.zones_len]
+  · simp only [recordRows, hk.records, hk.records_len]
+  · simp only [blockedRows, hk.blocked, hk.blocked_len]
+  · rw [hk.zones]
+  · rw [hk.records]
+  · rw [hk.blocked]
+
+/-- `add_zone` keeps the invariant, given what `encodable` does
+(`EncodableSound`). -/
+theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+    {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
+    (origin : Slice U8) (cls : U16) (soa_ttl : U32) (soa : Slice U8) (ns : responder.store.Data)
+    (res : core.result.Result Usize responder.Refusal)
+    (h : responder.store.Server.add_zone MI s origin cls soa_ttl soa ns = ok (res, s')) :
+    StoreGood MI config s' := by
+  have hgw := hg.toW MI none
+  have hmark := hg.sizes.octets
+  have hsame : ∀ e, ok (core.result.Result.Err e, s) = ok (res, s') → StoreGood MI config s' := by
+    intro e he; rw [ok.injEq, Prod.mk.injEq] at he; rw [← he.2]; exact hg
+  unfold responder.store.Server.add_zone at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact hsame _ h
+  obtain ⟨on, hv, hx⟩ := names_valid_true origin hb
+  have hy0 : (origin.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
+      on.flat ++ [] := by simpa [wireOf] using hx
+  simp only [↓reduceIte] at h
+  split at h
+  · exact hsame _ h
+  rename_i hcl
+  have hcls : 1 ≤ cls.val ∧ cls.val < 254 := by
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv, not_le] at hcl
+    obtain ⟨⟨h1, h2⟩, -⟩ := hcl
+    refine ⟨?_, by scalar_tac⟩
+    have : cls.val ≠ 0 := by intro h0; exact h1 (UScalar.eq_of_val_eq (by simpa using h0))
+    omega
+  have httl : soa_ttl.val < 2 ^ 31 := by
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv, not_le] at hcl
+    have := hcl.2; scalar_tac
+  obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+  split at h
+  · exact hsame _ h
+  rename_i hns
+  have hnsk : ns.kind = responder.store.NS := by
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_eq_eq_not, Bool.not_true, not_or,
+      not_not] at hns
+    exact hns.1
+  have hb1t : b1 = true := by
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_eq_eq_not, Bool.not_true, not_or,
+      not_not] at hns
+    simpa using hns.2
+  obtain ⟨b2, hb2, hb2v⟩ := is_blocked_spec MI hlaw hgw origin on hv hx
+  obtain ⟨b2', hb2', h⟩ := bind_eq_ok h
+  rw [hb2, ok.injEq] at hb2'
+  subst hb2'
+  cases b2
+  swap
+  · simp only [↓reduceIte] at h; exact hsame _ h
+  have hblk0 := hb2v rfl
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok h
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  cases r with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    obtain ⟨r0, hr0, h⟩ := bind_eq_ok h
+    rw [residual_err e r0 hr0] at h; exact hsame _ h
+  | Ok u =>
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf
+  have hpl := zone_place_ok_spec MI hlaw hgw origin cls on hv hx (by cases u; exact hr)
+  obtain ⟨i, -, h⟩ := bind_eq_ok h
+  obtain ⟨rows, hrows, h⟩ := bind_eq_ok h
+  obtain ⟨sl, hsl, h⟩ := bind_eq_ok h
+  obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+  obtain ⟨sl1, hsl1, h⟩ := bind_eq_ok h
+  split at h
+  · exact hsame _ h
+  rename_i hroom
+  have hrowsv : rows.val = 3 + i.val := by have := add_val hrows; simpa using this
+  have hi2v := add_val hi2
+  have hsll := listOf_ok _ _ _ hsl
+  have hsll1 := listOf_ok _ _ _ hsl1
+  have hzroom : s.zones_len.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length := by
+    rw [hsll]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv, not_le,
+      gt_iff_lt, UScalar.lt_equiv, not_lt, Slice.len_val] at hroom
+    simpa [Slice.length] using hroom.1
+  have hrroom : s.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length := by
+    rw [hsll1]
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv, not_le,
+      gt_iff_lt, UScalar.lt_equiv, not_lt, Slice.len_val] at hroom
+    have := hroom.2
+    simp only [Slice.length] at this ⊢
+    omega
+  obtain ⟨⟨made, s1⟩, hzr, h⟩ := bind_eq_ok h
+  obtain ⟨hzerr, hzok⟩ := zone_rows_spec MI hlaw hE hgw s.zones_len origin cls soa_ttl soa made hzroom
+    hrroom hzr
+  cases made with
+  | Err why =>
+    change ok (core.result.Result.Err why, { s1 with octets_len := s.octets_len }) = ok (res, s') at h
+    rw [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+    exact StoreGood.ofW MI (good_of_kept MI hgw (hzerr why rfl)) (fun _ _ h => by cases h)
+  | Ok u2 =>
+  obtain ⟨dat, hout⟩ := hzok (by cases u2; rfl)
+  obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
+  obtain ⟨i5, hi5, h⟩ := bind_eq_ok h
+  have hi4v : i4.val = s.zones_len.val + 1 := by have := add_val hi4; simpa using this
+  have hi5v : i5.val = s.records_len.val + 1 := by have := add_val hi5; simpa using this
+  have hg1 := new_zone_good MI hg origin cls soa_ttl soa on hv hx hcls httl hblk0 hpl hzroom hrroom dat
+    hout i4 i5 hi4v hi5v
+  set s1' : responder.Server M Z R B O S X := { s1 with zones_len := i4, records_len := i5 } with hs1'
+  obtain ⟨s2, hm, h⟩ := bind_eq_ok h
+  unfold responder.store.Server.mirror_cut at hm
+  obtain ⟨zr, hzr0, hm⟩ := bind_eq_ok hm
+  obtain ⟨⟨ri, ra⟩, hloop, hm⟩ := bind_eq_ok hm
+  change ok { s1' with records_len := ri, arenas := ra } = ok s2 at hm
+  rw [ok.injEq] at hm
+  have hzl1 : s.zones_len.val < s1'.zones_len.val := by show _ < i4.val; omega
+  obtain ⟨hg2, hkm2⟩ := mirror_loop_spec MI hlaw s1' s.zones_len zr hzr0 hzl1 (s1'.records_len.val + 1)
+    s1'.records_len s1'.arenas 0#usize (ri, ra) (by omega) hg1
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _⟩ hloop
+  have hs2 : s2 = { s1' with records_len := ri, arenas := ra } := hm.symm
+  rw [← hs2] at hg2 hkm2
+  obtain ⟨⟨r1, s3⟩, har, h⟩ := bind_eq_ok h
+  obtain ⟨hg3, hout3⟩ := add_record_goodW MI hlaw hE hg2 s.zones_len ns r1 har
+  -- the zone rows and the origin of the new zone, through to `s3`
+  have hzs3 : s3.arenas.zones = s1.arenas.zones := by
+    rw [hout3.grows.zones, hkm2.zones]
+  have hzl3 : s3.zones_len = i4 := by
+    rw [hout3.grows.zones_len, hs2]
+  have hoctl2 : s2.octets_len = s1.octets_len := by rw [hs2]
+  have hoct2 : octetsOf MI s2 = octetsOf MI s1 := by
+    show wireOf (listOf _ s2.arenas.octets) = wireOf (listOf _ s1.arenas.octets)
+    rw [show s2.arenas.octets = s1'.arenas.octets from hkm2.octets]
+  have hol : origin.length = on.flat.length := by
+    have := congrArg List.length hx; simpa [wireOf] using this
+  have hon1 : NameAt (octetsOf MI s1) s1.octets_len.val s.octets_len.val (Slice.len origin).val on := by
+    refine ⟨hv, by simpa using hol, ?_, ?_⟩
+    · rw [hout.octets_len]; simp
+    · rw [← hx]; simpa using hout.origin_at
+  have hon3 : NameAt (octetsOf MI s3) s3.octets_len.val s.octets_len.val (Slice.len origin).val on := by
+    have hf2 : Frame (octetsOf MI s1) (octetsOf MI s2) s1.octets_len.val :=
+      ⟨hout.octets_room, by rw [hoct2]; exact hout.octets_room, by rw [hoct2]⟩
+    have hn2 := nameAt_frame hon1 hf2 (le_refl _)
+    rw [← hoctl2] at hn2
+    exact nameAt_frame hn2 hout3.grows.octets hout3.grows.mark
+  cases r1 with
+  | Ok u3 =>
+    change ok (core.result.Result.Ok s.zones_len, s3) = ok (res, s') at h
+    rw [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+    refine StoreGood.ofW MI hg3 (fun p hp hw => ?_)
+    rw [Option.some.injEq] at hw
+    subst hw
+    obtain ⟨n, hnv, hnx, y, hy, hyt, hye⟩ := hout3.added (by cases u3; rfl)
+    have hn0 : (ns.owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
+        n.flat ++ [] := by simpa [wireOf] using hnx
+    obtain ⟨b1', hb1', hb1v⟩ := DnsEngineNames.zones_same_name_rfc ns.owner origin 0#usize 0#usize n on
+      [] [] hnv hv hn0 hy0
+    rw [hb1, ok.injEq] at hb1'
+    subst hb1'
+    have hnon : Dns.Name.Equiv n on := hb1v.mp hb1t
+    have hzr3 : (DnsResponderRun.zoneRows MI s3)[s.zones_len.val]'hp =
+        { origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len } := by
+      simp only [DnsResponderRun.zoneRows, hzs3, hzl3, hout.zones]
+      simp [hzroom]
+    have hrules := hg3.zones _ (zoneOf_mem MI s3 s.zones_len.val hp)
+    rw [hzr3] at hrules ⊢
+    have hzo : (zoneOf MI s3 s.zones_len.val
+        { origin := s.octets_len, origin_len := Slice.len origin, «class» := cls, soa := s.records_len }).1.origin = on := by
+      simp only [zoneOf, nameAt_of hon3]; rfl
+    refine ⟨y, hy, by rw [hzo]; exact eqv_trans hye hnon, ?_, ?_⟩
+    · exact (hrules.2.2.2.2 y hy).1
+    · rw [hyt, fin16_val, hnsk, NS_val]; rfl
+  | Err why =>
+    change ok (core.result.Result.Err why,
+      { s3 with zones_len := s.zones_len, records_len := s.records_len, octets_len := s.octets_len }) =
+      ok (res, s') at h
+    rw [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+    have hk3 := hout3.kept why rfl
+    refine StoreGood.ofW MI (good_of_view MI hgw ?_ ?_ ?_ ?_ rfl rfl ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_)
+      (fun _ _ h => by cases h)
+    · show s3.config = s.config
+      rw [hk3.config, hs2]; exact hout.config
+    · show (listOf _ s3.arenas.zones).take s.zones_len.val = (listOf _ s.arenas.zones).take s.zones_len.val
+      rw [hzs3, hout.zones, List.take_set_of_le (le_refl _)]
+    · show (listOf _ s3.arenas.records).take s.records_len.val =
+        (listOf _ s.arenas.records).take s.records_len.val
+      rw [hk3.records]
+      have hpre := hkm2.pre
+      have e1 : (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s2.arenas.records).take s.records_len.val =
+          ((listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s2.arenas.records).take s1'.records_len.val).take
+            s.records_len.val := by
+        rw [List.take_take, Nat.min_eq_left (by show _ ≤ i5.val; omega)]
+      rw [e1, hpre, List.take_take, Nat.min_eq_left (by show _ ≤ i5.val; omega)]
+      show (listOf _ s1.arenas.records).take s.records_len.val = _
+      rw [hout.records, List.take_set_of_le (le_refl _)]
+    · show (listOf _ s3.arenas.blocked).take s3.blocked_len.val = (listOf _ s.arenas.blocked).take s.blocked_len.val
+      rw [hk3.blocked, hk3.blocked_len, hkm2.blocked, hs2]
+      show (listOf _ s1.arenas.blocked).take s1.blocked_len.val = _
+      rw [hout.blocked, hout.blocked_len]
+    · show s3.blocked_len = s.blocked_len
+      rw [hk3.blocked_len, hs2]; exact hout.blocked_len
+    · show (listOf _ s3.arenas.zones).length = _
+      rw [hzs3, hout.zones, List.length_set]
+    · show (listOf _ s3.arenas.records).length = _
+      rw [hk3.records, hkm2.length]
+      show (listOf _ s1.arenas.records).length = _
+      rw [hout.records, List.length_set]
+    · show (listOf _ s3.arenas.blocked).length = _
+      rw [hk3.blocked, hkm2.blocked]
+      show (listOf _ s1.arenas.blocked).length = _
+      rw [hout.blocked]
+    · show Frame (octetsOf MI s) (octetsOf MI s3) s.octets_len.val
+      have h13 := hk3.octets
+      rw [hoct2, hoctl2] at h13
+      exact frame_trans hout.octets h13 (by rw [hout.octets_len]; omega)
+    · show (octetsOf MI s3).length = _
+      rw [hk3.octets_length, hoct2, hout.octets_length]
+    · intro st hst
+      obtain ⟨st1, hst1, hl1⟩ := hout.stage st hst
+      have hst2 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s2.arenas.stage = ok st1 := by
+        rw [hkm2.stage]; exact hst1
+      obtain ⟨st3, hst3, hl3⟩ := hk3.stage st1 hst2
+      exact ⟨st3, hst3, by rw [hl3, hl1]⟩
+    · show s3.arenas.sections = s.arenas.sections
+      rw [hk3.sections, hkm2.sections]; exact hout.sections
+
 end AddZone
 
 /-! ## The store calls of a run -/
 
-/-- `add_record` and `block` calls of a run keep the invariant (given
-`EncodableSound`). `add_zone` is the open case: see the board, QUESTION 1. -/
+/-- Every store call of a run (`add_zone`, `add_record`, `block`) keeps the
+invariant (given `EncodableSound`). -/
 theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
     (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI) {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
-    (hz : ∀ o cl t so ns, c ≠ .addZone o cl t so ns)
     (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
     (ht : ∀ k st o b a', c ≠ .tcp k st o b a') : StoreGood MI config s' := by
   cases c with
   | udp l r addrs q o k => exact absurd rfl (hu l r addrs q o k)
   | tcp k st o b a' => exact absurd rfl (ht k st o b a')
-  | addZone o cl t so ns => exact absurd rfl (hz o cl t so ns)
+  | addZone o cl t so ns =>
+    cases a <;> simp only [Called] at hc
+    exact add_zone_good MI hlaw hE hg o cl t so ns _ hc
   | addRecord zone rec =>
     cases a <;> simp only [Called] at hc
     exact add_record_good MI hlaw hE hg zone rec _ hc
   | block nm =>
     cases a <;> simp only [Called] at hc
     exact block_good MI hlaw hg nm _ hc
+
+/-- `DnsResponderLift.AnswerContracts.store` for `StoreGood`, given
+`EncodableSound`. -/
+theorem store_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+    (hE : EncodableSound MI) : DnsResponderArena.MemoryLawful MI → ∀ config s c a s',
+      StoreGood MI config s →
+      (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
+      Called MI s c a s' → StoreGood MI config s' :=
+  fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hE hg c a hc hu ht
 
 /-! ## What a row gives the encoder -/
 
@@ -4970,6 +5226,8 @@ end DnsResponderStore
 #print axioms DnsResponderStore.new_good
 #print axioms DnsResponderStore.block_good
 #print axioms DnsResponderStore.add_record_good
+#print axioms DnsResponderStore.add_zone_good
 #print axioms DnsResponderStore.called_good
+#print axioms DnsResponderStore.store_good
 #print axioms DnsResponderStore.StoreGood.frame
 #print axioms DnsResponderStore.rowOk_rrFits
