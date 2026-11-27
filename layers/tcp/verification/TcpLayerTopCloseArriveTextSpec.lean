@@ -910,12 +910,13 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
       tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
-       tm = c.timers) := by
+       tm = c.timers) ∧
+      (c.ack_owed = true → ao = true) := by
   unfold arrive.Conn.text_taken
   simp only [lift, bind_ok]
   set u1 := core.num.U8.saturating_add c.recv.unacknowledged 1#u8
   by_cases hnow : (c.ack_delay_ms = 0#u64) || (u1 >= 2#u8)
-  · refine ⟨true, c.timers, ?_, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+  · refine ⟨true, c.timers, ?_, rfl, rfl, rfl, rfl, Or.inr rfl, fun _ => rfl⟩
     change (if (c.ack_delay_ms = 0#u64) || (u1 >= 2#u8) then _ else _) = _
     simp only [hnow, ↓reduceIte]
   · change ∃ ao tm, (if (c.ack_delay_ms = 0#u64) || (u1 >= 2#u8) then _ else _) = _ ∧ _
@@ -925,7 +926,7 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
     obtain ⟨fm1, hfm1, _⟩ := sub_ok seq.FAR 1#u64 hfar_pos
     rw [hfm1, bind_ok]
     by_cases hge : c.now >= fm1
-    · exact ⟨true, c.timers, by simp only [hge, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl⟩
+    · exact ⟨true, c.timers, by simp only [hge, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl, fun _ => rfl⟩
     · by_cases hfar : c.timers.ack = seq.FAR
       · set at_ := if core.num.U64.saturating_add c.now c.ack_delay_ms = seq.FAR then fm1 else core.num.U64.saturating_add c.now c.ack_delay_ms
         have harm : seq.arm c.now c.ack_delay_ms = ok at_ := by
@@ -934,9 +935,9 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
           · rfl
         obtain ⟨w, hw, hwv⟩ := TcpLayerTopCloseArriveAckSpec.timers_settle_spec { c.timers with ack := at_ }
         refine ⟨c.ack_owed, { c.timers with ack := at_, wake := w },
-          ?_, rfl, rfl, rfl, rfl, Or.inl hwv⟩
+          ?_, rfl, rfl, rfl, rfl, Or.inl hwv, id⟩
         simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack, hw]
-      · exact ⟨c.ack_owed, c.timers, by simp only [hge, hfar, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl⟩
+      · exact ⟨c.ack_owed, c.timers, by simp only [hge, hfar, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl, id⟩
 
 private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
     (hok : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi) (_hlo_hi : lo ≤ hi) :
@@ -1737,7 +1738,8 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       beforeFin.recv.fin = false ∧
       beforeFin.recv.edge = c.recv.edge ∧ beforeFin.recv.irs = c.recv.irs ∧
       final.recv.edge = afterFin.recv.edge ∧ final.recv.irs = afterFin.recv.irs ∧
-      final.state = afterFin.state := by
+      final.state = afterFin.state ∧
+      (c.state = .Established → final.ack_owed = true) := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   have early : c.early.len ≠ 0#usize := by
@@ -1841,11 +1843,27 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       nextBelow fits reached (by change c.recv_cold.early_fin.val < c.recv.edge.val; exact finInside)
       edge fresh
   let changed : conn.Conn B E := { afterFin with changed := true }
-  obtain ⟨owed, timers, textRun, _⟩ := text_taken_total_spec iR iM eR eM changed
+  obtain ⟨owed, timers, textRun, _, _, _, _, _, keepsAck⟩ := text_taken_total_spec iR iM eR eM changed
   let final : conn.Conn B E := { changed with
     incarnation.ack_owed := owed, incarnation.timers := timers,
     incarnation.recv := { changed.recv with
       unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 } }
+  have finAck : c.state = .Established → afterFin.ack_owed = true := by
+    intro established
+    have beforeEstablished := state.trans established
+    have beforeBound : beforeFin.recv.next.val < seq.LIMIT.val := by
+      rw [stored]
+      exact finInside.trans_le edge
+    obtain ⟨actual, run, _, completed⟩ := arrive_fin_spec iR iM eR eM beforeFin beforeBound
+    rw [finRun] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    obtain ⟨_, _, _, _, _, response, _⟩ := completed beforeFresh
+    obtain ⟨off, on⟩ := response beforeEstablished
+    cases idle : beforeFin.idle with
+    | Off => rw [off idle]
+    | On =>
+      obtain ⟨_, _, shape, _⟩ := on idle
+      rw [shape]
   have reachedAt : beforeFin.recv.next = c.recv_cold.early_fin := stored
   have writtenLen' : written.len.val = c.recv_buffer.len.val := congrArg UScalar.val writtenLen
   have extendedLen : extended.len.val = c.recv_buffer.len.val + capped.val := by
@@ -1952,7 +1970,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
           ite_eq_right_of_eq_false _ _ (eq_false held), Nat.add_sub_cancel_left, sliced]
   refine ⟨decide (capped = offered), beforeFin, afterFin, final, ?_,
     finRun, stored, state, sender, now, done, finNext, ringBytes, rfl, rfl, beforeFresh,
-    beforeEdge, beforeIrs, rfl, rfl, rfl⟩
+    beforeEdge, beforeIrs, rfl, rfl, rfl, fun established => keepsAck (finAck established)⟩
   have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
   have noFlag : ((0#u8) != 0#u8) = false := by decide
@@ -2215,7 +2233,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       let c1 : conn.Conn B E := { c with
         incarnation.ack_owed := ao1, changed := true, incarnation.cold_mask := cm1,
         incarnation.recv.next := nxt', recv_buffer := buf', early := early' }
-      obtain ⟨ao2, tm2, htt, hr, htw, hp, hi, hwk⟩ := text_taken_total_spec iR iM eR eM c1
+      obtain ⟨ao2, tm2, htt, hr, htw, hp, hi, hwk, _⟩ := text_taken_total_spec iR iM eR eM c1
       have hcms2 : ColdMaskSound { c1 with
           incarnation.ack_owed := ao2, incarnation.timers := tm2,
           incarnation.recv := { c1.recv with unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 } } := by
@@ -2612,7 +2630,7 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
       BackedFinReceiveBytes lwB lwE c beforeFin seg bytes textPos ∧
       final.recv_buffer = beforeFin.recv_buffer ∧ final.early.len = 0#usize ∧
       final.recv.edge = c.recv.edge ∧ final.recv.irs = c.recv.irs ∧
-      (c.state = .Established → final.state = .CloseWait) := by
+      (c.state = .Established → final.state = .CloseWait ∧ final.ack_owed = true) := by
   have stateSelf : { c with incarnation.state := c.state } = c := by cases c; rfl
   have stateRun : (match c.state with
       | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
@@ -2661,7 +2679,7 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     exact Nat.sub_pos_of_lt (Nat.lt_of_le_of_lt keptS.1 keptS.2)
   obtain ⟨whole, beforeFin, afterFin, final, taken, finish, beforeNext, beforeState,
       beforeSend, beforeNow, consumed, next, storage, finalBuffer, finalRuns, beforeFresh,
-      beforeEdge, beforeIrs, finalEdge, finalIrs, finalState⟩ :=
+      beforeEdge, beforeIrs, finalEdge, finalIrs, finalState, finalAck⟩ :=
     take_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE s seg bytes textPos lo
       (by rw [sRing]; exact ringWf) (by rw [sEarly, sNext, sEdge, sRing]; exact runs)
       keptS (by rw [sEdge]; exact edge.le) (sFin.trans fresh)
@@ -2682,8 +2700,9 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     exact Nat.lt_trans kept.2 edge
   obtain ⟨ringAfterFin, runsAfterFin, edgeAfterFin, irsAfterFin⟩ :=
     arrive_fin_open_receive_frame actualState beforeFresh beforeBound finish
-  have closes : c.state = .Established → final.state = .CloseWait := by
+  have closes : c.state = .Established → final.state = .CloseWait ∧ final.ack_owed = true := by
     intro established
+    refine ⟨?_, finalAck (sState.trans established)⟩
     have beforeEstablished := (beforeState.trans sState).trans established
     obtain ⟨actual, run, _, completed⟩ := arrive_fin_spec iR iM eR eM beforeFin beforeBound
     rw [finish] at run
