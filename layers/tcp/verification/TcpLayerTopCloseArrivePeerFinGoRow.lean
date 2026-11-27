@@ -253,6 +253,20 @@ theorem text_taken_host {c c' : conn.Conn B E}
         rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
       · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩
 
+/-- The idle re-arm after a state change in `arrive_fin`: `idle_on`, then
+`arm_idle` when the idle timers are on. -/
+theorem idle_arm_host {x c' : conn.Conn B E}
+    (h : (do
+      let b ← alive.Conn.idle_on iR iM eR eM x
+      if b then alive.Conn.arm_idle iR iM eR eM x else ok x) = ok c')
+    (hx : Synced x.state = true) : HostStep x c' ∧ Synced c'.state = true := by
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h
+  · have h2 := arm_idle_host iR iM eR eM h
+    have hs := (TcpLayerArrive.arm_idle_frame iR iM eR eM _ _ h).2.1
+    exact ⟨h2, (congrArg Synced hs).trans hx⟩
+  · rw [← ok_inj h]; exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩, hx⟩
+
 theorem arrive_fin_host {c c' : conn.Conn B E}
     (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') : HostStep c c' := by
   unfold arrive.Conn.arrive_fin at h
@@ -279,38 +293,34 @@ theorem arrive_fin_host {c c' : conn.Conn B E}
       · exact fun g => g
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hc1
     cases hst : c.state <;> simp only [hst] at h
-    all_goals first
-      | (rw [← ok_inj h]
-         exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g⟩)
-      | (rw [← ok_inj h]
-         exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩)
-      | (obtain ⟨h2, g2⟩ := enter_time_wait_host iR iM eR eM h
-         refine h1.trans (HostStep.ending h2 g2 ?_)
-         exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
-      | (obtain ⟨_, -, h⟩ := bind_ok_inv h
-         split at h
-         · have h2 := arm_idle_host iR iM eR eM h
-           have hs := (TcpLayerArrive.arm_idle_frame iR iM eR eM _ _ h).2.1
-           refine h1.trans (HostStep.ending h2 ?_ ?_)
-           · exact (congrArg Synced hs).trans rfl
-           · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-         · rw [← ok_inj h]
-           exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩)
-      | (obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-         simp only [uncurry_apply_pair] at h
-         split at h
-         · obtain ⟨h2, g2⟩ := enter_time_wait_host iR iM eR eM h
-           refine h1.trans (HostStep.ending h2 g2 ?_)
-           exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-         · obtain ⟨_, -, h⟩ := bind_ok_inv h
-           split at h
-           · have h2 := arm_idle_host iR iM eR eM h
-             have hs := (TcpLayerArrive.arm_idle_frame iR iM eR eM _ _ h).2.1
-             refine h1.trans (HostStep.ending h2 ?_ ?_)
-             · exact (congrArg Synced hs).trans rfl
-             · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-           · rw [← ok_inj h]
-             exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩)
+    · rw [← ok_inj h]
+      exact ⟨h1.host.trans ⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => absurd g (by rw [hst]; decide)⟩
+    · rw [← ok_inj h]
+      exact ⟨h1.host.trans ⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => absurd g (by rw [hst]; decide)⟩
+    · rw [← ok_inj h]
+      exact ⟨h1.host.trans ⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => absurd g (by rw [hst]; decide)⟩
+    · obtain ⟨h2, g2⟩ := idle_arm_host iR iM eR eM h rfl
+      refine h1.trans (HostStep.ending h2 g2 ?_)
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨h2, g2⟩ := idle_arm_host iR iM eR eM h rfl
+      refine h1.trans (HostStep.ending h2 g2 ?_)
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · obtain ⟨h2, g2⟩ := enter_time_wait_host iR iM eR eM h
+        refine h1.trans (HostStep.ending h2 g2 ?_)
+        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · obtain ⟨h2, g2⟩ := idle_arm_host iR iM eR eM h rfl
+        refine h1.trans (HostStep.ending h2 g2 ?_)
+        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨h2, g2⟩ := enter_time_wait_host iR iM eR eM h
+      refine h1.trans (HostStep.ending h2 g2 ?_)
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj h]; exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
+    · rw [← ok_inj h]; exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
+    · rw [← ok_inj h]; exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
+    · rw [← ok_inj h]; exact h1.trans ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
 
 theorem join_early_held_host {c c' : conn.Conn B E}
     (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') : HostStep c c' := by
