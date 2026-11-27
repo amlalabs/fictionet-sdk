@@ -452,7 +452,7 @@ theorem ack_stage_text_retransmit_with_frame
       run notReset notMissing passed (Or.inl ⟨notSyn, rfl⟩) hasAck
   rw [advanced] at actual
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
-  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _⟩ := (continued rfl).2.2
+  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _, _⟩ := (continued rfl).2.2
   have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
   obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputRing, inputEarly, inputFin, inputSound⟩ := entered bounded
   refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputRing, inputEarly, inputFin, inputSound⟩
