@@ -1712,6 +1712,37 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       rw [ite_eq_right no_text]
       rfl
 
+/-- An armed SYN send preserves the existing retry clock, count, and R1
+advice state unless the native ECN hold marks a previous flight. -/
+private theorem sent_tup_keeps_armed_stall {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
+    (tuple : SentTup B E) (noText : plan.text = 0#u64)
+    (armed : row.incarnation.timers.retransmit ≠ seq.FAR)
+    (unheld : row.incarnation.ecn.timer_hold = false)
+    (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
+    (tupToConn tuple).incarnation.retrans = row.incarnation.retrans := by
+  unfold sentTupStep at run
+  have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
+  simp only [noText, noMore, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at run
+  split at run
+  · rename_i armRun
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, armed, unheld, decide_false,
+      Bool.false_or, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain rfl := ok_inj run
+    change retrans = row.incarnation.retrans
+    split at selected
+    · obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
+      simp only [uncurry_apply_pair] at selected
+      exact (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1.symm
+    · exact (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1.symm
+  · obtain rfl := ok_inj run
+    rfl
+
 /-! ### The sender cursor through the steps of `output.Conn.sent` -/
 
 private theorem cold_tx_ne_iff (m : U8) :
