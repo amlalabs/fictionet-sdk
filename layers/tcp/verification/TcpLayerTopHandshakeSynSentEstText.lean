@@ -1135,7 +1135,7 @@ theorem take_general_synSent_synAck_text {M Bf Rn Rw Ow : Type}
         rw [lifted] at native
         obtain rfl := ok_inj native
         exact good)
-      arrival
+      mssv nonzero arrival
   exact ⟨after, rows_final, arrival, take, count, slot, others⟩
 
 #print axioms take_general_synSent_synAck_text
