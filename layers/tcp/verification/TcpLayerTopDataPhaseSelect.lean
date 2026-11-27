@@ -1,0 +1,173 @@
+import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopDataArrivePrep
+import TcpLayerTopDataKept
+import TcpLayerTopDataTakeFast
+
+open Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataGeneralDefs
+
+set_option autoImplicit false
+
+/-! # The selected-row transport arrival, with the unicast fact
+
+`arrive_selected_of_general_step_unicast` is
+`TcpLayerTopDataPhase.arrive_selected_of_general_step` with one more fact
+handed to the step: the datagram is not a broadcast or group arrival (the
+group case is answered here before the step runs). Steps that read the RFC
+dispatch (`Lookup.Dispatch` needs `discardsIngress = false`) need it. It
+imports only the take route, not the Phase 2 receive proofs.
+-/
+
+namespace TcpLayerTopDataPhaseSelect
+
+/-- A consumed general take yields the public arrival on either native
+transport route. The folded route preserves the general result's row
+observations, including the relation after its event suffix. The step
+receives the unicast fact. -/
+theorem arrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+        src dst net bytes sy (ce : Bool) base effective,
+      let r := tcpHostForm config.receive_bytes key
+      let t := r.clock l now
+      let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
+      syns_of dg = ok sy → ce_of net dg = ok ce →
+      (if ce then base = s ∧ effective = now
+       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
+         effective = (if now > s.clock then now else s.clock)) →
+      TcpTopRel mem laws config key base (l ++ prelude) h →
+      r.clock (l ++ prelude) effective = t →
+      TargetsRow mem base b at_ row hasFin →
+      ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
+        TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
+    ArriveObl mem laws config key s l h now b := by
+  have selected := target
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
+    syns, _, _, _, _⟩ := selected
+  obtain ⟨src', dst', net', bytes', _, marked, input, addr', network', datagram',
+    _, readCe, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, _⟩ :=
+      TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
+  rw [addr] at addr'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addr')
+  rw [network] at network'
+  obtain rfl := Option.some.inj (Result.ok_injective network')
+  rw [datagram] at datagram'
+  obtain rfl := Result.ok_injective datagram'
+  by_cases group : input.facts.broadcastDestination = true
+  · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+    have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
+        time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      intro event member time recorded
+      have before := rel.clock_inv.host_time_le event member time recorded
+      rw [rel.clock_inv.clock_eq] at before
+      exact Nat.le_trans before (Nat.le_max_right _ _)
+    obtain ⟨seg, wire, _⟩ := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Ok decoded) decode
+    have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
+      cases net <;> exact wire
+    exact TcpLayerTopHandshakeArriveBase.arrive_transport_group now eff proto dg src dst net
+      bytes input seg rel effVal hostTime (clockOnly s now eff group clock) group
+      inputBytes inputLocal pairNet below received
+  have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
+  have done : ∀ {i ce after es}, ce_of net dg = ok ce →
+      Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
+      TcpTopRel mem laws config key after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
+      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es →
+      OnTime (tcpHostForm config.receive_bytes key) l es
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    intro i ce after es hce ht hrel hat htime
+    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
+      mem s after now proto dg addr network datagram syns hce ht unicast
+    exact ⟨.Done, after, harr, trivial,
+      Or.inl ⟨es, hrel, hat, htime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  cases marked
+  case true =>
+    have ce := readCe
+    obtain ⟨i, after, es, take, post, atTime, onTime⟩ :=
+      step proto dg src dst net bytes sy true s now rfl addr network datagram unicast syns ce
+        ⟨rfl, rfl⟩ (by simpa only [↓reduceIte, List.append_nil] using rel)
+        (by simp only [↓reduceIte, List.append_nil]) target
+    exact done ce (by simpa only [Tcp.take_with_ce, ↓reduceIte] using take)
+      (by simpa only [↓reduceIte, List.append_nil] using post) atTime
+      (by simpa only [↓reduceIte, List.append_nil] using onTime)
+  case false =>
+    have ce := readCe
+    obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
+    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route rows notBefore rel.host_queue
+      net bytes sy now decoded decode
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let clockEvents : List (CallsEv Msg) := [.clockTick t]
+    let effective := if now > s.clock then now else s.clock
+    obtain ⟨clockRel, clockAt, clockOnTime⟩ :=
+      TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now [] (by simp [tookBelow])
+        (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
+    have baseRel : TcpTopRel mem laws config key base (l ++ clockEvents) h :=
+      tcpTopRel_of_obsEq baseObs (by simpa only [List.append_nil] using clockRel)
+    have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
+      have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
+        split <;> rfl
+      have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
+        simpa only [sameRows] using baseObs.2.1
+      have sameRow (j : Usize) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row base.rows j =
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+        simpa only [sameRows] using baseObs.2.2 j
+      obtain ⟨p, d, a, z, n, bs, decoded, sy', hb, haddr, hnet, hbytes,
+        hdecode, hsyns, hign, hfind, hslot, hfin⟩ := target
+      refine ⟨p, d, a, z, n, bs, decoded, sy', hb, haddr, hnet, hbytes,
+        hdecode, hsyns, hign, ?_, ?_, hfin⟩
+      · exact TcpLayerTopDataTake.find_for_congr mem s base n _ _ sameCount sameRow _ hfind
+      · simpa only [SlotSome, sameCount, sameRow] using hslot
+    have effectiveTime : effective.val = t := by
+      change effective.val = max now.val (r.latest l)
+      rw [← rel.clock_inv.clock_eq]
+      unfold effective
+      split
+      · rename_i earlier
+        have h : s.clock.val < now.val := earlier
+        omega
+      · rename_i later
+        have h : ¬ s.clock.val < now.val := later
+        omega
+    have baseClock : r.clock (l ++ clockEvents) effective = t := by
+      have latestClock : r.latest (l ++ clockEvents) = t :=
+        TcpLayerTopDataKept.latest_snoc_at
+          (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
+      change max effective.val (r.latest (l ++ clockEvents)) = t
+      rw [effectiveTime, latestClock, Nat.max_self]
+    obtain ⟨i, after, es, take, post, atTime, onTime⟩ :=
+      step proto dg src dst net bytes sy false base effective
+        rfl addr network datagram unicast syns ce ⟨baseObs, rfl⟩ baseRel baseClock baseTarget
+    obtain ⟨folded, takeFolded, obs⟩ := fold (.Row i) after take
+    refine done (es := clockEvents ++ es) ce
+      (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded)
+      (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
+        tcpTopRel_of_obsEq obs post) ?_ ?_
+    · intro event member at' time
+      rcases List.mem_append.mp member with inClock | inStep
+      · exact clockAt event inClock at' time
+      · exact atTime event inStep at' time
+    · intro recover
+      simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
+        onTime (clockOnTime recover)
+
+#print axioms arrive_selected_of_general_step_unicast
+
+end TcpLayerTopDataPhaseSelect
