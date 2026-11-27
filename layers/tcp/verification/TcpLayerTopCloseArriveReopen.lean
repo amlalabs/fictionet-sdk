@@ -748,6 +748,22 @@ private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
     segSpec.isInitialSyn = true :=
   reopenTwScope_flags_facts (Bool.and_eq_true_iff.mp hcan).1 hfl
 
+/-- The native reset in reply to an eligible SYN acknowledges its complete
+sequence-space length. -/
+theorem reopen_reset_ack {B E : Type} {row : conn.Conn B E}
+    {seg : arrive.Seg} {segment : TcpProtoSpec.Segment}
+    (admitted : canReopenTw row seg = true)
+    (sequence : segment.header.seq = UInt32.ofNat seg.seq.val)
+    (flags : segment.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val)
+    (text : seg.text.val = segment.data.length)
+    (bounded : seg.text.val < 4294967296) :
+    ∃ ack : U32, arrive.reset_for seg = ok (.ResetAck ack) ∧
+      UInt32.ofNat ack.val = segment.header.seq + UInt32.ofNat segment.segLen := by
+  obtain ⟨_, incomingAck, incomingRst, _, _, _⟩ := canReopenTw_flags_facts admitted flags
+  obtain ⟨reply, raw, _, _, resetAck⟩ := TcpLayerDispatch.reset_for_spec seg segment sequence flags text bounded
+  obtain ⟨ack, eq, sentAck⟩ := resetAck incomingRst incomingAck
+  exact ⟨ack, eq ▸ raw, sentAck⟩
+
 private theorem tsValues_eq_filterMap (s : TcpProtoSpec.Segment) :
     s.tsValues = s.options.filterMap TcpSegmentRfc.tsOf := rfl
 
