@@ -297,6 +297,37 @@ theorem deferred_retry_after_open_window_receive (a : Agreed) (tr : List (Entry 
 
 #print axioms deferred_retry_after_open_window_receive
 
+/-- A processed zero-window boundary ACK with no wire flight renews the
+waiting handoff at the same position and clears its timeout count. -/
+theorem deferred_retry_after_window_ack (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (origin : DeferredSend)
+    (waiting : deferredRtoOrigin a tr = some origin)
+    (before : earliestOutstanding a (proj tr) = none)
+    (after : earliestOutstanding a (proj (tr ++ [.received x m])) = none)
+    (ack : x.seg.header.flags.ack = true) (processed : x.d.action = .process)
+    (boundary : (zeroWindowRegime a (proj tr) ||
+      zeroWindowRegime a (proj (tr ++ [.received x m]))) = true) :
+    let history := tr ++ [.received x m]
+    deferredRtoOrigin a history = some { origin with time := x.t, probe := none } ∧
+    earliestRtoPosition a history = some origin.seq ∧
+    ordinaryRtoStallSince a history origin.seq = some x.t ∧
+    retransmissionTimeouts a history origin.seq = 0 := by
+  dsimp only
+  have renewed : deferredRtoOrigin a (tr ++ [.received x m]) =
+      some { origin with time := x.t, probe := none } := by
+    unfold deferredRtoOrigin at waiting ⊢
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, waiting]
+    dsimp only
+    simp [before, ack, processed, boundary]
+  have position : earliestRtoPosition a (tr ++ [.received x m]) = some origin.seq := by
+    simp [earliestRtoPosition, after, renewed]
+  refine ⟨renewed, position, ?_, ?_⟩
+  · simp [ordinaryRtoStallSince, renewed]
+  · simp [retransmissionTimeouts_snoc_received, position, ack, processed, boundary]
+
+#print axioms deferred_retry_after_window_ack
+
 private theorem deferredOrigin_after_same_receive {M : Type}
     (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore)
     (noReset : (x.seg.header.flags.ack && x.d.action == .process &&
