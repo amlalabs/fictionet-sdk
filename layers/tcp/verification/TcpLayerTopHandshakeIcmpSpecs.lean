@@ -820,23 +820,32 @@ private theorem plateau_below_spec (mtu : U64) :
   unfold icmp.plateau_below
   repeat (first | exact ⟨_, rfl⟩ | split)
 
-theorem path_mtu_spec {B E : Type}
+def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat) : Prop :=
+  ∃ pmss smss cmss : U64, ∃ owes : Bool,
+    pmss.val = min row.send_cold.path_mss.val (room - ip - 20) ∧
+    smss.val = min row.agreed.send_mss.val (room - ip - 20 - options) ∧
+    cmss.val = min row.congestion.mss.val (room - ip - 20 - options) ∧
+    smss.val ≤ row.agreed.send_mss.val ∧
+    cmss.val ≤ row.congestion.mss.val ∧
+    (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
+    (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
+    (row.owes = true → owes = true) ∧
+    after = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := smss },
+      incarnation.congestion := { row.congestion with mss := cmss },
+      incarnation.send_cold := { row.send_cold with path_mss := pmss } }
+
+/-- Read the selected limit and all three MSS values from the native MTU write. -/
+theorem path_mtu_exact_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
     ∃ row', icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row' ∧
-      (row' = row ∨
-       ∃ pmss smss cmss : U64, ∃ ow : Bool,
-         smss.val ≤ row.agreed.send_mss.val ∧
-         cmss.val ≤ row.congestion.mss.val ∧
-         (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
-         (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-         (row.owes = true → ow = true) ∧
-         row' = { row with
-           owes := ow,
-           incarnation.agreed := { row.agreed with send_mss := smss },
-           incarnation.congestion := { row.congestion with mss := cmss },
-           incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
+      (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+        PathMtuWrite row row' reported.val
+          (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
+          (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
   unfold icmp.Conn.path_mtu
   have finish_tail : ∀ (room ip opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 → ip.val + 20 + opt.val < room.val →
@@ -863,17 +872,7 @@ theorem path_mtu_spec {B E : Type}
             owes := b,
             incarnation.agreed := { row.agreed with send_mss := i4 },
             incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
-        (∃ pmss smss cmss : U64, ∃ ow : Bool,
-          smss.val ≤ row.agreed.send_mss.val ∧
-          cmss.val ≤ row.congestion.mss.val ∧
-          (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
-          (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-          (row.owes = true → ow = true) ∧
-          row' = { row with
-            owes := ow,
-            incarnation.agreed := { row.agreed with send_mss := smss },
-            incarnation.congestion := { row.congestion with mss := cmss },
-            incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
+        PathMtuWrite row row' room.val ip.val opt.val := by
     intro room ip opt hip hopt hgt
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := ip) (by scalar_tac))
     obtain ⟨raw_mss, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := i2) (y := 20#u64) (by scalar_tac))
@@ -896,22 +895,42 @@ theorem path_mtu_spec {B E : Type}
       · rename_i h; change ¬ mss.val < row.agreed.send_mss.val at h; omega
     have how_m : row.owes = true → ow = true := by
       dsimp only [ow]; split <;> intro h <;> [rfl; exact h]
+    have minRead (current candidate : U64) :
+        (if candidate < current then candidate else current).val =
+          min current.val candidate.val := by
+      by_cases below : candidate < current
+      · rw [ite_eq_left below, Nat.min_eq_right (Nat.le_of_lt below)]
+      · rw [ite_eq_right below, Nat.min_eq_left (Nat.le_of_not_gt below)]
+    have rawRead : raw_mss.val = room.val - ip.val - 20 := by scalar_tac
+    have mssRead : mss.val = room.val - ip.val - 20 - opt.val := by scalar_tac
+    have pathRead : pmss.val = min row.send_cold.path_mss.val (room.val - ip.val - 20) := by
+      rw [← rawRead]
+      exact minRead _ _
+    have sendRead : smss.val = min row.agreed.send_mss.val (room.val - ip.val - 20 - opt.val) := by
+      rw [← mssRead]
+      exact minRead _ _
     by_cases hcm : mss < row.congestion.mss
     · simp only [hcm, ↓reduceIte]
-      refine ⟨_, rfl, pmss, smss, mss, ow, hsm_le, Nat.le_of_lt hcm,
-        fun _ => hsm_le_mss, ?_, how_m, rfl⟩
-      intro same
-      simp [smss, same, hcm]
+      refine ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, ?_,
+        hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, ?_, how_m, rfl⟩
+      · rw [← mssRead, Nat.min_eq_right (Nat.le_of_lt hcm)]
+      · intro same
+        simp [smss, same, hcm]
     · simp only [hcm, ↓reduceIte]
-      refine ⟨_, rfl, pmss, smss, row.congestion.mss, ow, hsm_le, Nat.le_refl _,
-        fun hle => Nat.le_trans hsm_le hle, ?_, how_m, rfl⟩
-      intro same
-      simp [smss, same, hcm]
-  have finish : ∀ (reported : U32) (ip : U64) (opt : U64),
+      refine ⟨_, rfl, pmss, smss, row.congestion.mss, ow, pathRead, sendRead, ?_,
+        hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, ?_, how_m, rfl⟩
+      · rw [← mssRead, Nat.min_eq_left (Nat.le_of_not_gt hcm)]
+      · intro same
+        simp [smss, same, hcm]
+  have roomRead (reported : U32) : (core.convert.num.FromU64U32.from reported).val = reported.val := by
+    change (BitVec.setWidth 64 reported.bv).toNat = reported.val
+    rw [BitVec.toNat_setWidth]
+    exact Nat.mod_eq_of_lt (by scalar_tac)
+  have finish : ∀ (ip opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 →
       ∃ row',
         (do
-          let room ← lift (core.convert.num.FromU64U32.from reported)
+          let room ← lift (core.convert.num.FromU64U32.from mtu)
           let i ← ip + 20#u64
           let i1 ← i + opt
           if room <= i1 then ok row
@@ -937,31 +956,22 @@ theorem path_mtu_spec {B E : Type}
               owes := b,
               incarnation.agreed := { row.agreed with send_mss := i4 },
               incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
-        (row' = row ∨
-         ∃ pmss smss cmss : U64, ∃ ow : Bool,
-           smss.val ≤ row.agreed.send_mss.val ∧
-           cmss.val ≤ row.congestion.mss.val ∧
-           (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
-           (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-           (row.owes = true → ow = true) ∧
-           row' = { row with
-             owes := ow,
-             incarnation.agreed := { row.agreed with send_mss := smss },
-             incarnation.congestion := { row.congestion with mss := cmss },
-             incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
-    intro reported ip opt hip hopt
+        (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+          PathMtuWrite row row' reported.val ip.val opt.val) := by
+    intro ip opt hip hopt
     simp only [lift, bind_ok]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := ip) (y := 20#u64) (by scalar_tac))
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := opt) (by scalar_tac))
     rw [hi, bind_ok, hi1, bind_ok]
-    by_cases hrm : core.convert.num.FromU64U32.from reported <= i1
+    by_cases hrm : core.convert.num.FromU64U32.from mtu <= i1
     · simp only [hrm, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
     · simp only [hrm, ↓reduceIte]
-      have hgt : ip.val + 20 + opt.val < (core.convert.num.FromU64U32.from reported).val := by
-        have : ¬ (core.convert.num.FromU64U32.from reported).val ≤ i1.val := hrm
+      have hgt : ip.val + 20 + opt.val < (core.convert.num.FromU64U32.from mtu).val := by
+        have : ¬ (core.convert.num.FromU64U32.from mtu).val ≤ i1.val := hrm
         have h20 : (20#u64 : U64).val = 20 := rfl; omega
-      obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from reported) ip opt hip hopt hgt
-      exact ⟨row', hok, Or.inr hpost⟩
+      obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from mtu) ip opt hip hopt hgt
+      rw [roomRead] at hpost
+      exact ⟨row', hok, Or.inr ⟨mtu, fun _ => rfl, hpost⟩⟩
   have hnorm : ∀ (n : fictionet_proto_tcp.segment.Network) (s : conn.Stamps),
       row.ends.network = n → row.agreed.stamps = s →
       ({ row with incarnation.ends := { row.ends with network := n }, incarnation.agreed := { row.agreed with stamps := s } } : conn.Conn B E) = row ∧
@@ -990,13 +1000,15 @@ theorem path_mtu_spec {B E : Type}
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-      · simp only [hfl, ↓reduceIte]; exact finish mtu 40#u64 0#u64 (by decide) (by decide)
+      · simp only [hfl, ↓reduceIte]; exact finish 40#u64 0#u64 (by decide) (by decide)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-      · simp only [hfl, ↓reduceIte]; exact finish mtu 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
+      · simp only [hfl, ↓reduceIte]
+        simpa [arrive.TIMESTAMPS_LEN] using
+          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
@@ -1030,11 +1042,12 @@ theorem path_mtu_spec {B E : Type}
               have hgt : (20#u64 : U64).val + 20 + (0#u64 : U64).val < (core.convert.num.FromU64U32.from rep).val := by
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 0#u64 (by decide) (by decide) hgt
-              exact ⟨row', hok, Or.inr hpost⟩
+              rw [roomRead] at hpost
+              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, hpost⟩⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-        · simp only [hfl, ↓reduceIte]; exact finish mtu 20#u64 0#u64 (by decide) (by decide)
+        · simp only [hfl, ↓reduceIte]; exact finish 20#u64 0#u64 (by decide) (by decide)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
@@ -1067,11 +1080,37 @@ theorem path_mtu_spec {B E : Type}
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
                 simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
-              exact ⟨row', hok, Or.inr hpost⟩
+              rw [roomRead] at hpost
+              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, (by simpa [arrive.TIMESTAMPS_LEN] using hpost)⟩⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-        · simp only [hfl, ↓reduceIte]; exact finish mtu 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
+        · simp only [hfl, ↓reduceIte]
+          simpa [arrive.TIMESTAMPS_LEN] using
+            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
+
+theorem path_mtu_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
+    ∃ row', icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row' ∧
+      (row' = row ∨
+       ∃ pmss smss cmss : U64, ∃ ow : Bool,
+         smss.val ≤ row.agreed.send_mss.val ∧
+         cmss.val ≤ row.congestion.mss.val ∧
+         (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
+         (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
+         (row.owes = true → ow = true) ∧
+         row' = { row with
+           owes := ow,
+           incarnation.agreed := { row.agreed with send_mss := smss },
+           incarnation.congestion := { row.congestion with mss := cmss },
+           incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
+  obtain ⟨after, run, unchanged | ⟨_, _, update⟩⟩ :=
+    path_mtu_exact_spec bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
+  · exact ⟨after, run, Or.inl unchanged⟩
+  · obtain ⟨pmss, smss, cmss, owes, _, _, _, send, cong, bound, equal, owed, rowEq⟩ := update
+    exact ⟨after, run, Or.inr ⟨pmss, smss, cmss, owes, send, cong, bound, equal, owed, rowEq⟩⟩
 
 theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) :
     ∃ said, icmp.reading msg v6 = ok said ∧
