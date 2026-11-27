@@ -1238,6 +1238,148 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 #print axioms goStep_adv
 
+/-- The advancing ACK whose native text stops before the retained FIN's
+backing run produces a processed host receive with the exact pending row. -/
+theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {original c final : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {before : ReceiveState}
+    {net : Network} {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {bytes : Slice U8} {bts : Bytes} {arv : Arrival} {m : RecvMore} {ce : Bool}
+    {sg : arrive.Seg} {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends}
+    {reply : arrive.Reply} {ack position textPosition : U64}
+    (relation : TcpTopRel mem laws config key s l h)
+    (hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (record : cs (slotRecordId at_ c) = init ++ [inc])
+    (rowMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto before)
+    (establishedRow : c.state = .Established)
+    (clock : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (segment : SegRel sg arv.segment)
+    (octets : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noRst : arv.segment.header.flags.rst = false) (noSyn : arv.segment.header.flags.syn = false)
+    (noFin : arv.segment.header.flags.fin = false) (noUrg : arv.segment.header.flags.urg = false)
+    (hasAck : arv.segment.header.flags.ack = true) (verdict : rxVerd c arv.segment = .accept)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (ready : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst original now = ok c)
+    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
+    (run : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst original key decoded sg bytes wireNet
+      sourcePort destPort ce now = ok (reply, final))
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (kept : TcpLayerArrive.KeptFin c) (freshFin : c.recv.fin = false)
+    (liftedStart : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textStart : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length)
+    (gap : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws) c sg textPosition)
+    (wire : Received net bts (.accept arv.segment))
+    (dispatched : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (ceForward : ce = true → arv.ce = true) (ceBack : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (sample : Option UInt32)
+    (sampleOk : ∀ q value, sample = some value →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q sample) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        value = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (route : network inc.pair = some net)
+    (ports : ∀ q, ConnectionPortsOk (inc.proto ++
+      [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q sample)]))
+    (localAddress : m.localAddress = net.localAddress)
+    (returns : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (fits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
+      arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
+    (dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
+    (fresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true)
+    (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
+    (rs : List (Entry Msg)) (reactions : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) :
+    let queue := boardSeqs (boardOf ((runsLaw laws).view final.early.rows) final.early.len) ++
+      [UInt32.ofNat c.recv_cold.early_fin.val]
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) queue sample
+    let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+    let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+    let inc' := procInc inc (Entry.received x m :: es)
+    let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+      (entries inc.log) x m optRtt none optCong emitCwndRed →
+    ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+      (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt none optCong emitCwndRed) rs →
+    reply = .None ∧ final.state = .Established ∧ final.recv.fin = false ∧
+    final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+    needsAck inc.agreed inc.proto x = true ∧
+    RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
+    RecvBufAt (bufLaw laws) final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
+    RecvEarlyAt (bufLaw laws) (runsLaw laws) final inc'.agreed inc'.proto ∧
+    RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
+    (ProcRowOk mem laws config key s' l' at_ final inc' →
+      ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
+        at_ c final init inc x m rest inc' none) := by
+  intro queue x es rest inc' l' receiveReactions trace
+  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
+  have slotWf := rows.slot_wf at_ c slot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, _, _, _, _, _, _, _, _, _, room, _⟩ :=
+    slotWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
+  have synAcked : c.send.iss.val < c.send.una.val := by
+    apply Nat.lt_of_le_of_ne env.iss_le_una
+    intro same
+    rcases (rows.syn_una_iss_sync at_ c slot connected).2 (UScalar.eq_of_val_eq same.symm) with
+      h | h | h | h <;> rw [establishedRow] at h <;> cases h
+  have establishedHistory : established inc.agreed inc.proto = true := by
+    have same := (rowMatch.snd_sync connected (synAcked.trans_le env.una_le_max)).2.2.2.1
+    unfold established
+    rw [env.peer_syn, same, decide_eq_true synAcked]
+    rfl
+  have member : inc ∈ cs (slotRecordId at_ c) := by rw [record]; simp
+  obtain ⟨readNet, read, _, history⟩ := (hostReads.1 (slotRecordId at_ c) rowMatch.in_names).2.2.2.2.2.2.2.2 inc member
+  rw [route] at read
+  obtain rfl := Option.some.inj read
+  obtain ⟨_, _, _, _, _, _, _, quiet, finalState, _, _, pending, marker, _, _, reports, native,
+    receive, _, _, _, _, needs, processed⟩ :=
+    TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
+      (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
+      establishedRow establishedHistory segment octets noRst noSyn noFin noUrg hasAck verdict stamp
+      checks ready endpoints run liftAck advancing sent slotWf.1 slotWf.2.2.2.2.2.2.2.1 room kept
+      (by omega) freshFin liftedStart textStart inOrder newText fit gap wire dispatched ceForward ceBack
+      sample sampleOk
+  have reacts : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
+    adv_reactEntry x.t optRtt none optCong emitCwndRed rs reactions
+  obtain ⟨sync, buffer, early, urgent⟩ := processed m es
+    (fun e found => TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (reacts e found))
+    (fun e found r m' same => by
+      rcases reacts e found with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        cases same)
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x := by constructor <;> intro impossible <;> cases impossible
+  obtain ⟨clear, out⟩ := go_adv_no_urgent_procOut relation hostReads rows slot record rowMatch env
+    establishedRow finalState native reports clock rfl receive rfl noSyn noUrg challenge route (ports queue)
+    localAddress returns fits dispatch fresh optRtt optCong emitCwndRed receiveReactions rs reactions trace
+  exact ⟨quiet, finalState, pending, marker, receive, needs, sync, buffer, early, urgent, clear, out⟩
+
+#print axioms goStep_adv_pending_fin
+
 end SliceStep
 
 end TcpLayerTopDataGeneralGoAdvReact
