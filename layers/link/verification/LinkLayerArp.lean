@@ -2120,7 +2120,7 @@ private theorem arp_failure_scan_finished {now : U64} {index : Nat}
     (scan : ArpFailureScan now index before after failed) :
     before.owed_up_len.val ≤ after.owed_up_len.val ∧
       (∀ j < index, after.neighbours.val[j]? = before.neighbours.val[j]?) ∧
-      (after.owed_up_len.val < 16 → ∀ j ≥ index, ∀ row,
+      (after.owed_up_len.val < 32 → ∀ j ≥ index, ∀ row,
         after.neighbours.val[j]? = some row → ¬ ArpFailureDue row now) := by
   induction scan with
   | done s =>
@@ -2158,6 +2158,28 @@ private theorem arp_failure_scan_finished {now : U64} {index : Nat}
         intro stillDue
         cases stillDue.1
       · exact ih.2.2 room j (by omega) r read
+
+/-- Preparing an ARP request can append failure notices and retains unread notices. -/
+theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
+    {s final : ArrayLink} {q : _root_.Link.Calls.State} {output}
+    (inv : StateInv c s q)
+    (run : fictionet_layer_link.Link.request_header Mem s = ok (output, final)) :
+    s.owed_up_len.val ≤ final.owed_up_len.val := by
+  unfold fictionet_layer_link.Link.request_header at run
+  by_cases early : s.now < s.arp_due
+  · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+  · rw [ite_eq_right early] at run
+    obtain ⟨scanned, _, scanRun, trace⟩ :=
+      fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
+    obtain ⟨_, _, _, _, scannedInv, frame, _⟩ := arp_failure_scan_runs trace inv rfl
+    have now : scanned.now = s.now := congrArg (·.now) frame
+    rw [scanRun, Std.bind_ok, ← now] at run
+    change requestHeaderAfterScan scanned = ok (output, final) at run
+    obtain ⟨_, _, finish, fields, _, _, _⟩ := request_header_after_scan_spec scannedInv
+    rw [run, ok.injEq, Prod.mk.injEq] at finish
+    rw [finish.2, fields]
+    exact (arp_failure_scan_finished trace).1
 
 /-- Rechecking an offered ARP frame at the same clock cannot queue a second
 failure scan or change the frame selection. -/
@@ -4615,14 +4637,15 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         fictionet_layer_link.Link.arp_group4 Mem s addr = ok false →
         fictionet_layer_link.Link.failed4 Mem s s.now addr = ok false →
         (∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) →
-        s'.arp_due.val < U64.max ∧
+        0 < s'.owed_up_len.val ∨
+        (s'.arp_due.val < U64.max ∧
         ((s'.addresses_len.val = 0 ∧ ∃ u : U64, s'.unheld_since = .At u ∧ s'.now.val < u.val + s'.keep_ms.val) ∨
           (s'.addresses_len.val > 0 ∧
             ((∃ n ∈ s'.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
               ((∀ m ∈ s'.neighbours.val,
                 ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m s.now) ∧
                 fictionet_layer_link.Link.free_place Mem s' s'.now = ok 8#usize ∧
-                (s'.now.val < U64.max - 1 → s'.now.val < s'.arp_due.val)))))) := by
+                (s'.now.val < U64.max - 1 → s'.now.val < s'.arp_due.val))))))) := by
   unfold fictionet_layer_link.Link.resolve4
   obtain ⟨group, groupRead, groupOf⟩ :=
     LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s addr)
@@ -4674,7 +4697,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             exact
               { inv with
                 arp_due_bound := fun hp => by rw [h0] at hp; simp at hp }
-          refine ⟨s', rfl, by rw [hs'_f]; cases s; simp only at hu; subst hu; rfl, hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inl ⟨by rw [hs'_f, h0]; rfl, u, by rw [hs'_f]; exact hu, by rw [hs'_f]; exact hlive⟩⟩⟩
+          refine ⟨s', rfl, by rw [hs'_f]; cases s; simp only at hu; subst hu; rfl, hinv', fun _ _ _ _ => Or.inr ⟨hdue_lt, Or.inl ⟨by rw [hs'_f, h0]; rfl, u, by rw [hs'_f]; exact hu, by rw [hs'_f]; exact hlive⟩⟩⟩
         · simp only [hlive, decide_false, Bool.false_eq_true, ↓reduceIte]
           refine ⟨s, rfl, by cases s; simp only at hu; subst hu; rfl, inv, fun hcond _ _ _ => ?_⟩
           exfalso
@@ -4694,14 +4717,36 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           intro eq
           rw [eq] at hlt8
           exact (lt_irrefl _) hlt8
-        rw [ite_eq_right hidx_ne]
+        simp only [hidx_ne, ↓reduceIte]
         have hidx_lt : idx.val < 8 := by scalar_tac
         obtain ⟨n, hn_get, hne, haddr⟩ := hidx_ok hidx_lt
         rw [held_eq_spec, Std.bind_ok, hn_get]
         by_cases hheld : n.kept = .Resolved ∧ s.now.val < n.until.val
         · simp only [hheld, decide_true, ↓reduceIte]
           exact ⟨s, rfl, rfl, inv, fun _ _ _ hnot => absurd hheld (hnot n (List.mem_of_getElem? hn_get) haddr)⟩
-        · simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte, mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+        · simp only [hheld, decide_false, Bool.false_eq_true, ↓reduceIte, mem_nb_ref,
+            array_as_ref_eq, mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+          obtain ⟨before, beforeRead, beforeVal⟩ := LinkStationSend.ok_of_spec
+            (Slice.index_usize_spec s.neighbours.to_slice idx
+              (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
+          have beforeEq : before = n := by
+            simp only [Array.val_to_slice] at beforeVal
+            rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hidx_lt)] at hn_get
+            exact beforeVal.trans (Option.some.inj hn_get)
+          rw [beforeRead, Std.bind_ok, beforeEq]
+          obtain ⟨creditGranted, credit⟩ : ∃ granted,
+              fictionet_layer_link.Link.has_resolution_credit Mem s false = ok granted :=
+            ⟨_, has_resolution_credit_spec s false inv.owed_up_len_le⟩
+          by_cases blocked : n.kept ≠ .Unresolved ∧
+              fictionet_layer_link.Link.has_resolution_credit Mem s false = ok false
+          · have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
+              (pending_arp_count_lt_of_available_slot (List.mem_of_getElem? hn_get)
+                (by cases hk : n.kept <;> simp_all [isPendingArp])) blocked.2
+            have same : s = { s with neighbours := s.neighbours, arp_due := s.arp_due } := by
+              cases s
+              rfl
+            refine ⟨s, ?_, same, inv, fun _ _ _ _ => Or.inl work⟩
+            cases hk : n.kept <;> simp_all [Std.bind_ok]
           obtain ⟨⟨n1, back_nb⟩, hmut, hn1v, hback_nb⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec s.neighbours.to_slice idx (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hidx_lt))
           have hn1_eq : n1 = n := by
@@ -4718,33 +4763,6 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             rw [arrayMutBack_val s.neighbours (back_nb n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
           obtain ⟨rdy, hrdy, hrdyv⟩ := ready_at_spec s1 idx hidx_lt
           obtain ⟨s', hask, hs'_f, hdue_eq, hdue_lt⟩ := ask_at_spec s1 rdy
-          have hrun : (let (s0, as_mut_back) := (s.neighbours.to_slice, arrayMutBack s.neighbours)
-            do let (n', index_mut_back) ← s0.index_mut_usize idx
-               let keepSent ← match n'.kept with
-                 | .Empty => ok false
-                 | .Unresolved => ok true
-                 | .Resolved => ok false
-               let sent ← if keepSent then ok n'.sent else ok 0#u8
-               let t := as_mut_back (index_mut_back { n' with kept := .Unresolved, want := .Yes, sent := sent })
-               let ready ← fictionet_layer_link.Link.ready_at Mem { s with neighbours := t } idx
-               fictionet_layer_link.Link.ask_at Mem { s with neighbours := t } ready) = ok s' := by
-            change (do
-              let (n', index_mut_back) ← s.neighbours.to_slice.index_mut_usize idx
-              let keepSent ← match n'.kept with
-                | .Empty => ok false
-                | .Unresolved => ok true
-                | .Resolved => ok false
-              let sent ← if keepSent then ok n'.sent else ok 0#u8
-              let t := arrayMutBack s.neighbours
-                (index_mut_back { n' with kept := .Unresolved, want := .Yes, sent := sent })
-              let ready ← fictionet_layer_link.Link.ready_at Mem { s with neighbours := t } idx
-              fictionet_layer_link.Link.ask_at Mem { s with neighbours := t } ready) = ok s'
-            rw [hmut, Std.bind_ok]
-            have readyRun : (do
-                let ready ← fictionet_layer_link.Link.ready_at Mem s1 idx
-                fictionet_layer_link.Link.ask_at Mem s1 ready) = ok s' := by
-              rw [hrdy, Std.bind_ok, hask]
-            cases h : n1.kept <;> simpa [h, s1, n_new, nextCount, Std.bind_ok] using readyRun
           have hs'_nb : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by rw [hs'_f]; exact hs1_nb
           have hrdy_eq : rdy.val = max (whenReady n_new.asked 1000) (whenReady s.unheld_since s.keep_ms.val) := by
             apply hrdyv n_new
@@ -4938,7 +4956,20 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               due_bound := by rw [hs'_f]; exact inv.due_bound }
           have hs'_eq : s' = { s with neighbours := s'.neighbours, arp_due := s'.arp_due } := by
             rw [hs'_f]
-          refine ⟨s', hrun, hs'_eq, hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inr ⟨by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩⟩⟩
+          refine ⟨s', ?_, hs'_eq, hinv', fun _ _ _ _ => Or.inr ⟨hdue_lt, Or.inr ⟨by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩⟩⟩
+          · have readyRun : (do
+                let ready ← fictionet_layer_link.Link.ready_at Mem s1 idx
+                fictionet_layer_link.Link.ask_at Mem s1 ready) = ok s' := by
+              rw [hrdy, Std.bind_ok, hask]
+            cases hk : n1.kept with
+            | Empty | Resolved =>
+              have granted : fictionet_layer_link.Link.has_resolution_credit Mem s false = ok true := by
+                cases creditGranted with
+                | true => exact credit
+                | false => exact False.elim (blocked ⟨by rw [hk]; decide, credit⟩)
+              simpa [hk, granted, hmut, Std.bind_ok, uncurry_apply_pair, s1, n_new, nextCount] using readyRun
+            | Unresolved =>
+              simpa [hk, hmut, Std.bind_ok, uncurry_apply_pair, s1, n_new, nextCount] using readyRun
           rw [hs'_nb]
           have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set, hnb8]; exact hidx_lt) ∈ _ := List.getElem_mem _
           rwa [List.getElem_set_self] at hmem'
@@ -4946,7 +4977,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have : ¬ (idx.val < 8) := fun hc => hlt8 (by scalar_tac)
           omega
         have hidx_eq : idx = 8#usize := UScalar.eq_of_val_eq hidx8
-        rw [ite_eq_left hidx_eq]
+        simp only [hidx_eq, ↓reduceIte]
         obtain ⟨fp, hfp, hfp_le, hfp_ok, hfp_none⟩ := free_place_spec s s.now
         rw [hfp, Std.bind_ok]
         by_cases hfp8 : fp = 8#usize
@@ -4965,7 +4996,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           have capacity := hfp_none (by rw [hfp8]; rfl)
           have unchangedRows : s'.neighbours = s.neighbours := by rw [hs'_f]
           have unchangedClock : s'.now = s.now := by rw [hs'_f]
-          refine ⟨s', rfl, by rw [hs'_f], hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inr ⟨?_, ?_⟩⟩⟩
+          refine ⟨s', rfl, by rw [hs'_f], hinv', fun _ _ _ _ => Or.inr ⟨hdue_lt, Or.inr ⟨?_, ?_⟩⟩⟩
           · rw [hs'_f]
             exact hpos
           · by_cases pending : ∃ row ∈ s.neighbours.val, row.kept = .Unresolved ∧ row.want = .Yes
@@ -5020,59 +5051,48 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
             omega
           obtain ⟨old, hold_get, hold_free⟩ := hfp_ok hfp_lt
-          simp only [mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+          simp only [mem_nb_ref, array_as_ref_eq, mem_nb_mut, array_as_mut_eq, Std.bind_ok]
+          obtain ⟨before, beforeRead, _⟩ := LinkStationSend.ok_of_spec
+            (Slice.index_usize_spec s.neighbours.to_slice fp
+              (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
+          rw [beforeRead, Std.bind_ok]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          obtain ⟨granted, credit⟩ : ∃ granted,
+              fictionet_layer_link.Link.has_resolution_credit Mem s false = ok granted :=
+            ⟨_, has_resolution_credit_spec s false inv.owed_up_len_le⟩
+          rw [credit, Std.bind_ok]
+          cases granted
+          case false =>
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            have notPending : isPendingArp old = false := by
+              rcases hold_free with ⟨empty, _⟩ | ⟨notPending, _, _⟩
+              · simp [isPendingArp, empty]
+              · cases h : old.kept <;> simp_all [isPendingArp]
+            have available := pending_arp_count_lt_of_available_slot
+              (List.mem_of_getElem? hold_get) notPending
+            have work := denied_resolution_has_upward_work (ipv6 := false)
+              inv.owed_up_len_le available credit
+            have same : s = { s with neighbours := s.neighbours, arp_due := s.arp_due } := by
+              cases s
+              rfl
+            exact ⟨s, rfl, same, inv, fun _ _ _ _ => Or.inl work⟩
+          simp only [↓reduceIte]
           let fresh : Neighbour := { NO_NEIGHBOUR with address := addr }
-          obtain ⟨s1_sl, hs1_upd, hs1_updv⟩ := LinkStationSend.ok_of_spec
-            (Slice.update_spec s.neighbours.to_slice fp fresh (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
-          let t_mid := arrayMutBack s.neighbours s1_sl
-          have ht_mid_val : t_mid.val = s.neighbours.val.set fp.val fresh := by
-            have hs1v : s1_sl.val = s.neighbours.val.set fp.val fresh := by rw [hs1_updv, slice_set_val, Array.val_to_slice]
-            rw [arrayMutBack_val s.neighbours s1_sl (by rw [hs1v, List.length_set, hnb8]; rfl), hs1v]
-          obtain ⟨⟨n1, back_nb⟩, hmut, hn1v, hback_nb⟩ := LinkStationSend.ok_of_spec
-            (Slice.index_mut_usize_spec t_mid.to_slice fp (by simp [Slice.length, Array.val_to_slice, ht_mid_val, hnb8]; exact hfp_lt))
-          have hn1_eq : n1 = fresh := by
-            simp only [Array.val_to_slice] at hn1v
-            rw [hn1v]; simp [ht_mid_val]
-          subst hn1_eq
+          obtain ⟨⟨_, back_nb⟩, hmut, _, hback_nb⟩ := LinkStationSend.ok_of_spec
+            (Slice.index_mut_usize_spec s.neighbours.to_slice fp
+              (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
           let n_new : Neighbour := { fresh with kept := .Unresolved, want := .Yes }
-          let s1 : ArrayLink := { s with neighbours := arrayMutBack t_mid (back_nb n_new) }
+          let s1 : ArrayLink := { s with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
           have hs1_nb : s1.neighbours.val = s.neighbours.val.set fp.val n_new := by
             have hbn : (back_nb n_new).val = s.neighbours.val.set fp.val n_new := by
-              rw [hback_nb, slice_set_val, Array.val_to_slice, ht_mid_val, List.set_set]
-            rw [arrayMutBack_val t_mid (back_nb n_new) (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
+              rw [hback_nb, slice_set_val, Array.val_to_slice]
+            rw [arrayMutBack_val s.neighbours _ (by rw [hbn, List.length_set, hnb8]; rfl), hbn]
           obtain ⟨rdy, hrdy, hrdyv⟩ := ready_at_spec s1 fp hfp_lt
           obtain ⟨s', hask, hs'_f, hdue_eq, hdue_lt⟩ := ask_at_spec s1 rdy
           have hrun : (do
-            let slice ← s.neighbours.to_slice.update fp fresh
-            let intermediate := arrayMutBack s.neighbours slice
-            let (n', index_mut_back) ← intermediate.to_slice.index_mut_usize fp
-            let keepSent ← match n'.kept with
-              | .Empty => ok false
-              | .Unresolved => ok true
-              | .Resolved => ok false
-            let sent ← if keepSent then ok n'.sent else ok 0#u8
-            let t := arrayMutBack intermediate
-              (index_mut_back { n' with kept := .Unresolved, want := .Yes, sent := sent })
-            let ready ← fictionet_layer_link.Link.ready_at Mem { s with neighbours := t } fp
-            fictionet_layer_link.Link.ask_at Mem { s with neighbours := t } ready) = ok s' := by
-            rw [hs1_upd, Std.bind_ok]
-            change (do
-              let (n', index_mut_back) ← t_mid.to_slice.index_mut_usize fp
-              let keepSent ← match n'.kept with
-                | .Empty => ok false
-                | .Unresolved => ok true
-                | .Resolved => ok false
-              let sent ← if keepSent then ok n'.sent else ok 0#u8
-              let t := arrayMutBack t_mid
-                (index_mut_back { n' with kept := .Unresolved, want := .Yes, sent := sent })
-              let ready ← fictionet_layer_link.Link.ready_at Mem { s with neighbours := t } fp
-              fictionet_layer_link.Link.ask_at Mem { s with neighbours := t } ready) = ok s'
-            rw [hmut, Std.bind_ok]
-            have readyRun : (do
-                let ready ← fictionet_layer_link.Link.ready_at Mem s1 fp
-                fictionet_layer_link.Link.ask_at Mem s1 ready) = ok s' := by
-              rw [hrdy, Std.bind_ok, hask]
-            simpa [s1, n_new, fresh, NO_NEIGHBOUR, Std.bind_ok] using readyRun
+              let ready ← fictionet_layer_link.Link.ready_at Mem s1 fp
+              fictionet_layer_link.Link.ask_at Mem s1 ready) = ok s' := by
+            rw [hrdy, Std.bind_ok, hask]
           have hs'_nb : s'.neighbours.val = s.neighbours.val.set fp.val n_new := by rw [hs'_f]; exact hs1_nb
           have hrdy_eq : rdy.val = max (whenReady n_new.asked 1000) (whenReady s.unheld_since s.keep_ms.val) := by
             apply hrdyv n_new
@@ -5273,7 +5293,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               due_bound := by rw [hs'_f]; exact inv.due_bound }
           have hs'_eq : s' = { s with neighbours := s'.neighbours, arp_due := s'.arp_due } := by
             rw [hs'_f]
-          refine ⟨s', hrun, hs'_eq, hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inr ⟨by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩⟩⟩
+          refine ⟨s', ?_, hs'_eq, hinv', fun _ _ _ _ => Or.inr ⟨hdue_lt, Or.inr ⟨by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩⟩⟩
+          · simpa [hmut, Std.bind_ok, uncurry_apply_pair, s1, n_new, fresh] using hrun
           rw [hs'_nb]
           have hmem' : (s.neighbours.val.set fp.val n_new)[fp.val]'(by rw [List.length_set, hnb8]; exact hfp_lt) ∈ _ := List.getElem_mem _
           rwa [List.getElem_set_self] at hmem'
