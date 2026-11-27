@@ -1983,21 +1983,21 @@ private theorem sent_tup_cursor {B E : Type}
 
 open Classical in
 private theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
-    (hums : row.user_timeout_ms ≠ seq.FAR)
-    (hncl : row.state ≠ .Closed) (hnli : row.state ≠ .Listen) (hntw : row.state ≠ .TimeWait) :
+    (hums : row.settings.user_timeout_ms ≠ seq.FAR)
+    (hncl : row.incarnation.state ≠ .Closed) (hnli : row.incarnation.state ≠ .Listen) (hntw : row.incarnation.state ≠ .TimeWait) :
     utDeadline row =
-      if row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧
-         row.send.iss.val < row.send.una.val
+      if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+         row.incarnation.send.iss.val < row.incarnation.send.una.val
       then seq.FAR.val
-      else if row.send.una.val < row.send.max.val then
-        min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val
-      else if row.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.probes_unanswered.val then
-        max (min (row.last_heard.val + row.user_timeout_ms.val) seq.FAR.val)
-          (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+      else if row.incarnation.send.una.val < row.incarnation.send.max.val then
+        min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+      else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
+        max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+          (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
       else seq.FAR.val := by
   unfold utDeadline
   rw [ite_eq_right hums]
-  cases h : row.state
+  cases h : row.incarnation.state
   · exact absurd h hncl
   · exact absurd h hnli
   · rfl
@@ -2013,65 +2013,65 @@ private theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
 open Classical in
 private theorem sent_idle_deadline_step {B E : Type}
     (c c_pre6 : conn.Conn B E) (now : U64)
-    (hka_ms : c.state ≠ .TimeWait → c.keep_alive_ms = seq.FAR ∨ 1 ≤ c.keep_alive_ms.val)
-    (hut_ms : c.state ≠ .TimeWait → c.user_timeout_ms = seq.FAR ∨ 1 ≤ c.user_timeout_ms.val)
-    (hrto : 1000 ≤ c.rtt.rto.val)
+    (hka_ms : c.incarnation.state ≠ .TimeWait → c.settings.keep_alive_ms = seq.FAR ∨ 1 ≤ c.settings.keep_alive_ms.val)
+    (hut_ms : c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val)
+    (hrto : 1000 ≤ c.incarnation.rtt.rto.val)
     (hidle : IdleDeadlineOk c)
-    (hiss : c_pre6.send.iss = c.send.iss)
-    (huna : c_pre6.send.una = c.send.una)
-    (huna_max : c.send.una.val ≤ c.send.max.val)
-    (hmax_ge : c.send.max.val ≤ c_pre6.send.max.val)
-    (hwin : c_pre6.send.window = c.send.window)
-    (hrtt : c_pre6.rtt = c.rtt)
-    (hpa : c_pre6.probe_answered = c.probe_answered)
-    (hkms : c_pre6.keep_alive_ms = c.keep_alive_ms)
-    (hums : c_pre6.user_timeout_ms = c.user_timeout_ms)
-    (hlh : c_pre6.last_heard = c.last_heard)
-    (hst : c_pre6.state = c.state ∨
-      (c.state = .SynReceived ∧ c_pre6.state = .FinWait1) ∨
-      (c.state = .Established ∧ c_pre6.state = .FinWait1) ∨
-      (c.state = .CloseWait ∧ c_pre6.state = .LastAck))
-    (hos : (c.send.una.val < c.send.max.val → c_pre6.outstanding_since = c.outstanding_since) ∧
-      (c.send.max.val ≤ c.send.una.val → c.send.una.val < c_pre6.send.max.val → c_pre6.outstanding_since = now))
+    (hiss : c_pre6.incarnation.send.iss = c.incarnation.send.iss)
+    (huna : c_pre6.incarnation.send.una = c.incarnation.send.una)
+    (huna_max : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (hmax_ge : c.incarnation.send.max.val ≤ c_pre6.incarnation.send.max.val)
+    (hwin : c_pre6.incarnation.send.window = c.incarnation.send.window)
+    (hrtt : c_pre6.incarnation.rtt = c.incarnation.rtt)
+    (hpa : c_pre6.incarnation.probe_answered = c.incarnation.probe_answered)
+    (hkms : c_pre6.settings.keep_alive_ms = c.settings.keep_alive_ms)
+    (hums : c_pre6.settings.user_timeout_ms = c.settings.user_timeout_ms)
+    (hlh : c_pre6.incarnation.last_heard = c.incarnation.last_heard)
+    (hst : c_pre6.incarnation.state = c.incarnation.state ∨
+      (c.incarnation.state = .SynReceived ∧ c_pre6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .Established ∧ c_pre6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .CloseWait ∧ c_pre6.incarnation.state = .LastAck))
+    (hos : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
+      (c.incarnation.send.max.val ≤ c.incarnation.send.una.val → c.incarnation.send.una.val < c_pre6.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = now))
     (hka_case :
-      (c_pre6.keep_alive_from = now ∧ 0 < c_pre6.probes_unanswered.val) ∨
-      (c_pre6.keep_alive_owed = c.keep_alive_owed ∧ c_pre6.keep_alive_from = c.keep_alive_from ∧
-        c_pre6.probes_unanswered = c.probes_unanswered))
+      (c_pre6.incarnation.keep_alive_from = now ∧ 0 < c_pre6.incarnation.probes_unanswered.val) ∨
+      (c_pre6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ c_pre6.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
+        c_pre6.incarnation.probes_unanswered = c.incarnation.probes_unanswered))
     (hreach : min (kaDeadline c_pre6) (utDeadline c_pre6) < seq.FAR.val ∧
       min (kaDeadline c_pre6) (utDeadline c_pre6) ≤ now.val) :
-    c.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) := by
+    c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) := by
   have hnow_lt : now.val < seq.FAR.val ∨ now.val = seq.FAR.val := by
     have : now.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
     omega
-  have hrto_min : 1000 ≤ min c.rtt.rto.val seq.FAR.val := by
+  have hrto_min : 1000 ≤ min c.incarnation.rtt.rto.val seq.FAR.val := by
     have : 1000 ≤ seq.FAR.val := by rw [far_val]; decide
     omega
-  have hka_elig_imp : (match c.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false →
-      (match c_pre6.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false := by
+  have hka_elig_imp : (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false →
+      (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false := by
     intro h
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
-  have hcl_iff : c_pre6.state = .Closed ↔ c.state = .Closed := by
+  have hcl_iff : c_pre6.incarnation.state = .Closed ↔ c.incarnation.state = .Closed := by
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
-  have hli_iff : c_pre6.state = .Listen ↔ c.state = .Listen := by
+  have hli_iff : c_pre6.incarnation.state = .Listen ↔ c.incarnation.state = .Listen := by
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
-  have htw_iff : c_pre6.state = .TimeWait ↔ c.state = .TimeWait := by
+  have htw_iff : c_pre6.incarnation.state = .TimeWait ↔ c.incarnation.state = .TimeWait := by
     rcases hst with heq | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all
   -- Show both `kaDeadline c_pre6` and `utDeadline c_pre6` satisfy `> now ∨ = FAR ∨ ≥ old`.
   have hka_ok : now.val < kaDeadline c_pre6 ∨ kaDeadline c_pre6 = seq.FAR.val ∨
       kaDeadline c ≤ kaDeadline c_pre6 := by
     rcases hka_case with ⟨hkaf, hpr⟩ | ⟨hkao, hkaf, hpr⟩
-    · by_cases h1 : c.keep_alive_ms = seq.FAR ∨
-          (match c_pre6.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
-          c_pre6.send.max ≠ c_pre6.send.una ∨ c_pre6.keep_alive_owed = conn.KeepAlive.Owed
+    · by_cases h1 : c.settings.keep_alive_ms = seq.FAR ∨
+          (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
+          c_pre6.incarnation.send.max ≠ c_pre6.incarnation.send.una ∨ c_pre6.incarnation.keep_alive_owed = conn.KeepAlive.Owed
       · have heq : kaDeadline c_pre6 = seq.FAR.val := by
           unfold kaDeadline; rw [hkms]; dsimp only; split_ifs <;> first | rfl | contradiction
         exact Or.inr (Or.inl heq)
       · have heq : kaDeadline c_pre6 =
-            max (min (now.val + c.keep_alive_ms.val) seq.FAR.val)
-                (min (now.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
+            max (min (now.val + c.settings.keep_alive_ms.val) seq.FAR.val)
+                (min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
           unfold kaDeadline; rw [hkms, hkaf, hrtt]; dsimp only; split_ifs <;> first | rfl | contradiction
         rw [heq]
-        have hntw_c : c.state ≠ .TimeWait := by
+        have hntw_c : c.incarnation.state ≠ .TimeWait := by
           intro htw; apply h1; right; left
           have htw6 := htw_iff.mpr htw; rw [htw6]
         rcases hka_ms hntw_c with hfar | hpos
@@ -2080,17 +2080,17 @@ private theorem sent_idle_deadline_step {B E : Type}
           · left; omega
           · right; left; omega
     · right; right
-      by_cases h1 : c.keep_alive_ms = seq.FAR ∨
-          (match c_pre6.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
-          c_pre6.send.max ≠ c_pre6.send.una ∨ c.keep_alive_owed = conn.KeepAlive.Owed
+      by_cases h1 : c.settings.keep_alive_ms = seq.FAR ∨
+          (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
+          c_pre6.incarnation.send.max ≠ c_pre6.incarnation.send.una ∨ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed
       · have heq : kaDeadline c_pre6 = seq.FAR.val := by
           unfold kaDeadline; rw [hkms, hkao]; dsimp only; split_ifs <;> first | rfl | contradiction
         rw [heq]
         unfold kaDeadline; dsimp only
         split_ifs <;> omega
-      · have h2 : ¬ (c.keep_alive_ms = seq.FAR ∨
-            (match c.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
-            c.send.max ≠ c.send.una ∨ c.keep_alive_owed = conn.KeepAlive.Owed) := by
+      · have h2 : ¬ (c.settings.keep_alive_ms = seq.FAR ∨
+            (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
+            c.incarnation.send.max ≠ c.incarnation.send.una ∨ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed) := by
           rintro (a | a | a | a)
           · exact h1 (Or.inl a)
           · exact h1 (Or.inr (Or.inl (hka_elig_imp a)))
@@ -2100,41 +2100,41 @@ private theorem sent_idle_deadline_step {B E : Type}
             omega
           · exact h1 (Or.inr (Or.inr (Or.inr a)))
         have heq1 : kaDeadline c_pre6 =
-            (if 0 < c.probes_unanswered.val then
-              max (min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val) := by
+            (if 0 < c.incarnation.probes_unanswered.val then
+              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
+                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val) := by
           unfold kaDeadline; rw [hkms, hkao, hkaf, hpr, hrtt]; dsimp only; split_ifs <;> first | rfl | contradiction
         have heq2 : kaDeadline c =
-            (if 0 < c.probes_unanswered.val then
-              max (min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.keep_alive_from.val + min c.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val) := by
+            (if 0 < c.incarnation.probes_unanswered.val then
+              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
+                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val) := by
           unfold kaDeadline; dsimp only; split_ifs <;> first | rfl | contradiction
         rw [heq1, heq2]
   have hut_ok : now.val < utDeadline c_pre6 ∨ utDeadline c_pre6 = seq.FAR.val ∨
       utDeadline c ≤ utDeadline c_pre6 := by
-    by_cases hums_eq : c.user_timeout_ms = seq.FAR
+    by_cases hums_eq : c.settings.user_timeout_ms = seq.FAR
     · right; left; unfold utDeadline; rw [hums, ite_eq_left hums_eq]
-    · by_cases hcl : c_pre6.state = .Closed
+    · by_cases hcl : c_pre6.incarnation.state = .Closed
       · right; left; unfold utDeadline; rw [hums, hcl, ite_eq_right hums_eq]
-      · by_cases hli : c_pre6.state = .Listen
+      · by_cases hli : c_pre6.incarnation.state = .Listen
         · right; left; unfold utDeadline; rw [hums, hli, ite_eq_right hums_eq]
-        · by_cases htw : c_pre6.state = .TimeWait
+        · by_cases htw : c_pre6.incarnation.state = .TimeWait
           · right; left; unfold utDeadline; rw [hums, htw, ite_eq_right hums_eq]
-          · have hncl_c : c.state ≠ .Closed := fun h => hcl (hcl_iff.mpr h)
-            have hnli_c : c.state ≠ .Listen := fun h => hli (hli_iff.mpr h)
-            have hntw_c : c.state ≠ .TimeWait := fun h => htw (htw_iff.mpr h)
+          · have hncl_c : c.incarnation.state ≠ .Closed := fun h => hcl (hcl_iff.mpr h)
+            have hnli_c : c.incarnation.state ≠ .Listen := fun h => hli (hli_iff.mpr h)
+            have hntw_c : c.incarnation.state ≠ .TimeWait := fun h => htw (htw_iff.mpr h)
             have hup := utDeadline_noncl c_pre6 (by rw [hums]; exact hums_eq) hcl hli htw
             have huc := utDeadline_noncl c hums_eq hncl_c hnli_c hntw_c
             rw [hwin, hpa, hiss, huna, hums, hkms, hlh, hrtt] at hup
-            by_cases hzp : c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧
-                c.send.iss.val < c.send.una.val
+            by_cases hzp : c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = conn.Answered.Yes ∧
+                c.incarnation.send.iss.val < c.incarnation.send.una.val
             · rw [ite_eq_left hzp] at hup; exact Or.inr (Or.inl hup)
             · rw [ite_eq_right hzp] at hup huc
-              by_cases hgt : c.send.una.val < c_pre6.send.max.val
+              by_cases hgt : c.incarnation.send.una.val < c_pre6.incarnation.send.max.val
               · rw [ite_eq_left hgt] at hup
-                by_cases hcm : c.send.una.val < c.send.max.val
+                by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
                 · rw [ite_eq_left hcm] at huc
                   right; right; rw [hup, huc, hos.1 hcm]
                 · rw [hos.2 (by omega) hgt] at hup
@@ -2145,9 +2145,9 @@ private theorem sent_idle_deadline_step {B E : Type}
                     · left; omega
                     · right; left; omega
               · rw [ite_eq_right hgt] at hup
-                have hcm_f : ¬ (c.send.una.val < c.send.max.val) := by omega
+                have hcm_f : ¬ (c.incarnation.send.una.val < c.incarnation.send.max.val) := by omega
                 rw [ite_eq_right hcm_f] at huc
-                by_cases hka2 : c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c_pre6.probes_unanswered.val
+                by_cases hka2 : c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c_pre6.incarnation.probes_unanswered.val
                 · rw [ite_eq_left hka2] at hup
                   rcases hka_case with ⟨hkaf, _⟩ | ⟨_, hkaf, hpr⟩
                   · rw [hkaf] at hup
@@ -2156,7 +2156,7 @@ private theorem sent_idle_deadline_step {B E : Type}
                     · left; omega
                     · right; left; omega
                   · rw [hkaf] at hup
-                    have hka2_c : c.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.probes_unanswered.val := by
+                    have hka2_c : c.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c.incarnation.probes_unanswered.val := by
                       rw [← hpr]; exact hka2
                     rw [ite_eq_left hka2_c] at huc
                     right; right; rw [hup, huc]
@@ -2168,22 +2168,22 @@ private theorem sent_idle_deadline_step {B E : Type}
   all_goals omega
 
 private theorem synUnsentBit_le_sent {B E : Type} (c self6 : conn.Conn B E)
-    (hisn : self6.isn = c.isn) (hiss : self6.send.iss = c.send.iss)
-    (hiss_max : c.send.iss.val ≤ c.send.max.val)
-    (hmax_ge : c.send.max.val ≤ self6.send.max.val)
-    (hst : self6.state = c.state ∨
-      (c.state = .SynReceived ∧ self6.state = .FinWait1) ∨
-      (c.state = .Established ∧ self6.state = .FinWait1) ∨
-      (c.state = .CloseWait ∧ self6.state = .LastAck)) :
+    (hisn : self6.incarnation.isn = c.incarnation.isn) (hiss : self6.incarnation.send.iss = c.incarnation.send.iss)
+    (hiss_max : c.incarnation.send.iss.val ≤ c.incarnation.send.max.val)
+    (hmax_ge : c.incarnation.send.max.val ≤ self6.incarnation.send.max.val)
+    (hst : self6.incarnation.state = c.incarnation.state ∨
+      (c.incarnation.state = .SynReceived ∧ self6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .Established ∧ self6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .CloseWait ∧ self6.incarnation.state = .LastAck)) :
     synUnsentBit self6 ≤ synUnsentBit c := by
   unfold synUnsentBit
   rw [hisn, hiss]
-  cases c.isn with
+  cases c.incarnation.isn with
   | Seated => exact le_refl _
   | Due =>
-    cases hst6 : self6.state <;> try exact Nat.zero_le _
+    cases hst6 : self6.incarnation.state <;> try exact Nat.zero_le _
     all_goals (
-      have hc_st : c.state = self6.state := by
+      have hc_st : c.incarnation.state = self6.incarnation.state := by
         rcases hst with h | ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩
         · exact h.symm
         all_goals (rw [h2] at hst6; cases hst6)
@@ -2197,77 +2197,78 @@ private theorem synUnsentBit_le_sent {B E : Type} (c self6 : conn.Conn B E)
 
 private theorem rowSendProgress_lt_of_same_next {B E : Type} (c self6 : conn.Conn B E)
     (hsyn : synUnsentBit self6 ≤ synUnsentBit c)
-    (hnx : self6.send.next.val = c.send.next.val)
+    (hnx : self6.incarnation.send.next.val = c.incarnation.send.next.val)
     (hres : resendRank self6 ≤ resendRank c)
-    (hka : (match self6.keep_alive_owed with | .Owed => 2 | .No => 0) ≤
-           (match c.keep_alive_owed with | .Owed => 2 | .No => 0))
-    (hao : (if self6.ack_owed = true then 1 else 0) ≤ (if c.ack_owed = true then 1 else 0))
+    (hka : (match self6.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0) ≤
+           (match c.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0))
+    (hao : (if self6.incarnation.ack_owed = true then 1 else 0) ≤ (if c.incarnation.ack_owed = true then 1 else 0))
     (hlt : resendRank self6 < resendRank c ∨
-           (match self6.keep_alive_owed with | .Owed => 2 | .No => 0) <
-             (match c.keep_alive_owed with | .Owed => 2 | .No => 0) ∨
-           (if self6.ack_owed = true then 1 else 0) < (if c.ack_owed = true then 1 else 0)) :
+           (match self6.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0) <
+             (match c.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0) ∨
+           (if self6.incarnation.ack_owed = true then 1 else 0) < (if c.incarnation.ack_owed = true then 1 else 0)) :
     rowSendProgress self6 < rowSendProgress c := by
   unfold rowSendProgress; rw [hnx]
   have h1 : synUnsentBit self6 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) ≤
       synUnsentBit c * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) := Nat.mul_le_mul_right _ hsyn
-  cases hka1 : c.keep_alive_owed <;> cases hka2 : self6.keep_alive_owed <;>
-    cases hao1 : c.ack_owed <;> cases hao2 : self6.ack_owed <;>
+  cases hka1 : c.incarnation.keep_alive_owed <;> cases hka2 : self6.incarnation.keep_alive_owed <;>
+    cases hao1 : c.incarnation.ack_owed <;> cases hao2 : self6.incarnation.ack_owed <;>
     simp only [hka1, hka2, hao1, hao2] at hka hao hlt ⊢ <;> omega
 
 private def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.Plan) : Prop :=
-  (after.resend = before.resend ∧ after.send_cold.rxt = before.send_cold.rxt ∧
-    before.ack_owed = true ∧ plan.flags = arrive.ACK) ∨
-  ((before.resend = .No → after.resend = .No) ∧
-    (before.resend = .First → after.resend = .No) ∧
-    (before.resend = .Lost → after.resend = .No ∨
-      (after.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
-        (before.send_cold.rxt.val < plan.seq.val + plan.text.val →
-          after.send_cold.rxt.val = plan.seq.val + plan.text.val))))
+  (after.incarnation.resend = before.incarnation.resend ∧ after.incarnation.send_cold.rxt = before.incarnation.send_cold.rxt ∧
+    before.incarnation.ack_owed = true ∧ plan.flags = arrive.ACK) ∨
+  ((before.incarnation.resend = .No → after.incarnation.resend = .No) ∧
+    (before.incarnation.resend = .First → after.incarnation.resend = .No) ∧
+    (before.incarnation.resend = .Lost → after.incarnation.resend = .No ∨
+      (after.incarnation.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
+        (before.incarnation.send_cold.rxt.val < plan.seq.val + plan.text.val →
+          after.incarnation.send_cold.rxt.val = plan.seq.val + plan.text.val))))
 
 private theorem sent_final_progress {B E : Type}
     (now : U64) (c self6 c1 : conn.Conn B E) (built : output.Built)
     (next1 max1 end1 : U64) (syn_fin : U8)
     (hsyn_fin : syn_fin = (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)))
-    (hnext_lt : c.send.next.val < seq.LIMIT.val)
-    (hmax_lt : c.send.max.val < seq.LIMIT.val)
-    (hiss_next : c.send.iss.val ≤ c.send.next.val)
-    (hnext_max : c.send.next.val ≤ c.send.max.val)
+    (hnext_lt : c.incarnation.send.next.val < seq.LIMIT.val)
+    (hmax_lt : c.incarnation.send.max.val < seq.LIMIT.val)
+    (hiss_next : c.incarnation.send.iss.val ≤ c.incarnation.send.next.val)
+    (hnext_max : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hidle : IdleDeadlineOk c)
     (hpf : PlanFacts c built.plan)
     (htail_eq : probeAnsBit c1 = probeAnsBit self6 ∧ tickingCount now c1 = tickingCount now self6 ∧
       resetBit c1 = resetBit self6 ∧ rowSendProgress c1 = rowSendProgress self6)
-    (hpa_eq : self6.probe_answered = c.probe_answered)
-    (hcm_eq : (self6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (htw_eq : self6.timers.time_wait = c.timers.time_wait)
+    (hpa_eq : self6.incarnation.probe_answered = c.incarnation.probe_answered)
+    (hcm_eq : (self6.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (htw_eq : self6.incarnation.timers.time_wait = c.incarnation.timers.time_wait)
     (hreo_eq : self6.reopen = c.reopen)
-    (hst_rel : self6.state = c.state ∨
-      (c.state = .SynReceived ∧ self6.state = .FinWait1) ∨
-      (c.state = .Established ∧ self6.state = .FinWait1) ∨
-      (c.state = .CloseWait ∧ self6.state = .LastAck))
-    (f_ret : timerReached self6.timers.retransmit now ≤ timerReached c.timers.retransmit now)
-    (f_id : timerReached self6.timers.idle now ≤ timerReached c.timers.idle now)
+    (htw_far_eq : self6.incarnation.tw_at_far = c.incarnation.tw_at_far)
+    (hst_rel : self6.incarnation.state = c.incarnation.state ∨
+      (c.incarnation.state = .SynReceived ∧ self6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .Established ∧ self6.incarnation.state = .FinWait1) ∨
+      (c.incarnation.state = .CloseWait ∧ self6.incarnation.state = .LastAck))
+    (f_ret : timerReached self6.incarnation.timers.retransmit now ≤ timerReached c.incarnation.timers.retransmit now)
+    (f_id : timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now)
     (hack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
-      self6.ack_owed = false ∧ self6.timers.ack = seq.FAR)
+      self6.incarnation.ack_owed = false ∧ self6.incarnation.timers.ack = seq.FAR)
     (hack_f : (built.plan.flags &&& arrive.ACK) = 0#u8 →
-      self6.ack_owed = c.ack_owed ∧ self6.timers.ack = c.timers.ack)
+      self6.incarnation.ack_owed = c.incarnation.ack_owed ∧ self6.incarnation.timers.ack = c.incarnation.timers.ack)
     (hrst_f : self6.reset = c.reset)
-    (hisn_f : self6.isn = c.isn)
-    (hiss_f : self6.send.iss = c.send.iss)
-    (hmax_f : self6.send.max = max1)
-    (hnext_f : self6.send.next = next1)
-    (hmax1_v : max1.val = max end1.val c.send.max.val)
+    (hisn_f : self6.incarnation.isn = c.incarnation.isn)
+    (hiss_f : self6.incarnation.send.iss = c.incarnation.send.iss)
+    (hmax_f : self6.incarnation.send.max = max1)
+    (hnext_f : self6.incarnation.send.next = next1)
+    (hmax1_v : max1.val = max end1.val c.incarnation.send.max.val)
     (hnext1_v : next1.val =
-      if end1 = built.plan.seq then c.send.next.val else max end1.val c.send.next.val)
+      if end1 = built.plan.seq then c.incarnation.send.next.val else max end1.val c.incarnation.send.next.val)
     (hend1_v : end1.val = built.plan.seq.val + built.plan.text.val +
       (if (syn_fin &&& arrive.SYN) != 0#u8 then 1 else 0) +
       (if (syn_fin &&& arrive.FIN) != 0#u8 then 1 else 0))
     (resendFrame : SendResendFrame c self6 built.plan)
-    (hka_disj : self6.keep_alive_owed = c.keep_alive_owed ∨
-      (c.keep_alive_owed = conn.KeepAlive.Owed ∧ self6.keep_alive_owed = conn.KeepAlive.No))
-    (hka_clear : c.idle = .On →
-      built.plan.seq.val < c.send.next.val ∧ built.plan.text = 0#u64 ∧
+    (hka_disj : self6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
+      (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ self6.incarnation.keep_alive_owed = conn.KeepAlive.No))
+    (hka_clear : c.incarnation.idle = .On →
+      built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8 →
-      self6.keep_alive_owed = conn.KeepAlive.No) :
+      self6.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     rowBurstLt now c c1 := by
   have hpa_final : probeAnsBit c1 = probeAnsBit c := by
     rw [htail_eq.1]; simp [probeAnsBit, hpa_eq, hreo_eq]
@@ -2277,24 +2278,24 @@ private theorem sent_final_progress {B E : Type}
     rw [hcm_eq]
     split
     · exact le_refl _
-    · have htw_far_le : (match self6.state with
-          | .TimeWait => if self6.timers.time_wait = seq.FAR ∧ self6.reopen.tw_at_far = true ∧ now = seq.FAR then 1 else 0
+    · have htw_far_le : (match self6.incarnation.state with
+          | .TimeWait => if self6.incarnation.timers.time_wait = seq.FAR ∧ self6.incarnation.tw_at_far = true ∧ now = seq.FAR then 1 else 0
           | _ => 0) ≤
-          (match c.state with
-          | .TimeWait => if c.timers.time_wait = seq.FAR ∧ c.reopen.tw_at_far = true ∧ now = seq.FAR then 1 else 0
+          (match c.incarnation.state with
+          | .TimeWait => if c.incarnation.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = true ∧ now = seq.FAR then 1 else 0
           | _ => 0) := by
-        rw [htw_eq, hreo_eq]
+        rw [htw_eq, htw_far_eq]
         rcases hst_rel with h | ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩
         · rw [h]
         · rw [h2]; exact Nat.zero_le _
         · rw [h2]; exact Nat.zero_le _
         · rw [h2]; exact Nat.zero_le _
-      have hack_le : timerReached self6.timers.ack now ≤ timerReached c.timers.ack now := by
+      have hack_le : timerReached self6.incarnation.timers.ack now ≤ timerReached c.incarnation.timers.ack now := by
         by_cases hfl : (built.plan.flags &&& arrive.ACK) = 0#u8
         · rw [(hack_f hfl).2]
         · rw [(hack_t hfl).2, timerReached_far]; exact Nat.zero_le _
-      have hlive_le : (match self6.state with | conn.State.Closed => 0 | _ => 1) ≤
-          (match c.state with | conn.State.Closed => 0 | _ => 1) := by
+      have hlive_le : (match self6.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤
+          (match c.incarnation.state with | conn.State.Closed => 0 | _ => 1) := by
         rcases hst_rel with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
         · rw [h]
         · rw [h1, h2]
@@ -2310,19 +2311,19 @@ private theorem sent_final_progress {B E : Type}
   have hsyn_le : synUnsentBit self6 ≤ synUnsentBit c :=
     synUnsentBit_le_sent c self6 hisn_f hiss_f (le_trans hiss_next hnext_max)
       (by rw [hmax_f, hmax1_v]; exact Nat.le_max_right _ _) hst_rel
-  have hao6_le : (if self6.ack_owed = true then 1 else 0) ≤ (if c.ack_owed = true then 1 else 0) := by
+  have hao6_le : (if self6.incarnation.ack_owed = true then 1 else 0) ≤ (if c.incarnation.ack_owed = true then 1 else 0) := by
     by_cases hfl : (built.plan.flags &&& arrive.ACK) = 0#u8
     · rw [(hack_f hfl).1]
     · rw [(hack_t hfl).1]; simp
-  have hkao6_le : (match self6.keep_alive_owed with | .Owed => 2 | .No => 0) ≤
-      (match c.keep_alive_owed with | .Owed => 2 | .No => 0) := by
+  have hkao6_le : (match self6.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0) ≤
+      (match c.incarnation.keep_alive_owed with | .Owed => 2 | .No => 0) := by
     rcases hka_disj with h | ⟨h1, h2⟩
     · rw [h]
     · rw [h1, h2]; decide
-  by_cases hnx_gt : c.send.next.val < next1.val
+  by_cases hnx_gt : c.incarnation.send.next.val < next1.val
   · exact TcpLayerTopTimersBurstRows.rowSendProgress_lt_of_next_lt c self6 hsyn_le
       (by rw [hnext_f, Nat.min_eq_left (le_of_lt hnext_lt)]; exact lt_min hnx_gt hnext_lt)
-  have hnx_eq : self6.send.next.val = c.send.next.val := by
+  have hnx_eq : self6.incarnation.send.next.val = c.incarnation.send.next.val := by
     rw [hnext_f]
     refine Nat.le_antisymm (Nat.not_lt.mp hnx_gt) ?_
     rw [hnext1_v]
@@ -2333,13 +2334,13 @@ private theorem sent_final_progress {B E : Type}
   · have keptRank : resendRank self6 = resendRank c := by
       unfold resendRank
       rw [kept, cursor]
-    have cleared : self6.ack_owed = false := (hack_t (by rw [ack]; unfold arrive.ACK; decide)).1
+    have cleared : self6.incarnation.ack_owed = false := (hack_t (by rw [ack]; unfold arrive.ACK; decide)).1
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_eq keptRank)
       hkao6_le hao6_le (Or.inr (Or.inr (by rw [cleared, owed]; decide)))
   rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩
   · exfalso
     rw [← hsyn_fin] at hend_gt occupies
-    have hlt1 : c.send.next.val < end1.val := by rw [hend1_v]; exact hend_gt
+    have hlt1 : c.incarnation.send.next.val < end1.val := by rw [hend1_v]; exact hend_gt
     have used : end1 ≠ built.plan.seq := by
       intro same
       have diff : built.plan.seq.val < end1.val := by rw [hend1_v]; exact occupies
@@ -2356,10 +2357,10 @@ private theorem sent_final_progress {B E : Type}
       · unfold resendRank; rw [hno, hlost]; simp
       · unfold resendRank; rw [hlo, hlost, hrxt_eq hrxt_lt]; dsimp only; omega
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
-  · have hon : c.idle = .On := hidle.2.2.2 hntw hka_ow
-    have hkao_no : self6.keep_alive_owed = .No := hka_clear hon ⟨hsq_lt, htx0, hfin0⟩
+  · have hon : c.incarnation.idle = .On := hidle.2.2.2 hntw hka_ow
+    have hkao_no : self6.incarnation.keep_alive_owed = .No := hka_clear hon ⟨hsq_lt, htx0, hfin0⟩
     have hrr_le : resendRank self6 ≤ resendRank c := by
-      cases hc_r : c.resend with
+      cases hc_r : c.incarnation.resend with
       | No => unfold resendRank; rw [hres_no hc_r, hc_r]
       | First => unfold resendRank; rw [hres_first hc_r, hc_r]; simp
       | Lost =>
@@ -2368,9 +2369,9 @@ private theorem sent_final_progress {B E : Type}
         · exact absurd htx0 hne0
     exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq hrr_le hkao6_le hao6_le
       (Or.inr (Or.inl (by rw [hkao_no, hka_ow]; decide)))
-  · have hao_f : self6.ack_owed = false := (hack_t hack_ne).1
+  · have hao_f : self6.incarnation.ack_owed = false := (hack_t hack_ne).1
     have hrr_le : resendRank self6 ≤ resendRank c := by
-      cases hc_r : c.resend with
+      cases hc_r : c.incarnation.resend with
       | No => unfold resendRank; rw [hres_no hc_r, hc_r]
       | First => unfold resendRank; rw [hres_first hc_r, hc_r]; simp
       | Lost =>
