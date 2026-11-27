@@ -472,6 +472,136 @@ theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) 
     simp [wireOf] at this; simp only [Slice.length] at hfl; rw [← List.length_eq_zero_iff]; omega
   refine ⟨n, ⟨hls, by rw [← flat_length]; simp at hlen; omega⟩, by rw [hpost, hp, List.append_nil]⟩
 
+/-! ## The cuts of a zone -/
+
+section Cuts
+
+open Classical
+
+/-- The dedup fold: keeps members of its input, keeps one of each class, and
+meets every input member up to `Equiv`. -/
+theorem dedup_fold (R : Dns.Name → Dns.Name → Prop) (top : List Dns.Name)
+    (hR : ∀ a ∈ top, ∀ b ∈ top, ¬ Dns.Name.Equiv a b → R a b) :
+    ∀ (l acc : List Dns.Name), (∀ x ∈ l, x ∈ top) → (∀ x ∈ acc, x ∈ top) → acc.Pairwise R →
+      let res := l.foldl (fun acc n => if ∃ m ∈ acc, Dns.Name.Equiv m n then acc else acc ++ [n]) acc
+      (∀ x ∈ res, x ∈ top) ∧ res.Pairwise R ∧ (∀ x ∈ acc, x ∈ res) ∧
+        ∀ x ∈ l, ∃ c ∈ res, Dns.Name.Equiv c x := by
+  intro l
+  induction l with
+  | nil => intro acc _ hacc hp; exact ⟨hacc, hp, fun x hx => hx, fun x hx => by cases hx⟩
+  | cons n l ih =>
+    intro acc hl hacc hp
+    simp only [List.foldl_cons]
+    by_cases hex : ∃ m ∈ acc, Dns.Name.Equiv m n
+    · rw [ite_t hex]
+      obtain ⟨h1, h2, h3, h4⟩ := ih acc (fun x hx => hl x (List.mem_cons_of_mem _ hx)) hacc hp
+      refine ⟨h1, h2, h3, fun x hx => ?_⟩
+      rcases List.mem_cons.mp hx with rfl | hx
+      · obtain ⟨m, hm, he⟩ := hex
+        exact ⟨m, h3 m hm, he⟩
+      · exact h4 x hx
+    · rw [ite_f hex]
+      have hnt := hl n (List.mem_cons_self ..)
+      have hacc' : ∀ x ∈ acc ++ [n], x ∈ top := by
+        intro x hx; rcases List.mem_append.mp hx with hx | hx
+        · exact hacc x hx
+        · rw [List.mem_singleton] at hx; rw [hx]; exact hnt
+      have hp' : (acc ++ [n]).Pairwise R := by
+        rw [List.pairwise_append]
+        refine ⟨hp, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
+        rw [List.mem_singleton] at hb; subst hb
+        exact hR a (hacc a ha) _ hnt (fun he => hex ⟨a, ha, he⟩)
+      obtain ⟨h1, h2, h3, h4⟩ := ih (acc ++ [n]) (fun x hx => hl x (List.mem_cons_of_mem _ hx))
+        hacc' hp'
+      refine ⟨h1, h2, fun x hx => h3 x (List.mem_append_left _ hx), fun x hx => ?_⟩
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact ⟨x, h3 x (List.mem_append_right _ (List.mem_singleton_self _)), eqv_refl _⟩
+      · exact h4 x hx
+
+/-- The cuts' shape for any filters and fold that compute `cutsOf`. -/
+theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Bool)
+    (hpb : ∀ r, pb r = true ↔ (r.type.val = Dns.RRType.ns ∧ Dns.Name.AtOrBelow r.name origin ∧
+      ¬ Dns.Name.Equiv r.name origin))
+    (pt : Dns.Name → Bool)
+    (hpt : ∀ n, pt n = true ↔ ∀ m ∈ (rs.filter pb).map Dns.RR.name,
+      Dns.Name.AtOrBelow n m → Dns.Name.Equiv n m)
+    (g : List Dns.Name → Dns.Name → List Dns.Name)
+    (hg : ∀ acc n, g acc n = if ∃ m ∈ acc, Dns.Name.Equiv m n then acc else acc ++ [n]) :
+    let cuts := (((rs.filter pb).map Dns.RR.name).filter pt).foldl g []
+    (∀ c ∈ cuts, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
+      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
+    cuts.Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
+    (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
+      ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cuts, Dns.Name.AtOrBelow r.name c) := by
+  intro cuts
+  have hgf : g = fun acc n => if ∃ m ∈ acc, Dns.Name.Equiv m n then acc else acc ++ [n] := by
+    funext acc n; exact hg acc n
+  set below := (rs.filter pb).map Dns.RR.name with hbelow
+  set top := below.filter pt with htop
+  have hR : ∀ a ∈ top, ∀ b ∈ top, ¬ Dns.Name.Equiv a b →
+      (¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) := by
+    intro a ha b hb hne
+    rw [htop, List.mem_filter] at ha hb
+    have ha2 := (hpt a).mp ha.2
+    have hb2 := (hpt b).mp hb.2
+    exact ⟨fun h => hne (ha2 b hb.1 h), fun h => hne (eqv_symm (hb2 a ha.1 h))⟩
+  obtain ⟨h1, h2, -, h4⟩ := dedup_fold _ top hR top [] (fun x hx => hx)
+    (by simp) List.Pairwise.nil
+  have hcuts : cuts = top.foldl (fun acc n => if ∃ m ∈ acc, Dns.Name.Equiv m n then acc else acc ++ [n]) [] := by
+    show (((rs.filter pb).map Dns.RR.name).filter pt).foldl g [] = _
+    rw [hgf]
+  rw [hcuts]
+  refine ⟨?_, h2, ?_⟩
+  · intro c hc
+    have := h1 c hc
+    rw [htop, List.mem_filter, hbelow, List.mem_map] at this
+    obtain ⟨⟨r, hr, rfl⟩, -⟩ := this
+    rw [List.mem_filter] at hr
+    have := (hpb r).mp hr.2
+    exact ⟨r, hr.1, this.1, this.2.1, this.2.2, rfl⟩
+  · intro r hr hk hb hne
+    have hmem : r.name ∈ below := by
+      rw [hbelow, List.mem_map]
+      exact ⟨r, List.mem_filter.mpr ⟨hr, (hpb r).mpr ⟨hk, hb, hne⟩⟩, rfl⟩
+    have key : ∀ k, ∀ m ∈ below, m.length ≤ k → ∃ t ∈ top, Dns.Name.AtOrBelow m t := by
+      intro k
+      induction k with
+      | zero =>
+        intro m hm hl
+        refine ⟨m, ?_, below_refl m⟩
+        rw [htop, List.mem_filter]
+        refine ⟨hm, (hpt m).mpr (fun m' _ hab => ?_)⟩
+        have := DnsResponderNames.atOrBelow_length hab
+        exact DnsResponderNames.atOrBelow_equiv_of_length hab (by omega)
+      | succ k ih =>
+        intro m hm hl
+        by_cases htm : ∀ m' ∈ below, Dns.Name.AtOrBelow m m' → Dns.Name.Equiv m m'
+        · exact ⟨m, List.mem_filter.mpr ⟨hm, (hpt m).mpr htm⟩, below_refl m⟩
+        · simp only [not_forall] at htm
+          obtain ⟨m', hm', hab, hne'⟩ := htm
+          have hle := DnsResponderNames.atOrBelow_length hab
+          have hlt : m'.length < m.length := by
+            rcases Nat.lt_or_ge m'.length m.length with h | h
+            · exact h
+            · exact absurd (DnsResponderNames.atOrBelow_equiv_of_length hab (by omega)) hne'
+          obtain ⟨t, ht, hbt⟩ := ih m' hm' (by omega)
+          exact ⟨t, ht, below_trans hab hbt⟩
+    obtain ⟨t, ht, hbt⟩ := key r.name.length r.name hmem (le_refl _)
+    obtain ⟨c, hc, he⟩ := h4 t ht
+    exact ⟨c, hc, below_congr (eqv_refl _) (eqv_symm he) hbt⟩
+
+theorem cutsOf_props (origin : Dns.Name) (rs : List Dns.RR) :
+    (∀ c ∈ cutsOf origin rs, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
+      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
+    (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
+    (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
+      ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
+  unfold cutsOf
+  exact cuts_general origin rs _ (fun r => by simp) _ (fun n => by simp) _
+    (fun acc n => by by_cases h : ∃ m ∈ acc, Dns.Name.Equiv m n <;> simp [h])
+
+end Cuts
+
 /-! ## Lawful arenas -/
 
 theorem ref_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
