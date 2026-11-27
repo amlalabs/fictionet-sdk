@@ -1338,47 +1338,6 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
 
 end PassiveHardError
 
-/-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
-
-private theorem abort_syn_sent_exact {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (hst : row.state = .SynSent) (hrst : row.reset = .None) :
-    ∃ rs : conn.ReopenState, conn.ReopenState.NONE = ok rs ∧ rs.tw_at_far = false ∧ rs.from_tw = false ∧
-    user.Conn.abort bR bM eR eM row = ok (.Ok (),
-      { row with
-        state := .Closed, owes := false, ack_owed := false, changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { row.send with
-          fin := .None,
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
-        recv := { row.recv with
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          early := { row.recv.early with len := 0#usize } },
-        keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-        reopen := rs }) := by
-  obtain ⟨rs, hrs, hftwf, htwf, -⟩ := reopenState_none_full_spec
-  refine ⟨rs, hrs, htwf, hftwf, ?_⟩
-  unfold user.Conn.abort user.Conn.abort_refusal
-  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  have hrow_id : ({ row with state := .SynSent } : conn.Conn B E) = row := by rw [← hst]
-  rw [hrow_id]
-  have hcr : arrive.Conn.close_row bR bM eR eM row =
-      ok { row with
-        state := .Closed, owes := false, ack_owed := false, changed := true,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { row.send with fin := .None },
-        keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-        reopen := rs } := by
-    unfold arrive.Conn.close_row; simp [hrs, hrst, lift, bind_ok]
-  rw [hcr, bind_ok]
-  unfold ring.Ring.clear assemble.Runs.clear
-  simp only [bind_ok]
-
 private theorem cold_mask_clear_deferred_bits (cm : U8) :
     ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) = 0 ∧
     ((cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) = (cm.val &&& conn.COLD_TX.val) ∧
@@ -1560,7 +1519,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hlift : seq.lift_seq row.send.una quoted_seq = ok pos)
     (huna_le : row.send.una.val ≤ pos.val)
     (hpos_lt : pos.val < row.send.max.val)
-    (rs : conn.ReopenState) (htwf : rs.tw_at_far = false) (hftwf : rs.from_tw = false)
+    (rs : conn.ReopenState) (hftwf : rs.from_tw = false)
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -1570,36 +1529,11 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-        if j = at_ then ok (some
-          { row with
-            state := .Closed, owes := false, ack_owed := false, changed := true,
-            keep_alive_owed := conn.KeepAlive.No,
-            cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-            timers := conn.Timers.NONE,
-            send := { row.send with
-              fin := .None,
-              buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
-            recv := { row.recv with
-              buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-              early := { row.recv.early with len := 0#usize } },
-            keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-            reopen := rs })
+        if j = at_ then ok (some (synSentAbortedRow row rs))
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   let row2 : conn.Conn Bf Rn :=
-    { row with
-      state := .Closed, owes := false, ack_owed := false, changed := true,
-      keep_alive_owed := conn.KeepAlive.No,
-      cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-      timers := conn.Timers.NONE,
-      send := { row.send with
-        fin := .None,
-        buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
-      recv := { row.recv with
-        buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-        early := { row.recv.early with len := 0#usize } },
-      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-      reopen := rs }
+    synSentAbortedRow row rs
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -1672,11 +1606,32 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     have := (hrm.state_sync hft).2.2.1; simp [hst] at this; exact this
   have hntw : timeWait inc.agreed inc.proto = false := by
     have := (hrm.state_sync hft).1; simp [hst] at this; exact this
+  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t .abort)]) := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, ⟨_, oldPmtu⟩, _⟩ := htrace
+    have noFeedback : ∀ limit, ie.pathMtuFeedback inc.agreed (proj (entries inc.log)) limit = none := by
+      intro limit
+      apply icmpPathMtuFeedback_none_of_non_mtu
+      · rw [← hv6_eq, ← hkind_eq]
+        rcases hhard_msg with ⟨v4, _, _⟩ | ⟨_, v6kind, _⟩
+        · simp [v4]
+        · simp [v6kind]
+      · rw [← hv6_eq, ← hkind_eq, ← hcode_eq]
+        rcases hhard_msg with ⟨_, _, code⟩ | ⟨v6, _, _⟩
+        · rcases code with code | code <;> simp [code]
+        · simp [v6]
+    apply icmpPathMtuOk_append_icmp oldPmtu t ie [.wire (.closed t .abort)]
+    · intro i ti err; cases i <;> simp [List.getElem?_cons_succ]
+    · dsimp only
+      rw [noFeedback]
+      intro ti limit
+      simp
   obtain ⟨htrace', hno', hend', howed', hpab', hret', hact'⟩ :=
     endpointTraceUntimed_snoc_icmp_closed_abort
       (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened t ie htrace hrm.no_pending_obl hent_le
-      hhard_ie hinf hrm.not_ended hrm.not_awaiting_rst hphase_ss hnla hntw
+      hhard_ie hinf hrm.not_ended hrm.not_awaiting_rst hphase_ss hnla hntw pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
@@ -1795,9 +1750,16 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty l <;> rfl
   have hrep_eq : pendingReports (l ++ es) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
+  have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ es) := by
+    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+    intro ev member time error eq
+    subst ev
+    simp [es, ev1, ev2, x1, x2] at member
   have hKept' : Kept r tcpReading (l ++ es) (h ++ xs) := by
     obtain ⟨_, h2, h3, -⟩ := hRel.kept.allowed
-    refine ⟨⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd'⟩, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', noUnmatched,
+      hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, x2, xs, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading, ie]
@@ -1989,7 +1951,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · intro h1
             rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.1]
             apply htx
-            simp only [coldTx, row2, Bool.or_eq_true] at h1 ⊢
+            simp only [coldTx, row2, synSentAbortedRow, Bool.or_eq_true] at h1 ⊢
             rcases h1 with (((((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h) | h) | h)
             · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))))
             · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))))
@@ -2006,7 +1968,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · intro h2
             rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.2]
             apply hrx
-            simp only [coldRx, row2, Bool.or_eq_true] at h2 ⊢
+            simp only [coldRx, row2, synSentAbortedRow, Bool.or_eq_true] at h2 ⊢
             rcases h2 with (((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h)
             · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))
             · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
@@ -2096,11 +2058,11 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · -- RingWf row2.send.buffer (start = 0, len = 0)
             exact ⟨hwf_i.2.1.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
           · -- RunsInv row2.recv.early (len = 0)
-            refine ⟨Nat.zero_le _, by simp [TcpLayerSackInv.boardOf, SackRecovery.Apart, row2],
-              by simp [TcpLayerSackInv.boardOf, row2]⟩
+            refine ⟨Nat.zero_le _, by simp [TcpLayerSackInv.boardOf, SackRecovery.Apart, row2, synSentAbortedRow],
+              by simp [TcpLayerSackInv.boardOf, row2, synSentAbortedRow]⟩
           · -- row2.state = .Closed
             intro _
-            refine ⟨by simp [row2, hrst_none], by simp [row2, conn.Timers.NONE], hcm_bits.1⟩
+            refine ⟨by simp [row2, synSentAbortedRow, hrst_none], by simp [row2, synSentAbortedRow, conn.Timers.NONE], hcm_bits.1⟩
         · have hwf := hrows.slot_wf j rj hsj
           have hne_id := hslot_ne_nm j rj hja hsj
           refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
@@ -2205,8 +2167,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       reopen_saved_sync := fun j rj c0 ha hftw => by
         obtain ⟨hja, ha0⟩ := hact_other j rj c0 ha
         have hne_id := hslot_ne_nm j rj hja ha0.1
-        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, hrest⟩ := hrows.reopen_saved_sync j rj c0 ha0 hftw
-        exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq], hrest⟩ }
+        obtain ⟨s1, s2, s3, pre, prev, hcs_eq, history, saved⟩ :=
+          hrows.reopen_saved_sync j rj c0 ha0 hftw
+        exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq],
+          by simpa [cs', hne_id] using history, saved⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => hnb.rto_floor j rj c0 (hact_other j rj c0 ha).2 hne
       persist_at_una := fun j rj c0 ha =>
@@ -2216,7 +2180,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       time_wait_exact := fun j rj c0 ha htw => hnb.time_wait_exact j rj c0 (hact_other j rj c0 ha).2 htw
       time_wait_only := fun j rj hsj hntw => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact ⟨by simp [row2, conn.Timers.NONE], htwf⟩
+        · exact ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE], rfl⟩
         · exact hnb.time_wait_only j rj hsj hntw
       user_timeout_valid := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -2224,14 +2188,14 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hnb.user_timeout_valid j rj hsj hne
       idle_positive_and_eligible := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact absurd (by simp [row2, conn.Timers.NONE]) hne
+        · exact absurd (by simp [row2, synSentAbortedRow, conn.Timers.NONE]) hne
         · exact hnb.idle_positive_and_eligible j rj hsj hne
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨by simp [row2, conn.Timers.NONE], fun _ => rfl,
+        · refine ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE], fun _ => rfl,
             fun _ => ⟨rfl, rfl, rfl⟩,
-            fun _ => ⟨by simp [row2, keepAliveDeadline],
-              by simp [row2, userTimeoutDeadline]⟩⟩
+            fun _ => ⟨by simp [row2, synSentAbortedRow, keepAliveDeadline],
+              by simp [row2, synSentAbortedRow, userTimeoutDeadline]⟩⟩
         · exact hnb.idle_deadlines_exact j rj hsj
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -2239,7 +2203,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         · exact hnb.rtt_min_floor j rj hsj
       timers_wake_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · simp [row2, conn.Timers.NONE]
+        · simp [row2, synSentAbortedRow, conn.Timers.NONE]
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne
@@ -2349,7 +2313,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · exact Or.inr (ackDeferredBelow_append_right hdef)
       exact ⟨hack_inc', finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls hval'
         (by rw [show inc'.proto = proj (entries inc'.log) from rfl, hinc'_ent]; exact hend') hack_inc'⟩
-    refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (by rw [hf_clk, ht_eq_eff]) ?_ ?_ ?_
+    refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (t := t)
+      (by rw [hf_clk, ht_eq_eff]) ?_ ?_ ?_ noUnmatched
     · intro n hn c0 hc0
       rw [hnames_iff] at hn
       by_cases hnn : n = nm
@@ -2381,6 +2346,8 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       · exact Or.inr (Or.inl hlt)
       · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact ⟨.Done, s', harr, trivial, Or.inl ⟨es, hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+
+#print axioms arrive_icmp_abort_syn_sent
 
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_impl`) -/
 
@@ -2745,7 +2712,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   rw [hrow1_eq] at hrep_prefix
                   have hrst_none : row.reset = conn.Reset.None :=
                     hrows.live_no_reset at_ row hslot (by rw [hst_ss]; intro hc; cases hc)
-                  obtain ⟨rs, _, htwf, hftwf, habort⟩ := abort_syn_sent_exact
+                  obtain ⟨rs, _, hftwf, habort, _⟩ := abort_syn_sent_exact
                     mem.coreconvertAsRefSelf_BufferSliceU8Inst
                     mem.coreconvertAsMutSelf_BufferSliceU8Inst
                     mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -2753,19 +2720,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     row hst_ss hrst_none
                   simp only [bind_ok, ↓reduceIte, habort] at hrep_prefix
                   let row2 : conn.Conn Bf Rn :=
-                    { row with
-                      state := .Closed, owes := false, ack_owed := false, changed := true,
-                      keep_alive_owed := conn.KeepAlive.No,
-                      cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-                      timers := conn.Timers.NONE,
-                      send := { row.send with
-                        fin := .None,
-                        buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
-                      recv := { row.recv with
-                        buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-                        early := { row.recv.early with len := 0#usize } },
-                      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-                      reopen := rs }
+                    synSentAbortedRow row rs
                   let s' : Tcp M Bf Rn Rw Ow :=
                     if row.reports.pending then { s1 with rows := row_mut_back (some row2), reports_owed := true }
                     else { s1 with rows := row_mut_back (some row2) }
@@ -2774,7 +2729,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     cases hp : row.reports.pending <;> simpa [hp] using hrep_prefix
                   refine arrive_icmp_abort_syn_sent now eff p e at_ row msg v6 qseq pos hRel heff
                     (harr_of s' hrep_ok) hslot hst_ss (sentSyn (by omega) hst_ss) hproto6 hqpair_row hqseq_spec rfl
-                    hkind_eq hcode_eq hhard_msg hlift huna_le hpos_lt rs htwf hftwf
+                    hkind_eq hcode_eq hhard_msg hlift huna_le hpos_lt rs hftwf
                     ⟨by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                      by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl, by dsimp [s']; split <;> rfl,
                      by dsimp [s']; split <;> rfl,
