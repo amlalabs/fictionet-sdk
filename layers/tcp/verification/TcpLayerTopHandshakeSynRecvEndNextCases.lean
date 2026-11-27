@@ -257,7 +257,8 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
+    (sv : conn.Incarnation) (mask : U8)
+    (present : row.reopen.saved = some sv)
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -290,19 +291,15 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some (restoredRow { row with now := n' } tws mask w)))
-    -- `restore_time_wait_spec`.
-    (hw : w.val = row.reopen.saved.time_wait_at.val)
+      ok (some (restoredRow { row with now := n' } sv mask)))
+    (hnoProbe : sv.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    -- The TIME-WAIT log's path MTU events (`reopen_saved_sync` does not carry `path_room`;
-    -- open item) and its times before the row's clock (`restore_time_wait` sets the alive clocks to it).
+    -- The restored liveness clocks start at the arrival clock.
     (hopen : ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      (∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) ∧
       (∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val) ∧
       (∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val))
     -- `restore_time_wait_spec`.
-    (hcold : ColdMaskSound (restoredRow { row with now := n' } tws mask w)) :
+    (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -314,23 +311,29 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
   have hact_row : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hm⟩
-  obtain ⟨_, _, hreop, pre, prev, hcs_pp, hsv⟩ := savedTw_of_rowsInv hRows hact_row hftw
+  obtain ⟨_, hreop, saved, pre, prev, hs, hcs_pp, hsv⟩ :=
+    savedTw_of_rowsInv hRows hact_row hftw
+  rw [present] at hs
+  obtain rfl := Option.some.inj hs
   have hinit : init = pre ++ [prev] := by
     have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_pp]; simp
     exact List.append_cancel_right h0
   subst hinit
-  obtain ⟨hpath, hrx_t, hka_t⟩ := hopen pre prev hcs_pp
+  obtain ⟨hrx_t, hka_t⟩ := hopen pre prev hcs_pp
   have hsv2 := hsv
-  unfold SavedTw at hsv2
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv2
   dsimp only at hsv2
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnoack, -, -, -, -, -⟩ := hsv2
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, hnoack, _⟩ := hsv2
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inr hftw) hcs_nm hm hact
     hxt hfits hretRoute hrecv
-  have H := endNextStep_restore tws mask w hR hRows hslot hst hcs_pp hreop hsv hm hact
+  have H := endNextStep_restore sv mask hR hRows hNB hslot hst hcs_pp hreop hsv hm hact
     hxt hfits hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' hat
-    hw hmask hpath hcold hrx_t hka_t
+    hnoProbe hmask hcold hrx_t hka_t
   -- The TIME-WAIT log ended with the SYN that reopened it, and met its ACK deadlines.
   have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
     have := (hR.1 nm hm.in_names).2.1
@@ -339,7 +342,7 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
   have hfol : Follows ((pre.getLast?.map Inc.toConn).or none) prev.toConn inc.toConn :=
     linked_last_follows none pre prev inc hlk
   obtain ⟨y, _, my, hlast, _⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
-      inc.carried = [.entry (.received z my)] := by
+      inc.carried = reopenCarried prev.log z my := by
     have h3' := hfol.2.2
     rw [show inc.toConn.start = .reopened from hreop] at h3'
     exact h3'

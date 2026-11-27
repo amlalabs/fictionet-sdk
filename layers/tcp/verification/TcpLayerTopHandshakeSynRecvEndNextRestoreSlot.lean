@@ -11,13 +11,6 @@ the next log is `resumedNext`, the TIME-WAIT log without the SYN that reopened
 it. The TIME-WAIT log and the saved state come from
 `RowsInv.reopen_saved_sync` (`SavedTw`).
 
-It takes as hypotheses what the invariant and the Rust do not give yet
-(board, Worker 2, 18:05 and 18:27): of the invariant, the saved state's
-timestamp offset, receive shift, shifts, MSS bound and settings bounds, the
-TIME-WAIT log's phase, SYN acknowledged, owed replies and pending ACKs, sent
-bytes after `row.now`, SYNs' window scale, and that the SYN-RECEIVED log is
-not a resumed one; of the row, its cold mask, Karn sample, SACK runs,
-keep-alive state, unacknowledged count and (v2.1) `last_send`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -105,63 +98,85 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SlotWf` of the TIME-WAIT row against the resumed log. -/
 theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)} {nm : Nat}
-    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
-    (hsv : SavedTw laws config key row inc prev) (hst : row.state = .SynReceived)
+    (sv : conn.Incarnation) (mask : U8)
+    (hsv : SavedTw laws config key row inc prev sv) (hst : row.state = .SynReceived)
     (hwf : SlotWf laws config last l nm row)
-    (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row tws mask w)
+    (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (restoredRow row sv mask)
       (resumedNext prev inc))
-    (hshifts : row.reopen.saved.agreed.send_shift.val ≤ 14 ∧ row.reopen.saved.agreed.receive_shift.val ≤ 14)
-    (hka : row.reopen.saved.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row.reopen.saved.keep_alive_ms.val ∧ row.reopen.saved.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (hut : row.reopen.saved.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row.reopen.saved.user_timeout_ms.val ∧ row.reopen.saved.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) (restoredRow row tws mask w)) :
-    SlotWf laws config (some (resumedNext prev inc)) l' nm (restoredRow row tws mask w) := by
-  unfold SavedTw at hsv
+    (hshifts : sv.agreed.send_shift.val ≤ 14 ∧ sv.agreed.receive_shift.val ≤ 14)
+    (hka : row.settings.keep_alive_ms = seq.FAR ∨
+      (1 ≤ row.settings.keep_alive_ms.val ∧ row.settings.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (hut : row.settings.user_timeout_ms = seq.FAR ∨
+      (1 ≤ row.settings.user_timeout_ms.val ∧ row.settings.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (hconfig : row.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) (restoredRow row sv mask)) :
+    SlotWf laws config (some (resumedNext prev inc)) l' nm (restoredRow row sv mask) := by
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _, s17, s18, s19, s20, s21, _, _, _, _, s26, s27, s28, s29, s30, s31, s32, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s69, s70, s71, _⟩ := hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _,
+    s17, s18, s19, s20, s21, _, _, _, _, s26, s27, s28, s29, s30, s31, s32,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, s50, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, s68, s69, s70, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    s97, s98, _, _, _, _, _, _, _, s106⟩ := hsv
   obtain ⟨at', hfin, _, hat_lt⟩ := s15
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   unfold SlotWf at hwf ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, a10, _, _, _, _, _, hF⟩ := hwf
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, _, b22, b23, _, b25, _, _,
-    _, b29, _, _, _, hgen⟩ := hF hft
+  obtain ⟨a1, a2, a3, a4, a5, a6, _, _, a9, _, _, _, _, _, _, hF⟩ := hwf
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b17, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hgen⟩ :=
+    hF hft
+  have hcfg : (restoredRow row sv mask).rtt_config = row.rtt_config := by
+    exact s106.rtt_config.trans hconfig.symm
+  have hchallenge : (restoredRow row sv mask).challenge.count.val ≤ row.settings.challenge_limit.val := by
+    show (if sv.challenge.count > row.settings.challenge_limit
+        then row.settings.challenge_limit else sv.challenge.count).val ≤ row.settings.challenge_limit.val
+    split
+    · exact Nat.le_refl _
+    · scalar_tac
+  have huna : (restoredRow row sv mask).send.una = sv.send.max := s97
+  have hnext : (restoredRow row sv mask).send.next = sv.send.max := s98
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
-    runsInv_empty _ _ _ _, a9, a10, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
-    fun _ => ⟨s17, Nat.le_of_lt s18, Nat.le_refl _, Nat.le_refl _, s19,
-      by show row.reopen.saved.send_max.val - row.reopen.saved.send_max.val ≤ 1073741826; omega, s21, s20,
-      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, b17, s69, s70, s71,
-      Nat.le_refl _, b22, b23, Nat.le_refl _, b25, s50, ?_, ?_, b29, resumedNext prev inc, rfl, hm', hgen⟩⟩
-  · show (if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+    runsInv_empty _ _ _ _, a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
+    fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
+      by rw [hnext]; exact Nat.le_refl _, s19,
+      by rw [huna]; show sv.send.max.val - sv.send.max.val ≤ 1073741826; omega, s21, s20,
+      hshifts.1, hshifts.2, s26, Nat.le_of_lt s27, s28, s29, s30, s32, by rw [hcfg]; exact b17, s68, s69, s70,
+      Nat.le_refl _, s106.una_since, s106.outstanding_since, Nat.le_refl _, s106.tx_checksum_mtu,
+      s50, ?_, ?_, s106.probe_since, resumedNext prev inc, rfl, hm', hgen⟩⟩
+  · show (if (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR
         then conn.Idle.Off else conn.Idle.On) = conn.Idle.Off ↔
-        (row.reopen.saved.keep_alive_ms = seq.FAR ∧ row.reopen.saved.user_timeout_ms = seq.FAR)
+        (row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR)
     rw [← and_eq_far_iff]
-    by_cases h : (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
+    by_cases h : (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR
     · simp [h]
     · simp [h]
   · intro at'' h''
-    have h3 : row.reopen.saved.send_fin = conn.Fin.Sent at'' := h''
+    rw [huna]
+    have h3 : sv.send.fin = conn.Fin.Sent at'' := h''
     rw [hfin] at h3; cases h3
     refine ⟨fun h => absurd h ?_, fun _ => rfl⟩
-    show ¬ row.reopen.saved.send_max.val ≤ at'.val
+    show ¬ sv.send.max.val ≤ at'.val
     omega
-  · show row.reopen.saved.recv_edge.val - row.reopen.saved.recv_next.val ≤
-      ((bufLaw laws).view row.recv.buffer.storage).length - (0#usize : Usize).val
+  · show sv.recv.edge.val - sv.recv.next.val ≤
+      ((bufLaw laws).view row.recv_buffer.storage).length - (0#usize : Usize).val
     rw [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
     exact s31
 
 /-- `NotBeforeInv`'s facts of the TIME-WAIT row's slot. -/
-theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
-    (hsv : SavedTw laws config key row inc prev)
+theorem restoredRow_timers (sv : conn.Incarnation) (mask : U8)
+    (hsv : SavedTw laws config key row inc prev sv)
     (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
-    (hw : w.val = row.reopen.saved.time_wait_at.val) :
-    let R := restoredRow row tws mask w
+    (hnoProbe : sv.keep_alive_owed = conn.KeepAlive.No) :
+    let R := restoredRow row sv mask
     let d := resumedNext prev inc
     R.timers.retransmit = seq.FAR ∧ R.timers.persist = seq.FAR ∧ R.timers.idle = seq.FAR ∧
     R.user_timeout_at = seq.FAR ∧
     (R.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-      R.reopen.tw_at_far =
+      R.tw_at_far =
         decide (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
     (R.timers.idle.val = min R.keep_alive_at.val R.user_timeout_at.val ∧
       (R.keep_alive_ms = seq.FAR → R.keep_alive_owed = conn.KeepAlive.No) ∧
@@ -174,7 +189,7 @@ theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
       min R.timers.retransmit.val (min R.timers.ack.val (min R.timers.time_wait.val
         (min R.timers.persist.val R.timers.idle.val))) := by
   intro R d
-  unfold SavedTw at hsv
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s39, s40, _⟩ := hsv
   have hP : d.proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -185,11 +200,11 @@ theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
   have hpe : R.timers.persist = seq.FAR := hNONE.2.1
   have hak : R.timers.ack = seq.FAR := hNONE.2.2.1
   have hid : R.timers.idle = seq.FAR := hNONE.2.2.2
-  have htw : R.timers.time_wait = row.reopen.saved.time_wait_at := rfl
-  have hwk : R.timers.wake = w := rfl
+  have htw : R.timers.time_wait = sv.timers.time_wait := rfl
+  have hwk : R.timers.wake = sv.timers.time_wait := rfl
   have hkaR : R.keep_alive_at = seq.FAR := rfl
   have hutR : R.user_timeout_at = seq.FAR := rfl
-  have hkoR : R.keep_alive_owed = conn.KeepAlive.No := rfl
+  have hkoR : R.keep_alive_owed = conn.KeepAlive.No := hnoProbe
   have hstR : R.state = .TimeWait := rfl
   refine ⟨hrt, hpe, hid, hutR, ⟨by rw [htw, hP]; exact s39, by rw [hP]; exact s40⟩,
     ⟨by rw [hid, hkaR, hutR, Nat.min_self], fun _ => hkoR, fun _ => ⟨hkaR, hutR, hkoR⟩,
@@ -202,8 +217,8 @@ theorem restoredRow_timers (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
     unfold userTimeoutDeadline
     rw [hstR]
     simp
-  · rw [hrt, hak, htw, hpe, hid, hwk, hw]
-    have hle : row.reopen.saved.time_wait_at.val ≤ seq.FAR.val := by
+  · rw [hrt, hak, htw, hpe, hid, hwk]
+    have hle : sv.timers.time_wait.val ≤ seq.FAR.val := by
       rw [s39]; exact Nat.min_le_right _ _
     rw [Nat.min_self, Nat.min_eq_left hle, Nat.min_eq_right hle, Nat.min_eq_right hle]
 
@@ -242,15 +257,15 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {prev inc : Inc Msg} {s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {nm : Nat}
-    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
-    (hsv : SavedTw laws config key row inc prev)
+    (sv : conn.Incarnation) (mask : U8)
+    (hsv : SavedTw laws config key row inc prev sv)
     (y : Rx) (my : RecvMore) (hlast : prev.log.getLast? = some (.entry (.received y my)))
     (howedR : owedReplies prev.agreed prev.proto.dropLast = [])
     (hnoack : ∀ idx rx, prev.proto.dropLast[idx]? = some (.received rx) →
       TcpProtoSpec.needsAck prev.agreed (prev.proto.dropLast.take idx) rx = true →
       ∃ k tx, idx < k ∧ prev.proto.dropLast[k]? = some (.sent tx) ∧
         TcpProtoSpec.acksRx prev.agreed (prev.proto.dropLast.take idx) rx tx = true) :
-    let R := restoredRow row tws mask w
+    let R := restoredRow row sv mask
     let d := resumedNext prev inc
     (TcpProtoSpec.owedReplies d.agreed d.proto ≠ [] → RowReadyOrDeferred R) ∧
     (∀ idx rx, d.proto[idx]? = some (.received rx) →
@@ -270,7 +285,7 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       RowReadyOrDeferred R ∨ R.send.una.val < R.send.max.val ∨ R.timers.persist ≠ seq.FAR ∨
       seq.FAR.val ≤ s'.clock.val + max 1000 R.rtt.rto.val) := by
   intro R d
-  unfold SavedTw at hsv
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, s15, _, _, _, _, _, _, _, s23, s24, _⟩ := hsv
   obtain ⟨at', hfin, _, _⟩ := s15
@@ -289,40 +304,40 @@ theorem restoredRow_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     unfold earliestOutstanding at h
     simp [s23, s24] at h
   · intro h
-    have h' : row.reopen.saved.send_fin = conn.Fin.Queued := h
+    have h' : sv.send.fin = conn.Fin.Queued := h
     rw [hfin] at h'
     cases h'
 
 theorem restoredRow_receive_shift {Bf Rn : Type} {config : memory.Config}
-    {row : conn.Conn Bf Rn} (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
-    (h : row.reopen.saved.agreed.receive_shift.val =
-      (match row.reopen.saved.agreed.scaling with
+    {row : conn.Conn Bf Rn} (sv : conn.Incarnation) (mask : U8)
+    (h : sv.agreed.receive_shift.val =
+      (match sv.agreed.scaling with
        | .On => tcpShiftFor config.receive_bytes.val
        | .Off => 0)) :
-    (restoredRow row tws mask w).agreed.receive_shift.val =
-      (match (restoredRow row tws mask w).state, (restoredRow row tws mask w).agreed.scaling with
+    (restoredRow row sv mask).agreed.receive_shift.val =
+      (match (restoredRow row sv mask).state, (restoredRow row sv mask).agreed.scaling with
        | .SynSent, _ => tcpShiftFor config.receive_bytes.val
        | _, .On => tcpShiftFor config.receive_bytes.val
        | _, .Off => 0) := by
-  show row.reopen.saved.agreed.receive_shift.val =
-    (match conn.State.TimeWait, row.reopen.saved.agreed.scaling with
+  show sv.agreed.receive_shift.val =
+    (match conn.State.TimeWait, sv.agreed.scaling with
      | .SynSent, _ => tcpShiftFor config.receive_bytes.val
      | _, .On => tcpShiftFor config.receive_bytes.val
      | _, .Off => 0)
   rw [h]
-  cases row.reopen.saved.agreed.scaling <;> rfl
+  cases sv.agreed.scaling <;> rfl
 
-theorem restoredRow_now {Bf Rn : Type} (row : conn.Conn Bf Rn) (tws : conn.TimeWaitSaved)
-    (mask : U8) (w : U64) : (restoredRow row tws mask w).now = row.now := rfl
+theorem restoredRow_now {Bf Rn : Type} (row : conn.Conn Bf Rn) (sv : conn.Incarnation)
+    (mask : U8) : (restoredRow row sv mask).now = row.now := rfl
 
 /-- Facts of the TIME-WAIT row itself for its slot. -/
 theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {prev inc : Inc Msg}
-    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
-    (hsv : SavedTw laws config key row inc prev)
+    (sv : conn.Incarnation) (mask : U8)
+    (hsv : SavedTw laws config key row inc prev sv)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val)) :
-    let R := restoredRow row tws mask w
+    let R := restoredRow row sv mask
     R.state ≠ .Closed ∧ R.state ≠ .SynSent ∧ R.state ≠ .Listen ∧ (R.state ≠ .TimeWait → False) ∧
     ((R.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) ∧
@@ -331,26 +346,27 @@ theorem restoredRow_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         R.state = .SynSent ∨ R.state = .SynReceived ∨ R.state = .FinWait1 ∨ R.state = .Closing)) ∧
     ((R.state = .Closed → R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
       (R.state = .Listen →
-        R.send.fin = conn.Fin.None ∧ R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧
+        R.send.fin = conn.Fin.None ∧ R.recv.fin = false ∧ R.recv_buffer.len = 0#usize ∧
         R.recv.edge.val - R.recv.next.val ≤ 1073741824) ∧
       (R.state = .SynSent →
-        R.recv.fin = false ∧ R.recv.buffer.len = 0#usize ∧ R.send.max.val ≤ R.send.iss.val + 1 ∧
-        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧ R.recv.early.len = 0#usize)) ∧
-    (R.send.max.val ≤ textStart R + R.send.buffer.len.val +
+        R.recv.fin = false ∧ R.recv_buffer.len = 0#usize ∧ R.send.max.val ≤ R.send.iss.val + 1 ∧
+        R.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧ R.early.len = 0#usize)) ∧
+    (R.send.max.val ≤ textStart R + R.send_buffer.len.val +
       (match R.send.fin with | .Sent at' => if R.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) ∧
-    ¬ (0 < R.send.buffer.len.val) := by
+    ¬ (0 < R.send_buffer.len.val) := by
   intro R
-  unfold SavedTw at hsv
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv
   dsimp only at hsv
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s18, _⟩ := hsv
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s18, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hLastUna, _, _, _, _, _, _, _, _⟩ := hsv
   have hst : R.state = .TimeWait := rfl
-  have hlen : R.send.buffer.len.val = 0 := rfl
-  have hts_R : textStart R = row.reopen.saved.send_max.val := by
-    show max row.reopen.saved.send_max.val (row.reopen.saved.send_iss.val + 1) = _
+  have hlen : R.send_buffer.len.val = 0 := rfl
+  have hts_R : textStart R = sv.send.max.val := by
+    show max sv.send.una.val (sv.send.iss.val + 1) = _
+    rw [hLastUna]
     omega
-  have huna : R.send.una = row.reopen.saved.send_max := rfl
-  have hiss : R.send.iss = row.reopen.saved.send_iss := rfl
-  have hmax : R.send.max = row.reopen.saved.send_max := rfl
+  have huna : R.send.una = sv.send.max := hLastUna
+  have hiss : R.send.iss = sv.send.iss := rfl
+  have hmax : R.send.max = sv.send.max := rfl
   refine ⟨(by rw [hst]; intro h; cases h), (by rw [hst]; intro h; cases h),
     (by rw [hst]; intro h; cases h), fun h => h hst,
     (fun h => by rw [← hmask]; exact h), ⟨fun h => ?_, fun h => ?_⟩,
@@ -371,14 +387,15 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {pre : List (Inc Msg)} {prev inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (tws : conn.TimeWaitSaved) (mask : U8) (w : U64)
+    (sv : conn.Incarnation) (mask : U8)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = pre ++ [prev, inc])
     (hreop : inc.start = .reopened)
-    (hsv : SavedTw laws config key row inc prev)
+    (hsv : SavedTw laws config key row inc prev sv)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -410,19 +427,13 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ =
-      ok (some (restoredRow { row with now := n' } tws mask w)))
-    -- `restore_time_wait_spec`.
-    (hw : w.val = row.reopen.saved.time_wait_at.val)
+      ok (some (restoredRow { row with now := n' } sv mask)))
+    (hnoProbe : sv.keep_alive_owed = .No)
     (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    -- The TIME-WAIT log's path MTU events (`RowMatchesInc.path_room` of the row
-    -- before the reopening SYN; v2.2 `reopen_saved_sync` does not carry it yet).
-    (hpath : ∀ e ∈ prev.proto.dropLast, ∀ t n,
-      (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
-    -- Facts of the row `restore_time_wait` does not set yet (board, Worker 2, 18:05 and 18:27).
-    (hcold : ColdMaskSound (restoredRow { row with now := n' } tws mask w))
+    (hcold : ColdMaskSound (restoredRow { row with now := n' } sv mask))
     (hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ n'.val)
     (hka_t : ∀ t0, lastKeepAliveTime prev.agreed prev.proto.dropLast = some t0 → t0 ≤ n'.val) :
-    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow { row with now := n' } tws mask w) (pre ++ [prev])
+    EndNextStep mem laws config key s s' cs l now at_ row (restoredRow { row with now := n' } sv mask) (pre ++ [prev])
       inc x m (resumedNext prev inc) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -436,21 +447,26 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     exact this
   have hfol : Follows ((pre.getLast?.map Inc.toConn).or none) prev.toConn inc.toConn :=
     linked_last_follows none pre prev inc hlk
-  obtain ⟨y, _, my, hlast, _⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
-      inc.carried = [.entry (.received z my)] := by
+  obtain ⟨y, z, my, hlast, hcarry⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
+      inc.carried = reopenCarried prev.log z my := by
     have h3 := hfol.2.2
     rw [show inc.toConn.start = .reopened from hreop] at h3
     exact h3
   have hsv' := hsv
-  unfold SavedTw at hsv'
+  unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at hsv'
   dsimp only at hsv'
-  obtain ⟨s1, _, s3, _, _, _, howedR, _, _, s10, _, _, _, s14, s15, _, _, s18, _, _, _, _, s23, s24, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, hphase, hsynAcked, hnoack, hsent, hmss, hsh1, hsh2,
-    hka, hut, hsyns, _⟩ := hsv'
+  obtain ⟨s1, _, s3, _, _, _, howedR, hPendingOld, _, s10, _, _, _, _, s15, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, s83, s84, hphase, _, hnoack, _, _, hsh1, hsh2, hka, hut, hsyns, hpath, _,
+    _, _, _, _, _, _, _, _, hsavedEnds, hSavedWf⟩ := hsv'
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   -- The saved TIME-WAIT facts after the row's clock step (`reopenBody_now_mono`).
-  have hsv1 : SavedTw laws config key { row with now := n' } inc prev := by
-    have h0 : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev row.reopen.saved
-        row.reopen.prev_max row.ends ((bufLaw laws).view row.recv.buffer.storage).length row.now.val :=
+  have hsv1 : SavedTw laws config key { row with now := n' } inc prev sv := by
+    have h0 : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings
+        row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row.now.val :=
       hsv
     exact TcpLayerTopTimersTickSlot.reopenBody_now_mono h0 hn
   have hshifts := And.intro hsh1 hsh2
@@ -464,17 +480,46 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hnames : nm ∈ names (toHostLog (l ++ [endEv nm inc.pair x m])) := by
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
     exact List.mem_append_left _ hm.in_names
-  have hr1 : row.retrans.r1_ms.val = 3000 := by rw [(hRows.retrans_limits_wf at_ row hslot).1]; rfl
-  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
-      (restoredRow { row with now := n' } tws mask w) (resumedNext prev inc) :=
-    restoredRow_match tws mask w hsv1 (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hr1 y my hlast hnames hpath hrx_t hka_t
-  obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv1 y my hlast hw
-  obtain ⟨dOwed, dAck, dRto, dFin⟩ := restoredRow_due (s' := s')
-    (l := l ++ [endEv nm inc.pair x m]) (nm := nm) tws mask w hsv1 y my hlast howedR hnoack
   have hro : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [prev, inc]) := by
     have := (hR.1 nm hm.in_names).2.2.2.1
     rw [hcs_nm] at this
     exact this
+  have hTime : z.t = y.t := by
+    obtain ⟨y', z', rest, hy', _, hz', ht, _, _⟩ :=
+      (incReopens_last_pair pre prev inc hro hreop net hnet).2.2.1
+    have hy : prev.proto.getLast? = some (.received y) := by
+      obtain ⟨before, hbefore⟩ := List.getLast?_eq_some_iff.mp hlast
+      change (proj (entries prev.log)).getLast? = _
+      rw [hbefore, TcpProtoSpec.HostCalls.Uniq.entries_append,
+        TcpProtoSpec.HostCalls.Uniq.proj_append]
+      simp [entries, proj, Entry.event?]
+    have hz : inc.proto = .received z :: proj (entries inc.own) := by
+      change proj (entries (inc.carried ++ inc.own)) = _
+      rw [TcpProtoSpec.HostCalls.Uniq.entries_append,
+        TcpProtoSpec.HostCalls.Uniq.proj_append, hcarry, reopenCarried_proj]
+      rfl
+    rw [hy] at hy'
+    cases hy'
+    rw [hz] at hz'
+    cases hz'
+    exact ht
+  have hasOld : prev ∈ (pre ++ [prev]) ++ [inc] := by simp
+  have hasCurrent : inc ∈ (pre ++ [prev]) ++ [inc] := by simp
+  obtain ⟨_, _, _, oldTrace⟩ := hrec.2.2.2.2.2.2.2.2 prev hasOld
+  obtain ⟨_, _, _, currentTrace⟩ := hrec.2.2.2.2.2.2.2.2 inc hasCurrent
+  have hEntryTime := resumedNext_entryTimes prev inc y z my hlast
+    (by rw [hcarry, reopenCarried_getLast]) hTime oldTrace.2.1 currentTrace.2.1
+  obtain ⟨hdOk, hdPending⟩ :=
+    incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
+      prev inc hnet_inc hetu hPendingOld hEntryTime
+  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+      (restoredRow { row with now := n' } sv mask) (resumedNext prev inc) :=
+    restoredRow_match sv mask hsv1 (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst y my hlast
+      ⟨z, my, hcarry⟩ hdPending hnames hpath hrx_t hka_t
+  obtain ⟨hrt, hpe, hid, hutR, htwe, hidle, hwake⟩ :=
+    restoredRow_timers sv mask hsv1 y my hlast hnoProbe
+  obtain ⟨dOwed, dAck, dRto, dFin⟩ := restoredRow_due (s' := s')
+    (l := l ++ [endEv nm inc.pair x m]) (nm := nm) sv mask hsv1 y my hlast howedR hnoack
   have hv' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
       (inc.proto ++ [.received x]) := by
     obtain ⟨net1, hnet1, htr1, _⟩ := hinc1_closed
@@ -487,7 +532,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     have h := hetu.2.2.2.2.1
     rwa [hJ] at h
   obtain ⟨rNC, rNS, rNL, rTW, rDef, rSyn, rPre, rSmb, rLen⟩ :=
-    restoredRow_rows tws mask w hsv1 hmask
+    restoredRow_rows sv mask hsv1 hmask
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs', match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
@@ -498,8 +543,7 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         have hgl : (pre ++ [prev]).getLast? = some prev := List.getLast?_concat
         rw [hgl]
         exact follows_resumedNext prev inc x m hact hreop,
-      d_ok := incOk_resumedNext (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig net
-        prev inc hnet_inc hetu,
+      d_ok := hdOk,
       reopens := restore_reopens net hro hreop hnres hact hnet hv' hvold, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
       list_end := by
         intro aw haw
@@ -537,19 +581,24 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         rw [restoredRow_now]
         exact hn',
       deferred_bit := rDef,
-      rx_storage := rfl, rtt_config := rfl, from_tw := rfl, ends_eq := fun _ => rfl,
-      retrans_wf := ⟨(hRows.retrans_limits_wf at_ row hslot).1,
-        (hRows.retrans_limits_wf at_ row hslot).2.1, s77⟩,
+      rx_storage := rfl,
+      rtt_config := hSavedWf.rtt_config.trans (hNb.rtt_min_floor at_ row hslot).2.symm,
+      from_tw := rfl, ends_eq := fun _ => hsavedEnds,
+      retrans_wf := hSavedWf.r2_syn_ms,
       syn_una_iss := fun _ => rSyn,
-      ts_offset := fun _ => s85, receive_shift := fun _ => restoredRow_receive_shift tws mask w s86,
+      ts_offset := fun _ => by
+        change sv.send_cold.ts_offset.val = _
+        rw [show (restoredRow { row with now := n' } sv mask).ends = row.ends from hsavedEnds]
+        exact s83,
+      receive_shift := fun _ => restoredRow_receive_shift sv mask s84,
       pre_sync := rPre, send_max_le_buf := fun _ => rSmb,
-      slot_wf := restoredRow_slotWf tws mask w hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts
-        hka hut (runsInv_empty _ _ _ _),
+      slot_wf := restoredRow_slotWf sv mask hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts
+        hka hut (hNb.rtt_min_floor at_ row hslot).2 (runsInv_empty _ _ _ _),
       unique_listen := fun h => absurd h rNL,
       rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
       persist_at_una := fun h => absurd hpe h,
       fin_ready := fun h => by
-        have h' : row.reopen.saved.send_fin = conn.Fin.Queued := h
+        have h' : sv.send.fin = conn.Fin.Queued := h
         rw [hfin] at h'
         simp at h',
       start_clean := fun h => by
@@ -569,14 +618,9 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       zwp_armed := fun _ _ h => absurd h rLen,
       fin_progress := dFin,
       unsent_progress := fun _ h => absurd h rLen }
-  · -- d_clean
-    intro z mz hcar
-    exfalso
-    have h14 := s14
-    have hc : entries prev.log.dropLast = [.received z mz] := by
-      have : (resumedNext prev inc).carried = prev.log.dropLast := rfl
-      rw [← this, hcar]; rfl
-    rw [hc] at h14
-    simp [Entry.closeCall] at h14
+  · intro _ _ hcar
+    cases hcar.1
+
+#print axioms endNextStep_restore
 
 end TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
