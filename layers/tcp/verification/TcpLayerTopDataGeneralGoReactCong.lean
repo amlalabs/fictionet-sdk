@@ -240,7 +240,12 @@ theorem congestion_burst_ok {Secret : Type}
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
-        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+        (match e' with
+         | .lossDetected _ _ | .timerExpired _ => False
+         | .congestion _ c' =>
+             reactionEnd tr i ≤ k →
+             ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+         | _ => True)) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i' < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [Entry.congestion t c])[k]?,
             congestionNow ((tr ++ [Entry.congestion t c]).take k) with

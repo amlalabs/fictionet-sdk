@@ -192,7 +192,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
         lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
-        (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+        (match e' with
+         | .lossDetected _ _ | .timerExpired _ => False
+         | .congestion _ c' =>
+             reactionEnd tr i ≤ k →
+             ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+         | _ => True)) →
       (((List.range (tr.length + 1)).filter (fun k => decide (i' < k ∧ k ≤ tr.length))).map fun k =>
         match (tr ++ [e])[k]?, congestionNow ((tr ++ [e]).take k) with
         | some (Entry.congestion _ c0), some pc => if cubicOn ((tr ++ [e]).take k) = false then c0.cwnd - pc.cwnd else 0
@@ -862,11 +867,6 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
               reactionEnd_snoc_reaction_of_lt hlti (by omega)
             exact hm (by rw [hre_i_eq]; exact hle) pc' (by rw [take_snoc_of_le (Nat.le_of_lt hk2)]; exact hpc')
           | _ => exact hm
-        have hmid' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
-            (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True) := by
-          intro k hk1 hk2 e' hk
-          have hm := hmid_full k hk1 hk2 e' hk
-          cases e' <;> first | exact hm | trivial
         rw [List.length_append, List.length_singleton]
         rcases he with ⟨t, r, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rep, rfl⟩
         · have hbase := hLossRec.2.2.2.2.1 i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj' hocc
@@ -903,7 +903,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           rw [hflt_eq]; congr 1
           apply List.map_congr_left; intro k hk; rw [List.mem_filter, List.mem_range] at hk
           rw [getElem?_snoc_lt hk.1, take_snoc_of_le (Nat.le_of_lt hk.1)]
-        · exact hcong_lrec5 t c rfl i j s n x m hlti hi hrep i' hii' hi'j hltj hi' hss x' m' hj' hre_end hocc hmid'
+        · exact hcong_lrec5 t c rfl i j s n x m hlti hi hrep i' hii' hi'j hltj hi' hss x' m' hj' hre_end hocc hmid_full
         · have hbase := hLossRec.2.2.2.2.1 i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj' hocc
             (fun k hk1 hk2 e' hk => by rw [hre_end] at hk2; exact hmid_full k hk1 (by omega) e' hk)
           rw [hre_end] at hbase
