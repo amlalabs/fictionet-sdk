@@ -2012,6 +2012,68 @@ theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
     exact ⟨by rw [same], Or.inr (by rw [same]; exact clear),
           by rw [same], by rw [same], Or.inr ⟨by rw [same], by rw [same]; exact retransmit⟩⟩
 
+/-- An ESTABLISHED FIN changes the receive phase while preserving the RTO
+and the cold-mask summary. -/
+theorem arrive_fin_established_frame {c final : conn.Conn B E}
+    (state : c.state = .Established) (bounded : c.recv.next.val < seq.LIMIT.val)
+    (mask : ColdMaskSound c)
+    (run : arrive.Conn.arrive_fin iR iM eR eM c = ok final) :
+    (final.state = .Established ∨ final.state = .CloseWait) ∧
+    final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧
+    final.rtt = c.rtt ∧ ColdMaskSound final := by
+  obtain ⟨actual, eq, repeatFin, firstFin⟩ := arrive_fin_spec iR iM eR eM c bounded
+  rw [run] at eq
+  obtain rfl := TcpLayerArrive.ok_inj eq
+  cases fin : c.recv.fin
+  · obtain ⟨_, _, _, _, sound, established, _⟩ := firstFin fin
+    obtain ⟨off, on⟩ := established state
+    cases idle : c.idle
+    · rw [off idle]
+      refine ⟨Or.inr rfl, rfl, rfl, rfl, ?_⟩
+      change c.incarnation.state = .Established at state
+      simpa only [ColdMaskSound, coldTx, coldRx, conn.Conn.state, state] using sound
+    · obtain ⟨_, _, shape, _⟩ := on idle
+      rw [shape]
+      refine ⟨Or.inr rfl, rfl, rfl, rfl, ?_⟩
+      change c.incarnation.state = .Established at state
+      simpa only [ColdMaskSound, coldTx, coldRx, conn.Conn.state, state] using sound
+  · have notWait : c.state ≠ .TimeWait := by rw [state]; intro impossible; cases impossible
+    rw [(repeatFin fin).2 notWait]
+    exact ⟨Or.inl state, rfl, rfl, rfl, mask⟩
+
+/-- Joining held text on an ESTABLISHED row preserves the native RTO and
+mask whether the join leaves a kept FIN pending or reaches it. -/
+theorem join_early_held_established_frame (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM) {c final : conn.Conn B E} (lo : Nat)
+    (state : c.state = .Established) (sound : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early lo
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (lower : lo ≤ c.recv.next.val) (window : c.recv.next.val ≤ c.recv.edge.val)
+    (bounded : c.recv.edge.val ≤ seq.LIMIT.val)
+    (run : arrive.Conn.join_early_held iR iM eR eM c = ok final) :
+    (final.state = .Established ∨ final.state = .CloseWait) ∧
+    final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧
+    final.rtt = c.rtt ∧ ColdMaskSound final := by
+  obtain ⟨mask, next, buffer, early, joined, _, _, _, _, _, _, _, _, _, assembled⟩ :=
+    join_early_held_before_fin_spec iR iM eR eM lwB lwE c lo sound ring runs lower window
+  let beforeFin := { c with
+    incarnation.ack_owed := true, incarnation.cold_mask := mask,
+    incarnation.recv.next := next, recv_buffer := buffer, early := early }
+  change arrive.Conn.join_early_held iR iM eR eM c =
+    (if next = c.recv_cold.early_fin ∧ next < c.recv.edge
+      then arrive.Conn.arrive_fin iR iM eR eM beforeFin else ok beforeFin) at joined
+  rw [run] at joined
+  by_cases reached : next = c.recv_cold.early_fin ∧ next < c.recv.edge
+  · rw [ite_eq_left reached] at joined
+    have nextLimit : beforeFin.recv.next.val < seq.LIMIT.val := Nat.lt_of_lt_of_le reached.2 bounded
+    exact arrive_fin_established_frame iR iM eR eM (c := beforeFin) state nextLimit assembled joined.symm
+  · rw [ite_eq_right reached] at joined
+    obtain rfl := TcpLayerArrive.ok_inj joined
+    exact ⟨Or.inl state, rfl, rfl, rfl, assembled⟩
+
+#print axioms arrive_fin_established_frame
+#print axioms join_early_held_established_frame
+
 /-- Full text handling retains or explicitly clears the retransmission timer. -/
 private theorem hold_fin_loop_cases (len : Usize) (rc : conn.RecvCold) (at_ : U64)
     (rows : Slice assemble.Run) :
