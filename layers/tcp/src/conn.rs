@@ -1402,7 +1402,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         crate::seq::wire(self.now).wrapping_add(self.incarnation.send_cold.ts_offset)
     }
 
-    /// The TSval sent in a reset when this row uses Timestamps.
+    /// The `TSval` sent in a reset when this row uses Timestamps.
     pub(crate) const fn reset_tsval(&self) -> u32 {
         if matches!(self.incarnation.agreed.stamps, Stamps::On) {
             self.tx_tsval()
