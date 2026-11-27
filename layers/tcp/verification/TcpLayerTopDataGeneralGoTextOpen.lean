@@ -1341,6 +1341,7 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     (data : ∀ i, i < sg.text.val →
       arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
     (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (noUrg : arv.segment.header.flags.urg = false)
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (room : c.recv.edge.val - c.recv.next.val ≤
@@ -1356,6 +1357,7 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM
       lwB lwE c final sg bytes textPosition)
     (cold : recvColdText final.recv_cold = recvColdText c.recv_cold)
+    (pointer : final.recv.urgent = c.recv.urgent)
     (ceHonored : Bool) (sample : Option UInt32) :
     let queued := boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
       [UInt32.ofNat c.recv_cold.early_fin.val]
@@ -1364,6 +1366,7 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
+    RxUrgentAt final inc.agreed (inc.proto ++ [.received x]) (receivedStream (entries inc.log)).length ∧
     needsAck inc.agreed inc.proto x = true ∧
     (∀ (m : RecvMore) (rest : List (Entry Msg)),
       (∀ e ∈ rest, TcpLayerTopDataGeneralGoLog.BurstEntry e) →
@@ -1371,7 +1374,8 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
       let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: rest)
       RcvSyncAt lwE final inc'.agreed inc'.proto ∧
       RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
-      RecvEarlyAt lwB lwE final inc'.agreed inc'.proto) := by
+      RecvEarlyAt lwB lwE final inc'.agreed inc'.proto ∧
+      RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length) := by
   intro queued x
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
@@ -1402,16 +1406,32 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     have valid : RecvOk net (cfgOf secret) inc.agreed before r := (events _ seen).2.2.2.2.2.2
     exact valid.2.2.2.2.2.1
   have priorBuf := rowMatch.recv_buf_bytes connected notSynSent
+  have priorSync := rowMatch.rcv_sync connected notSynSent
   have urgent : final.recv_cold.urgent_signaled = true →
       final.recv_cold.consumed.val = final.recv.irs.val + 1 + (receivedStream (entries inc.log)).length := by
     rw [signal, consumed, native.2.2.1]
     exact fun signaled => priorBuf.2.2.1 signaled fresh
   obtain ⟨queueOk, sync, buffer, early⟩ := receive_from_pending_fin_prefix lwB lwE (x := x)
     segment data noSyn noFin verdict rfl rfl rfl env.peer_syn establishedAfter fresh kept
-    env.next_lo env.wnd_le room queueHistory position (rowMatch.rcv_sync connected notSynSent)
+    env.next_lo env.wnd_le room queueHistory position priorSync
     priorBuf (rowMatch.recv_early_bytes connected notSynSent) runs
     (rowMatch.kept_fin_backed connected markerPresent) rfl pending marker short urgent native
-  refine ⟨queueOk, sync, buffer, early, ?_, fun m rest burst noReceive => ?_⟩
+  have urgentSync : RxUrgentAt final inc.agreed (inc.proto ++ [.received x])
+      (receivedStream (entries inc.log)).length := by
+    have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
+      obtain ⟨_, _, _, _, _, peer, _⟩ := priorSync
+      rw [fresh] at peer
+      cases mark : peerFinSeq inc.agreed inc.proto with
+      | none => rfl
+      | some finish => rw [mark] at peer; cases peer
+    have noOffset : rxUrgentOffset inc.agreed inc.proto x = none := by
+      have clear : x.seg.header.flags.urg = false := noUrg
+      simp only [rxUrgentOffset, rxUrgent, clear, Bool.false_eq_true, ↓reduceIte]
+    have unchanged := rcvUpOffset_snoc_process_open inc.agreed inc.proto x rfl establishedAfter noPeerFin
+    unfold RxUrgentAt
+    rw [unchanged, noOffset, signal, native.2.2.1, pointer]
+    exact rowMatch.rx_urgent_sync connected notSynSent fresh
+  refine ⟨queueOk, sync, buffer, early, urgentSync, ?_, fun m rest burst noReceive => ?_⟩
   · obtain ⟨after, afterState, afterNext, _⟩ := sync
     obtain ⟨progress, _, _, _, _, _, _, _, physicalGap, _⟩ := native
     have beforeEdge : final.recv.next.val < c.recv.edge.val := short.trans kept.2
@@ -1436,8 +1456,8 @@ theorem pending_fin_receive_of_row {B E Secret : Type}
     rw [ofNat32_sub_toNat progress (by omega)]
     simp only [decide_eq_true_eq, Bool.and_eq_true]
     omega
-  · exact TcpLayerTopDataGeneralGoTextRecv.rx_payload_procInc
-      (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early
+  · exact TcpLayerTopDataGeneralGoTextRecv.rx_clauses_procInc
+      (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early urgentSync
 
 #print axioms pending_fin_receive_of_row
 
