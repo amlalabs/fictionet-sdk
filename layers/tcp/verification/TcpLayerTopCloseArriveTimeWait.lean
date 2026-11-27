@@ -3133,13 +3133,29 @@ theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow : Type}
     (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
-    (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+    (unicast : DestinationUnicast b)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (noRoom : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed) →
+      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+        canReopenTw row seg = true ∧ TcpLayerTopCloseArriveReopen.reopenSendRoom row decoded seg = 0) →
+      ArriveObl mem laws config key s l h now b)
+    (ordinary : (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+        reopenTwScope row seg = false) → ArriveObl mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b := by
-  apply TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay now b hrel htarg htw hnot_tw hnot_ut
-  intro noReopen
-  exact arrive_phase3_timeWait mem laws config key now b hrel htarg htw hnot_tw hnot_ut
-    noReopen hopen_all
+  refine TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay now b hrel htarg htw hnot_tw
+    hnot_ut farRto offerRead ?_ ?_ ?_
+  · exact ordinary
+  · intro stale
+    exact arrive_phase3_timeWait_stale mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+      unicast farRto stale offerRead
+  · intro zero
+    by_cases full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)
+    · exact arrive_phase3_timeWait_reset_full mem laws config key now b hrel htarg htw
+        hnot_tw hnot_ut unicast farRto zero full prepare
+    · exact noRoom full zero
 
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live
