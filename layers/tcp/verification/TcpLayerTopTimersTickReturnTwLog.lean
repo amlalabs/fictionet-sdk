@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickReturnEnded
 import TcpLayerTopHandshakeSynRecvEndNextRestoreSlot
 import TcpLayerTopTimersTickCalmMask
+import TcpLayerTopTimersRtoSpecs
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnTwLog`): the TIME-WAIT log after an R2 return
 
@@ -25,8 +26,8 @@ open TcpLayerTopInv
 open TcpLayerTopTimersTickReads (extendMany)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries proj_retEntries proto_endInc)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
+open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumeCarried_append_nonSettings)
+open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
@@ -38,12 +39,16 @@ theorem follows_resumedNext_tick (prev inc : Inc Msg) (t : Nat) (fresh : Bool)
     Follows (some prev.toConn) (endInc inc (retEntries t fresh) t).toConn
       (resumedNext prev inc).toConn := by
   have hproto := proto_endInc inc t (proj_retEntries t fresh)
-  refine ⟨?_, Or.inl ?_, ⟨prev.toConn, rfl, rfl, rfl, rfl⟩⟩
+  refine ⟨?_, Or.inl ?_, ⟨prev.toConn, rfl, ?_, rfl, rfl⟩⟩
   · show ended (endInc inc (retEntries t fresh) t).proto = true
     rw [hproto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   · show Start.resumed prev.start.isReopened = _
     rw [endInc_eq, TcpLayerTopTimersTickShared.nextStart_toListenTimeout_reopened
       (c := extendMany inc ((retEntries t fresh).map Ev.entry)) hreop]
+  · change resumeCarried prev.log inc.own =
+      resumeCarried prev.log (inc.own ++ ((retEntries t fresh ++ [closedTL t]).map Ev.entry))
+    exact (resumeCarried_append_nonSettings prev.log inc.own _
+      (by cases fresh <;> simp [retEntries, closedTL, Ev.setting, Entry.setting])).symm
 
 /-- The reopen rules of a reopened log with no resumed events yet still hold once the log
 ends with the timeout `toListenTimeout`. -/
@@ -55,9 +60,9 @@ theorem reopenOkUntimed_snoc_closed {Secret : Type} (cfgOf : Secret → LocalCon
     (hvold : ValidTraceUntimed cfgOf secret net tolPpm aOld old.dropLast) :
     ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew
       (opened ++ [.closed t .toListenTimeout]) [] := by
-  obtain ⟨h1, -, ⟨x0, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -⟩ := hro
+  obtain ⟨h1, -, ⟨x0, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -, hts⟩ := hro
   refine ⟨h1, hv', ⟨x0, y, tail ++ [.closed t .toListenTimeout], hx, hxreop, by rw [hop]; rfl,
-    ht1, hbs, har⟩, ?_, ?_⟩
+    ht1, hbs, har⟩, ?_, ?_, hts⟩
   · intro iss hss
     rw [TcpLayerTopHandshakeReclaim.sndState_snoc_closed] at hss
     exact hisn iss hss
@@ -92,26 +97,18 @@ theorem tw_reopens {config : memory.Config} {key : Std.Array U8 32#usize}
   exact reopenOkUntimed_snoc_closed _ _ net 0 prev.agreed prev.proto inc.agreed inc.proto t hold hv'
     hvold
 
-/-- The row `restore_time_wait` makes has a sound cold mask: it refreshes the mask last. -/
+/-- Restoring a saved TIME-WAIT row ends by refreshing its cold mask. -/
 theorem restore_time_wait_cold {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E)
-    (h : arrive.Conn.restore_time_wait bR bM eR eM row = ok row') :
+    (row row' : conn.Conn B E) (saved : row.reopen.saved.isSome = true)
+    (run : arrive.Conn.restore_time_wait bR bM eR eM row = ok row') :
     ColdMaskSound row' := by
-  unfold arrive.Conn.restore_time_wait at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, href, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have hc := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ self1 href).2
-  exact ⟨fun ht => hc.1 ht, fun hr => hc.2 hr⟩
+  obtain ⟨inc, present⟩ := Option.isSome_iff_exists.mp saved
+  obtain ⟨mask, restored, _, refreshed⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec bR bM eR eM row inc present
+  rw [run] at restored
+  obtain rfl := ok_inj restored
+  exact (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ refreshed).2
 
 end TcpLayerTopTimersTickReturnTwLog
