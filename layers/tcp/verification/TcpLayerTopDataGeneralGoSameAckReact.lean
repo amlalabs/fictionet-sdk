@@ -302,14 +302,14 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     first
     | exact False.elim ((by decide : _ ∉ reactKept) kept)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
-  case settingsRead =>
-    apply settingsReads_append_noSettings
-    intro entry member
-    rcases hes entry member with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   case names =>
     intro n hn
     rw [toHostLog_append, TcpLayerTopDataRfc.names_append]
     exact List.mem_append_left _ hn
+  case settingsRead =>
+    exact settingsReads_append_noSettings inc.agreed inc.agreed inc.start.isReopened
+      inc.start.isReopened (entries inc.log) es
+      (fun e he => by rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
   case live =>
     refine ⟨by rw [ended_cwnd _ _ hws]; exact id, by rw [awaitingRstClose_cwnd _ _ hws]; exact id,
       ?_, by rw [hcalls.2.1]; exact id,
@@ -1020,6 +1020,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .receive_mss_ok → f ≠ .path_room → f ≠ .our_syns_ws →
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
+      f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
