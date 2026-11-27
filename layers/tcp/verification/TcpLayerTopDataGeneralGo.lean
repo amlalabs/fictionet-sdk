@@ -375,14 +375,16 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
   c'.owes = c.owes ∧ c'.reset = c.reset ∧
-  c'.retrans.r1_ms = c.retrans.r1_ms ∧ c'.retrans.r2_ms = c.retrans.r2_ms ∧
+  c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
   c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
-  c'.send_cold.ts_offset = c.send_cold.ts_offset
+  c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+  c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧
+  c'.recv_cold.early_fin = c.recv_cold.early_fin
 
 /-- User settings read by the row's settings invariant. -/
 def receiveSettings {B E : Type} (row : conn.Conn B E) :=
-  (row.nagle, row.cc.algorithm, row.retrans.r2_ms,
-    row.user_timeout_ms, row.keep_alive_ms, row.reports.enabled, row.tos, row.hop_limit, row.opened)
+  (row.nagle, row.settings.algorithm, row.settings.r2_ms,
+    row.user_timeout_ms, row.keep_alive_ms, row.settings.reports, row.tos, row.hop_limit, row.opened)
 
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
 the Timestamps step of an acceptable segment and the ECN steps keep what
@@ -398,8 +400,8 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (hc4b : c3.agreed.stamps = .Off → c4 = c3)
     (hc5a : ce = true → c4.agreed.ecn = .On →
       conn.Conn.refresh_cold_mask iR iM eR eM
-        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
-    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
       receiveSettings c5 = receiveSettings c ∧ c5.karn = c2.karn := by
   -- The ACK check.
@@ -422,8 +424,8 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     have h1 := (hout (by omega)).1
     cases h1
   obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -,
-    h_nagle2, -, -, -, -, -, h_opened2, -, -, -, hreset2, h_ka2, h_ut2, -, -, -, hgen2,
-    h_tos2, h_hop2, -, hrc2, h_alg2, -, hr1_2, hr2_2,
+    _, -, -, -, -, -, h_opened2, -, -, -, hreset2, _, _, -, -, -, hgen2,
+    _, _, -, hrc2, _, -, hsettings2, hr2_2,
     hr2s_2, -, hadv2, -, -, -, -, htso2, -, -, hhas2, hwindow2, hfa⟩ := hin hrange
   have hfa' : c2.state = c.state ∧ c2.reports = c.reports ∧ c2.owes = c.owes :=
     bool_cases (fun h => ⟨(hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h =>
@@ -435,6 +437,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hdef2, hst2, hest]
   -- `heard`.
+  have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sack_len hgo
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
@@ -443,22 +446,24 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       c3.reports = c.reports ∧
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧ c3.owes = c.owes ∧
-      c3.reset = c.reset ∧ c3.retrans.r1_ms = c.retrans.r1_ms ∧ c3.retrans.r2_ms = c.retrans.r2_ms ∧
+      c3.reset = c.reset ∧ c3.settings = c.settings ∧ c3.settings.r2_ms = c.settings.r2_ms ∧
       c3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
       c3.send_cold.ts_offset = c.send_cold.ts_offset := by
     rw [hc3eq]
     exact ⟨hrecv2, hrc2, by rw [← hest]; exact hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
-      hadv2, hfa'.2.2, hreset2, hr1_2, hr2_2, hr2s_2, htso2⟩
+      hadv2, hfa'.2.2, hreset2, hsettings2, hr2_2, hr2s_2, htso2⟩
   have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
       receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3
     refine ⟨⟨a1, by rw [a2], by rw [a2], a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
-      a16⟩, by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
+      a16, by rw [hc3eq]; exact storage.1, by rw [hc3eq]; exact storage.2, by rw [a2]⟩,
+      by rw [hc3eq]; exact hhas2, by rw [hc3eq]; exact hwindow2, ?_,
       by rw [hc3eq]⟩
     rw [hc3eq]
     change receiveSettings c2 = receiveSettings c
     unfold receiveSettings
-    rw [h_nagle2, h_alg2, hr2_2, h_ut2, h_ka2, hfa'.2.1, h_tos2, h_hop2, h_opened2]
+    simp only [conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
+      conn.Conn.tos, conn.Conn.hop_limit, hsettings2, h_opened2]
   -- The Timestamps step.
   have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window ∧
       receiveSettings c4 = receiveSettings c ∧ c4.karn = c2.karn := by
@@ -467,7 +472,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     · have hrun := hc4a hs
       obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
-          (eM := eM) c3 sg (by rw [h3.1]; exact env.next_lim)
+          (eM := eM) c3 sg (by change c3.recv.next.val < seq.LIMIT.val; rw [h3.1]; exact env.next_lim)
       rw [hrun] at hc4'
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
@@ -482,14 +487,14 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         · exact hk3
   -- The ECN steps.
   by_cases hce : ce = true ∧ c4.agreed.ecn = .On
-  · obtain ⟨mask, hm, hmask⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-      { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
+  · obtain ⟨mask, hm, hmask, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+      { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm
     obtain rfl := TcpLayerArrive.ok_inj hm
-    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17⟩,
+    obtain ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20⟩,
       hhas4, hwindow4, hsettings4, hkarn4⟩ := hk4
     exact ⟨⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, by rw [← a10]; exact hmask, a11, a12, a13, a14,
-      a15, a16, a17⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
+      a15, a16, a17, a18, a19, a20⟩, hhas4, hwindow4, hsettings4, hkarn4⟩
   · have hoff : ce = true → c4.agreed.ecn = .Off := by
       intro hc
       cases he : c4.agreed.ecn
@@ -509,8 +514,8 @@ theorem go_stage_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     (hc4b : c3.agreed.stamps = .Off → c4 = c3)
     (hc5a : ce = true → c4.agreed.ecn = .On →
       conn.Conn.refresh_cold_mask iR iM eR eM
-        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
-    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg }) :
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
     StageKeep c c5 ∧ c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
       receiveSettings c5 = receiveSettings c := by
   obtain ⟨hk, hseen, hwindow, hset, _⟩ :=
@@ -550,12 +555,14 @@ and the urgent bookkeeping of the row. -/
 theorem rx_clauses_congr (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {r1 r2 : conn.Conn B E} (hr : r1.recv = r2.recv)
     (hu : r1.recv_cold.urgent_signaled = r2.recv_cold.urgent_signaled)
-    (hc : r1.recv_cold.consumed = r2.recv_cold.consumed) (a : Agreed) (p : List Event) (dl : Nat) :
+    (hc : r1.recv_cold.consumed = r2.recv_cold.consumed)
+    (buffer : r1.recv_buffer = r2.recv_buffer) (early : r1.early = r2.early)
+    (a : Agreed) (p : List Event) (dl : Nat) :
     (RcvSyncAt lwE r1 a p ↔ RcvSyncAt lwE r2 a p) ∧
     (RecvBufAt lwB r1 a p dl ↔ RecvBufAt lwB r2 a p dl) ∧
     (RecvEarlyAt lwB lwE r1 a p ↔ RecvEarlyAt lwB lwE r2 a p) := by
   unfold RcvSyncAt RecvBufAt RecvEarlyAt ringByteAt
-  rw [hr, hu, hc]
+  rw [hr, hu, hc, buffer, early]
   exact ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 /-- The slice of `GoStep` on an ESTABLISHED row before the peer's FIN: a
@@ -670,7 +677,8 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   intro x
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
-  have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons inc.agreed inc.proto
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, _⟩ := hkeep
+  have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons stageRing stageRuns inc.agreed inc.proto
     (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt lwB c5 inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
