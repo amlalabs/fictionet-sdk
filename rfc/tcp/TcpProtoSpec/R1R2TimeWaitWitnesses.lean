@@ -422,6 +422,79 @@ theorem held_resend_timeouts_accrue :
       retransmissionTimeouts agreed twice 1001 = 1 := by
   decide +kernel
 
+/-- Handing off the first SYN starts its retry clock even when the lower layer
+defers delivery. The elapsed SYN limit is tested at each due expiry. -/
+theorem deferred_syn_counts_until_elapsed_r2 :
+    let cfg : EndpointConfig :=
+      { ecfgR with rto := { ecfgR.rto with cap := some 60000 }, r2 := some (.elapsed 500) }
+    let waiting : List (Entry Unit) := [.lowerDeferred 1000 1000 true]
+    let throughR1 := waiting ++ [.timerExpired 2000, .timerExpired 4000, .timerExpired 8000]
+    let beforeR2 := throughR1 ++ [.timerExpired 16000, .timerExpired 32000,
+      .timerExpired 64000, .timerExpired 124000]
+    proj beforeR2 = [] ∧ earliestOutstanding agreed (proj beforeR2) = none ∧
+      earliestRtoPosition agreed beforeR2 = some 1000 ∧
+      ordinaryRtoStallSince agreed beforeR2 1000 = some 1000 ∧
+      (rtoAfter cfg.rto agreed beforeR2).rto = 60000 ∧
+      thresholds cfg agreed beforeR2 1000 = (.timeouts 3, some (.timeoutsAndElapsed 4 180000)) ∧
+      retransmissionTimeouts agreed throughR1 1000 = 3 ∧
+      r2ReachedAtTimeout agreed throughR1 1000 16000 (.timeoutsAndElapsed 4 180000) = false ∧
+      r2ReachedAtTimeout agreed beforeR2 1000 184000 (.timeoutsAndElapsed 4 180000) = true := by
+  decide +kernel
+
+/-- The first physical send preserves the previous timeout count. The
+stream clock begins with that physical send. -/
+theorem first_wire_syn_preserves_deferred_retry :
+    let waiting : List (Entry Unit) := [.lowerDeferred 1000 1000 true, .timerExpired 2000]
+    let sent := waiting ++ [.sent (mkTx 2000 1000 0 fSyn) sMore]
+    retransmissionTimeouts agreed sent 1000 = 1 ∧
+      ordinaryRtoStallSince agreed sent 1000 = some 1000 ∧
+      stalledSince agreed sent 1000 = some 2000 ∧
+      retransmissionTimeouts agreed ([.timerExpired 2000] : List (Entry Unit)) 1000 = 0 := by
+  decide +kernel
+
+private def deferredSynClose (t : Nat) : List (Entry Unit) :=
+  [.lowerDeferred 1000 1000 true, .timerExpired 2000,
+   .sent (mkTx 3000 1000 0 fSyn) sMore, .timerExpired 4000, .timerExpired 8000,
+   .timerExpired t, .wire (.closed t .timeout)]
+
+/-- Two seconds between lower-layer handoff and the physical SYN leave the
+SYN R2 boundary at three minutes from the handoff. -/
+theorem deferred_syn_r2_at_handoff_minimum :
+    TimeoutCloseOk ecfgR agreed (deferredSynClose 181000) ∧
+      ordinaryRtoStallSince agreed ((deferredSynClose 181000).take 6) 1000 = some 1000 ∧
+      stalledSince agreed ((deferredSynClose 181000).take 6) 1000 = some 3000 := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  intro i t cause timeout close
+  have inside : i < 7 := (List.getElem?_eq_some_iff.mp close).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [deferredSynClose, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+      reduceCtorEq, Entry.wire.injEq, Event.closed.injEq] at close
+  obtain ⟨rfl, rfl⟩ := close
+  refine Or.inl ⟨5, 181000, 1000, .timeoutsAndElapsed 4 180000, inResponse_next _ 5, rfl,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
+  intro _ first handoff
+  obtain rfl : first = 1000 := Option.some.inj (handoff.symm.trans (by decide +kernel))
+  decide +kernel
+
+/-- A close one millisecond before the handoff age reaches the SYN minimum
+fails even with four counted expiries. -/
+theorem deferred_syn_r2_before_handoff_minimum_rejected :
+    ¬ TimeoutCloseOk ecfgR agreed (deferredSynClose 180999) := by
+  refine no_timeout_close _ 6 180999 rfl ?_ (by decide +kernel) (by decide +kernel)
+  intro j t y r2 response expired oldest threshold
+  have earlier := lt_of_inResponse response
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [deferredSynClose, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+      reduceCtorEq, Entry.timerExpired.injEq] at expired
+  all_goals
+    subst t
+    obtain rfl : y = 1000 := Option.some.inj (oldest.symm.trans (by decide +kernel))
+    obtain rfl : r2 = .timeoutsAndElapsed 4 180000 :=
+      Option.some.inj (threshold.symm.trans (by decide +kernel))
+    decide +kernel
+
 #print axioms r2_above_r1_values
 #print axioms audit2_row14_r2_500ms_closes_at_third_timeout_rejected
 #print axioms audit1_item3_r2_500ms_no_retransmission_rejected
@@ -431,6 +504,10 @@ theorem held_resend_timeouts_accrue :
 #print axioms r2_500ms_advice_before_close
 #print axioms r2_reached_no_close_rejected
 #print axioms held_resend_timeouts_accrue
+#print axioms deferred_syn_counts_until_elapsed_r2
+#print axioms first_wire_syn_preserves_deferred_retry
+#print axioms deferred_syn_r2_at_handoff_minimum
+#print axioms deferred_syn_r2_before_handoff_minimum_rejected
 #print axioms r2AboveR1_past_r1
 #print axioms coldaudit_row11_count_r2_before_r1_rejected
 
