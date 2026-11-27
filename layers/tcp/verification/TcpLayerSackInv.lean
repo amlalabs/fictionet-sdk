@@ -1002,10 +1002,10 @@ private theorem ingest_sack_loop_inv {E : Type}
     (lw : PoolProofs.Lawful eR eM)
     (a : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (limit : Usize) (fuel : Nat) (s s' : conn.Sending) (r r' : assemble.Runs E)
-    (inspectNew : Bool) (last first : U64) (covered learned covered' learned' : Bool)
+    (inspectNew : Bool) (last : U64) (covered learned covered' learned' : Bool)
     (i : Usize) (hfuel : limit.val - i.val ≤ fuel)
     (hinv : RunsInv lw r s.una.val s.max.val)
-    (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew limit last first
+    (h : arrive.Conn.ingest_sack_blocks_loop eR eM s r a inspectNew limit last
       covered i learned = ok (s', r', covered', learned')) :
     s' = s ∧ RunsInv lw r' s.una.val s.max.val ∧
       (lw.view r'.rows).length = (lw.view r.rows).length := by
@@ -1120,7 +1120,7 @@ theorem ingest_sack_inv {B E : Type}
   obtain ⟨⟨s, r, covered, wasLearned⟩, hloop, h⟩ := bind_ok_inv h
   obtain ⟨rfl, hinv1, hcap⟩ :=
     ingest_sack_loop_inv lw sack limit limit.val c.incarnation.send s c.sacked r inspectNew
-      c.incarnation.send_cold.ep_last_seq c.incarnation.send_cold.ep_first_seq false false covered wasLearned
+      c.incarnation.send_cold.ep_last_seq false false covered wasLearned
       0#usize (by simp) hinv hloop
   cases hc : c.incarnation.congestion.recovery <;> simp [hc] at h
   · obtain ⟨out, hout, h⟩ := bind_ok_inv h
