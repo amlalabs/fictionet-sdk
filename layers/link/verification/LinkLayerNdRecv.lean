@@ -115,15 +115,16 @@ def readActions (a : nd.Actions) : List _root_.Link.Nd.Host.Action :=
 @[simp] theorem readActions_noActions : readActions nd.NO_ACTIONS = [] := by
   simp [readActions, nd.NO_ACTIONS]
 
-/-- All DAD, Neighbor Cache, and Default Router List timers in `s` are strictly
-in the future relative to `s.now`. -/
+/-- DAD and router timers are in the future. The live cache timer may be due
+when an exhausted incomplete entry is waiting for space in the upward queue. -/
 def TimersQuiescent (s : ArrayLink) : Prop :=
   (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
     o.dad.sent.val = 1 → s.now.val < o.last.val + s.nd.retrans_ms.val) ∧
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
     (n.entry.reach = .Reachable → s.now.val < n.since.val + s.nd.reachable_ms.val) ∧
     (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) →
+    ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 16) ∨
+        n.entry.reach = .Probe) →
       s.now.val < n.since.val + s.nd.retrans_ms.val)) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
 
@@ -158,7 +159,7 @@ theorem timersQuiescent_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hle := activeAt_le (n.since.val + 5000)
       omega
     · intro hr
-      rcases hr with hr | hr <;> simp only [cacheDeadline, hr, hwn] at hdl <;>
+      rcases hr with ⟨hr, _⟩ | hr <;> simp only [cacheDeadline, hr, hwn] at hdl <;>
         have hle := activeAt_le (n.since.val + s.nd.retrans_ms.val) <;> omega
   · intro r hr hnz
     have hdue := inv.due_bound.2.2.2 r hr hnz
