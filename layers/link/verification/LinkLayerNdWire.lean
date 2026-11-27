@@ -3004,6 +3004,7 @@ theorem emit_dad_spec
         unheld_le := inv.unheld_le
         arp_due_bound := inv.arp_due_bound
         nb_want_unicast := inv.nb_want_unicast
+        nb_arp_unresolved_wanted := inv.nb_arp_unresolved_wanted
         nb_arp_attempts := by simpa only [q', s', hq_at, ArpFailureAttemptHistory] using inv.nb_arp_attempts
         nb_arp_waiting := by simpa only [q', s', hq_at] using inv.nb_arp_waiting
         nb_arp_cooldown := by simpa only [q', s', hq_at] using inv.nb_arp_cooldown
@@ -3689,6 +3690,7 @@ theorem emit_ns_spec
         unheld_le := inv.unheld_le
         arp_due_bound := inv.arp_due_bound
         nb_want_unicast := inv.nb_want_unicast
+        nb_arp_unresolved_wanted := inv.nb_arp_unresolved_wanted
         nb_arp_attempts := by simpa only [q', s', hq_at, ArpFailureAttemptHistory] using inv.nb_arp_attempts
         nb_arp_waiting := by simpa only [q', s', hq_at] using inv.nb_arp_waiting
         nb_arp_cooldown := by simpa only [q', s', hq_at] using inv.nb_arp_cooldown
