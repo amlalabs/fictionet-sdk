@@ -626,6 +626,8 @@ impl<'a> Socket<'a> {
             Some(d) => ack_delay_ms(d),
             None => 0,
         };
+        #[cfg(feature = "trace")]
+        fictionet_layer_tcp::trace::wrote_settings(&mut self.conn);
     }
 
     /// The effective delayed-ACK time, or `None` for immediate ACKs.
@@ -707,6 +709,8 @@ impl<'a> Socket<'a> {
             self.conn.set_keep_alive(settings.keep_alive_ms);
         }
         self.conn.settings = settings;
+        #[cfg(feature = "trace")]
+        fictionet_layer_tcp::trace::wrote_settings(&mut self.conn);
         self.conn
             .set_ecn(matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On));
     }
@@ -830,6 +834,8 @@ impl<'a> Socket<'a> {
                     fictionet_proto_tcp::segment::pseudo_const(&ends.network)
                         + u64::from(ends.local_port)
                         + u64::from(ends.remote_port);
+                #[cfg(feature = "trace")]
+                fictionet_layer_tcp::trace::wrote_ends(&mut self.conn);
             }
             None => self.abort(),
         }
