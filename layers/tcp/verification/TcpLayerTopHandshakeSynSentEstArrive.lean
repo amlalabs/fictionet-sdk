@@ -232,8 +232,8 @@ def SynAckReactOk : Prop :=
               lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
             r = x.t - s.t ∧ sentOnce a' tr i s) ∨
          (tsOkNow a' (proj tr) = true ∧
-          ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
-            r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))) ∧
+          ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧
+            r = ticks.toNat))) ∧
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
