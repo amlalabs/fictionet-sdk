@@ -325,7 +325,10 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
           (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
             (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
             Tcp.take_general mem s net bytes sy ce now =
-              ok (.Closed, { after with owed := owed' })))) := by
+              ok (.Closed, { after with owed := owed' })) ∧
+          (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
+            ((seg.flags &&& arrive.RST) != 0#u8) = false →
+            Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -359,7 +362,7 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
       ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row clock).mp deadline).1
       currentSlot closed listenerSlot findBefore found
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
-  · refine Or.inr ⟨noMatch, ?_, ?_⟩
+  · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
       have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
         simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
@@ -373,7 +376,47 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
         s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
+    · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+      intro ce full noReset
+      exact (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
+        mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
+        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
+
+/-- The timeout is recorded even when a full reset ring leaves the arrival
+offered. An offered record does not add a host input. -/
+theorem finish_time_wait_due_untaken {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (control : (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record b)))
+    (arrived : (tcpTakes mem).arrive s now b = ok (.Done, after))
+    (kept : TcpTopRel mem laws config key after (l ++ events) h)
+    (atTime : (tcpHostForm config.receive_bytes key).At
+      ((tcpHostForm config.receive_bytes key).clock l now) events)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key) l events
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now)) :
+    ArriveObl mem laws config key s l h now b := by
+  have positive : 0 < s.owed_len.val := by
+    rw [full, Slice.len_val]
+    exact rel.clock_inv.owed_cap_pos
+  have offered : TcpTopRel mem laws config key after (l ++ events) (h ++ [.offered b]) := by
+    refine { kept with kept := { kept.kept with below := ?_, above := ?_, up := ?_, down := ?_ } }
+    · simpa [tookBelow_append, tookBelow] using kept.kept.below
+    · simpa [tookAbove_append, tookAbove] using kept.kept.above
+    · simpa only [ups_append, show ups ([.offered b] : List LayerEv) = [] from rfl,
+        List.append_nil] using kept.kept.up
+    · simpa only [downs_append, show downs ([.offered b] : List LayerEv) = [] from rfl,
+        List.append_nil] using kept.kept.down
+  exact ⟨.Done, after, arrived, trivial,
+    Or.inr ⟨rfl, prepare positive, control, events, offered, atTime, onTime⟩⟩
+
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
+#print axioms finish_time_wait_due_untaken
 
 end TcpLayerTopCloseArriveDue
