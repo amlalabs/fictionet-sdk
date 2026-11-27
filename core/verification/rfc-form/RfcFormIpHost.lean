@@ -172,6 +172,21 @@ structure State where
 /-- IPv6 uses the effective MTU learned from the link. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig := cfg.withLinkMtu6 q.linkMtu6
 
+theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)
+    (k : PathKey) (hop : List UInt8) :
+    FirstHop (q.cfg6 cfg) st k hop ↔ FirstHop cfg st k hop := by
+  constructor
+  · intro route
+    cases route with
+    | onLink here => exact .onLink here
+    | cached entry remote found usable => exact .cached entry remote found usable
+    | byDefault => exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption)
+  · intro route
+    cases route with
+    | onLink here => exact .onLink here
+    | cached entry remote found usable => exact .cached entry remote found usable
+    | byDefault => exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption)
+
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, and no held reassembled unit, with room to
 reassemble at least one datagram ("The IP layer MUST implement reassembly of IP
