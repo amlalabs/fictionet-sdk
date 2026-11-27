@@ -258,6 +258,39 @@ theorem outgoing_ports_and_rst_bit {B E : Type}
   rw [← ok_inj h, hc1_eq]
   exact ⟨rfl, rfl, hfl1_b⟩
 
+/-- `output.Conn.outgoing` writes the window it is given. -/
+theorem outgoing_window {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (win : U16)
+    (o : fictionet_proto_tcp.segment.Outgoing)
+    (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
+    o.window = win := by
+  unfold output.Conn.outgoing at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair, lift, bind_ok] at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
+
+/-- A plan flag byte with bit 1 set has the SYN bit. -/
+theorem and_syn_ne_of_testBit (f : U8) (h : f.val.testBit 1 = true) :
+    ((f &&& arrive.SYN) != 0#u8) = true := by
+  have hne : f &&& arrive.SYN ≠ 0#u8 := by
+    intro e
+    have := congrArg UScalar.val e
+    rw [UScalar.val_and] at this
+    have h2 : (arrive.SYN : U8).val = 2 ^ 1 := by simp [arrive.SYN]
+    rw [h2, Nat.and_two_pow, h] at this
+    simp at this
+  simpa using hne
+
 /-- Sharpened `finish_write_ok` retaining `srcPort`, `dstPort`, `flags`, and ring-buffer
 payload bytes on `TcpSegmentRfc.segOf o [] s4.val`. -/
 private theorem finish_write_ports_and_flags {B E : Type}
@@ -311,7 +344,8 @@ private theorem finish_write_ports_and_flags {B E : Type}
             else c.send_buffer.start.val +
               (b.plan.seq.val - c.incarnation.send.una.val) % 2 ^ System.Platform.numBits -
               st.length)).take
-          (b.plan.text.val % 2 ^ System.Platform.numBits)) := by
+          (b.plan.text.val % 2 ^ System.Platform.numBits)) ∧
+      s.header.window = UInt16.ofNat o.window.val := by
   have hs2l : s2.val.length = b.header.val := by
     rw [hs2v, TcpLayerSegmentOut.hdrR_length _ _ _ (by
       simp only [TcpSegmentRfc.HlOut, Slice.len_val] at hhl
@@ -460,7 +494,7 @@ private theorem finish_write_ports_and_flags {B E : Type}
       rw [hal, hs4len, ← hnet_eq]
       exact Nat.le_trans (by omega) hmax_opt
   refine ⟨st, TcpSegmentRfc.segOf o [] s4.val, hst, by rw [hout3]; exact hencs,
-    rfl, rfl, rfl, by simp [TcpSegmentRfc.segOf, TcpSegmentRfc.tb, hs4len, htv], ?_⟩
+    rfl, rfl, rfl, by simp [TcpSegmentRfc.segOf, TcpSegmentRfc.tb, hs4len, htv], ?_, rfl⟩
   simp only [TcpSegmentRfc.segOf, TcpSegmentRfc.tb]
   rw [hs4v, htv]
   rfl
@@ -480,6 +514,7 @@ theorem write_ports_rst_and_data {B E : Type}
     seg.header.srcPort = UInt16.ofNat c.ends.local_port.val ∧
     seg.header.dstPort = UInt16.ofNat c.ends.remote_port.val ∧
     seg.header.flags.rst = b.plan.flags.val.testBit 2 ∧
+    (b.plan.flags.val.testBit 1 = true → seg.header.window = UInt16.ofNat b.window.val) ∧
     ∃ st, iR.as_ref c.send_buffer.storage = ok st ∧
       seg.data = tcpOcts (((st.val ++ st.val).drop
         (if c.send_buffer.start.val + (b.plan.seq.val - c.incarnation.send.una.val) < st.length
@@ -522,7 +557,7 @@ theorem write_ports_rst_and_data {B E : Type}
     have : (↑out : List U8).length = i1.val := by simpa using hne
     show out.val.length = _
     rw [this, hi1v]
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨nf, hnf, h⟩ := bind_ok_inv h
   split at h
   · -- Full-header path (`begin_syn` -> `outgoing` -> `segment.begin`).
     obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
@@ -548,18 +583,21 @@ theorem write_ports_rst_and_data {B E : Type}
     obtain rfl := ok_inj hr0
     simp only [hemp] at hp0
     obtain ⟨hhl, hs2v, hhs⟩ := hp0
-    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata⟩ :=
+    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata, hwin⟩ :=
       finish_write_ports_and_flags iR iM eR eM c b o out out' s1' s2 back' text sum
         hol htv hsz hs1l hback hhl hs2v hhs hbuf h
     have hseg_eq : seg = TcpProtoSpec.WireRoundTrip.sent (rowNet c.ends.network) s :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    refine ⟨?_, ?_, ?_, st, hst, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, st, hst, ?_⟩
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hsp, osrc]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hdp, odst]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
         TcpProtoSpec.Flags.ofNat]
       exact orst
+    · intro _
+      rw [(TcpProtoSpec.WireRoundTrip.sent_same _ s).2.2.2.2.2.2.2.1, hwin,
+        outgoing_window iR iM eR eM c b.plan b.window o ho]
     · simp only [TcpProtoSpec.WireRoundTrip.sent]
       rw [hdl, hdata]
       by_cases hpos : 0 < b.plan.text.val
@@ -572,6 +610,12 @@ theorem write_ports_rst_and_data {B E : Type}
       · have ht0 : b.plan.text.val = 0 := by omega
         simp [ht0, tcpOcts]
   · -- Fast established path (`begin_established`).
+    rename_i hfast
+    have hnoSyn : b.plan.flags.val.testBit 1 = true → False := fun hbit => by
+      apply hfast
+      unfold output.Conn.needs_full_header at hnf
+      simp only [lift, bind_ok] at hnf
+      rw [← ok_inj hnf, and_syn_ne_of_testBit _ hbit, Bool.true_or]
     obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
     have hc1_eq : c1 = c := by
       split at hack
@@ -604,13 +648,13 @@ theorem write_ports_rst_and_data {B E : Type}
       c.ends.network c.tx_base_sum pc c.tx_max_len
       c.ends.local_port c.ends.remote_port sq ack b.plan.flags b.window timestamps s1' text sum s2
       hpc hbs ready.tx_ok.2 hbeg
-    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata⟩ :=
+    obtain ⟨st, s, hst, hencs_s, hsp, hdp, hfl, hdl, hdata, -⟩ :=
       finish_write_ports_and_flags iR iM eR eM c b _ out out' s1' s2 back' text sum
         hol htv hsz hs1l hback hhl hs2v hhs hbuf h
     have hseg_eq : seg = TcpProtoSpec.WireRoundTrip.sent (rowNet c.ends.network) s :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    refine ⟨?_, ?_, ?_, st, hst, ?_⟩
+    refine ⟨?_, ?_, ?_, fun hbit => (hnoSyn hbit).elim, st, hst, ?_⟩
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hsp]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hdp]
     · simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, hfl,
@@ -648,6 +692,91 @@ theorem emit_ports_from_pair {B E : Type}
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
   rw [← hpair]
   cases c.ends.network <;> simp [endsToPair, hsrc, hdst, hrst]
+
+/-- `output.Conn.build` keeps the window `window_field` computes for the plan's flags. -/
+theorem build_window {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
+    (hb : output.Conn.build iR iM eR eM c pl = ok (some b)) :
+    output.Conn.window_field iR iM eR eM c pl.flags = ok b.window := by
+  unfold output.Conn.build at hb
+  obtain ⟨win, hwin, hb⟩ := bind_ok_inv hb
+  suffices same : b.window = win by rw [same]; exact hwin
+  simp only [lift, bind_ok] at hb
+  obtain ⟨nf, -, hb⟩ := bind_ok_inv hb
+  cases nf with
+  | true =>
+    simp only [↓reduceIte] at hb
+    obtain ⟨o_hl, -, hb⟩ := bind_ok_inv hb
+    cases o_hl with
+    | none => cases ok_inj hb
+    | some hl => obtain rfl := Option.some.inj (ok_inj hb); rfl
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hb
+    obtain ⟨⟨_, _⟩, -, hb⟩ := bind_ok_inv hb
+    simp only [uncurry_apply_pair] at hb
+    obtain ⟨_, -, hb⟩ := bind_ok_inv hb
+    obtain ⟨_, -, hb⟩ := bind_ok_inv hb
+    split at hb
+    · obtain rfl := Option.some.inj (ok_inj hb); rfl
+    · obtain ⟨o_hl, -, hb⟩ := bind_ok_inv hb
+      cases o_hl with
+      | none => cases ok_inj hb
+      | some hl => obtain rfl := Option.some.inj (ok_inj hb); rfl
+
+/-- output.rs `window_field` on a SYN: the room of the receive buffer, at most
+65535 (RFC 7323 section 2.2: the window of a SYN is never scaled). With the
+buffer empty, the room is its capacity. -/
+theorem window_field_syn {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (c : conn.Conn B E) (flags : U8) (w : U16)
+    (hbit : flags.val.testBit 1 = true) (hring : RingWf lw c.recv_buffer)
+    (hempty : c.recv_buffer.len.val = 0)
+    (h : output.Conn.window_field iR iM eR eM c flags = ok w) :
+    w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
+  unfold output.Conn.window_field at h
+  simp only [lift, bind_ok, and_syn_ne_of_testBit flags hbit, ↓reduceIte] at h
+  obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lw c hring
+  rw [hrm, bind_ok] at h
+  obtain ⟨m, hm, h⟩ := bind_ok_inv h
+  have hmv := TcpLayerArrive.min64_val _ _ _ hm
+  obtain rfl := ok_inj h
+  have h65535 : (65535#u64 : U64).val = 65535 := rfl
+  rw [h65535, hrmv, hempty, Nat.sub_zero] at hmv
+  have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
+  rw [UScalar.cast_val_eq, hmv]
+  exact Nat.mod_eq_of_lt (by
+    show min (lw.view c.recv_buffer.storage).length 65535 < 2 ^ 16
+    have : (2 : Nat) ^ 16 = 65536 := by norm_num
+    omega)
+
+/-- **Our SYN's window.** A prepared row segment with SYN, written by
+`output.Conn.write` from a row whose receive buffer is empty, offers the
+receive buffer's capacity, at most 65535 (output.rs `window_field` on a SYN;
+RFC 9293 section 3.10.1 and RFC 7323 section 2.2). A SYN-SENT row's receive
+buffer is empty (`RowsInv.pre_sync_clean`), so this is the window clause of
+`RowMatchesInc.syn_sent_syns` for the SYN it sends or retransmits. -/
+theorem emit_syn_window {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM)
+    (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
+    (seg : TcpProtoSpec.Segment)
+    (ready : PreparedRowReady iR iM eR eM c b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
+    (hbuf : ∃ st, iR.as_ref c.send_buffer.storage = ok st)
+    (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
+    (hencs : TcpProtoSpec.Encodes (rowNet c.ends.network) seg (tcpOcts out'.val))
+    (hsyn : b.plan.flags.val.testBit 1 = true)
+    (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0) :
+    seg.header.window.toNat = min (lw.view c.recv_buffer.storage).length 65535 := by
+  obtain ⟨-, -, -, hwin, -⟩ :=
+    write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
+  have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty
+    (build_window iR iM eR eM c b.plan b ready.built_ok)
+  rw [hwin hsyn, TcpSegmentRfc.u16_toNat, hw]
 
 end SendLocalAndWire
 
@@ -1510,6 +1639,11 @@ end ResidualAndAssembly
 #print axioms outgoing_ports_and_rst_bit
 #print axioms write_ports_rst_and_data
 #print axioms emit_ports_from_pair
+#print axioms outgoing_window
+#print axioms and_syn_ne_of_testBit
+#print axioms build_window
+#print axioms window_field_syn
+#print axioms emit_syn_window
 #print axioms emit_open_local_addr
 #print axioms emit_ipFields_of_routeFree
 #print axioms emit_ipFields_of_kept
