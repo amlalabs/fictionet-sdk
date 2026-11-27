@@ -270,7 +270,8 @@ def IsIpv4Broadcast (s : Link M A N O N6 R6 W) (p : Link.Bytes) : Prop :=
 
 private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 W) (address : U32)
     (at_ : Usize) :
-    Link.broadcast4_loop s address at_ ⦃ b => b = true → address ∈ s.ipv4_broadcasts.val ⦄ := by
+    Link.broadcast4_loop s address at_ ⦃ b => b = true ↔
+      address ∈ s.ipv4_broadcasts.val.drop at_.val ⦄ := by
   have hlen : s.ipv4_broadcasts.val.length = 5 := s.ipv4_broadcasts.property
   have hcap : IPV4_BROADCASTS.val = 5 := by simp [IPV4_BROADCASTS]
   generalize hf : 5 - at_.val = fuel
@@ -278,28 +279,30 @@ private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 W) (address : U32)
   | zero =>
     rw [Link.broadcast4_loop.eq_1]
     have h : ¬ at_ < IPV4_BROADCASTS := by scalar_tac
-    simp [h]
+    have rest : s.ipv4_broadcasts.val.drop at_.val = [] :=
+      List.drop_eq_nil_of_le (by scalar_tac)
+    simp [h, rest]
   | succ fuel ih =>
     rw [Link.broadcast4_loop.eq_1]
     have h : at_ < IPV4_BROADCASTS := by scalar_tac
+    have inside : at_.val < s.ipv4_broadcasts.val.length := by scalar_tac
     simp only [h, ↓reduceIte]
-    obtain ⟨entry, he, heval⟩ := ok_of_spec
-      (Array.index_usize_spec s.ipv4_broadcasts at_ (by scalar_tac))
+    obtain ⟨entry, he, heval⟩ := ok_of_spec (Array.index_usize_spec s.ipv4_broadcasts at_ inside)
     rw [he, bind_ok]
     split
-    · rename_i heq
-      simp only [WP.spec_ok]
-      intro _
-      rw [← heq, heval]
-      exact List.getElem_mem _
-    · obtain ⟨next, hnext, hnextval⟩ := ok_of_spec
+    · rename_i same
+      simp [List.drop_eq_getElem_cons inside, ← heval, same]
+    · rename_i different
+      obtain ⟨next, hnext, hnextval⟩ := ok_of_spec
         (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       rw [hnext, bind_ok]
-      apply ih
-      scalar_tac
+      have tail : 5 - next.val = fuel := by scalar_tac
+      have nextAt : next.val = at_.val + 1 := by scalar_tac
+      simpa [nextAt, List.drop_eq_getElem_cons inside, ← heval, different, Ne.symm different] using
+        ih next tail
 
 private theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
-    Link.broadcast4 mi s address ⦃ b => b = true →
+    Link.broadcast4 mi s address ⦃ b => b = true ↔
       address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val ⦄ := by
   unfold Link.broadcast4
@@ -307,9 +310,34 @@ private theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
   · simp [hmax]
   · simp only [hmax, ↓reduceIte, lift, bind_tc_ok, bind_ok]
     by_cases hlow : (address &&& 3#u32) = 3#u32
-    · simp only [hlow, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and, false_or]
-      exact broadcast4_loop_spec s address 0#usize
+    · simpa [hlow] using broadcast4_loop_spec s address 0#usize
     · simp [hlow]
+
+/-- The native ARP exclusion recognizes IPv4 multicast, the limited
+broadcast, and configured directed broadcasts. -/
+theorem arp_group4_spec (s : Link M A N O N6 R6 W) (address : U32) :
+    Link.arp_group4 mi s address ⦃ b => b = true ↔
+      address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
+        (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val ⦄ := by
+  unfold Link.arp_group4
+  obtain ⟨high, read, value, _⟩ := ok_of_spec
+    (U32.ShiftRight_IScalar_spec address 28#i32 (by decide) (by decide))
+  rw [read, bind_ok]
+  have highValue : high.val = address.val / 2 ^ 28 := by
+    rw [value, Nat.shiftRight_eq_div_pow]
+    rfl
+  have group : high = 14#u32 ↔ address.val / 2 ^ 28 = 14 := by
+    rw [← highValue]
+    exact ⟨congrArg UScalar.val, fun equal =>
+      UScalar.eq_of_val_eq (show high.val = (14#u32 : U32).val from equal)⟩
+  by_cases multicast : high = 14#u32
+  · rw [ite_eq_left multicast]
+    simp only [WP.spec_ok, group.mp multicast, true_or]
+  · rw [ite_eq_right multicast]
+    have unicast : address.val / 2 ^ 28 ≠ 14 := fun h => multicast (group.mpr h)
+    simpa only [unicast, false_or] using broadcast4_spec mi s address
+
+#print axioms arp_group4_spec
 
 /-- The IPv4 destination is broadcast, the group's Ethernet address,
 or the live resolved neighbour in the cache. -/
@@ -365,7 +393,7 @@ theorem destination_v4_spec (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
         · rename_i ht
           simp only [WP.spec_ok]
           rintro dst ⟨⟩
-          exact .inl ⟨Or.inr ⟨a, rfl, hb ht⟩, rfl⟩
+          exact .inl ⟨Or.inr ⟨a, rfl, hb.mp ht⟩, rfl⟩
         · simp
       · simp
 
