@@ -448,7 +448,7 @@ theorem twalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     hR.named.nameIn.head rp.rcode (first || rp.aa) rp.blocked
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
-  | loop hf hfol => exact tout_inv hR.ainv.toInv
+  | loop hf hfol => exact tout_inv (hR.ainv.head responder.write.SERVFAIL rp.aa rp.blocked).toInv
   | outsideFirst hf hst hzone hout =>
     obtain ⟨hs1, st', bl, -, -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
     rw [hs1, hrp]

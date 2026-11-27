@@ -111,6 +111,9 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
   glue : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
+  loop : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+      Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L)
 
 /-- `DoneContent` from its groups: the sender rules from `AllFrom` and the
 RCODE bound (`DnsResponderLookupSend.senderRules_built`), no SOA in the
@@ -129,7 +132,7 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
   have hrc := G.rcode hc
   refine ⟨hrc, fun addresses => ⟨G.fits hc, ?_, ⟨G.ttls hc, G.noDup hc, G.answerSep hc, G.authoritySep hc, ?_⟩,
     G.aa hc addresses, G.rrsets hc addresses, G.addrs hc addresses, G.zones hc addresses, G.extraNotGlue hc,
-    G.extraSep hc, G.auth hc, G.glue hc⟩⟩
+    G.extraSep hc, G.auth hc, G.glue hc, G.loop hc⟩⟩
   · exact DnsResponderLookupSend.senderRules_built MI hg query h12 Q hid hfl config.udp_payload rp1 hrc q L hf
   · exact DnsResponderLookupSend.noSoaAdditional_built config.udp_payload Q rp1 q L hf
 

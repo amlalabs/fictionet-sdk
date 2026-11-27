@@ -1398,7 +1398,8 @@ theorem one_name_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact hdone (fun _ _ h => by cases h) (fun _ => hI.mono (by simp [rank]))
+    exact hdone (fun _ _ h => by cases h)
+      (fun _ => (hI.head responder.write.SERVFAIL rp.aa rp.blocked).mono (by simp [rank]))
   obtain ⟨st, hst, h⟩ := bind_eq_ok h
   obtain ⟨zone, hzone, h⟩ := bind_eq_ok h
   obtain ⟨m, hmv, hml, hmat⟩ := hn

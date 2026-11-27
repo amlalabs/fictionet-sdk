@@ -404,7 +404,10 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
   that a served zone above the cut answers, and `DsAtCutRules`, RFC 4035
   3.1.4.1), unless the response refuses a zone transfer (`TransferRefusal`,
   RFC 1034 4.3.5) or reports a server failure (`ServerFailure`, RFC 1035
-  4.1.1). -/
+  4.1.1);
+* a CNAME loop the answer follows is signalled as an error, not NOERROR
+  (`CnameLoopSignalledRecommended`, RFC 1034 3.6.2: "CNAME chains should be
+  followed and CNAME loops signalled as an error"). -/
 def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
   CdCopied q full ∧
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
@@ -416,7 +419,44 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
   (q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
     (∀ o, q.opt? = some o → o.version.val = 0) →
     ¬ TransferRefusal q full → ¬ ServerFailure full →
-    ∀ z ∈ p.zones, ServedZoneRules p.zones q full z)
+    ∀ z ∈ p.zones, ServedZoneRules p.zones q full z) ∧
+  CnameLoopSignalledRecommended q full
+
+/-- Every RR of a CNAME chain is a CNAME. -/
+theorem cnameChainFrom_cname {cls : Fin (2 ^ 16)} :
+    ∀ {start : Name} {l : List RR}, CnameChainFrom cls start l → ∀ r ∈ l, r.type.val = RRType.cname
+  | _, [], _, _, hr => by cases hr
+  | _, _ :: _, ⟨ht, _, _, _, _, hrest⟩, r, hr => by
+      rcases List.mem_cons.mp hr with rfl | hr
+      · exact ht
+      · exact cnameChainFrom_cname hrest r hr
+
+/-- `CnameLoopSignalledRecommended` holds when no CNAME of the answer points
+at the owner of a CNAME of the answer: the answer holds no CNAME loop. -/
+theorem cnameLoopSignalled_of_targets {q full : Message}
+    (h : ∀ a ∈ full.answer, ∀ b ∈ full.answer, a.type.val = RRType.cname →
+      b.type.val = RRType.cname → ∀ t, a.rdata = .cname t → ¬ Name.Equiv b.name t) :
+    CnameLoopSignalledRecommended q full := by
+  intro qn _ _ _ ⟨chain, last, t, hmem, hch, hlt, r, hr, hrt⟩ _
+  have hl : last ∈ chain ++ [last] := List.mem_append_right _ (List.mem_singleton_self _)
+  exact h last (hmem last hl) r (hmem r hr) (cnameChainFrom_cname hch last hl)
+    (cnameChainFrom_cname hch r hr) t hlt hrt
+
+/-- `CnameLoopSignalledRecommended` holds when the answer's one CNAME `c`
+does not point at its own owner. -/
+theorem cnameLoopSignalled_of_one {q full : Message} {c : RR} {t0 : Name}
+    (hc : ∀ r ∈ full.answer, r.type.val = RRType.cname → r = c) (hrd : c.rdata = .cname t0)
+    (hne : ¬ Name.Equiv c.name t0) : CnameLoopSignalledRecommended q full :=
+  cnameLoopSignalled_of_targets fun a ha b hb hat hbt t ht => by
+    rw [hc a ha hat, hrd] at ht
+    cases ht
+    rw [hc b hb hbt]
+    exact hne
+
+/-- `CnameLoopSignalledRecommended` holds when the answer holds no CNAME. -/
+theorem cnameLoopSignalled_of_no_cname {q full : Message}
+    (h : ∀ r ∈ full.answer, r.type.val ≠ RRType.cname) : CnameLoopSignalledRecommended q full :=
+  cnameLoopSignalled_of_targets fun a ha _ _ hat _ _ _ => absurd hat (h a ha)
 
 /-- The obligations on one served query, for a responder that implements
 EDNS version 0 (RFC 6891 6.1.3: version 0 is full conformance).

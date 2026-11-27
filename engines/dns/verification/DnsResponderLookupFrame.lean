@@ -1493,7 +1493,7 @@ theorem one_name_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨Moves.refl MI s rp hk, stepIn_done L⟩
+    exact ⟨⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl, id⟩, stepIn_done L⟩
   · obtain ⟨st, -, h⟩ := bind_eq_ok h
     obtain ⟨zone, -, h⟩ := bind_eq_ok h
     split at h

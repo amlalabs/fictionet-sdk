@@ -2995,7 +2995,7 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact stepOk_done MI hI
+    exact stepOk_done MI (Inv.head hI responder.write.SERVFAIL rp.aa rp.blocked)
   obtain ⟨st, hst, h⟩ := bind_eq_ok h
   obtain ⟨zone, hzone, h⟩ := bind_eq_ok h
   obtain ⟨m, hmv, hml, hmat⟩ := hn

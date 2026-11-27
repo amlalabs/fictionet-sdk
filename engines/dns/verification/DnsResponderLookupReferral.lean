@@ -362,7 +362,7 @@ theorem outside_content (MI : responder.Memory M Z R B O S X) {config : responde
     have : Dns.RRClass.any = 255 := rfl
     omega
   refine ⟨by rw [hfull]; exact hfits, by rw [hfull]; exact hsend, by rw [hfull]; exact hrules, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [hans] at hx; cases hx⟩
   · intro h
     rw [full_header, haa] at h
     cases h

@@ -1025,7 +1025,7 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       cases this
   have hon := one_name_cases MI s rp at_ len first ask h stp rfl
   cases hon with
-  | loop hf hfo => exact ⟨_, A, hAI, hnd⟩
+  | loop hf hfo => exact ⟨_, A, hAI.head responder.write.SERVFAIL rp.aa rp.blocked, hnd⟩
   | outsideFirst hf hst hbz hout =>
     obtain ⟨hs1, st', bl, hst', -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
     rw [hs1]

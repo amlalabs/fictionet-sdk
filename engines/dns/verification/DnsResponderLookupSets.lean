@@ -1624,7 +1624,7 @@ theorem rwalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     ROut MI held qn s' rp' := by
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
-  | loop hf hfol => exact rOut_of MI hR.ainv hR.rc
+  | loop hf hfol => exact rOut_of MI (hR.ainv.head responder.write.SERVFAIL rp.aa rp.blocked) hR.rc
   | outsideFirst hf hst hzone hout =>
     obtain ⟨hs1, st', bl, -, -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
     rw [hs1, hrp]
@@ -2737,7 +2737,7 @@ theorem awalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
     hR.named.nameIn.head rp.rcode (first || rp.aa) rp.blocked
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
-  | loop hf hfol => exact aout_ainv MI hR.ainv hA
+  | loop hf hfol => exact aout_ainv MI (hR.ainv.head responder.write.SERVFAIL rp.aa rp.blocked) hA
   | outsideFirst hf hst hzone hout =>
     obtain ⟨hs1, st', bl, -, -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
     rw [hs1, hrp]

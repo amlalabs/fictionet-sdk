@@ -137,7 +137,8 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
     ⟨r, some rb, r, truncation_whole hresp htc henc
       (le_trans hlen (responderLimit_ge p on q)), ?_, ?_⟩
   · intro _ h; rw [had] at h; cases h
-  · refine ⟨hcd, ⟨false, hra.trans hra_p.symm, ?_⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone⟩
+  · refine ⟨hcd, ⟨false, hra.trans hra_p.symm, ?_⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone,
+      Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩
     · intro _ _ h; rw [hra_p] at h; cases h
     · intro h; rw [haa] at h; cases h
     · refine ⟨?_, ?_⟩

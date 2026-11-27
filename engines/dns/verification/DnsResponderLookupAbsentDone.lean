@@ -1048,7 +1048,7 @@ theorem walk_visits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   | @next s0 rp0 at0 len0 first0 s1 rp1 a l s2 rp2 h1 hf' ih =>
     intro V A m hW
     obtain ⟨A1, t, hW1⟩ := DnsResponderLookupChain.walk_next MI hlaw hq ask hW h1
-    obtain ⟨W, ⟨L, hB, hout, hds⟩, hWv⟩ := ih (V ++ [m]) A1 t hW1
+    obtain ⟨W, ⟨L, hB, hout, hds, hlp⟩, hWv⟩ := ih (V ++ [m]) A1 t hW1
     have hnl : first0 = true ∨ responder.resolve.Server.followed MI s0 rp0 at0 = ok false := by
       have hon := one_name_cases MI s0 rp0 at0 len0 first0 ask h1 (.Next a l) rfl
       cases hon with
@@ -1060,7 +1060,7 @@ theorem walk_visits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       ⟨m, Visits.here (.next h1 hf') hW.named hnl, DnsResponderStore.eqv_refl m⟩
     have e : V ++ m :: W = (V ++ [m]) ++ W := by simp
     refine ⟨m :: W, ⟨L, hB, fun full e1 e2 e3 => ?_, fun full e1 e2 e3 e4 => by
-      rw [e]; exact hds full e1 e2 e3 e4⟩, fun w hw => ?_⟩
+      rw [e]; exact hds full e1 e2 e3 e4, hlp⟩, fun w hw => ?_⟩
     · obtain ⟨o1, o2, o3, o4, o5, -⟩ := hout full e1 e2 e3
       rw [e]
       exact ⟨o1, o2, o3, o4, fun _ => o5 rfl, fun _ _ => o5 rfl⟩
@@ -1109,7 +1109,7 @@ theorem reached_visited (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     ⟨I0, rfl, hrc0, hn0, hqt, hqc, fun _ => ⟨rfl, DnsResponderStore.eqv_refl _⟩, fun h => (by cases h),
       fun v hv => (by cases hv), fun x hx => (by cases hx), fun x hx => (by cases hx), fun _ _ x hx => (by cases hx),
       fun _ _ => Dns.AnswerName.question q.qname (DnsResponderStore.eqv_refl _), fun v hv => (by cases hv),
-      fun h => by cases h⟩
+      (fun h => by cases h), DnsResponderLookupChain.followedChain_nil q⟩
   obtain ⟨W, ⟨L', hB', hout, -⟩, hWv⟩ := walk_visits MI hlaw hq1 ask hfw [] [] q.qname hW
   have e := built_unique hb hB'
   subst e

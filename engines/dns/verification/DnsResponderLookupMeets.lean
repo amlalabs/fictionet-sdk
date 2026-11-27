@@ -96,6 +96,31 @@ theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   · obtain ⟨hty, ns, hns, hnt, hcl, t, hd, he, hb, -⟩ := hG y hy
     exact ⟨hty, ns, hns, hauth ns hns, hnt, hcl, t, hd, he, hb rfl⟩
 
+/-- `DoneGroups.loop` (RFC 1034 3.6.2, `Dns.CnameLoopSignalledRecommended`):
+a complete answer whose answer section holds a CNAME loop from a question
+of QTYPE neither CNAME nor ANY is not NOERROR
+(`DnsResponderLookupChain.loop_group`). -/
+theorem done_loopSignalled (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L) := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
+  have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
+  obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
+  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
+    hfol, hb, hf⟩ := hc
+  have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
+  have hfr := full_rcode config.udp_payload Q rp1 q L hid16 hrc6
+  intro qn hqn h5 h255 hloop
+  rw [hq1, List.mem_singleton] at hqn
+  subst hqn
+  have hne := DnsResponderLookupChain.loop_group MI hlaw m qn hq1 ask hF I0 hrc0 hn0 hkind hclass hb h5 h255 hloop
+  intro he
+  apply hne
+  apply UScalar.eq_of_val_eq
+  rw [DnsResponderLookupChain.noerror_val, ← hfr, he]
+  rfl
+
 /-- The fields of `DoneGroups` no lane has proved for the whole complete
 answer yet, each exactly the field's statement. -/
 structure Open (MI : responder.Memory M Z R B O S X) : Prop where
@@ -120,6 +145,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   extraSep := DnsResponderLookupMisc.done_extraSep MI hlaw
   auth := H.auth
   glue := fun hc => done_glue_of_auth MI hlaw hc (H.auth hc)
+  loop := done_loopSignalled MI hlaw
 
 /-- The DNS responder meets the RFCs (`MeetsRfc`) given the fields of
 `DoneGroups` still open (`Open`). -/
@@ -131,6 +157,7 @@ end DnsResponderLookupMeets
 
 #print axioms DnsResponderLookupMeets.done_zones
 #print axioms DnsResponderLookupMeets.done_noDup
+#print axioms DnsResponderLookupMeets.done_loopSignalled
 #print axioms DnsResponderLookupMeets.done_glue_of_auth
 #print axioms DnsResponderLookupMeets.doneGroups
 #print axioms DnsResponderLookupMeets.responder_meets_rfc

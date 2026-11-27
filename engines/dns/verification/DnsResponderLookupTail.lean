@@ -1195,7 +1195,7 @@ theorem one_name_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     hn.head rp.rcode b1 rp.blocked
   have ha1 : ∀ b1 : Bool, AnIs MI s { rp with aa := b1 } A := fun b1 => hA.head rp.rcode b1 rp.blocked
   cases hc with
-  | loop hf hfo => exact fin_answer hI
+  | loop hf hfo => exact fin_answer (hI.head responder.write.SERVFAIL rp.aa rp.blocked)
   | outsideFirst hf hst hbz hout =>
     unfold responder.resolve.Server.outside at hout
     obtain ⟨st1, -, hout⟩ := bind_eq_ok hout
