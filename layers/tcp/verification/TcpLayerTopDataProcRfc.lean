@@ -351,6 +351,116 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
       hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
   exact ⟨hrq, hrs', hpfin, hrcvd⟩
 
+private def queuedInOrder (rs : ReceiveState) : Prop :=
+  ∀ y ∈ rs.queued, le32 rs.next y = true ∧ ∀ f, rs.fin = some f → le32 y f = true
+
+private theorem receiveArrival_queuedInOrder (a : Agreed) (p : List Event)
+    (st : Option ReceiveState) (r : Rx) (out : ReceiveState)
+    (wasOrdered : ∀ rs, st = some rs → queuedInOrder rs)
+    (arrived : receiveArrival a p st r = some out) :
+    queuedInOrder out := by
+  by_cases taken : r.taken = true
+  · unfold receiveArrival at arrived
+    simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at arrived
+    let old := st.getD { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false }
+    change (if old.finDone then some old else _) = some out at arrived
+    have ordered : queuedInOrder old := by
+      cases state : st with
+      | none =>
+        intro y member
+        simp [old, state] at member
+      | some rs =>
+        simpa only [old, state, Option.getD_some] using wasOrdered rs state
+    by_cases done : old.finDone = true
+    · rw [ite_eq_left done] at arrived
+      obtain rfl := Option.some.inj arrived
+      exact ordered
+    · rw [ite_eq_right done] at arrived
+      let added := receivePositions a p r
+      let position := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+      let offers := r.seg.header.flags.fin && added.contains position
+      let candidate := if offers then
+        match old.fin with
+        | some f => some (if lt32 position f then position else f)
+        | none => some position
+        else old.fin
+      let eligible (fin : Option UInt32) (positions : List UInt32) :=
+        (old.queued ++ positions).filter fun y =>
+          le32 old.next y && (match fin with | none => true | some f => le32 y f)
+      let queue := eligible candidate added
+      let next := if established a (p ++ [.received r]) then
+        consumePositions queue.length old.next queue else old.next
+      let finished := candidate.any (fun f => lt32 f next)
+      let discard := offers && (candidate != old.fin) && !finished && !r.d.queued.contains position
+      change some ({
+        next := next
+        queued := if discard then (eligible old.fin (added.filter (· != position))).filter (le32 next)
+          else queue.filter (le32 next)
+        fin := if discard then old.fin.filter (le32 next) else candidate
+        finDone := finished } : ReceiveState) = some out at arrived
+      obtain rfl := Option.some.inj arrived
+      intro y member
+      by_cases drops : discard = true
+      · simp only [drops, ↓reduceIte, eligible, List.mem_filter] at member
+        refine ⟨member.2, fun f finish => ?_⟩
+        simp only [drops, ↓reduceIte, Option.filter_eq_some_iff] at finish
+        have cap := ((Bool.and_eq_true _ _).mp member.1.2).2
+        rw [finish.1] at cap
+        exact cap
+      · simp only [drops, Bool.false_eq_true, ↓reduceIte, queue, eligible, List.mem_filter] at member
+        refine ⟨member.2, fun f finish => ?_⟩
+        simp only [drops, Bool.false_eq_true, ↓reduceIte] at finish
+        have cap := ((Bool.and_eq_true _ _).mp member.1.2).2
+        rw [finish] at cap
+        exact cap
+  · have untaken := Bool.eq_false_of_not_eq_true taken
+    rw [receiveArrival, untaken] at arrived
+    exact wasOrdered out (by simpa using arrived)
+
+/-- A valid receive history keeps every queued position between RCV.NXT
+and the queued FIN, when present. Sends can only remove queued positions. -/
+theorem receiveState_queuedInOrder (a : Agreed) (p : List Event)
+    (valid : ∀ before r after, p = before ++ .received r :: after → ReceiveQueueOk a before r)
+    (rs : ReceiveState) (state : receiveState a p = some rs) :
+    ∀ y ∈ rs.queued, le32 rs.next y = true ∧ ∀ f, rs.fin = some f → le32 y f = true := by
+  change queuedInOrder rs
+  induction p using List.reverseRecOn generalizing rs with
+  | nil => simp [receiveState, withPrefix, withPrefixAux] at state
+  | append_singleton xs e ih =>
+    have validBefore : ∀ before r after,
+        xs = before ++ .received r :: after → ReceiveQueueOk a before r := by
+      intro before r after eq
+      apply valid before r (after ++ [e])
+      rw [eq, List.append_assoc]
+      rfl
+    unfold receiveState at state
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at state
+    change receiveStep a (receiveState a xs) (xs, e) = some rs at state
+    cases e with
+    | received r =>
+      simp only [receiveStep, Option.map_eq_some_iff] at state
+      obtain ⟨q, arrival, rfl⟩ := state
+      have acceptable := valid xs r [] rfl
+      unfold ReceiveQueueOk at acceptable
+      rw [arrival] at acceptable
+      have ordered := receiveArrival_queuedInOrder a xs (receiveState a xs) r q
+        (fun before equality => ih validBefore before equality) arrival
+      intro y member
+      obtain ⟨front, back⟩ := ordered y (acceptable y member)
+      exact ⟨front, fun f finish => back f (Option.filter_eq_some_iff.mp finish).1⟩
+    | sent t =>
+      simp only [receiveStep, Option.map_eq_some_iff] at state
+      obtain ⟨q, before, rfl⟩ := state
+      exact fun y member => ih validBefore q before y (List.mem_filter.mp member).1
+    | closed _ _ => exact ih validBefore rs state
+    | cwndReduced _ => exact ih validBefore rs state
+    | pathMtuReduced _ _ => exact ih validBefore rs state
+    | pathMtuConfirmed _ _ => exact ih validBefore rs state
+    | pathProbeRequested _ _ _ => exact ih validBefore rs state
+    | closeRequested _ => exact ih validBefore rs state
+
+#print axioms receiveState_queuedInOrder
+
 /-- A processed arrival with no new receive positions leaves the pending
 queue, including its FIN, in place when nothing reaches RCV.NXT. -/
 theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : Rx)
