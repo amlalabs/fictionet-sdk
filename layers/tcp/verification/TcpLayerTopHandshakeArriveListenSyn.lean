@@ -3376,7 +3376,8 @@ theorem listener_slot_wf_after_zero_mss
   · rw [shape, layout]; exact earlyCap
   · rw [shape, layout]; exact sackCap
   · rw [shape, layout]; exact sack
-  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.runsInv_clear (runsLaw laws) accepted.early _ _
+  · rw [shape, layout]
+    exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) accepted.early _ _ _ rfl
   · rw [shape, layout]; exact ackDelay
   · rw [shape, layout]; exact Nat.zero_le _
   · rw [shape, layout]; exact keepBound
