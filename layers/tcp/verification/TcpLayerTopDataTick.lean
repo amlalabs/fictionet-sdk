@@ -1,4 +1,5 @@
 import TcpLayerTopDataArriveAck
+import TcpLayerTopHandshakeConnSpecs
 import TcpLayerTopAssembly
 import TcpLayerTopTimersRtoSpecs
 
@@ -420,8 +421,14 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          (c.incarnation.send.max ≠ c.incarnation.send.una → c'.incarnation.resend = .No) ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
-         c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
-         c'.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
+         (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             c'.incarnation.keep_alive_at.val = keepAliveDeadline c')) ∧
+         (c'.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             ((c.incarnation.probe_answered = .Yes →
+                c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) →
+               c'.incarnation.user_timeout_at.val = userTimeoutDeadline c'))) ∧
          c'.incarnation.probe_answered = c.incarnation.probe_answered ∧
          c'.incarnation.tx_base_sum = c.incarnation.tx_base_sum ∧
          c'.incarnation.tx_max_len = c.incarnation.tx_max_len ∧
@@ -439,7 +446,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
            0 < c'.incarnation.congestion.cwnd.val ∧ 0 < c'.incarnation.congestion.ssthresh.val) ∧
          c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
-         c'.incarnation.timers.idle = c.incarnation.timers.idle ∧
+         (c'.incarnation.timers.idle = c.incarnation.timers.idle ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             c'.incarnation.timers.idle.val =
+               min c'.incarnation.keep_alive_at.val c'.incarnation.user_timeout_at.val)) ∧
          (c.incarnation.send.max ≠ c.incarnation.send.una →
            c'.incarnation.send.next = c.incarnation.send.una) ∧
          (c.incarnation.send.max = c.incarnation.send.una →
@@ -517,8 +527,9 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       by rw [hc'eq], by rw [hc'eq], by rw [hc'eq],
       Or.inl ⟨by rw [hc'eq], by rw [hc'eq], by rw [hc'eq]⟩⟩
   · split
-    · -- Nothing outstanding: only the timer backs off.
+    · -- Back off the RTO and rearm enabled idle deadlines.
       rename_i hmu
+      unfold output.Conn.backoff_waiting_first
       obtain ⟨t_rtt, ht_rtt, ht_rtt_eq⟩ := ok_of_spec
         (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt
           (decide (c.incarnation.send.una = c.incarnation.send.iss)) hrtt_cfg hrtt_b)
@@ -530,10 +541,75 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
       intro rto
       refine bind_ok_cont rfl ?_
-      refine ⟨_, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h, Or.inr rfl, hrtt_cfg, ht_rtt_b,
-        rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun h => absurd hmu h, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
-        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, rfl, fun h => absurd hmu h, fun _ => rfl⟩⟩
+      let backed : conn.Conn B E :=
+        { c with
+          incarnation.cold_mask := i1
+          incarnation.send_cold := sc0
+          incarnation.retrans := { c.incarnation.retrans with
+            retransmissions := cnt, r1_advised := b1, negative_advice_owed := b2 }
+          reports := r
+          incarnation.timers.retransmit := core.num.U64.saturating_add now rto
+          incarnation.rtt := t_rtt }
+      have rearm : ∃ ka ut idle wake : U64,
+          (do
+            let active ← alive.Conn.idle_on bR bM eR eM backed
+            if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) =
+            ok { backed with
+              incarnation.keep_alive_at := ka
+              incarnation.user_timeout_at := ut
+              incarnation.timers.idle := idle
+              incarnation.timers.wake := wake } ∧
+          ((ka = c.incarnation.keep_alive_at ∧ ut = c.incarnation.user_timeout_at ∧
+              idle = c.incarnation.timers.idle) ∨
+            (c.incarnation.idle = .On ∧ ka.val = keepAliveDeadline backed ∧
+              ((c.incarnation.probe_answered = .Yes →
+                  c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) →
+                ut.val = userTimeoutDeadline backed) ∧ idle.val = min ka.val ut.val)) := by
+        rw [alive_idle_on_spec, bind_ok]
+        change (∃ ka ut idle wake,
+          (if (match c.incarnation.idle with | .Off => false | .On => true) then
+            alive.Conn.arm_idle bR bM eR eM backed else ok backed) = _ ∧ _)
+        cases mode : c.incarnation.idle with
+        | Off =>
+          refine ⟨c.incarnation.keep_alive_at, c.incarnation.user_timeout_at,
+            c.incarnation.timers.idle, c.incarnation.timers.wake, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+        | On =>
+          obtain ⟨ka, ut, idle, wake, arm, deadline, _, _, keepAlive, userTimeout⟩ :=
+            TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM backed
+          exact ⟨ka, ut, idle, wake, arm, Or.inr ⟨rfl, keepAlive, userTimeout, deadline⟩⟩
+      obtain ⟨ka, ut, idle, wake, arm, deadlines⟩ := rearm
+      let after : conn.Conn B E :=
+        { backed with
+          incarnation.keep_alive_at := ka
+          incarnation.user_timeout_at := ut
+          incarnation.timers.idle := idle
+          incarnation.timers.wake := wake }
+      have kaFrame : ka = c.incarnation.keep_alive_at ∨
+          (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+            ka.val = keepAliveDeadline after) := by
+        rcases deadlines with ⟨keepAlive, _, _⟩ | ⟨enabled, keepAlive, _, _⟩
+        · exact Or.inl keepAlive
+        · exact Or.inr ⟨hmu, enabled, keepAlive⟩
+      have utFrame : ut = c.incarnation.user_timeout_at ∨
+          (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+            ((c.incarnation.probe_answered = .Yes →
+                c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) →
+              ut.val = userTimeoutDeadline after)) := by
+        rcases deadlines with ⟨_, userTimeout, _⟩ | ⟨enabled, _, userTimeout, _⟩
+        · exact Or.inl userTimeout
+        · exact Or.inr ⟨hmu, enabled, userTimeout⟩
+      have idleFrame : idle = c.incarnation.timers.idle ∨
+          (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+            idle.val = min ka.val ut.val) := by
+        rcases deadlines with ⟨_, _, old⟩ | ⟨enabled, _, _, rearmed⟩
+        · exact Or.inl old
+        · exact Or.inr ⟨hmu, enabled, rearmed⟩
+      refine ⟨after, arm, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h,
+        Or.inr rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd hmu h, rfl, rfl,
+        kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
+        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, idleFrame,
+        fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
       rename_i hmu
       refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize }) ?_
@@ -630,10 +706,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq]; exact ha_eq, by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => rfl,
-        by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
-        by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
+        by rw [hs2eq], by rw [hs2eq], Or.inl (by rw [hs2eq]), Or.inl (by rw [hs2eq]),
+        by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
-        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, ht1i, fun _ => rfl,
+        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, Or.inl ht1i, fun _ => rfl,
         fun h => absurd h hmu⟩
 
 theorem output_retransmit_timeout_spec {B E : Type}
@@ -680,8 +756,14 @@ theorem output_retransmit_timeout_spec {B E : Type}
          c'.incarnation.resend = .No ∧
          c'.incarnation.idle = c.incarnation.idle ∧
          c'.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
-         c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∧
-         c'.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∧
+         (c'.incarnation.keep_alive_at = c.incarnation.keep_alive_at ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             c'.incarnation.keep_alive_at.val = keepAliveDeadline c')) ∧
+         (c'.incarnation.user_timeout_at = c.incarnation.user_timeout_at ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             ((c.incarnation.probe_answered = .Yes →
+                c.incarnation.send.iss.val ≤ c.incarnation.send.una.val) →
+               c'.incarnation.user_timeout_at.val = userTimeoutDeadline c'))) ∧
          c'.incarnation.probe_answered = c.incarnation.probe_answered ∧
          c'.incarnation.tx_base_sum = c.incarnation.tx_base_sum ∧
          c'.incarnation.tx_max_len = c.incarnation.tx_max_len ∧
@@ -698,7 +780,10 @@ theorem output_retransmit_timeout_spec {B E : Type}
            0 < c'.incarnation.congestion.cwnd.val ∧ 0 < c'.incarnation.congestion.ssthresh.val) ∧
          c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
-         c'.incarnation.timers.idle = c.incarnation.timers.idle ∧
+         (c'.incarnation.timers.idle = c.incarnation.timers.idle ∨
+           (c.incarnation.send.max = c.incarnation.send.una ∧ c.incarnation.idle = .On ∧
+             c'.incarnation.timers.idle.val =
+               min c'.incarnation.keep_alive_at.val c'.incarnation.user_timeout_at.val)) ∧
          c'.incarnation.send.next = c.incarnation.send.una)) := by
   obtain ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack, -, hcfg, hb, hgen, hends, hnow, hdisj⟩ :=
     output_retransmit_timeout_guarded_spec lwB lwE c now hne_synr hwf_tx hwf_rx hmss hrtt_cfg hrtt_b
