@@ -652,7 +652,7 @@ theorem rB_ecn : ReassemblyEcn (rB 0).fragments 3 := by
   decide +kernel
 
 theorem initState_initial : initState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl, rfl⟩
 
 /-- A host with a free slot opens one for the last fragment, at any time. -/
 theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0.reasm = []) :

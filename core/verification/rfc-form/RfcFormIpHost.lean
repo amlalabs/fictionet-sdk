@@ -433,6 +433,18 @@ RFC 6980 5:
 
   o  Certification Path Solicitation
 -/
+/-- An ineligible transport quote can still contain an IPv6 header and path. -/
+def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
+    (sent : List (List UInt8 × List UInt8)) (refused : Bool) (message : Icmp6Message)
+    (next : HostPaths) : Prop :=
+  match message with
+  | .packetTooBig mtu q =>
+      if refused = false ∧ invokingProtocol q ≠ none then
+        TooBigReceived6 cfg st now (key6 q) mtu.toNat
+          (decide ((source6 q, destination6 q) ∈ sent)) next
+      else next = st
+  | _ => next = st
+
 /-- How an accepted ICMPv6 message is answered at millisecond time `now`
 (`Icmp6AllowedAction` with this node's addresses, fixed choices, and RFC 6980 5
 `hadFragmentHeader`, which defaults to `hasFragmentHeader6 p` and is passed as
@@ -474,6 +486,8 @@ def Answer6 (cfg : HostConfig) (ch : Choices) (now : Nat) (st : HostPaths)
           owe = [] ∧ sent6Frag' = sent6Frag ∧
           TooBigReceived6 cfg st now (key6 q) mtu.toNat
             (decide ((source6 q, destination6 q) ∈ sent6)) st'
+      | .discard =>
+          owe = [] ∧ sent6Frag' = sent6Frag ∧ discardPaths6 cfg st now sent6 refused x st'
       | _ => owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st) ∧
   ((∃ e, FictionetSpec.Ip.Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) m e) →
     act = .discard ∧ owe = [] ∧ sent6Frag' = sent6Frag ∧ st' = st)
