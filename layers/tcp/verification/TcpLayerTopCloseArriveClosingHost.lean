@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveLastAckFinish
 import TcpLayerTopCloseArriveClosingTw
-import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralOpenBranch
+import TcpLayerTopDataTake
 
 /-! # Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path
 
@@ -94,14 +95,14 @@ structure TwEntered {B E : Type} (c : conn.Conn B E) (t : U64) : Prop where
   state : c.state = .TimeWait
   now : c.now = t
   time_wait : c.timers.time_wait.val = min (t.val + 2 * mslMs) seq.FAR.val
-  tw_at_far : c.reopen.tw_at_far = decide (t.val + 2 * mslMs = seq.FAR.val)
+  tw_at_far : c.tw_at_far = decide (t.val + 2 * mslMs = seq.FAR.val)
 
 /-- What a step of the `Go` tail keeps of the TIME-WAIT entry. -/
 structure TwKept {B E : Type} (c d : conn.Conn B E) : Prop where
   state : d.state = c.state
   now : d.now = c.now
   time_wait : d.timers.time_wait = c.timers.time_wait
-  tw_at_far : d.reopen.tw_at_far = c.reopen.tw_at_far
+  tw_at_far : d.tw_at_far = c.tw_at_far
   recv : d.recv = c.recv
 
 theorem TwKept.refl {B E : Type} (c : conn.Conn B E) : TwKept c c := ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -187,7 +188,7 @@ theorem arrive_text_timeWait_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
   have pending : ∃ next : conn.Conn B E,
       (if (seg.flags &&& arrive.FIN) != 0#u8 then
         if c.recv.fin || (c.recv.next < c.recv.edge) then arrive.Conn.arrive_fin iR iM eR eM c
-        else ok { c with ack_owed := true }
+        else ok { c with incarnation.ack_owed := true }
        else ok c) = ok next ∧
       TwEntered next c.now ∧ next.recv = c.recv := by
     obtain ⟨c', hrun, hdup, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c bounded
@@ -206,10 +207,9 @@ theorem arrive_text_timeWait_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes 
     · exact stateRead
     simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerTopCloseArriveSpec.arrive_has_spec, lift,
       added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have unchanged : ({ c with state := c.state } : conn.Conn B E) = c := by cases c; rfl
-    rw [unchanged]
-    simp only [bind_ok, uncurry_apply_pair, TcpLayerTopCloseArriveSpec.arrive_has_spec, Bool.and_true]
-    rw [pendingRun, bind_ok]
+    have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by cases c; rfl
+    simp only [unchanged, bind_ok, uncurry_apply_pair, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+      Bool.and_true, pendingRun]
   have hnr : ¬ (next.recv.next >= seq.LIMIT) := by
     rw [hnrecv]; intro h
     have : seq.LIMIT.val ≤ c.recv.next.val := h
@@ -249,7 +249,7 @@ theorem go_tail_timeWait (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sl
     | Off => rw [hc4b (fun _ => hs)]; exact TwKept.refl _
   have k5 : TwKept c4 c5 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
-    · obtain ⟨_, hres⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c5 (hc5a hce.1 hce.2)
+    · obtain ⟨_, hres⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c5 (hc5a hA hce.1 hce.2)
       rw [hres]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · have hoff : ce = true → c4.agreed.ecn = .Off := fun hc => by
         cases he : c4.agreed.ecn with
@@ -305,11 +305,12 @@ theorem arrive_text_closing_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
   have pending : ∃ next : conn.Conn B E,
       (if (seg.flags &&& arrive.FIN) != 0#u8 then
         if c.recv.fin || (c.recv.next < c.recv.edge) then arrive.Conn.arrive_fin iR iM eR eM c
-        else ok { c with ack_owed := true }
+        else ok { c with incarnation.ack_owed := true }
        else ok c) = ok next ∧
       next.state = .Closing ∧ next.recv = c.recv := by
     obtain ⟨c', hrun, hdup, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c bounded
-    have hc' := (hdup hfin).2 (by rw [hcl]; exact conn.State.noConfusion)
+    have hc' := (hdup hfin).2 (by
+      rw [show c.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
     by_cases fin : (seg.flags &&& arrive.FIN) != 0#u8
     · refine ⟨c', by simp only [fin, hfin, Bool.true_or, ↓reduceIte, hrun], ?_, by rw [hc']⟩
       rw [hc']
@@ -324,10 +325,9 @@ theorem arrive_text_closing_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
     · exact stateRead
     simp only [bind_ok, uncurry_apply_pair, lifted, TcpLayerTopCloseArriveSpec.arrive_has_spec, lift,
       added, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    have unchanged : ({ c with state := c.state } : conn.Conn B E) = c := by cases c; rfl
-    rw [unchanged]
-    simp only [bind_ok, uncurry_apply_pair, TcpLayerTopCloseArriveSpec.arrive_has_spec, Bool.and_true]
-    rw [pendingRun, bind_ok]
+    have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := by cases c; rfl
+    simp only [unchanged, bind_ok, uncurry_apply_pair, TcpLayerTopCloseArriveSpec.arrive_has_spec,
+      Bool.and_true, pendingRun]
   have hnr : ¬ (next.recv.next >= seq.LIMIT) := by
     rw [hnrecv]; intro h
     have : seq.LIMIT.val ≤ c.recv.next.val := h
@@ -365,7 +365,7 @@ theorem go_tail_closing (c c2 c' : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     | Off => rw [hc4b (fun _ => hs)]; exact TwKept.refl _
   have k5 : TwKept c4 c5 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
-    · obtain ⟨_, hres⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c5 (hc5a hce.1 hce.2)
+    · obtain ⟨_, hres⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c5 (hc5a hA hce.1 hce.2)
       rw [hres]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · have hoff : ce = true → c4.agreed.ecn = .Off := fun hc => by
         cases he : c4.agreed.ecn with
@@ -551,8 +551,9 @@ theorem closing_arrive_row_timeWait {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row decoded sg bytes ends ce row.now
-    (by simp only [TcpLayerTopCloseArriveSpec.canReopenTw, hcl, Bool.false_and])
-    (Or.inl (by rw [hcl]; exact conn.State.noConfusion))
+    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
+      (by rw [hcl]; exact conn.State.noConfusion))
+    (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
   refine ⟨ackRow, hrun, htw2, hnone, ?_, htwF⟩
   rw [hrow, hroute, run, hnone]
@@ -582,7 +583,7 @@ theorem take_general_closing_row {M Bf Rn Rw Ow : Type}
     (hcl : row.state = .Closing)
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
@@ -614,7 +615,7 @@ theorem take_general_closing_row {M Bf Rn Rw Ow : Type}
       ok (false, s2) := by
     have e := TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem
       { s with clock := row.now } i row.now row back emut hwake htw
-      (by rw [hcl]; exact conn.State.noConfusion)
+      (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
     simpa only [TcpLayerTopHandshakeSynRecvTake.now_step_idem row row.now (le_refl _)] using e
   have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row) := by
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
@@ -680,7 +681,7 @@ theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hsr : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
@@ -723,7 +724,7 @@ theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
       twAnchor inc.agreed (inc.proto ++ [.received x]) = x.t ∧
       final.timers.time_wait.val =
         min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
-      final.reopen.tw_at_far =
+      final.tw_at_far =
         decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val) := by
   intro useWith sack sack_len ce' reply final run
   have hrfin := closing_recv_fin hmatch hcl
@@ -773,7 +774,7 @@ theorem closing_timeWait_action {B E : Type}
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
     rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hnc hce hrun
   cases outcome with
-  | nonProc act ceHon hnone hact hrecv hrow hece hreply =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hthrottle =>
     have hstate : final.state = row.state := by
       rw [hrow.eq]; rfl
     rw [htw, hcl] at hstate
@@ -781,7 +782,7 @@ theorem closing_timeWait_action {B E : Type}
   | reset hnone hrecv hseq hreset =>
     rw [hseg.flags, hrst] at hreset
     cases hreset
-  | ackStage hverd hflags haction hstep => exact ⟨hverd, hflags, haction⟩
+  | ackStage hverd hflags haction hstep hretransmit => exact ⟨hverd, hflags, haction⟩
 
 #print axioms closing_timeWait_action
 
@@ -921,8 +922,9 @@ theorem closing_arrive_row_stay {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row decoded sg bytes ends ce row.now
-    (by simp only [TcpLayerTopCloseArriveSpec.canReopenTw, hcl, Bool.false_and])
-    (Or.inl (by rw [hcl]; exact conn.State.noConfusion))
+    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
+      (by rw [hcl]; exact conn.State.noConfusion))
+    (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
   refine ⟨ackRow, hrun, hcl2, hnone, ?_, hclF⟩
   rw [hrow, hroute, run, hnone]
@@ -951,7 +953,7 @@ theorem closing_take_general_stay {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hclk : Tcp.step_clock mem s now = ok (row.now, { s with clock := row.now }))
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hsr : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
