@@ -20,6 +20,64 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTextSpec
 
+/-- Taking the first peer FIN clears held runs and preserves bytes already
+placed in the receive ring. -/
+theorem arrive_fin_open_receive_storage {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c final : conn.Conn B E}
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (fresh : c.recv.fin = false) (bounded : c.recv.next.val < seq.LIMIT.val)
+    (run : arrive.Conn.arrive_fin bR bM eR eM c = ok final) :
+    final.recv_buffer = c.recv_buffer ∧ final.early.len = 0#usize := by
+  obtain ⟨actual, called, _, completed⟩ :=
+    TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c bounded
+  rw [run] at called
+  obtain rfl := TcpLayerArrive.ok_inj called
+  obtain ⟨_, _, _, _, _, established, wait1, wait2, -⟩ := completed fresh
+  rcases state with est | closing | waiting
+  · obtain ⟨off, on⟩ := established est
+    cases idle : c.idle
+    · rw [off idle]
+      exact ⟨rfl, rfl⟩
+    · obtain ⟨_, _, row, -⟩ := on idle
+      rw [row]
+      exact ⟨rfl, rfl⟩
+  · obtain ⟨unsent, sent⟩ := wait1 closing
+    cases fin : c.send.fin with
+    | None =>
+      obtain ⟨off, on⟩ := unsent (Or.inl fin)
+      cases idle : c.idle
+      · rw [off idle]
+        exact ⟨rfl, rfl⟩
+      · obtain ⟨_, _, row, -⟩ := on idle
+        rw [row]
+        exact ⟨rfl, rfl⟩
+    | Queued =>
+      obtain ⟨off, on⟩ := unsent (Or.inr fin)
+      cases idle : c.idle
+      · rw [off idle]
+        exact ⟨rfl, rfl⟩
+      · obtain ⟨_, _, row, -⟩ := on idle
+        rw [row]
+        exact ⟨rfl, rfl⟩
+    | Sent position =>
+      obtain ⟨acked, pending⟩ := sent position fin
+      by_cases done : c.send.una.val > position.val
+      · obtain ⟨_, row, -⟩ := acked done
+        rw [row]
+        exact ⟨rfl, rfl⟩
+      · obtain ⟨off, on⟩ := pending done
+        cases idle : c.idle
+        · rw [off idle]
+          exact ⟨rfl, rfl⟩
+        · obtain ⟨_, _, row, -⟩ := on idle
+          rw [row]
+          exact ⟨rfl, rfl⟩
+  · obtain ⟨_, row, -⟩ := wait2 waiting
+    rw [row]
+    exact ⟨rfl, rfl⟩
+
 /-- When the native scan reaches the stored FIN inside the window, the join
 takes that FIN after assembling the contiguous held run. -/
 theorem arrive_join_held_fin_at_reached {B E : Type}
