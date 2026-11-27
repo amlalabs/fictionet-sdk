@@ -357,7 +357,9 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
-/-- The lifted sequence positions for the previous loss window. -/
+/-- The lifted sequence positions for the previous loss window. Its end is
+within 2^31 of SND.UNA: it is SND.MAX, or one loss flight past SND.MAX at a
+timeout, and both spans are bounded by the peer window. -/
 def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   match (lossEpisode inc.agreed (entries inc.log)).2 with
    | none => row.send_cold.prev_loss_end = 0#u64
@@ -368,7 +370,8 @@ def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
        row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
        row.send.una.val < row.send_cold.prev_loss_end.val ∧
        row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
-       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648
+       row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648 ∧
+       row.send_cold.prev_loss_end.val - row.send.una.val < 2147483648
 
 /-- The congestion avoidance budget over outstanding segments. -/
 def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
