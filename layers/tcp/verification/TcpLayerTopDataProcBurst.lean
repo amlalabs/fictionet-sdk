@@ -45,6 +45,38 @@ def optEntry {α : Type} (o : Option α) (f : α → Entry Message) : List (Entr
 @[simp] theorem optEntry_some {α : Type} (v : α) (f : α → Entry Message) :
     optEntry (Message := Message) (some v) f = [f v] := rfl
 
+/-- A non-advancing receive and its optional urgent report keep the Limited
+Transmit count. The report does not replace the receive as the loss trigger. -/
+theorem duplicate_loss_observations (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (urgent : Option Nat)
+    (old : acksNew a (proj tr) x = false) :
+    let reacted := tr ++ Entry.received x m :: optEntry urgent (fun n => .report x.t (.urgent n))
+    fastRetransmitLoss a reacted x.t (sndState a (proj tr)).una = entersFastRecovery a tr x ∧
+      limitedSent a reacted = limitedSent a tr := by
+  let received := tr ++ [Entry.received x m]
+  have fast := fastRetransmitLoss_snoc_received a tr x m
+  have limited := limitedSent_snoc_received_old a tr x m old
+  dsimp only
+  cases urgent with
+  | none => exact ⟨fast, limited⟩
+  | some n =>
+    let report : Entry Message := .report x.t (.urgent n)
+    have shape : tr ++ Entry.received x m :: optEntry (some n) (fun n => .report x.t (.urgent n)) =
+        received ++ [report] := by
+      simp [received, report, List.append_assoc]
+    rw [shape, fastRetransmitLoss_snoc_reaction a received report _ _ rfl,
+      show report = .report x.t (.urgent n) from rfl, limitedSent_snoc_report]
+    exact ⟨fast, limited⟩
+
+/-- Giving the loss calculation more outstanding bytes cannot lower its
+slow-start threshold. -/
+theorem loss_threshold_flight_mono (cubic : Bool) (mss : Nat) {flight cap : Nat}
+    (bound : flight ≤ cap) :
+    lossThresholdFor cubic flight mss ≤ lossThresholdFor cubic cap mss := by
+  cases cubic
+  · exact max_le_max_right _ (Nat.div_le_div_right bound)
+  · exact max_le_max_right _ (Nat.div_le_div_right (Nat.mul_le_mul_left _ bound))
+
 /-- Turn a boolean flag into a 0- or 1-element `.wire (.cwndReduced t)` list. -/
 def optCwnd (b : Bool) (t : Nat) : List (Entry Message) :=
   if b then [.wire (.cwndReduced t)] else []
