@@ -451,7 +451,7 @@ def Fld.all : List Fld :=
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
-    .early_above_next, .kept_fin_backed, .rx_urgent_floor]
+    .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
