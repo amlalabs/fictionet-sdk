@@ -48,17 +48,43 @@ theorem names_octet_two (query : Slice U8) :
     have h' : ¬ 2 < query.val.length := by scalar_tac
     simp [h']
 
+/-- What `Dns.decodeWith` keeps of the header, in either receiver profile:
+at least the 12 octets of a header, and the header the spec reads from its
+octets. -/
+theorem decodeWith_header (opq : Bool) (msg : Dns.Bytes) (m : Dns.Message)
+    (h : Dns.decodeWith opq msg = .ok m) :
+    12 ≤ msg.length ∧ m.header = Dns.decodeHeader msg ∧ m.question.length = Dns.be16 msg 4 := by
+  unfold Dns.decodeWith at h
+  by_cases hl : msg.length < 12
+  · rw [ite_eq_left hl] at h; cases h
+  rw [ite_eq_right hl] at h
+  refine ⟨by omega, ?_⟩
+  obtain ⟨⟨qs, p1, t1⟩, hq, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨an, p2, t2⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨an', -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨ns, p3, t3⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨ns', -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨ar, p4, t4⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  by_cases ho : Dns.optCount ar > 1
+  · simp [ho] at h; cases h
+  simp only [ho, ↓reduceIte] at h
+  by_cases hp : p4 ≠ msg.length
+  · simp [hp] at h
+  simp only [hp, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact ⟨rfl, DnsResponderOverflow.decodeQuestions_length msg _ _ _ _ _ _ hq⟩
+
 /-- RFC 1035 4.1.1, RFC 8906 1: octets shorter than a header, or a message
 with QR set, are dropped by `Server::answer`, which leaves the server and
 `out` as they were; with no reply the served octets meet `ServedOk` for any
-responder that reads as `Dns.decode` does, on any transport and between any
+responder, in either receiver profile, on any transport and between any
 endpoints. -/
 theorem answer_short_or_response {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask)
     (h : query.val.length < 12 ∨ 128 ≤ Dns.octet (wireOf query.val) 2) :
     responder.resolve.Server.answer MI self on query out ask = ok (.Dropped, self, out) ∧
-      ∀ (p : Dns.Run.Responder), p.opq = false → ∀ t src dst,
+      ∀ (p : Dns.Run.Responder) t src dst,
         Dns.Run.ServedOk p ⟨t, src, dst, wireOf query.val, none, false⟩ := by
   have hlenw : (wireOf query.val).length = query.val.length := by simp [wireOf]
   constructor
@@ -77,11 +103,10 @@ theorem answer_short_or_response {M Z R B O S X : Type} (MI : responder.Memory M
           exact h
         · simp only [h2, ↓reduceDIte] at h; omega
     simp only [bind_tc_ok, bind_ok, hc, ↓reduceIte]
-  · intro p hp t src dst
+  · intro p t src dst
     have hno : ∀ q, Dns.decodeWith p.opq (wireOf query.val) = .ok q → q.header.qr = false → False := by
       intro q hq hqr
-      rw [hp] at hq
-      obtain ⟨h12, hh, -⟩ := DnsResponderOverflow.decode_header _ q hq
+      obtain ⟨h12, hh, -⟩ := decodeWith_header p.opq _ q hq
       rw [hh] at hqr
       simp only [Dns.decodeHeader] at hqr
       rcases h with h | h
@@ -183,7 +208,7 @@ theorem answer_unsupported_rfc {M Z R B O S X : Type}
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl,
         optSeen (by simp [has])⟩)
   obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
-      _, _, _, _, question, answer, authority, opt, sender⟩ :=
+      _, _, _, _, question, answer, authority, opt, sender, -, -⟩ :=
     DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
       empty lawful stage sections hrc room limit
   have notImpVal : responder.write.NOTIMP.val = Dns.Rcode.notImp := by
