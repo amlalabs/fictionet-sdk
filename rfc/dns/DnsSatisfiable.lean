@@ -1256,7 +1256,7 @@ theorem lookup_l5 : LookupOk requestor l5 := by
 
 theorem zoneStructure : ZoneStructure zone 1 configured := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_⟩
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [configured] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
@@ -1265,6 +1265,9 @@ theorem zoneStructure : ZoneStructure zone 1 configured := by
     simp [configured] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht <;> exact absurd rfl hne
   · intro a ha ht
+    simp [configured] at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [configured] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
 

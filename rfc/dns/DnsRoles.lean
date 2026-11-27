@@ -242,7 +242,7 @@ theorem referralTruncation_rR : ReferralTruncation 512 qR rR (some (b rR)) rR (b
 
 theorem zoneStructureP : ZoneStructure zoneP 1 configuredP := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    ?_, List.pairwise_singleton _ _, ?_, ?_⟩
+    ?_, List.pairwise_singleton _ _, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [configuredP] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at ht
@@ -257,6 +257,9 @@ theorem zoneStructureP : ZoneStructure zoneP 1 configuredP := by
     · exact absurd (by decide) hne
     · exact ⟨subExN, by simp, by decide⟩
   · intro a ha ht
+    simp [configuredP] at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [configuredP] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
 
