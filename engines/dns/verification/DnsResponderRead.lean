@@ -605,9 +605,9 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
            DnsMessage.QuestionsMatch q evsQ qs ∧
            (∀ qev rest', evsQ = .Question qev :: rest' → qev.name.wire.start.val = 12) ∧
            (∀ e ∈ rest, match e with | .Record _ _ => True | _ => False)
-       | none => ∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
-      (∀ o, Dns.recoveredOpt true wire(q.val) = some o →
-        ∃ rec, .Record .Additional rec ∈ evs ∧ DnsMessage.OptRecMatches q rec o) := by
+       | none => (∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
+           evs.countP isQuestionEvent < Dns.be16 wire(q.val) 4) ∧
+      (∀ o, Dns.recoveredOpt true wire(q.val) = some o → DnsMessage.FirstOptRec q evs o) := by
   obtain ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, hdec, hqsm, hrec⟩ :=
     DnsMessage.parse_message_full q hmax
   have hfold' : List.foldlM (step q) (0#usize, p0, [], none, false)
@@ -681,7 +681,13 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
     | error e => trivial
   · have hq := hqsm h12
     cases hr : Dns.receivedQuestions wire(q.val) with
-    | none => rw [hr] at hq; exact hq.2
+    | none =>
+      rw [hr] at hq
+      obtain ⟨-, hnr, h, evsQ, hevs, hlen⟩ := hq
+      refine ⟨hnr, ?_⟩
+      rw [hevs]
+      simp only [List.countP_cons, isQuestionEvent, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+      exact lt_of_le_of_lt (List.countP_le_length) hlen
     | some qs =>
       rw [hr] at hq
       obtain ⟨h, evsQ, rest, hevs, -, hqm, hhd, hrest⟩ := hq
@@ -700,5 +706,44 @@ theorem read_rfc (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
       (Q.whole = true ↔ ∃ m, Dns.decodeLenient wire(q.val) = .ok m) := by
   obtain ⟨Q, -, h1, h2, h3, h4, h5, h6, -⟩ := read_events q hmax h12
   exact ⟨Q, h1, h2, h3, h4, h5, h6⟩
+
+/-- Events none of which is an OPT record of the additional section hold no
+first OPT. -/
+theorem firstOpt_pre (pre : List fictionet_proto_dns.dns_message.Event)
+    (h : ∀ e ∈ pre, DnsMessage.NotAdditionalOpt e) : firstOpt pre = none := by
+  induction pre with
+  | nil => rfl
+  | cons e es ih =>
+    have hih := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have he := h e List.mem_cons_self
+    cases e with
+    | Header _ => simpa [firstOpt, List.findSome?_cons] using hih
+    | Question _ => simpa [firstOpt, List.findSome?_cons] using hih
+    | Record sec r =>
+      cases sec with
+      | Answer => simpa [firstOpt, List.findSome?_cons] using hih
+      | Authority => simpa [firstOpt, List.findSome?_cons] using hih
+      | Additional =>
+        simp only [DnsMessage.NotAdditionalOpt] at he
+        simpa [firstOpt, List.findSome?_cons, he] using hih
+
+/-- RFC 6891 6.1.1, RFC 3225 3: the OPT the query keeps (`Query::opt`, the
+first OPT event of the additional section) is the OPT `Dns.recoveredOpt`
+recovers from octets that do not decode: its payload size, VERSION and DO
+bit. -/
+theorem kept_recovered (q : Slice U8) (Q : responder.read.Query)
+    (evs : List fictionet_proto_dns.dns_message.Event) (o : Dns.Opt) (hk : Kept Q evs)
+    (h : DnsMessage.FirstOptRec q evs o) :
+    ∃ op, Q.opt = some op ∧ op.payload.val = o.udpPayloadSize.val ∧
+      op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk := by
+  obtain ⟨pre, rec, post, rfl, hpre, hk41, hcls, -, hver, hdo, -⟩ := h
+  refine ⟨⟨rec.class, rec.ttl⟩, ?_, hcls, hver, hdo⟩
+  rw [hk.2.2.1]
+  unfold firstOpt
+  rw [List.findSome?_append]
+  have h0 := firstOpt_pre pre hpre
+  unfold firstOpt at h0
+  rw [h0]
+  simp [List.findSome?_cons, hk41]
 
 end DnsResponderRead
