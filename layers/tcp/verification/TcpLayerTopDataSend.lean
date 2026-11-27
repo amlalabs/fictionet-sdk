@@ -920,7 +920,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-                    (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                    (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                    (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) rfl hlogE
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
@@ -1509,7 +1510,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩ (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-                    (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                    (fun o => by rw [hproto']; exact o) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                    (fun b => by rw [hproto']; exact b) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) rfl hlogE
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
             exact key _ (ite_eq_left hid')
