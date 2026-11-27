@@ -1520,6 +1520,41 @@ structure EstablishedIdleFacts {B E : Type} (row : conn.Conn B E) : Prop where
     (min row.timers.ack.val (min row.timers.time_wait.val
       (min row.timers.persist.val row.timers.idle.val)))
 
+private theorem karn_cleared_by_loss_reaction {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (cleared : row.karn.active = false)
+    (reaction : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
+    {j t : Nat} {position : UInt32} (loss : es[j]? = some (.lossDetected t position)) :
+    Fld.karn_sync.holds lwB lwE l nm row (procInc inc (.received x m :: es)) := by
+  dsimp only [Fld.holds]
+  intro _
+  constructor
+  · rw [cleared]
+    intro active
+    cases active
+  · rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ← List.singleton_append, ← List.append_assoc]
+    intro _ _ i sent more _ entry _ _ _ _ _ _
+    let prefixLog := entries inc.log ++ [Entry.received x m]
+    have sendBefore : i < prefixLog.length := by
+      by_contra late
+      have outside : prefixLog.length ≤ i := Nat.le_of_not_gt late
+      change (prefixLog ++ es)[i]? = _ at entry
+      rw [List.getElem?_append_right outside] at entry
+      rcases reaction (.sent sent more) (List.mem_of_getElem? entry) with
+        ⟨_, _, impossible⟩ | ⟨_, _, impossible⟩ | ⟨_, _, impossible⟩ |
+        ⟨_, impossible⟩ | ⟨_, _, impossible⟩ <;> cases impossible
+    let point := prefixLog.length + j
+    have pointGe : prefixLog.length ≤ point := Nat.le_add_right _ _
+    have pointEntry : (prefixLog ++ es)[point]? = some (.lossDetected t position) := by
+      rw [List.getElem?_append_right pointGe, Nat.add_sub_cancel_left]
+      exact loss
+    have pointBound := (List.getElem?_eq_some_iff.mp pointEntry).1
+    exact Or.inr ⟨point, .lossDetected t position, sendBefore.trans_le pointGe, pointBound, pointEntry, trivial⟩
+
 /-- The advancing ACK whose native text stops before the retained FIN's
 backing run produces a processed host receive with the exact pending row. -/
 theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -1681,6 +1716,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp final.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) ∧
+    ((∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+        fun sample => sample.acknowledged_at.val - sample.sent_at.val) →
+      (final.agreed.stamps = .Off → final.karn.active = false → c.karn.active = true →
+        c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32),
+          es[j]? = some (.lossDetected t position)) →
+      Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
     (ProcRowOk mem laws config key s' l' at_ final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
@@ -1735,7 +1779,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
   obtain ⟨retransmit, _, _, wake, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
-    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, _, _, rowSettings, idleOff, idleOn⟩ :=
+    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, _, rowSettings, idleOff, idleOn⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -2155,6 +2199,60 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     simp only [earliestOutstanding] at outstanding
     rw [matched.2.1, matched.2.2.1, equal] at outstanding
     simp at outstanding
+  have timeBound : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ c.now.val := by
+    intro ev found time atTime
+    have beforeNow := relation.clock_inv.host_time_le ev found time atTime
+    have clockMono : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [relation.clock_inv.clock_eq]
+      exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [clock]
+    exact beforeNow.trans clockMono
+  have oldEntryTime := TcpLayerTopRecoverable.entries_time_le_of_hostReads
+    hostReads timeBound rowMatch.in_names inc member
+  have karnSync
+      (sampleMatches : ∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+        optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+          fun sample => sample.acknowledged_at.val - sample.sent_at.val)
+      (explained : final.agreed.stamps = .Off → final.karn.active = false → c.karn.active = true →
+        c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32), es[j]? = some (.lossDetected t position)) :
+      Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    by_cases cleared : final.agreed.stamps = .Off ∧ final.karn.active = false ∧ c.karn.active = true
+    · obtain ⟨noStamps, noMarker, oldMarker⟩ := cleared
+      rcases explained noStamps noMarker oldMarker with covered | ⟨j, t, y, loss⟩
+      · have oldStamps : c.agreed.stamps = .Off := by rw [← rowSettings.agreed]; exact noStamps
+        obtain ⟨_, _, i, sent, more, _, entry, sendTime, _⟩ := (rowMatch.karn_sync connected).1 oldMarker
+        have time : c.karn.sent_at.val ≤ c.now.val := by
+          rw [← sendTime]
+          exact oldEntryTime _ (List.mem_of_getElem? entry)
+        obtain ⟨tv, timestamp, _⟩ :=
+          TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst c
+        have sampled := sampleMatches tv timestamp
+        simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, oldStamps, oldMarker, covered, time,
+          and_self, ↓reduceIte, Option.map_some] at sampled
+        have recorded : ∃ delay, es[0]? = some (.rtt x.t delay) := by
+          change ∃ delay, (burstEs x.t optRtt none optCong emitCwndRed ++ rs)[0]? = _
+          rw [burstEs_append, sampled]
+          exact ⟨_, rfl⟩
+        obtain ⟨delay, atZero⟩ := recorded
+        exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws)
+          noMarker reacts atZero
+      · exact karn_cleared_by_loss_reaction (bufLaw laws) (runsLaw laws) noMarker reacts loss
+    · have identity : slotRecordId at_ final = slotRecordId at_ c := by
+        unfold slotRecordId
+        rw [rowSettings.generation]
+      rw [identity]
+      apply TcpLayerTopDataGeneralGo.advancing_ack_karn_received (bufLaw laws) (runsLaw laws)
+        rowMatch connected (observation synAcked).1 karnTail (congrArg UScalar.val finalUna)
+        advancing.le finalMax (congrArg conn.Agreed.stamps rowSettings.agreed)
+      · intro off inactive
+        cases old : c.karn.active
+        · rfl
+        · exact (cleared ⟨off, inactive, old⟩).elim
+      · exact reacts
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
     stateFacts, idleFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
@@ -2163,7 +2261,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync,
     generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent,
-    clear, ?_, out⟩
+    clear, ?_, karnSync, out⟩
   intro sampleMatches noMoreSamples contained
   obtain ⟨tv, timestamp, _⟩ :=
     TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2195,16 +2293,6 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have oldIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [oldSends.1]; rfl
   have span : c.send.max.val - c.send.una.val < 4294967296 :=
     Nat.lt_of_le_of_lt env.flight_le (by decide)
-  have timeBound : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ c.now.val := by
-    intro ev found time atTime
-    have beforeNow := relation.clock_inv.host_time_le ev found time atTime
-    have clockMono : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
-      rw [relation.clock_inv.clock_eq]
-      exact TcpLayerTopDataKept.latest_le_clock l now
-    rw [clock]
-    exact beforeNow.trans clockMono
-  have oldEntryTime := TcpLayerTopRecoverable.entries_time_le_of_hostReads
-    hostReads timeBound rowMatch.in_names inc member
   refine ⟨estimate.1, ?_, ?_, estimate.2⟩
   · refine TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
       establishedHistory establishedAfter suffixReacts suffixNoRtt
