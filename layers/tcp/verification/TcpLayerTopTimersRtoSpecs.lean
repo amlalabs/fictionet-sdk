@@ -67,7 +67,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.recv.fin := false,
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-        early := { row.early with len := 0#usize },
+        early := { row.early with len := 0#usize, dropped := 0#u64 },
         incarnation.keep_alive_at := seq.FAR,
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
@@ -96,7 +96,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.recv.fin := false,
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-        early := { row.early with len := 0#usize },
+        early := { row.early with len := 0#usize, dropped := 0#u64 },
         incarnation.keep_alive_at := seq.FAR,
         incarnation.user_timeout_at := seq.FAR,
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
@@ -130,8 +130,8 @@ def timeWaitRestoreRow {B E : Type} (row : conn.Conn B E) (saved : conn.Incarnat
     reopen := { row.reopen with saved := none, from_tw := false },
     send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-    early := { row.early with len := 0#usize },
-    sacked := { row.sacked with len := 0#usize } }
+    early := { row.early with len := 0#usize, dropped := 0#u64 },
+    sacked := { row.sacked with len := 0#usize, dropped := 0#u64 } }
 
 theorem restore_time_wait_refresh_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
