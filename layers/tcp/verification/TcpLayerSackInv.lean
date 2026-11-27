@@ -300,7 +300,7 @@ private theorem remove_loop_len {rows rows' : Slice assemble.Run} {len count k :
       obtain rfl := ok_inj h
       exact ⟨rfl, fun _ _ _ _ => rfl, fun _ _ _ _ _ => by omega⟩
 
-private theorem remove_ok {rows rows' : Slice assemble.Run} {len i count left : Usize}
+theorem remove_ok {rows rows' : Slice assemble.Run} {len i count left : Usize}
     (h : assemble.remove rows len i count = ok (left, rows')) :
     left.val = len.val - count.val ∧
     rows'.val.length = rows.val.length ∧
@@ -322,7 +322,7 @@ private theorem remove_ok {rows rows' : Slice assemble.Run} {len i count left : 
     obtain ⟨hlen', hlow, hhigh⟩ := remove_loop_len len.val (by omega) hloop
     exact ⟨(sub_ok len count len1 hlen1).2, hlen', hlow, hhigh⟩
 
-private theorem prune_below_loop_ok {rows : Slice assemble.Run} {len drop d : Usize} {ack : U64}
+theorem prune_below_loop_ok {rows : Slice assemble.Run} {len drop d : Usize} {ack : U64}
     (fuel : Nat) (hfuel : len.val - drop.val ≤ fuel) (hd_le : drop.val ≤ len.val)
     (hprev : ∀ m, m < drop.val → ∀ (hl : m < rows.val.length),
       (rows.val[m]'hl).«end».val ≤ ack.val)

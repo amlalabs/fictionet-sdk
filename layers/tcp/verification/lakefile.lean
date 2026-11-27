@@ -90,6 +90,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
 @[default_target] lean_lib TcpLayerTopRowSack
+@[default_target] lean_lib TcpLayerTopRowSackNative
 
 -- RowsInv with the row records carried next to RowMatchesInc (RowsInvPlus, TcpTopInvPlus).
 @[default_target] lean_lib TcpLayerTopRowsInvPlus
