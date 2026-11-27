@@ -1,3 +1,4 @@
+import TcpLayerTopTimersTickTake
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopCloseArriveReopenRfc
 import TcpLayerHost
@@ -2487,7 +2488,12 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 at_ = ok (some row1) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back) ∧
+        rows1 = back (some row1) ∧
+        TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   obtain ⟨o, back, ho, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at ho; obtain rfl := Result.ok_injective ho
   have hupd := laws.rows.2.1 s.rows at_ row back hrm
@@ -2530,8 +2536,39 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id, hHeldRto⟩
   obtain ⟨row1, hrun1, htp1, hka1, hut1, hid1, hntw1, hnidl1, farRto, heldRto⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1
+  have clock : (if now1 > row.now then now1 else row.now) = now1 := by
+    by_cases later : now1 > row.now
+    · simp [later]
+    · have upper : now1.val ≤ row.now.val := Nat.le_of_not_gt later
+      have equal : row.now = now1 := UScalar.eq_of_val_eq (Nat.le_antisymm hnow upper)
+      simp [later, equal]
+  have run : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
+    unfold TcpLayerTopTimersTickTake.TickRun
+    rw [clock]
+    have notFar : ¬ (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+      intro late
+      have far : row.tw_at_far = true := late.2
+      simp [late.1, far] at htw_far_f
+    have execution := hrun1
+    rw [seq_reached_eq, bind_ok] at execution
+    by_cases reaches : row.incarnation.timers.wake.val < seq.FAR.val ∧
+        row.incarnation.timers.wake.val ≤ now1.val
+    · have due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val :=
+        ⟨reaches.2, reaches.1⟩
+      have awake : (row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+          (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true) := Or.inl due
+      simp only [awake, ↓reduceIte]
+      simpa only [reaches, true_and, decide_true, ↓reduceIte] using execution
+    · have due : ¬ (row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) := by
+        exact fun h => reaches ⟨h.2, h.1⟩
+      simp only [due, notFar, or_self, ↓reduceIte]
+      simp only [reaches, false_and, and_false, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at execution
+      exact (Result.ok_injective execution).symm
   refine ⟨row1, back (some row1), ?_, htp1, hka1, hut1, hid1, hntw1, hnidl1, farRto, heldRto,
-    hcnt1, by simpa using hrow_upd1 at_, fun j hj => by simpa [hj] using hrow_upd1 j⟩
+    hcnt1, by simpa using hrow_upd1 at_, (fun j hj => by simpa [hj] using hrow_upd1 j),
+    back, hrm, rfl, run⟩
   unfold Tcp.tick_row_for_take
   rw [hrm, bind_ok]
   simp only [htw, bind_ok, uncurry_apply_pair]
