@@ -1047,6 +1047,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCompose
 @[default_target] lean_lib TcpLayerTopTimersRowEmit
+@[default_target] lean_lib TcpLayerTopTimersRowEmitInputs
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
 
