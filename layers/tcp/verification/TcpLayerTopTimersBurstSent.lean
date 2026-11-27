@@ -4122,6 +4122,41 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     simp
   · rwa [clock]
 
+/-- A prepared control write publishes the native retry fields on the selected slot. -/
+theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {i : Usize} {now : U64} {out out' : Slice U8}
+    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
+    (noText : s.built.plan.text = 0#u64)
+    (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
+    (run : Tcp.write_chosen mem s now out = ok (s', out')) :
+    ∃ row, SlotSome mem s' i row ∧
+      (old.incarnation.timers.retransmit = seq.FAR →
+        (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
+        row.incarnation.retrans.una_since = s'.clock ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
+      (old.incarnation.timers.retransmit ≠ seq.FAR → old.incarnation.ecn.timer_hold = false →
+        row.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
+          row.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions) := by
+  obtain ⟨count, counted, bound, observed⟩ := present
+  obtain ⟨back, row, read, _, sent, clock, rows, _⟩ :=
+    TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
+      s s' now out out' i old prepared observed writes run
+  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
+  refine ⟨row, ⟨count, ?_, bound, ?_⟩, ?_, ?_⟩
+  · rw [rows]
+    exact sameCount.trans counted
+  · rw [rows, readBack]
+    simp
+  · intro unarmed control
+    rw [clock]
+    exact sent_starts_wire_retry _ _ _ _ (effNow s now) old row s.built noText control unarmed sent
+  · intro armed unheld
+    exact sent_keeps_armed_retry _ _ _ _ (effNow s now) old row s.built noText armed unheld sent
+
 /-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
 theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
