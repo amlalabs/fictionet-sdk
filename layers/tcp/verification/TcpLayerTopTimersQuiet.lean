@@ -3406,7 +3406,8 @@ theorem plan_row_idle_record_readback (now : U64) (row restarted after : conn.Co
       after.incarnation.congestion = restarted.incarnation.congestion ∧
       after.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
       after.incarnation.congestion.ssthresh = row.incarnation.congestion.ssthresh ∧
-      after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val := by
+      after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val ∧
+      after.incarnation.congestion.cwnd.val = initialWindow after.incarnation.congestion.mss.val := by
   obtain ⟨limit, window, mss, threshold, atLimit, reduced, _⟩ :=
     plan_row_retry_facts mem now now row restarted key built retryBuilt first
   have final : flags ≠ PLAN_AGAIN := by
@@ -3423,7 +3424,9 @@ theorem plan_row_idle_record_readback (now : U64) (row restarted after : conn.Co
   have congestion := finalFrame.2.2 final
   refine ⟨final, finalFrame.1.trans firstFrame.1, congestion, ?_⟩
   rw [congestion]
-  exact ⟨mss, threshold, reduced⟩
+  exact ⟨mss, threshold, reduced, atLimit.trans (by
+    rw [mss]
+    exact TcpLayerCongestion.initial_window_rfc _ _ window)⟩
 
 /-- The selected planner retry supplies a single internal congestion
 sample at the planner clock. Its projection leaves the protocol trace alone. -/
@@ -3449,12 +3452,13 @@ theorem plan_row_idle_record (now : U64) (row restarted after : conn.Conn Bf Rn)
     ∃ pc, congestionNow (entries inc.log) = some pc ∧
       cv.cwnd < pc.cwnd ∧ cv.ssthresh = pc.ssthresh ∧ cv.smss = pc.smss ∧
       proj (entries inc.log ++ [.congestion now.val cv]) = inc.proto ∧
-      congestionNow (entries inc.log ++ [.congestion now.val cv]) = some cv := by
+      congestionNow (entries inc.log ++ [.congestion now.val cv]) = some cv ∧
+      cv.cwnd = initialWindow cv.smss := by
   obtain ⟨pc, known, cwnd, ssthresh, smss⟩ := (matched.cong_sync four est).1
-  obtain ⟨_, _, _, hmss, hssthresh, decrease⟩ :=
+  obtain ⟨_, _, _, hmss, hssthresh, decrease, atWindow⟩ :=
     plan_row_idle_record_readback mem now row restarted after key built retryBuilt finalBuilt flags first second
   dsimp only
-  refine ⟨pc, known, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨pc, known, ?_, ?_, ?_, ?_, ?_, atWindow⟩
   · rw [cwnd]; exact decrease
   · rw [ssthresh]; exact congrArg UScalar.val hssthresh
   · rw [smss]; exact congrArg UScalar.val hmss
@@ -3490,7 +3494,8 @@ theorem offer_tail_idle_record
       ∃ pc, congestionNow (entries inc.log) = some pc ∧
         cv.cwnd < pc.cwnd ∧ cv.ssthresh = pc.ssthresh ∧ cv.smss = pc.smss ∧
         proj (entries inc.log ++ [.congestion after.clock.val cv]) = inc.proto ∧
-        congestionNow (entries inc.log ++ [.congestion after.clock.val cv]) = some cv := by
+        congestionNow (entries inc.log ++ [.congestion after.clock.val cv]) = some cv ∧
+        cv.cwnd = initialWindow cv.smss := by
   have unchanged : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
   have clock : (if now > s.clock then ok (now, now) else ok (s.clock, s.clock)) =
