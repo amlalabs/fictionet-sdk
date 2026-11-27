@@ -629,7 +629,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig
       · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno
       · rw [take_snoc_of_le (by omega)]; exact hacks
-      · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+      · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, ticks, hticks, hlt, hr⟩
         · left
           refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
             by rw [take_snoc_of_le (by omega)]; exact hss,
@@ -637,7 +637,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
             hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
         · right
           exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
-            i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+            ticks, hticks, hlt, hr⟩
     · by_cases heqk : k = tr.length
       · subst heqk; simp at hk
         obtain ⟨j, x, m, hjk, htrig, hno, hacks, evidence⟩ := hrtt_new t r hk
@@ -646,7 +646,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         · rw [take_snoc_of_le (Nat.le_refl _), List.take_length]; exact hno
         · rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hacks
         · rcases evidence with ⟨i, s, n, hij, hi, hss, hocc, hdt, hso⟩ |
-              ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+              ⟨hts, ticks, hticks, hlt, hr⟩
           · left
             refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
               by rw [take_snoc_of_le (by omega)]; exact hss,
@@ -654,7 +654,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
               hdt, by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hso⟩
           · right
             exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hts,
-              i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+              ticks, hticks, hlt, hr⟩
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
   · intro i j s n x m hij hre hi hj hss hso hocc hno_ret
@@ -665,30 +665,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    have hno_ret' : tsOkNow a (proj (tr.take j)) = false →
-        (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
-          streamSend a (proj (tr.take i')) s'.seg = true →
-          (∃ y', occupies s'.seg y' = true ∧
-            outstanding (sndState a (proj (tr.take j))) y' = true ∧
-            lt32 y' (sndState a (proj (tr.take (j + 1)))).una = true) →
-          sentOnce a (tr.take j) i' s') ∧
-        (∀ k e', i < k → k < j → tr[k]? = some e' →
-          match e' with
-          | .lossDetected _ _ | .timerExpired _ => False
-          | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
-          | _ => True) := by
-      intro hts
-      obtain ⟨h1, h2⟩ := hno_ret (by rw [take_snoc_of_le (Nat.le_of_lt hltj)]; exact hts)
-      refine ⟨fun i' s' n' hi'j hi' hss' hocc' => ?_, fun k e' hk1 hk2 hk => ?_⟩
-      · have hso' := h1 i' s' n' hi'j (by rw [getElem?_snoc_lt (by omega)]; exact hi')
-          (by rw [take_snoc_of_le (by omega)]; exact hss')
-          (by rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)]; exact hocc')
-        rwa [take_snoc_of_le (Nat.le_of_lt hltj)] at hso'
-      · have hm := h2 k e' hk1 hk2 (by rw [getElem?_snoc_lt (by omega)]; exact hk)
-        cases e' with
-        | sent z _ =>
-          intro y'; have := hm y'; rwa [take_snoc_of_le (by omega)] at this
-        | _ => exact hm
+    have hno_ret' := (rttSamplingPossible_append a tr [e] i j hltj).mp hno_ret
     obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hss hso hocc hno_ret'
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
