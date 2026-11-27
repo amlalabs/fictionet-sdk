@@ -595,6 +595,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingOffers
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingRecv
+-- SYN-SENT: the receive decision on a SYN,ACK that acknowledges our SYN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRecv
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingArrive
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
