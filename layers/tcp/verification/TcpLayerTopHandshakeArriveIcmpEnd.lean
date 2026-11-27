@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
+import TcpLayerTopDataReclaim
 import TcpLayerTopCloseArriveReopenRfc
 import TcpLayerTopHandshakeSynRecvCloseBlocked
 import TcpLayerTopTimersTickReturnListenLog
@@ -483,6 +484,76 @@ theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
   constructor <;> rintro ⟨j, r, other, found, state, same, overlap⟩
   · exact ⟨j, r, other, (sameCompetitor j r other).mp found, state, same, overlap⟩
   · exact ⟨j, r, other, (sameCompetitor j r other).mpr found, state, same, overlap⟩
+
+/-- The ended opening trace includes the new ICMP report exactly when the
+native error handler has reports enabled. -/
+theorem opening_hard_icmp_trace {B E Secret : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (t : Nat)
+    (ie : IcmpError Msg) (passive : Bool)
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
+      row.state = .SynReceived)
+    (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
+      inc.agreed (entries inc.log) inc.start.isReopened)
+    (times : ∀ e ∈ entries inc.log, e.time ≤ t)
+    (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
+    (mtu : IcmpPathMtuOk (cfgOf secret) inc.agreed
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))])) :
+    let tail : List (Entry Msg) := [.icmp t ie, .wire (.closed t (.hardIcmp passive))] ++
+      match row.settings.reports with
+      | .On => [.report t (.icmp ie.ipv6 ie.type ie.code)]
+      | .Off => []
+    let tr := entries inc.log ++ tail
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
+      ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
+      pendingAbort inc.agreed (proj tr) = false := by
+  have state : row.state = .SynSent ∨ row.state = .SynReceived := opening.imp_left And.left
+  have tuple : HasFourTuple row.state := by
+    rcases state with st | st <;> rw [st] <;> trivial
+  have phaseOpen : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .synReceived := by
+    rw [matched.phase_eq]
+    unfold rowPhase
+    rcases opening with ⟨st, sent⟩ | st
+    · rw [st]
+      exact Or.inl (ite_eq_left sent)
+    · rw [st]
+      exact Or.inr rfl
+  have wait : timeWait inc.agreed inc.proto = false := by
+    have readback := (matched.state_sync tuple).1
+    rcases state with st | st <;> rwa [st] at readback
+  have lastAck : TcpProtoSpec.lastAck inc.agreed inc.proto = false := by
+    have readback := (matched.state_sync tuple).2.2.1
+    rcases state with st | st <;> rwa [st] at readback
+  obtain ⟨closed, clear, ended, replies, abort, _, _⟩ :=
+    endpointTraceUntimed_snoc_hard_icmp_close cfgOf secret net 0 tcpEndpointConfig
+      inc.agreed (entries inc.log) inc.start.isReopened t ie passive trace matched.no_pending_obl
+      times hard flight matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
+      matched.no_abort_call phaseOpen lastAck wait mtu
+  cases reportSetting : row.settings.reports
+  · exact ⟨closed, clear, ended, replies, abort⟩
+  · have noPending := TcpLayerTopDataReclaim.noPending_snoc_nonSoftIcmp
+      matched.no_pending_obl t ie (icmp_hard_implies_not_soft hard)
+    have report := TcpLayerTopRecoverable.endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
+      net inc.agreed (entries inc.log) inc.start.isReopened t ie passive
+      (by simpa only [List.append_assoc, List.singleton_append] using closed)
+      noPending times (icmp_hard_implies_not_quench hard) flight
+    have rightProjection :
+        proj (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive)),
+          .report t (.icmp ie.ipv6 ie.type ie.code)]) =
+          proj (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]) := by
+      rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopDataRfc.proj_append]
+      rfl
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [List.append_assoc, List.singleton_append] using report.1
+    · simpa only [List.append_assoc, List.singleton_append] using report.2
+    · exact rightProjection.symm ▸ ended
+    · exact rightProjection.symm ▸ replies
+    · exact rightProjection.symm ▸ abort
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
