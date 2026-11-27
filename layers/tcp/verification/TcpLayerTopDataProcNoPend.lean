@@ -498,7 +498,7 @@ theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
     {t : Nat} {rs : List (Entry Message)}
     (hrs : ∀ e ∈ rs, e.isReaction = true ∨ ∃ t', e = .negativeAdvice t')
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (hno_r2 : ∀ y, earliestOutstanding a (proj tr) = some y →
+    (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = false → False)
     (hno_ut : userTimeoutExpiredAt a tr t = false) :
