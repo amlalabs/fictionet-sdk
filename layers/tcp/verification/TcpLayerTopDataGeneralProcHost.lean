@@ -191,8 +191,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
         ∀ idx r, inc'.proto[idx]? = some (.received r) →
           needsAck inc'.agreed (inc'.proto.take idx) r = true →
           r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-          ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-            tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true)
+          (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+            tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+          AckDeferredBelow (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)
+            (slotRecordId at_ row) r)
     -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max now.val s.clock.val)
     (hs'_owed : s'.owed = s.owed)
@@ -815,9 +817,8 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0
         right
-        obtain ⟨hd, hfr⟩ := hack' hrec
         rw [hrec_id']
-        exact ⟨hd, fun idx r1 hi hn hle => Or.inl (hfr idx r1 hi hn hle)⟩
+        exact hack' hrec
       · left
         exact ⟨hcs'_other _ (hother_id_ne i r0 hne_i), hact0.2.2.2.in_names⟩
     · intro nm0 hnm0 inc0 hinc0 hno

@@ -665,6 +665,9 @@ package layerTcp where
 -- The native ACK stage's zero-window probe answer on a processed arrival's row.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcAnswer
 
+-- The receive reactions the Go inputs name.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReactInputs
+
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextCases

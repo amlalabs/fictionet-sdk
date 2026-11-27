@@ -983,8 +983,9 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true)
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r)
     -- the reaction after the receive: quiet reaction entries at the call's clock, justified
     -- after the receive
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, QuietReact e) (hrt : ∀ e ∈ rs, e.time = c.now.val)

@@ -235,7 +235,8 @@ theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
     exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
   · intro _
     rw [hproto]
-    exact crossing_acks _ _ _ hnp x _ hxt
+    exact (fun h => ⟨h.1, fun idx r hi hn hle => Or.inl (h.2 idx r hi hn hle)⟩)
+      (crossing_acks _ _ _ hnp x _ hxt)
 
 #print axioms synSent_crossing_step_rel
 
