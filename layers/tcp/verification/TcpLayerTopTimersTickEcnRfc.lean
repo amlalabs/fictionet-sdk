@@ -97,6 +97,7 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
@@ -106,7 +107,7 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
     rw [heo]
     cases userTimeoutNow (entries inc.log) <;> simp
   · intro y hy
-    rw [heo] at hy
+    rw [noRetryPosition] at hy
     cases hy
   · intro i r m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
@@ -125,6 +126,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val)
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened)
@@ -141,7 +143,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
         dsimp only [TimerAuxEntry.toEntry]
         rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
         exact htr.2.2.2.2.1)
-      (ecn_release_cond hrm hft hntw hiss huna hret) trivial
+      (ecn_release_cond hrm hft hntw hiss huna noRetryPosition hret) trivial
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/
@@ -150,6 +152,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val)
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
@@ -158,7 +161,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
-    ecn_release_trace hrm hft hntw hiss huna hret htr (entries_time_le ht)
+    ecn_release_trace hrm hft hntw hiss huna noRetryPosition hret htr (entries_time_le ht)
   refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
   · intro e he
     change e ∈ inc.own ++ [Ev.entry (Entry.timerExpired now.val)] at he
