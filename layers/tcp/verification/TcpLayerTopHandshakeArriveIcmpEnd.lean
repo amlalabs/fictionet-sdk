@@ -5208,14 +5208,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
                                 .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-                                .live, .streams, .rto, .calls, .awaits]
+                                .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5409,6 +5410,37 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   awaitsAt (slotRecordId at_ row) (toHostLog (l ++ [.clockTick t]))
                                 rw [toHostLog_append]
                                 exact TcpLayerTopDataGeneralProcEvs.awaitsAt_append_quiet step.quiet
+                              · have ownSuffix : next.log = incPath.log ++ suffix.map Ev.entry := by
+                                  change incPath.carried ++ ((incPath.own ++
+                                    [.entry (.icmp t (tcpErroredOf e)), .entry (.wire pathEvent)]) ++
+                                    [.entry (.congestion t current)]) =
+                                      (incPath.carried ++ incPath.own) ++ suffix.map Ev.entry
+                                  simp only [suffix, List.map_cons, List.map_nil, List.append_assoc,
+                                    List.cons_append, List.nil_append]
+                                change listenCarried incPath.agreed next.log =
+                                  listenCarried incPath.agreed incPath.log
+                                rw [ownSuffix]
+                                apply TcpLayerTopTimersTickRtoRmiLog.listenCarried_append _ _ _ started
+                                intro entry member
+                                simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
+                                rcases member with rfl | rfl | rfl
+                                · exact ⟨fun _ _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
+                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                  intro ev read
+                                  change some pathEvent = some ev at read
+                                  obtain rfl := Option.some.inj read
+                                  exact ⟨fun _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
+                                · exact ⟨fun _ _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
+                              · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
+                                  protocolRead, agreementRead]
+                                refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
+                                  (fun _ impossible => by cases impossible) (fun _ impossible => by cases impossible)⟩
+                                · unfold keepAlivesUnanswered
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                · unfold lastKeepAliveTime
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
                             let provedFields : List TcpLayerTopFrame.Fld :=
                               [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
                                 .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync]
