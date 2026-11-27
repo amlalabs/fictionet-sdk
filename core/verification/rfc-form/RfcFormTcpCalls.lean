@@ -773,7 +773,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                  (phase c.agreed (proj (entries evs)) = .start ∧ activeOpen evs = true)) ∧
                 hdr.flags.ack = true) ∨
                timeWait c.agreed (proj (entries evs)) = true ∨
-               (earliestOutstanding c.agreed (proj (entries evs))).isSome = true ∨
+               (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
                ((userTimeoutNow (entries evs)).isSome = true ∧
                 (keepAliveNow cfg (entries evs)).1 = true))))
     | _ => False
@@ -1593,9 +1593,47 @@ theorem listener_without_offer_keeps_syn_with_send_room :
   exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
     (tsUsedWith (tsForNewAt (listenResetRecords false) (listenResetLog false) 1) listenResetDecoded)) hlimit
 
+/-- Positive & negative witness (`controlOnly` deferred RTO origin in `CLOSING`):
+For a `CLOSING` connection whose queued FIN was deferred by the lower layer
+(`.lowerDeferred`) so `earliestOutstanding = none`, `earliestRtoPosition`
+witnesses the deferred RTO origin (`isSome = true`), whereas without
+`.lowerDeferred` (and without outstanding wire octets or UT+KA) it remains
+`isSome = false`. -/
+private def peerFinSeg : Segment where
+  header :=
+    { srcPort := 1, dstPort := 2, seq := 100, ack := 200, dataOffset := 5, reserved := 0,
+      flags := Flags.ofNat 17, window := 1024, checksum := 0, urgent := 0 }
+  options := []
+  data := []
+
+private def peerFinRx : Rx where
+  t := 1
+  bytes := []
+  arrival := { segment := peerFinSeg }
+  d := { rcvNxt := 100, rcvWnd := 1024, inWindow := true, tsVal := none,
+         invalidate := false, verdict := .accept, action := .process,
+         ceHonored := false, queued := [], rttSampleTicks := none }
+
+theorem witness_controlOnly_deferred_rto_pos_neg :
+    let evPlain : List (Ev Unit) :=
+      [.entry (.wire (.received synRx)), .entry (.wire (.sent synAckTx)),
+       .entry (.wire (.received estAckRx)), .entry (.user 1 .close),
+       .entry (.wire (.received peerFinRx))]
+    let evDef : List (Ev Unit) := evPlain ++ [.entry (.lowerDeferred 2 200 false)]
+    closing testAgreed (proj (entries evDef)) = true ∧
+    phase testAgreed (proj (entries evDef)) = .synchronized ∧
+    timeWait testAgreed (proj (entries evDef)) = false ∧
+    (earliestOutstanding testAgreed (proj (entries evDef))).isSome = false ∧
+    (userTimeoutNow (entries evDef)).isSome = false ∧
+    (earliestRtoPosition testAgreed (entries evDef)).isSome = true ∧
+    closing testAgreed (proj (entries evPlain)) = true ∧
+    (earliestRtoPosition testAgreed (entries evPlain)).isSome = false := by
+  decide +kernel
+
 end Witnesses
 
 #print axioms Witnesses.witness_controlOnly_active_start_ack_pos_neg
+#print axioms Witnesses.witness_controlOnly_deferred_rto_pos_neg
 #print axioms Witnesses.listener_offer_allows_deferring_syn_without_send_room
 #print axioms Witnesses.listener_without_offer_keeps_syn_with_send_room
 
