@@ -402,7 +402,7 @@ private theorem refresh_cold_mask_coldTx {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
-    c' = { c with cold_mask := c'.cold_mask } ∧ ColdTxSound c' := by
+    c' = { c with incarnation.cold_mask := c'.incarnation.cold_mask } ∧ ColdTxSound c' := by
   obtain ⟨hrow, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c c' h
   exact ⟨hrow, sound.1⟩
 
@@ -448,9 +448,9 @@ private theorem idle_due_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (now : U64) (row self1 : conn.Conn B E) (b1 : Bool)
-    (hwf : BurstRowWf lwE now row) (hft : HasFourTuple row.state)
+    (hwf : BurstRowWf lwE now row) (hft : HasFourTuple row.incarnation.state)
     (h : alive.Conn.idle_due iR iM eR eM row now = ok (b1, self1)) :
-    BurstRowWf lwE now self1 ∧ (b1 = false → HasFourTuple self1.state) := by
+    BurstRowWf lwE now self1 ∧ (b1 = false → HasFourTuple self1.incarnation.state) := by
   obtain ⟨hcm, hiss, hiss_nx, huna, hnext, huna_mx, hmax_lt, hcfg, hbnd, hrto, hmin, hka_le, hidle, htx, hlost⟩ := hwf.ft hft
   obtain ⟨cl, r', hid_eq, hcl_t, hcl_f⟩ := TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now
     (fun _ => hiss) hwf.idle_exact
@@ -458,9 +458,7 @@ private theorem idle_due_preserves_wf {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
   cases cl with
   | true =>
-    obtain ⟨_, rs, hrs_none, hr'_eq⟩ := hcl_t rfl
-    obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
-    have hrs_eq : rs = rs0 := ok_inj (hrs_none.symm.trans hrs0)
+    obtain ⟨_, _, _, hr'_eq⟩ := hcl_t rfl
     subst hr'_eq
     refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
       fun _ => rfl, fun _ => by unfold conn.Timers.NONE; rfl,
@@ -475,97 +473,136 @@ private theorem idle_due_preserves_wf {B E : Type}
     rcases hbranch with ⟨_, rfl⟩ | ⟨hon, row1, ka, ut, idle_t, wake_t, hr1_disj, hr'_eq, hka_v, hut_v, hidle_v, _⟩
     · exact ⟨hwf, fun _ => hft⟩
     · subst hr'_eq
-      have hrow1_eq : row1.state = row.state ∧ row1.send = row.send ∧ row1.rtt = row.rtt ∧
-          row1.rtt_config = row.rtt_config ∧ row1.keep_alive_ms = row.keep_alive_ms ∧
-          row1.user_timeout_ms = row.user_timeout_ms ∧ row1.idle = row.idle ∧
-          row1.sacked = row.sacked ∧ row1.resend = row.resend ∧ row1.ends = row.ends ∧
-          row1.tx_base_sum = row.tx_base_sum ∧ row1.tx_max_len = row.tx_max_len ∧
-          row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit ∧ row1.ecn = row.ecn ∧
-          row1.agreed = row.agreed ∧ row1.send_cold = row.send_cold ∧ row1.recv = row.recv ∧
-          row1.cc = row.cc ∧ row1.cold_mask = row.cold_mask ∧ row1.congestion = row.congestion ∧
-          row1.reopen = row.reopen ∧ row1.keep_alive_from.val ≤ now.val := by
+      let updated : conn.Conn B E :=
+        { row1 with
+          incarnation.timers := { row1.incarnation.timers with idle := idle_t, wake := wake_t }
+          incarnation.keep_alive_at := ka
+          incarnation.user_timeout_at := ut }
+      have frames :
+          updated.state = row.state ∧ updated.send = row.send ∧ updated.rtt = row.rtt ∧
+          updated.rtt_config = row.rtt_config ∧ updated.settings = row.settings ∧
+          updated.idle = row.idle ∧ updated.sacked = row.sacked ∧ updated.resend = row.resend ∧
+          updated.ends = row.ends ∧ updated.tx_base_sum = row.tx_base_sum ∧
+          updated.tx_max_len = row.tx_max_len ∧ updated.ecn = row.ecn ∧
+          updated.agreed = row.agreed ∧ updated.send_cold = row.send_cold ∧
+          updated.early = row.early ∧ updated.cold_mask = row.cold_mask ∧
+          updated.congestion = row.congestion ∧ updated.reopen = row.reopen ∧
+          updated.now = row.now ∧ updated.keep_alive_from.val ≤ now.val := by
         rcases hr1_disj with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
-        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hka_le⟩
-        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hka_le⟩
-        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _⟩
-      have hrow1_now : row1.now = row.now := by
-        rcases hr1_disj with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-      have hka_d : kaDeadline { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } = keepAliveDeadline row1 := by
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, hka_le⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, hka_le⟩
+        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, le_refl _⟩
+      obtain ⟨stateSame, sendSame, rttSame, cfgSame, settingsSame, idleSame, sackedSame, resendSame,
+        endsSame, sumSame, lengthSame, ecnSame, agreedSame, coldSame, earlySame, maskSame,
+        congestionSame, reopenSame, clockSame, kaClock⟩ := frames
+      have idleOn : updated.idle = .On := idleSame.trans hon
+      have kaSetting : updated.keep_alive_ms = row.keep_alive_ms :=
+        congrArg conn.Settings.keep_alive_ms settingsSame
+      have utSetting : updated.user_timeout_ms = row.user_timeout_ms :=
+        congrArg conn.Settings.user_timeout_ms settingsSame
+      have hka_d : kaDeadline updated = keepAliveDeadline row1 := by
         rw [kaDeadline_eq_keepAliveDeadline]; rfl
-      have hut_d : utDeadline { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } = userTimeoutDeadline row1 := by
-        rw [utDeadline_eq_userTimeoutDeadline _ (fun _ => by rw [hrow1_eq.2.1]; exact hiss)]; rfl
-      have hcm' : ColdTxSound { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } := by
+      have hut_d : utDeadline updated = userTimeoutDeadline row1 := by
+        rw [utDeadline_eq_userTimeoutDeadline _ (fun _ => by rw [sendSame]; exact hiss)]; rfl
+      have cold : ColdTxSound updated := by
         intro hct
-        have hct0 : coldTx row = true := by
-          unfold coldTx at hct ⊢
-          rw [← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ← hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-            ← hrow1_eq.1, ← hrow1_eq.2.1]
-          exact hct
-        rw [hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact hcm hct0
-      have htx' : TxChecksumAndMtuOk { row1 with timers := { row1.timers with idle := idle_t, wake := wake_t }, keep_alive_at := ka, user_timeout_at := ut } := by
+        unfold coldTx at hct
+        have tosSame : updated.tos = row.tos := congrArg conn.Settings.tos settingsSame
+        have hopsSame : updated.hop_limit = row.hop_limit := congrArg conn.Settings.hop_limit settingsSame
+        rw [tosSame, hopsSame, ecnSame, agreedSame, coldSame, congestionSame, stateSame, sendSame,
+          earlySame, settingsSame] at hct
+        change (updated.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
+        rw [maskSame]
+        exact hcm hct
+      have checksum : TxChecksumAndMtuOk updated := by
         unfold TxChecksumAndMtuOk at htx ⊢
-        rw [hrow1_eq.2.2.2.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.1]; exact htx
-      refine ⟨⟨fun hft1 hnt => by rw [hrow1_eq.2.2.2.2.1]; exact hwf.ka_ms_ok (hrow1_eq.1 ▸ hft1) (hrow1_eq.1 ▸ hnt),
-        fun hft1 hnt => by rw [hrow1_eq.2.2.2.2.2.1]; exact hwf.ut_ms_ok (hrow1_eq.1 ▸ hft1) (hrow1_eq.1 ▸ hnt),
-        by rw [hrow1_eq.2.2.2.2.2.2.1, hrow1_eq.2.2.2.2.1, hrow1_eq.2.2.2.2.2.1]; exact hwf.idle_off_iff,
-        (fun hi => by rw [hrow1_eq.2.2.2.2.2.2.1, hon] at hi; cases hi),
-        fun hcl => by rw [hrow1_eq.1] at hcl; simp [HasFourTuple, hcl] at hft,
-        fun hli => by rw [hrow1_eq.1] at hli; simp [HasFourTuple, hli] at hft,
-        fun hsr hftw hact => by
-          rw [hrow1_eq.1] at hsr
-          rw [hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at hftw hact ⊢
-          exact hwf.reopen_tw hsr hftw hact,
-        ⟨hidle_v, (fun hi => by rw [hrow1_eq.2.2.2.2.2.2.1, hon] at hi; cases hi),
-         fun _ => ⟨hka_v, hut_v⟩⟩,
-        fun _ => ⟨hcm', by rw [hrow1_eq.2.1]; exact hiss, by rw [hrow1_eq.2.1]; exact hiss_nx,
-          fun hns => by rw [hrow1_eq.2.1]; exact huna (hrow1_eq.1 ▸ hns),
-          by rw [hrow1_eq.2.1]; exact hnext, by rw [hrow1_eq.2.1]; exact huna_mx,
-          by rw [hrow1_eq.2.1]; exact hmax_lt, by rw [hrow1_eq.2.2.2.1]; exact hcfg,
-          by rw [hrow1_eq.2.2.1]; exact hbnd, by rw [hrow1_eq.2.2.1]; exact hrto,
-          by rw [hrow1_eq.2.2.2.1]; exact hmin, hrow1_eq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
-          ⟨hidle_v, by rw [hka_v, hka_d], by rw [hut_v, hut_d], fun _ _ => by rw [hrow1_eq.2.2.2.2.2.2.1]; exact hon⟩,
-          htx', fun hns hl => by
-            rw [hrow1_eq.2.2.2.2.2.2.2.1, hrow1_eq.2.1]
-            exact hlost (hrow1_eq.1 ▸ hns) (hrow1_eq.2.2.2.2.2.2.2.2.1 ▸ hl)⟩,
-        by change row1.now.val ≤ _; rw [hrow1_now]; exact hwf.now_le⟩,
-        fun _ => by rw [hrow1_eq.1]; exact hft⟩
+        rwa [endsSame, sumSame, lengthSame]
+      change BurstRowWf lwE now updated ∧ (false = false → HasFourTuple updated.state)
+      refine ⟨{
+        ka_ms_ok := ?_
+        ut_ms_ok := ?_
+        idle_off_iff := ?_
+        idle_off_ka := ?_
+        closed_wake := ?_
+        listen_wake := ?_
+        reopen_tw := ?_
+        idle_exact := ?_
+        ft := ?_
+        now_le := ?_ }, ?_⟩
+      · rw [stateSame, kaSetting]
+        exact hwf.ka_ms_ok
+      · rw [stateSame, utSetting]
+        exact hwf.ut_ms_ok
+      · rw [idleSame, kaSetting, utSetting]
+        exact hwf.idle_off_iff
+      · intro off
+        rw [idleOn] at off
+        cases off
+      · intro closed
+        rw [stateSame] at closed
+        simp [HasFourTuple, closed] at hft
+      · intro listen
+        rw [stateSame] at listen
+        simp [HasFourTuple, listen] at hft
+      · rw [stateSame, reopenSame]
+        exact hwf.reopen_tw
+      · exact ⟨hidle_v, (fun off => by rw [idleOn] at off; cases off), fun _ => ⟨hka_v, hut_v⟩⟩
+      · intro _
+        refine ⟨cold, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, kaClock, ?_, checksum, ?_⟩
+        · rwa [sendSame]
+        · rwa [sendSame]
+        · rwa [stateSame, sendSame]
+        · rwa [sendSame]
+        · rwa [sendSame]
+        · rwa [sendSame]
+        · rwa [cfgSame]
+        · rwa [rttSame]
+        · rwa [rttSame]
+        · rwa [cfgSame]
+        · exact ⟨hidle_v, Nat.le_of_eq (hka_v.trans hka_d.symm), Nat.le_of_eq (hut_v.trans hut_d.symm), fun _ _ => idleOn⟩
+        · rwa [stateSame, resendSame, sackedSame, sendSame]
+      · rw [clockSame]
+        exact hwf.now_le
+      · intro _
+        rw [stateSame]
+        exact hft
 
 private theorem retransmit_timeout_idle_ok {B E : Type}
     (row c_res : conn.Conn B E)
     (hidle : IdleDeadlineOk row)
-    (_hiss_una : row.send.iss.val ≤ row.send.una.val)
-    (hgt : row.send.una.val < row.send.max.val)
-    (h1 : c_res.timers.idle = row.timers.idle)
-    (h2 : c_res.keep_alive_at = row.keep_alive_at)
-    (h3 : c_res.user_timeout_at = row.user_timeout_at)
-    (h4 : c_res.keep_alive_owed = row.keep_alive_owed)
-    (h5 : c_res.idle = row.idle)
-    (h6 : c_res.state = row.state)
-    (h7 : c_res.send.iss = row.send.iss)
-    (h8 : c_res.send.una = row.send.una)
-    (h9 : c_res.send.max = row.send.max)
-    (h10 : c_res.send.window = row.send.window)
-    (h11 : c_res.user_timeout_ms = row.user_timeout_ms)
-    (h12 : c_res.probe_answered = row.probe_answered)
-    (h13 : c_res.outstanding_since = row.outstanding_since) :
+    (_hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hgt : row.incarnation.send.una.val < row.incarnation.send.max.val)
+    (h1 : c_res.incarnation.timers.idle = row.incarnation.timers.idle)
+    (h2 : c_res.incarnation.keep_alive_at = row.incarnation.keep_alive_at)
+    (h3 : c_res.incarnation.user_timeout_at = row.incarnation.user_timeout_at)
+    (h4 : c_res.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed)
+    (h5 : c_res.incarnation.idle = row.incarnation.idle)
+    (h6 : c_res.incarnation.state = row.incarnation.state)
+    (h7 : c_res.incarnation.send.iss = row.incarnation.send.iss)
+    (h8 : c_res.incarnation.send.una = row.incarnation.send.una)
+    (h9 : c_res.incarnation.send.max = row.incarnation.send.max)
+    (h10 : c_res.incarnation.send.window = row.incarnation.send.window)
+    (h11 : c_res.settings.user_timeout_ms = row.settings.user_timeout_ms)
+    (h12 : c_res.incarnation.probe_answered = row.incarnation.probe_answered)
+    (h13 : c_res.incarnation.outstanding_since = row.incarnation.outstanding_since) :
     IdleDeadlineOk c_res := by
   refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun hnt ho => by rw [h5]; exact hidle.2.2.2 (h6 ▸ hnt) (h4 ▸ ho)⟩
-  · have hne : row.send.max ≠ row.send.una := fun heq => by have := congrArg UScalar.val heq; omega
+  · have hne : row.incarnation.send.max ≠ row.incarnation.send.una := fun heq => by have := congrArg UScalar.val heq; omega
     have hka1 : kaDeadline row = seq.FAR.val := by unfold kaDeadline; simp [hne]
     have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline; rw [h8, h9]; simp [hne]
     rw [h2, hka2, ← hka1]; exact hidle.2.1
   · have hut_eq : utDeadline c_res = utDeadline row := by
       unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h9, h13]
-      by_cases hms : row.user_timeout_ms = seq.FAR
+      by_cases hms : row.settings.user_timeout_ms = seq.FAR
       · simp [hms]
       · simp only [hms, ↓reduceIte]
-        cases row.state with
+        cases row.incarnation.state with
         | Closed | Listen | TimeWait => rfl
         | _ =>
-          by_cases hza : row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes ∧ row.send.iss.val < row.send.una.val <;>
+          by_cases hza : row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧ row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
             simp [hza, hgt]
     rw [h3, hut_eq]; exact hidle.2.2.1
 
