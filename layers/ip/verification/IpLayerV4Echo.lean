@@ -784,7 +784,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · exact hinv.owedOk fr hm
             · exact howed_f
           limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
+          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
       have hx_enc : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv (wire pay.val)) dg.payload := by
         rw [hpay4]
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
