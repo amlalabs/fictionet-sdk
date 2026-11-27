@@ -30,26 +30,14 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickReturnRows (r1Hit_of_r2Hit idleKept_eq)
-open TcpLayerTopTimersTickReturnTwSlot (twOf)
-open TcpLayerTopTimersTickReturnTwStep (return_tw_keep_step)
-open TcpLayerTopTimersTickReturnTwClose (return_tw_close_step)
+open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
+open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
+open TcpLayerTopTimersTickReturnTwClose (saved_ends_of_slot)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnTwRel
-
-/-- The R1 marks' `COLD_RX` bit leaves the deferral bit as it was. -/
-theorem rx_mark_deferred (c : U8) :
-    ((c ||| conn.COLD_RX).val &&& conn.COLD_DEFERRED.val) = (c.val &&& conn.COLD_DEFERRED.val) := by
-  rw [← UScalar.val_and, ← UScalar.val_and]
-  have hbv : ((c ||| conn.COLD_RX) &&& conn.COLD_DEFERRED).bv = (c &&& conn.COLD_DEFERRED).bv := by
-    rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_or, BitVec.and_or_distrib_right]
-    have h1 : conn.COLD_RX.bv &&& conn.COLD_DEFERRED.bv = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_RX; decide
-    rw [h1]
-    exact BitVec.or_zero
-  exact congrArg BitVec.toNat hbv
 
 section
 
@@ -76,6 +64,8 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (retry : SynRetryMatches (cs := cs) at_ row)
+    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -113,31 +103,29 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       TcpLayerTopTimersTickReturnRows.r1Fresh row := by
     rw [hrI]; rfl
   have hr1hit : R1Hit rowI now := by
-    subst hrI
-    exact r1Hit_of_r2Hit hS.retrans_limits_wf.1 hS.retrans_limits_wf.2.1
-      hS.retrans_limits_wf.2.2 hr2
-  -- `restore_time_wait` of the row with the R1 marks
-  obtain ⟨tws, mask, w, row', _, hres', hw, hmask, hrow'⟩ :=
-    TcpLayerTopTimersTickRto.restore_time_wait_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst rowR1
-  rw [hres] at hres'
-  obtain rfl := ok_inj hres'
-  have hR1 := hmark.1 hr1hit
-  subst hR1
-  set cm : U8 := if rowI.retrans.r1_advised then rowI.cold_mask else rowI.cold_mask ||| conn.COLD_RX
-    with hcm_def
-  have hX : self1 = twOf rowI cm tws mask w := hrow'
-  subst hX
-  have hcold : ColdMaskSound (twOf rowI cm tws mask w) :=
-    TcpLayerTopTimersTickReturnTwLog.restore_time_wait_cold _ _ _ _ _ _ hres
+    rw [hrI]
+    exact r1Hit_of_r2Hit hr2
+  obtain ⟨saved, savedRead⟩ := Option.isSome_iff_exists.mp hact
+  have sameEnds := saved_ends_of_slot hS hst hftw savedRead
+  have hnoProbe := noProbe saved savedRead
+  have present : rowR1.reopen.saved = some saved := by
+    rw [marked_restore_saved hk hmark]
+    exact savedRead
+  have restoredMask : ColdMaskSound self1 :=
+    TcpLayerTopTimersTickReturnTwLog.restore_time_wait_cold _ _ _ _ _ _
+      (by rw [present]; rfl) hres
+  obtain ⟨mask, restoreRun, hmask⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_spec _ _ _ _ rowR1 saved present
+  have hX : self1 = twOf rowI saved mask :=
+    (ok_inj (hres.symm.trans restoreRun)).trans (twOf_of_marked saved mask hmark hr1hit)
+  subst self1
   have hmask' : (mask.val &&& conn.COLD_DEFERRED.val) =
       (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    have h0 : (mask.val &&& conn.COLD_DEFERRED.val) = (cm.val &&& conn.COLD_DEFERRED.val) := hmask
-    rw [h0, hcm_def]
-    split
-    · rfl
-    · exact rx_mark_deferred _
+    refine hmask.trans ?_
+    rw [hmark.1 hr1hit]
+    exact (TcpLayerTopTimersTickRto.r1_cold_mask_deferred rowI.retrans.r1_advised
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI).incarnation.cold_mask).trans
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred rowI)
   have hk' : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now := hk
   -- `tick_row_for_take` writes the row back
@@ -147,32 +135,32 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     unfold TickRun
     dsimp only
     have hc : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-        (now = seq.FAR ∧ row.reopen.tw_at_far = true) := Or.inl hwake
+        (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := Or.inl hwake
     simp only [hc, ↓reduceIte]
     exact hrun
   rw [tick_row_for_take_spec mem s at_ now row _ back hmut hTR] at htick
   have hup0 := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   have hslot' : SlotSome mem (raiseFlags row1 { s with rows := back (some row1) }) at_ row1 :=
     (slot_cases hup0 hslot at_ row1).2 (Or.inl ⟨rfl, rfl⟩)
-  by_cases hd : TwDue (twOf rowI cm tws mask w) now
+  by_cases hd : TwDue (twOf rowI saved mask) now
   · -- the restored TIME-WAIT already ran out: the tick deletes the row
     have hcl1 := hcl hd
-    obtain ⟨rs, row'', _, hcl', hrow'', _⟩ := TcpLayerTopTimersTickRow.close_row_spec
+    obtain ⟨rs, row'', _, hcl', hrow'', _, _, _, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { twOf rowI cm tws mask w with
-        reports := { (twOf rowI cm tws mask w).reports with
+      { twOf rowI saved mask with
+        reports := { (twOf rowI saved mask).reports with
           close := conn.CloseReport.Normal, pending := true } }
     rw [hcl1] at hcl'
     obtain rfl := ok_inj hcl'
     have hfacts : row1.generation = row.generation ∧ row1.ends = row.ends ∧
         row1.state = .Closed := by
-      subst hrow'' hrI; exact ⟨rfl, rfl, rfl⟩
+      subst hrow'' hrI; exact ⟨rfl, sameEnds, rfl⟩
     have hbtl : backToListen row.state row1.state = false := by rw [hst, hfacts.2.2]; rfl
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    obtain ⟨es, hrel, hat, hown, suffix, post⟩ := TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax hr2
-      hno hk' hw hmask' hcold hd hcl1 hrt.1 hsyn_pa
+    obtain ⟨es, hrel, hat, hown, suffix, post⟩ := TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2
+      hno hk' savedRead hnoProbe hmask' restoredMask hd hcl1 hrt.1 hsyn_pa
     simp only [fresh] at suffix
     refine ⟨es, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inr hfacts.2.2, hslot', ?_, Or.inr suffix, post⟩
     rw [hfacts.2.2]
@@ -180,17 +168,17 @@ theorem tick_return_tw_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   · -- the restored TIME-WAIT is kept
     have h1 := hkeep hd
     subst h1
-    have hfacts : (twOf rowI cm tws mask w).generation = row.generation ∧
-        (twOf rowI cm tws mask w).ends = row.ends ∧
-        (twOf rowI cm tws mask w).state = .TimeWait := by
-      subst hrI; exact ⟨rfl, rfl, rfl⟩
-    have hbtl : backToListen row.state (twOf rowI cm tws mask w).state = false := by
+    have hfacts : (twOf rowI saved mask).generation = row.generation ∧
+        (twOf rowI saved mask).ends = row.ends ∧
+        (twOf rowI saved mask).state = .TimeWait := by
+      subst hrI; exact ⟨rfl, sameEnds, rfl⟩
+    have hbtl : backToListen row.state (twOf rowI saved mask).state = false := by
       rw [hst, hfacts.2.2]; rfl
     simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
-      TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax hr2 hno hk'
-      hw hmask' hcold hrt.1 hsyn_pa
+      TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno hk'
+      savedRead hnoProbe hmask' restoredMask hrt.1 hsyn_pa
     obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
     refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, Or.inl hfacts.2.2, hslot', ?_, Or.inl (by rw [fresh]),
       postCs, postReads, postRows, postNb, postDue, sameOther, timing⟩
@@ -217,6 +205,8 @@ theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (retry : SynRetryMatches (cs := cs) at_ row)
+    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -238,7 +228,7 @@ theorem tick_return_tw_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨es, relation, atNow, own, generation, ends, state, slot, closedState,
     suffix, postCs, postReads, postRows, postNb, postDue, sameOther, _⟩ :=
-    tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick hsyn_pa
+    tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick retry noProbe hsyn_pa
   exact ⟨es, relation, atNow, own, generation, ends, state, slot, closedState,
     suffix, postCs, postReads, postRows, postNb, postDue, sameOther⟩
 
@@ -259,6 +249,10 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (retry : ∀ records,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) records →
+      SynRetryMatches (cs := records) at_ row)
+    (noProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -269,7 +263,7 @@ theorem tick_return_tw_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       SlotSome mem s' at_ row1 ∧ (closed = true ↔ row1.state = .Closed)  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   obtain ⟨es, relation, atNow, own, generation, ends, state, slot, closed, _, _⟩ :=
-    tick_return_tw_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick hsyn_pa
+    tick_return_tw_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick (retry cs hR) noProbe hsyn_pa
   exact ⟨es, relation, atNow, own, generation, ends, state, slot, closed⟩
 
 #print axioms tick_return_tw_rel_with_reads
