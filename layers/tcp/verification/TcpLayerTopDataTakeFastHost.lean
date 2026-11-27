@@ -140,8 +140,11 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     (by rw [hc1st]; trivial)
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
   rw [hread2at] at hrow_r; obtain rfl := ok_inj hrow_r
+  have notSynSent : c1.state ≠ .SynSent := by rw [hc1st]; exact conn.State.noConfusion
+  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem s2 at_ c1 hread2at (Or.inl notSynSent)
   have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
     (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
+    notSynSent
   have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     rw [TcpLayerTopDataTake.tcp_step_clock_spec]
     have hng : ¬ (now1 > now1) := Nat.lt_irrefl _
@@ -174,7 +177,10 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c1 c1 key d seg bytes
       net _ _ false now1 ends hrt (Or.inr (Or.inl hc1st)) hends,
       TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c1 d seg bytes ends false now1
-        (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)]
+        (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)
+        (Or.inl (by
+          rw [show c1.incarnation.state = .Established from hc1st]
+          exact conn.State.noConfusion))]
     simp [hsack]
   -- run `take_general`
   unfold Tcp.take_general at htg
@@ -191,6 +197,8 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
   simp only [] at htg
   rw [htick, bind_ok] at htg
   simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at htg
+  rw [synSentGuard, bind_ok] at htg
+  simp only [Bool.false_eq_true, ↓reduceIte] at htg
   rw [(owedLaw laws).as_ref, bind_ok] at htg
   have hrw' : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
