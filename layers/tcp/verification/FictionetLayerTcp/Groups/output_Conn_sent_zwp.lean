@@ -253,19 +253,12 @@ def output.Conn.sent_cold
         if b2 && («end» > plan.seq)
         then
           do
-          let i9 ←
-            if (sc.ep_seg_sent = 0#u64) || (now != sc.ep_last_at)
-            then ok plan.seq
-            else ok sc.ep_first_seq
-          let i10 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+          let i9 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
           ok
             {
               sc
                 with
-                ep_seg_sent := i10,
-                ep_last_seq := plan.seq,
-                ep_first_seq := i9,
-                ep_last_at := now
+                ep_seg_sent := i9, ep_last_seq := plan.seq, ep_last_at := now
             }
         else ok sc
       let b3 ←
@@ -449,19 +442,12 @@ def output.Conn.sent_cold
       if b2 && («end» > plan.seq)
       then
         do
-        let i7 ←
-          if (sc.ep_seg_sent = 0#u64) || (now != sc.ep_last_at)
-          then ok plan.seq
-          else ok sc.ep_first_seq
-        let i8 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+        let i7 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
         ok
           {
             sc
               with
-              ep_seg_sent := i8,
-              ep_last_seq := plan.seq,
-              ep_first_seq := i7,
-              ep_last_at := now
+              ep_seg_sent := i7, ep_last_seq := plan.seq, ep_last_at := now
           }
       else ok sc
     let b3 ←

@@ -42,7 +42,6 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     limited_credit := 0#u8,
     iw_sent := 0#u64,
     ep_last_seq := 0#u64,
-    ep_first_seq := 0#u64,
     ep_last_at := 0#u64,
     timer_resent_end := 0#u64,
     ep_partial := conn.PartialAck.NotYet,
