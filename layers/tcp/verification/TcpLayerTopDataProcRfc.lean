@@ -83,8 +83,14 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
               rw [← hq_eq, ← hq_arr]; rfl
             have hc_fd : c.finDone = fin_q.any (fun f => lt32 f c.next) := by
               rw [hc_next]; rw [← hq_eq, ← hq_arr]; rfl
-            have hc_fin : c.fin = fin_q.filter (fun f => c.finDone || r.d.queued.contains f) := by
-              rw [hc_fd, hc_next]; rw [← hq_eq, ← hq_arr]; rfl
+            let finPosition := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+            let discard := r.seg.header.flags.fin && (receivePositions a xs r).contains finPosition &&
+              (fin_q != old.fin) && !c.finDone && !r.d.queued.contains finPosition
+            have hc_fin : c.fin =
+                (if discard then old.fin.filter (le32 c.next) else fin_q).filter
+                  (fun f => c.finDone || r.d.queued.contains f) := by
+              simp only [discard, finPosition, hc_fd, hc_next]
+              rw [← hq_eq, ← hq_arr]; rfl
             have hd_ex : ∃ d, d ≤ 2147483648 ∧ c.next = old.next + UInt32.ofNat d ∧
                 ∀ k, k < d → old.next + UInt32.ofNat k ∈ qs := by
               by_cases hest : established a (xs ++ [.received r]) = true
@@ -123,7 +129,7 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
                 rw [hcn_succ] at hflt
                 have hfeq : f = old.next + UInt32.ofNat d' := eq_of_le32_of_lt32_succ hle_f hflt
                 have hcfin_eq : c.fin = some (old.next + UInt32.ofNat d') := by
-                  rw [hc_fin, hfq, hcfd, hfeq]; simp
+                  simp [hc_fin, discard, hfq, hcfd, hfeq]
                 apply filterMap_range_drop_one (d' + 1) d' (Nat.lt_succ_self d')
                 · simp [hcfin_eq]
                 · intro k hk hne
@@ -143,6 +149,14 @@ theorem peerOctets_length_eq_rcvdData (a : Agreed) (p : List Event) :
                 intro heq
                 rw [hc_fin] at heq
                 obtain ⟨hfq, -⟩ := Option.filter_eq_some_iff.mp heq
+                by_cases discarded : discard = true
+                · simp only [discarded, Bool.false_eq_true, ↓reduceIte] at hfq
+                  have after := (Option.filter_eq_some_iff.mp hfq).2
+                  rw [hcn_d, le32_nat, UInt32.toNat_add, UInt32.toNat_add, ofNat32, ofNat32] at after
+                  simp only [decide_eq_true_eq] at after
+                  have hnext := old.next.toNat_lt
+                  omega
+                simp only [discarded, Bool.false_eq_true, ↓reduceIte] at hfq
                 have hkd : k + 1 = d := by
                   by_contra hne
                   have hlt_k : k + 1 < d := by omega
