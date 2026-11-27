@@ -68,7 +68,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hinc_mem : inc ∈ cs nm := by rw [H.cs_nm]; simp
   have hrec_nm := hR.1 nm H.match0.in_names
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (names_after H nm0).mp hnm0
@@ -231,16 +231,26 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
-    · obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hpair, hrest⟩ :=
+    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body⟩ :=
         hRows.reopen_saved_sync i row inc (active_before H) hftw
       have hinit : init = pre ++ [prev] := by
         have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
-          rw [← H.cs_nm, hcs_pre]; simp
+          rw [← H.cs_nm, oldHistory]; simp
         exact List.append_cancel_right h0
-      refine ⟨h1, h2, by rw [H.start_eq]; exact h3, pre, prev, ?_, by rw [H.pair_eq]; exact hpair, hrest⟩
-      show cs' (slotRecordId i row) = pre ++ [prev, inc0]
-      rw [H.cs'_nm, hinit]; simp
-    · obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest0⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-      exact ⟨h1, h2, h3, pre, prev, by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact hcs_pre, hrest0⟩
+      refine ⟨state, H.start_eq.trans start, saved, pre, prev, savedRow, ?_, ?_⟩
+      · show cs' (slotRecordId i row) = pre ++ [prev, inc0]
+        rw [H.cs'_nm, hinit]; simp
+      · unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
+        dsimp only at body ⊢
+        rw [H.pair_eq]
+        repeat (refine ⟨body.1, ?_⟩; replace body := body.2)
+        obtain ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl, _⟩ :=
+          H.match'.settings_sync
+        exact ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl,
+          body.2.2.2.2.2.2.2.2.2⟩
+    · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body⟩ :=
+        hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+      exact ⟨state, start, saved, pre, prev, savedRow,
+        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact oldHistory, body⟩
 
 end TcpLayerTopHandshakeConnRstRows
