@@ -1006,3 +1006,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
+
+@[default_target]
+lean_lib TcpLayerTopTimersTickRecordInputs
