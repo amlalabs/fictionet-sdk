@@ -4562,11 +4562,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl
                             · exact ⟨fun _ eq => Option.some.inj eq.symm, fun _ => rfl,
-                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
-                            · exact ⟨fun _ eq => Option.noConfusion eq, fun eq => Bool.noConfusion eq,
-                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
-                            · exact ⟨fun _ eq => Option.noConfusion eq, fun eq => Bool.noConfusion eq,
-                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
+                                fun _ _ _ eq => by change none = some _ at eq; cases eq, trivial⟩
+                            · exact ⟨fun _ eq => by change none = some _ at eq; cases eq, fun eq => Bool.noConfusion eq,
+                                fun _ _ _ eq => by change none = some _ at eq; cases eq, trivial⟩
+                            · exact ⟨fun _ eq => by change none = some _ at eq; cases eq, fun eq => Bool.noConfusion eq,
+                                fun _ _ _ eq => by change none = some _ at eq; cases eq, trivial⟩
                           · intro event member
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl <;> rfl
@@ -4581,7 +4581,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               exact hqpair_row
                             · unfold Holds
                               rw [← matchedPath.pair_eq hft]
-                              exact recordAt_tcb pathReads pathRows.1 selectedPath hft
+                              rw [recordAt_tcb pathReads pathRows.1 selectedPath hft]
                           · intro event member _ _
                             simp only [tags, reductionTags, List.tail_cons, List.mem_cons,
                               List.not_mem_nil, or_false] at member
@@ -4590,25 +4590,30 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             have small : length ≤ 3 := by simpa [tags, reductionTags] using bounded
                             have cases : length = 0 ∨ length = 1 ∨ length = 2 ∨ length = 3 := by omega
                             rcases cases with rfl | rfl | rfl | rfl
-                            · exact ⟨matchedPath.not_ended, started⟩
+                            · simpa only [List.take_zero, List.append_nil] using
+                                And.intro matchedPath.not_ended started
                             · change ended (proj (entries (incPath.log ++ [.entry notice]))) = false ∧
                                 phase incPath.agreed (proj (entries (incPath.log ++ [.entry notice]))) ≠ .start
                               rw [TcpLayerTopRecoverable.entries_append, TcpLayerTopDataRfc.proj_append]
-                              simpa [notice, entries, proj, Entry.event?] using
-                                And.intro matchedPath.not_ended started
+                              rw [show proj (entries ([.entry notice] : List (Ev Msg))) = [] from rfl,
+                                List.append_nil]
+                              exact ⟨matchedPath.not_ended, started⟩
                             · change ended (proj (entries (incPath.log ++ [.entry notice, .entry reduction]))) = false ∧
                                 phase incPath.agreed
                                   (proj (entries (incPath.log ++ [.entry notice, .entry reduction]))) ≠ .start
-                              rw [TcpLayerTopRecoverable.entries_append]
+                              rw [TcpLayerTopRecoverable.entries_append,
+                                show entries ([.entry notice, .entry reduction] : List (Ev Msg)) =
+                                  [notice, reduction] from rfl]
                               simpa only [List.append_nil] using prefixLive [] rfl
                             · change ended (proj (entries
                                   (incPath.log ++ [.entry notice, .entry reduction, .entry (.congestion t current)]))) =
                                 false ∧ phase incPath.agreed (proj (entries
                                   (incPath.log ++ [.entry notice, .entry reduction, .entry (.congestion t current)]))) ≠
                                   .start
-                              rw [TcpLayerTopRecoverable.entries_append]
-                              simpa only [List.append_assoc, List.cons_append, List.nil_append] using
-                                prefixLive [.congestion t current] rfl
+                              rw [TcpLayerTopRecoverable.entries_append,
+                                show entries ([.entry notice, .entry reduction, .entry (.congestion t current)] :
+                                  List (Ev Msg)) = [notice, reduction, .congestion t current] from rfl]
+                              exact prefixLive [.congestion t current] rfl
                           · rw [shape]
                             exact nextOk
                           · rw [shape]
