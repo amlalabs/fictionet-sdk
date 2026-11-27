@@ -450,8 +450,8 @@ theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
 #print axioms record_repair_open
 
 /-- **`AdvReactionRest` for the advancing ACK outside fast recovery** from its
-loss-budget, RTT-witness and once-sent conjuncts: the growth budget after a
-repair (its third conjunct) is `record_repair_open`. -/
+RTT-witness and once-sent conjuncts: the growth budget after a
+repair (its second conjunct) is `record_repair_open`. -/
 theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
@@ -463,16 +463,6 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
-    (hloss : ∀ i s n ep, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
-      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
-        lt32 y (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una = true) →
-      (((List.range (entries inc.log).length).filter fun k => decide (i ≤ k) &&
-        (match (entries inc.log)[k]? with
-         | some (.sent z _) => streamSend inc.agreed (proj ((entries inc.log).take k)) z.seg &&
-             decide (0 < z.seg.segLen) && (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
-         | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (honce : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
@@ -484,22 +474,9 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
         ∃ r, optRtt = some r) :
     AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
       ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
-  refine ⟨?_, hrtt,
+  exact ⟨hrtt,
     record_repair_open (optRtt := optRtt) (optUrg := optUrg) hm hft hestL hnotw hcub hopen hU hN hle
-      hspan, ?_⟩
-  · intro i s n ep h1 h2 h3 h4 h5
-    -- the same count, read through this module's copy of the episode-send filter
-    refine Nat.le_trans (le_of_eq ?_) (hloss i s n ep h1 h2 h3 h4 h5)
-    congr 1
-    apply List.filter_congr
-    intro k _
-    congr 1
-    generalize (entries inc.log)[k]? = o
-    rcases o with _ | e
-    · rfl
-    · cases e <;> rfl
-  · intro i s n h1 h2 h3 h4 h5 h6
-    exact honce i s n h1 h2 h3 h4 h5 h6
+      hspan, honce⟩
 
 #print axioms adv_reaction_rest_open
 

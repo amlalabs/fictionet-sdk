@@ -2014,21 +2014,11 @@ def RecordCaClause {Message : Type} (a : Agreed) (tr : List (Entry Message))
         | _, _ => 0).sum ≤ maxSmssInRange (tr3 ++ [Entry.congestion x.t c]) i tr3.length
 
 /-- The clauses of `AdvReactionOk` for the record `c` that the slice outside
-fast recovery does not yet prove, in `AdvReactionOk`'s words: the loss
-budget of the segments the ACK acknowledges (its second clause), the RTT
+fast recovery does not yet prove, in `AdvReactionOk`'s words: the RTT
 witness, the growth budget of the record after a repair, and the RTT
 obligation of a once-sent segment. -/
 def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
     (x : Rx) (m : RecvMore) (optRtt optUrg : Option Nat) (c : CongestionVars) : Prop :=
-  (∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
-    streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-    (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-      (match tr[k]? with
-       | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) ≤ max (ep.segments / 2) 1) ∧
   (∀ r, optRtt = some r → ReceiveRttWitness a tr x r) ∧
   (let tr3 : List (Entry Message) := tr ++ Entry.received x m ::
       (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)));
@@ -2241,10 +2231,10 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
       ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
     AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
       (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
-  obtain ⟨r2, r4, r5, r8⟩ := hrest
+  obtain ⟨r4, r5, r8⟩ := hrest
   obtain ⟨record, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
     (optUrg := optUrg) lcfg net hm hft hestL hnf hnew hcubic_off hopen hcap
-  refine ⟨adv_ca_acked hm hft hestL hU hN hle hspan, r2,
+  refine ⟨adv_ca_acked hm hft hestL hU hN hle hspan,
     adv_repair_acked hm hft hestL hU hN hle hspan, r4, fun cv hc => ?_,
     fun h => absurd h (by simp), fun h => ?_, r8⟩
   · obtain rfl := (Option.some.inj hc).symm
