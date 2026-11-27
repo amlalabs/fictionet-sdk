@@ -3541,21 +3541,33 @@ theorem endpointTraceUntimed_snoc_closed_normal
   · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [e] at h)
   · exact hIsn.snoc_nonSend (fun _ _ h => by simp [e] at h)
 
-/-- Appending `.report t .closedNormally` right after `.wire (.closed t cause)`
-(where `cause = .finished ∨ cause = .timeWaitDone`) preserves `EndpointTraceUntimed`
-AND restores full `NoPendingEndpointObligations`! -/
-theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
+private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
-    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone)
+    (t : Nat) (cause : CloseCause) (rep : Report) (hc : cause ≠ .timeout)
+    (normal : cause = .finished ∨ cause = .timeWaitDone → rep = .closedNormally)
+    (noQuench : ∀ code, rep ≠ .icmp false 4 code)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
-    (ht : ∀ x ∈ tr, x.time ≤ t) :
+    (ht : ∀ x ∈ tr, x.time ≤ t)
+    (sound : ∀ i u r, i = tr.length + 1 →
+      let grown := tr ++ [.wire (.closed t cause)] ++ [.report t rep]
+      grown[i]? = some (.report u r) →
+      match r with
+      | .closedNormally =>
+        ∃ j tc c, inResponse grown j i = true ∧ grown[j]? = some (.wire (.closed tc c)) ∧
+          (c = .finished ∨ c = .timeWaitDone)
+      | .icmp ipv6 typ code =>
+        ∃ j ti e, inResponse grown j i = true ∧ grown[j]? = some (.icmp ti e) ∧
+          e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
+          e.sourceQuench = false ∧ e.seqInFlight a (proj (grown.take j)) = true
+      | _ => False)
+    (kind : rep = .closedNormally ∨ ∃ v6 typ code, rep = .icmp v6 typ code) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened := by
   set tr1 := tr ++ [.wire (.closed t cause)] with htr1_def
-  let rpt : Entry Message := .report t .closedNormally
+  let rpt : Entry Message := .report t rep
   let tr2 := tr1 ++ [rpt]
   have htr1_len : tr1.length = tr.length + 1 := by simp [htr1_def]
   have hproj : proj tr2 = proj tr1 := by
@@ -3859,8 +3871,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
         rw [getElem?_snoc_lt hilt] at hi
         by_cases hieq : i = tr.length
         · subst hieq
+          have closeEq : some (Entry.wire (.closed t cause) : Entry Message) =
+              some (.wire (.closed ti cl)) := by
+            simpa [tr1] using hi
+          cases closeEq
           exact ⟨tr.length + 1, t, inResponse_next tr2 tr.length, by
-            simp [tr2, tr1, rpt]⟩
+            simp [tr2, tr1, rpt, normal hfin]⟩
         · have hilt0 : i < tr.length := by simp [htr1_def] at hilt; omega
           have hi1 : i + 1 < tr1.length := by simp [htr1_def]; omega
           obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).2 ti cl hi hfin
@@ -3914,7 +3930,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     · intro hnf pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl; exact hPush hnf pe h; trivial
     · refine ⟨⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩, ?_⟩
-      · have hilt := lt_of_getElem?_snoc_ne hi (by simp [rpt])
+      · have hilt := lt_of_getElem?_snoc_ne hi (by
+          intro same
+          exact noQuench ci (Entry.report.inj same.symm).2)
         rw [getElem?_snoc_lt hilt] at hi; exact hIcmp.1 i ti ci hi
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_icmp ti ie).symm
         rw [getElem?_snoc_lt hilt] at hi
@@ -4136,7 +4154,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
           exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti .timeout (Or.inl rfl)).symm
         rw [getElem?_snoc_lt hilt] at hi
-        have hilt0 := hne_last (.wire (.closed ti .timeout)) (by intro h; rcases hc with rfl | rfl <;> cases h) i hi
+        have hilt0 := hne_last (.wire (.closed ti .timeout)) (by intro h; cases h; exact hc rfl) i hi
         rw [hget1 _ hilt0] at hi
         rw [take_snoc_le tr1 rpt (by omega), htake1 _ (by omega)] at hexp
         obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
@@ -4207,13 +4225,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
       · have hieq : i = tr1.length := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr2] at this; omega
         subst hieq
-        simp only [tr2, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-          List.getElem?_cons_zero, Option.some.injEq, Entry.report.injEq, rpt] at hi
-        obtain ⟨rfl, rfl⟩ := hi
-        exact ⟨tr.length, t, cause, by
-          have : tr1.length = tr.length + 1 := by simp [htr1_def]
-          rw [this]; exact inResponse_next tr2 tr.length,
-          by simp [tr2, tr1], hc⟩
+        have reportEq : some rpt = some (Entry.report ti r) := by
+          simpa only [tr2, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+            List.getElem?_cons_zero] using hi
+        obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj reportEq)
+        have witness := sound tr1.length t rep htr1_len hi
+        rcases kind with rfl | ⟨_, _, _, rfl⟩ <;> exact witness
     -- ListenSynAckTsOk
     · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [rpt] at h)
@@ -4314,7 +4331,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     · intro i ti hi hexp
       have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti .timeout (Or.inl rfl)).symm
       rw [getElem?_snoc_lt hilt] at hi
-      have hilt0 := hne_last (.wire (.closed ti .timeout)) (by intro h; rcases hc with rfl | rfl <;> cases h) i hi
+      have hilt0 := hne_last (.wire (.closed ti .timeout)) (by intro h; cases h; exact hc rfl) i hi
       rw [hget1 _ hilt0] at hi
       rw [take_snoc_le tr1 rpt (by omega), htake1 _ (by omega)] at hexp
       obtain ⟨k, tk, hk, hdisj⟩ := hNoUtClose i ti hi hexp
@@ -4326,6 +4343,96 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
       · exact Or.inr ⟨j, te, hji, by rw [getElem?_snoc_lt (by simp [htr1_def]; omega), htr1_def, getElem?_snoc_lt (by omega)]; exact hj,
           by rw [inResponse_snoc_le tr1 rpt (by simp [htr1_def]; omega), htr1_def, inResponse_snoc_le tr _ (by omega)]; exact hir1,
           by rw [inResponse_snoc_le tr1 rpt (by simp [htr1_def]; omega), htr1_def, inResponse_snoc_le tr _ (by omega)]; exact hir2⟩
+
+/-- Appending `.report t .closedNormally` right after `.wire (.closed t cause)`
+(where `cause = .finished ∨ cause = .timeWaitDone`) preserves `EndpointTraceUntimed`
+AND restores full `NoPendingEndpointObligations`! -/
+theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
+    (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (ht : ∀ x ∈ tr, x.time ≤ t) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened ∧
+    NoPendingEndpointObligations cfg a
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
+  refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a tr reopened t cause
+    .closedNormally (by rcases hc with rfl | rfl <;> (intro h; cases h))
+    (fun _ => rfl) (fun _ h => by cases h) htr hno ht ?_ (Or.inl rfl)
+  intro i ti r index
+  dsimp only
+  intro reportAt
+  subst i
+  have same : some (Entry.report t .closedNormally : Entry Message) = some (.report ti r) := by
+    rw [← reportAt]
+    simp
+  obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj same)
+  refine ⟨tr.length, t, cause, inResponse_next _ _, by simp, hc⟩
+
+/-- The report queued by a hard ICMP handler is in the response to the same
+quoted error that closed the opening incarnation. -/
+theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
+    (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+    (t : Nat) (ie : IcmpError Message) (passive : Bool)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened)
+    (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
+    (ht : ∀ x ∈ tr, x.time ≤ t)
+    (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened ∧
+    NoPendingEndpointObligations cfg a
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
+  refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a (tr ++ [.icmp t ie])
+    reopened t (.hardIcmp passive) (.icmp ie.ipv6 ie.type ie.code)
+    (by intro h; cases h) (by rintro (h | h) <;> cases h) ?_ htr hno ?_ ?_
+    (Or.inr ⟨_, _, _, rfl⟩)
+  · intro code same
+    have fields := Report.icmp.inj same
+    simp [IcmpError.sourceQuench, fields.1, fields.2.1] at hquench
+  · intro e he
+    simp only [List.mem_append, List.mem_singleton] at he
+    rcases he with he | rfl
+    · exact ht _ he
+    · exact Nat.le_refl _
+  · intro i ti r index
+    dsimp only
+    intro reportAt
+    subst i
+    have same : some (Entry.report t (.icmp ie.ipv6 ie.type ie.code) : Entry Message) =
+        some (.report ti r) := by
+      have reportIndex : (tr ++ [Entry.icmp t ie]).length + 1 =
+          ((tr ++ [Entry.icmp t ie]) ++ [Entry.wire (.closed t (.hardIcmp passive))]).length := by simp
+      rw [reportIndex, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at reportAt
+      exact reportAt
+    obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj same)
+    let grown := tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
+      [.report t (.icmp ie.ipv6 ie.type ie.code)]
+    have hlen : (tr ++ [Entry.icmp t ie]).length + 1 = tr.length + 2 := by simp
+    change ∃ j ti e, inResponse grown j ((tr ++ [Entry.icmp t ie]).length + 1) = true ∧
+      grown[j]? = some (.icmp ti e) ∧ e.ipv6 = ie.ipv6 ∧ e.type = ie.type ∧ e.code = ie.code ∧
+      e.sourceQuench = false ∧ e.seqInFlight a (proj (grown.take j)) = true
+    rw [hlen]
+    refine ⟨tr.length, t, ie, ?_, ?_, rfl, rfl, rfl, hquench, ?_⟩
+    · unfold inResponse
+      simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+        List.mem_range, Bool.or_eq_true]
+      refine ⟨by omega, ?_⟩
+      intro j hj
+      by_cases hj' : j ≤ tr.length
+      · exact Or.inl hj'
+      · have next : j = tr.length + 1 := by omega
+        subst j
+        right
+        simp [grown, List.append_assoc, Entry.input]
+    · simp [grown, List.append_assoc]
+    · have takeOld : grown.take tr.length = tr := by
+        simp [grown, List.append_assoc, List.take_append_of_le_length]
+      rw [takeOld]
+      exact hflight
 
 /-! ### Synchronized-state abort `<RST>` construction and preservation -/
 
