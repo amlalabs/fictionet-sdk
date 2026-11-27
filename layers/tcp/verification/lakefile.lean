@@ -641,6 +641,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextNative
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextRun
+-- SYN-SENT: the log facts the SYN,ACK step reads.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstPreLog
+-- SYN-SENT: what a SYN,ACK agrees and moves on the log.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBurst
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the step for a reset with an acceptable ACK.
