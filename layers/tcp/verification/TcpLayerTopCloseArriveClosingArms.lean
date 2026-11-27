@@ -176,19 +176,20 @@ theorem decodedArrival_unique {b : Bl}
 
 #print axioms decodedArrival_unique
 
-/-- On a LAST-ACK row the crossed-SYN,ACK timestamp step changes nothing. -/
-theorem crossing_syn_ack_timestamp_lastAck {B E : Type}
+/-- Marking a crossed SYN,ACK leaves a LAST-ACK row unchanged. -/
+theorem crossing_syn_ack_arrived_lastAck {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c d : conn.Conn B E) (sg : arrive.Seg) (hst : c.incarnation.state = .LastAck)
-    (h : arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok d) :
-    d = { c with incarnation := { c.incarnation with state := conn.State.LastAck } } := by
-  unfold arrive.Conn.crossing_syn_ack_timestamp at h
-  rw [hst] at h
-  simp only [bind_ok] at h
+    (h : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok d) :
+    d = c := by
+  have inactive : c.incarnation.state ≠ .SynReceived := by
+    rw [hst]
+    exact conn.State.noConfusion
+  rw [TcpLayerArrive.crossing_arrived_inactive iR iM eR eM c sg (.inl inactive)] at h
   exact (Result.ok_injective h).symm
 
-#print axioms crossing_syn_ack_timestamp_lastAck
+#print axioms crossing_syn_ack_arrived_lastAck
 
 /-- A native open-row run on a LAST-ACK row that leaves the row CLOSED passed
 the timestamp check and the first check: every early drop leaves the row in
@@ -207,17 +208,21 @@ theorem lastAck_closed_run_checks {B E : Type}
     (hlim : c.recv.next.val < seq.LIMIT.val) (htext : sg.text.val ≤ 65535) :
     TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
       TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
+  have inactive : c.state ≠ .SynReceived := by
+    rw [hst]
+    exact conn.State.noConfusion
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   have hne : c'.state ≠ c.state := by rw [hclosed, hst]; intro h0; cases h0
   have hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false := by
     cases hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg
     · rfl
     · have e := (TcpLayerTopDataGeneralOpenBranch.aogw_missing iR iM eR eM c sg bytes sack sack_len
-        ce reply c' h hr hm).2
+        ce reply c' h hr hunsent hm).2
       have e2 := congrArg (fun x : conn.Conn B E => x.state) e
       exact (hne e2).elim
   refine ⟨hm, ?_⟩
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hfail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hm
+    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent hm
   have hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := by
     cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg
     · rfl
@@ -240,10 +245,10 @@ theorem lastAck_closed_run_checks {B E : Type}
       have hcr : crossed.incarnation.state = c.incarnation.state ∧
           crossed.incarnation.recv.next = c.incarnation.recv.next := by
         split at hcrossed
-        · have e := crossing_syn_ack_timestamp_lastAck iR iM eR eM
+        · have e := crossing_syn_ack_arrived_lastAck iR iM eR eM
             { c with owes := true, incarnation.ack_owed := true } crossed sg hst hcrossed
           rw [e]
-          exact ⟨hst.symm, rfl⟩
+          exact ⟨rfl, rfl⟩
         · rw [← Result.ok_injective hcrossed]
           exact ⟨rfl, rfl⟩
       obtain ⟨c'', htw', -, hnf⟩ := TcpLayerTopCloseArriveSpec.time_wait_again_spec iR iM eR eM crossed
@@ -601,6 +606,9 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
       (close_state_ne state).2.1)
     (Or.inl (close_state_ne state).2.2.1)
+    (by
+      change row.state ≠ .SynReceived
+      rcases state with st | st <;> rw [st] <;> exact conn.State.noConfusion)
   dsimp only at hroute
   -- the take
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
