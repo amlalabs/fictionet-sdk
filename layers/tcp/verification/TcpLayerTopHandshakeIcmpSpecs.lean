@@ -1340,6 +1340,57 @@ theorem seqInFlight_of_lift_seq {M : Type} {a : Agreed} {p : List Event}
     · exact Or.inr (hlt32_of_gap una.val pos.val (by omega) (by omega))
   · exact hlt32_of_gap pos.val max.val hlt (by omega)
 
+/-- A quoted sequence outside the native send flight is also outside the
+RFC serial interval. -/
+theorem seqInFlight_eq_false_of_outside_lift {M : Type} {a : Agreed} {p : List Event}
+    {ie : IcmpError M} {una max pos : U64} {q : U32}
+    (huna : (sndState a p).una = UInt32.ofNat una.val)
+    (hnxt : (sndState a p).nxt = UInt32.ofNat max.val)
+    (hq : ie.quotedSeq = some (UInt32.ofNat q.val))
+    (huna_lt : una.val < 2 ^ 62)
+    (ordered : una.val ≤ max.val) (_span : max.val - una.val ≤ 1073741826)
+    (lift : seq.lift_seq una q = ok pos)
+    (outside : pos.val < una.val ∨ max.val ≤ pos.val) :
+    ie.seqInFlight a p = false := by
+  by_cases flight : ie.seqInFlight a p = true
+  · exfalso
+    unfold IcmpError.seqInFlight at flight
+    dsimp only at flight
+    by_cases issued : (sndState a p).iss.isSome = true
+    · rw [issued, ite_eq_left rfl, hq, huna, hnxt, Bool.and_eq_true] at flight
+      obtain ⟨low, high⟩ := flight
+      have hq_lt : q.val < 4294967296 := by scalar_tac
+      have qRead : (UInt32.ofNat q.val).toNat = q.val :=
+        UInt32.toNat_ofNat_of_lt' hq_lt
+      have unaRead : (UInt32.ofNat una.val).toNat = una.val % 4294967296 := rfl
+      have maxRead : (UInt32.ofNat max.val).toNat = max.val % 4294967296 := rfl
+      rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at high
+      unfold TcpProtoSpec.Before.lt32 at high
+      simp only [Bool.and_eq_true, decide_eq_true_eq, UInt32.toNat_sub, qRead, maxRead,
+        Nat.reducePow] at high
+      have lowBound :
+          (q.val + 4294967296 - una.val % 4294967296) % 4294967296 < 2147483648 := by
+        unfold TcpProtoSpec.le32 at low
+        rw [Bool.or_eq_true, beq_iff_eq] at low
+        rcases low with equal | less
+        · have same := congrArg UInt32.toNat equal
+          rw [unaRead, qRead] at same
+          omega
+        · rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at less
+          unfold TcpProtoSpec.Before.lt32 at less
+          simp only [Bool.and_eq_true, decide_eq_true_eq, UInt32.toNat_sub, qRead, unaRead,
+            Nat.reducePow] at less
+          omega
+      obtain ⟨out, run, value⟩ := ok_of_spec (lift_seq_spec una q huna_lt)
+      rw [lift] at run
+      have value' : pos.val = TcpLayerAcceptable.lifted una.val q.val :=
+        (TcpLayerScoreboard.ok_inj run) ▸ value
+      rw [value', TcpLayerAcceptable.lifted, TcpLayerAcceptable.dist, ite_eq_left lowBound] at outside
+      omega
+    · rw [ite_eq_right issued] at flight
+      cases flight
+  · exact Bool.eq_false_iff.mpr flight
+
 theorem abort_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
