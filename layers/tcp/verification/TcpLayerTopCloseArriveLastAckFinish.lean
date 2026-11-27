@@ -187,11 +187,18 @@ theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce row.now =
             ok (.None, final) ∧ LastAckCloseRel laws config i row final row.now := by
   intro useWith sack sack_len ce' reply final run
+  have inactive : row.state ≠ .SynReceived := by
+    rw [hla]
+    exact conn.State.noConfusion
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row (.inl inactive)
   obtain ⟨step, ackRow, hack, hstop, -⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row sg bytes sack sack_len ce' reply final row run hrst hmissing hchecks
-    (Or.inl ⟨hsyn, rfl⟩) hack_flag
+    row sg bytes sack sack_len ce' reply final row run hrst hunsent hmissing hchecks
+    ⟨hsyn, rfl⟩ hack_flag
   obtain ⟨hdrop, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked
     laws config hwf env hla hreset (now1 := row.now) (le_refl _) hack hlift hin hfin
   have hnotgo : step ≠ .Go := by rw [hdrop]; exact arrive.Step.noConfusion
@@ -217,6 +224,7 @@ theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
       (by rw [hla]; exact conn.State.noConfusion))
     (Or.inl (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion))
+    (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
   refine ⟨ackRow, ?_, hnone, hframe, ?_, ?_⟩
   · simpa only [hdrop] using hack
