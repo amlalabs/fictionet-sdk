@@ -1562,13 +1562,16 @@ theorem reductionWindow_send {M : Type} {una max ru max' : Nat} {a : Agreed}
     by_cases hnew : sentNew a tr < sentNew a tr'
     · have hr := hrel hnew
       rcases h1 hu with hs | ha
-      · right; omega
+      · exact Or.inr (Nat.le_trans (Nat.add_le_add_left (Nat.sub_le_sub_right hru una) _)
+          (Nat.le_trans hr hs))
       · exact Or.inr ha
     · rcases h1 hu with hs | ha
-      · left; omega
+      · exact Or.inl (Nat.le_trans (Nat.le_of_not_lt hnew) hs)
       · exact Or.inr ha
-  · have := h2 (Nat.le_trans hmax hm)
-    omega
+  · have hs := h2 (Nat.le_trans hmax hm)
+    have h0 : max' - max = 0 := Nat.sub_eq_zero_of_le (Nat.le_trans hm hru)
+    rw [h0, Nat.add_zero] at hN
+    exact Nat.le_trans hN hs
 
 end TcpLayerTopInv
 
