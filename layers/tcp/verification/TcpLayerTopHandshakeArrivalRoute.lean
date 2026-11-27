@@ -84,6 +84,139 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
 
 #print axioms phase_one_transport_target
 
+/-- The actual rejected SYN leaves the offer pending when the selected
+listener's reset ring is full. The policy readback relates the native
+listener's Timestamp setting to the selected host record. -/
+theorem arrive_phase_one_listener_zero_mss_full
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
+    (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
+    (rel : TcpTopRel mem laws config key host log events)
+    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (network : network_of src dst = ok (some net))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (synsRead : syns_of dg = ok sy)
+    (admission : syn_ignored decoded.fields.flags sy net = ok false)
+    (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
+    (selected : SlotSome mem host slot row) (state : row.state = .Listen)
+    (full : host.owed_len.val = ((owedLaw laws).view host.owed).length)
+    (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
+    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
+    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
+    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (timestampOffer : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+      row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (inputLocal : input.ip.localAddress = tcpToAddr dst)
+    (unicast : input.facts.broadcastDestination = false)
+    (broadcast : input.facts.broadcastDestination =
+      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+    (sourceValid : input.facts.sourceValid =
+      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+    (pairNet : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
+    (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem host net bytes sy true now
+        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+  obtain ⟨segment, received, header, options⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
+    cases net <;> exact received
+  have flags : segment.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
+  let incoming : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, segment⟩
+  have incomingPair : incoming.pair =
+      ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
+    simp [incoming, Arriving.pair, header]
+  have accepted : incoming.Accepted := ⟨netSwap (netOf net),
+    by rw [incomingPair]; exact pairNet _ _,
+    by change Received _ input.bytes (.accept segment)
+       rw [inputBytes]
+       exact received_swap (netOf net) _ _ receivedWire⟩
+  obtain ⟨actualSy, actualSyns, guardWire⟩ :=
+    TcpLayerHost.syn_ignored_rfc dg net decoded.fields.flags segment flags
+  have synEq : actualSy = sy := TcpLayerArrive.ok_inj (actualSyns.symm.trans synsRead)
+  subst actualSy
+  rw [admission] at guardWire
+  have admitted : discardsSyn incoming.arrival = false := by
+    have actual : discardsSyn
+        ({ segment := segment
+           broadcastDestination := dg.directed_broadcast ||
+             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
+      cases net <;> exact (TcpLayerArrive.ok_inj guardWire).symm
+    rw [netOf_source_of_network network] at actual
+    simpa [discardsSyn, HostForm.Arriving.arrival, incoming, broadcast, sourceValid] using actual
+  obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
+  obtain ⟨count, countRun, _⟩ := rows.count_ok
+  obtain ⟨lookup, lookupRun, found, _⟩ := find_for_spec laws.rows host count countRun net
+    decoded.fields.source_port decoded.fields.destination_port
+  rw [find] at lookupRun
+  obtain rfl := TcpLayerArrive.ok_inj lookupRun
+  obtain ⟨selectedRow, selectedSlot, matchResult⟩ := found slot rfl
+  have rowRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row) := by
+    obtain ⟨_, _, _, read⟩ := selected
+    exact read
+  obtain ⟨_, _, _, selectedRead⟩ := selectedSlot
+  have selectedEq : selectedRow = row := Option.some.inj (TcpLayerArrive.ok_inj
+    (selectedRead.symm.trans rowRead))
+  subst selectedRow
+  obtain ⟨listenerMatch, noConn⟩ : MatchesPeerListen row net decoded.fields.destination_port ∧
+      ∀ j other, SlotSome mem host j other →
+        ¬ MatchesPeerConn other net decoded.fields.source_port decoded.fields.destination_port := by
+    rcases matchResult with conn | listener
+    · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, state] at conn)
+    · exact listener
+  let listener : Lookup.Awaits AddressesRoutes.Address :=
+    ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
+  have named : Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener) := by
+    exact congrArg Lookup.Records.listening
+      (recordAt_listen reads rows selected state)
+  have dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · simp only [Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, HostForm.Arriving.arrival, incoming]
+      exact Bool.or_eq_false_iff.mpr ⟨unicast, admitted⟩
+    · intro heldPair
+      obtain ⟨j, other, stored, state, pair⟩ :=
+        (mem_held_tcbs_iff reads rows incoming.pair).mp heldPair
+      rw [incomingPair] at pair
+      exact noConn j other stored ((matchesPeerConn_iff_endsToPair other src dst net _ _ network).mpr ⟨state, pair⟩)
+    · exact (mem_held_listening_iff reads rows listener).mpr
+        ⟨slot, row, selected, state, rfl⟩
+    · rw [incomingPair]
+      exact ((matchesPeerListen_iff_takes row src dst net _ _ network).mp listenerMatch).2
+  have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
+  refine TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard
+    now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
+    selected state full inputBytes below (Or.inr ?_) finish
+  intro sg readSegment
+  obtain ⟨_, _, sgFlags, _, _, _, _, sgStamps⟩ :=
+    TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg readSegment
+  have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
+  have guard : Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true := by
+    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
+      sgFlags, syn, rst, sgStamps, Option.isSome_map]
+    unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at rejected
+    simp only [Bool.true_and, Bool.not_false]
+    cases evaluation : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
+    · exact (rejected evaluation).elim
+    · rfl
+  exact ⟨guard, TcpLayerTopHandshakeListenBackpressure.listener_syn_reset_controlOnly
+    mem host slot row decoded sg incoming (slotRecordId slot row) listener
+    rowRead state sgStamps options decodedFlags guard reads named dispatch
+    (timestampOffer cs reads) inputLocal accepted initial⟩
+
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
 continuations at the exact translated lookup. -/
