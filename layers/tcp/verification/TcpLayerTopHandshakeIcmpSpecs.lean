@@ -1214,6 +1214,33 @@ private theorem path_mtu_exact_with_floor {B E : Type}
           simpa [arrive.TIMESTAMPS_LEN, hn, hm0] using
             finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
 
+/-- A report below the family floor preserves the whole native row. -/
+theorem path_mtu_below_floor {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (mtu : U32) (total ihl : U16)
+    (below : if quotedNetworkIpv6 row.ends.network then mtu < icmp.MTU_MIN_V6
+      else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) :
+    icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok row := by
+  have normalize (network : fictionet_proto_tcp.segment.Network) (stamps : conn.Stamps)
+      (net : row.ends.network = network) (ts : row.agreed.stamps = stamps) :
+      ({ row with incarnation.ends := { row.ends with network := network }, incarnation.agreed := { row.agreed with stamps := stamps } } : conn.Conn B E) = row := by
+    subst net
+    subst ts
+    rfl
+  unfold icmp.Conn.path_mtu
+  cases family : row.ends.network with
+  | V6 src dst =>
+    have small : mtu < icmp.MTU_MIN_V6 := by simpa only [family, quotedNetworkIpv6, ↓reduceIte] using below
+    cases stamps : row.agreed.stamps <;>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, small, normalize _ _ family stamps]
+  | V4 src dst =>
+    have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
+      simpa only [family, quotedNetworkIpv6, Bool.false_eq_true, ↓reduceIte] using below
+    cases stamps : row.agreed.stamps <;>
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        rejected.1, rejected.2, normalize _ _ family stamps]
+
 /-- Read the selected limit and all three MSS values from the native MTU write. -/
 theorem path_mtu_exact_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -3014,3 +3041,4 @@ end TcpLayerTopHandshakeIcmpSpecs
 #print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv6_none
 #print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv4_explicit_none
 #print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv4_legacy_none
+#print axioms TcpLayerTopHandshakeIcmpSpecs.path_mtu_below_floor
