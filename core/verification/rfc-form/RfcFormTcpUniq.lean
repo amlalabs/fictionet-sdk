@@ -55,7 +55,8 @@ def SynsWsConsistent (p : List Event) : Prop :=
 /-- Every reopened incarnation in `cs` carries a clean initial SYN (`queued = []`,
 `fin = false`). -/
 def AllReopenClean {Message : Type} (cs : List (Inc Message)) : Prop :=
-  ∀ c ∈ cs, ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+  ∀ c ∈ cs, ∀ y m,
+    (c.start = .reopened ∧ c.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
 
 /-- Every passive `SYN-RECEIVED` incarnation that ends with `nextStart = .listen`
@@ -1810,7 +1811,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         hack_y, hrst_y, hsyn_y] at ha
                       exact ha
                     obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁
-                      (by rw [hcar1, reopenCarried_getLast])
+                      ⟨hds, by rw [hcar1, reopenCarried_getLast]⟩
                     rw [hcar1, hcar2, reopenCarried_proj, reopenCarried_proj]
                     refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
                       har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩

@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpUniq
 
 /-! # TCP `rfc-form` Positive & Negative Witnesses (`R3-C9`, `R3-m5`, `M3`, `M6`, `m1`, `m9`)
 
@@ -1890,6 +1891,30 @@ theorem settings_survive_restore_and_relisten :
       ([.entry (.user 1 (.openPassive (some addr1)))] ++
         customizedSettingsLog ++ [peerSynEv] ++ later))) = expected := by
   decide +kernel
+
+/-- A received FIN stays in the restored history when it was last before
+the reopening SYN. A fresh reopen may not use that FIN as a clean SYN. -/
+theorem restored_fin_keeps_time_wait_history :
+    let fin := { peerSynRx with arrival.segment.header.flags :=
+      { peerSynSeg.header.flags with syn := false, fin := true } }
+    let event : Ev Unit := .entry (.received fin recvMore1)
+    let resumed : Inc Unit :=
+      { start := .resumed false, agreed := exWireAgreed, pair := p1,
+        carried := resumeCarried [event, peerSynEv] [], own := [] }
+    resumed.carried.getLast? = some event ∧
+      HostCalls.Uniq.AllReopenClean [resumed] ∧
+      ¬ HostCalls.Uniq.AllReopenClean [{ resumed with start := .reopened }] := by
+  intro fin event resumed
+  refine ⟨rfl, ?_, ?_⟩
+  · intro c member x m h
+    rw [List.mem_singleton] at member
+    subst c
+    cases h.1
+  · intro clean
+    have h := clean { resumed with start := .reopened } List.mem_cons_self fin recvMore1 ⟨rfl, rfl⟩
+    have finSet : fin.seg.header.flags.fin = true := rfl
+    rw [finSet] at h
+    cases h.2
 
 /-- `M3` negative witness: in `RfcFormTcp.form`, a fresh log `[peerSynEv]` that
 processes an incoming `<SYN>` with NO prior `OPEN` is rejected for EVERY `cs` and
