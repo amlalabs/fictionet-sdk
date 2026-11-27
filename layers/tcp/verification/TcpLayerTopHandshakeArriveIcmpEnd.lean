@@ -4618,6 +4618,45 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact nextOk
                           · rw [shape]
                             exact reductionKeepsReopens reported current init selected pathTrace
+                        have reductionPathRoom (reported : U32) (current : CongestionVars)
+                            (written : PathMtuWrite row reduced reported.val
+                              (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row)) :
+                            ∀ event ∈ (incAfterCongestion reported current).proto, ∀ time limit,
+                              (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+                                fixedHeaderLen + 12 ≤ limit := by
+                          have floor := path_mtu_preserves_floor
+                            mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            mtu qtl qihl path (pathCong.path_floor hft livePath)
+                          obtain ⟨pathMss, _, _, _, writtenMss, _, _, _, _, _, _, _, shape⟩ := written
+                          have readMss : reduced.send_cold.path_mss = pathMss := by rw [shape]
+                          rw [readMss, writtenMss] at floor
+                          let room := reported.val - TcpLayerTopRowPathNative.rowIpHeader row
+                          have enough : fixedHeaderLen + 12 ≤ room := by
+                            unfold fixedHeaderLen
+                            dsimp only [room]
+                            omega
+                          have protocol : (incAfterCongestion reported current).proto =
+                              incPath.proto ++ [.pathMtuReduced t room] := by
+                            change proj (entries (incAfterCongestion reported current).log) = _
+                            rw [incAfterCongestionEntries]
+                            change proj ((entries incPath.log ++ [.icmp t (tcpErroredOf e),
+                              .wire (.pathMtuReduced t room)]) ++ [.congestion t current]) = _
+                            rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopDataRfc.proj_append,
+                              show proj ([.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t room)] :
+                                List (Entry Msg)) = [.pathMtuReduced t room] from rfl,
+                              show proj ([.congestion t current] : List (Entry Msg)) = [] from rfl,
+                              List.append_nil]
+                          intro event member time limit kind
+                          rw [protocol, List.mem_append, List.mem_singleton] at member
+                          rcases member with old | rfl
+                          · exact matchedPath.path_room event old time limit kind
+                          · rcases kind with equal | impossible
+                            · cases equal
+                              exact enough
+                            · cases impossible
                         let reductionCalls (reported : U32) (current : CongestionVars) :
                             List (CallsEv Msg) :=
                           .clockTick t :: (reductionTags reported current).map
@@ -4653,6 +4692,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               (tcpHostForm config.receive_bytes key).At t (reductionCalls reported current) ∧
                               next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
                               TcpLayerTopRowPath.RowPathCong row1 next ∧
+                              (∀ event ∈ next.proto, ∀ time limit,
+                                (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+                                  fixedHeaderLen + 12 ≤ limit) ∧
                               NoPendingEndpointObligations tcpEndpointConfig next.agreed
                                 (entries next.log) next.start.isReopened ∧
                               congestionNow (entries next.log) = some current ∧
@@ -4680,7 +4722,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               exact nextTrace
                           refine ⟨reported, current, init, selected,
                             ?_, reductionCallsTime reported current,
-                            nextOk, ?_, ?_, ?_, cwnd, ssthresh, smss⟩
+                            nextOk, ?_, reductionPathRoom reported current written,
+                            ?_, ?_, cwnd, ssthresh, smss⟩
                           · rw [reductionCallsLog]
                             exact reductionHostReads reported current init selected pathTrace nextOk
                           · apply pathRowAfterReduction reported written _ [.congestion t current]
