@@ -944,19 +944,19 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     (h_sent : output.Conn.sent_karn iR iM eR eM c s e prev_max now = ok c_sent)
     (h_karn : arrive.Conn.sample_karn iR iM eR eM c = ok c_karn)
     (h_ack : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c_ack) :
-    (s.val < prev_max.val → c_sent.karn.active = false) ∧
+    (s.val < prev_max.val → c_sent.incarnation.karn.active = false) ∧
     (prev_max.val ≤ s.val → c.incarnation.karn.active = false → c.incarnation.agreed.stamps = .Off →
-      c_sent.karn = { seq := e, sent_at := now, active := true }) ∧
-    (c_karn.karn.active = false ∧
-      (c.now.val < c.incarnation.karn.sent_at.val → c_karn.rtt = c.incarnation.rtt) ∧
+      c_sent.incarnation.karn = { seq := e, sent_at := now, active := true }) ∧
+    (c_karn.incarnation.karn.active = false ∧
+      (c.now.val < c.incarnation.karn.sent_at.val → c_karn.incarnation.rtt = c.incarnation.rtt) ∧
       (c.incarnation.karn.sent_at.val ≤ c.now.val →
         fictionet_core.rtt.Tcp.observe c.incarnation.rtt_config c.incarnation.rtt
           { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
-            retransmitted := false, timestamp_disambiguated := false } = ok c_karn.rtt ∧
+            retransmitted := false, timestamp_disambiguated := false } = ok c_karn.incarnation.rtt ∧
         (TcpProtoSpec.Entry.rtt (Message := Message) c.now.val
           (c.now.val - c.incarnation.karn.sent_at.val)).time = c.now.val)) ∧
     (c.incarnation.agreed.stamps = .Off → c.incarnation.karn.active = true → c.incarnation.karn.seq.val ≤ ack.val →
-      c_ack = c_karn ∧ c_ack.karn.active = false) ∧
+      c_ack = c_karn ∧ c_ack.incarnation.karn.active = false) ∧
     (c.incarnation.agreed.stamps = .Off → (c.incarnation.karn.active = false ∨ ack.val < c.incarnation.karn.seq.val) →
       c_ack = c) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -1045,8 +1045,8 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     (h_send : send_of_with network len tos hop_limit = ok ip) :
     (hop_limit = some 0#u8 → accepted = false ∧ c_hl = c) ∧
     ((hop_limit = none ∨ ∃ v, hop_limit = some v ∧ v ≠ 0#u8) →
-      accepted = true ∧ c_hl.hop_limit = hop_limit) ∧
-    (c_tos.tos = (tos &&& 252#u8)) ∧
+      accepted = true ∧ c_hl.settings.hop_limit = hop_limit) ∧
+    (c_tos.settings.tos = (tos &&& 252#u8)) ∧
     (ip.tos = tos ∧ ip.hop_limit = hop_limit ∧
       ip.protocol = 6#u8 ∧ ip.protocol.val = TcpProtoSpec.protocolTcp.toNat ∧
       ip.dont_fragment = true) ∧
@@ -1973,26 +1973,26 @@ theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
     (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows atIdx = ok (some rowAt)) :
     (∀ (r : conn.Conn Bf Rn),
-      (r.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
-      (r.state = .Listen → r.ends.local_port = port →
+      (r.incarnation.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
+      (r.incarnation.state = .Listen → r.incarnation.ends.local_port = port →
         row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
     (Tcp.listen_conflicts mem s atIdx port bound = ok true →
       Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
-          r.state = .Listen ∧ r.state ≠ .SynSent ∧ r.state ≠ .SynReceived ∧
-          r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
+          r.incarnation.state = .Listen ∧ r.incarnation.state ≠ .SynSent ∧ r.incarnation.state ≠ .SynReceived ∧
+          r.incarnation.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o ∧
-          ∀ r, o = some r → r.state ≠ .Listen) →
+          ∀ r, o = some r → r.incarnation.state ≠ .Listen) →
       Tcp.listen_conflicts mem s atIdx port bound = ok false) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
-          r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ r.ends = ends) →
+          r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
       Tcp.connect mem s atIdx ends now = ok (.Err .ConnectionAlreadyExists, s) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
@@ -2011,6 +2011,7 @@ theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
     obtain ⟨j, _, hjc, hjs, r, hr, hst, hp, hov⟩ :=
       listen_conflicts_loop_true mem s.rows atIdx port bound count count.val 0#usize
         (by simp) hconf
+    simp only [conn.Conn.state, conn.Conn.ends] at hst hp
     refine ⟨hlis, j, hjc, hjs, r, hr, hst, ?_, ?_, hp, hov⟩
     · rw [hst]; intro h; cases h
     · rw [hst]; intro h; cases h
@@ -2354,7 +2355,17 @@ theorem can_reopen_time_wait_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
-          timeWaitSynFresh c seg) := by
+          (let seqGt := TcpProtoSpec.lt32
+              (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
+              (UInt32.ofNat seg.seq.val)
+            if c.settings.offer_timestamps then
+              match seg.stamps with
+              | none => seqGt
+              | some (tsval, _) =>
+                !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
+                  TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  (decide (tsval = c.incarnation.ts_recent) && seqGt)
+            else seqGt)) := by
   change arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
     ok (timeWaitSynScope c seg && timeWaitSynFresh c seg)
   unfold arrive.Conn.can_reopen_time_wait
@@ -2903,7 +2914,17 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
-          timeWaitSynFresh c seg)) ∧
+          (let seqGt := TcpProtoSpec.lt32
+              (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
+              (UInt32.ofNat seg.seq.val)
+            if c.settings.offer_timestamps then
+              match seg.stamps with
+              | none => seqGt
+              | some (tsval, _) =>
+                !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
+                  TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  (decide (tsval = c.incarnation.ts_recent) && seqGt)
+            else seqGt))) ∧
     (∀ saved : conn.Incarnation, c.reopen.saved = some saved →
       c.incarnation.state = .SynReceived → c.reopen.from_tw = true →
       c_res = c_rst ∧
@@ -2985,13 +3006,12 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
   refine ⟨?_, ?_, ?_⟩
   · intro idle
     rw [TcpLayerUser.set_timestamps_readback]
-    rcases idle with h | h | ⟨h, hm⟩
-    · simp only [conn.Conn.state, h, conn.Conn.send_cold]
-      rw [← h]
-    · simp only [conn.Conn.state, h, conn.Conn.send_cold]
-      rw [← h]
-    · simp only [conn.Conn.state, h, conn.Conn.send, hm, lt_irrefl, ↓reduceIte, conn.Conn.send_cold]
-      rw [← h]
+    have hClosed : TcpLayerUser.connSynOfferUnsettled c = false := by
+      rcases idle with h | h | ⟨h, hm⟩
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, h]
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, h]
+      · simp [TcpLayerUser.connSynOfferUnsettled, conn.Conn.state, conn.Conn.send, h, hm]
+    simp only [hClosed, Bool.false_eq_true, ↓reduceIte]
   · intro hoff
     cases hsnap : c.incarnation.send_cold.active_ts_offer <;> cases offer : c.settings.offer_timestamps <;>
       cases hsc : c.incarnation.agreed.scaling <;> cases hsk : c.incarnation.agreed.sack

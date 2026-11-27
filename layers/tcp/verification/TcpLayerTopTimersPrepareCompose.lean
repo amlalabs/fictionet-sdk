@@ -11,7 +11,7 @@ import TcpLayerTopDataUser
 
 Composes all landed Phase 4 timer producers into drop-in `TcpLayerTopPhases.PrepareStep`
 and `TcpLayerTopPhases.Phase4Timers` builders, and verifies the exact native behavior of
-the 5 `OfferRowResidual` clauses from `TcpLayerTopTimersOfferRowInputs`:
+the 4 `OfferRowResidual` clauses from `TcpLayerTopTimersOfferRowInputs`:
 
 1. **`prepareStep_of_live_inputs` / `phaseFourTimers_of_live_inputs`**:
    Wires:
@@ -32,7 +32,7 @@ the 5 `OfferRowResidual` clauses from `TcpLayerTopTimersOfferRowInputs`:
    `TcpLayerTopTimersTickRecordInputs.timerTickRecordInputs_of_rowsInvPlus` to
    close `DueOfferReceipt` from `TickRecordResidual` + `TickDeferredReceipt`.
 
-3. **Audit of the 5 `OfferRowResidual` clauses against `RowsInvPlus` + `NotBeforeInv` + `DueInv`:**
+3. **Audit of the 4 `OfferRowResidual` clauses against `RowsInvPlus` + `NotBeforeInv` + `DueInv`:**
    * `rto_gap` (`owes = true` or `¬ HasFourTuple`): holds in reachable Rust when `HasFourTuple`
      (`output.rs::retransmit_timeout` re-arms `timers.retransmit`), but is not carried by
      `DueInv.unacked_rto_armed` (weakened to `RowReadyOrDeferred`) or `RowRecords`.
@@ -43,12 +43,12 @@ the 5 `OfferRowResidual` clauses from `TcpLayerTopTimersOfferRowInputs`:
      calling `SEND` of `0` bytes with `urgent = true` on a fresh `SynSent` row (`isn = .Due`,
      `send_buffer.len = 0`) leaves `send_cold.urgent_active = false`, violating
      `OfferRowInputs.seatClean`'s `urgent_active = true` requirement at `off = 0`.
-   * `denied_syn_next` & `denied_zwp_persist`: **native code witness (`check_retrans_r1_r2_denies_over_r2`)** —
-     when `deferred` preserves `owes = true` and `send.next = iss` (or `una = next < max`,
-     `window = 0`, `probe_answered = No`, `0 < send_buffer.len`) across `r2`, the next
-     `plan_row` sees `check_retrans_r1_r2 = ok (false, _)`, clears `owes := false` (and
-     clears `persist := FAR`), violating `row.send.next ≠ row.send.iss` and
-     `seq.FAR ≤ clk + max 1000 rto`.
+   * `denied_syn_next` (outside SYN-SENT): the native witness
+     `check_retrans_r1_r2_denies_over_r2` shows `plan_row` clears `owes := false` (and
+     `persist := FAR`) once R2 has elapsed past R1. In SYN-SENT with `send.next = iss`, and
+     with `una = next < max` on a zero window, that state is reachable; `DueInv`'s
+     `active_open_syn_due` and `zwp_armed` take it through the armed retransmit timer, so
+     the residual no longer asks for it there.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -434,8 +434,8 @@ theorem send_written_urgent_zero_inactive
   · rw [hrow'eq]
     exact decide_eq_false (Nat.lt_irrefl _)
 
-/-- Native counterexample witness for `OfferRowResidual.denied_syn_next` and
-`OfferRowResidual.denied_zwp_persist`: any row whose R1 threshold has been
+/-- Native witness for the denied-retransmission branch behind
+`OfferRowResidual.denied_syn_next`: any row whose R1 threshold has been
 exceeded and whose R2 duration has elapsed (`r2 ≤ now - since`) makes
 `arrive.Conn.check_retrans_r1_r2` return `false`, letting `plan_row` clear
 `owes := false` (and `persist := seq.FAR`) with `send.next = send.iss`

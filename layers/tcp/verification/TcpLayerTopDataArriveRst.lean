@@ -1367,8 +1367,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne
-    · intro i r0 inc0 hact_i hss_i
-      exact hDue.active_open_syn_due i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hss_i
+    · intro i r0 inc0 hact_i hss_i hnx
+      exact (hDue.active_open_syn_due i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hss_i hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
     · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
       obtain ⟨h1, h2, h3, hdisj⟩ := hDue.ack_deadline_armed i r0 inc0 idx rx
         (hact_to_old i r0 inc0 hact_i).2 hidx hneeds hno_ack
@@ -1390,10 +1390,11 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · intro i r0 inc0 b0 hact_i hpw hbuf
       obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (hact_to_old i r0 inc0 hact_i).2 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hsat
+      · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+        · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)

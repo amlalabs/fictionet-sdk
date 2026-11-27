@@ -1313,9 +1313,15 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
         SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
           offered ∧
+        irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
         offered.recv.next = nxt ∧ offered.recv.edge.val - nxt.val ≤ 1073741824 ∧
         after.incarnation.congestion = offered.incarnation.congestion ∧
         after.incarnation.rtt = offered.incarnation.rtt ∧
+        after.generation = offered.generation ∧ after.ends = offered.ends ∧
+        after.now = offered.now ∧ after.reports = offered.reports ∧
+        after.retrans = offered.retrans ∧
+        (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+          (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧ smss.val ≤ 1460 ∧
         ((∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
@@ -1335,7 +1341,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     TcpLayerTopHandshakeSynSentEstFacts.synAck_offered_rowFacts bR bM eR eM c mss ws sack seg
       shift ack hst hmax1 good shiftOk hvalid hbnd lifted hheard hagree hmasked hack1 rfl hacked
       hoffered
-  obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, o_rs, -, o_early, o_rbuf, -⟩ :=
+  obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, o_mss, -, o_rs, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bR bM eR eM c mss ws sack seg shift ack
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
@@ -1401,7 +1407,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     rw [hW]
     exact (TcpLayerTopHandshakeSynSentEstTextNative.synText_window C s seg.text.val hsCases
       htext65).2.mpr hfinIn
-  obtain ⟨hA, hnextA, hlenA, -, -, hnewA, hunackA, hrtA⟩ :=
+  obtain ⟨hA, hnextA, hlenA, -, -, hnewA, hunackA, hrtA, hdefA⟩ :=
     TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finIn lwB o_st
       (by rw [o_early]; exact hearly0)
       (by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0)
@@ -1453,10 +1459,13 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
       recv_buffer := after.recv_buffer
       early := { offered.early with len := 0#usize, dropped := 0#u64 } } with hmid
   have hAM : after = { mid with incarnation.state := .CloseWait } := by rw [hA]
-  refine ⟨rfl, by rw [hAM], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hnextO,
+  refine ⟨rfl, by rw [hAM], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
-    by rw [hA], by rw [hA], fun hnine => ?_⟩
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], hdefA,
+    by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
+       exact o_mss,
+    fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
     hm hst hsent hmax1 huna0 hf good o_recv hnxtv rfl hrtA

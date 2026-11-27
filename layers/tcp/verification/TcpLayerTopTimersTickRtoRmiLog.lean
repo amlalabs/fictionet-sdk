@@ -478,38 +478,44 @@ theorem ite_some_of {β : Type} (b : Bool) (S : β) (acc : Option β) (h : acc =
     (if b = true then some S else acc) = some S := by
   cases b <;> simp [h]
 
+/-- An expiry's backoff entries put the last reduction at the data sent
+before it (the expiry is a reduction, RFC 5681 section 3.1, and the entries
+after it send nothing). -/
+theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    lastReductionOffset a (tr ++ rtoBackoffEntries t cong cr na rep) =
+      some (sentNew a tr) := by
+  rw [append_backoff_eq]
+  unfold lastReductionOffset
+  have hrest : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), RestKind t e :=
+    fun _ he => restKind_of_mem he
+  refine foldl_prefixes_append_inv _ _ (fun o => o = some (sentNew a tr)) _ _ ?_ ?_
+  · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = some (sentNew a tr)
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
+  · intro ys1 e ys2 hsplit acc hacc
+    have hsn : sentNew a ((tr ++ [Entry.timerExpired t]) ++ ys1) = sentNew a tr := by
+      rw [sentNew_append_noSent a ys1 _ (fun x hx => (restKind_nonTxRx
+        (hrest x (sub_of_split hsplit x hx))).1)]
+      exact sentNew_append_noSent a [Entry.timerExpired t] tr
+        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact fun _ _ h => by cases h)
+    rcases hrest e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl
+    · dsimp only
+      rw [hsn]
+      split
+      · exact ite_some_of _ _ _ hacc
+      · exact hacc
+    · dsimp only
+      split
+      · exact congrArg some hsn
+      · exact hacc
+    · exact hacc
+    · exact hacc
+
 theorem reducedThisWindow_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cong : Option CongestionVars) (cr na rep : Bool) :
     reducedThisWindow a (tr ++ rtoBackoffEntries t cong cr na rep) = true := by
-  have hlro : lastReductionOffset a (tr ++ rtoBackoffEntries t cong cr na rep) =
-      some (sentNew a tr) := by
-    rw [append_backoff_eq]
-    unfold lastReductionOffset
-    have hrest : ∀ e ∈ (backoffRest t cong cr na rep : List (Entry M)), RestKind t e :=
-      fun _ he => restKind_of_mem he
-    refine foldl_prefixes_append_inv _ _ (fun o => o = some (sentNew a tr)) _ _ ?_ ?_
-    · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = some (sentNew a tr)
-      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
-    · intro ys1 e ys2 hsplit acc hacc
-      have hsn : sentNew a ((tr ++ [Entry.timerExpired t]) ++ ys1) = sentNew a tr := by
-        rw [sentNew_append_noSent a ys1 _ (fun x hx => (restKind_nonTxRx
-          (hrest x (sub_of_split hsplit x hx))).1)]
-        exact sentNew_append_noSent a [Entry.timerExpired t] tr
-          (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact fun _ _ h => by cases h)
-      rcases hrest e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl
-      · dsimp only
-        rw [hsn]
-        split
-        · exact ite_some_of _ _ _ hacc
-        · exact hacc
-      · dsimp only
-        split
-        · exact congrArg some hsn
-        · exact hacc
-      · exact hacc
-      · exact hacc
   unfold reducedThisWindow
-  rw [hlro, sentNew_backoff]
+  rw [lastReductionOffset_backoff, sentNew_backoff]
   simp
 
 /-! ## 6. The stall of the oldest outstanding position (RFC 9293 §3.8.3) -/

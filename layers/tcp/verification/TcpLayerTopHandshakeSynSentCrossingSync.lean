@@ -178,13 +178,14 @@ theorem sameStall_snoc_crossing {M : Type} (a : Agreed) (tr : List (Entry M)) (x
       rw [hackf] at hack
       cases hack
 
-/-- The crossing `<SYN>` carries no FIN: no peer FIN is in the log
+/-- The crossing `<SYN>` leaves no FIN taken: no peer FIN is in the log
 (`crossing_fieldKept`'s `hclose`, first disjunct). -/
-theorem crossing_hclose {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
-    (htaken : x.taken = true) (hlen : x.seg.segLen = 1) :
+theorem crossing_hclose {a' : Agreed} {p : List Event} {x : Rx}
+    (hrcv : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false }) :
     peerFinSeq a' (p ++ [.received x]) = none := by
   unfold peerFinSeq
-  rw [TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare hnp htaken hlen]
+  rw [hrcv]
   rfl
 
 /-! ## Fields -/
@@ -266,7 +267,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10⟩ := hold hft
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row'.agreed.ecn = .On := by
     intro t ht hte hxe
@@ -318,7 +319,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, ?_, fun hp' => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ hh => ?_, fun _ => ?_⟩
+    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ?_⟩
   · rw [hect] at he
     exact hecnA (o1 he)
   · simp only [ecnMayMark, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
@@ -364,6 +365,17 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
       subst hieq
       rw [List.take_left' rfl, ecnMayMark_noProc hnp'] at hmay
       cases hmay
+  · -- the reduction window's offsets and `reduced_until ≤ SND.MAX`: the `<SYN>` records no
+    -- reduction, sends nothing and acknowledges nothing
+    refine TcpLayerTopInv.reductionWindow_keep o10 ?_ ?_
+      (TcpLayerTopHandshakeSynSentCrossingFields.crossing_hoff hs hnp hact hackf hinit)
+      (by rw [huna]) (by rw [hmx]) (by rw [hru])
+    · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
+          (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
+          (fun _ _ h => by cases h),
+        ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp']
+    · rw [TcpLayerTopHandshakePreEstRxTrace.sentNew_snoc_rx,
+        ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
 
 /-- `alive_sync`: the `<SYN>` answers every keep-alive (none was sent in
 SYN-SENT), `heard` set the heard and keep-alive clocks to now when idle is

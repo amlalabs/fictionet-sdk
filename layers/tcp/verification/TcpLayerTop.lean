@@ -2309,7 +2309,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
     (hn : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s₀.rows i = ok (some row) →
-      row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = seq.FAR) :
+      row.incarnation.state = .Closed ∧ row.owes = false ∧ row.incarnation.timers.wake = seq.FAR) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc

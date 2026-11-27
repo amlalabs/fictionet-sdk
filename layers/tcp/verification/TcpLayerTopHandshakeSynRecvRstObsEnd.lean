@@ -128,6 +128,11 @@ theorem cong_observers_snoc_quiet :
     rw [hlo, hao, (stream_calls_snoc_quiet a tr x m hq).2.2.1]
 
 omit hq in
+theorem lastReductionOffset_snoc_sent :
+    lastReductionOffset a (tr ++ [.sent x m]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl
+
+omit hq in
 theorem urgentEndOffset_snoc_sent : urgentEndOffset (tr ++ [.sent x m]) = urgentEndOffset tr := by
   unfold urgentEndOffset; rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 

@@ -900,7 +900,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
   have hDue' : DueInv mem laws s' cs' l' :=
     { owed_conn_replies := fun j r' c0 hact' hne => hDue.owed_conn_replies j r' c0 (hact_back j r' c0 hact').2.2 hne
       active_open_syn_due := fun j r' c0 hact' hss hnxt =>
-        hDue.active_open_syn_due j r' c0 (hact_back j r' c0 hact').2.2 hss hnxt
+        (hDue.active_open_syn_due j r' c0 (hact_back j r' c0 hact').2.2 hss hnxt).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)⟩)
       ack_deadline_armed := fun j r' c0 idx rx hact' hidx hna hnoack => by
         obtain ⟨h1, h2, h3, hdisj⟩ :=
           hDue.ack_deadline_armed j r' c0 idx rx (hact_back j r' c0 hact').2.2 hidx hna hnoack
@@ -915,7 +915,7 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
-        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega)),
+        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
           fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
       fin_queued_ready := fun j r' c0 hact' h1 h2 h3 =>
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3

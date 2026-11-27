@@ -386,12 +386,85 @@ theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
+/-- The witness half of `tcpTopRel_of_rowsEquiv`: a row-equivalent host keeps
+`RowsInv`, `NotBeforeInv` and `DueInv` at the same witness `cs`. -/
+theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (heq : TcpRowsEquiv mem s0 s)
+    (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
+    (hdue : DueInv mem laws s cs l) :
+    RowsInv mem laws config key s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
+      DueInv mem laws s0 cs l := by
+  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow⟩ := heq
+  have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
+    intro i r; simp only [SlotSome, hcnt, hrow]
+  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
+    intro i r inc; simp only [ActiveRowInc, hslot_iff]
+  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
+    intro nm inc; simp only [ActiveRowOwns, hslot_iff]
+  refine ⟨?_, ?_, ?_⟩
+  · exact
+      { count_ok := by
+          obtain ⟨n, h1, h2⟩ := hrows.count_ok
+          exact ⟨n, hcnt.trans h1, h2⟩
+        gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
+        cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
+        live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
+        live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
+        est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
+        rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
+        retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
+        syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
+        ts_offset_sync := fun i r hs => hrows.ts_offset_sync i r ((hslot_iff i r).mp hs)
+        receive_shift_sync := fun i r hs => hrows.receive_shift_sync i r ((hslot_iff i r).mp hs)
+        pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
+        send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
+        reopen_no_syn_data := hrows.reopen_no_syn_data
+        listen_start_clean := hrows.listen_start_clean
+        all_syns_ws := hrows.all_syns_ws
+        slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
+        closed_inc_ended := fun nm hnm inc hinc hna =>
+          hrows.closed_inc_ended nm hnm inc hinc (fun h => hna ((hown_iff nm inc).mpr h))
+        unique_tcb := fun i j r1 r2 hne hs1 hs2 =>
+          hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
+        unique_listen := fun i j r1 r2 hne hs1 hs2 =>
+          hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
+        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
+  · exact
+      { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
+        persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
+        persist_at_una := fun i r inc ha => by
+          rw [hclk]
+          exact hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
+        time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
+        time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
+        user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)
+        idle_positive_and_eligible := fun i r hs => hnb.idle_positive_and_eligible i r ((hslot_iff i r).mp hs)
+        idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
+        rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
+        timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
+  · exact
+      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
+        active_open_syn_due := fun i r inc ha => by
+          rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
+        ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
+        unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
+        zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
+        fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
+        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
+        unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
+        pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
+        pending_report_pullable := fun i r inc ha hnp => by
+          rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
+
 theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key s l h) :
     TcpTopRel mem laws config key s0 l h := by
+  have heq0 := heq
   obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
@@ -446,63 +519,21 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
                    fun ⟨i, row, hs, rest⟩ => ⟨i, row, (hslot_iff i row).mp hs, rest⟩⟩ }
       witness := ?_ }
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
-  have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
-    intro i r inc; simp only [ActiveRowInc, hslot_iff]
-  have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
-    intro nm inc; simp only [ActiveRowOwns, hslot_iff]
-  refine ⟨cs, hreads, ?_, ?_, ?_⟩
-  · exact
-      { count_ok := by
-          obtain ⟨n, h1, h2⟩ := hrows.count_ok
-          exact ⟨n, hcnt.trans h1, h2⟩
-        gen_mono := fun i r g hs => hrows.gen_mono i r g ((hslot_iff i r).mp hs)
-        cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
-        live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
-        live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
-        est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
-        rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
-        retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
-        syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
-        ts_offset_sync := fun i r hs => hrows.ts_offset_sync i r ((hslot_iff i r).mp hs)
-        receive_shift_sync := fun i r hs => hrows.receive_shift_sync i r ((hslot_iff i r).mp hs)
-        pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
-        send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
-        reopen_no_syn_data := hrows.reopen_no_syn_data
-        listen_start_clean := hrows.listen_start_clean
-        all_syns_ws := hrows.all_syns_ws
-        slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
-        closed_inc_ended := fun nm hnm inc hinc hna =>
-          hrows.closed_inc_ended nm hnm inc hinc (fun h => hna ((hown_iff nm inc).mpr h))
-        unique_tcb := fun i j r1 r2 hne hs1 hs2 =>
-          hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-        unique_listen := fun i j r1 r2 hne hs1 hs2 =>
-          hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
-  · exact
-      { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact_iff i r inc).mp ha)
-        persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact_iff i r inc).mp ha)
-        persist_at_una := fun i r inc ha => by
-          rw [hclk]
-          exact hnb.persist_at_una i r inc ((hact_iff i r inc).mp ha)
-        time_wait_exact := fun i r inc ha => hnb.time_wait_exact i r inc ((hact_iff i r inc).mp ha)
-        time_wait_only := fun i r hs => hnb.time_wait_only i r ((hslot_iff i r).mp hs)
-        user_timeout_valid := fun i r hs => hnb.user_timeout_valid i r ((hslot_iff i r).mp hs)
-        idle_positive_and_eligible := fun i r hs => hnb.idle_positive_and_eligible i r ((hslot_iff i r).mp hs)
-        idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
-        rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
-        timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
-  · exact
-      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
-        active_open_syn_due := fun i r inc ha => hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
-        ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
-        unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
-        zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
-        fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
-        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
-        unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
-        pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
-        pending_report_pullable := fun i r inc ha hnp => by
-          rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
+  exact ⟨cs, hreads, witness_of_rowsEquiv heq0 hrows hnb hdue⟩
+
+/-- `tcpTopRel_of_rowsEquiv` at a named witness: the relation, and `RowsInv`,
+`NotBeforeInv` and `DueInv` at the witness `cs` of `s`. -/
+theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (heq : TcpRowsEquiv mem s0 s)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
+    (hdue : DueInv mem laws s cs l) :
+    TcpTopRel mem laws config key s0 l h ∧ RowsInv mem laws config key s0 cs l ∧
+      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
+  ⟨tcpTopRel_of_rowsEquiv heq hRel, witness_of_rowsEquiv heq hrows hnb hdue⟩
 
 theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -1257,5 +1288,8 @@ theorem apply_setting_timestamp_trace {B E M : Type}
     cases call <;> simp [tsOfferSetting, lastCall, UserCall.toAsk, pick]
   rw [logged, asked, native, ← before]
   exact offer.trans (by cases setting <;> rfl)
+
+#print axioms witness_of_rowsEquiv
+#print axioms tcpTopRel_of_rowsEquiv_with
 
 end TcpLayerTopHandshakeRowSpecs

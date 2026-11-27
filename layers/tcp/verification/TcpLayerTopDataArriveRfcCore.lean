@@ -1434,10 +1434,14 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             exact Nat.le_trans (Nat.le_of_eq (hsum_gen _ _ (by simp [e_rx])
               (fun k hk => by rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]))) (hca2 h2)
       ecn_sync := fun _ => by
-        obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9⟩ := hm.ecn_sync hft
+        obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9, he10⟩ := hm.ecn_sync hft
         rw [hproto_eq, hent_eq, hecn_obs.1, hecn_obs.2.1, hecn_obs.2.2.1, hecn_obs.2.2.2,
             hcong_obs.2.2.2.2.2, hagreed, hecn_cwr, hecn_red, hecn_hold, hsend, htimers, hstate]
-        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_⟩
+        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_,
+          TcpLayerTopInv.reductionWindow_keep he10
+            (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
+            (stream_calls_snoc_rx inc.agreed (entries inc.log) x m).2.2.1
+            (ackedStreamOffset_snoc_nonProcess _ _ _ hne) rfl rfl rfl⟩
         intro hntw
         dsimp only
         intro i x0 m0 hi hpr hece hmay hred c hc hcw hnote
@@ -2592,8 +2596,12 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
         intro hmax_eq
-        exact hrow_rd_mono (hDue.active_open_syn_due at_ row inc hact0_at (hstate ▸ hss_i) (hsend ▸ hmax_eq))
-      · exact hDue.active_open_syn_due i r0 inc0 hact0 hss_i
+        rcases hDue.active_open_syn_due at_ row inc hact0_at (hstate ▸ hss_i) (hsend ▸ hmax_eq) with
+          hrd | ⟨hlt, hrt | hsat⟩
+        · exact Or.inl (hrow_rd_mono hrd)
+        · exact Or.inr ⟨by rw [hsend]; exact hlt, Or.inl (by rw [htimers]; exact hrt)⟩
+        · exact Or.inr ⟨by rw [hsend]; exact hlt, Or.inr (by rw [hrtt, hs'_clk]; omega)⟩
+      · exact fun hnx => (hDue.active_open_syn_due i r0 inc0 hact0 hss_i hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
     · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
@@ -2657,20 +2665,22 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0_at hpw0 (by rw [← hsendBuf]; exact hbuf)
         rw [hsend, htimers, hrtt]
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases hz1 heq with hrd | hp | hsat
+        · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hp)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
           · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
       · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases hz1 heq with hrd | hp | hsat
+        · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hp)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hrt)

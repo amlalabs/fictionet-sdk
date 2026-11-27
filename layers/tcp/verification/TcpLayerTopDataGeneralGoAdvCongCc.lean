@@ -17,7 +17,8 @@ avoidance and repair budgets of `cong_sync` count no CUBIC growth
   without the Reno premise: the state is `congestion.open_ack`'s, or (CUBIC)
   of `CubicShape`.
 * `adv_cong_sync_open_cc`, `adv_cong_sync_slice_cc`: `cong_sync` of the
-  processed row for either controller.
+  processed row for either controller (`adv_cong_sync_slice_any`, which also
+  covers fast recovery, is in `TcpLayerTopDataGeneralGoAdvCongRecovery`).
 * `prevAfter`, `LossKeep`, `adv_prev_loss`: the previous loss window an
   episode leaves (RFC 6582 section 4.2, RFC 6675 section 5.1) across the
   advancing ACK. The row clears it once SND.UNA reaches its end or SND.MAX,
@@ -1153,9 +1154,28 @@ theorem avoid_tail_zero (n L0 L i y re re' Mx Mx' : Nat) (F G : Nat → Nat) (hL
 
 #print axioms avoid_tail_zero
 
+/-- The congestion-avoidance growth answers an ordinary ACK of new data: a
+record after a receive that arrives in a loss episode counts none (RFC 6582
+section 3.2 keeps fast recovery across partial ACKs, and the ACK that ends it
+ends recovery, not congestion avoidance). -/
+theorem caGrowth_in_episode {M : Type} (a : Agreed) (tr q : List (Entry M)) (x : Rx)
+    (m : RecvMore) (hep : (lossEpisode a tr).1.isSome = true)
+    (hq : ∀ e ∈ q, e.isReaction = true) :
+    caGrowth a (tr ++ Entry.received x m :: q) = false := by
+  unfold caGrowth
+  rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react tr _ q rfl hq]
+  dsimp only
+  rw [TcpLayerTopDataProcTail.take_append_head_react]
+  cases h : (lossEpisode a tr).1 with
+  | none => rw [h] at hep; cases hep
+  | some _ => simp
+
+#print axioms caGrowth_in_episode
+
 /-- `rowAvoidanceHistory` across an advancing ACK whose congestion record grows
 nothing counted (CUBIC's growth is not counted, `cubicOn`; otherwise cwnd does
-not rise), with `round_end` kept or moved to SND.MAX, for a send of
+not rise, or the ACK arrives in a loss episode, `caGrowth`), with `round_end`
+kept or moved to SND.MAX, for a send of
 the old log occupying a position `y` outstanding before the ACK: `round_end`
 is kept and the CUBIC record's growth is not counted (`cubicOn`), so the sum
 over the new log is the old one. -/
@@ -1163,7 +1183,8 @@ theorem adv_avoid_quiet (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (nw : congestion.Congestion) (x : Rx) (m : RecvMore) (t : Nat) (optRtt optUrg : Option Nat)
     (pc : CongestionVars) (hpc : congestionNow (entries inc.log) = some pc)
     (hpcw : pc.cwnd = c.congestion.cwnd.val)
-    (hcw : cubicOn (entries inc.log) = true ∨ nw.cwnd.val ≤ c.congestion.cwnd.val)
+    (hcw : cubicOn (entries inc.log) = true ∨ nw.cwnd.val ≤ c.congestion.cwnd.val ∨
+      (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
     (hre : nw.round_end = c.congestion.round_end ∨ nw.round_end = c.send.max)
     (avoid : rowAvoidanceHistory c inc)
     {i : Nat} {s : Tx} {n : SendMore} {y : Nat}
@@ -1226,10 +1247,13 @@ theorem adv_avoid_quiet (c : conn.Conn Bf Rn) (inc : Inc Msg)
       List.take_left' rfl
     simp only [hgetL, htakeL, hnow0, hcub0]
     split_ifs with hc
-    · rcases hcw with hcub | hle
+    · rcases hcw with hcub | hle | hep
       · simp [hcub] at hc
       · show nw.cwnd.val - pc.cwnd = 0
         rw [hpcw]; omega
+      · have hcg := caGrowth_in_episode inc.agreed tr hs x m hep (headEs_react t optRtt optUrg)
+        rw [hcg] at hc
+        exact absurd hc.2.2 Bool.false_ne_true
     · rfl
 
 #print axioms adv_avoid_quiet
@@ -1462,7 +1486,8 @@ theorem adv_prev_loss {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m 
     rw [hend, prevL, prevAfter_zero]
   | some w =>
     dsimp only
-    obtain ⟨hne, hs, he, hlt, hue, hes, hsu, heu⟩ := prevL
+    obtain ⟨hne, hs, he, hlt, hue0, hes, hsu, heu⟩ := prevL
+    have hue := hue0 hep
     rw [hnew, huna', hnxt', ← he, Bool.true_and]
     rcases prevAfter_cases c.send_cold.prev_loss_end c'.send.una c.send.max with
       ⟨hz, -, hclr⟩ | ⟨hk, hkeep⟩
@@ -1488,7 +1513,7 @@ theorem adv_prev_loss {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m 
       rw [ite_eq_right (by rw [hb]; exact Bool.false_ne_true)]
       dsimp only
       rw [hend, hk, hstart]
-      exact ⟨hne, hs, he, hlt, hbelow, hes, by omega, by omega⟩
+      exact ⟨hne, hs, he, hlt, fun _ => hbelow, hes, by omega, by omega⟩
 
 #print axioms adv_prev_loss
 
@@ -1576,7 +1601,7 @@ theorem adv_prev_loss_finish {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : 
         congr 1
         omega
     · rw [hstart]; omega
-    · omega
+    · intro _; omega
     · rw [hstart]; omega
     · rw [hstart]; omega
     · omega
@@ -1797,7 +1822,8 @@ theorem adv_cong_sync_quiet
       rw [htake] at hss
       have hcy : c.send.una.val ≤ y := by omega
       have hcy2 : y < c.send.max.val := by rw [← hmax]; exact hy2
-      exact adv_avoid_quiet c inc c'.congestion x m t optRtt optUrg pc hpc hpcw hcw hre
+      exact adv_avoid_quiet c inc c'.congestion x m t optRtt optUrg pc hpc hpcw
+        (hcw.imp_right Or.inl) hre
         avoid hi' hget' hss hcy hcy2 hocc
     · -- the repair history
       exact adv_repair_quiet c c' inc x m t optRtt optUrg pc hpc hpcw hss hcw hre rep hep
@@ -1807,8 +1833,12 @@ theorem adv_cong_sync_quiet
 
 /-- `cong_sync` of the processed row after an advancing ACK outside fast
 recovery with Reno, given the final row's previous loss window
-(`adv_prev_loss`): as `TcpLayerTopDataGeneralGoAdvCong.adv_cong_sync_open`,
-whose old row had no previous loss window. -/
+(`adv_prev_loss`). The congestion state is what `congestion.open_ack` left
+of the old row's (`hopen`), the cold send state's loss fields are kept,
+SND.UNA moved up, SND.MAX, the agreement and the ends are kept, and the window
+heard is this segment's. The post-RTO recovery point is the row's
+`recover + 1` (`cong_sync`), so the ACK clears it exactly when SND.UNA passes
+`recover` (RFC 6675 section 5.1). -/
 theorem adv_cong_sync_open_prev
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -2330,8 +2360,9 @@ slice whose ACK advances SND.UNA to `ack`, outside fast recovery, with or
 without a previous loss window, when no ECN-Echo is taken (ECN off, or no ECE on the
 segment), for either controller (Reno or CUBIC): the record's new log is the
 receive, its RTT sample and urgent report, and the congestion record of the
-values the run leaves. As `TcpLayerTopDataGeneralGoAdvCong.adv_cong_sync_slice`
-without its Reno and ECN-off premises. -/
+values the run leaves. From the ACK check (`adv_open_congestion_cc`, the
+detail spec) and the receive tail (`go_slice_ack_view_with_retransmit`,
+`go_slice_cold_kept`). -/
 theorem adv_cong_sync_slice_cc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -2426,60 +2457,6 @@ theorem adv_cong_sync_slice_ece (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hnf hon hece quiet
 
 #print axioms adv_cong_sync_slice_ece
-
-/-- `cong_sync` of the processed row on the ESTABLISHED, accepted, pre-FIN
-slice whose ACK advances SND.UNA to `ack`, outside fast recovery, with or
-without a previous loss window, for either controller and either ECN agreement, with
-the segment's ECN-Echo taken or not: `adv_cong_sync_slice_cc` and
-`adv_cong_sync_slice_ece` joined. -/
-theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hseg : SegRel sg x.seg)
-    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
-    (hack : x.seg.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hiu : c.send.iss.val < c.send.una.val)
-    (hact : x.d.action = .process)
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
-    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
-    (hnf : c.congestion.recovery ≠ .Fast)
-    (quiet : c2.congestion.recovery ≠ .Fast) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
-      (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
-        [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-          c'.congestion.mss.val⟩]))) := by
-  by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
-  · exact adv_cong_sync_slice_ece lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hnf hE.1 hE.2
-      quiet
-  · refine adv_cong_sync_slice_cc lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hnf ?_ quiet
-    cases hk : c.agreed.ecn
-    · exact Or.inl rfl
-    · right
-      cases h2 : x.seg.header.flags.ece
-      · rfl
-      · exact absurd ⟨hk, h2⟩ hE
-
-#print axioms adv_cong_sync_slice_any
 
 end CongSlice
 

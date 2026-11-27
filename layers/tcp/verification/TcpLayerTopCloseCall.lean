@@ -707,14 +707,13 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
     (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
     (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, _, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -754,10 +753,6 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [hproto, passiveOpen_snoc_closeRequested] at act
     rw [hproto, peerSyns_snoc_closeRequested, crossingAckSeen_snoc_closeRequested]
     exact old.crossing_awaited (sr' st) act (marker ▸ aw)
-  · intro st hmax due
-    rw [iss, smax] at hmax
-    rw [iss]
-    exact old.unsent_iss (sr' st) hmax (isn ▸ due)
   · intro st hmax
     rw [iss, smax] at hmax
     rw [next, edge]
@@ -802,7 +797,6 @@ private theorem rowRecords_snoc_close
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
     (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
@@ -811,7 +805,7 @@ private theorem rowRecords_snoc_close
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
-      answered marker agreed log iss smax next edge isn recvIrs fromTw
+      answered marker agreed log iss smax next edge recvIrs fromTw
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -1443,7 +1437,7 @@ private theorem call_close_sync
             (fun k hk => by simp only [decide_eq_decide]; omega)
           exact ⟨fun hy => hca_eq.trans (hbase.1 hy), fun hy => hca_eq.symm ▸ hbase.2 hy⟩
       ecn_sync := fun _ => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync hft_r
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft_r
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
@@ -1453,7 +1447,11 @@ private theorem call_close_sync
           by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,
           fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e7 hlt0,
           fun _ hth => by rw [hr1_eq', htm_rto]; rw [hr1_eq'] at hth; exact e8 hr_ne_tw hth,
-          fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_⟩
+          fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_,
+          by
+            rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
+              ackedStreamOffset_snoc_closeRequested, hr1_eq']
+            exact e10⟩
         rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
         have hilt : i < (entries inc.log).length := by
           have hlt' := (List.getElem?_eq_some_iff.mp hi).1
@@ -2089,8 +2087,8 @@ private theorem call_close_sync
           · exact hdue.owed_conn_replies j r' c ha0 ho
         active_open_syn_due := fun j r' c hact hst hni => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact Or.inl (by rw [hr1_eq'])
-          · exact hdue.active_open_syn_due j r' c ha0 hst hni
+          · exact Or.inl (Or.inl (by rw [hr1_eq']))
+          · exact (hdue.active_open_syn_due j r' c ha0 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
           · rw [hinc1_proto] at hrx hna hno
@@ -2135,10 +2133,11 @@ private theorem call_close_sync
           · exact ⟨fun _ => Or.inl (Or.inl (by rw [hr1_eq'])), fun _ => Or.inl (Or.inl (by rw [hr1_eq']))⟩
           · obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 ha0 hpw hlen0
             refine ⟨fun h => ?_, fun h => ?_⟩
-            · rcases h1 h with h0 | h0 | h0
+            · rcases h1 h with h0 | h0 | hrt_zwp | h0
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
-              · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
             · rcases h2 h with h0 | h0 | h0
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
@@ -2211,7 +2210,7 @@ private theorem call_close_sync
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) rfl hinc1_ent
-        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']))
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
@@ -3103,7 +3102,8 @@ theorem call_close_records
                   · exact hnb.timers_wake_eq j r' hsl0 }
             · exact {
                 owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
-                active_open_syn_due := fun j r' c hact hst hni => hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni
+                active_open_syn_due := fun j r' c hact hst hni =>
+                  (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
                 fin_queued_ready := fun j r' c hact h1 h2 h3 =>
                   hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
                 ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
@@ -3123,10 +3123,11 @@ theorem call_close_records
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
-                  · rcases h1 h with h0 | h0 | h0
+                  · rcases h1 h with h0 | h0 | hrt_zwp | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
@@ -3655,7 +3656,8 @@ theorem call_close_records
                   · exact hnb.timers_wake_eq j r' hsl0 }
             · exact {
                 owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
-                active_open_syn_due := fun j r' c hact hst hni => hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni
+                active_open_syn_due := fun j r' c hact hst hni =>
+                  (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
                 fin_queued_ready := fun j r' c hact h1 h2 h3 =>
                   hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
                 ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
@@ -3675,10 +3677,11 @@ theorem call_close_records
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
-                  · rcases h1 h with h0 | h0 | h0
+                  · rcases h1 h with h0 | h0 | hrt_zwp | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)

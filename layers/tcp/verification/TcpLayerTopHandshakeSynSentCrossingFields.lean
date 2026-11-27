@@ -523,16 +523,102 @@ theorem crossing_no_pending_obl
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries, crossingInc_start]
   exact hno
 
+/-- A position past the left edge `s + 1` of the window of our SYN is not
+before it (the window is below 2^31). -/
+theorem not_lt32_left_of_inRange {s y : UInt32} {w : Nat} (hw : w < 2 ^ 31)
+    (h : inRange32 (s + 1) w y = true) : lt32 y (s + 1) = false := by
+  rw [← TcpProtoSpec.SerialEquivalence.inRange32_eq] at h
+  rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+  unfold TcpProtoSpec.Before.inRange32 at h
+  cases hc : TcpProtoSpec.Before.lt32 y (s + 1)
+  · rfl
+  · exfalso
+    unfold TcpProtoSpec.Before.lt32 at hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc h
+    rw [UInt32.toNat_sub] at h hc
+    have hy := y.toNat_lt
+    have hs := (s + 1).toNat_lt
+    omega
+
+/-- The receive state after a taken crossing `<SYN>` that queues nothing,
+whatever text or FIN it carries: RCV.NXT = SEG.SEQ + 1 (RFC 9293 section
+3.10.7.3; the connection is not established, so nothing is consumed), no FIN
+(the FIN is not before RCV.NXT and is not queued). -/
+theorem receiveState_crossing {a' : Agreed} {p : List Event} {x : Rx} {syn : Segment}
+    (hnp : NoProc p) (hlast : (ourSyns p).getLast? = some syn)
+    (htaken : x.taken = true) (hq : x.d.queued = [])
+    (hest : established a' (p ++ [.received x]) = false) :
+    receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false } := by
+  have h0 : receiveState a' p = none :=
+    TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' p hnp
+  have hpos : ∀ y ∈ receivePositions a' p x, lt32 y (x.seg.header.seq + 1) = false := by
+    intro y hy
+    unfold receivePositions at hy
+    rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp, hlast] at hy
+    simp only [Option.isNone_none, ↓reduceIte, List.mem_filter, Bool.and_eq_true] at hy
+    exact not_lt32_left_of_inRange (by have := syn.header.window.toNat_lt; omega) hy.2.2
+  have harr : ∃ q, receiveArrival a' p none x = some q ∧ q.next = x.seg.header.seq + 1 ∧
+      q.finDone = false := by
+    unfold receiveArrival
+    simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none]
+    refine ⟨_, rfl, ?_, ?_⟩
+    · simp only [hest, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hest, Bool.false_eq_true, ↓reduceIte]
+      split
+      · rename_i hc
+        simp only [Option.any_some]
+        simp only [Bool.and_eq_true, List.contains_iff_mem] at hc
+        exact hpos _ hc.2
+      · rfl
+  obtain ⟨q, hq', hnext, hfd⟩ := harr
+  unfold receiveState
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+  change receiveStep a' (receiveState a' p) (p, .received x) = _
+  rw [h0]
+  simp only [receiveStep, hq', Option.map_some]
+  rcases q with ⟨n, qu, f, fd⟩
+  simp only at hnext hfd
+  subst hnext
+  subst hfd
+  rw [hq]
+  cases f <;> simp
+
+/-- No data octet counts as received after such a crossing `<SYN>`. -/
+theorem rcvdData_crossing {a' : Agreed} {p : List Event} {x : Rx}
+    (hnp : NoProc p)
+    (hrcv : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false }) :
+    rcvdData a' (p ++ [.received x]) = 0 := by
+  unfold rcvdData
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.map_append, List.sum_append]
+  refine Nat.add_eq_zero_iff.mpr ⟨?_, ?_⟩
+  · apply List.sum_eq_zero
+    intro n hn
+    obtain ⟨⟨q, e⟩, hpe, rfl⟩ := List.mem_map.mp hn
+    have hq := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_of_mem_withPrefix hnp hpe
+    cases e with
+    | received r =>
+      dsimp only
+      rw [TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' _ hq]
+      cases receiveState a' q <;> rfl
+    | _ => rfl
+  · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    rw [hrcv, TcpLayerTopHandshakeSynSentAgreedBase.receiveState_none_of_noProc a' p hnp]
+    simp
+
 /-- `rcv_sync` after a crossing `<SYN>` whose only octet is its SYN: RCV.NXT
 = SEG.SEQ + 1, no FIN, no ACK sent yet, nothing queued (RFC 9293 section
 3.10.7.3). -/
-theorem crossing_rcv_sync (hnp : NoProc inc.proto) (htaken : x.taken = true)
-    (hlen : x.seg.segLen = 1) (hq : x.d.queued = []) (hsa0 : sentAcks inc.agreed inc.proto = [])
+theorem crossing_rcv_sync (hnp : NoProc inc.proto)
+    (hrs : receiveState a' (inc.proto ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false })
+    (hq : x.d.queued = []) (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hseqw : x.seg.header.seq = UInt32.ofNat row'.recv.irs.val)
     (hnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none) :
     Fld.rcv_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
-  have hrs := TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare (a' := a') hnp htaken hlen
   have hsa' : sentAcks a' (inc.proto ++ [.received x]) = [] := by
     rw [TcpLayerTopDataArriveRfcCore.sentAcks_snoc_rx,
       TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]
@@ -624,8 +710,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hst' : row'.state = .SynReceived)
     (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (hackf : x.seg.header.flags.ack = false) (hsyn : x.seg.isSyn = true)
-    (hinit : x.seg.isInitialSyn = true) (htaken : x.taken = true) (hlen : x.seg.segLen = 1)
-    (hq : x.d.queued = [])
+    (hinit : x.seg.isInitialSyn = true) (hq : x.d.queued = [])
+    (hrcv : receiveState a' (inc.proto ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false })
     (howed0 : owedReplies inc.agreed inc.proto = [])
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hrs : receivedStream (entries inc.log) = [])
@@ -713,7 +800,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_snd_sync hs hnp hact hackf hinit huna0 hmax hiss huna hmx hwin hmw hwl1 hwl2
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_unsent_syn_no_syns
       (by rw [hiss, hmx]; exact hsent)
-  · exact crossing_rcv_sync hnp htaken hlen hq hsa0 hirs hrnext hrfin hkf
+  · exact crossing_rcv_sync hnp hrcv hq hsa0 hirs hrnext hrfin hkf
   · exact crossing_rx_ack_window_sync hm hst hackf hhas hlast
   · exact crossing_rx_urgent_sync hup0 hsig (by omega)
   · exact crossing_agreed_sync hs hnp hact hackf hinit hsm hr hsd htsok hpaws
@@ -736,7 +823,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_written_eq hm hst hnp hiss huna hmx hbuf
   · exact crossing_send_buf_bytes hm hst hiss huna hfinr hbuf
   · exact crossing_recv_buf_bytes
-      (TcpLayerTopHandshakeSynSentEstLog.rcvdData_synAck_bare hnp htaken hlen) hrs hlen0 hrfin
+      (rcvdData_crossing hnp hrcv) hrs hlen0 hrfin
       hrnext hsig
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_recv_early_bytes hearly
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_early_above_next hearly
@@ -778,6 +865,9 @@ end TcpLayerTopHandshakeSynSentCrossingFields
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_ecn_setup_syn_ack
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_live_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_no_pending_obl
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.not_lt32_left_of_inRange
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.receiveState_crossing
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.rcvdData_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sync

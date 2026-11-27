@@ -40,7 +40,8 @@ def synAckRest (nm t : Nat) (rtt : Option Nat) (cg : CongestionVars) : List (Cal
   (estTail Msg t rtt cg none).map (reactCall nm)
 
 /-- The `ProcOut` of a processed `<SYN,ACK>` with no URG on a SYN-SENT row's
-record. -/
+record; the row goes to ESTABLISHED, or to CLOSE-WAIT when the segment's FIN
+is taken (RFC 9293 section 3.10.7.4, eighth check). -/
 theorem synAck_procOut {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,7 +69,7 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
     (hgen : after.generation = row.generation) (hends : after.ends = row.ends)
-    (hstate : after.state = .Established) (hnow : after.now.val ≤ t)
+    (hstate : after.state = .Established ∨ after.state = .CloseWait) (hnow : after.now.val ≤ t)
     (hdeferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hreports : after.reports = row.reports)
@@ -107,8 +108,8 @@ theorem synAck_procOut {M Bf Rn Rw Ow : Type}
     exact ⟨hdeadlines, fun idx r hi hn hle => Or.inl (hsent idx r hi hn hle)⟩
   gen := hgen
   ends := hends
-  not_closed := by rw [hstate]; intro h; cases h
-  not_listen := by rw [hstate]; intro h; cases h
+  not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
+  not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
   now_le := hnow
   deferred := hdeferred
   reports_none := fun _ => ⟨by rw [hreports], by unfold rowPendingReports; rw [hreports]⟩

@@ -23,9 +23,9 @@ Proves the row-offer obligation for
    by `slotInv_planned_nothing`.
 4. **Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`)**:
    handles `check_retrans_r1_r2 = ok (false, _)` + `plan_ack = ok none`,
-   isolating the exact two `DueInv` gaps (`active_open_syn_due` when
-   `SynSent ∧ next = iss < max`, and `zwp_armed` when `una = next < max` and
-   due `persist` is cleared) into `OfferRowInputs.deniedClean`.
+   where `active_open_syn_due` and `zwp_armed` hold by the retransmit timer
+   armed over the flight, and `owed_conn_replies` outside SYN-SENT takes
+   `OfferRowInputs.deniedClean` (the initial `<SYN>` has been sent).
 5. **Unified `offer_tail_records`, `offer_row_records`, and `offer_row_records_at_prior`**:
    combines not-due, due+deferred, and due+not-deferred (`DueOfferReceipt`,
    discharged directly by `TcpLayerTopTimersTickRtoOk.offer_due_records`)
@@ -1490,11 +1490,17 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     intro _ hest; rw [hNotEst] at hest; cases hest
   case ecn_sync =>
     intro hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, e8, e9⟩ := hm.ecn_sync hft
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e8, e9⟩
-    intro hbad
-    change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
-    omega
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, e8, e9, _⟩ := hm.ecn_sync hft
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e8, e9, ?_, ?_⟩
+    · intro hbad
+      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      omega
+    · intro hbad
+      exfalso
+      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      omega
+    · change row.ecn.reduced_until.val ≤ start.val
+      omega
   case owed_sync =>
     intro hft r hr
     rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩
@@ -1738,7 +1744,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ _ _ => rd
-      active_open_syn_due := fun _ _ _ _ => rd
+      active_open_syn_due := fun _ _ _ _ => Or.inl rd
       ack_deadline_armed := ?_
       unacked_rto_armed := fun inc t0 active hout => by
         have hlt := (h.unacked_rto_armed inc t0 (hback inc active) hout).1
@@ -1936,7 +1942,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress live outstanding⟩
       zwp_armed := fun inc _ ha _ buffered =>
-        ⟨fun same => persistProgress same.symm buffered,
+        ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id Or.inr),
          fun outstanding => retransmitProgress (hback inc ha) (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
@@ -1960,21 +1966,18 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## 5. Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`) -/
 
-/-- Exact named preconditions for clearing `owes` on the retransmission-denied
-no-ACK fallback (`check_retrans_r1_r2 = false` and `plan_ack = none`).
-Isolates the two genuine `DueInv` gaps (`active_open_syn_due` / `owed_conn_replies`
-when `next = iss < max`, and `zwp_armed` when `una = next < max` and due `persist`
-is cleared). -/
-def DeniedNoAckClean {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop :=
+/-- Exact named precondition for clearing `owes` on the retransmission-denied
+no-ACK fallback (`check_retrans_r1_r2 = false` and `plan_ack = none`) outside
+SYN-SENT: the initial `<SYN>` has been sent (`owed_conn_replies` when
+`next = iss < max`). `active_open_syn_due` and `zwp_armed` need no premise: the
+retransmit timer that stays armed over the flight discharges them. -/
+def DeniedNoAckClean {Bf Rn : Type} (row : conn.Conn Bf Rn) (_clk : U64) : Prop :=
   (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
   row.send.una.val < row.send.max.val →
   ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = .Yes) →
   conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val →
-  row.send.next ≠ row.send.iss ∧
-  (row.send.una = row.send.next → 0 < row.send_buffer.len.val →
-    ((row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val) ∨
-      row.timers.persist = seq.FAR) →
-    seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+  row.state ≠ .SynSent →
+  row.send.next ≠ row.send.iss
 
 /-- Clearing `owes`, `resend`, and any reached `persist` deadline after a denied
 retransmission with no owed ACK preserves `SlotInv`. -/
@@ -2102,7 +2105,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
                 net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
               exact live.2.2.no_owed_rst reset inReplies
           · have hnoAck := noAck notClosed notListen hss
-            have hnotInit := (clean hdef unaLtMax notExempt overR1).1
+            have hnotInit := clean hdef unaLtMax notExempt overR1 hss
             cases replies : owedReplies inc.agreed inc.proto with
             | nil => exact owed replies
             | cons reply _ =>
@@ -2112,10 +2115,8 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
               · rw [hnoAck] at ack; cases ack
               · exact hnotInit init
         · exact Or.inr hdef
-      active_open_syn_due := fun _ _ _ hinit => by
-        by_cases hdef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-        · exact ((clean hdef unaLtMax notExempt overR1).1 hinit).elim
-        · exact Or.inr hdef
+      active_open_syn_due := fun inc ha _ _ =>
+        (retransmitProgress (hback inc ha)).imp id (fun armed => ⟨unaLtMax, armed⟩)
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
         have hnoAck := noAck closed listen syn
@@ -2126,16 +2127,9 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
         · exact Or.inr (Or.inr timer)
       unacked_rto_armed := fun inc t0 ha _ => ⟨unaLtMax, retransmitProgress (hback inc ha)⟩
       zwp_armed := fun inc _ ha _ buffered => by
-        refine ⟨fun same => ?_, fun _ => retransmitProgress (hback inc ha)⟩
-        by_cases hdef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
-        · by_cases hp : after.timers.persist = seq.FAR
-          · have hdisj : reached ∨ row.timers.persist = seq.FAR := by
-              by_cases hit : reached
-              · exact Or.inl hit
-              · exact Or.inr (by dsimp only [after] at hp; simpa [hit] using hp)
-            exact Or.inr (Or.inr ((clean hdef unaLtMax notExempt overR1).2 same buffered hdisj))
-          · exact Or.inr (Or.inl hp)
-        · exact Or.inl (Or.inr hdef)
+        exact ⟨fun _ => (retransmitProgress (hback inc ha)).imp id
+            (fun armed => Or.inr (armed.imp (fun r => ⟨unaLtMax, r⟩) id)),
+          fun _ => retransmitProgress (hback inc ha)⟩
       fin_queued_progress := fun _ _ _ => Or.inr (Or.inl unaLtMax)
       fin_queued_ready := fun _ _ _ hsame _ => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
       unsent_progress := fun _ _ _ _ _ hsame => (Nat.ne_of_lt unaLtMax (congrArg UScalar.val hsame)).elim
@@ -2160,7 +2154,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
   (also used on `Held` and `denied + plan_ack = none`).
 * `seatClean`: clean `ecn.reduced_until` and urgent offset bounds when
   `syn_unsent = true` (`isn = Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`).
-* `deniedClean`: the two `DueInv` conditions on `denied + plan_ack = none`. -/
+* `deniedClean`: the sent initial `<SYN>` outside SYN-SENT on `denied + plan_ack = none`. -/
 structure OfferRowInputs {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop where
   rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
