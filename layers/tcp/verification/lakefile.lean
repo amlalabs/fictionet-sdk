@@ -572,6 +572,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingOffers
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
+-- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstText
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
