@@ -1251,7 +1251,15 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    let b : Bl := .Upward (.Transport proto dg)
+    let form := tcpHostForm config.receive_bytes key
+    ∃ next events,
+      (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (.Closed, next) ∧
+      TcpTopRel mem laws config key next (l ++ events) (h ++ [.below b]) ∧
+      form.At (form.clock l now) events ∧
+      OnTime form l events (form.clock l now) (form.clock l now) := by
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := step_clock_spec mem s now
@@ -1418,8 +1426,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       (hs2_key.trans hk0) (hs2_turn.trans ht0) (hs2_rep.trans hrep0) (hs2_adv.trans hadv0)
       (hs2_dm.trans hdm0) (hs2_da.trans hda0)
       hs2_clk (by rw [hs2_rows]; exact hcnt0) (fun j => by rw [hs2_rows]; exact hrow0_eq j) hRel1
-    exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he], hRel2, hAt, hOT,
-      (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨s2, [.host he], harr, htake_ok, hRel2, hAt, hOT⟩
   | false =>
     have hrep_ne : rep ≠ .None := by
       cases ha : seg.header.flags.ack with
@@ -1482,8 +1489,7 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       (by rwa [ho0, hos0, hol0] at hs2_new)
       hmatch
     have hRel2 := tcpTopRel_of_rowsEquiv heq2 hRel_base
-    exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[ev], hRel2, hAt, hOT,
-      (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨s2, [ev], harr, htake_ok, hRel2, hAt, hOT⟩
 
 /-! ## Complete `ArriveObl` for `Listen` non-SYN (`RST`, `ACK`, or non-`SYN`) -/
 
