@@ -913,4 +913,269 @@ theorem negative_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     cases hr
 
 
+/-! ## The walk of `Server::follow`
+
+`Follows` lists the `one_name` calls of a completed answer; `OneName` says
+which branch of `one_name` a call took, with the results of the store's
+tests on the name. Each zone rule is proved by induction on `Follows` from
+what the branch's function does. -/
+
+/-- `Server::follow` from the name at `at_` (`first` for the question's)
+completes the answer in server `s'` and reply `rp'`: one `one_name` call per
+name followed, each but the last going on to the next name (`Step::Next`),
+the last completing the answer (`Step::Done`). -/
+inductive Follows (MI : responder.Memory M Z R B O S X) (ask : responder.Ask) :
+    responder.Server M Z R B O S X → responder.write.Reply → Usize → Usize → Bool →
+      responder.Server M Z R B O S X → responder.write.Reply → Prop
+  | done {s rp at_ len first s' rp'} :
+      responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok .Done, s', rp') →
+      Follows MI ask s rp at_ len first s' rp'
+  | next {s rp at_ len first s1 rp1 a l s' rp'} :
+      responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok (.Next a l), s1, rp1) →
+      Follows MI ask s1 rp1 a l false s' rp' → Follows MI ask s rp at_ len first s' rp'
+
+theorem follow_loop_follows (MI : responder.Memory M Z R B O S X) (ask : responder.Ask) (turns : Usize) :
+    ∀ m (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (at_ len : Usize) (first : Bool)
+      (turn : Usize) s' rp', turns.val - turn.val ≤ m →
+      responder.resolve.Server.follow_loop MI s rp ask at_ len first turns turn = ok (.Ok .Done, s', rp') →
+      Follows MI ask s rp at_ len first s' rp' := by
+  intro m
+  induction m with
+  | zero =>
+    intro s rp at_ len first turn s' rp' hn h
+    rw [responder.resolve.Server.follow_loop] at h
+    simp only [lt_false (by omega : turns.val ≤ turn.val), ↓reduceIte] at h
+    simp at h
+  | succ m ih =>
+    intro s rp at_ len first turn s' rp' hn h
+    rw [responder.resolve.Server.follow_loop] at h
+    split at h
+    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+      split at h
+      · rename_i val
+        have hr1 := branch_cont hcf
+        rw [hr1] at h1
+        split at h
+        · rename_i nx nl
+          obtain ⟨t1, ht1, h⟩ := bind_eq_ok h
+          have := add_one_val ht1
+          exact Follows.next h1 (ih s1 rp1 nx nl false t1 s' rp' (by omega) h)
+        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨-, rfl, rfl⟩ := h
+          exact Follows.done h1
+        · simp at h
+      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+        obtain ⟨e, rfl⟩ := from_residual_err hr2
+        simp at h
+    · simp at h
+
+/-- A completed answer is a `Follows` from the question's name. -/
+theorem follow_follows (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (ask : responder.Ask) {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s', rp')) :
+    Follows MI ask s rp 0#usize rp.qname_len true s' rp' := by
+  unfold responder.resolve.Server.follow at h
+  obtain ⟨sec, -, h⟩ := bind_eq_ok h
+  obtain ⟨turns, -, h⟩ := bind_eq_ok h
+  exact follow_loop_follows MI ask turns _ s rp 0#usize rp.qname_len true 0#usize s' rp' le_rfl h
+
+/-- The branch one `one_name` call takes, for the name at `at_` of the
+stage `st`: a name followed before (a CNAME loop, RFC 1034 3.6.2), a name in
+no zone held (`outside` for the question's name), or the zone `z` that
+answers it (`ds_zone` of the closest, `best_zone`), and there a referral, a
+DS query at the cut, the name's data (`node`), an empty non-terminal
+(NODATA), a DNAME above it, or neither (`absent`: wildcard or NXDOMAIN). `aa`
+is the AA flag the branch sets: on for the question's name in a zone. -/
+inductive OneName (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (at_ len : Usize) (first : Bool) (ask : responder.Ask) :
+    core.result.Result responder.resolve.Step responder.resolve.Full →
+      responder.Server M Z R B O S X → responder.write.Reply → Prop
+  | loop : first = false → responder.resolve.Server.followed MI s rp at_ = ok true →
+      OneName MI s rp at_ len first ask (.Ok .Done) s rp
+  | outsideFirst {st s1 rp1} : first = true →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok none →
+      responder.resolve.Server.outside MI s rp at_ = ok (s1, rp1) →
+      OneName MI s rp at_ len first ask (.Ok .Done) s1 rp1
+  | outsideLater {st} : first = false → responder.resolve.Server.followed MI s rp at_ = ok false →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok none →
+      OneName MI s rp at_ len first ask (.Ok .Done) s rp
+  | referral {st best z cut b s1 rp1} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok (some cut) →
+      responder.resolve.Server.at_cut MI s cut at_ = ok b →
+      ¬ (rp.qtype = responder.store.DS ∧ b = true) →
+      responder.resolve.Server.referral MI s rp z cut = ok (.Ok (), s1, rp1) →
+      OneName MI s rp at_ len first ask (.Ok .Done) s1 rp1
+  | dsNode {st best z cut r s' rp'} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok (some cut) →
+      responder.resolve.Server.at_cut MI s cut at_ = ok true → rp.qtype = responder.store.DS →
+      responder.resolve.Server.node MI s { rp with aa := first || rp.aa } z at_ len = ok (r, s', rp') →
+      OneName MI s rp at_ len first ask r s' rp'
+  | node {st best z r s' rp'} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok none →
+      responder.store.Server.exists_at MI s z st at_ = ok true →
+      responder.resolve.Server.node MI s { rp with aa := first || rp.aa } z at_ len = ok (r, s', rp') →
+      OneName MI s rp at_ len first ask r s' rp'
+  | ent {st best z s1 rp1} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok none →
+      responder.store.Server.exists_at MI s z st at_ = ok false →
+      responder.store.Server.name_exists MI s z st at_ = ok true →
+      responder.resolve.Server.negative MI s { rp with aa := first || rp.aa } z responder.write.NOERROR =
+        ok (.Ok (), s1, rp1) →
+      OneName MI s rp at_ len first ask (.Ok .Done) s1 rp1
+  | dname {st best z d r s' rp'} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok none →
+      responder.store.Server.exists_at MI s z st at_ = ok false →
+      responder.store.Server.name_exists MI s z st at_ = ok false →
+      responder.store.Server.dname_above MI s z st at_ = ok (some d) →
+      responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (r, s', rp') →
+      OneName MI s rp at_ len first ask r s' rp'
+  | absent {st best z r s' rp'} : (first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false) →
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st at_ rp.qclass = ok (some best) →
+      responder.resolve.Server.ds_zone MI s best rp.qtype at_ = ok z →
+      responder.store.Server.cut_of MI s z st at_ = ok none →
+      responder.store.Server.exists_at MI s z st at_ = ok false →
+      responder.store.Server.name_exists MI s z st at_ = ok false →
+      responder.store.Server.dname_above MI s z st at_ = ok none →
+      responder.resolve.Server.absent MI s { rp with aa := first || rp.aa } z at_ len ask = ok (r, s', rp') →
+      OneName MI s rp at_ len first ask r s' rp'
+
+theorem aa_ite (first aa : Bool) {b : Bool} (h : (if first = true then ok true else ok aa : Result Bool) = ok b) :
+    b = (first || aa) := by
+  cases first <;> simp at h <;> simp [h]
+
+/-- Every `one_name` call that does not run out of room is one of the
+branches of `OneName`. -/
+theorem one_name_cases (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (at_ len : Usize) (first : Bool) (ask : responder.Ask)
+    {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (r, s', rp')) (v : responder.resolve.Step)
+    (hv : r = .Ok v) : OneName MI s rp at_ len first ask (.Ok v) s' rp' := by
+  subst hv
+  unfold responder.resolve.Server.one_name at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  split at h
+  · rename_i hc
+    have hf : first = false := by cases first <;> simp_all
+    have hbt : b = true := by cases b <;> simp_all
+    subst hbt
+    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨h1, rfl, rfl⟩ := h
+    simp only [core.result.Result.Ok.injEq] at h1
+    subst h1
+    exact OneName.loop hf hb
+  rename_i hc
+  have hnl : first = true ∨ responder.resolve.Server.followed MI s rp at_ = ok false := by
+    cases first <;> cases b <;> simp_all
+  obtain ⟨st, hst, h⟩ := bind_eq_ok h
+  obtain ⟨zone, hzone, h⟩ := bind_eq_ok h
+  split at h
+  · split at h
+    · rename_i hf
+      obtain ⟨⟨s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨h2, rfl, rfl⟩ := h
+      simp only [core.result.Result.Ok.injEq] at h2
+      subst h2
+      exact OneName.outsideFirst hf hst hzone h1
+    · rename_i hf
+      rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+      obtain ⟨h2, rfl, rfl⟩ := h
+      simp only [core.result.Result.Ok.injEq] at h2
+      subst h2
+      have hf' : first = false := by simpa using hf
+      have hb' : responder.resolve.Server.followed MI s rp at_ = ok false := by
+        rcases hnl with h | h
+        · exact absurd h hf
+        · exact h
+      exact OneName.outsideLater hf' hb' hst hzone
+  · rename_i best
+    obtain ⟨z, hz, h⟩ := bind_eq_ok h
+    obtain ⟨o, ho, h⟩ := bind_eq_ok h
+    split at h
+    · obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+      have e1 := aa_ite first rp.aa hb1
+      subst e1
+      obtain ⟨b2, hb2, h⟩ := bind_eq_ok h
+      split at h
+      · rename_i hb2t
+        subst hb2t
+        exact OneName.node hnl hst hzone hz ho hb2 h
+      · rename_i hb2f
+        have hb2' : b2 = false := by simpa using hb2f
+        subst hb2'
+        obtain ⟨b3, hb3, h⟩ := bind_eq_ok h
+        split at h
+        · rename_i hb3t
+          subst hb3t
+          obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+          simp only [uncurry_apply_pair] at h
+          obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+          split at h
+          · have hr1 := branch_cont hcf
+            rw [hr1] at h1
+            rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+            obtain ⟨h2, rfl, rfl⟩ := h
+            simp only [core.result.Result.Ok.injEq] at h2
+            subst h2
+            exact OneName.ent hnl hst hzone hz ho hb2 hb3 h1
+          · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+            obtain ⟨e, rfl⟩ := from_residual_err hr2
+            simp at h
+        · rename_i hb3f
+          have hb3' : b3 = false := by simpa using hb3f
+          subst hb3'
+          obtain ⟨o1, ho1, h⟩ := bind_eq_ok h
+          split at h
+          · exact OneName.absent hnl hst hzone hz ho hb2 hb3 ho1 h
+          · exact OneName.dname hnl hst hzone hz ho hb2 hb3 ho1 h
+    · rename_i cut
+      obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+      split at h
+      · rename_i hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨hq, rfl⟩ := hc
+        obtain ⟨b2, hb2, h⟩ := bind_eq_ok h
+        have e2 := aa_ite first rp.aa hb2
+        subst e2
+        exact OneName.dsNode hnl hst hzone hz ho hb1 hq h
+      · rename_i hc
+        have hc' : ¬ (rp.qtype = responder.store.DS ∧ b1 = true) := by
+          simpa [Bool.and_eq_true, decide_eq_true_eq] using hc
+        obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+        simp only [uncurry_apply_pair] at h
+        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+        split at h
+        · have hr1 := branch_cont hcf
+          rw [hr1] at h1
+          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨h2, rfl, rfl⟩ := h
+          simp only [core.result.Result.Ok.injEq] at h2
+          subst h2
+          exact OneName.referral hnl hst hzone hz ho hb1 hc' h1
+        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+          obtain ⟨e, rfl⟩ := from_residual_err hr2
+          simp at h
+
 end DnsResponderLookupNegative
