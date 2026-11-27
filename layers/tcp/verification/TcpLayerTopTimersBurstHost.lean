@@ -1,3 +1,4 @@
+import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
@@ -2414,3 +2415,73 @@ theorem fast_recovery_initial_count_ended
 #print axioms fast_recovery_initial_count_ended
 
 end TcpLayerTopTimersBurstHost
+
+namespace TcpLayerTopTimersProgressWrap
+
+open TcpLayerTopTimersPlan (planOf_total)
+open TcpLayerTopTimersQuiet (progress_clause4_quiet)
+open TcpLayerTopTimersBurstHost
+
+section ProgressStep
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+  (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+
+/-- Assemble timer progress using preservation of the host relation across preparation. -/
+theorem progress_step_of_prepare_step
+    (hprep_rel : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
+      TcpTopRel mem laws config key s l h →
+      ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
+        TcpTopRel mem laws config key s' (l ++ es) h) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
+      (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
+      (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
+      (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rk s' ≤ rk s) ∧
+      (∀ {s l h} (now : U64) s' s'' (w : U64),
+        Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+        m.pull s' now = ok (.Nothing, s'') →
+        m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+        r.clock l now < w.val ∧
+          ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+            (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+              (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+                m.pull s3 w = ok (.Nothing, s4)) ∨
+              rk s3 < rk s')) ∧
+      (∀ {s l h} (now : U64) hd s' out s'' out',
+        Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+        out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
+        bs s'' < bs s) ∧
+      (∀ {s l h} (now : U64) hd s' f s'',
+        Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+        m.LayerInst.unsent s' now f = ok s'' →
+        bs s'' < bs s) := by
+  refine ⟨rank, burst mem,
+    fun now _ hRel hpull => progress_clause1 now hRel hpull,
+    fun now _ hRel hpull => progress_clause2 now hRel hpull,
+    fun now _ hRel hprep => progress_clause3 now hRel hprep,
+    ?_,
+    fun now hd _ out _ out' hRel hprep hlen hemit => prepare_emit_burst_lt now hd out out' hRel hprep hlen hemit,
+    fun now hd _ f _ hRel hprep hunsent => prepare_unsent_burst_lt now hd f hRel hprep hunsent⟩
+  intro s l h now s' _ w hRel hprep _ hwake hw_ne hclk_lt
+  obtain ⟨o0, s0, es0, hprep0, hRel0⟩ := hprep_rel now hRel
+  rw [hprep] at hprep0
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
+  obtain ⟨_, _, hRows', _, _⟩ := hRel0.witness
+  have hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem s' j row → ∃ p, TcpLayerTopTimersWake.planOf mem row = ok p :=
+    fun _ _ hslot => planOf_total mem laws config key hRows' hslot
+  obtain ⟨hlt_w, hadv⟩ := progress_clause4_quiet now w hRel hprep hwake hw_ne hclk_lt hplan_s'
+  obtain ⟨o'', s3, _, hprep3, _⟩ := hprep_rel w hRel0
+  refine ⟨hlt_w, o'', s3, hprep3, ?_⟩
+  rcases hadv o'' s3 hprep3 with hsome | hrk
+  · exact Or.inl hsome
+  · exact Or.inr (Or.inr (Or.inr hrk))
+
+#print axioms progress_step_of_prepare_step
+
+end ProgressStep
+
+end TcpLayerTopTimersProgressWrap
