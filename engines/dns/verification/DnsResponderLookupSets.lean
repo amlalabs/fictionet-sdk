@@ -1271,6 +1271,518 @@ theorem referral_tail_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact fun h => by cases h
+
+/-! ## The guards saying no: `same_as_row` false is no SameRR (RFC 2181 5) -/
+
+/-- Names whose labels have 1 to 255 octets have one flat form each. -/
+theorem flat_inj_name : ∀ (n m : Dns.Name), (∀ l ∈ n, 1 ≤ l.length ∧ l.length < 256) →
+    (∀ l ∈ m, 1 ≤ l.length ∧ l.length < 256) → n.flat = m.flat → n = m
+  | [], [], _, _, _ => rfl
+  | [], l :: ls, _, hm, h => by
+    exfalso
+    have hl := hm l (by simp)
+    simp only [Dns.Name.flat, List.map_nil, List.flatten_nil, List.nil_append, List.map_cons, List.flatten_cons,
+      List.cons_append, List.cons.injEq] at h
+    have := congrArg UInt8.toNat h.1
+    rw [Dns.Wire.toUInt8_toNat (by omega), show (0 : UInt8).toNat = 0 from rfl] at this
+    omega
+  | l :: ls, [], hn, _, h => by
+    exfalso
+    have hl := hn l (by simp)
+    simp only [Dns.Name.flat, List.map_nil, List.flatten_nil, List.nil_append, List.map_cons, List.flatten_cons,
+      List.cons_append, List.cons.injEq] at h
+    have := congrArg UInt8.toNat h.1
+    rw [Dns.Wire.toUInt8_toNat (by omega), show (0 : UInt8).toNat = 0 from rfl] at this
+    omega
+  | l :: ls, l' :: ls', hn, hm, h => by
+    have hl := hn l (by simp)
+    have hl' := hm l' (by simp)
+    simp only [Dns.Name.flat, List.map_cons, List.flatten_cons, List.cons_append, List.cons.injEq,
+      List.append_assoc] at h
+    obtain ⟨h0, h1⟩ := h
+    have hlen : l.length = l'.length := by
+      have := congrArg UInt8.toNat h0
+      rwa [Dns.Wire.toUInt8_toNat (by omega), Dns.Wire.toUInt8_toNat (by omega)] at this
+    obtain ⟨rfl, hrest⟩ := List.append_inj h1 hlen
+    have := flat_inj_name ls ls' (fun x hx => hn x (by simp [hx])) (fun x hx => hm x (by simp [hx]))
+      (by simpa [Dns.Name.flat] using hrest)
+    rw [this]
+
+theorem canon_labels {n : Dns.Name} (hv : n.Valid) : ∀ l ∈ Dns.Name.canon n, 1 ≤ l.length ∧ l.length < 256 := by
+  intro l hl
+  simp only [Dns.Name.canon, List.mem_map] at hl
+  obtain ⟨l0, hl0, rfl⟩ := hl
+  have := hv.1 l0 hl0
+  unfold Dns.Label.Valid at this
+  simp only [Dns.Label.canon, List.length_map]
+  omega
+
+/-- The TYPEs whose RDATA format has a name in it. -/
+theorem fmt_name_kind (T C : Nat) (f : Dns.RDataFormat)
+    (hf : f = .ns ∨ f = .md ∨ f = .mf ∨ f = .cname ∨ f = .soa ∨ f = .mb ∨ f = .mg ∨ f = .mr ∨ f = .ptr ∨
+      f = .minfo ∨ f = .mx)
+    (h : Dns.rdataFormat T C = f) : (2 ≤ T ∧ T ≤ 9) ∨ T = 12 ∨ T = 14 ∨ T = 15 := by
+  unfold Dns.rdataFormat at h
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [ite_eq_iff, reduceCtorEq, false_and, and_false, or_false, false_or, and_true, true_and] at h <;>
+    simp only [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname,
+      Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
+      Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx] at h <;> omega
+
+/-- RDATA of a TYPE with no name in its format is its own `canon`. -/
+theorem canon_id (k c : Nat) (hk : ¬ ((2 ≤ k ∧ k ≤ 9) ∨ k = 12 ∨ k = 14 ∨ k = 15)) {r : Dns.RData}
+    (hf : Dns.Wire.RData.Fits (Dns.rdataFormat k c) r) : r.canon = r := by
+  generalize hfm : Dns.rdataFormat k c = fmt at hf
+  have key : ∀ f : Dns.RDataFormat, (f = .ns ∨ f = .md ∨ f = .mf ∨ f = .cname ∨ f = .soa ∨ f = .mb ∨
+      f = .mg ∨ f = .mr ∨ f = .ptr ∨ f = .minfo ∨ f = .mx) → fmt ≠ f :=
+    fun f hfl e => hk (fmt_name_kind k c f hfl (hfm.trans e))
+  cases r <;> first | rfl | skip
+  all_goals (exfalso; (cases fmt <;> simp only [Dns.Wire.RData.Fits] at hf); exact key _ (by simp) rfl)
+
+theorem same_octets_loop_false (x y : Slice U8) (a alen b : Usize) :
+    ∀ k (i : Usize), alen.val - i.val ≤ k →
+      responder.store.same_octets_loop x a alen y b i = ok false →
+      ∃ j, i.val ≤ j ∧ j < alen.val ∧
+        Dns.octet (wireOf x.val) (a.val + j) ≠ Dns.octet (wireOf y.val) (b.val + j) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hk h
+    rw [responder.store.same_octets_loop] at h
+    split at h
+    · rename_i hlt
+      have : i.val < alen.val := by simpa using hlt
+      omega
+    · simp at h
+  | succ k ih =>
+    intro i hk h
+    rw [responder.store.same_octets_loop] at h
+    split at h
+    · rename_i hlt
+      obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+      obtain ⟨c1, hc1, h⟩ := bind_eq_ok h
+      obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
+      obtain ⟨c2, hc2, h⟩ := bind_eq_ok h
+      have hi1v := add_val hi1
+      have hi3v := add_val hi3
+      obtain ⟨c1', hc1', hc1v⟩ := octet_spec x i1
+      obtain ⟨c2', hc2', hc2v⟩ := octet_spec y i3
+      rw [hc1', ok.injEq] at hc1; subst hc1
+      rw [hc2', ok.injEq] at hc2; subst hc2
+      split at h
+      · rename_i hne
+        simp only [bne_iff_ne, ne_eq] at hne
+        refine ⟨i.val, le_rfl, by simpa using hlt, fun e => hne (UScalar.eq_of_val_eq ?_)⟩
+        rw [hc1v, hc2v, hi1v, hi3v]; exact e
+      · obtain ⟨i5, hi5, h⟩ := bind_eq_ok h
+        have := add_one_val hi5
+        obtain ⟨j, hj1, hj2, hj3⟩ := ih i5 (by omega) h
+        exact ⟨j, by omega, hj2, hj3⟩
+    · simp at h
+
+/-- `same_octets` on the same octets at both places says yes. -/
+theorem same_octets_eq_false (x y : Slice U8) (a alen b blen : Usize) {p : Dns.Bytes}
+    (hax : Dns.Wire.At (wireOf x.val) a.val p) (hay : Dns.Wire.At (wireOf y.val) b.val p)
+    (h1 : alen.val = p.length) (h2 : blen.val = p.length)
+    (h : responder.store.same_octets x a alen y b blen = ok false) : False := by
+  unfold responder.store.same_octets at h
+  split at h
+  · rename_i hne
+    simp only [bne_iff_ne, ne_eq] at hne
+    exact hne (UScalar.eq_of_val_eq (by omega))
+  · obtain ⟨j, -, hj, hd⟩ := same_octets_loop_false x y a alen b _ 0#usize le_rfl h
+    apply hd
+    rw [Dns.Wire.at_octet hax (by omega : j < p.length), Dns.Wire.at_octet hay (by omega : j < p.length)]
+
+open DnsResponderLookupExact in
+/-- `same_data` saying no: the two RDATAs differ as `RData.canon` compares
+them (the converse of `DnsResponderLookupExact.same_data_true`). -/
+theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen : Usize) (rx ry : Dns.RData)
+    (hfx : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val c) rx)
+    (hfy : Dns.Wire.RData.Fits (Dns.rdataFormat kind.val c) ry)
+    (hax : Dns.Wire.At (wireOf x.val) a.val (Dns.flatRData rx)) (hlx : alen.val = (Dns.flatRData rx).length)
+    (hay : Dns.Wire.At (wireOf y.val) b.val (Dns.flatRData ry)) (hly : blen.val = (Dns.flatRData ry).length)
+    (hmx : a.val + alen.val ≤ Usize.max) (hmy : b.val + blen.val ≤ Usize.max)
+    (hcan : rx.canon = ry.canon)
+    (h : responder.store.same_data kind x a alen y b blen = ok false) : False := by
+  unfold responder.store.same_data at h
+  obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+  unfold responder.store.one_name at hb1
+  rw [ok.injEq] at hb1
+  split at h
+  · rename_i hb
+    have hk : (2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 := by
+      subst hb1; simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hb
+      rcases hb with (⟨h1, h2⟩ | ⟨h1, h2⟩) | h3
+      · left; constructor <;> scalar_tac
+      · right; left; constructor <;> scalar_tac
+      · right; right; rw [h3]; rfl
+    obtain ⟨C, hC, hCf, hCr⟩ := name_format kind.val c hk
+    obtain ⟨n1, rfl, hn1⟩ := hCr rx hfx
+    obtain ⟨n2, rfl, hn2⟩ := hCr ry hfy
+    rw [hCf] at hax hay
+    obtain ⟨r1, hr1⟩ := drop_of_at' hax
+    obtain ⟨r2, hr2⟩ := drop_of_at' hay
+    obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc x y a b n1 n2 r1 r2 hn1 hn2 hr1 hr2
+    rw [hres, ok.injEq] at h; subst h
+    rw [hC, hC] at hcan
+    have hf := congrArg Dns.flatRData hcan
+    rw [hCf, hCf] at hf
+    exact absurd (hiff.mpr (flat_inj_name _ _ (canon_labels hn1) (canon_labels hn2) hf)) (by simp)
+  · rename_i hb
+    have hnb : ¬ ((2 ≤ kind.val ∧ kind.val ≤ 5) ∨ (7 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12) := by
+      subst hb1; simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_and] at hb
+      obtain ⟨⟨h1, h2⟩, h3⟩ := hb
+      intro hk
+      rcases hk with ⟨k1, k2⟩ | ⟨k1, k2⟩ | k3
+      · exact h1 (by scalar_tac) (by scalar_tac)
+      · exact h2 (by scalar_tac) (by scalar_tac)
+      · exact h3 (by scalar_tac)
+    split at h
+    · rename_i hsm
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hsm
+      have hk6 : kind.val = 6 ∨ kind.val = 14 := by
+        rcases hsm with h1 | h1
+        · left; rw [h1]; exact SOA_val
+        · right; rw [h1]; rfl
+      unfold responder.store.same_two_names at h
+      obtain ⟨c1, hc1, h⟩ := bind_eq_ok h
+      rcases hk6 with hk6 | hk6
+      · -- SOA: two names and five numbers
+        rw [hk6] at hfx hfy
+        obtain ⟨mn, rn, s1, s2, s3, s4, s5, rfl, hmn, hrn⟩ := soa_shape hfx
+        obtain ⟨mn', rn', t1, t2, t3, t4, t5, rfl, hmn', hrn'⟩ := soa_shape hfy
+        simp only [Dns.RData.canon, Dns.RData.soa.injEq] at hcan
+        obtain ⟨hcm, hrm, rfl, rfl, rfl, rfl, rfl⟩ := hcan
+        simp only [Dns.flatRData, List.append_assoc] at hax hay hlx hly
+        obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
+        obtain ⟨hax2, hax3⟩ := Dns.Wire.at_append.mp hax2
+        obtain ⟨hay1, hay2⟩ := Dns.Wire.at_append.mp hay
+        obtain ⟨hay2, hay3⟩ := Dns.Wire.at_append.mp hay2
+        obtain ⟨r1, hr1⟩ := drop_of_at' hax1
+        obtain ⟨r2, hr2⟩ := drop_of_at' hay1
+        obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc x y a b mn mn' r1 r2 hmn hmn' hr1 hr2
+        rw [hres, ok.injEq] at hc1; subst hc1
+        split at h
+        swap
+        · rename_i hf1; exact absurd (hiff.mpr hcm) hf1
+        rename_i hc1
+        obtain ⟨a2, ha2, ha2v⟩ := name_end_at x a mn hmn hax1 (by simp only [List.length_append] at hlx; omega)
+        obtain ⟨b2, hb2, hb2v⟩ := name_end_at y b mn' hmn' hay1 (by simp only [List.length_append] at hly; omega)
+        obtain ⟨a2', ha2', h⟩ := bind_eq_ok h
+        rw [ha2, ok.injEq] at ha2'; subst ha2'
+        obtain ⟨b2', hb2', h⟩ := bind_eq_ok h
+        rw [hb2, ok.injEq] at hb2'; subst hb2'
+        rw [← ha2v] at hax2 hax3; rw [← hb2v] at hay2 hay3
+        obtain ⟨q1, hq1⟩ := drop_of_at' hax2
+        obtain ⟨q2, hq2⟩ := drop_of_at' hay2
+        obtain ⟨res2, hres2, hiff2⟩ := DnsEngineNames.zones_same_name_rfc x y a2 b2 rn rn' q1 q2 hrn hrn' hq1 hq2
+        obtain ⟨c2, hc2, h⟩ := bind_eq_ok h
+        rw [hres2, ok.injEq] at hc2; subst hc2
+        split at h
+        swap
+        · rename_i hf2; exact absurd (hiff2.mpr hrm) hf2
+        rename_i hc2
+        split at h
+        · rename_i h14; exfalso
+          have : kind.val = 14 := by rw [h14]; rfl
+          omega
+        obtain ⟨a3, ha3, ha3v⟩ := name_end_at x a2 rn hrn hax2
+          (by simp only [List.length_append] at hlx; omega)
+        obtain ⟨b3, hb3, hb3v⟩ := name_end_at y b2 rn' hrn' hay2
+          (by simp only [List.length_append] at hly; omega)
+        obtain ⟨a3', ha3', h⟩ := bind_eq_ok h
+        rw [ha3, ok.injEq] at ha3'; subst ha3'
+        obtain ⟨b3', hb3', h⟩ := bind_eq_ok h
+        rw [hb3, ok.injEq] at hb3'; subst hb3'
+        obtain ⟨i, hi, h⟩ := bind_eq_ok h
+        obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+        obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+        obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
+        have hiv := sub_val hi
+        have hi1v := sub_val hi1
+        have hi2v := sub_val hi2
+        have hi3v := sub_val hi3
+        rw [← ha3v] at hax3; rw [← hb3v] at hay3
+        simp only [List.length_append] at hlx hly
+        exact same_octets_eq_false x y a3 i1 b3 i3 hax3 hay3 (by omega) (by omega) h
+      · -- MINFO: two names
+        rw [hk6] at hfx hfy
+        obtain ⟨m1, m2, rfl, hm1, hm2⟩ := minfo_shape hfx
+        obtain ⟨m1', m2', rfl, hm1', hm2'⟩ := minfo_shape hfy
+        simp only [Dns.RData.canon, Dns.RData.minfo.injEq] at hcan
+        obtain ⟨hcm, hrm⟩ := hcan
+        simp only [Dns.flatRData] at hax hay hlx hly
+        obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
+        obtain ⟨hay1, hay2⟩ := Dns.Wire.at_append.mp hay
+        obtain ⟨r1, hr1⟩ := drop_of_at' hax1
+        obtain ⟨r2, hr2⟩ := drop_of_at' hay1
+        obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc x y a b m1 m1' r1 r2 hm1 hm1' hr1 hr2
+        rw [hres, ok.injEq] at hc1; subst hc1
+        split at h
+        swap
+        · rename_i hf1; exact absurd (hiff.mpr hcm) hf1
+        rename_i hc1
+        obtain ⟨a2, ha2, ha2v⟩ := name_end_at x a m1 hm1 hax1 (by simp only [List.length_append] at hlx; omega)
+        obtain ⟨b2, hb2, hb2v⟩ := name_end_at y b m1' hm1' hay1 (by simp only [List.length_append] at hly; omega)
+        obtain ⟨a2', ha2', h⟩ := bind_eq_ok h
+        rw [ha2, ok.injEq] at ha2'; subst ha2'
+        obtain ⟨b2', hb2', h⟩ := bind_eq_ok h
+        rw [hb2, ok.injEq] at hb2'; subst hb2'
+        rw [← ha2v] at hax2; rw [← hb2v] at hay2
+        obtain ⟨q1, hq1⟩ := drop_of_at' hax2
+        obtain ⟨q2, hq2⟩ := drop_of_at' hay2
+        obtain ⟨res2, hres2, hiff2⟩ := DnsEngineNames.zones_same_name_rfc x y a2 b2 m2 m2' q1 q2 hm2 hm2' hq1 hq2
+        obtain ⟨c2, hc2, h⟩ := bind_eq_ok h
+        rw [hres2, ok.injEq] at hc2; subst hc2
+        split at h
+        swap
+        · rename_i hf2; exact absurd (hiff2.mpr hrm) hf2
+        rename_i hc2
+        split at h
+        · simp at h
+        · rename_i hn14; exact hn14 (kind_eq hk6 14#u16 (by simp))
+    · rename_i hsm
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hsm
+      split at h
+      · -- MX: a preference and a name
+        rename_i hmx15
+        have hk15 : kind.val = 15 := by rw [hmx15]; unfold responder.store.MX; rfl
+        rw [hk15] at hfx hfy
+        obtain ⟨p, n, rfl, hn⟩ := mx_shape hfx
+        obtain ⟨p', n', rfl, hn'⟩ := mx_shape hfy
+        simp only [Dns.RData.canon, Dns.RData.mx.injEq] at hcan
+        obtain ⟨rfl, hcm⟩ := hcan
+        simp only [Dns.flatRData] at hax hay hlx hly
+        have hbl : ∀ q : Fin (2 ^ 16), (Dns.beBytes 2 q.val).length = 2 := fun q => by simp [Dns.Wire.length_beBytes]
+        simp only [List.length_append, hbl] at hlx hly
+        have hp1 := flat_pos n
+        have hp2 := flat_pos n'
+        unfold responder.store.same_mx at h
+        split at h
+        · rename_i hsmall
+          simp only [Bool.or_eq_true, decide_eq_true_eq] at hsmall
+          exfalso
+          rcases hsmall with h1 | h1 <;> scalar_tac
+        obtain ⟨o1, ho1, h⟩ := bind_eq_ok h
+        obtain ⟨o2, ho2, h⟩ := bind_eq_ok h
+        obtain ⟨a1, ha1, h⟩ := bind_eq_ok h
+        obtain ⟨o3, ho3, h⟩ := bind_eq_ok h
+        obtain ⟨b1', hb1', h⟩ := bind_eq_ok h
+        obtain ⟨o4, ho4, h⟩ := bind_eq_ok h
+        have ha1v := add_val ha1
+        have hb1v := add_val hb1'
+        obtain ⟨o1', ho1', ho1v⟩ := octet_spec x a
+        obtain ⟨o2', ho2', ho2v⟩ := octet_spec y b
+        obtain ⟨o3', ho3', ho3v⟩ := octet_spec x a1
+        obtain ⟨o4', ho4', ho4v⟩ := octet_spec y b1'
+        rw [ho1', ok.injEq] at ho1; subst ho1
+        rw [ho2', ok.injEq] at ho2; subst ho2
+        rw [ho3', ok.injEq] at ho3; subst ho3
+        rw [ho4', ok.injEq] at ho4; subst ho4
+        split at h
+        · rename_i hne
+          exfalso
+          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq] at hne
+          obtain ⟨hax1, -⟩ := Dns.Wire.at_append.mp hax
+          obtain ⟨hay1, -⟩ := Dns.Wire.at_append.mp hay
+          have hb2 : 0 < (Dns.beBytes 2 p.val).length := by rw [hbl]; omega
+          have hb2' : 1 < (Dns.beBytes 2 p.val).length := by rw [hbl]; omega
+          have e0x := Dns.Wire.at_octet hax1 hb2
+          have e0y := Dns.Wire.at_octet hay1 hb2
+          have e1x := Dns.Wire.at_octet hax1 hb2'
+          have e1y := Dns.Wire.at_octet hay1 hb2'
+          have ha1' : a1.val = a.val + 1 := by rw [ha1v]; rfl
+          have hb1'' : b1'.val = b.val + 1 := by rw [hb1v]; rfl
+          rcases hne with hne | hne
+          · exact hne (UScalar.eq_of_val_eq (by rw [ho1v, ho2v]; simpa using e0x.trans e0y.symm))
+          · exact hne (UScalar.eq_of_val_eq (by rw [ho3v, ho4v, ha1', hb1'']; exact e1x.trans e1y.symm))
+        rename_i hne
+        simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hne
+        obtain ⟨he0, he1⟩ := hne
+        obtain ⟨a6, ha6, h⟩ := bind_eq_ok h
+        obtain ⟨b6, hb6, h⟩ := bind_eq_ok h
+        have ha6v := add_val ha6
+        have hb6v := add_val hb6
+        obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
+        obtain ⟨hay1, hay2⟩ := Dns.Wire.at_append.mp hay
+        rw [hbl] at hax2 hay2
+        have ha6' : a6.val = a.val + 2 := by rw [ha6v]; rfl
+        have hb6' : b6.val = b.val + 2 := by rw [hb6v]; rfl
+        rw [← ha6'] at hax2; rw [← hb6'] at hay2
+        obtain ⟨q1, hq1⟩ := drop_of_at' hax2
+        obtain ⟨q2, hq2⟩ := drop_of_at' hay2
+        obtain ⟨res, hres, hiff⟩ := DnsEngineNames.zones_same_name_rfc x y a6 b6 n n' q1 q2 hn hn' hq1 hq2
+        rw [hres, ok.injEq] at h; subst h
+        exact absurd (hiff.mpr hcm) (by simp)
+      · -- every other TYPE: the same octets
+        rename_i hnmx
+        have h6 : kind.val ≠ 6 := fun e => hsm.1 (kind_eq e _ SOA_val)
+        have h14 : kind.val ≠ 14 := fun e => hsm.2 (kind_eq e 14#u16 (by simp))
+        have h15 : kind.val ≠ 15 := fun e => hnmx (kind_eq e _ MX_val)
+        have hkn : ¬ ((2 ≤ kind.val ∧ kind.val ≤ 9) ∨ kind.val = 12 ∨ kind.val = 14 ∨ kind.val = 15) := by
+          omega
+        rw [canon_id _ _ hkn hfx, canon_id _ _ hkn hfy] at hcan
+        subst hcan
+        exact same_octets_eq_false x y a alen b blen hax hay hlx hly h
+
+
+/-! ## `add_once`: a zone row in the answer section once -/
+
+open DnsResponderLookupExact in
+/-- `same_as_row` saying no: the staged record and the zone row are not the
+same RR (the converse of `DnsResponderLookupExact.same_as_row_true`). -/
+theorem same_as_row_false (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) {st : Slice U8}
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) {k : Nat}
+    {r : fictionet_proto_dns.dns_message.Record} {x : Dns.RR} (hr : RowFlat (st.val.take k) r x)
+    {row : responder.RecordRow} {y : Dns.RR}
+    (hy : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
+    (h : responder.resolve.Server.same_as_row MI s r row = ok false) : ¬ Dns.SameRR x y := by
+  intro hsr
+  obtain ⟨hk41, htype, hcls, httl, hnend, hnat, hdend, hdat, hdle, hxv, hfits⟩ := hr
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  obtain ⟨sec, st0, hsec, hst0, -, -, hroom, hmax⟩ := hg.sizes.arenas
+  rw [hst, ok.injEq] at hst0; subst hst0
+  have hlim := hg.sizes.octets
+  have hoclen : (octetsOf MI s).length = oc.val.length := by rw [hov, wireOf_length]
+  unfold responder.resolve.Server.same_as_row at h
+  split at h
+  · rename_i hc
+    obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy.rr
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq] at hc
+    rcases hc with hc | hc
+    · apply hc; apply UScalar.eq_of_val_eq; rw [← htype, hsr.1.2.2.1, hyt, fin16_val]
+    · apply hc; apply UScalar.eq_of_val_eq; rw [← hcls, hsr.1.2.1, hyc, fin16_val]
+  rename_i hc
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, not_not] at hc
+  obtain ⟨hck, hcc⟩ := hc
+  obtain ⟨st', hst', h⟩ := bind_eq_ok h
+  rw [hst, ok.injEq] at hst'; subst hst'
+  obtain ⟨o', ho', h⟩ := bind_eq_ok h
+  rw [hoc, ok.injEq] at ho'; subst ho'
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  obtain ⟨rest1, hrest1⟩ := drop_of_at hnat
+  obtain ⟨c, hcb, hcv⟩ := DnsEngineNames.zones_same_name_rfc st oc _ _ x.name y.name _ _ hxv hy.owner.1
+    hrest1 (drop_of_nameAt oc hov hy.owner)
+  rw [hcb, ok.injEq] at hb; subst hb
+  split at h
+  swap
+  · rename_i hf; exact hf (hcv.mpr hsr.1.1)
+  rename_i hcb'
+  have hname : Dns.Name.Equiv x.name y.name := hcv.mp hcb'
+  obtain ⟨i, hi, h⟩ := bind_eq_ok h
+  have hiv : i.val = r.data.end.val - r.data.start.val := by
+    unfold fictionet_codec.parse.Span.len at hi
+    simp only [lift, bind_ok, ok.injEq] at hi
+    rw [← hi, DnsEncWalk.usize_sat_val]
+  obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy.rr
+  have hfy := (rowOk_rrFits hy hlim).1.2.2.1
+  rw [hyt, hyc, fin16_val, fin16_val] at hfy
+  have hfx : Dns.Wire.RData.Fits (Dns.rdataFormat row.kind.val row.class.val) x.rdata := by
+    rw [← hck, ← hcc, ← htype, ← hcls]; exact hfits
+  have hylen : row.data_len.val = (Dns.flatRData y.rdata).length := by
+    have := congrArg List.length hy.flat
+    have hd := hy.data
+    simp only [Dns.slice, List.length_take, List.length_drop] at this
+    omega
+  have hPl : (st.val.take k).length ≤ st.length := by simp [Slice.length]
+  have hax : Dns.Wire.At (wireOf st.val) r.data.start.val (Dns.flatRData x.rdata) :=
+    at_prefix (List.take_prefix _ _) hdat
+  have hay : Dns.Wire.At (wireOf oc.val) row.data.val (Dns.flatRData y.rdata) := by
+    rw [← hov]; exact at_of_slice hy.flat
+  exact same_data_false row.kind row.class.val st oc r.data.start i row.data row.data_len
+    x.rdata y.rdata hfx hfy hax (by rw [hiv, hdend]; omega) hay hylen
+    (by
+      rw [hiv]
+      have h1 := hdle
+      have h2 : (st.val.take k).length ≤ st.val.length := by simp
+      have h3 : st.length = st.val.length := rfl
+      omega)
+    (by have := hy.data; omega) hsr.2 h
+
+/-- `record_in_reply` false for zone row `row` (RR `y`): no glue or other
+address RR of the reply is the same RR as `y`. -/
+theorem record_in_reply_false (MI : responder.Memory M Z R B O S X)
+    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
+    {rp : responder.write.Reply} {L : Secs} (hb : Built MI s rp L) (row : responder.RecordRow) {y : Dns.RR}
+    (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
+    (h : responder.resolve.Server.record_in_reply MI s rp row = ok false) :
+    ∀ x ∈ L.gl ++ L.ex, ¬ Dns.SameRR x y := by
+  obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  unfold responder.resolve.Server.record_in_reply at h
+  obtain ⟨opt, hopt, h⟩ := bind_eq_ok h
+  have hoptv : opt.val = optN rp := by
+    unfold optN
+    cases hro : rp.opt <;> simp [hro] at hopt <;> subst hopt <;> rfl
+  obtain ⟨i, hi, h⟩ := bind_eq_ok h
+  obtain ⟨start, hstart, h⟩ := bind_eq_ok h
+  obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+  obtain ⟨en, hen, h⟩ := bind_eq_ok h
+  have hiv := add_val hi
+  have hsv := add_val hstart
+  have hi1v := add_val hi1
+  have henv := add_val hen
+  have H : ∀ k (n : Usize), en.val - n.val ≤ k → start.val ≤ n.val →
+      responder.resolve.Server.record_in_reply_loop MI s row en n = ok false →
+      ∀ j, n.val ≤ j → j < en.val → ∀ hj : j < rows.val.length,
+        responder.resolve.Server.same_as_row MI s (rows.val[j]'hj) row = ok false := by
+    intro k
+    induction k with
+    | zero =>
+      intro n hn hsn h j hj1 hj2; omega
+    | succ k ih =>
+      intro n hn hsn h j hj1 hj2 hj
+      rw [responder.resolve.Server.record_in_reply_loop] at h
+      split at h
+      · rename_i hlt
+        have hnv : n.val < en.val := by simpa using hlt
+        have hnr : n.val < rows.length := by omega
+        have hrs := row_spec MI s rows hrows n hnr
+        obtain ⟨r, hr, h⟩ := bind_eq_ok h
+        have hr' : responder.write.Server.row MI s n = ok r := hr
+        rw [hrs, ok.injEq] at hr'
+        subst hr'
+        obtain ⟨b, hb', h⟩ := bind_eq_ok h
+        split at h
+        · simp at h
+        · rename_i hbf
+          obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
+          have := add_one_val hn1
+          by_cases hjn : j = n.val
+          · subst hjn
+            have hbf' : b = false := by revert hbf; cases b <;> simp
+            rw [hbf'] at hb'
+            exact hb'
+          · exact ih n1 (by omega) (by omega) h j (by omega) hj2 hj
+      · rename_i hlt
+        have : en.val ≤ n.val := by simpa using hlt
+        omega
+  intro x hx hsr
+  have hlr : en.val ≤ rows.val.length := by
+    have : rows.length = rows.val.length := rfl
+    omega
+  rcases List.mem_append.mp hx with hx | hx
+  · obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hx
+    have hjl : start.val + q < rows.val.length := by omega
+    obtain ⟨hk, hf⟩ := forall₂_slice fG (start.val + q) (by omega) (by omega) hjl
+    have e : L.gl[start.val + q - (rp.answers.val + rp.authorities.val + optN rp)]'hk = L.gl[q]'hq := by
+      simp only [show start.val + q - (rp.answers.val + rp.authorities.val + optN rp) = q by omega]
+    rw [e] at hf
+    exact same_as_row_false MI hlaw hg hst hf hrow
+      (H _ start le_rfl le_rfl h (start.val + q) (by omega) (by omega) hjl) hsr
+  · obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hx
+    have hjl : start.val + rp.glue.val + q < rows.val.length := by omega
+    obtain ⟨hk, hf⟩ := forall₂_slice fE (start.val + rp.glue.val + q) (by omega) (by omega) hjl
+    have e : L.ex[start.val + rp.glue.val + q -
+        (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val)]'hk = L.ex[q]'hq := by
+      simp only [show start.val + rp.glue.val + q -
+        (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) = q by omega]
+    rw [e] at hf
+    exact same_as_row_false MI hlaw hg hst hf hrow
+      (H _ start le_rfl le_rfl h (start.val + rp.glue.val + q) (by omega) (by omega) hjl) hsr
+
 end DnsResponderLookupSets
 
 #print axioms DnsResponderLookupSets.other_zone_at
@@ -1286,3 +1798,6 @@ end DnsResponderLookupSets
 #print axioms DnsResponderLookupSets.addresses_loop_addrs
 #print axioms DnsResponderLookupSets.additional_addrs
 #print axioms DnsResponderLookupSets.referral_tail_addrs
+#print axioms DnsResponderLookupSets.same_data_false
+#print axioms DnsResponderLookupSets.same_as_row_false
+#print axioms DnsResponderLookupSets.record_in_reply_false
