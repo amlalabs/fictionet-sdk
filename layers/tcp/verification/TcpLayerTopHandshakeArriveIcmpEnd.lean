@@ -4793,6 +4793,17 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
                                   | exact ⟨rfl, rfl, rfl, rfl⟩
                                   | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+                            have congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic := by
+                              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+                                _, _, _, _, _, oldCongestion, _⟩ := hf_i
+                              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, mssBound⟩ := nativeEffect
+                              have recoverRead : row1.congestion.recover = row.congestion.recover := by
+                                rw [rowShape]
+                              change row1.congestion.mss.val ≤ 65535 ∧
+                                seq.CYCLE.val ≤ row1.congestion.recover.val ∧
+                                row1.congestion.recover.val < seq.LIMIT.val
+                              rw [recoverRead]
+                              exact ⟨Nat.le_trans mssBound oldCongestion.1, oldCongestion.2⟩
                             have generation : row1.generation = row.generation := by rw [rowShape]
                             have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
                                 (l ++ [.clockTick t]) (reductionBatch reported current) t
