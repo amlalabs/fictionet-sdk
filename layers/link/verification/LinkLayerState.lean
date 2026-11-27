@@ -513,6 +513,71 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
       cases when : row.asked <;> simp [isSpaced, when, past]
     · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [past]⟩
 
+/-- The first empty scan skips slots which still carry a cooldown deadline. -/
+theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
+    ∃ index, fictionet_layer_link.Link.first_empty Mem s = ok index ∧
+      index.val ≤ 8 ∧
+      (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
+        row.kept = .Empty ∧ row.until = 0#u64) ∧
+      (∀ prior, prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
+        ¬ (row.kept = .Empty ∧ row.until = 0#u64)) := by
+  have size : s.neighbours.val.length = 8 := s.neighbours.property
+  have sliceSize : s.neighbours.to_slice.len = 8#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Slice.length, Array.val_to_slice, size]
+  have scan : ∀ (fuel : Nat) (at' : Usize), 8 - at'.val = fuel → at'.val ≤ 8 →
+      ∃ index, fictionet_layer_link.Link.first_empty_loop s.neighbours.to_slice at' = ok index ∧
+        at'.val ≤ index.val ∧ index.val ≤ 8 ∧
+        (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
+          row.kept = .Empty ∧ row.until = 0#u64) ∧
+        (∀ prior, at'.val ≤ prior → prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
+          ¬ (row.kept = .Empty ∧ row.until = 0#u64)) := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro at' remaining bound
+      have atEnd : ¬ at' < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.first_empty_loop.eq_1, sliceSize, ite_eq_right atEnd]
+      exact ⟨8#usize, rfl, by scalar_tac, by scalar_tac,
+        fun small => by scalar_tac, fun prior lower upper => by scalar_tac⟩
+    | succ fuel ih =>
+      intro at' remaining bound
+      have inside : at' < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.first_empty_loop.eq_1, sliceSize, ite_eq_left inside]
+      have memberBound : at'.val < s.neighbours.val.length := by rw [size]; omega
+      obtain ⟨row, read, item⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec s.neighbours.to_slice at'
+          (by simpa [Slice.length, Array.val_to_slice] using memberBound))
+      rw [read, Std.bind_ok]
+      have entry : s.neighbours.val[at'.val]? = some row := by
+        rw [List.getElem?_eq_getElem memberBound]
+        simp only [Array.val_to_slice] at item
+        rw [item]
+      by_cases fresh : row.kept = .Empty ∧ row.until = 0#u64
+      · simp only [fresh.1, fresh.2, Std.bind_ok, ↓reduceIte]
+        exact ⟨at', rfl, le_refl _, bound, fun _ => ⟨row, entry, fresh⟩, by omega⟩
+      · obtain ⟨next, add, nextValue⟩ := LinkStationSend.ok_of_spec
+          (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+        obtain ⟨index, finished, fromNext, upper, found, skipped⟩ :=
+          ih next (by scalar_tac) (by scalar_tac)
+        refine ⟨index, ?_, by omega, upper, found, ?_⟩
+        · cases kept : row.kept with
+          | Empty =>
+            have cooled : row.until ≠ 0#u64 := fun h => fresh ⟨kept, h⟩
+            simp only [kept, Std.bind_ok, cooled, ↓reduceIte, add, finished]
+          | Unresolved | Resolved =>
+            simp only [kept, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, finished]
+        · intro prior lower earlier candidate candidateEntry
+          by_cases current : prior = at'.val
+          · rw [current, entry, Option.some.injEq] at candidateEntry
+            rw [← candidateEntry]
+            exact fresh
+          · exact skipped prior (by scalar_tac) earlier candidate candidateEntry
+  obtain ⟨index, run, -, bound, found, skipped⟩ := scan 8 0#usize (by decide) (by decide)
+  unfold fictionet_layer_link.Link.first_empty
+  rw [mem_nb_ref, Std.bind_ok, run]
+  exact ⟨index, rfl, bound, found, fun prior => skipped prior (Nat.zero_le _)⟩
+
 private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
       ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
