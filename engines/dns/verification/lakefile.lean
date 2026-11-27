@@ -99,3 +99,11 @@ package engineDns where
 -- RFC 2181 9 over every run: a truncated reply is never used; over TCP the
 -- lookup ends, over UDP it ends or goes on over TCP at once.
 @[default_target] lean_lib DnsResolverTruncation
+-- The lookup table's slots: each slot named once, the live rows by list position.
+@[default_target] lean_lib DnsResolverSlots
+-- What a run shows of each lookup, and what every state keeps of the lookups' lives.
+@[default_target] lean_lib DnsResolverLog
+-- What one send and one reply do to a lookup's row, for the log invariant.
+@[default_target] lean_lib DnsResolverLogRows
+-- Inv2 through the engine's functions.
+@[default_target] lean_lib DnsResolverLogInv
