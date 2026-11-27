@@ -3,6 +3,7 @@ import TcpLayerTopCloseArriveSyncSpec
 import TcpLayerTopCloseArriveAckSyncSpec
 import TcpLayerTopDataProcText
 import TcpLayerTopCloseArriveTextSpec
+import TcpLayerTopDataGeneralPredictedFall
 
 /-! # Classifying a run of `arrive_open_general_with` (`TcpLayerTopDataGeneralClassifyRun`)
 
@@ -454,6 +455,50 @@ theorem established_advancing_ack_go
     una.trans (ite_eq_left advancing), recv⟩
 
 #print axioms established_advancing_ack_go
+
+/-- The option-aware receive on an established row with a backed FIN
+reaches general receive and selects an advancing ACK continuation. The
+selected CE value agrees with the arrival whenever ECN is active. -/
+theorem arrive_open_options_advancing_ack_with_backed_fin
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
+    {ends : conn.Ends} {ce : Bool} {now : U64} {reply : arrive.Reply} {ack : U64}
+    (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
+    (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (lift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ends ce now =
+      ok (reply, final)) :
+    ∃ sacks sackLen marked afterAck,
+      arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
+      afterAck.state = .Established ∧ afterAck.send.una = ack ∧ afterAck.recv = c.recv ∧
+      (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) := by
+  have notWaiting : c.state ≠ .TimeWait := by rw [established]; intro h; cases h
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded sg bytes ends ce now
+    notWaiting] at run
+  have selected : ∃ sacks sackLen marked,
+      arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
+      (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) := by
+    split_ifs at run with selected
+    · exact ⟨decoded.options.sack, decoded.options.sack_len, ce, run, id, fun marked _ => marked⟩
+    · have general := TcpLayerTopDataGeneralPredictedFall.arrive_open_with_backed_fin
+        iR iM eR eM c final reply sg bytes lwE backed run
+      refine ⟨Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, 0#u8, false, general, ?_, ?_⟩
+      · intro impossible
+        cases impossible
+      · intro marked enabled
+        change c.incarnation.agreed.ecn = .On at enabled
+        simp [marked, enabled] at selected
+  obtain ⟨sacks, sackLen, marked, general, ceForward, ceBack⟩ := selected
+  obtain ⟨afterAck, ackRun, state, una, recv⟩ :=
+    established_advancing_ack_go lwB lwE (sack := sacks) (sackLen := sackLen)
+      env established lift advancing sent
+  exact ⟨sacks, sackLen, marked, afterAck, general, ackRun, state, una, recv, ceForward, ceBack⟩
+
+#print axioms arrive_open_options_advancing_ack_with_backed_fin
 
 /-- The actual advancing ACK continuation retains its timer up to text processing. -/
 theorem ack_stage_text_retransmit_with_frame
