@@ -2707,6 +2707,81 @@ def EncodableSound : Prop :=
           (data.val + data_len.val) = .ok (rd, tbl) ∧
         Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd)
 
+theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 : Frame o1 o2 m1)
+    (hm : m ≤ m1) : Frame o o2 m := by
+  obtain ⟨a1, b1, c1⟩ := h1
+  obtain ⟨a2, b2, c2⟩ := h2
+  refine ⟨a1, by omega, ?_⟩
+  rw [c1, show o1.take m = (o1.take m1).take m by rw [List.take_take, Nat.min_eq_left hm], c2,
+    List.take_take, Nat.min_eq_left hm]
+
+/-- After the two appends of `add_record`: the invariant, the octets kept below
+the old mark, and the owner and RDATA in place. -/
+theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s s1 s2 : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (x y : Slice U8)
+    (at1 at2 : Usize)
+    (h1 : responder.store.Server.append MI s x = ok (.Ok at1, s1))
+    (h2 : responder.store.Server.append MI s1 y = ok (.Ok at2, s2)) :
+    StoreGood MI config s2 ∧ at1 = s.octets_len ∧ at2.val = s.octets_len.val + x.length ∧
+    s2.octets_len.val = s.octets_len.val + x.length + y.length ∧
+    Frame (octetsOf MI s) (octetsOf MI s2) s.octets_len.val ∧
+    Dns.slice (octetsOf MI s2) s.octets_len.val x.length = wireOf x.val ∧
+    Dns.slice (octetsOf MI s2) at2.val y.length = wireOf y.val ∧
+    s2.octets_len.val ≤ (octetsOf MI s2).length ∧
+    s2.zones_len = s.zones_len ∧ s2.records_len = s.records_len ∧ s2.config = s.config ∧
+    s2.arenas.zones = s.arenas.zones ∧ s2.arenas.records = s.arenas.records ∧
+    s2.arenas.blocked = s.arenas.blocked ∧ s2.blocked_len = s.blocked_len ∧
+    s2.arenas.stage = s.arenas.stage ∧ s2.arenas.sections = s.arenas.sections ∧
+    (∀ z, zoneRRs MI s2 z = zoneRRs MI s z) ∧ (dataOf MI s2) = dataOf MI s ∧
+    DnsResponderRun.zoneRows MI s2 = DnsResponderRun.zoneRows MI s ∧
+    recordRows MI s2 = recordRows MI s ∧ blockedRows MI s2 = blockedRows MI s ∧
+    (∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr) := by
+  have hmark := hg.sizes.octets
+  obtain ⟨t1, n1, rfl, hl1, rfl, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
+  have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
+    have := hl1; rw [ho1] at this
+    simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
+    simp only [Slice.length]; omega
+  have ho1' : octetsOf MI { s with octets_len := n1, arenas := { s.arenas with octets := t1 } } =
+      (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
+        (octetsOf MI s).drop (s.octets_len.val + (wireOf x.val).length) := by
+    rw [ho1]; simp [wireOf, Slice.length]
+  obtain ⟨hf1, hlen1, hsl1⟩ := frame_of_append ho1' (by simp [wireOf]; exact hroom1)
+  have hg1 := good_of_octets MI hg t1 n1 hf1 (by omega) hl1 (by omega)
+  set s1 := ({ s with octets_len := n1, arenas := { s.arenas with octets := t1 } } :
+    responder.Server M Z R B O S X) with hs1
+  obtain ⟨t2, n2, rfl, hl2, hat2, hn2, ho2⟩ := append_spec MI hlaw.2.2.2.1 s1 _ y _ h2
+  have hm1 : s1.octets_len.val ≤ (octetsOf MI s1).length := by
+    rw [hl1]; have e : s1.octets_len = n1 := by rw [hs1]
+    rw [e]; omega
+  have hroom2 : s1.octets_len.val + y.length ≤ (octetsOf MI s1).length := by
+    have := hl2; rw [ho2] at this
+    simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
+    simp only [Slice.length]; omega
+  have ho2' : octetsOf MI { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } } =
+      (octetsOf MI s1).take s1.octets_len.val ++ wireOf y.val ++
+        (octetsOf MI s1).drop (s1.octets_len.val + (wireOf y.val).length) := by
+    rw [ho2]; simp [wireOf, Slice.length]
+  obtain ⟨hf2, hlen2, hsl2⟩ := frame_of_append ho2' (by simp [wireOf]; exact hroom2)
+  have hn1v : s1.octets_len.val = s.octets_len.val + x.length := hn1
+  have hg2 := good_of_octets MI hg1 t2 n2 hf2 (by omega) hl2 (by rw [hl1]; omega)
+  have hf12 := frame_trans hf1 hf2 (by omega)
+  obtain ⟨-, hzr1, hzo1, hd1⟩ := dataOf_frame MI (s := s) (s' := s1) hg rfl rfl hf1
+  obtain ⟨-, hzr2, hzo2, hd2⟩ := dataOf_frame MI (s := s1)
+    (s' := { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } }) hg1 rfl rfl hf2
+  have hat2v : at2.val = s.octets_len.val + x.length := by rw [hat2]; exact hn1v
+  refine ⟨hg2, rfl, hat2v, by rw [hn2, hn1v], hf12, ?_, ?_, by rw [hl2, hl1, hn2, hn1v]; omega,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z => (hzr2 z).trans (hzr1 z), hd2.trans hd1,
+    rfl, rfl, rfl, fun z zr => ?_⟩
+  · rw [← slice_frame hf2 (by omega)]
+    simp only [wireOf, List.length_map] at hsl1
+    exact hsl1
+  · simp only [wireOf, List.length_map] at hsl2
+    rw [hat2]
+    exact hsl2
+  · intro hm
+    rw [hzo2 z zr hm, hzo1 z zr hm]
+
 end AddRecord
 
 /-! ## The constructor -/
