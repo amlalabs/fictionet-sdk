@@ -1079,38 +1079,42 @@ private theorem sent_cold_tail_fields {B E : Type}
     (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (c'.incarnation.probe_answered = c.incarnation.probe_answered ∨
       (c.incarnation.probe_answered = conn.Answered.Yes ∧ c'.incarnation.probe_answered = conn.Answered.No)) ∧
-    c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent := by
+    c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+    c'.retrans.first_handoff = c.retrans.first_handoff ∧
+    c'.ecn.timer_hold = c.ecn.timer_hold := by
   unfold TcpLayerTopTimersEmitSent.sentColdTail at h
   obtain ⟨self1, hs1, h⟩ := bind_ok_inv h
   have hs1_f : self1 = { c with incarnation.probe_answered := self1.incarnation.probe_answered, incarnation.retrans := self1.incarnation.retrans } ∧
       (self1.incarnation.probe_answered = c.incarnation.probe_answered ∨
-        (c.incarnation.probe_answered = conn.Answered.Yes ∧ self1.incarnation.probe_answered = conn.Answered.No)) := by
+        (c.incarnation.probe_answered = conn.Answered.Yes ∧ self1.incarnation.probe_answered = conn.Answered.No)) ∧
+      self1.retrans.first_handoff = c.retrans.first_handoff := by
     split at hs1
     · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at hs1
       obtain rfl := ok_inj hs1
       split
-      · exact ⟨rfl, Or.inl rfl⟩
+      · exact ⟨rfl, Or.inl rfl, rfl⟩
       · dsimp only
         split
-        · refine ⟨rfl, ?_⟩
+        · refine ⟨rfl, ?_, rfl⟩
           cases c.incarnation.probe_answered
           · exact Or.inl rfl
           · exact Or.inr ⟨rfl, rfl⟩
-        · exact ⟨rfl, Or.inl rfl⟩
-    · obtain rfl := ok_inj hs1; exact ⟨rfl, Or.inl rfl⟩
+        · exact ⟨rfl, Or.inl rfl, rfl⟩
+    · obtain rfl := ok_inj hs1; exact ⟨rfl, Or.inl rfl, rfl⟩
   obtain ⟨⟨e, b⟩, heb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have he_eq : e = self1.incarnation.agreed.ecn := by
     cases he : self1.incarnation.agreed.ecn <;> rw [he] at heb <;> exact (Prod.mk.inj (ok_inj heb)).1.symm
   simp only [lift, bind_ok] at h
   obtain ⟨self2, hs2, h⟩ := bind_ok_inv h
   have hs2_f : self2 = { self1 with incarnation.cold_mask := self2.incarnation.cold_mask, incarnation.ecn := self2.incarnation.ecn } ∧
-      (self2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (self2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      self2.ecn.timer_hold = self1.ecn.timer_hold := by
     split at hs2
     · obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
       rw [run] at hs2
       obtain rfl := ok_inj hs2
-      exact ⟨by rw [he_eq], deferred⟩
-    · obtain rfl := ok_inj hs2; exact ⟨by rw [he_eq], rfl⟩
+      exact ⟨by rw [he_eq], deferred, rfl⟩
+    · obtain rfl := ok_inj hs2; exact ⟨by rw [he_eq], rfl, rfl⟩
   obtain ⟨⟨r, b1⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hr_eq : r = self2.incarnation.congestion.recovery := by
     cases hr0 : self2.incarnation.congestion.recovery <;> rw [hr0] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
@@ -1139,8 +1143,10 @@ private theorem sent_cold_tail_fields {B E : Type}
       · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl, rfl⟩
     · obtain rfl := ok_inj h; exact ⟨by rw [hs_eq, hr_eq], rfl, rfl⟩
   refine ⟨by rw [hfin.1, hs2_f.1, hs1_f.1], by rw [hfin.2.1, hsc_fields.1, hs2_f.1, hs1_f.1],
-    by rw [hfin.1, hs2_f.2, hs1_f.1], by rw [hfin.1, hs2_f.1]; exact hs1_f.2,
-    by rw [hfin.2.2, hsc_fields.2, hs2_f.1, hs1_f.1]⟩
+    by rw [hfin.1, hs2_f.2.1, hs1_f.1], by rw [hfin.1, hs2_f.1]; exact hs1_f.2.1,
+    by rw [hfin.2.2, hsc_fields.2, hs2_f.1, hs1_f.1],
+    by rw [hfin.1, hs2_f.1]; exact hs1_f.2.2,
+    by rw [hfin.1, hs2_f.2.2, hs1_f.1]⟩
 
 private theorem sent_cold_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1153,16 +1159,18 @@ private theorem sent_cold_fields {B E : Type}
     c'.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
     (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (c'.incarnation.probe_answered = c.incarnation.probe_answered ∨
-      (c.incarnation.probe_answered = conn.Answered.Yes ∧ c'.incarnation.probe_answered = conn.Answered.No)) := by
+      (c.incarnation.probe_answered = conn.Answered.Yes ∧ c'.incarnation.probe_answered = conn.Answered.No)) ∧
+    c'.retrans.first_handoff = c.retrans.first_handoff ∧
+    c'.ecn.timer_hold = c.ecn.timer_hold := by
   rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
   split at h
   · split at h
     · obtain rfl := ok_inj h
-      exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
-    · obtain ⟨h1, h2, h3, h4, _⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
-      exact ⟨h1, h2, h3, h4⟩
-  · obtain ⟨h1, h2, h3, h4, _⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
-    exact ⟨h1, h2, h3, h4⟩
+      exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
+    · obtain ⟨h1, h2, h3, h4, _, marker, hold⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
+      exact ⟨h1, h2, h3, h4, marker, hold⟩
+  · obtain ⟨h1, h2, h3, h4, _, marker, hold⟩ := sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now h
+    exact ⟨h1, h2, h3, h4, marker, hold⟩
 
 private theorem sent_cold_count {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1179,9 +1187,9 @@ private theorem sent_cold_count {B E : Type}
     split at run
     · obtain rfl := ok_inj run
       rfl
-    · exact (sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now run).2.2.2.2
+    · exact (sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now run).2.2.2.2.1
   · rw [ite_eq_right (by assumption)]
-    exact (sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now run).2.2.2.2
+    exact (sent_cold_tail_fields iR iM eR eM _ c' pl pm endSeq now run).2.2.2.2.1
 
 private theorem scIW_count_congr {B E : Type} (c d : conn.Conn B E)
     (pl : output.Plan) (prevMax endSeq : U64)
@@ -1197,7 +1205,8 @@ private theorem sent_idle_restart_fields {B E : Type}
     (c c' : conn.Conn B E) (idle rto : U64)
     (h : output.Conn.sent_idle_restart iR iM eR eM c idle rto = ok c') :
     c' = { c with incarnation.congestion := c'.incarnation.congestion, incarnation.cc := c'.incarnation.cc, incarnation.ecn := c'.incarnation.ecn, incarnation.cold_mask := c'.incarnation.cold_mask } ∧
-    (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+    c'.ecn.timer_hold = c.ecn.timer_hold := by
   unfold output.Conn.sent_idle_restart at h
   obtain ⟨⟨c_cg, c1_cb⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨⟨e, b⟩, heb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -1207,8 +1216,8 @@ private theorem sent_idle_restart_fields {B E : Type}
   · obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
     rw [run] at h
     obtain rfl := ok_inj h
-    exact ⟨by rw [he_eq], deferred⟩
-  · obtain rfl := ok_inj h; exact ⟨by rw [he_eq], rfl⟩
+    exact ⟨by rw [he_eq], deferred, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨by rw [he_eq], rfl, rfl⟩
 
 private theorem offer_window_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -1253,7 +1262,7 @@ private theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E
     by unfold resetBit; rw [h2], ?_⟩
   unfold rowSendProgress synUnsentBit resendRank; simp only [h3, h4, h10, h11, h12, h13, h14, h15]
 
-private abbrev SentTupInner (B E : Type) : Type :=
+private abbrev SentTup (B E : Type) : Type :=
     conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
     U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
@@ -1265,20 +1274,7 @@ private abbrev SentTupInner (B E : Type) : Type :=
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
-private abbrev SentTup (B E : Type) : Type :=
-    conn.State × Bool × conn.Idle × conn.Resend × conn.KeepAlive × U32 ×
-    U8 × Bool × U16 × U64 × U64 × conn.Ends × U64 × Usize × conn.Agreed ×
-    U64 × U64 × U64 × U64 × U64 × U64 ×
-    U64 × U64 × U64 × U64 × U64 × U64 × U64 × U64 × conn.Fin ×
-    conn.Receiving × congestion.Congestion × fictionet_core.rtt.Tcp × fictionet_core.rtt.TcpConfig ×
-    conn.Opened × conn.Isn × U8 × conn.Answered ×
-    U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
-    conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
-    conn.SendCold × conn.RecvCold × conn.Cc × Bool × conn.Settings ×
-    Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
-    assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
-
-private def tupToConnInner {B E : Type} : SentTupInner B E → conn.Conn B E
+private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
   | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
@@ -1300,27 +1296,6 @@ private def tupToConnInner {B E : Type} : SentTupInner B E → conn.Conn B E
         retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar },
       settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
-
-private def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
-  | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
-    lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
-    retransmit, persist, timeWait, ack, idleTimer, wake,
-    iss, una, next, max, window, wl1, wl2, maxWindow, fin,
-    recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
-    lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
-    owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
-    recvBuffer, early, changedTimer) =>
-    tupToConnInner
-      (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
-    lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
-    retransmit, persist, timeWait, ack, idleTimer, wake,
-        { iss, una, next, max, window, wl1, wl2, max_window := maxWindow, fin },
-       recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
-    lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
-    retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
-    owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
-    recvBuffer, early, changedTimer)
 
 /-- The translated step of `output.Conn.sent` before final timer settlement. -/
 private def sentTupStep {B E : Type}
@@ -1459,32 +1434,60 @@ private def sentTupStep {B E : Type}
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, tc_in)
       let (i58, rl2, es2, b14) ←
-        if (end1 != plan.seq) && ((i43 = seq.FAR) ||
-          (prev_max = s4.una))
+        if (end1 != plan.seq) && ((self5.incarnation.timers.retransmit = seq.FAR) ||
+          (prev_max = self5.incarnation.send.una))
         then
           do
-          let rl3 ←
-            if (i43 = seq.FAR) || es1.timer_hold
+          let (fh, first_deferred) ←
+            match rl1.first_handoff with
+            | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+            | conn.FirstHandoff.Deferred =>
+              ok (conn.FirstHandoff.Deferred, true)
+          let (i59, i60, fh1, b15, es3) ←
+            if first_deferred
             then
-              ok
-                {
-                  rl1
-                    with
-                    una_since := now,
-                    retransmissions := 0#u8,
-                    r1_advised := false
-                }
-            else ok rl1
-          let «at» ← lift (core.num.U64.saturating_add now rto)
-          let (i59, b15) ←
-            if (i43 = seq.FAR) || («at» > i43)
-            then ok («at», true)
+              do
+              let fh2 ←
+                if end1 > prev_max
+                then ok conn.FirstHandoff.None
+                else ok fh
+              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+            else
+              do
+              let (i61, i62, b16) ←
+                if (i43 = seq.FAR) || es1.timer_hold
+                then ok (now, 0#u8, false)
+                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+              ok (i61, i62, fh, b16, es1)
+          let (es4, at1) ←
+            if first_deferred
+            then
+              do
+              let i61 ←
+                if es3.timer_hold
+                then ok i43
+                else ok (core.num.U64.saturating_add now rto)
+              ok (es3, i61)
+            else
+              do
+              let at2 ← lift (core.num.U64.saturating_add now rto)
+              ok (es3, at2)
+          let (i61, b16) ←
+            if (i43 = seq.FAR) || (at1 > i43)
+            then ok (at1, true)
             else ok (i43, timer_changed2)
-          ok (i59, rl3, es1, b15)
+          ok (i61,
+            {
+              rl1
+                with
+                una_since := i59,
+                retransmissions := i60,
+                first_handoff := fh1,
+                r1_advised := b15
+            }, es4, b16)
         else ok (i43, rl1, es1, timer_changed2)
       ok (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
-        i58, i44, i45, i46, i47, i48, s4.iss, s4.una, s4.next, s4.max,
-        s4.window, s4.wl1, s4.wl2, s4.max_window, s4.fin, r10, c2, t1, tc1, o2,
+        i58, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2,
         i49, i50, a3, i51, i52, i53, i54, i55, o3, rl2, kr1, cl1, es2, sc1,
         rc1, c3, b10, s5, b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14,
         r15, r16, b14)
@@ -1499,11 +1502,7 @@ private def sentTupStep {B E : Type}
         self5.incarnation.agreed, self5.incarnation.timers.retransmit,
         self5.incarnation.timers.persist, self5.incarnation.timers.time_wait,
         self5.incarnation.timers.ack, self5.incarnation.timers.idle,
-        self5.incarnation.timers.wake, self5.incarnation.send.iss,
-        self5.incarnation.send.una, self5.incarnation.send.next,
-        self5.incarnation.send.max, self5.incarnation.send.window,
-        self5.incarnation.send.wl1, self5.incarnation.send.wl2,
-        self5.incarnation.send.max_window, self5.incarnation.send.fin,
+        self5.incarnation.timers.wake, self5.incarnation.send,
         self5.incarnation.recv, self5.incarnation.congestion,
         self5.incarnation.rtt, self5.incarnation.rtt_config,
         self5.incarnation.opened, self5.incarnation.isn,
@@ -1546,6 +1545,7 @@ private theorem sent_tup_facts_with_timer {B E : Type}
      (cp.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∨
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
      (end1 ≠ plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
+       ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max)) ∧
     (tupToConn tup).send_cold.iw_sent = if plan.text > 0#u64 then
        if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
@@ -1563,7 +1563,7 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       omega
     obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
     have htup2_f :
-        let c2 := tupToConnInner tup2
+        let c2 := tupToConn tup2
         c2.incarnation.state = self5.incarnation.state ∧ c2.incarnation.ack_owed = self5.incarnation.ack_owed ∧ c2.incarnation.resend = self5.incarnation.resend ∧
         c2.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧ c2.incarnation.send = self5.incarnation.send ∧ c2.incarnation.rtt = self5.incarnation.rtt ∧
         c2.incarnation.isn = self5.incarnation.isn ∧ c2.incarnation.probes_unanswered = self5.incarnation.probes_unanswered ∧
@@ -1578,13 +1578,15 @@ private theorem sent_tup_facts_with_timer {B E : Type}
           c2.incarnation.tw_at_far = self5.incarnation.tw_at_far) ∧ c2.incarnation.timers.ack = self5.incarnation.timers.ack ∧
         c2.incarnation.timers.idle = self5.incarnation.timers.idle ∧
         (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        c2.incarnation.send_cold.iw_sent = if plan.text > 0#u64 then
+        (c2.incarnation.send_cold.iw_sent = if plan.text > 0#u64 then
        if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
          if (self5.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
          then (TcpLayerTopTimersEmitSent.scIW self5 plan prev_max end1).iw_sent
          else self5.incarnation.send_cold.iw_sent
        else self5.incarnation.send_cold.iw_sent
-     else self5.incarnation.send_cold.iw_sent := by
+     else self5.incarnation.send_cold.iw_sent) ∧
+        c2.retrans.first_handoff = self5.retrans.first_handoff ∧
+        c2.ecn.timer_hold = self5.ecn.timer_hold := by
       split at htup2
       · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
         simp only [lift, bind_ok] at htup2
@@ -1595,11 +1597,13 @@ private theorem sent_tup_facts_with_timer {B E : Type}
             self6_t.incarnation.send_cold.rxt = self5.incarnation.send_cold.rxt ∧
             (self6_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
             (self6_t.incarnation.probe_answered = self5.incarnation.probe_answered ∨
-              (self5.incarnation.probe_answered = conn.Answered.Yes ∧ self6_t.incarnation.probe_answered = conn.Answered.No)) := by
+              (self5.incarnation.probe_answered = conn.Answered.Yes ∧ self6_t.incarnation.probe_answered = conn.Answered.No)) ∧
+            self6_t.retrans.first_handoff = self5.retrans.first_handoff ∧
+            self6_t.ecn.timer_hold = self5.ecn.timer_hold := by
           split at hs6_t
           · exact sent_cold_fields iR iM eR eM
               { self5 with incarnation.send_cold.largest_flight_segment := largest } self6_t plan prev_max end1 now hs6_t
-          · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
+          · obtain rfl := ok_inj hs6_t; exact ⟨rfl, rfl, rfl, Or.inl rfl, rfl, rfl⟩
         have hs6_count : self6_t.incarnation.send_cold.iw_sent =
             if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
               if (self5.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -1620,77 +1624,113 @@ private theorem sent_tup_facts_with_timer {B E : Type}
         obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
         obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
         have hs7_f : self7_t = { self6_t with incarnation.congestion := self7_t.incarnation.congestion, incarnation.cc := self7_t.incarnation.cc, incarnation.ecn := self7_t.incarnation.ecn, incarnation.cold_mask := self7_t.incarnation.cold_mask } ∧
-            (self7_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self6_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+            (self7_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self6_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+            self7_t.ecn.timer_hold = self6_t.ecn.timer_hold := by
           split at hs7_t
           · obtain ⟨_, _, hs7_t⟩ := bind_ok_inv hs7_t
             exact sent_idle_restart_fields iR iM eR eM self6_t self7_t _ _ hs7_t
-          · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl⟩
+          · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
-        dsimp only [tupToConnInner]
+        dsimp only [tupToConn]
         refine ⟨by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.2.2,
+          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.2.2.1,
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.1, by rw [hs7_f.1, hs6_f.1],
           ⟨by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1]⟩,
           by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.2, hs6_f.2.2.1], by
+          by rw [hs7_f.2.1, hs6_f.2.2.1], by
             rw [ite_eq_left (by assumption)]
             rw [hs7_f.1]
-            exact hs6_count⟩
+            exact hs6_count,
+          by rw [hs7_f.1]; exact hs6_f.2.2.2.2.1,
+          hs7_f.2.2.trans hs6_f.2.2.2.2.2⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl⟩
+          rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl⟩
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨i56, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     obtain rfl := ok_inj htup
-    dsimp only [tupToConn, tupToConnInner] at htup2_f ⊢
+    dsimp only [tupToConn] at htup2_f ⊢
     have inner_timer : i39_t = self5.incarnation.timers.retransmit :=
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have allocated : (core.num.U64.saturating_add now rto).val =
         min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max := by
       rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
-    have timer_info :
-        (i56 = self5.incarnation.timers.retransmit ∨ i56.val =
-          min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
-        (end1 ≠ plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
-          i56.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) := by
+    have innerMarker : rl1_t.first_handoff = self5.retrans.first_handoff :=
+      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have innerHold : es1_t.timer_hold = self5.ecn.timer_hold :=
+      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+    have timerPick :
+        (i56 = self5.timers.retransmit ∨ i56 = core.num.U64.saturating_add now rto) ∧
+        (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
+          ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+          i56 = core.num.U64.saturating_add now rto) := by
       split at hi56
-      · obtain ⟨_, _, hi56⟩ := bind_ok_inv hi56
-        simp only [lift, bind_ok] at hi56
-        obtain ⟨⟨i67, _⟩, hi67, hi56⟩ := bind_ok_inv hi56
+      · obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
+        simp only [uncurry_apply_pair] at hi56
+        obtain ⟨⟨origin, count, marker, r1, hold⟩, clock, hi56⟩ := bind_ok_inv hi56
+        simp only [uncurry_apply_pair] at hi56
+        obtain ⟨⟨ecn, deadline⟩, select, hi56⟩ := bind_ok_inv hi56
+        simp only [uncurry_apply_pair] at hi56
+        obtain ⟨⟨value, _⟩, write, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
-        split at hi67
-        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
-          exact ⟨Or.inr allocated, fun _ _ => allocated⟩
-        · rename_i no_allocate
-          obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
-          refine ⟨Or.inl inner_timer, fun _ was_far => ?_⟩
-          simp [inner_timer, was_far] at no_allocate
-      · rename_i no_arm
+        have selected : (deadline = i39_t ∨ deadline = core.num.U64.saturating_add now rto) ∧
+            (¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+              deadline = core.num.U64.saturating_add now rto) := by
+          cases observed : rl1_t.first_handoff <;> simp [observed] at handoff
+          · obtain ⟨rfl, rfl⟩ := handoff
+            simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at select
+            have eq := (Prod.mk.inj (ok_inj select)).2
+            exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
+          · obtain ⟨rfl, rfl⟩ := handoff
+            simp only [↓reduceIte] at clock select
+            split at clock
+            all_goals
+              simp only [bind_ok] at clock
+              have hold_eq : es1_t = hold :=
+                congrArg (fun fields => fields.2.2.2.2) (ok_inj clock)
+              subst hold
+              split at select
+              · rename_i held
+                simp only [bind_ok] at select
+                have eq := (Prod.mk.inj (ok_inj select)).2
+                exact ⟨Or.inl eq.symm, fun allowed =>
+                  (allowed ⟨innerMarker.symm.trans observed, innerHold.symm.trans held⟩).elim⟩
+              · simp only [bind_ok] at select
+                have eq := (Prod.mk.inj (ok_inj select)).2
+                exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
+        split at write
+        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
+          exact ⟨selected.1.imp (·.trans inner_timer) id, fun _ _ => selected.2⟩
+        · rename_i noUpdate
+          obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
+          refine ⟨Or.inl inner_timer, fun _ far _ => ?_⟩
+          simp [inner_timer, far] at noUpdate
+      · rename_i noArm
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
-        refine ⟨Or.inl inner_timer, fun occupies was_far => ?_⟩
-        simp [bne_iff_ne.mpr occupies, inner_timer, was_far] at no_arm
+        refine ⟨Or.inl inner_timer, fun occupied far _ => ?_⟩
+        simp [bne_iff_ne.mpr occupied, far] at noArm
+    have timer_info :
+        (i56 = self5.timers.retransmit ∨ i56.val =
+          min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
+        (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
+          ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+          i56.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) :=
+      ⟨timerPick.1.imp id (fun next => (congrArg UScalar.val next).trans allocated),
+        fun occupied far allowed => (congrArg UScalar.val (timerPick.2 occupied far allowed)).trans allocated⟩
     have hi56_le : timerReached i56 now ≤ timerReached self5.incarnation.timers.retransmit now := by
-      split at hi56
-      · obtain ⟨_, _, hi56⟩ := bind_ok_inv hi56
-        simp only [lift, bind_ok] at hi56
-        obtain ⟨⟨i67, _⟩, hi67, hi56⟩ := bind_ok_inv hi56; simp only [uncurry_apply_pair] at hi56
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
-        split at hi67
-        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
-          rw [timerReached_sat_add_pos now rto hrto_pos]; exact Nat.zero_le _
-        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi67)
-          rw [htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
-        rw [htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      rcases timerPick.1 with kept | updated
+      · rw [kept]
+      · rw [updated, timerReached_sat_add_pos now rto hrto_pos]
+        exact Nat.zero_le _
     exact ⟨⟨htup2_f.1, htup2_f.2.1, htup2_f.2.2.1, htup2_f.2.2.2.1,
       by cases s4_t; exact htup2_f.2.2.2.2.1,
       htup2_f.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.1,
@@ -1700,12 +1740,12 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hi56_le⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+      hi56_le⟩, timer_info, htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
   · obtain rfl := ok_inj htup
     refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       ⟨rfl, rfl⟩, rfl, rfl, rfl, le_refl _⟩, ⟨Or.inl rfl, ?_⟩, ?_⟩
-    · intro occupies was_far
-      rename_i no_step
+    · rename_i no_step
+      intro occupies was_far _
       simp [bne_iff_ne.mpr occupies, was_far] at no_step
     · rename_i no_step
       have no_text : ¬ plan.text > 0#u64 := by
@@ -1715,8 +1755,8 @@ private theorem sent_tup_facts_with_timer {B E : Type}
       rw [ite_eq_right no_text]
       rfl
 
-/-- An armed SYN send preserves the existing retry clock, count, and R1
-advice state unless the native ECN hold marks a previous flight. -/
+/-- An armed SYN send preserves the existing retry clock and count
+even when the native first-handoff marker is consumed by this send. -/
 private theorem sent_tup_keeps_armed_stall {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1725,7 +1765,8 @@ private theorem sent_tup_keeps_armed_stall {B E : Type}
     (armed : row.incarnation.timers.retransmit ≠ seq.FAR)
     (unheld : row.incarnation.ecn.timer_hold = false)
     (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
-    (tupToConn tuple).incarnation.retrans = row.incarnation.retrans := by
+    (tupToConn tuple).retrans.una_since = row.retrans.una_since ∧
+      (tupToConn tuple).retrans.retransmissions = row.retrans.retransmissions := by
   unfold sentTupStep at run
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
   simp only [noText, noMore, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at run
@@ -1737,14 +1778,18 @@ private theorem sent_tup_keeps_armed_stall {B E : Type}
     obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     obtain rfl := ok_inj run
-    change retrans = row.incarnation.retrans
-    split at selected
-    · obtain ⟨⟨_, _⟩, _, selected⟩ := bind_ok_inv selected
-      simp only [uncurry_apply_pair] at selected
-      exact (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1.symm
-    · exact (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1.symm
+    change retrans.una_since = row.retrans.una_since ∧ retrans.retransmissions = row.retrans.retransmissions
+    cases marker : row.retrans.first_handoff
+    all_goals
+      simp only [marker, bind_ok, uncurry_apply_pair, armed, unheld, decide_false,
+        Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
+      repeat' (split at selected <;> simp only [bind_ok, uncurry_apply_pair] at selected)
+      all_goals
+        have eq := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
+        rw [← eq]
+        exact ⟨rfl, rfl⟩
   · obtain rfl := ok_inj run
-    rfl
+    exact ⟨rfl, rfl⟩
 
 /-- An unarmed control send initializes the native retry clock and count. -/
 private theorem sent_tup_starts_wire_retry {B E : Type}
@@ -1753,13 +1798,14 @@ private theorem sent_tup_starts_wire_retry {B E : Type}
     (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
     (tuple : SentTup B E) (noText : plan.text = 0#u64)
     (occupied : endSeq ≠ plan.seq) (unarmed : row.incarnation.timers.retransmit = seq.FAR)
+    (fresh : row.retrans.first_handoff = .None)
     (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
     (tupToConn tuple).incarnation.retrans.una_since = now ∧
       (tupToConn tuple).incarnation.retrans.retransmissions = 0#u8 := by
   unfold sentTupStep at run
   have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
   have usesSpace : (endSeq != plan.seq) = true := bne_iff_ne.mpr occupied
-  simp only [noText, noMore, usesSpace, unarmed, decide_false, decide_true,
+  simp only [noText, noMore, usesSpace, unarmed, fresh, decide_false, decide_true,
     Bool.false_or, Bool.true_or, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
     lift, bind_ok, uncurry_apply_pair] at run
   obtain ⟨_, _, result⟩ := bind_ok_inv run
@@ -1910,7 +1956,7 @@ private theorem sent_tup_cursor {B E : Type}
   · obtain ⟨_, _, htup⟩ := bind_ok_inv htup
     obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
     have htup2_c :
-        let c2 := tupToConnInner tup2
+        let c2 := tupToConn tup2
         c2.incarnation.congestion.recovery = self5.incarnation.congestion.recovery ∧ c2.incarnation.send = self5.incarnation.send ∧
         c2.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → c2.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
         c2.incarnation.send_cold.timer_resent_end.val =
@@ -1975,7 +2021,7 @@ private theorem sent_tup_cursor {B E : Type}
           · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
-        dsimp only [tupToConnInner]
+        dsimp only [tupToConn]
         have s7_send : self7_t.incarnation.send = self6_t.incarnation.send := by rw [hs7.1]
         have s7_res : self7_t.incarnation.resend = self6_t.incarnation.resend := by rw [hs7.1]
         have s7_sc : self7_t.incarnation.send_cold = self6_t.incarnation.send_cold := by rw [hs7.1]
@@ -1996,7 +2042,7 @@ private theorem sent_tup_cursor {B E : Type}
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨_, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     obtain rfl := ok_inj htup
-    dsimp only [tupToConn, tupToConnInner] at htup2_c ⊢
+    dsimp only [tupToConn] at htup2_c ⊢
     exact ⟨htup2_c.1, by cases s4_t; exact htup2_c.2.1, htup2_c.2.2.1, htup2_c.2.2.2.1,
       htup2_c.2.2.2.2⟩
   · rename_i hno
@@ -3320,7 +3366,7 @@ private theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64
 private def sentTupChanged {B E : Type} : SentTup B E → Bool
   | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, changedTimer) => changedTimer
+    _, changedTimer) => changedTimer
 
 /-- The native send continuation after its text and retransmit step. -/
 private def sentAfterTuple {B E : Type}
@@ -3595,8 +3641,7 @@ private theorem sent_walk_prefix {B E : Type}
       c.incarnation.send.max end1 now idle (sentTupChanged tup) = ok c1 := by as_aux_lemma =>
     rcases tup with ⟨state, ackOwed, idleMode, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
-    retransmit, persist, timeWait, ack, idleTimer, wake,
-    iss, una, nextSeq, maxSeq, window, wl1, wl2, maxWindow, fin,
+    retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, rtt, rttConfig, opened, isn, probesUnanswered, probeAnswered,
     lastHeard, keepAliveFrom, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, twAtFar, settings,
@@ -3687,12 +3732,12 @@ theorem sent_keeps_armed_retry {B E : Type}
     exact unheld
   have tupleKept := sent_tup_keeps_armed_stall iR iM eR eM self5 built.plan end1
     old.incarnation.send.max now tc1 tuple noText armed5 unheld5 tupleRun
-  have nativeRetry : (tupToConn tuple).incarnation.retrans = old.incarnation.retrans := by
-    rw [tupleKept, shape5, shape4, shape3, shape2, shape1]
+  have nativeRetry : self5.incarnation.retrans = old.incarnation.retrans := by
+    rw [shape5, shape4, shape3, shape2, shape1]
   obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
     sent built.plan _ _ _ _ _ _ noText remainder
-  exact ⟨clock.trans (congrArg conn.RetransLimits.una_since nativeRetry),
-    count.trans (congrArg conn.RetransLimits.retransmissions nativeRetry)⟩
+  exact ⟨clock.trans (tupleKept.1.trans (congrArg conn.RetransLimits.una_since nativeRetry)),
+    count.trans (tupleKept.2.trans (congrArg conn.RetransLimits.retransmissions nativeRetry))⟩
 
 /-- The first wire control send records its own clock and starts with no retries. -/
 theorem sent_starts_wire_retry {B E : Type}
@@ -3702,6 +3747,7 @@ theorem sent_starts_wire_retry {B E : Type}
     (noText : built.plan.text = 0#u64)
     (control : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (unarmed : old.incarnation.timers.retransmit = seq.FAR)
+    (fresh : old.retrans.first_handoff = .None)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     sent.incarnation.retrans.una_since = now ∧
       sent.incarnation.retrans.retransmissions = 0#u8 := by
@@ -3712,8 +3758,11 @@ theorem sent_starts_wire_retry {B E : Type}
   have unarmed5 : self5.incarnation.timers.retransmit = seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact unarmed
+  have fresh5 : self5.retrans.first_handoff = .None := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact fresh
   obtain ⟨origin, retries⟩ := sent_tup_starts_wire_retry iR iM eR eM self5 built.plan end1
-    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 tupleRun
+    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 fresh5 tupleRun
   obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
     sent built.plan _ _ _ _ _ _ noText remainder
   exact ⟨clock.trans origin, count.trans retries⟩
@@ -3730,6 +3779,7 @@ private theorem sent_walk {B E : Type}
         (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
           c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
         (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
+          ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
           c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max)) ∧
       (1000 ≤ c.incarnation.rtt.rto.val → c1.incarnation.send_cold.iw_sent = if built.plan.text > 0#u64 then
           if (c.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
@@ -3779,7 +3829,9 @@ private theorem sent_walk {B E : Type}
     split at hs6_cold
     · split at hs6_cold
       · split at hs6_cold
-        · exact sent_cold_fields iR iM eR eM c_tup self6_cold built.plan c.incarnation.send.max end1 now hs6_cold
+        · obtain ⟨shape, rxt, mask, probe, _, _⟩ := sent_cold_fields iR iM eR eM c_tup
+            self6_cold built.plan c.incarnation.send.max end1 now hs6_cold
+          exact ⟨shape, rxt, mask, probe⟩
         · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
       · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
     · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
@@ -3832,6 +3884,7 @@ private theorem sent_walk {B E : Type}
       (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
+        ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) := by as_aux_lemma =>
     have stage := htup_all (by rw [s5_rtt]; exact hrto)
     have final_rtt : c1.incarnation.rtt = c.incarnation.rtt := by
@@ -3857,9 +3910,14 @@ private theorem sent_walk {B E : Type}
     change (c_tup.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∨
       c_tup.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
+        ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
         c_tup.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) at info
     rw [final_timer]
-    simpa only [s5_ret, s5_rtt] using info
+    have marker : self5.retrans.first_handoff = c.retrans.first_handoff := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+    have hold : self5.ecn.timer_hold = c.ecn.timer_hold := by
+      rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+    simpa only [s5_ret, s5_rtt, marker, hold] using info
   have hcount (hrto : 1000 ≤ c.incarnation.rtt.rto.val) : c1.incarnation.send_cold.iw_sent = if built.plan.text > 0#u64 then
           if (c.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
             if (c.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -4031,7 +4089,8 @@ theorem sent_cursor {B E : Type}
   exact ⟨endSeq, cursor⟩
 
 /-- A successful send retains its retransmission timer or allocates the actual RTO
-at this clock. A sequence-occupying send allocates it whenever the old timer was FAR. -/
+at this clock. A sequence-occupying send with a FAR timer allocates a deadline
+unless ECN still holds the deferred first handoff. -/
 theorem sent_retransmit_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -4042,6 +4101,7 @@ theorem sent_retransmit_timer {B E : Type}
       (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
+        ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) := by
   obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
@@ -4053,6 +4113,8 @@ theorem sent_retransmit_armed {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (old row : conn.Conn B E) (built : output.Built)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+      old.timers.retransmit ≠ seq.FAR)
     (owedTimer : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∨
       old.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 old.rtt.rto.val)
     (run : output.Conn.sent iR iM eR eM old built now = ok row) :
@@ -4084,7 +4146,8 @@ theorem sent_retransmit_armed {B E : Type}
     rcases timer with retained | allocated
     · have oldFar := retained.symm.trans far
       rcases owedTimer with occupied | finiteOld | saturated
-      · exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar)
+      · exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar
+          (fun deferred => heldArmed deferred.1 deferred.2 oldFar))
       · exact (finiteOld oldFar).elim
       · simpa only [sameRtt] using saturated
     · exact allocatedArmed allocated
@@ -4098,6 +4161,8 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+      old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -4113,7 +4178,7 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old row s.built rto_lower (Or.inl occupied) sent
+    (effNow s now) old row s.built rto_lower heldArmed (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, sameRtt, ?_⟩
   · rw [rows]
@@ -4135,7 +4200,7 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
     (run : Tcp.write_chosen mem s now out = ok (s', out')) :
     ∃ row, SlotSome mem s' i row ∧
-      (old.incarnation.timers.retransmit = seq.FAR →
+      (old.incarnation.timers.retransmit = seq.FAR → old.retrans.first_handoff = .None →
         (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
         row.incarnation.retrans.una_since = s'.clock ∧ row.incarnation.retrans.retransmissions = 0#u8) ∧
       (old.incarnation.timers.retransmit ≠ seq.FAR → old.incarnation.ecn.timer_hold = false →
@@ -4151,9 +4216,9 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
     exact sameCount.trans counted
   · rw [rows, readBack]
     simp
-  · intro unarmed control
+  · intro unarmed fresh control
     rw [clock]
-    exact sent_starts_wire_retry _ _ _ _ (effNow s now) old row s.built noText control unarmed sent
+    exact sent_starts_wire_retry _ _ _ _ (effNow s now) old row s.built noText control unarmed fresh sent
   · intro armed unheld
     exact sent_keeps_armed_retry _ _ _ _ (effNow s now) old row s.built noText armed unheld sent
 
@@ -4193,6 +4258,8 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
+    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+      old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (run : Tcp.unsent_chosen mem s now = ok s') :
@@ -4206,7 +4273,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   let row : conn.Conn Bf Rn :=
     { next with incarnation.send_cold := { next.send_cold with timer_resent_end := old.send_cold.timer_resent_end } }
   obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old next s.built rto_lower (Or.inl occupied) sent
+    (effNow s now) old next s.built rto_lower heldArmed (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, rfl, ?_⟩
   · rw [rows]
