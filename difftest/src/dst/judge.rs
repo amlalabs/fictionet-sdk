@@ -739,16 +739,25 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     }
 }
 
+/// A Packet Too Big delivered: to whom, when, the MTU it gives (at least
+/// the family's floor), and the quoted packet's ports and destination.
+struct Told {
+    who: Direction,
+    at: i64,
+    mtu: usize,
+    ports: (u16, u16),
+    dst: std::net::IpAddr,
+}
+
 /// A side that keeps sending packets larger than a Packet Too Big it was
 /// told of, more than a second after it was told. Only a Packet Too Big
 /// whose quoted packet really was larger than the MTU it gives counts (one
 /// a router could send; RFC 5927 4.1 lets a stack ignore others). On the
 /// quoted connection RFC 1191 3 and RFC 8201 4 say MUST; on another to the
-/// same destination, RFC 1191 6.3 says the estimate SHOULD be the route's.
+/// same destination, RFC 1191 6.2 says the estimate SHOULD be the route's.
 #[allow(clippy::too_many_lines, reason = "one pass over the frames")]
 fn ptb_rule(out: &Outcome, j: &mut Judged) {
-    // (receiver, when, mtu, quoted ports)
-    let mut told: Vec<(Direction, i64, usize, (u16, u16))> = Vec::new();
+    let mut told: Vec<Told> = Vec::new();
     let mut flagged = [false; 2];
     for e in &out.events {
         let Some(f) = wire::parse(&e.frame) else {
@@ -795,7 +804,13 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                         Direction::In
                     };
                     let floor = if v6 { 1280 } else { 576 };
-                    told.push((who, e.time_us, mtu.max(floor), ports));
+                    told.push(Told {
+                        who,
+                        at: e.time_us,
+                        mtu: mtu.max(floor),
+                        ports,
+                        dst: v.dst,
+                    });
                 }
             }
             continue;
@@ -808,10 +823,13 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
         if !df || flagged[side] {
             continue;
         }
-        if let Some((_, at, mtu, ports)) = told.iter().find(|(w, at, mtu, _)| {
-            *w == e.direction && e.time_us > at + 1_000_000 && ip.total_len > *mtu
-        }) {
-            let same = *ports == (t.sport, t.dport);
+        let sender = e.direction;
+        let late = |k: &&Told| e.time_us > k.at + 1_000_000 && ip.total_len > k.mtu;
+        if let Some(&Told { at, mtu, ports, .. }) = told
+            .iter()
+            .find(|k| k.who == sender && k.dst == ip.dst && late(k))
+        {
+            let same = ports == (t.sport, t.dport);
             flagged[side] = true;
             j.findings.push(finding(
                 if same {
@@ -822,7 +840,7 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
                 if same {
                     "RFC 1191 3 / RFC 8201 4 (MUST reduce the PMTU estimate)"
                 } else {
-                    "RFC 1191 6.3 / RFC 8201 5.2 (the estimate SHOULD be kept per destination)"
+                    "RFC 1191 6.2 / RFC 8201 5.2 (the estimate SHOULD be kept per destination)"
                 },
                 if same { Level::Must } else { Level::Should },
                 if e.direction == Direction::Out {

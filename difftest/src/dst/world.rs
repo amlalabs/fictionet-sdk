@@ -1125,12 +1125,15 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         };
         let mut data = datagram[start..end].to_vec();
         if !same {
-            for b in &mut data {
-                *b ^= 0x5a;
+            // Other octets in the payload only: the UDP header stays.
+            for (at, b) in (start..end).zip(data.iter_mut()) {
+                if at >= 8 {
+                    *b ^= 0x5a;
+                }
             }
-            let mut alt = datagram[8..].to_vec();
-            alt[start - 8..end - 8].copy_from_slice(&data);
-            alternative = Some(alt);
+            let mut alt = datagram;
+            alt[start..end].copy_from_slice(&data);
+            alternative = Some(alt[8..].to_vec());
         }
         if end > start {
             pieces.push(Piece {
