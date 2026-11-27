@@ -5205,6 +5205,16 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             have endedRead : ended next.proto = ended incPath.proto := by
                               rw [protocolRead, TcpProtoSpec.ResetProgress.ended_append]
                               exact Bool.or_false _
+                            have repliesRead : owedReplies next.agreed next.proto =
+                                owedReplies incPath.agreed incPath.proto := by
+                              rw [protocolRead, agreementRead, TcpProtoSpec.ResetProgress.owedReplies_append]
+                              rfl
+                            have allowanceRead : ackAllowance next.agreed next.proto =
+                                ackAllowance incPath.agreed incPath.proto := by
+                              rw [protocolRead, agreementRead]
+                              unfold ackAllowance
+                              rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                              rfl
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
                                 .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
@@ -5227,9 +5237,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 rw [reductionProto]
                                 exact congrFun (TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _) clock
                               · exact phaseRead
-                              · change owedReplies incPath.agreed (incAfterCongestion reported current).proto = _
-                                rw [reductionProto, TcpProtoSpec.ResetProgress.owedReplies_append]
-                                rfl
+                              · exact repliesRead
                               · refine ⟨nextSyns.1, nextSyns.2.1, peerSynRead, ?_,
                                   nextSyns.2.2, settledRead, establishedRead⟩
                                 unfold passiveOpen
@@ -5303,11 +5311,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                         (sndStep incPath.agreed (sndState incPath.agreed incPath.proto)
                                           (incPath.proto, pathEvent)).una then _ else _) = _
                                   simp only [unchanged, noAdvance, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-                              · change ackAllowance next.agreed next.proto = ackAllowance incPath.agreed incPath.proto
-                                rw [protocolRead]
-                                unfold ackAllowance
-                                rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-                                rfl
+                              · exact allowanceRead
                               · have resetRead : awaitingRstClose next.proto = awaitingRstClose incPath.proto := by
                                   rw [protocolRead]
                                   unfold awaitingRstClose lastRxTx
@@ -5399,6 +5403,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 refine ⟨?_, ?_, ?_, ?_⟩
                                 · unfold listening
                                   rw [lastCallRead, projected, endedRead, peerSynRead, nextSyns.1]
+                                  rfl
                                 · unfold listens
                                   rw [lastCallRead]
                                 · rw [entriesRead, List.any_append]
@@ -5443,13 +5448,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   rfl
                             let provedFields : List TcpLayerTopFrame.Fld :=
                               [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
-                                .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync]
+                                .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync, .ack_allowance_sync]
                             have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                                 field.holds (bufLaw laws) (runsLaw laws)
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                   (slotRecordId at_ row) row1 next := by
                               simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
-                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · exact agreement
                               · intro state
                                 have four := hft
@@ -5483,6 +5488,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 simp only [TcpLayerTopFrame.Fld.holds]
                                 rw [rowShape, stampRead, bytesRead]
                                 exact matchedPath.ts_sync
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, allowanceRead, repliesRead]
+                                exact matchedPath.ack_allowance_sync
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
@@ -5774,11 +5782,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                       rw [cRead, rowShape] at member
                                       exact ⟨at_, row, hslot, idRead, member⟩
                                     · exact ⟨j, c, (clockSlot j c).mp old, idRead, member⟩
-                            have dueReplies : owedReplies next.agreed next.proto =
-                                owedReplies incPath.agreed incPath.proto := by
-                              change owedReplies incPath.agreed (incAfterCongestion reported current).proto = _
-                              rw [reductionProto, TcpProtoSpec.ResetProgress.owedReplies_append]
-                              rfl
                             have dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next := by
                               intro idx rx received needs unanswered
                               change (incAfterCongestion reported current).proto[idx]? = some (.received rx) at received
@@ -5830,7 +5833,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   fin_queued_ready := fun _ queued matched hasData => ?_
                                   unsent_progress := fun _ four notSyn hasData matched => ?_
                                   pending_reset_tracked := fun pending => ?_ }
-                              · rw [dueReplies] at pending
+                              · rw [repliesRead] at pending
                                 exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
                               · rw [rowShape] at state unsent
                                 exact readyAfter (pathDue.active_open_syn_due at_ row incPath oldActive state unsent)
