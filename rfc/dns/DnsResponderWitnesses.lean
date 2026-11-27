@@ -410,7 +410,7 @@ theorem triple_inside {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Me
     ZoneAnswerComplete z cls conf q r ∧ ZoneWildcardRules z cls conf q r ∧ NegativeSoaTtl z conf q r := by
   refine ⟨⟨hzs, fun _ _ => haa, ?_, ?_, ?_⟩, ?_, hneg⟩
   · intro _ _ _ _ _ _ _ _; rw [hrc]; decide
-  · intro _ _ _ _ _ _ _ _ _ _ c hc _ _ hct; exact absurd hct (hnc c hc)
+  · intro _ _ _ _ _ _ _ _ _ c hc _ _ hct; exact absurd hct (hnc c hc)
   · intro _ qn' hqn' _ n han _ _ a ha hac hanm hs
     rw [hq, List.mem_singleton] at hqn'
     subst hqn'
@@ -454,11 +454,11 @@ theorem zoneStructureC : ZoneStructure zoneC 1 configuredC := by
     fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [configuredC] at hr
-    rcases hr with rfl | rfl | rfl <;> simp at ht
+    rcases hr with rfl | rfl | rfl <;> simp [RRType.soa] at ht
     exact sameRR_refl _
   · intro r hr _ ht hb hne
     simp [configuredC] at hr
-    rcases hr with rfl | rfl | rfl <;> simp at ht
+    rcases hr with rfl | rfl | rfl <;> simp [RRType.ns] at ht
     exact absurd (by decide) hne
   · intro a ha ht
     simp [configuredC] at ha
