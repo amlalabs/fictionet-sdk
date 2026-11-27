@@ -548,6 +548,71 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
 
 #print axioms go_slice_ack_view_with_retransmit
 
+/-- Persist and TIME-WAIT deadlines read from the actual accepted ACK and its receive frame. -/
+theorem go_ack_persist_wake {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hest : c.state = .Established) (state : c'.state = .Established)
+    (view : ackView c' = ackView c2) (rowNow : c'.now = c2.now)
+    (stamps : c'.agreed.stamps = c2.agreed.stamps)
+    (clock : U64) (prior : PersistWake clock c) :
+    (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+    PersistWake clock c' ∧
+    c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, _, _⟩ := view
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack, step, actual, selected, _, outside, inside, _, persist, _, timeWait, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have impossible := (outside (by omega)).1
+    cases impossible
+  obtain ⟨_, _, _, _, configAck, _, _, _, _, _, una, _, next, _, _, now, _, agreed, _⟩ := inside range
+  have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
+  have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
+  obtain ⟨timeWaitAck, farAck, _⟩ := timeWait notClosing notLast
+  refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
+    farTail.trans farAck, state, rowNow.trans now, config.trans configAck⟩
+  intro finite
+  have kept : c2.timers.persist = c.timers.persist :=
+    persist.resolve_right (fun far => finite (persistTail.trans far))
+  have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (persistTail.trans (kept.trans far))
+  rcases prior oldFinite with seated | retry
+  · left
+    rw [send]
+    apply UScalar.eq_of_val_eq
+    rw [next, una]
+    by_cases advances : c.send.una.val < ack.val
+    · have follows : c.send.next < ack := by change c.send.next.val < ack.val; rw [seated]; exact advances
+      simp only [advances, follows, ↓reduceIte]
+    · simp only [advances, ↓reduceIte]
+      exact congrArg (·.val) seated
+  · right
+    refine ⟨stamps.trans ((congrArg (·.stamps) agreed).trans retry.1), ?_⟩
+    rw [persistTail, kept]
+    exact retry.2
+
+
+#print axioms go_ack_persist_wake
+
 /-- The actual ACK and receive tail keep or clear persist. A retained
 persist wake keeps its existing cursor or timestamp retry justification. -/
 theorem go_slice_persist_wake {B E : Type}
@@ -582,53 +647,12 @@ theorem go_slice_persist_wake {B E : Type}
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
-  obtain ⟨view, _, rowNow, _, state, _, stamps⟩ :=
+  obtain ⟨view, _, rowNow, _, afterState, _, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, stateTail, _⟩ := view
-  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack, step, actual, selected, _, outside, inside, _, persist, _, timeWait, _⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
-      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
-      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
-      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
-      env.cong env.rtt_valid env.rtt_bounded flight
-  rw [hgo] at selected
-  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
-  subst sameStep sameRow
-  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-    by_contra wrong
-    have impossible := (outside (by omega)).1
-    cases impossible
-  obtain ⟨_, _, _, _, configAck, _, _, _, _, _, una, _, next, _, _, now, _, agreed, _⟩ := inside range
-  have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
-  have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
-  obtain ⟨timeWaitAck, farAck, _⟩ := timeWait notClosing notLast
-  refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
-    farTail.trans farAck, stateTail.trans state, rowNow.trans now, config.trans configAck⟩
-  intro finite
-  have kept : c2.timers.persist = c.timers.persist :=
-    persist.resolve_right (fun far => finite (persistTail.trans far))
-  have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (persistTail.trans (kept.trans far))
-  rcases prior oldFinite with seated | retry
-  · left
-    rw [send]
-    apply UScalar.eq_of_val_eq
-    rw [next, una]
-    by_cases advances : c.send.una.val < ack.val
-    · have follows : c.send.next < ack := by change c.send.next.val < ack.val; rw [seated]; exact advances
-      simp only [advances, follows, ↓reduceIte]
-    · simp only [advances, ↓reduceIte]
-      exact congrArg (·.val) seated
-  · right
-    refine ⟨stamps.trans ((congrArg (·.stamps) agreed).trans retry.1), ?_⟩
-    rw [persistTail, kept]
-    exact retry.2
+  have state : c'.state = .Established := (congrArg (fun fields =>
+    fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view).trans afterState
+  exact go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
 
 #print axioms go_slice_persist_wake
 

@@ -1596,6 +1596,14 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (final.timers.retransmit ≠ seq.FAR →
       ∃ armed, armed ≤ final.now.val ∧
         min (armed + max 1000 final.rtt.rto.val) seq.FAR.val ≤ final.timers.retransmit.val) ∧
+    (final.timers.persist ≠ seq.FAR →
+      ∃ armed, armed ≤ final.now.val ∧ min (armed + 1) seq.FAR.val ≤ final.timers.persist.val) ∧
+    PersistWake s.clock final ∧
+    final.timers.time_wait = seq.FAR ∧ final.incarnation.tw_at_far = false ∧
+    (1000 ≤ final.rtt_config.minimum.val ∧
+      final.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
+          maximum := some 60000#u64 }) ∧
     final.reopen.from_tw = false ∧
     (final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR) ∧
     Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1685,7 +1693,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
   obtain ⟨retransmit, _, _, _, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
-    _, _, _, _, sendCold, ackView, _, _, rowSettings, _, _⟩ :=
+    _, _, _, tailAgreed, sendCold, ackView, _, _, rowSettings, _, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -1804,7 +1812,26 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps ack final.rtt env.rtt_valid := by
     rw [rtt]
     exact (observation synAcked).2
-  obtain ⟨_, _, _, notBefore, _⟩ := relation.witness
+  obtain ⟨witness, _, witnessRows, notBefore, _⟩ := relation.witness
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, witnessInc, witnessLast, witnessMatch, _⟩ :=
+    (witnessRows.slot_wf at_ c slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
+  have activeWitness : ActiveRowInc mem laws s witness l at_ c witnessInc :=
+    ⟨slot, oldLive, witnessLast, witnessMatch⟩
+  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq⟩ :=
+    TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
+      selectedAck establishedRow finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
+      s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
+  have persistFloor : final.timers.persist ≠ seq.FAR →
+      ∃ armed, armed ≤ final.now.val ∧ min (armed + 1) seq.FAR.val ≤ final.timers.persist.val := by
+    intro finite
+    have kept := persist.resolve_right finite
+    have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
+    obtain ⟨armed, before, floor⟩ := notBefore.persist_floor at_ c witnessInc activeWitness oldFinite
+    exact ⟨armed, by rw [finalNow]; exact before, by rw [kept]; exact floor⟩
+  have oldNotTimeWait : c.state ≠ .TimeWait := by rw [establishedRow]; intro impossible; cases impossible
+  obtain ⟨oldTimeWait, oldFarFlag⟩ := notBefore.time_wait_only at_ c slot oldNotTimeWait
+  have minRtt := notBefore.rtt_min_floor at_ c slot
   have rtoRange := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
     observed (notBefore.rtt_min_floor at_ c slot).2 oldFloor oldCap
   have nativeFlight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -1877,7 +1904,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [matched.2.1, matched.2.2.1, equal] at outstanding
     simp at outstanding
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
-    stateFacts, observed, rtoRange, finalTimers, rtoFloor, by rw [reopen]; exact leftTimeWait, finalProbe,
+    stateFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
+    timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
+    by rw [reopen]; exact leftTimeWait, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, ?_, out⟩
