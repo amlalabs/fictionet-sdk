@@ -1098,12 +1098,11 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     refine ⟨j, xr, mr, hjk, by rwa [take_snoc_le_tw tr e (by omega)],
       by rwa [take_snoc_le_tw tr e (by omega)], by rwa [take_snoc_le_tw tr e (by omega)], ?_⟩
     rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ |
-      ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+      ⟨hts_on, hticks⟩
     · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt_tw (by omega)],
         by rwa [take_snoc_le_tw tr e (by omega)], by rwa [take_snoc_le_tw tr e (by omega)], hr,
         by rwa [take_snoc_le_tw tr e (by omega)]⟩
-    · exact Or.inr ⟨by rwa [take_snoc_le_tw tr e (by omega)], ts_i, ts_s, ts_n, hts_lt,
-        by rwa [getElem?_snoc_lt_tw (by omega)], hts_r, hts_ts⟩
+    · exact Or.inr ⟨by rwa [take_snoc_le_tw tr e (by omega)], hticks⟩
   · -- RttPerRttOk
     intro i j s n xr mr hij _ hi hj hss hso hocc hsamp
     have hj_le : j < tr.length + 1 := by
@@ -2016,12 +2015,11 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       refine ⟨j, xr, mr, hjk, by rwa [take_snoc_le_tw tr1 er (by omega)],
         by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)], ?_⟩
       rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ |
-        ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+        ⟨hts_on, hticks⟩
       · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt_tw (by omega)],
           by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)], hr,
           by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
-      · exact Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)], ts_i, ts_s, ts_n, hts_lt,
-          by rwa [getElem?_snoc_lt_tw (by omega)], hts_r, hts_ts⟩
+      · exact Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)], hticks⟩
     · -- RttPerRttOk
       intro i j s n xr mr hij _ hi hj hss hso hocc hsamp
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm

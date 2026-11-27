@@ -232,8 +232,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             lt32 y (sndState a (proj tr ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a tr i s) ∨
        (tsOkNow a (proj tr) = true ∧
-        ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
-          r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
+        ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
         streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
@@ -483,15 +482,14 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         refine ⟨j, x0, m0, hjk, by rwa [take_append_le tr suf (by omega)],
           by rwa [take_append_le tr suf (by omega)],
           by rwa [take_append_le tr suf (by omega)], ?_⟩
-        rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+        rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
         · left
           exact ⟨i, s, n, hij, by rwa [getElem?_append_lt (by omega)],
             by rwa [take_append_le tr suf (by omega)],
             by rwa [take_append_le tr suf (by omega)], hr,
             by rwa [take_append_le tr suf (by omega)]⟩
         · right
-          exact ⟨by rwa [take_append_le tr suf (by omega)],
-            i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
+          exact ⟨by rwa [take_append_le tr suf (by omega)], hticks⟩
       · rw [List.getElem?_append_right (by omega)] at hk
         cases hrtt_eq : rtt with
         | none =>
@@ -537,13 +535,13 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             simpa using hlt
           · rw [htk_tr1_r]; simp
           · rw [htk_tr_r]; exact hacks
-          · rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+          · rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
             · left
               exact ⟨i, s, n, hij, by rwa [getElem?_append_lt hij],
                 by rwa [take_append_le tr _ (by omega)], by rw [htk_tr_r]; exact hout, hr,
                 by rw [htk_tr_r]; exact honce⟩
             · right
-              exact ⟨by rw [htk_tr_r]; exact hts, i, s, n, hij, by rwa [getElem?_append_lt hij], hr, htsm⟩
+              exact ⟨by rw [htk_tr_r]; exact hts, hticks⟩
     -- RttPerRttOk
     · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩

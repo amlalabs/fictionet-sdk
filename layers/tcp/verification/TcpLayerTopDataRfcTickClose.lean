@@ -202,14 +202,13 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
       by rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig,
       by rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno,
       by rw [take_snoc_of_le (by omega)]; exact hacks, ?_⟩
-    rcases hbranch with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, i, s, n, hij, hi, hdt, htsm⟩
+    rcases hbranch with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, hticks⟩
     · exact Or.inl ⟨i, s, n, hij,
         by rw [getElem?_snoc_lt (by omega)]; exact hi,
         by rw [take_snoc_of_le (by omega)]; exact hss,
         by rw [take_snoc_of_le (by omega)]; exact hocc, hdt,
         by rw [take_snoc_of_le (by omega)]; exact hok⟩
-    · exact Or.inr ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
-        i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, htsm⟩
+    · exact Or.inr ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
   · intro i j s n x m hij _ hi hj hss hso hocc hsamples
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_received t x m)

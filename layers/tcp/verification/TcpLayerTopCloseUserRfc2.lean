@@ -264,12 +264,11 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr _ (by omega)],
       by rwa [take_snoc_le tr _ (by omega)], by rwa [take_snoc_le tr _ (by omega)], ?_⟩
     rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ |
-      ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+      ⟨hts_on, hticks⟩
     · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [take_snoc_le tr _ (by omega)], by rwa [take_snoc_le tr _ (by omega)], hr,
         by rwa [take_snoc_le tr _ (by omega)]⟩
-    · exact Or.inr ⟨by rwa [take_snoc_le tr _ (by omega)], ts_i, ts_s, ts_n, hts_lt,
-        by rwa [getElem?_snoc_lt (by omega)], hts_r, hts_ts⟩
+    · exact Or.inr ⟨by rwa [take_snoc_le tr _ (by omega)], hticks⟩
   -- RttPerRttOk
   · intro i j s n x m hij _ hi hj hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
@@ -1267,12 +1266,11 @@ private theorem endpoint_snoc_close_early_core
     refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr e (by omega)],
       by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], ?_⟩
     rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ |
-      ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+      ⟨hts_on, hticks⟩
     · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
         by rwa [take_snoc_le tr e (by omega)]⟩
-    · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], ts_i, ts_s, ts_n, hts_lt,
-        by rwa [getElem?_snoc_lt (by omega)], hts_r, hts_ts⟩
+    · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
   -- RttPerRttOk
   · intro i j s n x m hij _ hi hj hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm

@@ -3057,12 +3057,11 @@ theorem endpointTraceUntimed_snoc_closed_normal
     obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
     refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr e (by omega)],
       by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], ?_⟩
-    rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+    rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
     · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
         by rwa [take_snoc_le tr e (by omega)]⟩
-    · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], i, s, n, hij,
-        by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
+    · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
   · intro i j s n x m hij _ hi hj hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
@@ -3688,12 +3687,11 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr1 rpt (by omega)],
         by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · exact Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)], hr,
           by rwa [take_snoc_le tr1 rpt (by omega)]⟩
-      · exact Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)], i, s, n, hij,
-          by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
+      · exact Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)], hticks⟩
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
@@ -4983,12 +4981,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       obtain ⟨j, x, n, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, x, n, hjk, by rwa [take_snoc_le tr e (by omega)],
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n', hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n', hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n', hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · exact Or.inl ⟨i, s, n', hij, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
           by rwa [take_snoc_le tr e (by omega)]⟩
-      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], i, s, n', hij,
-          by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
+      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
     · intro i j s n x n' hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
