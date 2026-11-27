@@ -150,12 +150,12 @@ theorem runs_prune_below_spec {E : Type}
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   obtain ⟨left, rows1, hpb, -, hlen1⟩ :=
     assemble_prune_below_total (lw.view r.rows) r.len ack hinv.len_le
-  have hok : assemble.Runs.prune_below eR eM r ack = ok { rows := back rows1, len := left } := by
+  have hok : assemble.Runs.prune_below eR eM r ack = ok { r with rows := back rows1, len := left } := by
     unfold assemble.Runs.prune_below
     simp only [hmut, hpb, bind_ok, uncurry_apply_pair]
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lw r { rows := back rows1, len := left }
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lw r { r with rows := back rows1, len := left }
     ack lo hi hinv hok
-  exact ⟨{ rows := back rows1, len := left }, by simp only [hmut, hpb, bind_ok, uncurry_apply_pair], hinv', hcap'⟩
+  exact ⟨{ r with rows := back rows1, len := left }, by simp only [hmut, hpb, bind_ok, uncurry_apply_pair], hinv', hcap'⟩
 
 /-! ## `assemble.insert`, `first_from`, `merge_from`, `add_at`, `Runs.add_at` totality + `RunsInv` -/
 
@@ -385,16 +385,15 @@ theorem runs_add_at_idx_spec {E : Type}
       (lw.view r'.rows).length = (lw.view r.rows).length ∧
       (∀ idx, at_ = some idx → idx.val < r'.len.val) ∧
       (at_ = none → r'.len = r.len) := by
-  unfold assemble.Runs.add_at
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   obtain ⟨at_, left, s1, hadd, hlen1, hidx_lt, hnone_len⟩ :=
     assemble_add_at_total_idx (lw.view r.rows) r.len start stop hinv.len_le
   obtain ⟨-, hok'⟩ := TcpLayerSackInv.assemble_add_at_inv (runsInv_to_sliceRunsOk hinv) hlo hhi hadd
   have hv : lw.view (back s1) = s1 := hback s1 hlen1
-  refine ⟨at_, { rows := back s1, len := left },
-    by simp only [hmut, hadd, bind_ok, uncurry_apply_pair], ?_, by rw [hv]; exact hlen1,
-    hidx_lt, hnone_len⟩
-  apply sliceRunsOk_to_runsInv (r := { rows := back s1, len := left })
+  have run := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop hmut hadd
+  dsimp only at run
+  refine ⟨at_, _, run, ?_, by rw [hv]; exact hlen1, hidx_lt, hnone_len⟩
+  apply sliceRunsOk_to_runsInv
   rw [hv]; exact hok'
 
 theorem runs_add_at_spec {E : Type}
