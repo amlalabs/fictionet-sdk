@@ -888,6 +888,25 @@ private theorem plateau_below_spec (mtu : U64) :
   unfold icmp.plateau_below
   repeat (first | exact ⟨_, rfl⟩ | split)
 
+/-- Quoted length presented to the IPv4 legacy plateau table by the native writer. -/
+def legacyPathMtuInput {B E : Type} (row : conn.Conn B E) (total ihl : U16) : U64 :=
+  let options := match row.agreed.stamps with | .Off => 0#u64 | .On => arrive.TIMESTAMPS_LEN
+  let send := core.num.U64.saturating_add row.agreed.send_mss options
+  let raw := if row.send_cold.path_mss < send then row.send_cold.path_mss else send
+  let current := core.num.U64.saturating_add raw 40#u64
+  let quoted := core.convert.num.FromU64U16.from total
+  if current ≤ quoted then core.num.U64.saturating_sub quoted (core.convert.num.FromU64U16.from ihl)
+  else quoted
+
+private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok result) :
+    result = if a < b then a else b := by
+  unfold seq.min64 at run
+  split at run <;> rename_i branch
+  · rw [ite_eq_left branch]
+    exact (TcpLayerScoreboard.ok_inj run).symm
+  · rw [ite_eq_right branch]
+    exact (TcpLayerScoreboard.ok_inj run).symm
+
 def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat) : Prop :=
   ∃ pmss smss cmss : U64, ∃ owes : Bool,
     pmss.val = min row.send_cold.path_mss.val (room - ip - 20) ∧
@@ -914,7 +933,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40) + 48 ≤ reported.val ∧
         PathMtuWrite row row' reported.val
           (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
-          (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
+          (match row.agreed.stamps with | .Off => 0 | .On => 12) ∧
+        (mtu = 0#u32 → quotedNetworkIpv6 row.ends.network = false →
+          quoted_total_len ≠ 0#u16 ∧
+          icmp.plateau_below (legacyPathMtuInput row quoted_total_len quoted_ihl_bytes) = ok reported)) := by
   unfold icmp.Conn.path_mtu
   have finish_tail : ∀ (room ip opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 → ip.val + 20 + opt.val < room.val →
@@ -997,6 +1019,7 @@ private theorem path_mtu_exact_with_floor {B E : Type}
     exact Nat.mod_eq_of_lt (by scalar_tac)
   have finish : ∀ (ip opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 → ip.val + 48 ≤ mtu.val →
+      (mtu = 0#u32 → quotedNetworkIpv6 row.ends.network = true) →
       ∃ row',
         (do
           let room ← lift (core.convert.num.FromU64U32.from mtu)
@@ -1026,8 +1049,11 @@ private theorem path_mtu_exact_with_floor {B E : Type}
               incarnation.agreed := { row.agreed with send_mss := i4 },
               incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
         (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
-          ip.val + 48 ≤ reported.val ∧ PathMtuWrite row row' reported.val ip.val opt.val) := by
-    intro ip opt hip hopt floor
+          ip.val + 48 ≤ reported.val ∧ PathMtuWrite row row' reported.val ip.val opt.val ∧
+          (mtu = 0#u32 → quotedNetworkIpv6 row.ends.network = false →
+            quoted_total_len ≠ 0#u16 ∧
+            icmp.plateau_below (legacyPathMtuInput row quoted_total_len quoted_ihl_bytes) = ok reported)) := by
+    intro ip opt hip hopt floor explicit
     simp only [lift, bind_ok]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := ip) (y := 20#u64) (by scalar_tac))
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := opt) (by scalar_tac))
@@ -1040,7 +1066,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         have h20 : (20#u64 : U64).val = 20 := rfl; omega
       obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from mtu) ip opt hip hopt hgt
       rw [roomRead] at hpost
-      exact ⟨row', hok, Or.inr ⟨mtu, fun _ => rfl, floor, hpost⟩⟩
+      refine ⟨row', hok, Or.inr ⟨mtu, fun _ => rfl, floor, hpost, ?_⟩⟩
+      intro zero v4
+      exact Bool.noConfusion ((explicit zero).symm.trans v4)
   have floor4 (reported : U32) (h : ¬ reported < icmp.MTU_MIN_V4) : 20 + 48 ≤ reported.val := by
     change ¬ reported.val < icmp.MTU_MIN_V4.val at h
     rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at h
@@ -1077,15 +1105,17 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-      · simp only [hfl, ↓reduceIte]; exact finish 40#u64 0#u64 (by decide) (by decide) (floor6 mtu hfl)
+      · simp only [hfl, ↓reduceIte]
+        simpa [hn] using
+          finish 40#u64 0#u64 (by decide) (by decide) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
       · simp only [hfl, ↓reduceIte]
-        simpa [arrive.TIMESTAMPS_LEN] using
-          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl)
+        simpa [arrive.TIMESTAMPS_LEN, hn] using
+          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
@@ -1120,11 +1150,21 @@ private theorem path_mtu_exact_with_floor {B E : Type}
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 0#u64 (by decide) (by decide) hgt
               rw [roomRead] at hpost
-              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, hpost⟩⟩
+              have headerSum : i1 = 40#u64 := by apply UScalar.eq_of_val_eq; scalar_tac
+              have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
+                unfold legacyPathMtuInput
+                rw [hs]
+                simp only [corrected, total, cur_pmtu, min64_readback _ _ _ hcr, headerSum]
+              refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, hpost, ?_⟩⟩
+              intro _ _
+              rw [selected]
+              exact ⟨hq0, hrep⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-        · simp only [hfl, ↓reduceIte]; exact finish 20#u64 0#u64 (by decide) (by decide) (floor4 mtu hfl)
+        · simp only [hfl, ↓reduceIte]
+          simpa [hn, hm0] using
+            finish 20#u64 0#u64 (by decide) (by decide) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
@@ -1158,13 +1198,21 @@ private theorem path_mtu_exact_with_floor {B E : Type}
                 simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
               rw [roomRead] at hpost
-              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN] using hpost)⟩⟩
+              have headerSum : i1 = 40#u64 := by apply UScalar.eq_of_val_eq; scalar_tac
+              have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
+                unfold legacyPathMtuInput
+                rw [hs]
+                simp only [corrected, total, cur_pmtu, min64_readback _ _ _ hcr, headerSum]
+              refine ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN] using hpost), ?_⟩⟩
+              intro _ _
+              rw [selected]
+              exact ⟨hq0, hrep⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
         · simp only [hfl, ↓reduceIte]
-          simpa [arrive.TIMESTAMPS_LEN] using
-            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl)
+          simpa [arrive.TIMESTAMPS_LEN, hn, hm0] using
+            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
 
 /-- Read the selected limit and all three MSS values from the native MTU write. -/
 theorem path_mtu_exact_spec {B E : Type}
@@ -1176,10 +1224,32 @@ theorem path_mtu_exact_spec {B E : Type}
         PathMtuWrite row row' reported.val
           (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
           (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
-  obtain ⟨after, run, unchanged | ⟨reported, chosen, _, write⟩⟩ :=
+  obtain ⟨after, run, unchanged | ⟨reported, chosen, _, write, _⟩⟩ :=
     path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
   · exact ⟨after, run, Or.inl unchanged⟩
   · exact ⟨after, run, Or.inr ⟨reported, chosen, write⟩⟩
+
+/-- A native IPv4 zero-MTU write uses the plateau selected after quote correction. -/
+theorem path_mtu_legacy_plateau {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row after : conn.Conn B E} {total ihl : U16}
+    (ipv4 : quotedNetworkIpv6 row.ends.network = false)
+    (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok after) :
+    after = row ∨ ∃ reported : U32, total ≠ 0#u16 ∧
+      icmp.plateau_below (legacyPathMtuInput row total ihl) = ok reported ∧
+      68 ≤ reported.val ∧ PathMtuWrite row after reported.val 20
+        (match row.agreed.stamps with | .Off => 0 | .On => 12) := by
+  obtain ⟨observed, native, result⟩ := path_mtu_exact_with_floor bR bM eR eM row 0#u32 total ihl
+  have same := TcpLayerScoreboard.ok_inj (native.symm.trans run)
+  subst observed
+  rcases result with unchanged | ⟨reported, _, floor, write, read⟩
+  · exact Or.inl unchanged
+  · obtain ⟨positive, selected⟩ := read rfl ipv4
+    cases family : row.ends.network with
+    | V4 _ _ =>
+      exact Or.inr ⟨reported, positive, selected, by simpa [family] using floor, by simpa [family] using write⟩
+    | V6 _ _ => simp [family, quotedNetworkIpv6] at ipv4
 
 /-- The native path MTU writer preserves room for the largest supported
 Timestamp option when the row already has that room. -/
@@ -1193,7 +1263,7 @@ theorem path_mtu_preserves_floor {B E : Type}
     path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
   rw [h] at run
   obtain rfl := TcpLayerArrive.ok_inj run
-  rcases outcome with unchanged | ⟨reported, _, room, write⟩
+  rcases outcome with unchanged | ⟨reported, _, room, write, _⟩
   · rwa [unchanged]
   · obtain ⟨pmss, _, _, _, path, _, _, _, _, _, _, _, shape⟩ := write
     rw [shape]
