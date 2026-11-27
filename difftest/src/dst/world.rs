@@ -1,6 +1,7 @@
-//! One run of a [`Scenario`]: the stack under test and its peer (another
-//! stack in-process, on a simulated clock, or Linux in the guest, in real
-//! time) joined by a link that applies the scenario's chaos, outages, MTU
+//! One run of a [`Scenario`].
+//!
+//! The stack under test and its peer (another stack in-process, on a
+//! simulated clock, or Linux in the guest, in real time) joined by a link that applies the scenario's chaos, outages, MTU
 //! and SYN option stripping, with the network's forged segments, ICMP
 //! errors and crafted UDP datagrams injected on time. Every application of
 //! the stack under test runs its script; the peer's run their modes.
@@ -28,7 +29,7 @@ use crate::wire::{self, Packet, Transport, flag};
 #[must_use]
 pub fn router_ip(v6: bool) -> IpAddr {
     if v6 {
-        "fd00::fe".parse().unwrap_or(IpAddr::from([0u8; 16]))
+        IpAddr::from([0xfd00, 0, 0, 0, 0, 0, 0, 0xfe])
     } else {
         IpAddr::from([10, 0, 0, 254])
     }
@@ -272,7 +273,7 @@ impl SimPeer {
     }
 }
 
-fn spec(conn: &Conn, role: Role) -> Spec {
+const fn spec(conn: &Conn, role: Role) -> Spec {
     Spec {
         role,
         mode: conn.peer.mode,
@@ -480,20 +481,21 @@ impl Peer for LinuxPeer<'_> {
             }
         }
         for (i, u) in scenario.udp.iter().enumerate() {
-            let (v6, size, seed) = match u.udp {
-                Udp::Outbound {
-                    v6,
-                    size,
-                    open: true,
-                } => (v6, size, udp_seed(scenario, i)),
-                Udp::Inbound {
-                    v6,
-                    size,
-                    open: true,
-                    ..
-                } => (v6, size, udp_seed(scenario, i)),
-                _ => continue,
+            let (Udp::Outbound {
+                v6,
+                size,
+                open: true,
+            }
+            | Udp::Inbound {
+                v6,
+                size,
+                open: true,
+                ..
+            }) = u.udp
+            else {
+                continue;
             };
+            let seed = udp_seed(scenario, i);
             let id = self.vm.command(&format!(
                 "udp recv port={} size={size} seed={seed} count=2 timeout_ms={} v6={}",
                 udp_port(scenario, i),
@@ -716,7 +718,7 @@ impl Link {
             let strips: Vec<Strip> = self
                 .strips
                 .iter()
-                .filter(|(a, b, w, _)| *w == d && ((*a, *b) == (sport, dport)))
+                .filter(|(from, to, way, _)| *way == d && *from == sport && *to == dport)
                 .map(|s| s.3)
                 .collect();
             for s in strips {
@@ -1065,14 +1067,18 @@ fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
     }
 }
 
+/// Frames to send with how long after the item's time each goes, the
+/// payload, and the payload an overlapping fragment could leave.
+type UdpFrames = (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>);
+
 /// The UDP datagram of item `i` cut into the frames the network sends, each
 /// with how long after the item's time it goes; also its payload and the
 /// payload an overlapping fragment could leave.
-fn udp_frames(
-    scenario: &Scenario,
-    i: usize,
-    to_subject: bool,
-) -> (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>) {
+#[allow(
+    clippy::too_many_lines,
+    reason = "the fragment plan applied step by step"
+)]
+fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
     let Udp::Inbound {
         v6,
         size,
@@ -1122,9 +1128,9 @@ fn udp_frames(
             for b in &mut data {
                 *b ^= 0x5a;
             }
-            let mut alt = datagram.clone();
-            alt[start..end].copy_from_slice(&data);
-            alternative = Some(alt[8..].to_vec());
+            let mut alt = datagram[8..].to_vec();
+            alt[start - 8..end - 8].copy_from_slice(&data);
+            alternative = Some(alt);
         }
         if end > start {
             pieces.push(Piece {
@@ -1271,10 +1277,10 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
                     let mut data = vec![0u8; size];
                     fill(udp_seed(scenario, i), 0, &mut data);
                     let to = SocketAddr::new(peer_ip(v6), udp_port(scenario, i));
-                    out.udp[i].payload = data.clone();
                     if let Err(e) = subject.udp_send(socket, &data, to) {
                         out.udp[i].refused = Some(e);
                     }
+                    out.udp[i].payload = data;
                 }
             }
         }
@@ -1535,6 +1541,11 @@ const fn icmp_code(icmp: Icmp, v6: bool) -> ((u8, u8), u32) {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one arm per kind of network event"
+)]
 fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mut Outcome) {
     match e.net {
         Net::Outage(d, len) => {

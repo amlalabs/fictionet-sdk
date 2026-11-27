@@ -126,6 +126,22 @@ fn read_pcap(path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `--part dst`: prints its report; gives whether Fictionet passed.
+fn run_dst(args: &Args, linux: Option<VmConfig>) -> bool {
+    let (text, ok) = dst::run_all(&dst::DstOptions {
+        seed: args.seed,
+        seeds: args.seeds,
+        linux_every: args.linux_every,
+        linux,
+        shrink: args.shrink,
+        verbose: args.verbose,
+        threads: args.threads,
+        path: args.path.clone(),
+    });
+    print!("{text}");
+    ok
+}
+
 fn main() -> ExitCode {
     let all: Vec<String> = std::env::args().collect();
     if all.len() == 3 && all[1] == "--read-pcap" {
@@ -181,21 +197,7 @@ fn main() -> ExitCode {
     if part("net") {
         cells.extend(netcases::run_all(&options, vm("vm-net", true).as_ref()));
     }
-    let mut dst_ok = true;
-    if part("dst") {
-        let (text, ok) = dst::run_all(&dst::DstOptions {
-            seed: args.seed,
-            seeds: args.seeds,
-            linux_every: args.linux_every,
-            linux: vm("vm-dst", false),
-            shrink: args.shrink,
-            verbose: args.verbose,
-            threads: args.threads,
-            path: args.path.clone(),
-        });
-        print!("{text}");
-        dst_ok = ok;
-    }
+    let dst_ok = !part("dst") || run_dst(&args, vm("vm-dst", false));
     if options.parts.iter().any(|p| p != "dst") {
         print!("{}", suite::render(&cells, started, args.verbose));
     }

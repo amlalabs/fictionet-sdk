@@ -1,7 +1,9 @@
-//! The oracles on every run: the outcome (every octet once and in order,
-//! the right ends, no hang, no busy poll), every wire rule of
-//! [`crate::monitor`] and the stream and PMTU rules here, and what UDP must
-//! and must not deliver. What the scenario lets end otherwise (an abort, a
+//! The oracles on every run.
+//!
+//! The outcome (every octet once and in order, the right ends, no hang, no
+//! busy poll), every wire rule of [`crate::monitor`] and the stream and PMTU
+//! rules here, and what UDP must and must not deliver. What the scenario
+//! lets end otherwise (an abort, a
 //! forged RST, a hard ICMP error, a closed port, crossing SYNs) is a
 //! spoiler, each named with the RFC text that allows it.
 
@@ -77,7 +79,7 @@ pub struct Judged {
     pub notes: Vec<&'static str>,
 }
 
-fn finding(
+const fn finding(
     rule: &'static str,
     rfc: &'static str,
     level: Level,
@@ -105,6 +107,11 @@ const fn hard_icmp(icmp: Icmp, v6: bool) -> bool {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    clippy::many_single_char_names,
+    reason = "one list of spoilers, each with its RFC text"
+)]
 fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'static str)> {
     let c = &s.conns[i];
     let side = &out.subject[i];
@@ -189,7 +196,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
                     "RFC 9293 3.10.7.3 (SYN-SENT checks only the ACK of a RST)",
                 )),
                 Forge::Syn => {
-                    v.push(("forged-syn", "RFC 9293 3.10.7.4 fourth check; RFC 5961 4.2"))
+                    v.push(("forged-syn", "RFC 9293 3.10.7.4 fourth check; RFC 5961 4.2"));
                 }
                 Forge::AckUnsent if !inj.receiver_synchronized => v.push((
                     "forged-ack-unsynchronized",
@@ -243,6 +250,10 @@ fn classify(s: &Scenario, out: &Outcome, i: usize) -> Class {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "the outcome checks of each connection, in order"
+)]
 fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     let stream = stream_rule(s, out);
     let sender_wrong = |d: Direction| stream.iter().any(|v| v.sender == d);
@@ -451,6 +462,10 @@ pub const TENTATIVE_US: i64 = 1_500_000;
 /// What RFC 768, 791, 1122, 4862, 5722 and 8200 say of inbound UDP item
 /// `item`.
 #[must_use]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one rule per RFC requirement, in order"
+)]
 pub fn expect(item: UdpItem) -> Expect {
     let udp = item.udp;
     if let Udp::Inbound {
@@ -556,6 +571,10 @@ pub fn expect(item: UdpItem) -> Expect {
     Expect::Once
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "the checks of each UDP item, in order"
+)]
 fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     let after_mtu = |at: i64| {
         out.mtu_changes
@@ -726,6 +745,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
 /// a router could send; RFC 5927 4.1 lets a stack ignore others). On the
 /// quoted connection RFC 1191 3 and RFC 8201 4 say MUST; on another to the
 /// same destination, RFC 1191 6.3 says the estimate SHOULD be the route's.
+#[allow(clippy::too_many_lines, reason = "one pass over the frames")]
 fn ptb_rule(out: &Outcome, j: &mut Judged) {
     // (receiver, when, mtu, quoted ports)
     let mut told: Vec<(Direction, i64, usize, (u16, u16))> = Vec::new();
