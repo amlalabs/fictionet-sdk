@@ -1537,7 +1537,6 @@ structure PendingFinObservers {B E : Type}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
   timestamps : Fld.ts_sync.holds lwB lwE l nm row inc
-  settings : Fld.settings_sync.holds lwB lwE l nm row inc
   congestion : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn : Fld.ecn_sync.holds lwB lwE l nm row inc
   owed : Fld.owed_sync.holds lwB lwE l nm row inc
@@ -1712,6 +1711,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     final.reopen.from_tw = false ∧
     (final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR) ∧
     Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.settings_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.tw_retransmit_clear.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
     RowReadyOrDeferred final ∧
@@ -2247,11 +2247,21 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [agreedAfter, protoAfter, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ quietProtocol,
       observedReceive.2.2.2]
     exact rowMatch.no_owed_rst
+  have burstEntries : ∀ e ∈ Entry.received x m :: es, TcpLayerTopDataGeneralGoLog.BurstEntry e := by
+    intro e member
+    rcases List.mem_cons.mp member with receives | later
+    · exact Or.inl ⟨x, m, receives⟩
+    · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (reacts e later)
   have calls := TcpLayerTopDataGeneralGoLog.any_call_append_burst (entries inc.log)
-    (Entry.received x m :: es) (fun e member => by
-      rcases List.mem_cons.mp member with initiates | later
-      · exact Or.inl ⟨x, m, initiates⟩
-      · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (reacts e later))
+    (Entry.received x m :: es) burstEntries
+  have settingsSync : Fld.settings_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    have frame := rowSettings.user_settings
+    simp only [receiveSettings, Prod.mk.injEq] at frame
+    obtain ⟨nagle, algorithm, r2, timeout, keepAlive, reportsSetting, tos, hop, opened⟩ := frame
+    exact (TcpLayerTopDataGeneralGoLog.go_log rowMatch burstEntries connected four
+      (by simp [finalState]) (by simp [finalState]) nagle algorithm r2 timeout keepAlive
+      reportsSetting tos hop opened (congrArg conn.Agreed.receive_mss rowSettings.agreed) sendFin).1
   have noAbort : Fld.no_abort_call.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
     dsimp only [Fld.holds]
     rw [show entries inc'.log = _ from TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es),
@@ -2589,7 +2599,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | agreed_sync => exact agreedSync
     | our_syns_ws => exact synWindows
     | ts_sync => exact other.timestamps
-    | settings_sync => exact other.settings
+    | settings_sync => exact settingsSync
     | cong_sync => exact other.congestion
     | ecn_sync => exact other.ecn
     | owed_sync => exact other.owed
@@ -2622,7 +2632,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     stateFacts, idleFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
     reopenClear, finalProbe,
-    settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
+    settingsReads, settingsSync, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, receiveUna, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
     generation, named, pair, phaseSync, notEnded, notAwaitingRst, notPendingAbort, noAbort, noOwedRst,
     listening, finCalled, finSent, sentNow, receiveMss, synWindows, scalingSync, agreedSync, pathRoom,

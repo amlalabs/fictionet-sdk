@@ -45,6 +45,7 @@ structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop wher
   settings : row.settings = c.settings
   syn_retry_limit : row.retrans.r2_syn_ms = c.retrans.r2_syn_ms
   timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
+  user_settings : receiveSettings row = receiveSettings c
 
 /-- The receive tail after `arrive_ack_with` answered `Go` with `c2`.
 The retained FIN case takes in-order text whose cap stops before the
@@ -150,7 +151,7 @@ theorem go_tail_keep {B E : Type}
     aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
-  obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
+  obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_with_karn lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
     synRetry, timestampOffset, stageRing, stageRuns, stageFin⟩ := hkeep
@@ -289,7 +290,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · have stops : CappedTextBeforeFinRun iR iM eR eM lwB lwE c5 sg textPosition := by
@@ -306,7 +307,7 @@ theorem go_tail_keep {B E : Type}
       rw [timers.shape]
       refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl⟩,
-        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset⟩,
+        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings⟩,
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
@@ -329,7 +330,8 @@ theorem go_tail_keep {B E : Type}
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
-      rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset⟩, fun hoff => ?_,
+      rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
+      rowSettings.user_settings⟩, fun hoff => ?_,
     (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
