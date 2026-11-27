@@ -1,4 +1,6 @@
-import TcpLayerTopDataProcText
+import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataProcPos
+import TcpLayerTopDataRunsMem
 
 /-! # The receive side of a processed row: clause bodies and pure lemmas (`TcpLayerTopDataGeneralGoTextSpec`)
 
@@ -60,30 +62,30 @@ def RcvSyncAt (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (a : Agreed)
       TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
       w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
     (∀ y ∈ rs.queued,
-      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
         ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
 
 /-- `RowMatchesInc.recv_buf_bytes`'s body for row `row`, log `p` and the
 `delivered` octets the user has received. -/
 def RecvBufAt (lwB : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (a : Agreed)
     (p : List Event) (delivered : Nat) : Prop :=
-  rcvdData a p = delivered + row.recv.buffer.len.val ∧
+  rcvdData a p = delivered + row.recv_buffer.len.val ∧
   row.recv.next.val - (if row.recv.fin then 1 else 0) =
     row.recv.irs.val + 1 + rcvdData a p ∧
   (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
     row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-  ∀ k, k < row.recv.buffer.len.val →
-    let b := ringByteAt lwB row.recv.buffer k
+  ∀ k, k < row.recv_buffer.len.val →
+    let b := ringByteAt lwB row.recv_buffer k
     (peerOctets a p)[delivered + k]? = some (some b) ∧
     (delivered + k, b) ∈ acceptedBytes a p
 
 /-- `RowMatchesInc.recv_early_bytes`'s body for row `row` and log `p`. -/
 def RecvEarlyAt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (a : Agreed) (p : List Event) : Prop :=
-  ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+  ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
     ∀ p', r.1 ≤ p' → p' < r.2 →
-      let k := row.recv.buffer.len.val + (p' - row.recv.next.val)
-      let b := ringByteAt lwB row.recv.buffer k
+      let k := row.recv_buffer.len.val + (p' - row.recv.next.val)
+      let b := ringByteAt lwB row.recv_buffer k
       (recvOctets a p).held.lookup (UInt32.ofNat p') = some b ∧
       (p' - (row.recv.irs.val + 1), b) ∈ acceptedBytes a p
 
@@ -179,11 +181,11 @@ theorem queued_iff_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (row : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
     (hrs : receiveState a p = some rs)
     (hqu : ∀ y ∈ rs.queued,
-      ∃ r ∈ boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      ∃ r ∈ boardOf (lwE.view row.early.rows) row.early.len,
         ∃ q, r.1 ≤ q ∧ q < r.2 ∧ y = UInt32.ofNat q)
     (hearly : RecvEarlyAt lwB lwE row a p) :
     ∀ y, y ∈ rs.queued ↔
-      y ∈ boardSeqs (boardOf (lwE.view row.recv.early.rows) row.recv.early.len) := by
+      y ∈ boardSeqs (boardOf (lwE.view row.early.rows) row.early.len) := by
   intro y
   constructor
   · intro hy
