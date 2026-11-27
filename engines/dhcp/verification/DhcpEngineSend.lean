@@ -1485,7 +1485,7 @@ theorem restart_spec
       self'.next_at = some t ∧
       self'.phase = Phase.Init ∧
       self'.now = self.now ∧
-      self'.started_at = self.now ∧
+      self'.started_at = self.started_at ∧
       self'.tries = 0#u64 ∧
       self'.lease = none ∧
       self'.candidate = none ∧
@@ -1524,7 +1524,6 @@ theorem restart_spec
       offer_count := 0#usize
       choose_at := none
       tries := 0#u64
-      started_at := self.now
       known_tried := false
       inform_address := none }
   refine ⟨s', i2, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

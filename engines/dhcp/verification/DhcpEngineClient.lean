@@ -279,7 +279,6 @@ theorem restart_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
         phase := Phase.Init,
         entropy_index := ei',
         tries := 0#u64,
-        started_at := self.now,
         known_tried := false,
         inform_address := none,
         offer_count := 0#usize,

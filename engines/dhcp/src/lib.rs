@@ -1663,7 +1663,8 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
     }
 
     /// `restartClient`: stop using the lease and start again after a
-    /// random delay.
+    /// random delay. The process start time stays: the next exchange's
+    /// first send (`start`, `start_inform`) records its own.
     fn restart<E: Entropy>(&mut self, entropy: &E, delay: u64) {
         let jitter = draw(entropy, self.entropy_index, 9000);
         self.phase = Phase::Init;
@@ -1677,7 +1678,6 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.choose_at = None;
         self.tries = 0;
         self.known_tried = false;
-        self.started_at = self.now;
         self.inform_address = None;
     }
 
