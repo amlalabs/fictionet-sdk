@@ -259,7 +259,8 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
           decode hstamps hst negotiated noSyn noRst isAck offset tsval (acks _ rfl rfl)
         obtain ⟨-, -, -, -, -, q, hq, htsv, hsample⟩ := rttm
         exact ⟨negotiated, acks _ rfl rfl, q, hq, htsv, hsample⟩
-      · simp [tsSample, hst, hstamps, age] at hs
+      · simp only [tsSample, hst, hstamps, age, ↓reduceIte] at hs
+        cases hs
 
 #print axioms ts_sample_witness
 
@@ -403,7 +404,8 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         obtain ⟨value, e⟩ := pr
         have accepted : (core.num.U32.wrapping_sub tv e).val < 2147483648 := by
           by_contra h
-          simp [ackRttSample, hst, hstamps, h] at hsel
+          simp only [ackRttSample, hst, hstamps, h, ↓reduceIte] at hsel
+          cases hsel
         have negotiated : tsOkNow inc.agreed inc.proto = true := by
           rw [tsNow]; simp [rxTsOn, hst]
         exact ts_rtt_witness decode rfl rfl hst hstamps negotiated acks tsval
