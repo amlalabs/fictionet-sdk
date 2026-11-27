@@ -13032,7 +13032,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
 
 /-- Helper for the `nsUnsendable` branch inside `discovery.Link.timers_loop1`. -/
-private theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hdue_le : s.due.val ≤ s.now.val)
     (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
