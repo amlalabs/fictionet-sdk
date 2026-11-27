@@ -43,7 +43,7 @@ inductive Part where
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
   | reportsEnabled | tos | hopLimit
   | congestion | timersAck | timersRetransmit
-  | probesUnanswered | idle | lastHeard | keepAliveFrom | probeAnswered | outstandingSince
+  | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn
   deriving DecidableEq, Repr
 
@@ -117,6 +117,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .idle, r, r' => r'.idle = r.idle
   | .lastHeard, r, r' => r'.last_heard = r.last_heard
   | .keepAliveFrom, r, r' => r'.keep_alive_from = r.keep_alive_from
+  | .keepAliveOwed, r, r' => r'.keep_alive_owed = r.keep_alive_owed
   | .probeAnswered, r, r' => r'.probe_answered = r.probe_answered
   | .outstandingSince, r, r' => r'.outstanding_since = r.outstanding_since
   | .rtt, r, r' => r'.rtt = r.rtt
@@ -181,7 +182,7 @@ def Fld.rowReads : Fld → List Part
     [.state, .recvUnack, .ackOwed, .recvBuffer, .recvEdge, .recvNext, .agreed]
   | .ack_timer_unacked => [.state, .timersAck, .recvUnack]
   | .syn_probe_unanswered => [.state, .sendUna, .sendIss, .probeAnswered]
-  | .tw_una_max => [.state, .sendUna, .sendMax]
+  | .tw_una_max => [.state, .sendUna, .sendMax, .keepAliveOwed]
   | .retrans_sync =>
     [.state, .sendUna, .sendMax, .retransState, .idle, .outstandingSince, .sendWindow]
   | .rto_sync => [.state, .rtt]

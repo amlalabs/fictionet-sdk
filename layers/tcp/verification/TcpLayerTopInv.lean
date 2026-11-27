@@ -1146,6 +1146,8 @@ structure RowMatchesInc {Bf Rn : Type}
   FIN acknowledged or is `restore_time_wait` (`una := max`), and TIME-WAIT sends only
   ACKs, so `send.max` does not grow. -/
   tw_una_max : row.state = .TimeWait → row.send.una = row.send.max
+  /-- TIME-WAIT keeps no pending keepalive probe. -/
+  tw_probe_clear : row.state = .TimeWait → row.keep_alive_owed = .No
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -1341,6 +1343,7 @@ structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
   una_since : sv.retrans.una_since.val ≤ nowv
   outstanding_since : sv.outstanding_since.val ≤ nowv
   probe_since : sv.retrans.probe_since = seq.FAR ∨ sv.retrans.probe_since.val ≤ nowv
+  probe_clear : sv.keep_alive_owed = .No
 
 /-- Facts of the saved TIME-WAIT incarnation against its prior trace. The
 current row supplies the settings, receive storage length and clock. -/

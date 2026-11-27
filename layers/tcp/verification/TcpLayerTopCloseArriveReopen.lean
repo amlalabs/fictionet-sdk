@@ -1354,6 +1354,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         exact False.elim (active (by simp [conn.Timers.NONE]))
       syn_probe_unanswered := fun _ _ => hrf.probe_answered
       tw_una_max := fun h => by rw [hrf.state] at h; cases h
+      tw_probe_clear := fun h => by rw [hrf.state] at h; cases h
       not_ended := by rw [hproto_eq]; exact hend_new
       not_awaiting_rst := by rw [hproto_eq]; exact hnrst_new
       not_pending_abort := by rw [hproto_eq]; exact hpab_new
@@ -2744,7 +2745,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
         have mtuKept : row2.incarnation.tx_max_len = row.incarnation.tx_max_len := htp02.tx_max_len
         have savedWf : TcpLayerTopTimersTickSlot.SavedRestoreWf row2.incarnation r'.now.val := by
           refine ⟨rttConfigKept.trans (hNb.rtt_min_floor j row hslot).2,
-            ?_, ?_, ?_, ?_, ?_⟩
+            ?_, ?_, ?_, ?_, ?_, htp02.probe_clear (hrmi.tw_probe_clear htw)⟩
           · rw [retransKept]
             exact hRows.retrans_limits_wf j row hslot
           · rw [endsKept, sumKept, mtuKept]
