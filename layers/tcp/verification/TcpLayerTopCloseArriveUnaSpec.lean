@@ -1245,7 +1245,12 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       c'.incarnation.karn.seq = c.incarnation.karn.seq ∧ c'.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
       (c'.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.incarnation.rtt hvalid) ∧
-      AdvanceUnaTimers c c' ack ece_block := by
+      AdvanceUnaTimers c c' ack ece_block ∧
+      (c.incarnation.send.una = c.incarnation.send.iss →
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x stamps ack c'.incarnation.rtt valid) := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
   set fin_at : U64 := match c.incarnation.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
@@ -1298,14 +1303,17 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
   have hrtt : ∃ t : fictionet_core.rtt.Tcp,
       (if c.incarnation.send.una = c.incarnation.send.iss then if ack > c.incarnation.send.iss then fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt else ok c.incarnation.rtt
        else ok c.incarnation.rtt) = ok t ∧ (RttProofs.tcp t).Bounded ∧
-      (c.incarnation.send.iss.val < c.incarnation.send.una.val → t = c.incarnation.rtt) := by
+      (c.incarnation.send.iss.val < c.incarnation.send.una.val → t = c.incarnation.rtt) ∧
+      (c.incarnation.send.una = c.incarnation.send.iss →
+        fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok t) := by
     by_cases h1 : c.incarnation.send.una = c.incarnation.send.iss
     · by_cases h2 : ack > c.incarnation.send.iss
       · obtain ⟨t, ht, hbt⟩ := begin_data_total c.incarnation.rtt hbound
-        exact ⟨t, by simp [h1, h2, ht], hbt, fun h => by rw [h1] at h; omega⟩
-      · exact ⟨c.incarnation.rtt, by simp [h1, h2], hbound, fun _ => rfl⟩
-    · exact ⟨c.incarnation.rtt, by simp [h1], hbound, fun _ => rfl⟩
-  obtain ⟨t0, hrtt_ok, hbound_t0, dataRtt0⟩ := hrtt
+        exact ⟨t, by simp [h1, h2, ht], hbt, fun h => by rw [h1] at h; omega, fun _ => ht⟩
+      · exact absurd (show ack > c.incarnation.send.iss from by
+          change c.incarnation.send.iss.val < ack.val; rw [← h1]; exact huna_lt) h2
+    · exact ⟨c.incarnation.rtt, by simp [h1], hbound, fun _ => rfl, fun h => absurd h h1⟩
+  obtain ⟨t0, hrtt_ok, hbound_t0, dataRtt0, synRtt0⟩ := hrtt
   -- SND.UNA leaves ISS or ISS + 1 (`left_handshake_edge`): RTT measurement of data
   -- begins, and `COLD_IW` says whether SND.UNA = ISS + 1; no other bit changes.
   have hedge : ∃ (t : fictionet_core.rtt.Tcp) (cm0 : U8),
@@ -1321,7 +1329,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       (cm0 &&& conn.COLD_RX) = (c.incarnation.cold_mask &&& conn.COLD_RX) ∧
       (cm0.val &&& conn.COLD_TX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ∧
       (cm0.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      (c.incarnation.send.iss.val < c.incarnation.send.una.val → t = c.incarnation.rtt) := by
+      (c.incarnation.send.iss.val < c.incarnation.send.una.val → t = c.incarnation.rtt) ∧
+      (c.incarnation.send.una = c.incarnation.send.iss →
+        fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok t) := by
     have hbit : ∀ (x : U8) (k : Nat), x.val &&& k = 0 → 247 &&& k = k →
         (((c.incarnation.cold_mask &&& ~~~conn.COLD_IW) ||| x).val &&& k) = (c.incarnation.cold_mask.val &&& k) := by
       intro x k hx hk
@@ -1345,7 +1355,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         rcases (by have := hcb (decide (ack = iss1)); omega :
           (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 0 ∨
           (UScalar.cast_fromBool .U8 (decide (ack = iss1))).val = 1) with h0 | h0 <;> rw [h0] <;> decide
-      refine ⟨t0, _, rfl, hbound_t0, ?_, ?_, ?_, ?_, dataRtt0⟩
+      refine ⟨t0, _, rfl, hbound_t0, ?_, ?_, ?_, ?_, dataRtt0, synRtt0⟩
       · apply UScalar.eq_of_val_eq
         rw [UScalar.val_and, UScalar.val_and]
         have maskValue : (conn.COLD_RX ||| conn.COLD_LIMITED).val = 18 := by
@@ -1363,8 +1373,10 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       · exact hbit _ _ (by rcases hi4c with h | h <;> rw [h] <;> unfold conn.COLD_DEFERRED <;> decide)
           (by unfold conn.COLD_DEFERRED; decide)
     · simp only [hle, ↓reduceIte]
-      exact ⟨c.incarnation.rtt, c.incarnation.cold_mask, rfl, hbound, rfl, rfl, rfl, rfl, fun _ => rfl⟩
-  obtain ⟨t, cm0, hedge_ok, hbound_t, hcm0_guard, hcm0_rx, hcm0_tx, hcm0_def, dataRtt⟩ := hedge
+      refine ⟨c.incarnation.rtt, c.incarnation.cold_mask, rfl, hbound, rfl, rfl, rfl, rfl, fun _ => rfl,
+        fun h => absurd (show c.incarnation.send.una ≤ iss1 from by
+          change c.incarnation.send.una.val ≤ iss1.val; rw [h]; omega) hle⟩
+  obtain ⟨t, cm0, hedge_ok, hbound_t, hcm0_guard, hcm0_rx, hcm0_tx, hcm0_def, dataRtt, synRtt⟩ := hedge
   have hcms1 : ColdMaskSound { c with incarnation.cold_mask := cm0 } := by
     have hrxv : (cm0.val &&& conn.COLD_RX.val) = (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) := by
       have := congrArg UScalar.val hcm0_rx
@@ -1838,7 +1850,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       rw [hc'_eq]
       simpa only [h_tm, connRtoU64] using tail
     · rw [hc'_eq]
-      refine ⟨karnSeq, karnTime, karnActive, ?_, ?_⟩
+      refine ⟨karnSeq, karnTime, karnActive, ?_, ?_, ?_⟩
       · intro data
         dsimp only [c1] at observed
         rw [dataRtt data] at observed
@@ -1856,6 +1868,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           obtain ⟨u, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
           exact ⟨u.trans h_now, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
         · exact coldActive.trans s1_ua
+      · intro synEdge
+        exact ⟨c1, hvalid, rfl, synRtt synEdge, observed⟩
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -2070,6 +2084,51 @@ theorem advance_una_inner_karn_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, fun off wasActive beyond => active.mpr ⟨wasActive, beyond, off⟩⟩
 
+/-- The ACK that acknowledges our SYN (SND.UNA = ISS before it, RFC 6298 sections 2.1 to 2.5
+and 5.7): `left_handshake_edge` first ends the handshake's RTT state (`begin_data`: the RTO
+is 3 s when the SYN timed out, else as it was), then the ACK's RTT sample, if any, is
+observed on that row `x` (`AckRttObservation`, which leaves the RTO of `x` when there is
+no sample). -/
+theorem advance_una_inner_syn_observation (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.incarnation.send.una.val c.incarnation.send.max.val)
+    (_hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (huna_lt : c.incarnation.send.una.val < ack.val) (hack_le : ack.val ≤ c.incarnation.send.max.val)
+    (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
+    (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (hacked_usize :
+      min ack.val (match c.incarnation.send.fin with | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+        max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ row : conn.Conn B E,
+      arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
+      (c.incarnation.send.una = c.incarnation.send.iss →
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x stamps ack row.incarnation.rtt valid) := by
+  obtain ⟨row, facts, _, _, _, _, _, _, _, syn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
+      hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
+  exact ⟨row, facts.1, syn⟩
+
+/-- The RTO after `begin_data` stays in a range `[1000, 60000]` ms the RTO was in (RFC 6298
+section 5.7: 3 s once data begins after a timed-out SYN). -/
+theorem begin_data_rto_range {t t' : fictionet_core.rtt.Tcp}
+    (run : fictionet_core.rtt.Tcp.begin_data t = ok t')
+    (floor : 1000 ≤ t.rto.val) (cap : t.rto.val ≤ 60000) :
+    1000 ≤ t'.rto.val ∧ t'.rto.val ≤ 60000 := by
+  unfold fictionet_core.rtt.Tcp.begin_data at run
+  split at run
+  · obtain rfl := TcpLayerArrive.ok_inj run.symm
+    exact ⟨show 1000 ≤ (3000#u128 : U128).val by decide,
+      show (3000#u128 : U128).val ≤ 60000 by decide⟩
+  · obtain rfl := TcpLayerArrive.ok_inj run.symm
+    exact ⟨floor, cap⟩
+
 /-- The retransmission clocks an advancing ACK leaves (`AdvanceUnaTimers`). -/
 theorem advance_una_inner_timer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -2089,7 +2148,7 @@ theorem advance_una_inner_timer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       AdvanceUnaTimers c row ack ece_block := by
-  obtain ⟨row, facts, _, _, _, _, _, _, timers⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
+  obtain ⟨row, facts, _, _, _, _, _, _, timers, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, timers⟩
 
