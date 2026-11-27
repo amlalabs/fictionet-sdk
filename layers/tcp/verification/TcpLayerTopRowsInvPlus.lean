@@ -120,6 +120,79 @@ theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   exact ⟨H.kept, H.clock_inv, H.host_queue,
     ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close⟩
 
+/-- What a step that names its witness gives besides its obligation: a witness `cs'` of
+the grown log `l'` with `RowsInv`, `NotBeforeInv` and `DueInv`, whose records follow from
+the old witness `cs`'s. -/
+def RecordsStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (s' : Tcp M Bf Rn Rw Ow)
+    (l' : List (CallsEv Msg)) : Prop :=
+  ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' ∧
+    RowsInv mem laws config key s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
+    DueInv mem laws s' cs' l' ∧ (RecordsInv laws s cs → RecordsInv laws s' cs')
+
+/-- The carried relation after a step that names its witness. -/
+theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (rel : TcpTopRel mem laws config key s' l' h') (step : RecordsStep mem laws config key s cs s' l')
+    (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key s' l' h' := by
+  obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
+  exact ⟨rel.kept, rel.clock_inv, rel.host_queue,
+    ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close⟩
+
+/-- The witness of the carried relation, with its records. -/
+theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key s l h) :
+    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+      RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
+      RecordsInv laws s cs := by
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
+  exact ⟨cs, reads, rows.1, notBefore, due, rows.2⟩
+
+/-- `CallObl` at a named witness `cs`: the call's obligation, and the records step. -/
+def CallOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (q : HostQ) : Prop :=
+  let api := tcpHostApi mem
+  let r := tcpHostForm config.receive_bytes key
+  ∃ x s' es, api.call s now q = ok (x, s') ∧
+    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+    RecordsStep mem laws config key s cs s' (l ++ es)
+
+/-- `CallObl` from its form at a witness. -/
+theorem CallOblRecords.toCallObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {q : HostQ}
+    (H : CallOblRecords mem laws config key s cs l h now q) :
+    TcpLayerTopAssembly.CallObl mem laws config key s l h now q := by
+  obtain ⟨x, s', es, call, rel, at_, on, -⟩ := H
+  exact ⟨x, s', es, call, rel, at_, on⟩
+
+/-- The `call` obligation over the carried relation. -/
+def CallOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (q : HostQ) : Prop :=
+  let api := tcpHostApi mem
+  let r := tcpHostForm config.receive_bytes key
+  ∃ x s' es, api.call s now q = ok (x, s') ∧
+    TcpTopInvPlus mem laws config key s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
+
+/-- **The carried call.** A call whose obligation holds at every witness with its
+records step holds over the carried relation. -/
+theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {q : HostQ} (H : TcpTopInvPlus mem laws config key s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      CallOblRecords mem laws config key s cs l h now q) :
+    CallOblPlus mem laws config key s l h now q := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  obtain ⟨x, s', es, call, rel, at_, on, recs⟩ := step cs reads rows notBefore due
+  exact ⟨x, s', es, call, TcpTopInvPlus.of_step rel recs records, at_, on⟩
+
 /-- A row without a four-tuple (CLOSED, LISTEN) has its row records against any
 log: every clause is about a connected row. -/
 theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -429,6 +502,9 @@ end
 #print axioms connRst_rowsInvPlus_after
 #print axioms TcpTopInvPlus.toRel
 #print axioms TcpTopInvPlus.ofRel
+#print axioms TcpTopInvPlus.of_step
+#print axioms CallOblRecords.toCallObl
+#print axioms callOblPlus_of_records
 #print axioms recordsInv_step
 #print axioms recordsInv_of_rows
 #print axioms recordsInv_of_rows_eq
