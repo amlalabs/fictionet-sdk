@@ -1074,6 +1074,99 @@ fn a_redirect_from_the_first_hop_is_followed() {
 }
 
 #[test]
+fn a_redirect_from_a_failed_cache_only_router_is_discarded() {
+    let mut link = assigned();
+    let far = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    let replacement = YOU + 1;
+    send_through_router(&mut link, far);
+
+    link.want(2200, &hop(YOU));
+    let via_you = icmp6(OURS, PEER, ROUTER, ME, 255, &redirect(YOU, far, None));
+    assert!(matches!(
+        link.arrive(2200, Wire { bytes: &via_you }),
+        Arrival::Done
+    ));
+    assert_eq!(link.nd.first_hop(far), Some(YOU));
+    let entry = link
+        .nd
+        .entry(YOU)
+        .expect("the pending neighbor was named as a router");
+    assert!(matches!(entry.reach, Reach::Incomplete));
+    assert!(matches!(entry.router, IsRouter::Yes));
+    assert!(!fictionet_layer_link::nd::router_in(&link.nd.routers, YOU));
+
+    for now in [2200, 3200, 4200] {
+        assert_eq!(solicited(drain(&mut link, now)), vec![YOU]);
+    }
+    assert!(solicited(drain(&mut link, 5200)).is_empty());
+    assert!(link.resolution_failed(hop(YOU).next_hop));
+    assert_eq!(link.nd.entry(YOU), None);
+
+    let message = icmp6(
+        OURS,
+        OTHER,
+        YOU,
+        ME,
+        255,
+        &redirect(replacement, far, Some(OTHER)),
+    );
+    assert!(matches!(
+        link.arrive(5201, Wire { bytes: &message }),
+        Arrival::Done
+    ));
+    assert_eq!(link.nd.first_hop(far), Some(YOU));
+    assert_eq!(link.nd.entry(replacement), None);
+}
+
+#[test]
+fn a_redirect_from_the_listed_first_hop_is_followed_during_cooldown() {
+    let mut link = assigned();
+    let far = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    send_through_router(&mut link, far);
+    for now in [7100, 8100, 9100] {
+        let probes = not_rs(drain(&mut link, now));
+        assert_eq!(probes.len(), 1);
+        assert_eq!((probes[0].kind, probes[0].destination), (135, ROUTER));
+    }
+    assert!(not_rs(drain(&mut link, 10100)).is_empty());
+    assert_eq!(link.nd.entry(ROUTER), None);
+    assert!(fictionet_layer_link::nd::router_in(
+        &link.nd.routers,
+        ROUTER
+    ));
+
+    link.want(10100, &hop(ROUTER));
+    for now in [10100, 11100, 12100] {
+        assert_eq!(solicited(drain(&mut link, now)), vec![ROUTER]);
+    }
+    assert!(solicited(drain(&mut link, 13100)).is_empty());
+    assert!(link.resolution_failed(hop(ROUTER).next_hop));
+    assert_eq!(link.nd.entry(ROUTER), None);
+    assert!(fictionet_layer_link::nd::router_in(
+        &link.nd.routers,
+        ROUTER
+    ));
+
+    let message = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ME,
+        255,
+        &redirect(YOU, far, Some(OTHER)),
+    );
+    assert!(matches!(
+        link.arrive(13101, Wire { bytes: &message }),
+        Arrival::Done
+    ));
+    assert_eq!(link.nd.first_hop(far), Some(YOU));
+    assert_eq!(
+        link.nd.entry(YOU).expect("the new target is learned").link,
+        OTHER
+    );
+}
+
+#[test]
 fn a_redirect_from_another_router_is_discarded() {
     let mut l = assigned();
     let far: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0009;

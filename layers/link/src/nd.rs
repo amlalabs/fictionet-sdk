@@ -889,7 +889,7 @@ pub const fn router_in(routers: &[Router6], address: u128) -> bool {
     false
 }
 
-/// Whether `address` is in the Neighbor Cache `cache` with `IsRouter` set.
+/// Whether a live Neighbor Cache entry for `address` has `IsRouter` set.
 #[must_use]
 pub const fn cache_is_router_in(cache: &[Neighbour6], address: u128) -> bool {
     if address == 0 {
@@ -898,7 +898,8 @@ pub const fn cache_is_router_in(cache: &[Neighbour6], address: u128) -> bool {
     let mut at = 0;
     while at < cache.len() {
         let entry = cache[at];
-        if (entry.address == address) & matches!(entry.entry.router, IsRouter::Yes) {
+        if (entry.address == address) & !entry.failed & matches!(entry.entry.router, IsRouter::Yes)
+        {
             return true;
         }
         at += 1;
