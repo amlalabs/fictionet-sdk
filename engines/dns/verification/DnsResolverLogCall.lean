@@ -143,4 +143,57 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · simp only; rw [hrec ys hys]; exact h.1.backoff _ hxs hh d
     · simp only at ht0; rw [hrec ys hys] at ht0; exact h.1.armed _ hxs p hp j hj hjc t0 ht0
 
+theorem ofResult_ok {α : Type} (x : α) : Option.ofResult (ok x : Result α) = some x := by
+  unfold Option.ofResult
+  simp
+
+/-- The reply's event makes it the last of its server's record. -/
+theorem replyLast_of_event {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X)
+    (hsl : SlotsOk s.lookups) (at_ : Usize) (route : Route) (p0 : Pending S A)
+    (hp0 : (live s.lookups)[at_.val]? = some p0) :
+    ReplyLast (tr ++ [.reply p0.request.handle s.now (srcOf s route)]) s at_ route := by
+  intro p hp slot k hslot hrs hk hkc
+  rw [hp0] at hp; cases hp
+  have hat : at_.val < s.lookups.count.val := by
+    have := (List.getElem?_eq_some_iff.mp hp0).1; rw [live_length _ hsl] at this; exact this
+  obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hat hslot
+  have hrow : s.lookups.rows.val[slot.val]? = some p0 := by
+    have : (live s.lookups)[at_.val]? = s.lookups.rows.val[slot.val]? := by
+      rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt]
+    rw [← this]; exact hp0
+  obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index _ slot p0 hrow
+  have hsrc : srcOf s route = some (serverOf p0.request k.val hk) := by
+    unfold reply.Dns.route_server at hrs
+    rw [hidx, bind_ok] at hrs
+    cases route with
+    | Udp loc rem =>
+      obtain ⟨k', hk', -, -, hat'⟩ := DnsEngineTakeReplyServer.server_at_spec p0 rem
+      simp only at hrs
+      rw [hrs, ok_eq_ok] at hk'; subst hk'
+      have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
+        unfold cntOf at hkc; split <;> scalar_tac
+      simp only [srcOf, serverOf, Option.some.injEq]
+      exact (hat' hk hc).symm
+    | Tcp key =>
+      simp only at hrs
+      obtain ⟨o', ho', hrs⟩ := DnsResolverInv.bind_eq_ok.mp hrs
+      cases o' with
+      | none =>
+        have := server_count_cnt _ _ hrs
+        omega
+      | some remote =>
+        obtain ⟨k', hk', -, -, hat'⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
+        simp only at hrs
+        rw [hrs, ok_eq_ok] at hk'; subst hk'
+        have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
+          unfold cntOf at hkc; split <;> scalar_tac
+        simp only [srcOf, ho', ofResult_ok]
+        simp only [serverOf, Option.some.injEq]
+        exact (hat' hk hc).symm
+  rw [lifeOf_snoc]
+  simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.filterMap_append,
+    List.filterMap_cons, List.filterMap_nil]
+  simp only [bevOf, hsrc, and_self, ↓reduceIte]
+  exact lastSend_snoc_reply _
+
 end DnsResolverLog
