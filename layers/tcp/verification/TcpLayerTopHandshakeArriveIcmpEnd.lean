@@ -4754,84 +4754,103 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           · obtain ⟨reported, current, init, selected, written, nextReads, atCalls, nextOk,
                                 nextPath, nextRoom, nextPending, nextCongestion, cwnd, ssthresh, smss⟩ :=
                               reducedRecord cut connected
+                            let sClock := if now > s.clock then { s with clock := now } else s
+                            let next := incAfterCongestion reported current
+                            let csNext := Function.update csPath (slotRecordId at_ row) (init ++ [next])
+                            have clockRows : sClock.rows = s.rows := by
+                              unfold sClock
+                              split <;> rfl
+                            have finalRows : final.rows = row_mut_back (some row1) := by
+                              unfold final
+                              split <;> rfl
+                            have finalRowShape :
+                                ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
+                                  row1 = { row with
+                                    owes := owes,
+                                    incarnation.agreed := { row.agreed with send_mss := sendMss },
+                                    incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+                                    incarnation.congestion := { row.congestion with
+                                      cwnd := congestionWindow, mss := congestionMss } } := by
+                              obtain ⟨pathMss, sendMss, congestionMss, owes,
+                                _, _, _, _, _, _, _, _, shape⟩ := written
+                              split at capped
+                              · obtain ⟨congestionWindow, _, changed⟩ := capped
+                                refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
+                                rw [changed, shape]
+                              · refine ⟨pathMss, sendMss, congestionMss, row.congestion.cwnd, owes, ?_⟩
+                                rw [capped, shape]
+                            obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
+                              finalRowShape
+                            have unchangedParts (part : TcpLayerTopFrame.Part)
+                                (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
+                                part.Same row row1 := by
+                              rw [rowShape]
+                              cases part <;> first
+                                | exact (kept (by simp)).elim
+                                | exact Nat.le_refl _
+                                | first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
+                                    | exact ⟨rfl, rfl, rfl, rfl⟩
+                                    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+                            have generation : row1.generation = row.generation := by rw [rowShape]
+                            have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+                                (l ++ [.clockTick t]) (reductionBatch reported current) t
+                                at_ row row1 init incPath next := by
+                              refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
+                                rfl, rfl, rfl, rfl, matchedPath, ?_, ?_, ?_⟩
+                              · rw [finalRows, (hback_of row1).2 at_]
+                                simp
+                              · rw [finalRows, clockRows, (hback_of row1).1]
+                              · intro j other
+                                rw [finalRows, clockRows, (hback_of row1).2 j]
+                                simp [other]
+                              · exact Function.update_self _ _ _
+                              · intro recordId other
+                                simp [csNext, Function.update_apply, other]
+                              · intro event member
+                                change event ∈ [.conn _ _, .conn _ _, .conn _ _] at member
+                                simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                                rcases member with rfl | rfl | rfl <;> exact ⟨_, rfl, rfl, rfl⟩
+                              · have finalClock : final.clock = eff := by
+                                  unfold final
+                                  split <;> rfl
+                                rw [finalClock, heff]
+                                unfold sClock
+                                split
+                                · exact Nat.le_max_right _ _
+                                · exact Nat.le_max_left _ _
+                              · have clockReports : sClock.reports_owed = s.reports_owed := by
+                                  unfold sClock
+                                  split <;> rfl
+                                rw [clockReports]
+                                intro owed
+                                unfold final
+                                split
+                                · rfl
+                                · exact owed
+                            have logSplit : l ++ reductionCalls reported current =
+                                (l ++ [.clockTick t]) ++ reductionBatch reported current := by
+                              unfold reductionCalls
+                              rw [← List.singleton_append, ← List.append_assoc]
+                            have batchReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0
+                                tcpEndpointConfig
+                                (toHostLog ((l ++ [.clockTick t]) ++ reductionBatch reported current)) csNext := by
+                              rw [← logSplit]
+                              exact nextReads
+                            have changedPairs := TcpLayerTopFrameHost.changedPairs_of_same step pathRows.1
+                              (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+                            have postRows : RowsInv mem laws config key final csNext
+                                (l ++ reductionCalls reported current) := by
+                              rw [logSplit]
+                              exact TcpLayerTopFrameHost.rowsInv_after step pathReads pathRows.1
+                                batchReads ?_ ?_ changedPairs
+                            have postRel : TcpTopRel mem laws config key final
+                                (l ++ reductionCalls reported current)
+                                (h ++ [.below (.Upward (.Error p e))]) := by
+                              exact ?_
                             refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
-                              ⟨reductionCalls reported current, ?_, atCalls, ?_,
+                              ⟨reductionCalls reported current, postRel, atCalls, ?_,
                                 (fun impossible => by cases impossible),
                                 (fun _ impossible => by cases impossible)⟩⟩
-                            · let sClock := if now > s.clock then { s with clock := now } else s
-                              let next := incAfterCongestion reported current
-                              let csNext := Function.update csPath (slotRecordId at_ row) (init ++ [next])
-                              have clockRows : sClock.rows = s.rows := by
-                                unfold sClock
-                                split <;> rfl
-                              have finalRows : final.rows = row_mut_back (some row1) := by
-                                unfold final
-                                split <;> rfl
-                              have finalRowShape :
-                                  ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
-                                    row1 = { row with
-                                      owes := owes,
-                                      incarnation.agreed := { row.agreed with send_mss := sendMss },
-                                      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-                                      incarnation.congestion := { row.congestion with
-                                        cwnd := congestionWindow, mss := congestionMss } } := by
-                                obtain ⟨pathMss, sendMss, congestionMss, owes,
-                                  _, _, _, _, _, _, _, _, shape⟩ := written
-                                split at capped
-                                · obtain ⟨congestionWindow, _, changed⟩ := capped
-                                  refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
-                                  rw [changed, shape]
-                                · refine ⟨pathMss, sendMss, congestionMss, row.congestion.cwnd, owes, ?_⟩
-                                  rw [capped, shape]
-                              obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
-                                finalRowShape
-                              have unchangedParts (part : TcpLayerTopFrame.Part)
-                                  (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
-                                  part.Same row row1 := by
-                                rw [rowShape]
-                                cases part <;> first
-                                  | exact (kept (by simp)).elim
-                                  | exact Nat.le_refl _
-                                  | first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
-                                      | exact ⟨rfl, rfl, rfl, rfl⟩
-                                      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-                              have generation : row1.generation = row.generation := by rw [rowShape]
-                              have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
-                                  (l ++ [.clockTick t]) (reductionBatch reported current) t
-                                  at_ row row1 init incPath next := by
-                                refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
-                                  rfl, rfl, rfl, rfl, matchedPath, ?_, ?_, ?_⟩
-                                · rw [finalRows, (hback_of row1).2 at_]
-                                  simp
-                                · rw [finalRows, clockRows, (hback_of row1).1]
-                                · intro j other
-                                  rw [finalRows, clockRows, (hback_of row1).2 j]
-                                  simp [other]
-                                · exact Function.update_self _ _ _
-                                · intro recordId other
-                                  simp [csNext, Function.update_apply, other]
-                                · intro event member
-                                  change event ∈ [.conn _ _, .conn _ _, .conn _ _] at member
-                                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-                                  rcases member with rfl | rfl | rfl <;> exact ⟨_, rfl, rfl, rfl⟩
-                                · have finalClock : final.clock = eff := by
-                                    unfold final
-                                    split <;> rfl
-                                  rw [finalClock, heff]
-                                  unfold sClock
-                                  split
-                                  · exact Nat.le_max_right _ _
-                                  · exact Nat.le_max_left _ _
-                                · have clockReports : sClock.reports_owed = s.reports_owed := by
-                                    unfold sClock
-                                    split <;> rfl
-                                  rw [clockReports]
-                                  intro owed
-                                  unfold final
-                                  split
-                                  · rfl
-                                  · exact owed
-                              exact ?_
                             · exact ?_
                           · exact ?_
                         · exact ?_
