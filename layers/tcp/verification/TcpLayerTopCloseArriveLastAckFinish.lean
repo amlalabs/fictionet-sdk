@@ -1314,7 +1314,7 @@ theorem lastAck_closed_action {B E : Type}
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
     rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hnc hce hrun
   cases outcome with
-  | nonProc act ceHon hnone hact hrecv hrow hece hreply =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hthrottle =>
     have hstate : final.state = row.state := by
       rw [hrow.eq]; rfl
     rw [hclosed, hla] at hstate
@@ -1322,7 +1322,7 @@ theorem lastAck_closed_action {B E : Type}
   | reset hnone hrecv hseq hreset =>
     rw [hseg.flags, hrst] at hreset
     cases hreset
-  | ackStage hverd hflags haction hstep => exact ⟨hverd, hflags, haction⟩
+  | ackStage hverd hflags haction hstep hretransmit => exact ⟨hverd, hflags, haction⟩
 
 #print axioms lastAck_closed_action
 
