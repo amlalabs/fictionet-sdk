@@ -614,11 +614,12 @@ private abbrev revalidateLoop {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (kept index : Usize) :=
   Host.revalidate_owed6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-    host.last4 host.last6 host.identification host.limit host.limit4 host.icmp
+    host.last4 host.last6 host.limit host.limit4 host.icmp
     host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
     host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
     host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 now kept index
+    host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
+    host.link_mtu6 host.acquiring4 host.pmtu4 now kept index
 
 /-- The actual revalidation loop keeps the compacted prefix followed by the
 remaining packets whose current route and saved source can be used. -/
@@ -1010,6 +1011,6 @@ theorem unreachable_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
         defaults := hinv.defaults,
         frozen := hinv.frozen_of rfl rfl rfl hc rfl, sound := hinv.sound, v4Live := hinv.v4Live,
-        pmtu := hinv.pmtu }
+        pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
 
 end IpLayerDropTo
