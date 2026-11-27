@@ -1585,6 +1585,124 @@ theorem best_zone_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     · rw [ok.injEq, Prod.mk.injEq] at hp
       exact hbest b (hp.1 ▸ hb)
 
+theorem NS_val : responder.store.NS.val = 2 := by unfold responder.store.NS; rfl
+theorem CNAME_val : responder.store.CNAME.val = 5 := by unfold responder.store.CNAME; rfl
+theorem SOA_val : responder.store.SOA.val = 6 := by unfold responder.store.SOA; rfl
+theorem DNAME_val : responder.store.DNAME.val = 39 := by unfold responder.store.DNAME; rfl
+theorem NXT_val : responder.store.NXT.val = 30 := by unfold responder.store.NXT; rfl
+
+/-- A row of zone `z` of a TYPE `K` allows, owned by `n`. -/
+def AtIn (s : responder.Server M Z R B O S X) (z : Usize) (n : Dns.Name) (K : U16 → Prop) : Prop :=
+  ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y,
+    rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+    ((recordRows MI s)[j]'hj).zone = z ∧ K ((recordRows MI s)[j]'hj).kind ∧ Dns.Name.Equiv y.name n
+
+/-- What `rules_ok` accepting says (RFC 1034 3.6.2, RFC 2181 10.1 and 5.3.2,
+RFC 6672 2.4). -/
+structure RulesOk (s : responder.Server M Z R B O S X) (z : Usize) (n : Dns.Name) (kind : U16) :
+    Prop where
+  dnameAbove : ∀ j (hj : j < (recordRows MI s).length) y,
+    rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+    ((recordRows MI s)[j]'hj).zone = z → ((recordRows MI s)[j]'hj).kind = responder.store.DNAME →
+    ¬ (Dns.Name.AtOrBelow n y.name ∧ ¬ Dns.Name.Equiv n y.name)
+  dname : kind = responder.store.DNAME → ¬ AtIn MI s z n (· = responder.store.DNAME) ∧
+    ∀ j (hj : j < (recordRows MI s).length) y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+      ((recordRows MI s)[j]'hj).zone = z →
+      ¬ (Dns.Name.AtOrBelow y.name n ∧ ¬ Dns.Name.Equiv y.name n)
+  cname : kind = responder.store.CNAME →
+    ¬ AtIn MI s z n (fun k => ¬ Beside k.val ∧ k ≠ responder.store.CNAME) ∧
+    ¬ AtIn MI s z n (· = responder.store.CNAME)
+  other : kind ≠ responder.store.CNAME → ¬ Beside kind.val →
+    ¬ AtIn MI s z n (· = responder.store.CNAME)
+  nxt : kind = responder.store.NXT → ¬ AtIn MI s z n (· = responder.store.NXT)
+
+theorem not_atIn_of_first (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (z : Usize) (x : Slice U8)
+    (kk : U16) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
+    ∃ o, responder.store.Server.first_at MI s z x 0#usize (some kk) = ok o ∧
+      (o = none → ¬ AtIn MI s z n (· = kk)) := by
+  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw hg z x 0#usize (some kk) n [] hv hy0
+  refine ⟨o, ho, fun hn => ?_⟩
+  rintro ⟨j, hj, y, hy, hz, hk, he⟩
+  exact (hiff.mp hn) j hj y hy hz (fun k' hk' => by cases hk'; exact hk) he
+
+theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (z : Usize) (x : Slice U8)
+    (kind : U16) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat)
+    (h : responder.store.Server.rules_ok MI s z x kind = ok (.Ok ())) : RulesOk MI s z n kind := by
+  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  obtain ⟨o1, ho1, hn1⟩ := dname_above_spec MI hlaw hg z x 0#usize n [] hv hy0
+  obtain ⟨od, hod, hnd⟩ := not_atIn_of_first MI hlaw hg z x responder.store.DNAME n hv hx
+  obtain ⟨oc, hoc, hnc⟩ := not_atIn_of_first MI hlaw hg z x responder.store.CNAME n hv hx
+  obtain ⟨ox, hox, hnx⟩ := not_atIn_of_first MI hlaw hg z x responder.store.NXT n hv hx
+  obtain ⟨b2, hb2, hnb2⟩ := below_owner_spec MI hlaw hg z x n hv hx
+  obtain ⟨b3, hb3, hnb3⟩ := other_than_cname_spec MI hlaw hg z x n hv hx
+  unfold responder.store.Server.rules_ok at h
+  simp only [ho1, hod, hoc, hox, hb2, hb3, bind_ok, beside_cname_eq] at h
+  have hother : b3 = false → ¬ AtIn MI s z n (fun k => ¬ Beside k.val ∧ k ≠ responder.store.CNAME) := by
+    rintro hb ⟨j, hj, y, hy, hz, ⟨hk1, hk2⟩, he⟩
+    exact hnb3 hb j hj y hy hz hk1 hk2 he
+  cases o1
+  swap
+  · simp at h
+  try simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
+  refine ⟨hn1 rfl, ?_, ?_, ?_, ?_⟩
+  · intro hk
+    simp only [hk, ↓reduceIte] at h
+    cases od
+    swap
+    · simp at h
+    cases b2
+    swap
+    · simp at h
+    exact ⟨hnd rfl, hnb2 rfl⟩
+  · intro hk
+    have hkd : kind ≠ responder.store.DNAME := by
+      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [DNAME_val, CNAME_val] at this; omega
+    simp only [hkd, hk, ↓reduceIte] at h
+    cases b3
+    swap
+    · simp at h
+    cases oc
+    swap
+    · simp at h
+    exact ⟨hother rfl, hnc rfl⟩
+  · intro hk hb
+    by_cases hkd : kind = responder.store.DNAME
+    · simp only [hkd, ↓reduceIte] at h
+      cases od
+      swap
+      · simp at h
+      cases b2
+      swap
+      · simp at h
+      rw [← hkd] at h
+      simp only [hk, ↓reduceIte, hb, decide_false, Bool.false_eq_true] at h
+      cases oc
+      swap
+      · simp at h
+      exact hnc rfl
+    · simp only [hkd, hk, ↓reduceIte, hb, decide_false, Bool.false_eq_true] at h
+      cases oc
+      swap
+      · simp at h
+      exact hnc rfl
+  · intro hk
+    have hkd : kind ≠ responder.store.DNAME := by
+      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [DNAME_val, NXT_val] at this; omega
+    have hkc : kind ≠ responder.store.CNAME := by
+      intro he; rw [he] at hk; have := congrArg UScalar.val hk; rw [CNAME_val, NXT_val] at this; omega
+    have hb : Beside kind.val := by rw [hk, NXT_val]; unfold Beside; omega
+    simp only [hkd, hkc, ↓reduceIte, hb, decide_true, hk] at h
+    cases ox
+    swap
+    · simp at h
+    exact hnx rfl
+
 end Rows
 
 /-! ## `block` -/
