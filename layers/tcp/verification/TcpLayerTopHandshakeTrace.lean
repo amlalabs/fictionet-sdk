@@ -113,9 +113,10 @@ theorem validTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   unfold ValidTrace
   have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
-      (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
+      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx; simp at hx
   · simp [tcpLocalConfigOf, fixedHeaderLen]
@@ -141,9 +142,10 @@ theorem validTrace_closed_abort (receiveBytes : Usize) (key : Std.Array U8 32#us
   unfold ValidTrace
   have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
-      (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
+      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx; simp at hx
   · simp [tcpLocalConfigOf, fixedHeaderLen]
@@ -211,7 +213,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro i t' c _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
-        fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
+        fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi,
+        fun i t' n hi => by cases i <;> simp at hi⟩
     · intro i j s n x m _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
@@ -245,12 +248,13 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     -- PushOk
     · intro _ pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     -- IcmpOk
-    · refine ⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩
+    · exact ⟨⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩,
+        fun i t' e hi => by cases i <;> simp at hi⟩
     -- IpFieldsOk
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     -- LossRecoveryOk
     · refine ⟨fun i t' y hi => by cases i <;> simp at hi,
-        fun i j s n x m e _ hi => by cases i <;> simp at hi,
+        by rfl,
         fun i x m hi => by cases i <;> simp at hi,
         fun i x m hi => by cases i <;> simp at hi,
         fun i j s n x m hi => by cases i <;> simp at hi,
@@ -273,7 +277,10 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun i t' hi => by cases i <;> simp at hi, fun i t' hi => by cases i <;> simp at hi⟩
-    · intro i t' r hi; cases i <;> simp at hi
+    · exact ⟨fun i t' r hi => by cases i <;> simp at hi,
+        ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
+        fun i x m hi => by cases i <;> simp at hi,
+        fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial⟩
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨fun i x m hi => by cases i <;> simp at hi,
       fun i t' c hi => by cases i <;> simp at hi,
@@ -331,7 +338,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro i t' c _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
-      fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
+      fun i t' hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi,
+      fun i t' n hi => by cases i <;> simp at hi⟩
   · intro i j s n x m _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩
@@ -363,10 +371,11 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
         · exact nomatch h
       · cases h; exact ⟨rfl, hvalid⟩
   · intro _ pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
-  · refine ⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩
+  · exact ⟨⟨fun i t' c hi => by cases i <;> simp at hi, fun i t' e hi => by cases i <;> simp at hi⟩,
+      fun i t' e hi => by cases i <;> simp at hi⟩
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun i t' y hi => by cases i <;> simp at hi,
-      fun i j s n x m e _ hi => by cases i <;> simp at hi,
+      by rfl,
       fun i x m hi => by cases i <;> simp at hi,
       fun i x m hi => by cases i <;> simp at hi,
       fun i j s n x m hi => by cases i <;> simp at hi,
@@ -385,7 +394,10 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun i t' hi => by cases i <;> simp at hi, fun i t' hi => by cases i <;> simp at hi⟩
-  · intro i t' r hi; cases i <;> simp at hi
+  · exact ⟨fun i t' r hi => by cases i <;> simp at hi,
+      ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
+      fun i x m hi => by cases i <;> simp at hi,
+      fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial⟩
 
 /-- A fresh active OPEN can be finished cleanly via pure `Own` events
 `[.reclaimed t', .wire (.closed t' .abort)]` at any `t' ≥ t`, discharging
@@ -435,7 +447,8 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
           simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
           rcases hpe with h | h | h <;> (rw [h]; trivial),
         fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
-        fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
+        fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+        fun i t0 n hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
     · intro i j s n x m _ hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
@@ -484,12 +497,13 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     -- PushOk, IcmpOk, IpFieldsOk, LossRecoveryOk, LocalAddressOk, ReturnRouteFromOptionOk
     · intro _ pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
-    · refine ⟨fun i t0 c hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+    · refine ⟨⟨fun i t0 c hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+          fun i t0 e hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩,
         fun i t0 e hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
     · refine ⟨fun i t0 y hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
-        fun i j s n x m e _ hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+        by rfl,
         fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         fun i j s n x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
@@ -525,7 +539,13 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
       rcases hpe with h | h | h <;> (rw [h]; trivial)
     · refine ⟨fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
-    · intro i t0 r hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
+    · refine ⟨fun i t0 r hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+        ⟨fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+          fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩,
+        fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi, ?_⟩
+      intro _ pe hpe
+      simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
+      rcases hpe with h | h | h <;> (rw [h]; trivial)
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
       fun i t0 c hi hfin => ?_,
