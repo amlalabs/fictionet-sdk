@@ -20,6 +20,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeHostSpecs
+open TcpLayerTopHandshakeArriveDispatch (recordAt_tcb mem_held_tcbs_iff)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
