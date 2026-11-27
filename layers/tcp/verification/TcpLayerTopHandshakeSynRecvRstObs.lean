@@ -5,7 +5,7 @@ import TcpLayerTopHandshakePreEstRxTrace
 
 /-! # What a reset changes in the protocol log, read by each observer
 
-A `.sent x` whose segment is an `<RST>` with no SYN, FIN, ACK or data and no
+A `.sent x` whose segment is an `<RST>` (ACK set or not) with no SYN, FIN or data and no
 ECT (`QuietRst x`) leaves every protocol-log observer a connection row is read
 against as it was: `SND` (`sndState`), our SYNs and FIN, the receive state
 (when the reset holds every queued position: `rstHeld`), the closing states,
@@ -28,19 +28,24 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvRstObs
 
-/-- A sent `<RST>` with no SYN, FIN, ACK, data or ECT mark. -/
+/-- A sent `<RST>` (with or without ACK) with no SYN, FIN, data or ECT mark.
+Every observer below reads an ACK only on a segment without RST. -/
 structure QuietRst (x : Tx) : Prop where
   rst : x.seg.header.flags.rst = true
   syn : x.seg.header.flags.syn = false
   fin : x.seg.header.flags.fin = false
-  ack : x.seg.header.flags.ack = false
   data : x.seg.data = []
   ect : x.ect = false
 
 theorem quietRst_replyRst (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32)
     (held : UInt32 → Bool) : QuietRst (replyRstTx net sIn t stamp held) := by
-  obtain ⟨hrst, hsyn, hack, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
-  exact ⟨hrst, hsyn, hfin, hack, (replyRstTx_fields net sIn t stamp held).2.2.2.2.2.2.2.2, rfl⟩
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := replyRstTx_flags net sIn t stamp held
+  exact ⟨hrst, hsyn, hfin, (replyRstTx_fields net sIn t stamp held).2.2.2.2.2.2.2.2, rfl⟩
+
+theorem quietRst_rstTx (net : Network) (sIn : Segment) (t : Nat) (stamp : Option UInt32)
+    (held : UInt32 → Bool) : QuietRst (rstTx net sIn t stamp held) := by
+  obtain ⟨hrst, hsyn, -, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held
+  exact ⟨hrst, hsyn, hfin, (rstTx_fields net sIn t stamp held).2.2.2.2.2, rfl⟩
 
 /-- The positions a reset declares held: the queued ones but the FIN's
 (`SendRules`: a held position is queued and not the FIN). -/
@@ -72,7 +77,7 @@ theorem keepAliveForm_quiet (st : SndState) : keepAliveForm st x.seg = false := 
   simp [keepAliveForm, hq.rst]
 
 theorem bareAck_quiet (q : List Event) : bareAck a q x.seg = false := by
-  simp [bareAck, hq.ack]
+  simp [bareAck, hq.rst]
 
 theorem isProbe_quiet (q : List Event) : isProbe a q x.seg = false := by
   simp [isProbe, hq.data]
@@ -180,7 +185,7 @@ theorem tsState_snoc_quiet :
   rw [tsState_snoc_sent]
   cases tsState a p with
   | none => rfl
-  | some c => simp [tsAfterSend, hq.ack]
+  | some c => simp [tsAfterSend, hq.rst]
 
 theorem ecn_observers_snoc_quiet :
     ectEver (p ++ [.sent x]) = ectEver p ∧
@@ -199,10 +204,10 @@ theorem ecn_observers_snoc_quiet :
   · rw [cwrPending_snoc_sent]; simp [newData, hq.rst]
 
 theorem sentAcks_snoc_quiet : sentAcks a (p ++ [.sent x]) = sentAcks a p := by
-  rw [sentAcks_snoc_sent]; simp [hq.ack]
+  rw [sentAcks_snoc_sent]; simp [hq.rst]
 
 theorem ackAllowance_snoc_quiet : ackAllowance a (p ++ [.sent x]) = ackAllowance a p := by
-  rw [ackAllowance_snoc_sent]; simp [bareAck_quiet a x hq, hq.ack]
+  rw [ackAllowance_snoc_sent]; simp [bareAck_quiet a x hq, hq.rst]
 
 theorem sentOctets_snoc_quiet : sentOctets a (p ++ [.sent x]) = sentOctets a p := by
   unfold sentOctets

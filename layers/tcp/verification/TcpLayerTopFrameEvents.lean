@@ -341,8 +341,8 @@ end TcpLayerTopFrame
 
 /-! ## Event classes: a reset sent, and quiet call-log events
 
-`TxQuiet a p x`: the sent segment `x` is a bare `<RST>` (`QuietRst`: no SYN,
-FIN, ACK, data or ECT mark) that holds every queued position, sent when no
+`TxQuiet a p x`: the sent segment `x` is an `<RST>` (`QuietRst`: no SYN,
+FIN, data or ECT mark) that holds every queued position, sent when no
 RST close is awaited, and that answers a reset owed (so no abort is pending
 after it: RFC 9293 §3.10.7.4, "form a reset segment ... and send it").
 
