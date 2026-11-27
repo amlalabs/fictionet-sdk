@@ -982,20 +982,31 @@ theorem congestionStepOk_same_ack {a : Agreed} {trB : List (Entry TcpLayerTopInv
         · rw [h1.2.1] at hrec; cases hrec
         · rw [h1.2.2] at hrec; cases hrec
     · rw [ite_eq_right_of_eq_false _ _ (eq_false h1)]
-      by_cases h3 : dupAcks a (trB ++ [Entry.received x m]) = 3 ∧ inRecovery a trB = false ∧
-          (lossEpisode a trB).1 = none
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true h3)]
-        exact hthird hdup h3.1 h3.2.1 h3.2.2
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false h3)]
-        by_cases h4 : inRecovery a trB = true ∨ (lossEpisode a trB).1.isSome = true
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true h4)]
-          rcases hcw with hcw | ⟨-, -, hcw⟩
-          · exact ⟨by omega, hss⟩
+      by_cases active : inRecovery a trB = true ∨ (lossEpisode a trB).1.isSome = true
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true active)]
+        rcases hcw with hcw | ⟨-, -, hcw⟩
+        · exact ⟨by omega, hss⟩
+        · exact ⟨hcw, hss⟩
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false active)]
+        by_cases enters : entersFastRecovery a trB x = true
+        · simp only [enters, ↓reduceIte]
+          have priorCount : dupAcks a trB = 2 := by
+            unfold entersFastRecovery at enters
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at enters
+            exact enters.1.1.2
+          have count : dupAcks a (trB ++ [Entry.received x m]) = 3 := by
+            simp only [dupAcks_snoc_received, hnew, hdup, Bool.false_eq_true, ↓reduceIte, priorCount]
+          have noRecovery : inRecovery a trB = false :=
+            Bool.eq_false_iff.mpr (fun yes => active (Or.inl yes))
+          have noLoss : (lossEpisode a trB).1 = none := by
+            cases loss : (lossEpisode a trB).1 with
+            | none => rfl
+            | some episode => exact False.elim (active (Or.inr (by rw [loss]; rfl)))
+          exact hthird hdup count noRecovery noLoss
+        · simp only [Bool.eq_false_iff.mpr enters, Bool.false_eq_true, ↓reduceIte]
+          rcases hcw with hcw | ⟨-, episode, -⟩
           · exact ⟨hcw, hss⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false h4)]
-          rcases hcw with hcw | ⟨-, hrec, -⟩
-          · exact ⟨hcw, hss⟩
-          · exact absurd hrec h4
+          · exact absurd episode active
   · simp only [Bool.eq_false_iff.mpr hdup, Bool.false_eq_true, ↓reduceIte]
     rcases hcw with hcw | ⟨hd, -, -⟩
     · exact ⟨hcw, hss⟩
@@ -1107,7 +1118,11 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
       (congestionNow (trB ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) c)
-    (hsmss : c.smss ≤ sendMssNow net.version a (proj trB ++ [.received x]))
+    (hsmss :
+      let tr := trB ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+      c.smss ≤ smssCap (TcpProtoSpec.HostCalls.tcpLocalConfigOf rb key) net a tr)
+    (hsmss_prev : ∀ pc, congestionNow trB = some pc → c.smss ≤ pc.smss)
     (hgrow : ∀ pc, congestionNow trB = some pc → c.cwnd ≤ pc.cwnd + c.smss)
     (hcwr : reduced = true →
       let tr := trB ++ Entry.received x m ::
@@ -1137,17 +1152,16 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       (trB ++ [Entry.received x m]) ++
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) := by
     simp
-  have hproj : proj (trB ++ Entry.received x m ::
-      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
-      proj trB ++ [.received x] := by
-    rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).1,
-      TcpLayerTopDataRfcRx.proj_snoc_received]
   have hcn : congestionNow (trB ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
       congestionNow trB := by
     rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).2.2.2.2.1,
       TcpLayerTopDataProcSnd.congestionNow_snoc_rx]
-  refine congestion_burst_ok htr hnp ?_ ?_ hstep (by rw [hproj]; exact hsmss) ?_ ?_ ?_ hcwr
+  refine congestion_burst_ok htr hnp ?_ ?_ hstep ⟨hsmss, fun pc hpc => ?_⟩ ?_ ?_ ?_ hcwr
+  rotate_left 2
+  · rw [hcn] at hpc
+    exact Or.inl (hsmss_prev pc hpc)
+  rotate_right 2
   · intro y hy
     rcases List.mem_append.mp hy with hy | hy
     · exact htime y hy
