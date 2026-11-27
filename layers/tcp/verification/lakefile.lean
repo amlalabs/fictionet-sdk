@@ -732,6 +732,7 @@ package layerTcp where
 -- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongCc
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongRecovery
 -- The advancing ACK's ECN state and ecn_sync, ECN on or off, ECN-Echo taken or not.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcnRow
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcn

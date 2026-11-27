@@ -1528,7 +1528,13 @@ theorem same_ack_cong_sync_third
       rw [hent, hagr, hlossE, hl2]
       dsimp only
       rw [hpls, hple, huna]
-      exact prev
+      rw [hnoEp] at prev
+      revert prev
+      cases (lossEpisode inc.agreed (entries inc.log)).2 with
+      | none => exact id
+      | some w =>
+        rintro ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩
+        exact ⟨a1, a2, a3, a4, fun _ => a5 rfl, a6, a7, a8⟩
     · unfold rowAvoidanceHistory at avoid ⊢
       rw [hent, hagr]
       dsimp only at avoid ⊢

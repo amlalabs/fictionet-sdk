@@ -436,7 +436,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            UInt32.ofNat row'.send_cold.prev_loss_start.val = w.start ∧
            UInt32.ofNat row'.send_cold.prev_loss_end.val = w.windowEnd ∧
            row'.send_cold.prev_loss_start.val < row'.send_cold.prev_loss_end.val ∧
-           row'.send.una.val < row'.send_cold.prev_loss_end.val ∧
+           ((lossEpisode last'.agreed tr').1 = none →
+             row'.send.una.val < row'.send_cold.prev_loss_end.val) ∧
            row'.send_cold.prev_loss_end.val - row'.send_cold.prev_loss_start.val < 2147483648 ∧
            row'.send_cold.prev_loss_start.val - row'.send.una.val < 2147483648 ∧
            row'.send_cold.prev_loss_end.val - row'.send.una.val < 2147483648) ∧

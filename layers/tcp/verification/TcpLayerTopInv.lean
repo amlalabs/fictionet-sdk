@@ -359,7 +359,10 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-- The lifted sequence positions for the previous loss window. Its end is
 within 2^31 of SND.UNA: it is SND.MAX, or one loss flight past SND.MAX at a
-timeout, and both spans are bounded by the peer window. -/
+timeout, and both spans are bounded by the peer window. Outside a loss
+episode SND.UNA is below its end; inside one a partial ACK can carry SND.UNA
+past it while the log and the row both keep the window (RFC 6582 section 3.2
+step 3 clears nothing). -/
 def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   match (lossEpisode inc.agreed (entries inc.log)).2 with
    | none => row.send_cold.prev_loss_end = 0#u64
@@ -368,7 +371,8 @@ def rowPreviousLoss {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
        UInt32.ofNat row.send_cold.prev_loss_start.val = w.start ∧
        UInt32.ofNat row.send_cold.prev_loss_end.val = w.windowEnd ∧
        row.send_cold.prev_loss_start.val < row.send_cold.prev_loss_end.val ∧
-       row.send.una.val < row.send_cold.prev_loss_end.val ∧
+       ((lossEpisode inc.agreed (entries inc.log)).1 = none →
+         row.send.una.val < row.send_cold.prev_loss_end.val) ∧
        row.send_cold.prev_loss_end.val - row.send_cold.prev_loss_start.val < 2147483648 ∧
        row.send_cold.prev_loss_start.val - row.send.una.val < 2147483648 ∧
        row.send_cold.prev_loss_end.val - row.send.una.val < 2147483648
@@ -1738,7 +1742,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
       UInt32.ofNat sv.send_cold.prev_loss_start.val = w.start ∧
       UInt32.ofNat sv.send_cold.prev_loss_end.val = w.windowEnd ∧
       sv.send_cold.prev_loss_start.val < sv.send_cold.prev_loss_end.val ∧
-      sv.send.max.val < sv.send_cold.prev_loss_end.val ∧
+      ((lossEpisode prev.agreed pTr).1 = none →
+        sv.send.max.val < sv.send_cold.prev_loss_end.val) ∧
       sv.send_cold.prev_loss_end.val - sv.send_cold.prev_loss_start.val < 2147483648 ∧
       sv.send_cold.prev_loss_start.val - sv.send.max.val < 2147483648 ∧
       sv.send_cold.prev_loss_end.val - sv.send.max.val < 2147483648) ∧

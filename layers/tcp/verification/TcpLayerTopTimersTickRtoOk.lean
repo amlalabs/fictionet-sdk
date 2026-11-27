@@ -1244,7 +1244,10 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
   rw [appendOwn_agreed, logAfter]
   have previous : (lossEpisode inc.agreed (entries inc.log ++ es)).2 =
       prevAfterTimeout inc.agreed (entries inc.log) := congrArg Prod.snd episodes
-  rw [previous]
+  have episodes' : lossEpisode inc.agreed (entries inc.log ++ es) =
+      (none, prevAfterTimeout inc.agreed (entries inc.log)) := episodes
+  rw [episodes']
+  dsimp only
   unfold prevAfterTimeout
   cases oldEpisode : (lossEpisode inc.agreed (entries inc.log)).1 with
   | none =>
@@ -1257,8 +1260,11 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
       · rw [oldEpisode] at lossActive
         cases lossActive
     obtain ⟨start, finish⟩ := loss.2.2 quiet
+    have old := oldHistory.1
+    unfold rowPreviousLoss at old
+    rw [oldEpisode] at old
     rw [start, finish, una]
-    exact oldHistory.1
+    exact old
   | some active =>
     have fast : r.congestion.recovery = .Fast :=
       wasFast.mpr (Or.inr (by rw [oldEpisode]; rfl))
@@ -1283,7 +1289,8 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
         (sndState inc.agreed inc.proto).nxt + UInt32.ofNat (max active.flight 1)
       rw [finish, nxt, oldFlight, UInt32.ofNat_add]
     · omega
-    · rw [una]
+    · intro _
+      rw [una]
       omega
     · omega
     · rw [una]
