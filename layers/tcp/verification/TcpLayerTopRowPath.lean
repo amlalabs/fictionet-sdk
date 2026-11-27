@@ -1,0 +1,388 @@
+import TcpLayerTopInv
+
+/-! # The path facts of a live row (`RowPathCong`)
+
+A row invariant carried next to `RowMatchesInc` (in `TcpLayerTopRowsInvPlus`):
+the native learned path MSS (`send_cold.path_mss`, the lowest raw MSS, path
+MTU less the IP and TCP fixed headers, the row learned from ICMP; `FAR`
+before any) against the log's path limit (MMS_S, `pathLimit`: what IP
+supplies at OPEN, lowered by each validated reduction, RFC 1191, RFC 8201),
+and the congestion SMSS against that path.
+
+* `path_sync`: the two agree once both are cut to the opening value.
+* `mss_path`: once a path is learned, SMSS plus the options every segment
+  carries (the Timestamps option, RFC 7323 section 3.2) fits it.
+* `path_floor`: the learned path MSS is above the largest option overhead
+  (12 octets). Native accepts no path MTU below the IPv4 minimum of 68
+  (RFC 791) or the IPv6 minimum of 1280 (RFC 8200), so the raw MSS it
+  learns is at least 28.
+
+All three are about a row with a four-tuple outside TIME-WAIT; nothing in
+TIME-WAIT reads them, and a reopening row starts with no learned path.
+
+From these, the congestion clause of `RowMatchesInc` and the route facts of
+`TcpLayerTopRouteFree`, SMSS is at most the spec's `smssCap`
+(`RowPathCong.smss_le_smssCap`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowPath
+
+/-- The IP version of a row's network. -/
+def rowIpVersion {Bf Rn : Type} (row : conn.Conn Bf Rn) : IpVersion :=
+  match row.ends.network with
+  | .V4 _ _ => .v4
+  | .V6 _ _ => .v6
+
+/-- The option octets every non-RST segment of the row carries. -/
+def rowOptions {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  match row.agreed.stamps with
+  | .On => 12
+  | .Off => 0
+
+/-- The path limit of the TCP layer's configuration for IP version `v`
+after `p`. -/
+noncomputable def cfgPath (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) (p : List Event) : Nat :=
+  pathLimit ((tcpLocalConfigOf rb key).pathVersion v) p
+
+/-- The path facts of the live row `row` against its incarnation `inc`. -/
+structure RowPathCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  path_sync : HasFourTuple row.state → row.state ≠ .TimeWait →
+    ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
+        cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen
+  mss_path : HasFourTuple row.state → row.state ≠ .TimeWait → row.send_cold.path_mss ≠ seq.FAR →
+    row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val
+  path_floor : HasFourTuple row.state → row.state ≠ .TimeWait → 12 < row.send_cold.path_mss.val
+
+theorem far_val : seq.FAR.val = 2 ^ 64 - 1 := by
+  unfold seq.FAR; rfl
+
+/-- The opening path limit: 1480 for IPv4, 1240 for IPv6. -/
+theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
+    cfgPath rb key v [] = match v with | .v4 => 1480 | .v6 => 1240 := by
+  cases v
+  · exact (tcpLocalConfigOf_path_limits rb key).1
+  · exact (tcpLocalConfigOf_path_limits rb key).2
+
+/-! ## The path limit across log entries -/
+
+/-- Protocol events that are no path-MTU event keep the path limit. -/
+theorem pathLimit_append_quiet (cfg : LocalConfig) (p es : List Event)
+    (h : ∀ e ∈ es, ∀ t n, e ≠ .pathMtuReduced t n ∧ e ≠ .pathMtuConfirmed t n) :
+    pathLimit cfg (p ++ es) = pathLimit cfg p := by
+  unfold pathLimit
+  rw [List.foldl_append]
+  generalize List.foldl _ cfg.initialPathLimit p = v
+  induction es generalizing v with
+  | nil => rfl
+  | cons e rest ih =>
+    rw [List.foldl_cons]
+    have he := h e List.mem_cons_self
+    have hrest := ih (fun e' he' => h e' (List.mem_cons_of_mem _ he'))
+    cases e with
+    | pathMtuReduced t n => exact absurd rfl (he t n).1
+    | pathMtuConfirmed t n => exact absurd rfl (he t n).2
+    | _ => exact hrest v
+
+/-- Endpoint entries that log no path-MTU event keep the path limit. -/
+theorem pathLimit_proj_append_quiet {M : Type} (cfg : LocalConfig) (tr es : List (Entry M))
+    (h : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) :
+    pathLimit cfg (proj (tr ++ es)) = pathLimit cfg (proj tr) := by
+  unfold proj
+  rw [List.filterMap_append]
+  apply pathLimit_append_quiet
+  intro e he t n
+  obtain ⟨y, hy, hev⟩ := List.mem_filterMap.mp he
+  have hy' := h y hy t n
+  refine ⟨?_, ?_⟩ <;> rintro rfl <;> cases y with
+  | wire ev =>
+    simp only [Entry.event?, Option.some.injEq] at hev
+    subst hev
+    first | exact hy'.1 rfl | exact hy'.2 rfl
+  | _ => simp only [Entry.event?] at hev; (try split at hev) <;> simp_all
+
+/-- A validated reduction to `n` cuts the path limit to `n`. -/
+theorem pathLimit_proj_append_reduced {M : Type} (cfg : LocalConfig) (tr pre post : List (Entry M))
+    (t n : Nat)
+    (hpre : ∀ e ∈ pre, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
+    (hpost : ∀ e ∈ post, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) :
+    pathLimit cfg (proj (tr ++ (pre ++ .wire (.pathMtuReduced t n) :: post))) =
+      min (pathLimit cfg (proj tr)) n := by
+  have split : tr ++ (pre ++ .wire (.pathMtuReduced t n) :: post) =
+      ((tr ++ pre) ++ [.wire (.pathMtuReduced t n)]) ++ post := by simp
+  rw [split, pathLimit_proj_append_quiet cfg _ _ hpost]
+  unfold proj
+  rw [List.filterMap_append]
+  have one : [Entry.wire (Message := M) (.pathMtuReduced t n)].filterMap Entry.event? =
+      [Event.pathMtuReduced t n] := rfl
+  rw [one]
+  unfold pathLimit
+  rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have := pathLimit_proj_append_quiet cfg tr pre hpre
+  unfold pathLimit proj at this
+  rw [this]
+
+/-! ## Keeping the record -/
+
+/-- A row that keeps the path state, SMSS and option use, against a log whose
+path limit is unchanged, keeps the path facts. -/
+theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
+    (cm : row'.congestion.mss = row.congestion.mss) (ag : row'.agreed.stamps = row.agreed.stamps)
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' where
+  path_sync := fun four live rb key => by
+    have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
+    unfold cfgPath
+    rw [pm, hv, pl]
+    exact h.path_sync (st four live).1 (st four live).2 rb key
+  mss_path := fun four live learned => by
+    unfold rowOptions
+    rw [pm, cm, ag]
+    exact h.mss_path (st four live).1 (st four live).2 (pm ▸ learned)
+  path_floor := fun four live => by
+    rw [pm]
+    exact h.path_floor (st four live).1 (st four live).2
+
+/-- A step that keeps the state. -/
+theorem RowPathCong.same_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (st : row'.state = row.state) :
+    HasFourTuple row'.state → row'.state ≠ .TimeWait → HasFourTuple row.state ∧ row.state ≠ .TimeWait :=
+  fun four live => ⟨st ▸ four, st ▸ live⟩
+
+/-- The path facts across entries that log no path-MTU event. -/
+theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : RowPathCong row inc)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
+    (cm : row'.congestion.mss = row.congestion.mss) (ag : row'.agreed.stamps = row.agreed.stamps)
+    (hent : entries inc'.log = entries inc.log ++ es)
+    (hq : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowPathCong row' inc' :=
+  h.of_same st en pm cm ag (fun cfg => by
+    show pathLimit cfg (proj (entries inc'.log)) = pathLimit cfg (proj (entries inc.log))
+    rw [hent]
+    exact pathLimit_proj_append_quiet cfg _ _ hq)
+
+/-- A row without a four-tuple, or in TIME-WAIT, has no path facts to keep. -/
+theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : HasFourTuple row.state → row.state = .TimeWait) : RowPathCong row inc where
+  path_sync := fun four live => (live (h four)).elim
+  mss_path := fun four live => (live (h four)).elim
+  path_floor := fun four live => (live (h four)).elim
+
+/-- A row that has learned no path, against a log with no path event: every
+new connection (`start_sending` sets `path_mss := FAR`). -/
+theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (far : row.send_cold.path_mss = seq.FAR)
+    (pl : ∀ cfg, pathLimit cfg inc.proto = pathLimit cfg []) : RowPathCong row inc where
+  path_sync := fun _ _ rb key => by
+    have hnil := cfgPath_nil rb key (rowIpVersion row)
+    have heq : cfgPath rb key (rowIpVersion row) inc.proto = cfgPath rb key (rowIpVersion row) [] := by
+      unfold cfgPath; exact pl _
+    rw [heq, far, far_val]
+    revert hnil
+    cases rowIpVersion row <;> intro hnil <;> rw [hnil] <;> simp [fixedHeaderLen]
+  mss_path := fun _ _ learned => (learned far).elim
+  path_floor := fun _ _ => by rw [far, far_val]; decide
+
+/-- A step that keeps the learned path and the path limit and sets SMSS and
+the option use anew, with SMSS plus options fitting any learned path. -/
+theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
+    (fits : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.send_cold.path_mss ≠ seq.FAR →
+      row'.congestion.mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' where
+  path_sync := fun four live rb key => by
+    have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
+    unfold cfgPath
+    rw [pm, hv, pl]
+    exact h.path_sync (st four live).1 (st four live).2 rb key
+  mss_path := fits
+  path_floor := fun four live => by
+    rw [pm]
+    exact h.path_floor (st four live).1 (st four live).2
+
+/-- SMSS set to a send MSS cut by the learned path, less at least the
+row's option octets and at most 12 (`send_mss_for`), fits that path given the
+floor. -/
+theorem fits_of_cut (x p o opts cmss : Nat) (hcm : cmss = min x p - o) (ho : opts ≤ o)
+    (h12 : o ≤ 12) (floor : 12 < p) : cmss + opts ≤ p := by
+  omega
+
+/-- A row whose learned path is cut to `min path_mss r` and whose SMSS is cut
+to `min cmss (r - options)` (native `path_mtu`), against a log whose path
+limit is cut to `min limit (r + 20)` for the row's IP version (a validated
+reduction to `r + 20`, or no event when `r + 20` is at or above the limit),
+keeps the path facts, given the floor survives (`path_mtu_preserves_floor`). -/
+theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc) (r : Nat) (hr : r < 2 ^ 32)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (ag : row'.agreed.stamps = row.agreed.stamps)
+    (pm : row'.send_cold.path_mss.val = min row.send_cold.path_mss.val r)
+    (cm : row'.congestion.mss.val = min row.congestion.mss.val (r - rowOptions row))
+    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 12 < row'.send_cold.path_mss.val)
+    (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      cfgPath rb key (rowIpVersion row) inc'.proto =
+        min (cfgPath rb key (rowIpVersion row) inc.proto) (r + fixedHeaderLen)) :
+    RowPathCong row' inc' where
+  path_sync := fun four live rb key => by
+    have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
+    have old := h.path_sync (st four live).1 (st four live).2 rb key
+    rw [hv, pm, pl rb key]
+    unfold fixedHeaderLen at old ⊢
+    omega
+  mss_path := fun four live _ => by
+    have fl := floor four live
+    have hopt : rowOptions row' = rowOptions row := by unfold rowOptions; rw [ag]
+    rw [hopt, cm, pm]
+    have hle : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
+    by_cases far : row.send_cold.path_mss = seq.FAR
+    · have hr : min row.send_cold.path_mss.val r = r := by
+        rw [far, far_val]
+        omega
+      rw [pm, hr] at fl
+      rw [hr]
+      omega
+    · have old := h.mss_path (st four live).1 (st four live).2 far
+      rw [pm] at fl
+      omega
+  path_floor := floor
+
+/-- The crossing-SYN Timestamps step (`settle_crossing_stamps`): Timestamps
+turn on and SMSS loses the option's 12 octets, the learned path and the log's
+path limit stay. -/
+theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
+    (on : row'.agreed.stamps = .On)
+    (cm : row'.congestion.mss.val = row.congestion.mss.val - 12)
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' :=
+  h.of_mss st en pm (fun four live learned => by
+    have old := h.mss_path (st four live).1 (st four live).2 (pm ▸ learned)
+    have fl := h.path_floor (st four live).1 (st four live).2
+    have hopt : rowOptions row' = 12 := by unfold rowOptions; rw [on]
+    rw [hopt, cm, pm]
+    omega) pl
+
+/-! ## SMSS against the spec's cap -/
+
+/-- The arithmetic of `smss_le_smssCap`. -/
+theorem cap_arith (cm p sm L L0 lim o ts : Nat) (path : p = 2 ^ 64 - 1 ∨ cm + o ≤ p)
+    (hcap : cm ≤ min sm lim - o) (hlim : lim = L0 - 20) (hsync : min p (L0 - 20) = L - 20)
+    (hts : ts ≤ o) (hfl : 12 < p) (hL0 : L0 ≤ 1480) : cm ≤ min (sm + 20) L - (20 + ts + 0) := by
+  subst hlim
+  simp only [Nat.min_def] at hcap hsync ⊢
+  rcases path with path | path <;> split_ifs at hcap hsync ⊢ <;> omega
+
+/-- SMSS is at most `smssCap` (RFC 5681 section 2: SMSS "is the size of the
+largest segment that the sender can transmit"), for an established row
+outside SYN-SENT and TIME-WAIT whose log has no source route: SendMSS and the
+opening MMS_S bound it by the congestion clause, the learned path by
+`mss_path`, and the log's path limit is the opening one cut by the learned path
+(`path_sync`); the Timestamps option counts against the cap only when it is
+in use, which the agreement clause ties to the row's option use. -/
+theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
+    (hest : established inc.agreed inc.proto = true)
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
+    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+  obtain ⟨-, -, hcap, -⟩ := rmi.cong_sync four hest
+  have hcap' : row.congestion.mss.val ≤
+      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        rowOptions row := hcap
+  have hts : inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) :=
+    (rmi.agreed_sync four hss).2.2.2.1
+  have hpair := rmi.pair_eq four
+  have hsync := hp.path_sync four live rb key
+  have hfloor := hp.path_floor four live
+  have hmp := hp.mss_path four live
+  have hpeer : (peerSyn (proj (entries inc.log))).isSome = true := by
+    unfold established at hest
+    exact (Bool.and_eq_true _ _ ▸ hest).1
+  have hsend : sendMssNow net.version inc.agreed (proj (entries inc.log)) = inc.agreed.sendMss := by
+    unfold sendMssNow; simp [hpeer]
+  have hroute0 : routeOptionFloor net (entries inc.log) = 0 := by
+    simp [routeOptionFloor, hroute.1, hroute.2]
+  have hver : net.version = rowIpVersion row := by
+    rw [← hpair] at hnet
+    unfold rowIpVersion
+    unfold endsToPair at hnet
+    cases hn : row.ends.network <;> simp only [hn, network, Option.some.injEq] at hnet <;>
+      subst hnet <;> rfl
+  have htsle : (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) ≤ rowOptions row := by
+    unfold rowOptions
+    by_cases hon : row.agreed.stamps = .On
+    · simp only [hon]; split <;> omega
+    · have hoff : row.agreed.stamps = .Off := by
+        cases hh : row.agreed.stamps
+        · rfl
+        · exact absurd hh hon
+      simp only [hoff] at hts ⊢
+      have : tsOkNow inc.agreed (proj (entries inc.log)) = false := by
+        unfold tsOkNow; rw [hts]; simp only [Bool.and_false, Bool.false_and]
+      simp [this]
+  unfold smssCap effSndMss
+  rw [hsend, hroute0, hver]
+  have hnil := cfgPath_nil rb key (rowIpVersion row)
+  unfold cfgPath at hsync hnil
+  have hproto : inc.proto = proj (entries inc.log) := rfl
+  rw [hproto] at hsync
+  generalize (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) = ts at htsle ⊢
+  generalize pathLimit ((tcpLocalConfigOf rb key).pathVersion (rowIpVersion row))
+    (proj (entries inc.log)) = L at hsync ⊢
+  generalize hL0 : pathLimit ((tcpLocalConfigOf rb key).pathVersion (rowIpVersion row)) [] = L0 at hsync hnil
+  unfold fixedHeaderLen at hsync ⊢
+  generalize rowOptions row = o at hcap' hmp htsle
+  have hlim : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) = L0 - 20 := by
+    unfold rowIpVersion at hnil
+    cases hn : row.ends.network <;> simp only [hn] at hnil ⊢ <;> omega
+  have hL0le : L0 ≤ 1480 := by
+    unfold rowIpVersion at hnil
+    cases hn : row.ends.network <;> simp only [hn] at hnil <;> omega
+  have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
+      row.congestion.mss.val + o ≤ row.send_cold.path_mss.val := by
+    by_cases far : row.send_cold.path_mss = seq.FAR
+    · left; rw [far, far_val]
+    · right; exact hmp far
+  exact cap_arith _ _ _ _ L0 _ o ts path hcap' hlim hsync htsle hfloor hL0le
+
+#print axioms RowPathCong.of_same
+#print axioms RowPathCong.of_append
+#print axioms RowPathCong.of_idle
+#print axioms RowPathCong.fresh
+#print axioms RowPathCong.of_mss
+#print axioms RowPathCong.of_cut
+#print axioms RowPathCong.of_stamps_on
+#print axioms pathLimit_proj_append_reduced
+#print axioms RowPathCong.smss_le_smssCap
+
+end TcpLayerTopRowPath
