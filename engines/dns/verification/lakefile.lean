@@ -171,3 +171,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupBuilt
 -- A complete answer of the zone lookup against AnswerServes, from what its RRs meet.
 @[default_target] lean_lib DnsResponderLookupDone
+-- Exact answers, CNAME chains and DNAME of a complete answer against the zone rules.
+@[default_target] lean_lib DnsResponderLookupExact
