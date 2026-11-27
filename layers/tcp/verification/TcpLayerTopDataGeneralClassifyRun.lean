@@ -134,12 +134,12 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     subst hst_d hc2
     obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
     rw [hcc]
-    refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+    refine Outcome.nonProc .replyAck false false hrep (Or.inr rfl) ?_
       (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
         (fun _ => by simp))
-      (by simp) (fun _ => ⟨by simp, rfl⟩)
+      (by simp) (fun _ => ⟨by simp, rfl⟩) (by simp)
     refine recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc
-      .replyAck false (by decide) (fun hh => by cases hh) ?_
+      .replyAck false false (by decide) (fun hh => by cases hh) ?_
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
     show RxAction.replyAck = ackAction true false (sndState a p).una (sndState a p).nxt
@@ -156,7 +156,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
-    (hce : ce = true → arv.ce = true)
+    (_hce : ce = true → arv.ce = true)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
@@ -176,9 +176,9 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
   have heff : ∀ act ceHon q samp,
       effectiveRcvWnd a p (openRx c t bts arv act ceHon q samp) = rxRcvWnd c :=
     fun act ceHon q samp => env.eff_wnd _ (hd_nxt act ceHon q samp) (hd_wnd act ceHon q samp)
-  have hunproc := fun act ceHon (hne : act ≠ .process)
+  have hunproc := fun act ceHon throttled (hne : act ≠ .process)
       (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon hne hce1 hact
+    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon throttled hne hce1 hact
   have hr' := notReset
   have hm' := notMissing
   have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
@@ -199,10 +199,10 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     rw [hcc]
     have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
     have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
-    refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+    refine Outcome.nonProc .replyAck false false hrep (Or.inr rfl) ?_
       (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-      (by simp) (fun _ => ⟨rfl, rfl⟩)
-    exact hunproc .replyAck false (by decide) (fun hh => by cases hh)
+      (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp)
+    exact hunproc .replyAck false false (by decide) (fun hh => by cases hh)
       (actionOk_reject rb key a p _ env.phase env.time_wait hv rfl)
   · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
     have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
@@ -235,49 +235,44 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
         obtain ⟨handled, c1, hsy1, hhand⟩ :=
           aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm' hpass hsyn
-        obtain ⟨c2, hsy2, sent, ch, hc2, hlim, hint, hle⟩ :=
+        obtain ⟨c2, hsy2, sent, ch, hc2, _, _, hle, hchallenge⟩ :=
           TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
         rw [hsy1] at hsy2
         obtain ⟨rfl, rfl⟩ := ok_pair_inj hsy2
         obtain ⟨hrep, hcc⟩ := hhand rfl
         rw [hcc, hc2]
-        obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hlim hint hle
-        refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
-        · split <;> simp
-        · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
+        obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hle
+        let challenge : conn.Conn B E :=
+          { c with incarnation.ack_owed := if sent then true else c.ack_owed
+                   incarnation.challenge := ch }
+        let bit := challenge.incarnation.ack_owed
+        let act := if bit then RxAction.replyAck else .dropSilent
+        refine Outcome.nonProc act false (!bit) hrep (by dsimp [act]; split <;> simp)
+          ?_ hrow hece hreply ?_
+        · refine hunproc act false (!bit) (ite_ne_process _) (by simp) ?_
           refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-          exact synced_syn rb key a p _ _ env.phase hrs hss (challengeOk_of rb key _)
+          exact synced_syn rb key a p _ _ env.phase hrs hss (challengeOk_of rb key bit)
+        · intro held
+          have noAck : challenge.incarnation.ack_owed = false := by simpa [bit] using held
+          exact ⟨by simp [act, bit, noAck], rfl, challenge, hchallenge, noAck⟩
       · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
         have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
         have hpost : PostSyn iR iM eR eM c sg c := Or.inl ⟨hsyn', rfl⟩
         by_cases hack : (Flags.ofNat sg.flags.val).ack = true
         · exact classify_checked_ack rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc
             h hr' hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
-        · -- No <ACK>: dropped; the CE mark taken (RFC 3168 section 6.1.3).
+        · -- No <ACK>: the native check returns before processing ECN.
           have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
           have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
-          obtain ⟨hrep, hce_on, hce_off⟩ :=
+          obtain ⟨hrep, hcc⟩ :=
             aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack'
-          have hact : ∀ ceHon, ActionOk (tcpLocalConfigOf rb key) a p
-              (openRx c t bts arv .dropSilent ceHon rs.queued none) := fun ceHon =>
-            actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
-              (synced_no_ack rb key a p _ _ hrs hss has rfl)
-          by_cases hcon : ce = true ∧ c.agreed.ecn = .On
-          · have hrf := hce_on hcon
-            obtain ⟨cm, hrf', hdef, hsound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
-              iR iM eR eM { c with ecn := { c.ecn with ece_owed := true } }
-            rw [hrf] at hrf'
-            obtain rfl := TcpLayerArrive.ok_inj hrf'
-            refine Outcome.nonProc .dropSilent true hrep (Or.inl rfl) ?_
-              ⟨rfl, id, id, env.challenge_le, ⟨rfl, rfl⟩, hdef, hsound⟩ (by simp)
-              (fun hh => by cases hh)
-            exact hunproc .dropSilent true (by decide) (fun _ => ⟨hce hcon.1, hrs⟩) (hact true)
-          · have hcc := hce_off hcon
-            rw [hcc]
-            refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
-              (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-              (fun hh => by cases hh)
-            exact hunproc .dropSilent false (by decide) (fun hh => by cases hh) (hact false)
+          subst c'
+          refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
+            (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+            (fun hh => by cases hh) (by simp)
+          refine hunproc .dropSilent false false (by decide) (fun hh => by cases hh) ?_
+          refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+          exact synced_no_ack rb key a p _ _ hrs hss has rfl
     · -- Not acceptable, no zero-window allowance: an ACK is owed.
       have hgo' : isAcc = false ∧ zeroWindowAllow c sg W ls = false := by
         constructor
@@ -289,21 +284,21 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
           · exact absurd (Or.inr hh) hgo
       obtain ⟨hrep, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
       simp only [TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM
-        { c with owes := true, ack_owed := true } sg (Or.inl hns), ite_self] at hcrossed
+        { c with owes := true, incarnation.ack_owed := true } sg (Or.inl hns), ite_self] at hcrossed
       obtain rfl := (TcpLayerArrive.ok_inj hcrossed).symm
       obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
-        { c with owes := true, ack_owed := true } c' sg.flags sg.seq
+        { c with owes := true, incarnation.ack_owed := true } c' sg.flags sg.seq
         sg.text hB2 htwa
-      have hcc : c' = { c with owes := true, ack_owed := true } :=
+      have hcc : c' = { c with owes := true, incarnation.ack_owed := true } :=
         htw2 (fun hh => hntw hh.1)
       rw [hcc]
       have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hgo'.1
       have hv : rxVerd c arv.segment = .outsideWindow := by
         simp [rxVerd, hmiss, hrej, hinw]
-      refine Outcome.nonProc .replyAck false hrep (Or.inr rfl) ?_
+      refine Outcome.nonProc .replyAck false false hrep (Or.inr rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-        (by simp) (fun _ => ⟨rfl, rfl⟩)
-      refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
+        (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp)
+      refine hunproc .replyAck false false (by decide) (fun hh => by cases hh) ?_
       refine actionOk_outside rb key a p _ env.phase env.time_wait (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
         (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrs hinw ?_ rfl
       rintro ⟨hw0, hsy, hsq, hu⟩
@@ -338,9 +333,9 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   have heff : ∀ act ceHon q samp,
       effectiveRcvWnd a p (openRx c t bts arv act ceHon q samp) = rxRcvWnd c :=
     fun act ceHon q samp => env.eff_wnd _ (hd_nxt act ceHon q samp) (hd_wnd act ceHon q samp)
-  have hunproc := fun act ceHon (hne : act ≠ .process)
+  have hunproc := fun act ceHon throttled (hne : act ≠ .process)
       (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon hne hce1 hact
+    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon throttled hne hce1 hact
   by_cases hr : (Flags.ofNat sg.flags.val).rst = true
   · -- An <RST>.
     have hrs : arv.segment.header.flags.rst = true := by rw [hfl]; exact hr
@@ -360,35 +355,46 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         arv.segment.header.seq - rxRcvNxt c := by rw [hseg.seq]; rfl
     by_cases hq : arv.segment.header.seq = rxRcvNxt c
     · refine Outcome.reset hrep ?_ hq hrs
-      refine hunproc .reset false (by decide) (fun hh => by cases hh) ?_
+      refine hunproc .reset false false (by decide) (fun hh => by cases hh) ?_
       exact actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
         (synced_rst_at rb key a p _ _ env.phase hrs hq rfl)
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
           ((arv.segment.header.seq - rxRcvNxt c).toNat : Int)
       · obtain ⟨c1, howe, hc'⟩ := a2 hq' (by rw [hsub]; exact hw)
-        obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle⟩ :=
+        obtain ⟨c1', howe', sent, ch, hc1, _, _, hle⟩ :=
           TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
         rw [howe] at howe'
         obtain rfl := TcpLayerArrive.ok_inj howe'
         subst hc1
-        obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hlim hint hle
+        obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hle
         rw [← hc'] at hrow hece hreply
-        refine Outcome.nonProc _ false hrep ?_ ?_ hrow hece hreply
-        · split <;> simp
-        · refine hunproc _ false (ite_ne_process _) (fun hh => by cases hh) ?_
+        let challenge : conn.Conn B E :=
+          { c with incarnation.ack_owed := if sent then true else c.ack_owed
+                   incarnation.challenge := ch }
+        let bit := challenge.incarnation.ack_owed
+        let act := if bit then RxAction.replyAck else .dropSilent
+        refine Outcome.nonProc act false (!bit) hrep (by dsimp [act]; split <;> simp)
+          ?_ hrow hece hreply ?_
+        · refine hunproc act false (!bit) (ite_ne_process _) (by simp) ?_
           refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
-          refine synced_rst_challenge rb key a p _ _ hrs hq ?_ (challengeOk_of rb key _)
-          rw [heff]; exact hw
+          refine synced_rst_challenge rb key a p _ _ hrs hq ?_ (challengeOk_of rb key bit)
+          change rstInCurrentWindow 0 (effectiveRcvWnd a p (openRx c t bts arv act false rs.queued none))
+            ((arv.segment.header.seq - rxRcvNxt c).toNat : Int)
+          rw [heff]
+          exact hw
+        · intro held
+          have noAck : challenge.incarnation.ack_owed = false := by simpa [bit] using held
+          exact ⟨by simp [act, bit, noAck], rfl, challenge, howe, noAck⟩
       · have hcc : c' = c := a3 hq' (by rw [hsub]; exact hw)
         rw [hcc]
-        refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+        refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-          (fun hh => by cases hh)
-        refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) ?_
+          (fun hh => by cases hh) (by simp)
+        refine hunproc .dropSilent false false (by decide) (fun hh => by cases hh) ?_
         refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
         refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
-        rw [heff]; exact hw
+        rw [openRxWithThrottle_false, heff]; exact hw
   · -- Not an <RST>.
     have hr' : (Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
@@ -398,10 +404,10 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       rw [hcc]
       have hmiss : rxMissing c arv.segment = true := by rw [← missingStamp_eq c hseg hrs]; exact hm
       have hv : rxVerd c arv.segment = .dropMissingTs := by simp [rxVerd, hmiss]
-      refine Outcome.nonProc .dropSilent false hrep (Or.inl rfl) ?_
+      refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-        (fun hh => by cases hh)
-      exact hunproc .dropSilent false (by decide) (fun hh => by cases hh)
+        (fun hh => by cases hh) (by simp)
+      exact hunproc .dropSilent false false (by decide) (fun hh => by cases hh)
         (actionOk_missing rb key a p _ env.phase env.time_wait hv rfl)
     · exact classify_checked rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc hce h
         hr' (Bool.eq_false_iff.mpr hm)
@@ -438,6 +444,8 @@ theorem ack_stage_text_retransmit_with_frame
       final.now = textOutput.now ∧ final.rtt = textOutput.rtt ∧
       textInput.recv = afterAck.recv ∧ textInput.state = afterAck.state ∧
       final.state = textOutput.state ∧
+      textInput.recv_buffer = afterAck.recv_buffer ∧ textInput.early = afterAck.early ∧
+      textInput.recv_cold.early_fin = afterAck.recv_cold.early_fin ∧
       (ColdMaskSound afterAck → ColdMaskSound textInput) := by
   obtain ⟨step, row, actual, _, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply final c
@@ -446,8 +454,8 @@ theorem ack_stage_text_retransmit_with_frame
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
   obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState⟩ := (continued rfl).2.2
   have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
-  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputSound⟩ := entered bounded
-  refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputSound⟩
+  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputRing, inputEarly, inputFin, inputSound⟩ := entered bounded
+  refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputRing, inputEarly, inputFin, inputSound⟩
   rw [inputTimer, inputClock, inputRtt]
   exact armed
 
@@ -562,10 +570,10 @@ local notation "rM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
 private theorem receiver_inputs {c : conn.Conn B E}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
     (established : c.state = .Established) :
-    RingWf (bufLaw laws) c.recv.buffer ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) c.recv.early c.recv.next.val
+    RingWf (bufLaw laws) c.recv_buffer ∧
+    TcpLayerSackInv.RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv.buffer.storage).length - c.recv.buffer.len.val))) ∧
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))) ∧
     c.recv.next.val ≤ c.recv.edge.val ∧ c.recv.edge.val < seq.LIMIT.val := by
   obtain ⟨ring, _, _, _, _, _, _, early, _, _, _, _, _, _, _, live⟩ := rows.slot_wf at_ c slot
   have four : HasFourTuple c.state := by rw [established]; trivial
@@ -581,7 +589,7 @@ theorem ack_stage_established_timer
     {ce : Bool} {reply : arrive.Reply} {ack : U64}
     (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
-    (established : c.state = .Established) (fresh : c.recv.fin = false)
+    (established : c.state = .Established) (_fresh : c.recv.fin = false)
     (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
     (notMissing : missingStamp c sg = false) (passed : ChecksPass bR bM rR rM c sg)
@@ -639,9 +647,13 @@ theorem ack_stage_established_timer
     obtain rfl := TcpLayerArrive.ok_inj chosenLift
     exact armedAfter
   obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState,
-    finalState, inputSound⟩ := ack_stage_text_retransmit_with_frame retained run notReset notMissing
+    finalState, inputRing, inputEarly, _, inputSound⟩ := ack_stage_text_retransmit_with_frame retained run notReset notMissing
       passed notSyn hasAck advanced lifted increased notFull
       (by rw [afterState]; intro impossible; cases impossible) (by rw [afterState]; intro impossible; cases impossible) bound
+  obtain ⟨afterRing, afterEarly⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage
+    bR bM rR rM c afterAck sg sack sack_len advanced
+  have ringFrame := inputRing.trans afterRing
+  have earlyFrame := inputEarly.trans afterEarly
   obtain ⟨ring, early, nextEdge, edgeLimit⟩ := receiver_inputs rows slot established
   have recv : textInput.recv = c.recv := inputRecv.trans afterRecv
   have inputBound : textInput.recv.next.val < seq.LIMIT.val := by rw [recv]; exact env.next_lim
@@ -659,20 +671,42 @@ theorem ack_stage_established_timer
       rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> decide
     unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
     split at value <;> omega
-  obtain ⟨actual, eq, _, _, _, _, _, _, _, _, _, _, textClock, textRtt, effect⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_open_total_timer_spec bR bM rR rM
-      (bufLaw laws) (runsLaw laws) textInput sg bytes
-      (Or.inl (inputState.trans afterState)) (by rw [recv]; exact fresh) (inputSound afterSound)
-      (by rw [recv]; exact ring) (by rw [recv]; exact early)
-      (by rw [recv]; exact nextEdge) inputBound (by rw [recv]; exact edgeLimit) fits skip
-  rw [textRun] at eq
-  obtain rfl := TcpLayerArrive.ok_inj eq
+  have bufferBound : textInput.recv_buffer.len.val < 2 ^ 64 - 1 := by
+    rw [ringFrame]
+    have used := ring.2.1
+    have storage := ring.1
+    have usizeBound : Usize.max < 2 ^ 64 := by
+      rw [Usize.max_def]
+      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
+    omega
+  have timerFrame :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_frame_of_take
+      bR bM rR rM (inputState.trans afterState) (inputSound afterSound) inputBound
+      (by rw [recv]; exact edgeLimit) bufferBound (by
+        intro input taken position textPos whole liftRun posRun localState localSound next edge' localRing localEarly takeRun
+        have localSkip : input.recv.next.val - textPos.val < 2 ^ UScalarTy.Usize.numBits := by
+          rw [next]
+          have positionBound := skip position liftRun
+          have value := TcpLayerArrive.add_ok position
+            (core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8)) textPos posRun
+          omega
+        obtain ⟨resultWhole, result, resultRun, resultState, resultTimer, resultNow, resultRtt,
+          resultSound, resultEdge, _⟩ := TcpLayerTopCloseArriveTextSpec.take_text_established_frame
+            bR bM rR rM (bufLaw laws) (runsLaw laws) input sg bytes textPos localState localSound
+            (by rw [localRing, ringFrame]; exact ring)
+            (by rw [localEarly, localRing, next, edge', recv, ringFrame, earlyFrame]; exact early)
+            (by rw [next, edge', recv]; exact nextEdge)
+            (by rw [edge', recv]; exact Nat.le_of_lt edgeLimit) fits localSkip
+        rw [takeRun] at resultRun
+        obtain ⟨rfl, rfl⟩ := ok_pair_inj resultRun
+        exact ⟨resultState, resultTimer, resultNow, resultRtt, resultSound, resultEdge⟩) textRun
+  obtain ⟨textClock, textRtt, _, effect⟩ := timerFrame
   rw [timer, clock, rtt, finalState]
   rcases effect with same | cleared
   · left
     rw [same, textClock, textRtt]
     exact armed
-  · exact Or.inr cleared
+  · exact Or.inr (Or.inr cleared)
 
 /-- A live output outside TIME-WAIT retains an armed retransmission timer. -/
 theorem ack_stage_established_live_timer
