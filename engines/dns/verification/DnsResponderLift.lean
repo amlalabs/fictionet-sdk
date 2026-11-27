@@ -125,6 +125,68 @@ theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
     by scalar_tac, ⟨octets, readOctets⟩, ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
     ⟨stage, readStage⟩⟩
 
+private theorem copy_loop_prefix (x out : Slice U8) (source len offset i : Usize) (after : Slice U8)
+    (run : responder.names.copy_loop x source len out offset i = ok after) :
+    after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
+  rw [responder.names.copy_loop] at run
+  split at run
+  · rename_i more
+    obtain ⟨_, _, run⟩ := bind_eq_ok run
+    obtain ⟨byte, _, run⟩ := bind_eq_ok run
+    obtain ⟨target, address, run⟩ := bind_eq_ok run
+    obtain ⟨updated, write, run⟩ := bind_eq_ok run
+    obtain ⟨next, inc, run⟩ := bind_eq_ok run
+    have targetRead := UScalar.add_equiv offset i
+    rw [address] at targetRead
+    have afterStart : offset.val ≤ target.val := by rw [targetRead.2.1]; omega
+    have nextRead := UScalar.add_equiv i 1#usize
+    rw [inc] at nextRead
+    have nextIndex : next.val = i.val + 1 := nextRead.2.1
+    obtain ⟨sameLength, samePrefix⟩ := copy_loop_prefix x updated source len offset next after run
+    unfold Slice.update at write
+    split at write
+    · have success : (ok updated : Result (Slice U8)) ⦃ fun _ => True ⦄ := by simp
+      rw [← write] at success
+      simp at success
+    · rw [Result.ok.injEq] at write
+      subst updated
+      exact ⟨sameLength.trans (by simp [Slice.length, Slice.from_val]),
+        samePrefix.trans (by simp only [Slice.from_val, List.take_set_of_le afterStart])⟩
+  · rw [Result.ok.injEq] at run
+    subst after
+    exact ⟨rfl, rfl⟩
+termination_by len.val - i.val
+decreasing_by
+  have bound : i.val < len.val := by scalar_tac
+  omega
+
+/-- A range copy preserves all octets strictly before its destination and
+leaves the arena length unchanged, including when it refuses the range. -/
+theorem copy_prefix (x out : Slice U8) (source len offset : Usize) (copied : Bool) (after : Slice U8)
+    (run : responder.names.copy x source len out offset = ok (copied, after)) :
+    after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
+  have unchanged (r : ok (false, out) = ok (copied, after)) :
+      after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
+    rw [Result.ok.injEq, Prod.mk.injEq] at r
+    rw [← r.2]
+    exact ⟨rfl, rfl⟩
+  unfold responder.names.copy at run
+  dsimp only at run
+  split at run
+  · exact unchanged run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  split at run
+  · exact unchanged run
+  split at run
+  · exact unchanged run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  split at run
+  · exact unchanged run
+  obtain ⟨stored, write, run⟩ := bind_eq_ok run
+  rw [Result.ok.injEq, Prod.mk.injEq] at run
+  rw [← run.2]
+  exact copy_loop_prefix x out source len offset 0#usize stored write
+
 /-- Appending octets preserves all record arenas and counts. Successful
 appends return the former end and move it by the number of copied octets. -/
 theorem append_frame {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
