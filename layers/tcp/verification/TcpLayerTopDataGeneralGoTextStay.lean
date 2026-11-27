@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
+import TcpLayerTopDataProcRfc
+import TcpLayerTopDataProcText
 
 /-! # The text stage when RCV.NXT stays (`TcpLayerTopDataGeneralGoTextStay`)
 
@@ -105,16 +107,14 @@ theorem recvOctets_snoc_untaken (a : Agreed) (p : List Event) (x : Rx) (rs : Rec
     intro h hh
     exact recvOctets_held_subset_queued a p rs hrs h (by rw [ho]; exact hh)
 
-/-- The receive-side clauses carry over to a row with the same receive
-fields when the log's receive state, octets and windows are kept. -/
+/-- The receive-side clauses carry over to the same row when the log's receive state, octets and windows are kept. -/
 private theorem stay_clauses {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {a : Agreed} {p p' : List Event} {dl : Nat}
-    (hrecv : c6.recv = c.recv)
-    (hcons : c6.recv_cold.urgent_signaled = true → c6.recv.fin = false →
-      c6.recv_cold.consumed.val = c6.recv.irs.val + 1 + dl)
+    {c : conn.Conn B E} {a : Agreed} {p p' : List Event} {dl : Nat}
+    (hcons : c.recv_cold.urgent_signaled = true → c.recv.fin = false →
+      c.recv_cold.consumed.val = c.recv.irs.val + 1 + dl)
     (hrs' : receiveState a p' = receiveState a p)
     (hpf' : peerFinSeq a p' = peerFinSeq a p)
     (hrcvd' : rcvdData a p' = rcvdData a p)
@@ -128,17 +128,17 @@ private theorem stay_clauses {B E : Type}
         w.1 = UInt32.ofNat c.recv.next.val ∧ w.2 ≤ c.recv.edge.val - c.recv.next.val))
     (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
     (hearly : RecvEarlyAt lwB lwE c a p) :
-    RcvSyncAt lwE c6 a p' ∧ RecvBufAt lwB c6 a p' dl ∧ RecvEarlyAt lwB lwE c6 a p' := by
+    RcvSyncAt lwE c a p' ∧ RecvBufAt lwB c a p' dl ∧ RecvEarlyAt lwB lwE c a p' := by
   obtain ⟨rs, hrs, hrn, hrfd, hrfin, hpf, -, -, hqu⟩ := hrcv
   obtain ⟨hb1, hb2, -, hb4⟩ := hbuf
   have hpo' : peerOctets a p' = peerOctets a p := by unfold peerOctets; rw [hro']
   refine ⟨⟨rs, by rw [hrs', hrs], ?_⟩, ⟨?_, ?_, hcons, ?_⟩, ?_⟩
-  · rw [hrecv, hpf']
+  · rw [hpf']
     exact ⟨hrn, hrfd, hrfin, hpf, hsa'.1, hsa'.2, hqu⟩
-  · rw [hrecv, hrcvd']; exact hb1
-  · rw [hrecv, hrcvd']; exact hb2
-  · rw [hrecv, hpo', hab']; exact hb4
-  · unfold RecvEarlyAt at hearly ⊢; rw [hrecv, hro', hab']; exact hearly
+  · rw [hrcvd']; exact hb1
+  · rw [hrcvd']; exact hb2
+  · rw [hpo', hab']; exact hb4
+  · unfold RecvEarlyAt at hearly ⊢; rw [hro', hab']; exact hearly
 
 /-! ## After the peer's FIN -/
 
@@ -186,8 +186,8 @@ theorem text_after_fin {B E : Type}
     receive_snoc_process_after_fin a p x rs hrs hfd hpfs hq
   have hsa' := sentAcks_advance a p x c.recv.next.val c.recv.next.val c.recv.edge.val
     hpeer hnxt (Nat.le_refl _) hle hspan hsa2
-  obtain ⟨h1, h2, h3⟩ := stay_clauses lwB lwE (c := c) (c6 := c) (p' := p ++ [.received x])
-    rfl (fun _ h => by rw [hfin] at h; cases h) (by rw [hrs', hrs]) hpf' hrcvd' hro' hab' hsa'
+  obtain ⟨h1, h2, h3⟩ := stay_clauses lwB lwE (c := c) (p' := p ++ [.received x])
+    (fun _ h => by rw [hfin] at h; cases h) (by rw [hrs', hrs]) hpf' hrcvd' hro' hab' hsa'
     hrcv0 hbuf hearly
   exact ⟨rfl, hrq, h1, h2, h3⟩
 
