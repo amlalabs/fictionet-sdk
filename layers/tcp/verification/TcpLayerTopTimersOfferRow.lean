@@ -2771,7 +2771,8 @@ private theorem rel_of_slot_update_in_cs
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha => (hall j r ha.1).pending_report_pullable inc ha.2 }
-  exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close⟩
+  exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close,
+    hRel.open_first⟩
 
 /-- Receipt for the idle-restart congestion reduction step (`restart_after_idle = ok (true, restarted)`
 → `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized cleanly pending the RFC

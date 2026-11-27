@@ -3624,10 +3624,18 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
   have hKept'' : Kept (tcpHostForm config.receive_bytes key) tcpReading
       ((l ++ es) ++ evs) (h ++ [.down (.unit hd.requested out'.val)]) :=
     kept_append_emit_burst rel'.kept haux_kinds rfl hR' hrd_down ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd'
+  have noActiveOpen : NoActiveOpen (toHostLog evs) := by
+    rw [toHostLog_emitCallsEvs]
+    apply NoActiveOpen.taggedList
+    intro tag member _ _ _ _ equal
+    rcases List.mem_cons.mp member with rfl | member
+    · cases equal
+    · obtain ⟨kind, present, rfl⟩ := List.mem_map.mp member
+      rcases haux_kinds kind present with ⟨c, rfl⟩ | rfl <;> cases equal
   have hRel'' : TcpTopRel mem laws config key s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', hRows'', hNB'', hDue''⟩,
-      rel'.no_wire_close.appendCalls hevs_nwc⟩
+      rel'.no_wire_close.appendCalls hevs_nwc, rel'.open_first.appendCalls noActiveOpen⟩
   -- Prove `r.At` and `OnTime`.
   have hclk_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
