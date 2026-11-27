@@ -99,6 +99,31 @@ theorem step_frame {q q' : Whole.State} {e : Whole.Ev}
     simp only [Whole.Step, Whole.State.owe] at hs
     aesop
 
+/-- A step keeps the link MTU unless it receives a link MTU notice. -/
+theorem step_linkMtu_frame {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.Step cfg ch q e q') (other : ∀ mtu, e ≠ .linkMtu mtu) :
+    q'.linkMtu6 = q.linkMtu6 := by
+  cases e
+  case linkMtu mtu => exact (other mtu rfl).elim
+  all_goals
+    clear other
+    simp only [Whole.Step, Whole.State.owe] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
+    (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last)
+    (other : ∀ mtu, .linkMtu mtu ∉ events) : last.linkMtu6 = start.linkMtu6 := by
+  induction runs with
+  | nil initial => exact congrArg Whole.State.linkMtu6 initial
+  | @snoc before current event next previous step ih =>
+    refine (step_linkMtu_frame step ?_).trans (ih ?_)
+    · intro mtu e
+      exact other mtu (by simp [e])
+    · intro mtu h
+      exact other mtu (List.mem_append.mpr (Or.inl h))
+
 /-- The key a removal event ends. -/
 def removes : Whole.Ev → Option Key
   | .completeReasm4 k _ _ _ => some k
@@ -160,7 +185,7 @@ theorem step_completeReasmIcmp6_held {q q' : Whole.State} {k : Key} {now full gr
     Whole.Step cfg ch { q with held := some k } (.completeReasmIcmp6 now k full group out act owe) q' := by
   cases q; dsimp only at hq; subst hq
   simp only [Whole.Step] at hs ⊢
-  simpa using hs
+  simpa [Whole.State.cfg6, HostConfig.withLinkMtu6] using hs
 
 theorem step_completeReasmReject6_held {q q' : Whole.State} {k : Key} {now full group e owe}
     (hq : q.held = none) (hs : Whole.Step cfg ch q (.completeReasmReject6 now k full group e owe) q') :
