@@ -1,4 +1,5 @@
 import DnsResolverLogCall
+import DnsResolverReplies
 
 /-! # Every lookup of every run keeps the log rules
 
@@ -140,5 +141,57 @@ theorem slots_new_ok {T : Type} {N : Usize} (inst : core.marker.Copy T) (e : T)
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ho
   have hj' : j < a1.val.length := hj
   rw [hspec j hj']; rw [hlen] at hj'; exact hj'
+
+/-- `Dns::new` establishes `K`, with no events yet. -/
+theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
+    (hnew : Dns.new L S A C Q cfg = ok (some s0)) : K m [] s0 := by
+  obtain ⟨hL, hq, hc, e, hsl⟩ := new_parts cfg s0 hnew
+  obtain ⟨hok, -⟩ := slots_new_ok _ e _ (by
+    have : L.val < 2 ^ 16 := hL
+    exact this) hsl
+  have hlive : live s0.lookups = [] := by
+    have := live_length _ hok; rw [hc] at this; exact List.eq_nil_of_length_eq_zero this
+  have hnil : ∀ xs, QueueProofs.Holds s0.output xs → xs = [] :=
+    fun xs hxs => QueueProofs.holds_unique _ _ _ hxs hq
+  refine ⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, _, hq⟩
+  · rw [hlive]; exact List.Pairwise.nil
+  · intro p hp; rw [hlive] at hp; cases hp
+  · intro p hp; rw [hlive] at hp; cases hp
+  · intro xs hxs _ _ _ _ _ hm; rw [hnil xs hxs] at hm; cases hm
+  · intro e he; cases he
+  · intro xs hxs h d
+    rw [hnil xs hxs]
+    intro k t hk; simp [recordOfServer, lifeOf] at hk
+  · intro xs hxs p hp; rw [hlive] at hp; cases hp
+
+/-- What the first `n` calls showed of the lookups, in order. -/
+noncomputable def logOf {B : Type} {L S A C Q P X R : Usize} (st : Nat → Dns L S A C Q P X)
+    (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) : List (LEv S) :=
+  (List.range n).flatMap fun i => eventsOf2 (st i) (call i) (ans i) (st (i + 1))
+
+theorem logOf_succ {B : Type} {L S A C Q P X R : Usize} (st : Nat → Dns L S A C Q P X)
+    (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
+    logOf st call ans (n + 1) = logOf st call ans n ++ eventsOf2 (st n) (call n) (ans n) (st (n + 1)) := by
+  simp [logOf, List.range_succ, List.flatMap_append]
+
+/-- `K` holds of every state of a run the stack drives with a draining driver. -/
+theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
+    (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
+    (hst : st 0 = s0) (n : Nat) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))
+    (hnt : ∀ i < n, ∀ at_ r msg, call i ≠ .take at_ r msg)
+    (hdr : ∀ i < n, ((∃ e, call i = .step (.Tick e)) ∨ (∃ r msg, call i = .reply r msg)) →
+      Drained (st i)) :
+    K cfg.udp_minimum.val (logOf st call ans n) (st n) := by
+  have hL := (new_parts cfg s0 hnew).1
+  induction n with
+  | zero => simpa [logOf, hst] using new_K cfg s0 cfg.udp_minimum.val hnew
+  | succ n ih =>
+    have hk := ih (fun i hi => hcalls i (by omega)) (fun i hi => hnt i (by omega))
+      (fun i hi => hdr i (by omega))
+    have hi := run_inv inst cfg s0 hnew st call ans hst n (fun i hi => hcalls i (by omega))
+    rw [logOf_succ]
+    exact call_K inst (st n) (st (n + 1)) (call n) (ans n) hi hk (le_refl _) hL
+      (hnt n (by omega)) (hdr n (by omega)) (hcalls n (by omega))
 
 end DnsResolverLog
