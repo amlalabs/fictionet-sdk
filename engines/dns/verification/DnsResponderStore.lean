@@ -2954,7 +2954,199 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
           «class» := ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class, ttl := rec.ttl, data := at2,
           data_len := Slice.len rec.data }
       ok (core.result.Result.Ok (), self5)) = ok (res, s') at h
-  sorry
+  -- the RDATA the encoder accepted, and the new row
+  have hdl : at2.val + rec.data.length ≤ (octetsOf MI s2).length := by
+    have := hlim2; rw [hn2] at this; rw [hat2]; omega
+  obtain ⟨rd, tbl, hdec1, hfl1⟩ := hdec rfl (by simpa using hdl)
+  have ho3 : octetsOf MI s3 = octetsOf MI s2 := by rw [hs3]; rfl
+  have hol3 : s3.octets_len = s2.octets_len := by rw [hs3]
+  have hzs3 : DnsResponderRun.zoneRows MI s3 = DnsResponderRun.zoneRows MI s := by
+    rw [hs3]; exact hzs2
+  have hrr3 : recordRows MI s3 = recordRows MI s := by rw [hs3]; exact hrr2
+  have hbs3 : blockedRows MI s3 = blockedRows MI s := by rw [hs3]; exact hbs2
+  have hrl3 : s3.records_len = s.records_len := by rw [hs3]; exact hrl2
+  have hra3 : s3.arenas.records = s.arenas.records := by rw [hs3]; exact hra2
+  have hd3 : dataOf MI s3 = dataOf MI s := by
+    rw [← hd2]; simp only [dataOf]; rw [hs3]; rfl
+  have hzrr3 : ∀ z, zoneRRs MI s3 z = zoneRRs MI s z := by
+    intro z; rw [← hzrr2 z]; simp only [zoneRRs]; rw [hs3]; rfl
+  have hzo3 : ∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s3 z zr = zoneOf MI s z zr := by
+    intro z zr hm; rw [← hzo2 z zr hm]; simp only [zoneOf]; rw [hs3]; rfl
+  set zr := (DnsResponderRun.zoneRows MI s)[zone.val]'hzl with hzrdef
+  set row1 : responder.RecordRow := { zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow1
+  set x1 : Dns.RR := ⟨n, fin16 rec.kind, fin16 zr.class, fin32 rec.ttl, rd⟩ with hx1
+  have hownl : rec.owner.length = n.flat.length := by
+    have := congrArg List.length hf.flat; simpa [wireOf] using this
+  have hrowok : RowOk (octetsOf MI s3) s3.octets_len.val (DnsResponderRun.zoneRows MI s3) row1 x1 := by
+    rw [ho3, hol3, hzs3]
+    refine new_rowOk row1 n rd tbl hf.valid ?_ (by show (Slice.len rec.owner).val = _; simpa using hownl)
+      ?_ ?_ ?_ ?_ ?_ hf.ttlOk hf.kindOk.1
+    · show Dns.slice (octetsOf MI s2) at1.val (Slice.len rec.owner).val = n.flat
+      rw [hat1, ← hf.flat]; simpa using hsl1
+    · show at1.val + (Slice.len rec.owner).val ≤ s2.octets_len.val
+      rw [hat1, hn2]; simp
+    · show Dns.decodeRData (octetsOf MI s2) false [] (Dns.rdataFormat rec.kind.val zr.class.val) at2.val
+        (at2.val + (Slice.len rec.data).val) = .ok (rd, tbl)
+      simpa using hdec1
+    · show Dns.slice (octetsOf MI s2) at2.val (Slice.len rec.data).val = Dns.flatRData rd
+      simpa using hfl1
+    · show at2.val + (Slice.len rec.data).val ≤ s2.octets_len.val
+      rw [hn2, hat2]; simp
+    · show ((DnsResponderRun.zoneRows MI s)[zone.val]?).map responder.ZoneRow.class = some zr.class
+      rw [List.getElem?_eq_getElem hzl]; rfl
+  have hroomn : 1 ≤ room.val := by rcases hroomv with ⟨-, h⟩ | ⟨-, h⟩ <;> omega
+  have hroom3 : s3.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s3.arenas.records).length := by
+    rw [hrl3, hra3]; omega
+  have hnew1 : NewRR (zoneRRs MI s3 row1.zone.val) x1 := by
+    rw [hzrr3]
+    exact newRR_of_rules MI zone n rec.kind hf.rules hf.kindOk.2 x1 rfl rfl
+  obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+  have hzorig : ∀ (z : Nat) (q : responder.ZoneRow) (m : Dns.Name),
+      NameAt (octetsOf MI s) s.octets_len.val q.origin.val q.origin_len.val m →
+      (zoneOf MI s z q).1.origin = m := by
+    intro z q m hm; simp only [zoneOf, nameAt_of hm]; rfl
+  have hb1 : ∀ (hz' : row1.zone.val < (DnsResponderRun.zoneRows MI s3).length),
+      Dns.Name.AtOrBelow x1.name
+        (zoneOf MI s3 row1.zone.val ((DnsResponderRun.zoneRows MI s3)[row1.zone.val]'hz')).1.origin := by
+    intro hz'
+    have : (DnsResponderRun.zoneRows MI s3)[row1.zone.val]'hz' = zr := by simp only [hzs3]; rfl
+    rw [this, hzo3 _ _ (List.getElem_mem hzl), hzorig _ _ _ hon]
+    exact hf.inZone hzl on hon
+  -- one TTL per RRSet
+  obtain ⟨cover, hcov, httlf⟩ := hf.ttls hzl
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  have hdata : wireOf rec.data.val = Dns.flatRData rd := by
+    have h2 := hsl2; simp only [Slice.length] at h2; rw [← h2]; simpa using hfl1
+  have hfits1 : Dns.Wire.RData.Fits (Dns.rdataFormat rec.kind.val zr.class.val) rd :=
+    DnsEncFlat.decodeRData_fits _ false _ hdec1 (by omega) (by simpa using hdl)
+  have httl1 : ∀ a ∈ (dataOf MI s).held, Dns.SameRRSet a x1 → a.ttlRaw = x1.ttlRaw := by
+    intro a ha hab
+    obtain ⟨j, hj, a', ha', rfl⟩ : ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ a',
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some a' ∧ a' = a := by
+      obtain ⟨j, hj, y, hy, he⟩ := (held_iff MI s (fun y => y = a)).mp ⟨a, ha, rfl⟩
+      exact ⟨j, hj, y, hy, he⟩
+    obtain ⟨-, hrw⟩ := hg.rows _ (List.getElem_mem hj)
+    have hrw' := hg.rows _ (List.getElem_mem hj)
+    obtain ⟨y, hy⟩ := hrw'
+    rw [hy.rr, Option.some.injEq] at ha'
+    subst ha'
+    obtain ⟨hyt, hyc, hyttl⟩ := rrOf_fields hy.rr
+    obtain ⟨hn', hc', ht', hcv', -⟩ := hab
+    have hk : ((recordRows MI s)[j]'hj).kind = rec.kind := fin16_inj (by rw [← hyt]; exact ht')
+    have hc : ((recordRows MI s)[j]'hj).class = zr.class := fin16_inj (by rw [← hyc]; exact hc')
+    rw [hyttl]
+    refine congrArg fin32 (httlf j hj y hy.rr hc hk hn' (fun oc' hoc' => ?_))
+    rw [hoc, ok.injEq] at hoc'
+    subst hoc'
+    have hfy : Dns.Wire.RData.Fits (Dns.rdataFormat rec.kind.val zr.class.val) y.rdata := by
+      have hrr := hy.rr
+      unfold rrOf at hrr
+      split at hrr
+      · rename_i nn dd tt hnn hdd
+        simp only [Option.some.injEq] at hrr
+        rw [← hrr]
+        rw [hk, hc] at hdd
+        have hdl' := hy.data
+        exact DnsEncFlat.decodeRData_fits _ false _ hdd (by omega) (by have := hg.sizes.octets; omega)
+      · cases hrr
+    have hat : Dns.Wire.At (wireOf oc.val) ((recordRows MI s)[j]'hj).data.val (Dns.flatRData y.rdata) := by
+      rw [← hov]; exact at_of_slice hy.flat
+    rw [covered_eq rec.kind zr.class oc rec.data _ y x1 (by rw [hyt, hk]) rfl hfy hfits1 hat hdata hcv']
+    exact hcov
+  have hblk1 : ∀ br ∈ blockedRows MI s3, ∀ m,
+      NameAt (octetsOf MI s3) s3.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow x1.name m := by
+    intro br hbr m hm
+    rw [hbs3] at hbr
+    obtain ⟨m0, hm0, -⟩ := hg.blocked br hbr
+    have hm0' := nameAt_frame hm0 hf12 (by omega : s.octets_len.val ≤ s2.octets_len.val)
+    rw [ho3, hol3] at hm
+    rw [nameAt_unique hm hm0']
+    exact hf.notBlocked br hbr m0 hm0
+  obtain ⟨s4, hp4, h⟩ := bind_eq_ok h
+  have hg4 := good_push_row MI hlaw hg3 row1 x1 hrowok hroom3 hnew1 hb1
+    (by rw [hd3]; exact httl1) hblk1 hp4
+  cases val with
+  | none =>
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]; exact hg4
+  | some other =>
+  obtain ⟨s5, hp5, h⟩ := bind_eq_ok h
+  rw [ok.injEq, Prod.mk.injEq] at h
+  rw [← h.2]
+  obtain ⟨hkns, hne, hzl', hol, hocls, hcase⟩ := cut_partner_spec MI hlaw hg zone hz rec.owner rec.kind n
+    hf.valid hf.flat other hr1
+  obtain ⟨ho4, hzs4, hbs4, hol4, hrl4, -, hlen4, hzrr4, hheld4, -⟩ :=
+    push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4
+  set row2 : responder.RecordRow := { zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow2
+  have hrowok2 : RowOk (octetsOf MI s4) s4.octets_len.val (DnsResponderRun.zoneRows MI s4) row2 x1 := by
+    rw [ho4, hol4, hzs4]
+    refine ⟨hrowok.rr, hrowok.owner, hrowok.data, hrowok.flat, ?_, hrowok.ttl, hrowok.kind⟩
+    rw [hzs3]
+    show ((DnsResponderRun.zoneRows MI s)[other.val]?).map responder.ZoneRow.class = some zr.class
+    rw [List.getElem?_eq_getElem hol]; simp only [Option.map_some, Option.some.injEq]
+    exact hocls
+  have hroom4 : s4.records_len.val <
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s4.arenas.records).length := by
+    rw [hrl4, hlen4, hrl3, hra3]
+    rcases hroomv with ⟨h1, -⟩ | ⟨-, h2⟩
+    · cases h1
+    · omega
+  have hzo_rules := hg.zones (zoneOf MI s other.val ((DnsResponderRun.zoneRows MI s)[other.val]'hol)) (by
+    simp only [dataOf, List.mem_map]
+    exact ⟨(_, other.val), List.mem_zipIdx_iff_getElem?.mpr (by simp [List.getElem?_eq_getElem hol]), rfl⟩)
+  obtain ⟨ono, hono⟩ := (hg.zoneRowsOk other.val hol).origin
+  have hoorig := hzorig other.val _ ono hono
+  have hzrr_o : zoneRRs MI s4 other.val = zoneRRs MI s other.val := by
+    rw [hzrr4, hzrr3]
+    have : ¬ row1.zone.val = other.val := fun he => hne (UScalar.eq_of_val_eq he).symm
+    rw [ite_f this, List.append_nil]
+  have hcase' : Dns.Name.Equiv ono x1.name ∨
+      ∃ y ∈ zoneRRs MI s other.val, y.type.val = 2 ∧ Dns.Name.Equiv y.name x1.name := by
+    rcases hcase with ⟨on', hon', he⟩ | ⟨j, hj, y, hy, hjz, hjk, he⟩
+    · left; rw [nameAt_unique hono hon']; exact he
+    · right
+      refine ⟨y, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz], hy⟩, ?_, he⟩
+      rw [(rrOf_fields hy).1, fin16_val]; beta_reduce at hjk; rw [hjk, NS_val]
+  have hrules_o : ZoneRules ⟨ono, cutsOf ono (zoneRRs MI s other.val)⟩
+      (fin16 ((DnsResponderRun.zoneRows MI s)[other.val]'hol).class) (zoneRRs MI s other.val) := by
+    have := hzo_rules; simp only [zoneOf] at this; rw [← hoorig]; exact this
+  have hx1t : x1.type.val = 2 := by
+    show (fin16 rec.kind).val = 2; rw [fin16_val, hkns, NS_val]
+  have hnew2 : NewRR (zoneRRs MI s4 row2.zone.val) x1 := by
+    show NewRR (zoneRRs MI s4 other.val) x1
+    rw [hzrr_o]
+    exact newRR_ns ono _ _ hrules_o x1 hx1t hcase'
+  have hb2 : ∀ (hz' : row2.zone.val < (DnsResponderRun.zoneRows MI s4).length),
+      Dns.Name.AtOrBelow x1.name
+        (zoneOf MI s4 row2.zone.val ((DnsResponderRun.zoneRows MI s4)[row2.zone.val]'hz')).1.origin := by
+    intro hz'
+    have e1 : (DnsResponderRun.zoneRows MI s4)[row2.zone.val]'hz' =
+        (DnsResponderRun.zoneRows MI s)[other.val]'hol := by simp only [hzs4, hzs3]; rfl
+    have e2 : (zoneOf MI s4 other.val ((DnsResponderRun.zoneRows MI s)[other.val]'hol)).1.origin =
+        (zoneOf MI s other.val ((DnsResponderRun.zoneRows MI s)[other.val]'hol)).1.origin := by
+      simp only [zoneOf, ho4]
+      have := hzo3 other.val _ (List.getElem_mem hol)
+      simp only [zoneOf] at this
+      exact congrArg (fun p => p.1.origin) this
+    show Dns.Name.AtOrBelow x1.name
+      (zoneOf MI s4 other.val ((DnsResponderRun.zoneRows MI s4)[row2.zone.val]'hz')).1.origin
+    rw [e1, e2, hoorig]
+    rcases hcase' with he | ⟨y, hy, -, he⟩
+    · exact below_of_eqv (eqv_symm he)
+    · exact below_congr he (eqv_refl _) (hrules_o.2.2.2.2 y hy).2
+  have httl2 : ∀ a ∈ (dataOf MI s4).held, Dns.SameRRSet a x1 → a.ttlRaw = x1.ttlRaw := by
+    intro a ha hab
+    rw [hheld4, hd3, List.mem_append, List.mem_singleton] at ha
+    rcases ha with ha | rfl
+    · exact httl1 a ha hab
+    · rfl
+  have hblk2 : ∀ br ∈ blockedRows MI s4, ∀ m,
+      NameAt (octetsOf MI s4) s4.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow x1.name m := by
+    intro br hbr m hm
+    rw [hbs4] at hbr; rw [ho4, hol4] at hm
+    exact hblk1 br hbr m hm
+  exact good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hp5
 
 end AddRecord
 
