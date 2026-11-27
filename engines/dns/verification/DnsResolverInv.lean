@@ -151,12 +151,49 @@ structure CfgOk {P X : Usize} (cfg : Config P X) : Prop where
   own : ∀ i (hi : i < P.val), i < cfg.source_count.val →
     (epOf (cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))).addr ∈ unicastOf cfg
 
+/-- A lookup's own record of its transmissions since it began: the server
+index and transport of each, in order (`Pending.sent`, which
+`lookup::record` extends on every `send`). -/
+def recordOf {S A : Usize} (p : Pending S A) : List Sent := p.sent.val.take p.sent_count.val
+
+/-- How many entries of a record went to server `j` over TCP (`tcp`) or UDP. -/
+def sendsIn (es : List Sent) (j : Nat) (tcp : Bool) : Nat :=
+  (es.filter fun e => e.server.val == j && e.tcp == tcp).length
+
+/- RFC text (verbatim):
+RFC 1035 7.1:
+  While
+  local limits on the number of times a resolver will retransmit
+  a particular query to a particular name server address are
+  essential, the resolver should have a global per-request
+  counter to limit work on a single request.
+
+RFC 1123 6.1.3.3:
+  (1)  The resolver MUST implement retransmission controls to
+       insure that it does not waste communication bandwidth,
+       and MUST impose finite bounds on the resources consumed
+       to respond to a single request.
+-/
+/-- RFC 1035 7.1 and RFC 1123 6.1.3.3 (1) on a lookup's record: its
+transmissions and the work it has left together are within `work_limit`
+(each transmission uses one unit of work), at most `retry_limit` of them went
+to any one server over one transport, and the per-server counters
+(`udp_sends`, `tcp_sends`) the engine checks before each send count exactly
+the record's entries. -/
+def CountOk {S A P X : Usize} (cfg : Config P X) (p : Pending S A) : Prop :=
+  p.sent_count.val + p.remaining.val ≤ cfg.work_limit.val ∧
+  ∀ j, (sendsIn (recordOf p) j false ≤ cfg.retry_limit.val ∧
+      sendsIn (recordOf p) j true ≤ cfg.retry_limit.val) ∧
+    ∀ hj : j < S.val,
+      sendsIn (recordOf p) j false = (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ∧
+      sendsIn (recordOf p) j true = (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val
+
 /-- A row of the lookup table: its current question is its request's, with
-a valid name and no zone-transfer QTYPE, and its UDP offer is at most
-`udp_receive`. -/
+a valid name and no zone-transfer QTYPE, its UDP offer is at most
+`udp_receive`, and its record of transmissions keeps `CountOk`. -/
 def RowOk {S A P X : Usize} (cfg : Config P X) (p : Pending S A) : Prop :=
   p.current = p.request.question.name ∧ NameOk p.request.question.name ∧
-    p.request.question.qtype.val ≠ 252 ∧ p.udp_size.val ≤ cfg.udp_receive.val
+    p.request.question.qtype.val ≠ 252 ∧ p.udp_size.val ≤ cfg.udp_receive.val ∧ CountOk cfg p
 
 /-- A query `RunOk` allows, given the entropy draws so far. -/
 def QueryOk {P X : Usize} (cfg : Config P X) (draws : List (U16 × U16)) (route : Route)
@@ -192,6 +229,9 @@ structure Inv {L S A C Q P X : Usize} (cfg : Config P X) (draws : List (U16 × U
   queue : QGood cfg draws s.output
   rows : RowsOk cfg s.lookups.rows
   draw : ∀ id port, s.draw = some (id, port) → (id, port) ∈ draws
+  /-- What `Dns::new` checked of the table sizes: at most 64 servers, and
+  room for every transmission's record. -/
+  dims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val
 
 /-! ## Monotone in the draws -/
 
@@ -208,9 +248,9 @@ theorem queuedOk_mono {P X : Usize} {cfg : Config P X} {d d' : List (U16 × U16)
 
 theorem inv_mono {L S A C Q P X : Usize} {cfg : Config P X} {d d' : List (U16 × U16)}
     {s : Dns L S A C Q P X} (h : ∀ x ∈ d, x ∈ d') (hi : Inv cfg d s) : Inv cfg d' s := by
-  obtain ⟨hc, hok, ⟨xs, hxs, hall⟩, hrows, hdraw⟩ := hi
+  obtain ⟨hc, hok, ⟨xs, hxs, hall⟩, hrows, hdraw, hdims⟩ := hi
   exact ⟨hc, hok, ⟨xs, hxs, fun x hx => queuedOk_mono h x (hall x hx)⟩, hrows,
-    fun id port hd => h _ (hdraw id port hd)⟩
+    fun id port hd => h _ (hdraw id port hd), hdims⟩
 
 /-! ## The queue -/
 
@@ -319,21 +359,21 @@ theorem Inv.same {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U1
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : s'.output = s.output) (hr : s'.lookups.rows = s.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr ▸ h.rows, hd ▸ h.draw⟩
+  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr ▸ h.rows, hd ▸ h.draw, h.dims⟩
 
 /-- A new queue that keeps `QGood`. -/
 theorem Inv.output {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : QGood cfg d s'.output) (hr : s'.lookups.rows = s.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho, hr ▸ h.rows, hd ▸ h.draw⟩
+  ⟨hc.trans h.config, h.cfgOk, ho, hr ▸ h.rows, hd ▸ h.draw, h.dims⟩
 
 /-- Rows that keep `RowsOk`. -/
 theorem Inv.rows' {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : s'.output = s.output) (hr : RowsOk cfg s'.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr, hd ▸ h.draw⟩
+  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr, hd ▸ h.draw, h.dims⟩
 
 /-- `enqueue` of an output `RunOk` allows keeps the invariant. -/
 theorem enqueue_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
@@ -362,11 +402,39 @@ theorem rowsOk_set {S A L P X : Usize} {cfg : Config P X} {rows : Array (Pending
 def SameKey {S A : Usize} (p p' : Pending S A) : Prop :=
   p'.request.question = p.request.question ∧ p'.current = p.current ∧ p'.udp_size = p.udp_size
 
+/-- A row's record of transmissions and its counters, unchanged, with no more
+work left than before: what `CountOk` reads. -/
+def SameCount {S A : Usize} (p p' : Pending S A) : Prop :=
+  p'.sent = p.sent ∧ p'.sent_count = p.sent_count ∧ p'.udp_sends = p.udp_sends ∧
+    p'.tcp_sends = p.tcp_sends ∧ p'.remaining.val ≤ p.remaining.val
+
+theorem SameCount.refl' {S A : Usize} {p p' : Pending S A} (h1 : p'.sent = p.sent)
+    (h2 : p'.sent_count = p.sent_count) (h3 : p'.udp_sends = p.udp_sends)
+    (h4 : p'.tcp_sends = p.tcp_sends) (h5 : p'.remaining = p.remaining) : SameCount p p' :=
+  ⟨h1, h2, h3, h4, by rw [h5]⟩
+
+theorem SameCount.trans {S A : Usize} {p q r : Pending S A} (h1 : SameCount p q)
+    (h2 : SameCount q r) : SameCount p r :=
+  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
+    Nat.le_trans h2.2.2.2.2 h1.2.2.2.2⟩
+
+theorem countOk_of_same {S A P X : Usize} {cfg : Config P X} {p p' : Pending S A}
+    (h : CountOk cfg p) (hc : SameCount p p') : CountOk cfg p' := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hc
+  have hr : recordOf p' = recordOf p := by unfold recordOf; rw [h1, h2]
+  obtain ⟨hw, hj⟩ := h
+  refine ⟨by rw [h2]; omega, fun j => ?_⟩
+  rw [hr]
+  refine ⟨(hj j).1, fun hjS => ?_⟩
+  simp only [h3, h4]
+  exact (hj j).2 hjS
+
 theorem rowOk_of_same {S A P X : Usize} {cfg : Config P X} {p p' : Pending S A}
-    (h : RowOk cfg p) (hs : SameKey p p') : RowOk cfg p' := by
-  obtain ⟨hq, hc, hu⟩ := hs
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  exact ⟨by rw [hc, hq, h1], by rw [hq]; exact h2, by rw [hq]; exact h3, by rw [hu]; exact h4⟩
+    (h : RowOk cfg p) (hs : SameKey p p') (hc : SameCount p p') : RowOk cfg p' := by
+  obtain ⟨hq, hcur, hu⟩ := hs
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  exact ⟨by rw [hcur, hq, h1], by rw [hq]; exact h2, by rw [hq]; exact h3, by rw [hu]; exact h4,
+    countOk_of_same h5 hc⟩
 
 /-- The row in slot `slot` of the table (or any row, past the table). -/
 theorem rowsOk_get {S A L P X : Usize} {cfg : Config P X} {rows : Array (Pending S A) L}
