@@ -1035,13 +1035,15 @@ private theorem reopen_seat_iss_settings (c d : conn.Conn B E) (iss : U32)
     rfl
 
 private theorem reopen_settle_idle_settings (c d : conn.Conn B E)
-    (h : alive.Conn.settle_idle iR iM eR eM c = ok d) : d.settings = c.settings := by
+    (h : alive.Conn.settle_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   unfold alive.Conn.settle_idle at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  split at h <;> (obtain rfl := TcpLayerArrive.ok_inj h; rfl)
+  split at h <;> (obtain rfl := TcpLayerArrive.ok_inj h; exact ⟨rfl, rfl⟩)
 
 private theorem reopen_start_idle_settings (c d : conn.Conn B E)
-    (h : alive.Conn.start_idle iR iM eR eM c = ok d) : d.settings = c.settings := by
+    (h : alive.Conn.start_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   unfold alive.Conn.start_idle alive.Conn.arm_idle at h
   obtain ⟨⟨_, _⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -1052,10 +1054,11 @@ private theorem reopen_start_idle_settings (c d : conn.Conn B E)
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain rfl := TcpLayerArrive.ok_inj h
-  rfl
+  exact ⟨rfl, rfl⟩
 
 private theorem reopen_start_sending_settings (c d : conn.Conn B E)
-    (h : user.Conn.start_sending iR iM eR eM c = ok d) : d.settings = c.settings := by
+    (h : user.Conn.start_sending iR iM eR eM c = ok d) : d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = seq.FAR := by
   unfold user.Conn.start_sending at h
   obtain ⟨seat, hseat, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1072,21 +1075,26 @@ private theorem reopen_start_sending_settings (c d : conn.Conn B E)
   obtain ⟨settled, hsettled, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨started, hstarted, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  exact (reopen_start_idle_settings iR iM eR eM settled started hstarted).trans
-    ((reopen_settle_idle_settings iR iM eR eM _ settled hsettled).trans
-      (reopen_seat_iss_settings iR iM eR eM c seat _ hseat))
+  obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_idle_settings iR iM eR eM settled started hstarted
+  obtain ⟨hsettleSettings, hsettleFin⟩ := reopen_settle_idle_settings iR iM eR eM _ settled hsettled
+  change started.settings = c.settings ∧ started.incarnation.recv_cold.early_fin = seq.FAR
+  change settled.incarnation.recv_cold.early_fin = conn.RecvCold.EMPTY.early_fin at hsettleFin
+  refine ⟨hstartSettings.trans (hsettleSettings.trans
+    (reopen_seat_iss_settings iR iM eR eM c seat _ hseat)), hstartFin.trans ?_⟩
+  simpa only [conn.RecvCold.EMPTY] using hsettleFin
 
 private theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
     (scale : Option U8) (stamps : Option (U32 × U32))
     (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
     (h : arrive.Conn.agree iR iM eR eM c mss scale stamps sack shift = ok d) :
-    d.settings = c.settings := by
+    d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   unfold arrive.Conn.agree at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨⟨_, _, _⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨⟨_, _, _, _, _⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
+  obtain ⟨⟨_, _, _, recv, _⟩, hrecv, h⟩ := TcpLayerArrive.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1099,10 +1107,19 @@ private theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
-  rfl
+  refine ⟨rfl, ?_⟩
+  change recv.early_fin = c.incarnation.recv_cold.early_fin
+  split at hrecv
+  · cases stamps with
+    | none => exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
+    | some p =>
+      cases p
+      exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
+  · exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
 
 private theorem reopen_offer_window_settings (c d : conn.Conn B E)
-    (h : arrive.Conn.offer_window iR iM eR eM c = ok d) : d.settings = c.settings := by
+    (h : arrive.Conn.offer_window iR iM eR eM c = ok d) : d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
   unfold arrive.Conn.offer_window at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1111,13 +1128,14 @@ private theorem reopen_offer_window_settings (c d : conn.Conn B E)
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain rfl := TcpLayerArrive.ok_inj h
-  rfl
+  exact ⟨rfl, rfl⟩
 
 private theorem reopen_accept_syn_settings (c d : conn.Conn B E) (mss : Option U16)
     (scale : Option U8) (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
     (ends : conn.Ends) (now : U64)
     (h : user.Conn.accept_syn iR iM eR eM c mss scale sack seg ends now = ok d) :
-    d.settings = c.settings := by
+    d.settings = c.settings ∧
+      d.incarnation.recv_cold.early_fin = seq.FAR := by
   unfold user.Conn.accept_syn at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1141,10 +1159,28 @@ private theorem reopen_accept_syn_settings (c d : conn.Conn B E) (mss : Option U
   obtain ⟨offered, hoffered, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain rfl := TcpLayerArrive.ok_inj h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked hmasked
-  have hs := reopen_start_sending_settings iR iM eR eM _ started hstarted
-  exact (reopen_offer_window_settings iR iM eR eM _ offered hoffered).trans
-    ((reopen_agree_settings iR iM eR eM _ agreed _ _ _ _ _ hagreed).trans
-      hs)
+  obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_sending_settings iR iM eR eM _ started hstarted
+  obtain ⟨hagreeSettings, hagreeFin⟩ := reopen_agree_settings iR iM eR eM _ agreed _ _ _ _ _ hagreed
+  obtain ⟨hofferSettings, hofferFin⟩ := reopen_offer_window_settings iR iM eR eM _ offered hoffered
+  exact ⟨hofferSettings.trans (hagreeSettings.trans hstartSettings),
+    hofferFin.trans (hagreeFin.trans hstartFin)⟩
+
+/-- Initializing the send and receive state clears the queued FIN marker. -/
+theorem start_sending_no_early_fin (c d : conn.Conn B E)
+    (run : user.Conn.start_sending iR iM eR eM c = ok d) :
+    d.incarnation.recv_cold.early_fin = seq.FAR :=
+  (reopen_start_sending_settings iR iM eR eM c d run).2
+
+/-- A passive SYN starts a new receive stream with no queued FIN. -/
+theorem accept_syn_no_early_fin (c d : conn.Conn B E) (mss : Option U16)
+    (scale : Option U8) (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+    (ends : conn.Ends) (now : U64)
+    (run : user.Conn.accept_syn iR iM eR eM c mss scale sack seg ends now = ok d) :
+    d.incarnation.recv_cold.early_fin = seq.FAR :=
+  (reopen_accept_syn_settings iR iM eR eM c d mss scale sack seg ends now run).2
+
+#print axioms start_sending_no_early_fin
+#print axioms accept_syn_no_early_fin
 
 /-- Reopening retains the application's settings and saves the precise previous incarnation. -/
 theorem reopen_from_time_wait_settings_saved (c d : conn.Conn B E)
@@ -1160,7 +1196,7 @@ theorem reopen_from_time_wait_settings_saved (c d : conn.Conn B E)
   obtain ⟨accepted, haccepted, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
   have hs := reopen_accept_syn_settings iR iM eR eM _ accepted _ _ _ _ _ _ haccepted
-  exact ⟨hs, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨hs.1, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
     ∃ pc : U64, fictionet_proto_tcp.segment.pseudo_const net = ok pc ∧ pc.val < 2 ^ 36 := by
