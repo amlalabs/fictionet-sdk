@@ -333,8 +333,6 @@ private theorem ep_round_ack_rxw (x d : conn.Conn B E) (ack : U64) (a : Bool) (b
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
     arrive.Conn.ep_round_ack iR iM eR eM (rxw a b x) ack = ok (rxw a b d) := by
   unfold arrive.Conn.ep_round_ack at h ⊢
-  obtain ⟨_, first, h⟩ := bind_ok_inv h
-  refine bind_ok_step first ?_
   exact ep_round_check_rxw iR iM eR eM x d _ a b h
 
 private theorem finish_fast_recovery_rxw (x d : conn.Conn B E) (ack : U64)
