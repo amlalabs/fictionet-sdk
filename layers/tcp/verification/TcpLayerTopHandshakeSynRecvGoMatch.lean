@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvGoFields
 import TcpLayerTopCloseArriveClosingGoMatch
+import TcpLayerTopDataGeneralGoProcAlive
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -64,7 +65,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       c2.send.max_window.val =
         max c.send.max_window.val (sg.window.val * 2 ^ c.agreed.send_shift.val) ∧
       c2.send.window.val = sg.window.val * 2 ^ c.agreed.send_shift.val ∧
-      c2.send.wl1 = pos ∧ c2.send.wl2 = ack := by
+      c2.send.wl1 = pos ∧ c2.send.wl2 = ack ∧ c2.recv_cold = c.recv_cold ∧ c2.recv = c.recv := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -121,7 +122,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, hmw2, -⟩ := core
+  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, hmw2, hrecv2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrc2, -⟩ := core
   -- `take_window` on the opened row: its SND.WL1 and SND.WL2 already name this segment.
   obtain ⟨pos, hpos, hT, hF⟩ := window.1 (Nat.le_of_lt advancing)
   have hpw : pos = wl1 := by
@@ -143,7 +144,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       exact ⟨h1.trans hw, h2, h3⟩
   rw [sameNext]
   refine ⟨ack, wl1, hlift, hwl1, advancing, hin2, hin1, hiss2, ?_, hmax2, ?_, hwin.1, hwin.2.1,
-    hwin.2.2⟩
+    hwin.2.2, hrc2, hrecv2⟩
   · rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   · rw [hmw2]
@@ -422,7 +423,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
   obtain ⟨-, hsend, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨ack, pos, hlift, hpos, hadv, hin2, hin1, h2iss, h2una, h2max, h2mw, h2w, h2wl1, h2wl2⟩ :=
+  obtain ⟨ack, pos, hlift, hpos, hadv, hin2, hin1, h2iss, h2una, h2max, h2mw, h2w, h2wl1, h2wl2, -, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
@@ -483,6 +484,34 @@ variable {Bf Rn : Type}
 
 open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj proto_procInc burstEntry_of_react)
 open TcpLayerTopDataGeneralGoLog (procInc_entries go_log)
+
+
+/-- After the arrival the log is established: the ACK set the acknowledged-SYN
+latch (`hsnd'`, the processed row's `snd_sync`). -/
+theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (k : SynRecvGoKeep c c' sg) (hph : phase inc.agreed inc.proto = .synReceived)
+    (hui : c.send.una = c.send.iss) (hsynx : x.seg.header.flags.syn = false)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hsnd' : Fld.snd_sync.holds lwB lwE l nm c' (procInc inc (Entry.received x m :: es))) :
+    established inc.agreed (inc.proto ++ [.received x]) = true := by
+  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
+  have hacked : c'.send.iss.val < c'.send.una.val ∧ c'.send.una.val ≤ c'.send.max.val := by
+    have := k.una_gt; have := congrArg UScalar.val k.iss
+    exact ⟨by omega, k.una_le⟩
+  have hws := cwndOnly_proj hes
+  have hsa' : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
+    have h := (hsnd' hft' (Nat.lt_of_lt_of_le hacked.1 hacked.2)).2.2.2.1
+    rw [proto_procInc, TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ hws] at h
+    exact h.trans (decide_eq_true hacked.1)
+  unfold established
+  rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsynx).1,
+    TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph, hsa']
+  rfl
+
+#print axioms synRecv_go_established
 
 /-- The fields of `RowMatchesInc` of the processed SYN-RECEIVED row that
 `synRecv_go_log_fields` proves. -/
@@ -581,16 +610,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
   obtain ⟨-, -, -, -, -, -, -, -, o_pss, o_tw, o_cl, o_la, o_ofa⟩ :=
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws
-  -- The log is synchronized after the arrival: the ACK acknowledged our SYN.
-  have hsa' : (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true := by
-    have h := (hsnd' hft' (Nat.lt_of_lt_of_le hacked.1 hacked.2)).2.2.2.1
-    rw [hproto, hagreed, TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ hws] at h
-    rw [h]
-    exact decide_eq_true hacked.1
-  have hest1 : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    unfold established
-    rw [hps, TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph, hsa']
-    rfl
+  have hest1 : established inc.agreed (inc.proto ++ [.received x]) = true :=
+    synRecv_go_established k hph hui hsynx hes hsnd'
   have hph1 : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
     unfold phase; simp [hest1]
   have hended1 : ended (inc.proto ++ [.received x]) = false := by
@@ -776,6 +797,183 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
 
 #print axioms synRecv_go_log_fields
 
+/-- **`settings_reads` of the processed SYN-RECEIVED row**: the row keeps its
+settings (`SynRecvGoKeep.settings`) and the arrival and its reactions make no
+SET call (`TcpLayerTopDataGeneralGoProcAlive.settings_reads_proc`). -/
+theorem synRecv_go_settings_reads {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (k : SynRecvGoKeep c c' sg) (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hes : ∀ e ∈ es, ReactEntry e) :
+    Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+  have hset : ∀ e ∈ es, e.setting = false := by
+    intro e he
+    rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  exact TcpLayerTopDataGeneralGoProcAlive.settings_reads_proc (l := l) (nm := nm)
+    hm.settings_reads hset k.settings
+
+#print axioms synRecv_go_settings_reads
+
 end Log
+
+/-! ## The receive-side fields -/
+
+section Recv
+
+variable {B E : Type}
+
+open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt)
+open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj proto_procInc)
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- **The receive-side fields of the processed SYN-RECEIVED row**: the text
+stage runs on the row in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 with the old
+row's receiving side (RFC 9293 section 3.10.7.4, seventh check: "Once in the
+ESTABLISHED state, it is possible to deliver segment data to user RECEIVE
+buffers"), so `TcpLayerTopDataGeneralGoTextOpen.text_open_accept` gives the
+log's receive state, octets and early runs after the arrival; the reaction
+entries leave them (`receive_obs_cwnd`). Also the decision's queue
+(`ReceiveQueueOk`). `hest1` is `synRecv_go_established`. -/
+theorem synRecv_go_recv_fields {M Rw Ow : Type}
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hph : phase inc.agreed inc.proto = .synReceived)
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : rxVerd c seg = .accept)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    -- the record's new last log
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hxseg : x.seg = seg)
+    (hdata : ∀ i, i < sg.text.val →
+      seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hrwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
+    let inc' := procInc inc (Entry.received x m :: es)
+    ReceiveQueueOk inc.agreed inc.proto x ∧
+    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  intro inc'
+  have hst : c.state = .SynReceived := state
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
+  obtain ⟨-, -, hst', h3, -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
+      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  have wf0 := wf
+  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
+  have edge : c.recv.edge.val < seq.LIMIT.val := by omega
+  have recvLimit := nxtEdge.trans_lt edge
+  have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
+    rw [← hst']; exact h3
+  obtain ⟨-, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
+    hc6, -, -, hc'⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      hlo recvLimit hwnd recvRing hruns hroom nxtEdge
+      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
+  obtain ⟨-, hcold5, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
+      (by rw [h2recv]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
+      (fun _ => hc5a) hc5b
+  have hu5 : c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by rw [hcold5, h2cold]
+  have hcons5 : c5.recv_cold.consumed = c.recv_cold.consumed := by rw [hcold5, h2cold]
+  have hcg := TcpLayerTopDataGeneralGo.rx_clauses_congr (bufLaw laws) (runsLaw laws) h5recv hu5
+    hcons5 h5fin h5buf h5early inc.agreed inc.proto (receivedStream (entries inc.log)).length
+  have hrcv5 : RcvSyncAt (runsLaw laws) c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
+  have hbuf5 : RecvBufAt (bufLaw laws) c5 inc.agreed inc.proto
+      (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
+  have hearly5 : RecvEarlyAt (bufLaw laws) (runsLaw laws) c5 inc.agreed inc.proto :=
+    hcg.2.2.mpr (hm.recv_early_bytes hft hnss)
+  have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
+    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+      c5.recv_cold.early_fin.val < c5.recv.edge.val)
+    rw [h5recv, h5fin]
+    exact hnoKept
+  have hmin : min c.recv.edge.val
+      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      c.recv.edge.val := by omega
+  rw [hmin] at hruns
+  have hq6 : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) := by
+    rw [hq, hc']
+  obtain ⟨hrq, hrcv6, hbuf6, hearly6, -⟩ :=
+    TcpLayerTopDataGeneralGoTextOpen.text_open_accept (bufLaw laws) (runsLaw laws) (c := c5)
+      (x := x) (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin) (by rw [hxseg]; exact hseg)
+      hbytes (by rw [hxseg]; exact hdata) (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hfin)
+      hacc hact (by rw [h5recv]; exact hnxt) (by rw [h5recv]; exact hrwnd) hq6
+      (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) hest1
+      (by rw [h5buf]; exact recvRing) (by rw [h5early, h5recv]; exact hruns)
+      (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact hlo)
+      (by rw [h5recv]; exact nxtEdge) (by rw [h5recv]; exact hwnd) (by rw [h5recv]; exact edge)
+      (by rw [h5early, h5recv]; exact hnot) hrcv5 hbuf5 hearly5 noKept5 hc6
+  have hws := cwndOnly_proj hes
+  have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es
+  have hagreed : inc'.agreed = inc.agreed := rfl
+  have hdelivered : receivedStream (entries inc'.log) = receivedStream (entries inc.log) := by
+    show receivedStream (entries (procInc inc (Entry.received x m :: es)).log) = _
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    exact TcpLayerTopDataGeneralGoTextRecv.receivedStream_burst (entries inc.log) es x m
+      (fun e he => TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e he))
+  obtain ⟨o_rs, o_pfin, o_rd, o_ro, o_po, o_ab, -, o_sa, -⟩ :=
+    TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
+      (proj es) hws
+  refine ⟨hrq, ?_, ?_, ?_⟩
+  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
+      RcvSyncAt (runsLaw laws) c' inc'.agreed inc'.proto
+    intro _ _
+    rw [hc']
+    unfold RcvSyncAt at hrcv6 ⊢
+    rw [hproto, hagreed, o_rs, o_pfin, o_sa]
+    exact hrcv6
+  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
+      RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
+    intro _ _
+    rw [hc']
+    unfold RecvBufAt at hbuf6 ⊢
+    rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
+    exact hbuf6
+  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
+      RecvEarlyAt (bufLaw laws) (runsLaw laws) c' inc'.agreed inc'.proto
+    intro _ _
+    rw [hc']
+    unfold RecvEarlyAt at hearly6 ⊢
+    rw [hproto, hagreed, o_ro, o_ab]
+    exact hearly6
+
+#print axioms synRecv_go_recv_fields
+
+end Recv
 
 end TcpLayerTopHandshakeSynRecvGoMatch
