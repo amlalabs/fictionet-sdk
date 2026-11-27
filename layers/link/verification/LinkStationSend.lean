@@ -301,7 +301,7 @@ private theorem broadcast4_loop_spec (s : Link M A N O N6 R6 W) (address : U32)
       simpa [nextAt, List.drop_eq_getElem_cons inside, ← heval, different, Ne.symm different] using
         ih next tail
 
-private theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
+theorem broadcast4_spec (s : Link M A N O N6 R6 W) (address : U32) :
     Link.broadcast4 mi s address ⦃ b => b = true ↔
       address = core.num.U32.MAX ∨
         (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val ⦄ := by
