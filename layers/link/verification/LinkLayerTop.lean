@@ -2741,7 +2741,7 @@ private theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out
     LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
   obtain ⟨idx', hidx', -, hok, -⟩ := wanted_spec s s.now
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
-  obtain ⟨-, -, n, hn_get, hku, hwy, -⟩ := hok hidx_lt
+  obtain ⟨-, -, n, hn_get, hku, hwy, htries, -⟩ := hok hidx_lt
   have hnb8 : s.neighbours.val.length = 8 := nb_len_8 s
   unfold fictionet_layer_link.Link.write_request at hwr
   rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hwr
@@ -2756,12 +2756,19 @@ private theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out
   have hn1_eq : n1 = n := by
     have h1 := List.getElem?_eq_getElem (l := s.neighbours.val) (i := idx.val) (by omega)
     rw [hn_get] at h1; simp only [Array.val_to_slice] at hn1v; rw [hn1v]; exact (Option.some.inj h1).symm
+  obtain ⟨sent, hsent_run, hwr⟩ := bind_ok_elim hwr
+  have hsent_val : sent.val = n.sent.val + 1 := by
+    obtain ⟨count, hcount, hcount_val⟩ := LinkStationSend.ok_of_spec
+      (U8.add_spec (x := n.sent) (y := 1#u8) (by scalar_tac))
+    rw [hn1_eq, hcount, ok.injEq] at hsent_run
+    subst count
+    exact hcount_val
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   rw [ok.injEq, Prod.mk.injEq] at hwr
   obtain ⟨hs'_eq, -⟩ := hwr
-  let n_new : Neighbour := { n1 with want := .No, asked := .At s.now }
+  let n_new : Neighbour := { n1 with sent, asked := .At s.now }
   have hnb'_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     rw [← hs'_eq]; dsimp only
     have hb : (back1 n_new).val = s.neighbours.val.set idx.val n_new := by
@@ -2773,16 +2780,13 @@ private theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out
   have harp_lt : LinkLayerWakeProgress.arpBurst s' < LinkLayerWakeProgress.arpBurst s := by
     unfold LinkLayerWakeProgress.arpBurst
     rw [hnb'_val]
-    let p : Neighbour → Bool := fun n => match n.kept, n.want with | .Unresolved, .Yes => true | _, _ => false
-    change (s.neighbours.val.set idx.val n_new).countP p < s.neighbours.val.countP p
-    have hc := countP_set_local p s.neighbours.val idx.val n_new (by omega)
-    rw [hget_nb] at hc
-    have hk_eq : n_new.kept = .Unresolved := by dsimp only [n_new]; rw [hn1_eq]; exact hku
-    have hw_eq : n_new.want = .No := rfl
-    have hpn : p n = true := by dsimp only [p]; simp [hku, hwy]
-    have hpn' : p n_new = false := by dsimp only [p]; simp [hk_eq, hw_eq]
-    rw [hpn, hpn'] at hc
-    simp only [Bool.false_eq_true, ↓reduceIte] at hc
+    have hsum := sum_map_set_local LinkLayerWakeProgress.arpSlotBurst
+      s.neighbours.val idx.val n_new (by omega)
+    rw [hget_nb] at hsum
+    have hweight : LinkLayerWakeProgress.arpSlotBurst n_new <
+        LinkLayerWakeProgress.arpSlotBurst n := by
+      simp only [LinkLayerWakeProgress.arpSlotBurst, n_new, hn1_eq, hku, hwy, hsent_val]
+      omega
     omega
   have hrest_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s ∧
       s'.owed_len = s.owed_len ∧

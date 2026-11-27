@@ -5279,10 +5279,15 @@ def dadUnsentCount (s : ArrayLink) : Nat :=
 def rsBurst (s : ArrayLink) : Nat :=
   if s.nd.solicit_at == core.num.U64.MAX then 0 else 3 - s.nd.solicitations.val
 
-/-- Number of unresolved ARP slots currently requesting an ARP request. -/
+/-- Requests remaining for one unresolved ARP neighbor. -/
+def arpSlotBurst (n : Neighbour) : Nat :=
+  match n.kept, n.want with
+  | .Unresolved, .Yes => 3 - n.sent.val
+  | _, _ => 0
+
+/-- Requests remaining across the ARP neighbor table. -/
 def arpBurst (s : ArrayLink) : Nat :=
-  s.neighbours.val.countP fun n =>
-    match n.kept, n.want with | .Unresolved, .Yes => true | _, _ => false
+  (s.neighbours.val.map arpSlotBurst).sum
 
 /-- Well-founded burst measure for `MeetsRfc.progress` (`emit` and `unsent`).
 Non-increasing across `advance`, `timers`, `prune_owed`, `next_due`, and `request_header`;
@@ -5692,7 +5697,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; rw [h1, h2]
   have harp_all : arpBurst s_out = arpBurst s := by
-    unfold arpBurst; change (s2.neighbours.val.countP _) = _; rw [hs2_eq, hs1_eq]
+    unfold arpBurst; change (s2.neighbours.val.map arpSlotBurst).sum = _; rw [hs2_eq, hs1_eq]
   have hdr_all : dadRetryRank s_out ≤ dadRetryRank s := by
     have h1 : dadRetryRank s_out = dadRetryRank s1 := by
       unfold dadRetryRank; change ((n3.own.val.take n3.own_len.val).map _).sum = _
