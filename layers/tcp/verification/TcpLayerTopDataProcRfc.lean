@@ -351,6 +351,67 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
       hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
   exact ⟨hrq, hrs', hpfin, hrcvd⟩
 
+/-- A processed arrival with no new receive positions leaves the pending
+queue, including its FIN, in place when nothing reaches RCV.NXT. -/
+theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : Rx)
+    (rs : ReceiveState)
+    (before : receiveState a p = some rs) (pending : rs.finDone = false)
+    (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
+    (nothing : receivePositions a p r = [])
+    (gap : rs.next ∉ rs.queued)
+    (eligible : ∀ y ∈ rs.queued, (le32 rs.next y &&
+      match rs.fin with | none => true | some f => le32 y f) = true)
+    (finAhead : rs.fin.any (fun f => lt32 f rs.next) = false)
+    (keepsQueue : r.d.queued = rs.queued) :
+    ReceiveQueueOk a p r ∧ receiveState a (p ++ [.received r]) = some rs := by
+  have filterFront : rs.queued.filter (le32 rs.next) = rs.queued :=
+    List.filter_eq_self.mpr fun y member => ((Bool.and_eq_true _ _).mp (eligible y member)).1
+  have filterBoth : (rs.queued.filter fun y => le32 rs.next y &&
+      match rs.fin with | none => true | some f => le32 y f) = rs.queued :=
+    List.filter_eq_self.mpr eligible
+  have consumed : consumePositions rs.queued.length rs.next rs.queued = rs.next := by
+    have absent : rs.queued.contains rs.next = false := by simpa using gap
+    cases rs.queued.length <;> simp only [consumePositions, absent, Bool.false_eq_true, ↓reduceIte]
+  have unchanged : (if established a (p ++ [.received r]) then
+      consumePositions rs.queued.length rs.next rs.queued else rs.next) = rs.next := by
+    rw [consumed, ite_self]
+  have arrival : receiveArrival a p (some rs) r = some rs := by
+    unfold receiveArrival
+    simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+      pending, noFin, Bool.false_and, nothing, List.append_nil]
+    let queue := rs.queued.filter fun y => le32 rs.next y &&
+      match rs.fin with | none => true | some f => le32 y f
+    let next := if established a (p ++ [.received r]) then
+      consumePositions queue.length rs.next queue else rs.next
+    change some ({
+      next := next
+      queued := queue.filter (le32 next)
+      fin := rs.fin
+      finDone := rs.fin.any (fun f => lt32 f next) } : ReceiveState) = some rs
+    have queueEq : queue = rs.queued := filterBoth
+    have nextEq : next = rs.next := by unfold next; rw [queueEq, unchanged]
+    rw [nextEq, queueEq, finAhead, filterFront]
+    cases rs
+    simp_all
+  have finKept : (rs.fin.filter fun f => rs.finDone || rs.queued.contains f) = rs.fin := by
+    cases fin : rs.fin with
+    | none => rfl
+    | some f =>
+      have present := receiveState_fin_contained a p rs before f fin
+      rw [pending] at present
+      have held : rs.queued.contains f = true := present.resolve_left (by decide)
+      simp [pending, List.contains_iff_mem.mp held]
+  refine ⟨?_, ?_⟩
+  · unfold ReceiveQueueOk
+    rw [before, arrival, keepsQueue]
+    exact fun _ member => member
+  · unfold receiveState
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change receiveStep a (receiveState a p) (p, .received r) = some rs
+    simp only [before, receiveStep, arrival, Option.map_some, keepsQueue, finKept]
+
+#print axioms receiveState_open_keeps_pending_fin
+
 /-- A segment that fills the gap to an already queued FIN consumes the FIN
 once. Its sequence position advances RCV.NXT without adding a stream byte. -/
 theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
