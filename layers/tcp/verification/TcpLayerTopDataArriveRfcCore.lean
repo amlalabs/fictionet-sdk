@@ -1350,8 +1350,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           fun i s n hilt hi hss y hy1 hy2 hocc => ?_, hrep⟩
         · intro ep hep
           dsimp only [inc']
-          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hc8 ep hep
-          refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i s n hlti hi hss hle_i hocc => ?_⟩
+          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := hc8 ep hep
+          refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i s n hlti hi hss hle_i hocc => ?_⟩
           have hlti' : i < (entries inc.log).length :=
             (lt_length_of_getElem?_snoc_ne hi (fun heq => by cases heq)).1
           rw [getElem?_snoc_lt hlti'] at hi
@@ -1360,7 +1360,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hlen_eq, List.range_succ, List.filter_append]
           simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
             Nat.sub_self, List.getElem?_cons_zero, Bool.and_false, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-          refine Nat.le_trans (Nat.le_of_eq ?_) (e9 i s n hlti' hi hss hle_i hocc)
+          refine Nat.le_trans (Nat.le_of_eq ?_) (e8 i s n hlti' hi hss hle_i hocc)
           congr 1
           apply List.filter_congr; intro k hk; simp only [List.mem_range] at hk
           rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
