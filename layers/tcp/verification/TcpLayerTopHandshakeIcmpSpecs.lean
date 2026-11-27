@@ -1089,6 +1089,54 @@ theorem path_mtu_exact_spec {B E : Type}
           simpa [arrive.TIMESTAMPS_LEN] using
             finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
 
+/-- A path-limit reduction caps SMSS while preserving the prior handshake and route observations. -/
+theorem smssCap_append_icmp_path_reduction {M : Type} (cfg : LocalConfig) (net : Network)
+    (a : Agreed) (tr : List (Entry M)) (t limit : Nat) (ie : IcmpError M) :
+    smssCap cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) =
+      min (smssCap cfg net a tr)
+        (limit - (fixedHeaderLen + (if tsOkNow a (proj tr) then 12 else 0)) - routeOptionFloor net tr) := by
+  let reduction : Event := .pathMtuReduced t limit
+  have projected :
+      proj (tr ++ [.icmp t ie, .wire reduction]) = proj tr ++ [reduction] := by
+    unfold proj
+    rw [List.filterMap_append]
+    rfl
+  have rx : rxs (proj tr ++ [reduction]) = rxs (proj tr) := by
+    simp [rxs, reduction, List.filterMap_append, Event.rx?]
+  have tx : txs (proj tr ++ [reduction]) = txs (proj tr) := by
+    simp [txs, reduction, List.filterMap_append, Event.tx?]
+  have peers : peerSyns (proj tr ++ [reduction]) = peerSyns (proj tr) := by
+    simp [peerSyns, rx, TcpLayerTopHandshakeReclaim.withPrefix_snoc, reduction,
+      List.findSome?_append]
+  have stamps : tsOkNow a (proj tr ++ [reduction]) = tsOkNow a (proj tr) := by
+    simp [tsOkNow, handshakeSeen, peerSyn, ourSyns, rx, tx, peers]
+  have sendMss : sendMssNow net.version a (proj tr ++ [reduction]) =
+      sendMssNow net.version a (proj tr) := by
+    simp [sendMssNow, peerSyn, rx]
+  have route : routeOptionFloor net (tr ++ [.icmp t ie, .wire reduction]) = routeOptionFloor net tr := by
+    simp [routeOptionFloor, userRoute, returnRoutes, lastCall_append, lastCall, List.filterMap_append]
+  change smssCap cfg net a (tr ++ [.icmp t ie, .wire reduction]) = _
+  unfold smssCap
+  rw [projected, sendMss, stamps, route]
+  simp only [pathLimit, List.foldl_append, List.foldl_cons, List.foldl_nil, reduction, effSndMss]
+  omega
+
+/-- Read the congestion record bound after a native MTU reduction on a route without options. -/
+theorem PathMtuWrite.congestion_le_smssCap {B E M : Type} {row after : conn.Conn B E}
+    {room ip options : Nat} (write : PathMtuWrite row after room ip options)
+    (cfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (ie : IcmpError M)
+    (oldCap : row.congestion.mss.val ≤ smssCap cfg net a tr)
+    (optionBytes : options = if tsOkNow a (proj tr) then 12 else 0)
+    (route : routeOptionFloor net tr = 0) :
+    after.congestion.mss.val ≤
+      smssCap cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t (room - ip))]) := by
+  obtain ⟨_, _, cmss, _, _, _, readMss, _, _, _, _, _, shape⟩ := write
+  rw [smssCap_append_icmp_path_reduction, shape]
+  change cmss.val ≤ _
+  rw [readMss, optionBytes, route, Nat.sub_zero, fixedHeaderLen]
+  omega
+
 theorem path_mtu_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
