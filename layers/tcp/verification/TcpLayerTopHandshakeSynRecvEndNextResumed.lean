@@ -337,8 +337,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rw [hA, hP, hCong, hDup, hRecovery, hEpisode, hRecoveryPoint, hRends, hRuna]
     refine ⟨s49, s51, s52, s53, s54, s55, s56, ?_, s58, ?_, ?_, ?_, ?_⟩
     · intro ep found
-      obtain ⟨recover, flight, lo, hi, budget, used, first, last, _⟩ := s57 ep found
-      refine ⟨recover, flight, lo, hi, budget, used, first, last, ?_⟩
+      obtain ⟨recover, flight, lo, hi, budget, used, last, _⟩ := s57 ep found
+      refine ⟨recover, flight, lo, hi, budget, used, last, ?_⟩
       rintro _ _ _ _ _ _ _ ⟨y, hlo, hhi, _⟩
       exact (noOutstanding y (hRuna.symm ▸ hlo) hhi).elim
     · exact hiff38
