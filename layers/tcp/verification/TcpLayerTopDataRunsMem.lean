@@ -499,7 +499,7 @@ theorem assemble_runs_stops_before_backed_fin {E : Type}
     (member : backing ∈ boardOf (lw.view r.rows) r.len) (finish : backing.2 = fin.val)
     (before : next.val < backing.1)
     (scan : assemble.Runs.reached eR eM r next = ok (joined, remaining)) :
-    joined.val < backing.1 ∧
+    joined.val < backing.1 ∧ joined.val < fin.val ∧
     ∃ held ∈ boardOf (lw.view remaining.rows) remaining.len, held.2 = fin.val := by
   have size : backing.1 < backing.2 := by
     generalize table : boardOf (lw.view r.rows) r.len = board at member
@@ -522,8 +522,8 @@ theorem assemble_runs_stops_before_backed_fin {E : Type}
     intro same
     have value := congrArg UScalar.val same
     omega
-  exact ⟨stops, (assemble_runs_retains_fin_before_gap lw inv ⟨backing, member, finish⟩
-    (by omega) distinct scan).2⟩
+  exact ⟨stops, assemble_runs_retains_fin_before_gap lw inv ⟨backing, member, finish⟩
+    (by omega) distinct scan⟩
 
 #print axioms assemble_runs_stops_before_backed_fin
 
