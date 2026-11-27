@@ -12,7 +12,7 @@
 
 use super::names::{self, octet};
 use super::read::{self, Query};
-use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV};
+use super::store::{A, AAAA, CNAME, DS, MX, NS, SRV, beside_cname};
 use super::write::{
     BADVERS, FORMERR, NOERROR, NOTIMP, NXDOMAIN, REFUSED, Reply, SERVFAIL, YXDOMAIN,
 };
@@ -469,10 +469,26 @@ impl<M: Memory> Server<M> {
         self.wildcard(reply, z, at, len, star)
     }
 
+    /// Whether the name at `at` owns in zone `z` an RRset of TYPE `qtype`,
+    /// a TYPE that may be beside a CNAME (RFC 2181 section 10.1, RFC 4035
+    /// section 2.5). Such data at a CNAME's owner is not only a CNAME, so
+    /// the query is answered from it and the CNAME is not followed (RFC
+    /// 1034 section 4.3.2 step 3a: "If the data at the node is a CNAME, and
+    /// QTYPE doesn't match CNAME, copy the CNAME RR ... Otherwise, copy all
+    /// RRs which match QTYPE into the answer section").
+    fn beside_answers(&self, z: usize, at: usize, qtype: u16) -> bool {
+        if !beside_cname(qtype) {
+            return false;
+        }
+        self.first_at(z, self.arenas.stage.as_ref(), at, Some(qtype))
+            .is_some()
+    }
+
     /// The answer from the wildcard at `star` for the name at `at`: every
-    /// record there the QTYPE selects, and its CNAME, with the name as owner
-    /// (RFC 4592 section 3.3.1); then the CNAME's target, unless the QTYPE
-    /// is CNAME or `*`.
+    /// record there the QTYPE selects, and its CNAME unless the QTYPE's
+    /// own RRset beside it answers (`beside_answers`), with the name as
+    /// owner (RFC 4592 section 3.3.1, 3.3.3); then the CNAME's target,
+    /// unless the QTYPE is CNAME or `*`.
     fn wildcard(
         &mut self,
         reply: &mut Reply,
@@ -482,12 +498,13 @@ impl<M: Memory> Server<M> {
         star: usize,
     ) -> Result<Step, Full> {
         let qtype = reply.qtype;
+        let cname = !self.beside_answers(z, star, qtype);
         let mut next = None;
         let mut added = 0;
         let mut i = 0;
         while i < self.records_len {
             let row = self.record(i);
-            if (row.zone == z) & (selects(qtype, row.kind) | (row.kind == CNAME)) {
+            if (row.zone == z) & (selects(qtype, row.kind) | ((row.kind == CNAME) & cname)) {
                 if zones::same_name(self.octets(), row.owner, self.arenas.stage.as_ref(), star) {
                     let data = self.add(reply, Part::Answer, i, Owner::Staged { at, len })?;
                     added += 1;
@@ -533,13 +550,14 @@ impl<M: Memory> Server<M> {
     }
 
     /// A name that owns data in zone `z` (RFC 1034 section 4.3.2 step 3a):
-    /// its CNAME when the QTYPE is neither CNAME nor `*`, then the target;
+    /// its CNAME when the QTYPE is neither CNAME nor `*` and the QTYPE's own
+    /// RRset beside it does not answer (`beside_answers`), then the target;
     /// otherwise every record the QTYPE selects, or NODATA with the SOA
     /// (RFC 2308 section 2.2).
     fn node(&mut self, reply: &mut Reply, z: usize, at: usize, len: usize) -> Result<Step, Full> {
         let _ = len;
         let qtype = reply.qtype;
-        if (qtype != CNAME) & (qtype != ANY) {
+        if (qtype != CNAME) & (qtype != ANY) & !self.beside_answers(z, at, qtype) {
             if let Some(c) = self.first_at(z, self.arenas.stage.as_ref(), at, Some(CNAME)) {
                 let data = self.add(reply, Part::Answer, c, Owner::Own)?;
                 let row = self.record(c);

@@ -995,12 +995,13 @@ fn udp_replies_go_back_from_an_own_address() {
     assert!(udp_reply(to, client, &held).is_none());
 }
 
-/// A wildcard reached by two names of one answer stages its RDATA twice, so
-/// the records staged can fill the stage to its last octets. A query with
-/// OPT still gets a reply: the answer, or SERVFAIL when OPT has no room
-/// (RFC 8906 section 1: "it should respond to all DNS requests").
+/// A wildcard that owns a CNAME and an RRSIG of up to the arena's size: an
+/// RRSIG query is answered from the RRSIG, once, without following the
+/// CNAME (RFC 1034 section 4.3.2 step 3a, RFC 4035 section 2.5), and a
+/// query with OPT gets a reply with OPT (RFC 8906 section 1: "it should
+/// respond to all DNS requests").
 #[test]
-fn a_query_with_opt_gets_a_reply_when_the_lookup_fills_the_stage() {
+fn a_query_with_opt_gets_a_reply_with_a_large_wildcard_rrsig() {
     const RRSIG: u16 = 46;
     let limits = Limits {
         zones: 1,
@@ -1046,6 +1047,9 @@ fn a_query_with_opt_gets_a_reply_when_the_lookup_fills_the_stage() {
             Outcome::Reply { length } => {
                 let r = decode(&out[..length]);
                 assert!(r.opt().is_some(), "signature of {sig} octets: OPT echoed");
+                assert_eq!(r.rcode(), 0, "signature of {sig} octets: NOERROR");
+                let kinds: Vec<u16> = r.answer.iter().map(|x| x.1).collect();
+                assert_eq!(kinds, vec![RRSIG], "signature of {sig} octets: answer");
             }
             other => panic!("signature of {sig} octets: no reply: {other:?}"),
         }

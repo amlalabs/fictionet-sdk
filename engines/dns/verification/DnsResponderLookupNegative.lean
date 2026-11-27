@@ -162,13 +162,18 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
   ¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
     ((∃ src, Dns.WildcardSource z cls configured n src ∧
         (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
-          ¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
-            c.type.val = Dns.RRType.cname)) →
+          (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
+            c.type.val = Dns.RRType.cname) ∨
+          Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
       full.rcode ≠ Dns.Rcode.nxDomain) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
         (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
         ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
+    (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
+      Dns.BesideCnameAnswers cls configured qn.qtype.val src →
+      ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.nxDomain →
       qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
       ∀ c ∈ configured, c.rclass = cls → Dns.Name.Equiv c.name src →
@@ -177,26 +182,52 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
     ((¬ ∃ src, Dns.WildcardSource z cls configured n src) →
       full.rcode = Dns.Rcode.nxDomain ∧ full.header.aa = true)
 
+/-- A QTYPE that may be beside a CNAME selects only its own TYPE. -/
+theorem beside_selects {qt t : Nat} (hb : Dns.BesideCnameType qt) (hs : Dns.QuestionSelectsType qt t) :
+    t = qt := by
+  simp only [Dns.BesideCnameType] at hb
+  simp only [Dns.QuestionSelectsType, Dns.RRType.any, Dns.RRType.mailb, Dns.RRType.mb,
+    Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.maila, Dns.RRType.md, Dns.RRType.mf] at hs
+  omega
+
+/-- A QTYPE that may be beside a CNAME is neither CNAME nor ANY. -/
+theorem beside_ne {qt : Nat} (hb : Dns.BesideCnameType qt) :
+    qt ≠ Dns.RRType.cname ∧ qt ≠ Dns.RRType.any := by
+  simp only [Dns.BesideCnameType] at hb
+  simp only [Dns.RRType.cname, Dns.RRType.any]
+  omega
+
+/-- `Dns.BesideCnameAnswers` carries over to every name DNS compares equal. -/
+theorem beside_congr {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qt : Nat} {a b : Dns.Name}
+    (h : Dns.Name.Equiv a b) (hb : Dns.BesideCnameAnswers cls cfg qt a) : Dns.BesideCnameAnswers cls cfg qt b := by
+  obtain ⟨ht, r, hr, hc, hn, hrt⟩ := hb
+  exact ⟨ht, r, hr, hc, DnsResponderStore.eqv_trans hn h, hrt⟩
+
 /-- `AbsentRules` carries over to every name DNS compares equal. -/
 theorem absentRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qn : Dns.Question}
     {full : Dns.Message} {n n' : Dns.Name} (he : Dns.Name.Equiv n n') (h : AbsentRules z cls cfg qn full n) :
     AbsentRules z cls cfg qn full n' := by
   have he' := DnsResponderStore.eqv_symm he
   intro hx hd
-  obtain ⟨h1, h2, h3, h4⟩ := h (fun h => hx (nameExists_congr he h)) (fun h => hd (dnameMatch_congr he h))
-  refine ⟨?_, ?_, ?_, ?_⟩
+  obtain ⟨h1, h2, hb3, h3, h4⟩ := h (fun h => hx (nameExists_congr he h)) (fun h => hd (dnameMatch_congr he h))
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rintro ⟨src', hw', hc⟩
     obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
     refine h1 ⟨src, hw, ?_⟩
-    rcases hc with hc | hc | hc
+    rcases hc with hc | hc | hc | hc
     · exact Or.inl hc
     · exact Or.inr (Or.inl hc)
-    · refine Or.inr (Or.inr fun ⟨c, hcm, hcc, hcn, hct⟩ => hc ⟨c, hcm, hcc, ?_, hct⟩)
+    · refine Or.inr (Or.inr (Or.inl fun ⟨c, hcm, hcc, hcn, hct⟩ => hc ⟨c, hcm, hcc, ?_, hct⟩))
       exact DnsResponderStore.eqv_trans hcn (DnsResponderStore.eqv_symm hs)
-  · intro src' hw' hr a ha hac han hat
+    · exact Or.inr (Or.inr (Or.inr (beside_congr hs hc)))
+  · intro src' hw' hr a ha hac han hat hnb
     obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
     obtain ⟨x, hx, hsx⟩ := h2 src hw hr a ha hac (DnsResponderStore.eqv_trans han hs) hat
+      (fun h5 hB => hnb h5 (beside_congr (DnsResponderStore.eqv_symm hs) hB))
     exact ⟨x, hx, sameRR_rename hsx he⟩
+  · intro src' hw' hr hB x hx hxc hxn
+    obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
+    exact hb3 src hw hr (beside_congr hs hB) x hx hxc (DnsResponderStore.eqv_trans hxn he')
   · intro src' hw' hr hq1 hq2 c hc hcc hcn hct
     obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
     obtain ⟨x, hx, hsx⟩ := h3 src hw hr hq1 hq2 c hc hcc (DnsResponderStore.eqv_trans hcn hs) hct
@@ -1216,23 +1247,23 @@ theorem NameIs.head {MI : responder.Memory M Z R B O S X} {s : responder.Server 
 `src`, of a TYPE the QTYPE selects or CNAME: a row `wildcard` answers
 from (RFC 4592 3.3.1, RFC 1034 4.3.3). -/
 def AtSrc (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (z : Usize)
-    (qtype : U16) (src : Dns.Name) (j : Nat) (y : Dns.RR) : Prop :=
+    (qtype : U16) (cname : Bool) (src : Dns.Name) (j : Nat) (y : Dns.RR) : Prop :=
   ∃ hj : j < (recordRows MI s).length, rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
     ((recordRows MI s)[j]'hj).zone = z ∧ Dns.Name.Equiv y.name src ∧
-    (Dns.QuestionSelectsType qtype.val y.type.val ∨ y.type.val = Dns.RRType.cname)
+    (Dns.QuestionSelectsType qtype.val y.type.val ∨ (y.type.val = Dns.RRType.cname ∧ cname = true))
 
 theorem AtSrc.keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
-    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {src : Dns.Name} {j : Nat} {y : Dns.RR}
-    (h : AtSrc MI s z qtype src j y) : AtSrc MI s' z qtype src j y := by
+    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y : Dns.RR}
+    (h : AtSrc MI s z qtype cname src j y) : AtSrc MI s' z qtype cname src j y := by
   obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
 
 theorem AtSrc.keeps' {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
-    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {src : Dns.Name} {j : Nat} {y : Dns.RR}
-    (h : AtSrc MI s' z qtype src j y) : AtSrc MI s z qtype src j y := by
+    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y : Dns.RR}
+    (h : AtSrc MI s' z qtype cname src j y) : AtSrc MI s z qtype cname src j y := by
   obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
 
 theorem atSrc_eq {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X} {z : Usize}
-    {qtype : U16} {src : Dns.Name} {j : Nat} {y y' : Dns.RR} (h : AtSrc MI s z qtype src j y)
+    {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y y' : Dns.RR} (h : AtSrc MI s z qtype cname src j y)
     (hj : j < (recordRows MI s).length) (hy : rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y') :
     y = y' := by
   obtain ⟨hj', hr, -⟩ := h
@@ -1247,12 +1278,12 @@ theorem ANY_val : responder.resolve.ANY.val = 255 := by unfold responder.resolve
 /-- The answer section is `A0` and then RRs of rows `wildcard` answers from,
 with the name `m` as owner. -/
 def WildAn (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (z : Usize)
-    (qtype : U16) (src m : Dns.Name) (A0 an : List Dns.RR) : Prop :=
-  ∃ N, an = A0 ++ N ∧ ∀ x ∈ N, ∃ j y, AtSrc MI s z qtype src j y ∧ x = { y with «name» := m }
+    (qtype : U16) (cname : Bool) (src m : Dns.Name) (A0 an : List Dns.RR) : Prop :=
+  ∃ N, an = A0 ++ N ∧ ∀ x ∈ N, ∃ j y, AtSrc MI s z qtype cname src j y ∧ x = { y with «name» := m }
 
 theorem WildAn.keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
-    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {src m : Dns.Name} {A0 an : List Dns.RR}
-    (h : WildAn MI s z qtype src m A0 an) : WildAn MI s' z qtype src m A0 an := by
+    (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src m : Dns.Name} {A0 an : List Dns.RR}
+    (h : WildAn MI s z qtype cname src m A0 an) : WildAn MI s' z qtype cname src m A0 an := by
   obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
 
 theorem sameRR_refl' (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
@@ -1263,7 +1294,7 @@ whose TYPE the QTYPE selects, and its CNAME, with the name `m` as owner
 target when the QTYPE is neither CNAME nor `*`, NODATA with the SOA when
 there is no such row, the additional addresses otherwise. -/
 theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16)
+    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool)
     (m src : Dns.Name) (A0 : List Dns.RR) (aa0 : Bool) :
     ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
       (added : I32) (i : Usize) r s' rp' (L : Secs),
@@ -1271,29 +1302,29 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       z.val < s.zones_len.val → rp.rcode = responder.write.NOERROR → rp.aa = aa0 →
       NameIs MI s rp at_ len m → (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp.staged.val)) star.val src.flat) → src.Valid →
-      WildAn MI s z qtype src m A0 L.an →
-      (∀ j, j < i.val → ∀ y, AtSrc MI s z qtype src j y → ∃ x ∈ L.an, Dns.SameRR x { y with «name» := m }) →
-      (added = 0#i32 → ∀ j, j < i.val → ∀ y, ¬ AtSrc MI s z qtype src j y) → 0 ≤ added.val →
+      WildAn MI s z qtype cname src m A0 L.an →
+      (∀ j, j < i.val → ∀ y, AtSrc MI s z qtype cname src j y → ∃ x ∈ L.an, Dns.SameRR x { y with «name» := m }) →
+      (added = 0#i32 → ∀ j, j < i.val → ∀ y, ¬ AtSrc MI s z qtype cname src j y) → 0 ≤ added.val →
       (∀ a l, next = some (a, l) → qtype.val ≠ 5 ∧ qtype.val ≠ 255 ∧
-        ∃ j y t, AtSrc MI s z qtype src j y ∧ y.type.val = 5 ∧ y.rdata = .cname t ∧ NameIs MI s rp a l t) →
-      (next = none → qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j, j < i.val → ∀ y, AtSrc MI s z qtype src j y →
+        ∃ j y t, AtSrc MI s z qtype cname src j y ∧ y.type.val = 5 ∧ y.rdata = .cname t ∧ NameIs MI s rp a l t) →
+      (next = none → qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j, j < i.val → ∀ y, AtSrc MI s z qtype cname src j y →
         y.type.val ≠ 5) →
-      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype next added i = ok (r, s', rp') →
+      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp') →
       (r = .Ok .Done → ∃ L', Built MI s' rp' L' ∧ Inv MI config held .Extra s' rp' ∧
-        rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0 ∧ WildAn MI s' z qtype src m A0 L'.an ∧
-        (∀ j y, AtSrc MI s' z qtype src j y → ∃ x ∈ L'.an, Dns.SameRR x { y with «name» := m }) ∧
-        (qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j y, AtSrc MI s' z qtype src j y → y.type.val ≠ 5)) ∧
+        rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0 ∧ WildAn MI s' z qtype cname src m A0 L'.an ∧
+        (∀ j y, AtSrc MI s' z qtype cname src j y → ∃ x ∈ L'.an, Dns.SameRR x { y with «name» := m }) ∧
+        (qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j y, AtSrc MI s' z qtype cname src j y → y.type.val ≠ 5)) ∧
       (∀ a l, r = .Ok (.Next a l) → ∃ t L', NameIs MI s' rp' a l t ∧ Inv MI config held .Answer s' rp' ∧
         Built MI s' rp' L' ∧ rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0 ∧
-        WildAn MI s' z qtype src m A0 L'.an ∧
-        (∀ j y, AtSrc MI s' z qtype src j y → ∃ x ∈ L'.an, Dns.SameRR x { y with «name» := m }) ∧
+        WildAn MI s' z qtype cname src m A0 L'.an ∧
+        (∀ j y, AtSrc MI s' z qtype cname src j y → ∃ x ∈ L'.an, Dns.SameRR x { y with «name» := m }) ∧
         qtype.val ≠ 5 ∧ qtype.val ≠ 255 ∧
-        ∃ j y, AtSrc MI s' z qtype src j y ∧ y.type.val = 5 ∧ y.rdata = .cname t) := by
+        ∃ j y, AtSrc MI s' z qtype cname src j y ∧ y.type.val = 5 ∧ y.rdata = .cname t) := by
   intro n
   induction n with
   | zero =>
     intro s rp next added i r s' rp' L hn hI hb hz hrc haa hat hstar hsv hwa hdone hadd hpos hnext hnone h
-    have hend : ∀ j y, AtSrc MI s z qtype src j y → j < i.val := by
+    have hend : ∀ j y, AtSrc MI s z qtype cname src j y → j < i.val := by
       rintro j y ⟨hj, -⟩
       rw [DnsResponderStore.recordRows_length MI (hI.good.toW MI none)] at hj; omega
     rw [responder.resolve.Server.wildcard_loop.eq_def] at h
@@ -1377,13 +1408,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       obtain ⟨hty, hcl, -⟩ := DnsResponderStore.rrOf_fields hy.rr
       have htyv : y.type.val = ((recordRows MI s)[i.val]'hil2).kind.val := by rw [hty]; rfl
       -- a row not taken: the invariant moves to the next row
-      have skip : ¬ AtSrc MI s z qtype src i.val y →
-          (∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype src j y' → ∃ x ∈ L.an, Dns.SameRR x { y' with «name» := m }) ∧
-          (added = 0#i32 → ∀ j, j < i1.val → ∀ y', ¬ AtSrc MI s z qtype src j y') ∧
-          (next = none → qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype src j y' →
+      have skip : ¬ AtSrc MI s z qtype cname src i.val y →
+          (∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype cname src j y' → ∃ x ∈ L.an, Dns.SameRR x { y' with «name» := m }) ∧
+          (added = 0#i32 → ∀ j, j < i1.val → ∀ y', ¬ AtSrc MI s z qtype cname src j y') ∧
+          (next = none → qtype.val ≠ 5 → qtype.val ≠ 255 → ∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype cname src j y' →
             y'.type.val ≠ 5) := by
         intro hna
-        have hsame : ∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype src j y' → j < i.val := by
+        have hsame : ∀ j, j < i1.val → ∀ y', AtSrc MI s z qtype cname src j y' → j < i.val := by
           intro j hj y' hy'
           rcases Nat.lt_or_ge j i.val with h' | h'
           · exact h'
@@ -1409,15 +1440,16 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           hy.owner.1 hsv (DnsResponderStore.drop_of_nameAt oc' hov hy.owner) hrest
         obtain ⟨b1', hb1', h⟩ := bind_eq_ok h
         rw [hb1, ok.injEq] at hb1'; subst hb1'
-        have hsel' : Dns.QuestionSelectsType qtype.val y.type.val ∨ y.type.val = Dns.RRType.cname := by
-          rcases hsel with hs | hs
+        have hsel' : Dns.QuestionSelectsType qtype.val y.type.val ∨
+            (y.type.val = Dns.RRType.cname ∧ cname = true) := by
+          rcases hsel with hs | ⟨hs, hcn⟩
           · left; rw [htyv]; exact hbsv.mp hs
-          · right; rw [htyv, hs]; exact DnsResponderStore.CNAME_val
+          · right; exact ⟨by rw [htyv, hs]; exact DnsResponderStore.CNAME_val, hcn⟩
         split at h
         · -- the row is the wildcard's: added with the name as owner
           rename_i hown
           have hyeq : Dns.Name.Equiv y.name src := hb1v.mp hown
-          have hat_y : AtSrc MI s z qtype src i.val y := ⟨hil2, hy.rr, hzr, hyeq, hsel'⟩
+          have hat_y : AtSrc MI s z qtype cname src i.val y := ⟨hil2, hy.rr, hzr, hyeq, hsel'⟩
           obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           have hown' := (nameIn_owner hat.nameIn)
           obtain ⟨mm, hmm⟩ := hown'
@@ -1542,7 +1574,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         · rename_i hown
           obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
           rw [hi1, ok.injEq] at hi2; subst hi2
-          have hna : ¬ AtSrc MI s z qtype src i.val y := by
+          have hna : ¬ AtSrc MI s z qtype cname src i.val y := by
             rintro ⟨-, -, -, he, -⟩
             exact hown (hb1v.mpr he)
           obtain ⟨s1', s2', s3'⟩ := skip hna
@@ -1551,21 +1583,21 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       · rename_i hc
         obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
         rw [hi1, ok.injEq] at hi2; subst hi2
-        have hna : ¬ AtSrc MI s z qtype src i.val y := by
+        have hna : ¬ AtSrc MI s z qtype cname src i.val y := by
           intro hy0
           obtain ⟨hj0, -, hzr, -, hsel⟩ := hy0
           apply hc
           simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true]
           refine ⟨hzr, ?_⟩
-          rcases hsel with hs | hs
+          rcases hsel with hs | ⟨hs, hcn⟩
           · left; exact hbsv.mpr (by rw [← htyv]; exact hs)
-          · right; apply UScalar.eq_of_val_eq; rw [← htyv, hs]; exact DnsResponderStore.CNAME_val.symm
+          · right; exact ⟨UScalar.eq_of_val_eq (by rw [← htyv, hs]; exact DnsResponderStore.CNAME_val.symm), hcn⟩
         obtain ⟨s1', s2', s3'⟩ := skip hna
         exact ih s rp next added i1 r s' rp' L (by omega) hI hb hz hrc haa hat hstar hsv hwa s1' s2'
           hpos hnext s3' h
     · -- past the last row: as for `zero`
       rename_i hlt
-      have hend : ∀ j y, AtSrc MI s z qtype src j y → j < i.val := by
+      have hend : ∀ j y, AtSrc MI s z qtype cname src j y → j < i.val := by
         rintro j y ⟨hj, -⟩
         rw [DnsResponderStore.recordRows_length MI (hI.good.toW MI none)] at hj
         have : ¬ i.val < s.records_len.val := by simpa using hlt

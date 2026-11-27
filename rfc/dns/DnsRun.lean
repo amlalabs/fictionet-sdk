@@ -366,10 +366,11 @@ theorem not_parentDsAt_of_type {zones : List (Zone × Fin (2 ^ 16) × List RR)} 
 theorem zoneAnswerComplete_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
     (P : Prop) (h : ZoneAnswerComplete z cls configured q full) :
     ZoneAnswerComplete z cls configured q full P := by
-  obtain ⟨hs, ha, h1, h2, h3⟩ := h
+  obtain ⟨hs, ha, h1, h2, h3, h4⟩ := h
   exact ⟨hs, ha, fun qn hqn hc n han hz => h1 qn hqn hc n han ⟨hz.1, fun h => h.1⟩,
     fun hr qn hqn hc h4 h5 n han hz => h2 hr qn hqn hc h4 h5 n han ⟨hz.1, fun h => h.1⟩,
-    fun hr qn hqn hc n han hz => h3 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩⟩
+    fun hr qn hqn hc n han hz => h3 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc n han hz => h4 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩⟩
 
 theorem zoneWildcardRules_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
     (P : Prop) (h : ZoneWildcardRules z cls configured q full) :

@@ -707,6 +707,123 @@ fn a_dname_is_in_the_answer_once() {
     }
 }
 
+/// The TYPEs that may be at a CNAME's owner beside it: SIG, KEY and NXT
+/// (RFC 2181 section 10.1), RRSIG and NSEC (RFC 4035 section 2.5).
+const BESIDE_CNAME: [u16; 5] = [24, 25, 30, 46, 47];
+
+/// RDATA of a TYPE of [`BESIDE_CNAME`], as the csig. difftest zone has it
+/// (which leaves NXT out).
+fn beside_data(kind: u16) -> Vec<u8> {
+    match kind {
+        24 | 46 => {
+            let mut d = vec![
+                0, 1, 8, 3, 0, 0, 1, 44, 0x70, 0, 0, 0, 0x60, 0, 0, 0, 0x12, 0x34,
+            ];
+            d.extend(name("csig."));
+            d.extend([1, 2, 3, 4]);
+            d
+        }
+        25 => vec![1, 0, 3, 8, 1, 2, 3, 4],
+        // NXT's next name and bit map of CNAME, SIG and NXT (RFC 2535
+        // section 5.2).
+        30 => [name("data.csig."), vec![0x04, 0, 0, 0x82]].concat(),
+        _ => [name("data.csig."), vec![0, 6, 0x04, 0, 0, 0, 0, 0x03]].concat(),
+    }
+}
+
+/// The difftest zone csig.: per TYPE of [`BESIDE_CNAME`], a wildcard
+/// (`*.r<T>`, `*.n<T>`) and a name (`r<T>`, `n<T>`) that each own a CNAME
+/// and an RR of that TYPE, the CNAME to a cut (`r`) or to a name with no
+/// data of that TYPE (`n`).
+fn csig(s: &mut Server<Heap>) {
+    let origin = name("csig.");
+    let z = s
+        .add_zone(
+            &origin,
+            1,
+            600,
+            &soa("ns2.other.", 600),
+            rec(&origin, NS, 600, &name("ns2.other.")),
+        )
+        .expect("zone");
+    let add = |s: &mut Server<Heap>, owner: &str, kind: u16, data: &[u8]| {
+        let o = name(owner);
+        s.add_record(z, rec(&o, kind, 600, data)).expect(owner);
+    };
+    add(s, "sub.csig.", NS, &name("ns2.other."));
+    add(s, "data.csig.", A, &[192, 0, 2, 7]);
+    for t in BESIDE_CNAME {
+        for (prefix, target) in [("r", "sub.csig."), ("n", "data.csig.")] {
+            for owner in [format!("*.{prefix}{t}.csig."), format!("{prefix}{t}.csig.")] {
+                add(s, &owner, CNAME, &name(target));
+                add(s, &owner, t, &beside_data(t));
+            }
+        }
+    }
+}
+
+/// A QTYPE that may be beside a CNAME, at a name or wildcard that owns
+/// both: the RRset of that TYPE answers it, and the CNAME is neither
+/// copied nor followed (RFC 1034 section 4.3.2 step 3a: "If the data at
+/// the node is a CNAME, and QTYPE doesn't match CNAME, copy the CNAME RR
+/// ... Otherwise, copy all RRs which match QTYPE into the answer section";
+/// RFC 4592 section 3.3.3). BIND 9 answers the same (difftest zone csig.).
+#[test]
+fn a_type_beside_a_cname_is_answered_without_the_cname() {
+    let mut s = server();
+    csig(&mut s);
+    for t in BESIDE_CNAME {
+        for prefix in ["r", "n"] {
+            for qname in [format!("x.{prefix}{t}.csig."), format!("{prefix}{t}.csig.")] {
+                let r = run(&mut s, Transport::Udp, &Q::new(&qname, t).wire()).expect("reply");
+                let kinds = |v: &[Rr]| v.iter().map(|x| x.kind).collect::<Vec<_>>();
+                assert_eq!(r.rcode(), 0, "{qname} {t}: rcode");
+                assert!(r.aa(), "{qname} {t}: AA");
+                assert_eq!(kinds(&r.answer), vec![t], "{qname} {t}: answer");
+                assert_eq!(
+                    lower(&r.answer[0].owner),
+                    name(&qname),
+                    "{qname} {t}: owner"
+                );
+                assert_eq!(r.answer[0].data, beside_data(t), "{qname} {t}: RDATA");
+                assert!(
+                    r.authority.is_empty(),
+                    "{qname} {t}: authority {:?}",
+                    kinds(&r.authority)
+                );
+            }
+        }
+    }
+}
+
+/// A QTYPE that may be beside a CNAME but has no RRset there: the CNAME
+/// is copied and followed as for any other QTYPE (RFC 1034 section 4.3.2
+/// step 3a), to the cut's referral or to NODATA with the SOA.
+#[test]
+fn an_absent_type_beside_a_cname_follows_the_cname() {
+    let mut s = server();
+    csig(&mut s);
+    for t in BESIDE_CNAME {
+        let other = if t == 46 { 47 } else { 46 };
+        for (prefix, auth) in [("r", NS), ("n", SOA)] {
+            for qname in [format!("x.{prefix}{t}.csig."), format!("{prefix}{t}.csig.")] {
+                let r = run(&mut s, Transport::Udp, &Q::new(&qname, other).wire()).expect("reply");
+                assert_eq!(r.rcode(), 0, "{qname} {other}: rcode");
+                assert_eq!(
+                    r.answer.iter().map(|x| x.kind).collect::<Vec<_>>(),
+                    vec![CNAME],
+                    "{qname} {other}: answer"
+                );
+                assert_eq!(
+                    r.authority.iter().map(|x| x.kind).collect::<Vec<_>>(),
+                    vec![auth],
+                    "{qname} {other}: authority"
+                );
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------
 // Random loops.
 
