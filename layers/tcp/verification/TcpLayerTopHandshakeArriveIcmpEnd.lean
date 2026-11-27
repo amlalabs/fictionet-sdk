@@ -6197,16 +6197,49 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact path_reduction_ecn_sync (bufLaw laws) (runsLaw laws)
                               matchedPath tailEntries agreementRead (by rw [rowShape])
                               (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+                          have retransKept : TcpLayerTopFrame.Fld.retrans_sync.holds
+                              (bufLaw laws) (runsLaw laws)
+                              ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
+                              (slotRecordId at_ row) row1 next := by
+                            simp only [TcpLayerTopFrame.Fld.holds, rowShape, agreementRead, entriesRead]
+                            intro four inFlight
+                            obtain ⟨issBound, _, flightBound⟩ :=
+                              TcpLayerTopFrame.rowBounds_of_rowsInv hrows hslot four
+                            obtain ⟨iss, una, sentMax, _⟩ := matchedPath.snd_sync four (by omega)
+                            let y := UInt32.ofNat row.send.una.val
+                            have onFlight : outstanding (sndState incPath.agreed
+                                (proj (entries incPath.log))) y = true := by
+                              change outstanding (sndState incPath.agreed incPath.proto) y = true
+                              exact TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [iss]; rfl)
+                                una sentMax inFlight flightBound
+                            obtain ⟨_, stall, probes, _⟩ :=
+                              TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+                                incPath.agreed y t suffix (entries incPath.log) quietStall onFlight
+                            obtain ⟨oldStall, since, probe, report⟩ := matchedPath.retrans_sync four inFlight
+                            refine ⟨stall.trans oldStall, since,
+                              fun zero => (congrArg Prod.snd probes).trans (probe zero), ?_⟩
+                            intro advised enabled
+                            have reportsKept : reportsOn tcpEndpointConfig (entries incPath.log ++ suffix) =
+                                reportsOn tcpEndpointConfig (entries incPath.log) := by
+                              unfold reportsOn settingsNow
+                              rw [Settings.read_append, Settings.read_of_noSettings _ _ sameSettings]
+                            obtain ⟨k, time, same, reached, read⟩ := report advised (reportsKept ▸ enabled)
+                            have before : k < (entries incPath.log).length := same.1
+                            exact ⟨k, time,
+                              TcpLayerTopTimersTickRtoRmiLog.sameStall_append _ _ _ _ _
+                                (fun entry member => (quietStall entry member).1) same,
+                              by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
+                              by rwa [List.getElem?_append_left before]⟩
                           let provedFields : List TcpLayerTopFrame.Fld :=
                             [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
                               .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
-                              .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync]
+                              .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync, .retrans_sync]
                           have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                               field.holds (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
                             simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
-                            rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                            rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                             · exact agreement
                             · intro state
                               have four := hft
@@ -6246,6 +6279,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             · exact karnKept
                             · exact congestionKept
                             · exact ecnKept
+                            · exact retransKept
                           have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                               ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                               (slotRecordId at_ row) row1 next := by
@@ -6253,9 +6287,16 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
                               observers observerFrame [] (by simp) false (by simp) ?_
                             intro field required
-                            by_cases proved : field ∈ provedFields
-                            · exact proveField field proved
-                            · exact ?_
+                            have covered (state : conn.State) : TcpLayerTopFrame.Fld.all.all
+                                (fun field => !(field.Needs [.agreed, .congestion] observers [] false state state) ||
+                                  decide (field ∈ provedFields)) = true := by
+                              cases state <;> decide
+                            rw [rowShape] at required
+                            have member := List.all_eq_true.mp (covered row.state) field
+                              (TcpLayerTopFrame.Fld.mem_all field)
+                            rw [required] at member
+                            exact proveField field (by simpa only [Bool.not_true, Bool.false_or, decide_eq_true_eq]
+                              using member)
                           have rowChecks : TcpLayerTopFrameHostRows.ChangedRows mem laws config key
                               final csNext ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                               at_ row1 next := by
