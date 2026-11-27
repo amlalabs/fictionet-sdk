@@ -260,4 +260,111 @@ theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         List.append_nil]
       exact h
 
+/-- The driver took every queued output: nothing is queued. -/
+def Drained {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop := s.output.len.val = 0
+
+theorem drained_noq {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (h : Drained s) : NoQ s := by
+  intro xs hxs x hx
+  have := hxs.1
+  unfold Drained at h
+  rw [h] at this
+  have : xs = [] := List.eq_nil_of_length_eq_zero this.symm
+  subst this; cases hx
+
+/-- Every call the stack makes (`Dns::step`, or a reply handed in through
+`reply_lookup` and `take_reply`) keeps `K`, with the events it shows, when a
+tick or a reply comes with nothing queued. -/
+theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m : Nat}
+    {tr : List (LEv S)} {cfg : Config P X} {d : List (U16 × U16)} (s s' : Dns L S A C Q P X)
+    (c : Call S B R) (a : Returned) (hi : Inv cfg d s) (h : K m tr s)
+    (hm : m ≤ cfg.udp_minimum.val) (hL : L.val < 2 ^ 16)
+    (hnt : ∀ at_ r msg, c ≠ .take at_ r msg)
+    (hdr : (∃ e, c = .step (.Tick e)) ∨ (∃ r msg, c = .reply r msg) → Drained s)
+    (hc : Called inst s c a s') :
+    K m (tr ++ eventsOf2 s c a s') s' := by
+  cases c with
+  | take at_ r msg => exact absurd rfl (hnt at_ r msg)
+  | reply route msg =>
+    cases a with
+    | stepped _ => cases hc
+    | taken _ => cases hc
+    | replied at_ t =>
+      obtain ⟨-, htake, hnone⟩ := hc
+      have hn := drained_noq (hdr (Or.inr ⟨route, msg, rfl⟩))
+      by_cases hat : at_.val < s.lookups.count.val
+      · obtain ⟨t', -, ht'⟩ := htake hat
+        have hlen : at_.val < (live s.lookups).length := by rw [live_length _ h.1.slots]; exact hat
+        obtain ⟨p0, hp0⟩ : ∃ p0, (live s.lookups)[at_.val]? = some p0 :=
+          ⟨_, List.getElem?_eq_getElem hlen⟩
+        have hev : eventsOf2 s (.reply route msg : Call S B R) (.replied at_ t) s' =
+            [.reply p0.request.handle s.now (srcOf s route)] := by
+          simp only [eventsOf2, hp0]
+        rw [hev]
+        have hJ : J m (tr ++ [.reply p0.request.handle s.now (srcOf s route)]) s :=
+          ⟨Inv2.snoc_reply h.1 hn _ _, hn, h.2⟩
+        exact K.of_J (take_reply_J inst s at_ route msg hJ
+          (replyLast_of_event tr s h.1.slots at_ route p0 hp0) _ ht')
+      · obtain ⟨-, hss⟩ := hnone hat
+        rw [hss]
+        have hnil : (live s.lookups)[at_.val]? = none := by
+          rw [live_getElem? _ h.1.slots]; simp [hat]
+        have hev : eventsOf2 s (.reply route msg : Call S B R) (.replied at_ t) s = [] := by
+          simp only [eventsOf2, hnil]
+        rw [hev, List.append_nil]; exact h
+  | step input =>
+    cases a with
+    | taken _ => cases hc
+    | replied _ _ => cases hc
+    | stepped out =>
+      have hst : Dns.step s input = ok (out, s') := hc
+      cases input with
+      | Lookup req =>
+        unfold Dns.step at hst
+        exact lookup_K s req out s' h hst
+      | Drain =>
+        have := drain_K s out s' h hst
+        cases out with
+        | none => simpa [eventsOf2] using this
+        | some o => simpa [eventsOf2] using this
+      | Tick e =>
+        have hn := drained_noq (hdr (Or.inl ⟨e, rfl⟩))
+        have hev : eventsOf2 s (.step (.Tick e) : Call S B R) (.stepped out) s' = [] := by
+          simp [eventsOf2]
+        rw [hev, List.append_nil]
+        unfold Dns.step at hst
+        ok_simp hst
+        obtain ⟨i, -, hst⟩ := hst
+        split at hst
+        · ok_simp hst
+          obtain ⟨s1, hs1, hst⟩ := hst
+          simp only [Prod.mk.injEq] at hst
+          obtain ⟨-, rfl⟩ := hst
+          exact tick_K s e hi ⟨h.1, hn, h.2⟩ hm hL s1 hs1
+        · rw [ok_eq_ok, Prod.mk.injEq] at hst
+          obtain ⟨-, rfl⟩ := hst; exact h
+      | _ =>
+        have hev : ∀ (inp : Input S), (∀ req, inp ≠ .Lookup req) → inp ≠ .Drain →
+            eventsOf2 s (.step inp : Call S B R) (.stepped out) s' = [] := by
+          intro inp h1 h2
+          cases inp <;> simp_all [eventsOf2]
+        rw [hev _ (by intro _ h; cases h) (by intro h; cases h), List.append_nil]
+        unfold Dns.step at hst
+        ok_simp hst
+        first
+        | (obtain ⟨s1, hs1, hst⟩ := hst
+           simp only [Prod.mk.injEq] at hst
+           obtain ⟨-, rfl⟩ := hst
+           first
+           | exact established_K s _ h s1 hs1
+           | exact lose_connection_K s _ h s1 hs1
+           | exact remove_opening_K s _ _ h s1 hs1
+           | exact abort_K s _ h s1 hs1
+           | exact reduce_udp_K s _ _ h s1 hs1
+           | exact cancel_K s _ h s1 hs1
+           | (unfold Dns.entropy at hs1
+              split at hs1 <;> (rw [ok_eq_ok] at hs1; subst hs1; exact h.same rfl rfl rfl)))
+        | (simp only [Prod.mk.injEq] at hst
+           obtain ⟨-, rfl⟩ := hst
+           exact h.same rfl rfl rfl)
+
 end DnsResolverLog
