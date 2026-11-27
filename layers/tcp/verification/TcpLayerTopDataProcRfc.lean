@@ -633,6 +633,95 @@ theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
       next, ofNat32_sub_toNat (show nxt ≤ finish + 1 by omega) (by omega : finish + 1 - nxt < 4294967296)]
     omega
 
+/-- Advancing a contiguous receive prefix that stops short of the
+pending FIN accounts for those bytes while keeping the FIN in the queue. -/
+theorem receiveState_open_advances_before_pending_fin
+    (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (nxt joined finish : Nat)
+    (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
+    (establishedAfter : established a (p ++ [.received r]) = true)
+    (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
+    (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
+    (progress : nxt ≤ joined) (stillAhead : joined < finish)
+    (span : finish - nxt < 2147483648)
+    (covered : ∀ q, nxt ≤ q → q < joined →
+      UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p r)
+    (gap : UInt32.ofNat joined ∉ rs.queued ∧ UInt32.ofNat joined ∉ receivePositions a p r)
+    (keepsFin : UInt32.ofNat finish ∈ r.d.queued)
+    (keepsEligible : ∀ y ∈ r.d.queued,
+      (y ∈ rs.queued ∨ y ∈ receivePositions a p r) ∧
+      le32 rs.next y = true ∧ le32 y (UInt32.ofNat finish) = true ∧
+      le32 (UInt32.ofNat joined) y = true) :
+    ReceiveQueueOk a p r ∧
+    receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat joined
+        queued := r.d.queued
+        fin := some (UInt32.ofNat finish)
+        finDone := false } ∧
+    peerFinSeq a (p ++ [.received r]) = none ∧
+    rcvdData a (p ++ [.received r]) = rcvdData a p + (joined - nxt) := by
+  let qs := (rs.queued ++ receivePositions a p r).filter
+    (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish))
+  have allBefore : ∀ q, nxt ≤ q → q < joined → UInt32.ofNat q ∈ qs := by
+    intro q lower upper
+    simp only [qs, List.mem_filter, List.mem_append, Bool.and_eq_true, next]
+    exact ⟨covered q lower upper, le32_ofNat_true lower (by omega),
+      le32_ofNat_true (by omega) (by omega)⟩
+  have stops : UInt32.ofNat joined ∉ qs := by
+    intro member
+    rcases List.mem_append.mp (List.mem_filter.mp member).1 with held | added
+    · exact gap.1 held
+    · exact gap.2 added
+  have consumed := (consumePositions_eq_of_prefix qs nxt joined progress (by omega) allBefore stops).2
+  rw [← next] at consumed
+  have notDone : lt32 (UInt32.ofNat finish) (UInt32.ofNat joined) = false := by
+    have reverse : le32 (UInt32.ofNat finish) (UInt32.ofNat joined) = false :=
+      le32_ofNat_false stillAhead (by omega)
+    apply Bool.eq_false_of_not_eq_true
+    intro done
+    simp [le32, done] at reverse
+  have arrived : receiveArrival a p (some rs) r =
+      some {
+        next := UInt32.ofNat joined
+        queued := qs.filter (le32 (UInt32.ofNat joined))
+        fin := some (UInt32.ofNat finish)
+        finDone := false } := by
+    have positions : (rs.queued ++ receivePositions a p r).filter
+        (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish)) = qs := rfl
+    unfold receiveArrival
+    simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+      pending, noFin, Bool.false_and, marker, positions, establishedAfter, consumed, Option.any_some, notDone]
+  have after : receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat joined
+        queued := r.d.queued
+        fin := some (UInt32.ofNat finish)
+        finDone := false } := by
+    have held : r.d.queued.contains (UInt32.ofNat finish) = true := List.contains_iff_mem.mpr keepsFin
+    unfold receiveState
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change receiveStep a (receiveState a p) (p, .received r) = _
+    rw [before]
+    simp only [receiveStep, arrived, Option.map_some, Bool.false_or, Option.filter_some, held, ↓reduceIte]
+  refine ⟨?_, after, ?_, ?_⟩
+  · unfold ReceiveQueueOk
+    rw [before, arrived]
+    intro y member
+    obtain ⟨origin, first, last, retained⟩ := keepsEligible y member
+    simp only [qs, List.mem_filter, List.mem_append, Bool.and_eq_true]
+    exact ⟨⟨origin, first, last⟩, retained⟩
+  · unfold peerFinSeq
+    rw [after]
+    rfl
+  · unfold rcvdData
+    rw [withPrefix_snoc, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero, before, after]
+    simp only [pending, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+      next, ofNat32_sub_toNat progress (by omega : joined - nxt < 4294967296), Nat.sub_zero]
+
+#print axioms receiveState_open_advances_before_pending_fin
+
 /-- A retained run ending at the FIN and reached by contiguous new bytes
 provides precisely the prefix needed to take that FIN in the receive log. -/
 theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx)
