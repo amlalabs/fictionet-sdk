@@ -97,9 +97,14 @@ impl Reply {
 }
 
 /// Octets of a record with every name in line: owner, TYPE, CLASS, TTL,
-/// RDLENGTH and RDATA (RFC 1035 section 4.1.3).
+/// RDLENGTH and RDATA (RFC 1035 section 4.1.3). The sums saturate: a size
+/// at `usize::MAX` is larger than any channel, so it compares as too large.
 const fn record_size(r: &Record) -> usize {
-    r.name.wire.len() + 10 + r.data.len()
+    r.name
+        .wire
+        .len()
+        .saturating_add(10)
+        .saturating_add(r.data.len())
 }
 
 /// The size the requestor can take over UDP (`udpResponseLimit`): 512, or
@@ -298,12 +303,12 @@ impl<M: Memory> Server<M> {
         }
         let room = limit(on, query, self.config.udp_payload);
         let head = self.head_size(&reply);
-        let full = head + self.section_size(&reply, 0, reply.records());
+        let full = head.saturating_add(self.section_size(&reply, 0, reply.records()));
         if full <= room {
             return self.emit(query, &reply, false, reply.records(), out);
         }
         let required = reply.records() - reply.extra;
-        let part = head + self.section_size(&reply, 0, required);
+        let part = head.saturating_add(self.section_size(&reply, 0, required));
         if part <= room {
             return self.emit(query, &reply, false, required, out);
         }
@@ -319,13 +324,15 @@ impl<M: Memory> Server<M> {
         }
     }
 
-    /// Octets of the records in rows `from` to `to`.
+    /// Octets of the records in rows `from` to `to`, saturating at
+    /// `usize::MAX` (rows that share one staged owner, like a wildcard's,
+    /// can sum to more than the stage holds).
     fn section_size(&self, reply: &Reply, from: usize, to: usize) -> usize {
         let _ = reply;
-        let mut size = 0;
+        let mut size: usize = 0;
         let mut n = from;
         while n < to {
-            size += record_size(&self.row(n));
+            size = size.saturating_add(record_size(&self.row(n)));
             n += 1;
         }
         size
@@ -411,3 +418,38 @@ pub(crate) const EMPTY: Record = Record {
     ttl: 0,
     data: Span::EMPTY,
 };
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    fn record(owner: Span, data: Span) -> Record {
+        Record {
+            name: ProtoName { wire: owner },
+            kind: 1,
+            class: 1,
+            ttl: 0,
+            data,
+        }
+    }
+
+    /// A record's size is its owner, ten octets and its RDATA; sizes too
+    /// large for a usize saturate, so they compare as larger than any
+    /// channel and never wrap.
+    #[test]
+    fn record_sizes_add_up_and_saturate() {
+        let small = record(Span { start: 0, end: 5 }, Span { start: 5, end: 9 });
+        assert_eq!(record_size(&small), 5 + 10 + 4);
+        let huge = record(
+            Span {
+                start: 0,
+                end: usize::MAX - 4,
+            },
+            Span {
+                start: 0,
+                end: usize::MAX,
+            },
+        );
+        assert_eq!(record_size(&huge), usize::MAX);
+    }
+}

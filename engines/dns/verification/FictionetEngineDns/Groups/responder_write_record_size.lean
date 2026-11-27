@@ -29,9 +29,9 @@ namespace fictionet_engine_dns
 def responder.write.record_size
   (r : fictionet_proto_dns.dns_message.Record) : Result Std.Usize := do
   let i ← fictionet_codec.parse.Span.len r.name.wire
-  let i1 ← i + 10#usize
+  let i1 ← lift (core.num.Usize.saturating_add i 10#usize)
   let i2 ← fictionet_codec.parse.Span.len r.data
-  i1 + i2
+  ok (core.num.Usize.saturating_add i1 i2)
 
 /-- [fictionet_engine_dns::responder::write::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::section_size]: loop 0:
     Source: 'engines/dns/src/responder/write.rs' -/
@@ -51,7 +51,7 @@ def responder.write.Server.section_size_loop
   then
     let r ← responder.write.Server.row MemoryInst self n
     let i ← responder.write.record_size r
-    let size1 ← size + i
+    let size1 ← lift (core.num.Usize.saturating_add size i)
     let n1 ← n + 1#usize
     responder.write.Server.section_size_loop MemoryInst self «to» size1 n1
   else ok size

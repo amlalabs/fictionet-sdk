@@ -297,6 +297,12 @@ theorem put_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server 
   unfold responder.write.Server.put
   simp [hm, hupd, hge, hne]
 
+theorem sat_eq (x y z : Std.Usize) (h : x.val + y.val = z.val) :
+    core.num.Usize.saturating_add x y = z := by
+  apply UScalar.eq_of_val_eq
+  rw [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq, h]
+  have := z.hBounds; scalar_tac
+
 /-- The size of no records. -/
 theorem section_size_zero (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (reply : responder.write.Reply) :
@@ -321,18 +327,18 @@ theorem section_size_opt (MI : responder.Memory M Z R B O S X) (self : responder
     simp only [hr, bind_ok, hlt, ↓reduceIte, hv, hveq]
     simpa using hrow
   have hsz : responder.write.record_size rec = ok 11#usize := by
-    have h1 : (1#usize : Std.Usize) + 10#usize = ok 11#usize := usize_add_eq _ _ _ (by simp)
-    have h2 : (11#usize : Std.Usize) + 0#usize = ok 11#usize := usize_add_eq _ _ _ (by simp)
+    have h1 : core.num.Usize.saturating_add 1#usize 10#usize = 11#usize := sat_eq _ _ _ (by simp)
+    have h2 : core.num.Usize.saturating_add 11#usize 0#usize = 11#usize := sat_eq _ _ _ (by simp)
     have hs1 : core.num.Usize.saturating_sub 1#usize 0#usize = 1#usize :=
       UScalar.eq_of_val_eq (by rw [DnsEncWalk.usize_sat_val]; simp)
     have hs0 : core.num.Usize.saturating_sub 1#usize 1#usize = 0#usize :=
       UScalar.eq_of_val_eq (by rw [DnsEncWalk.usize_sat_val]; simp)
-    simp [responder.write.record_size, fictionet_codec.parse.Span.len, hn, hd, hs1, hs0, h1, h2]
-  have h3 : (0#usize : Std.Usize) + 11#usize = ok 11#usize := usize_add_eq _ _ _ (by simp)
+    simp [responder.write.record_size, fictionet_codec.parse.Span.len, hn, hd, hs1, hs0, h1, h2, lift]
+  have h3 : core.num.Usize.saturating_add 0#usize 11#usize = 11#usize := sat_eq _ _ _ (by simp)
   have h4 : (0#usize : Std.Usize) + 1#usize = ok 1#usize := usize_add_eq _ _ _ (by simp)
   unfold responder.write.Server.section_size
   rw [responder.write.Server.section_size_loop]
-  simp only [show (0#usize : Std.Usize) < 1#usize by decide, ↓reduceIte, hrowok, hsz, h3, h4, bind_ok]
+  simp only [show (0#usize : Std.Usize) < 1#usize by decide, ↓reduceIte, hrowok, hsz, h3, h4, bind_ok, lift]
   rw [responder.write.Server.section_size_loop]
   simp
 
@@ -595,8 +601,8 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   have h00 : (0#usize : Std.Usize) + 0#usize = ok 0#usize := usize_add_eq _ _ _ (by simp)
   have h01 : (0#usize : Std.Usize) + 1#usize = ok 1#usize := usize_add_eq _ _ _ (by simp)
   have h10 : (1#usize : Std.Usize) + 0#usize = ok 1#usize := usize_add_eq _ _ _ (by simp)
-  have h120 : (12#usize : Std.Usize) + 0#usize = ok 12#usize := usize_add_eq _ _ _ (by simp)
-  have h1211 : (12#usize : Std.Usize) + 11#usize = ok 23#usize := usize_add_eq _ _ _ (by simp)
+  have h120 : core.num.Usize.saturating_add 12#usize 0#usize = 12#usize := sat_eq _ _ _ (by simp)
+  have h1211 : core.num.Usize.saturating_add 12#usize 11#usize = 23#usize := sat_eq _ _ _ (by simp)
   cases b with
   | false =>
     -- No OPT: the header alone.
@@ -620,7 +626,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       unfold responder.write.Server.finish
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
-        section_size_zero, h120, hle, he]
+        section_size_zero, h120, hle, he, lift]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
   | true =>
@@ -698,7 +704,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       unfold responder.write.Server.finish
       simp only [↓reduceIte, h00, bind_ok, hso]
       simp [h00, hput, hroom, responder.write.Server.head_size, responder.write.Reply.records,
-        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he]
+        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
 
