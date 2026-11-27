@@ -3065,6 +3065,94 @@ theorem take_listener_zero_mss_with_room
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
     itemPresent, itemValue, itemEcho, ackValue⟩
 
+/-- A rejected SYN can replace the listener's native row while the
+application record, listening address, and settings stay the same. -/
+theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {history : List (CallsEv Msg)} {nm : Nat} {old row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE history nm old inc)
+    (oldListen : old.state = .Listen) (listening : row.state = .Listen)
+    (sameBound : row.bound = old.bound) (samePort : row.ends.local_port = old.ends.local_port)
+    (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened) :
+    RowMatchesInc lwB lwE history nm row inc := by
+  have clean := matched.listen_sync oldListen
+  have empty := clean.2.2.1
+  have noTuple : ¬ HasFourTuple row.state := by
+    rw [listening]
+    exact id
+  refine
+    { in_names := matched.in_names
+      not_ended := matched.not_ended
+      not_awaiting_rst := matched.not_awaiting_rst
+      not_pending_abort := matched.not_pending_abort
+      no_abort_call := matched.no_abort_call
+      no_owed_rst := matched.no_owed_rst
+      no_pending_obl := matched.no_pending_obl
+      sent_le_now := fun _ _ => by rw [empty]; rfl
+      phase_eq := by
+        rw [matched.phase_eq]
+        unfold rowPhase
+        rw [oldListen, listening]
+      listening_eq := by rw [matched.listening_eq, oldListen, listening]
+      listen_sync := fun _ => by rw [sameBound, samePort]; exact clean
+      fin_in_closing := by rw [listening]; simp
+      our_syns_ws := matched.our_syns_ws
+      path_room := matched.path_room
+      settings_sync := by
+        simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,
+          conn.Conn.tos, conn.Conn.hop_limit, sameSettings, sameOpen]
+        exact matched.settings_sync
+      pair_eq := ?_
+      syn_sent_syns := ?_
+      syn_recv_passive := ?_
+      syn_recv_reopened := ?_
+      syn_recv_not_resumed := ?_
+      syn_recv_listen_carried := ?_
+      agreed_scaling_sync := ?_
+      live_sync := ?_
+      state_sync := ?_
+      fin_called_iff := ?_
+      fin_sent_iff := ?_
+      snd_sync := ?_
+      unsent_syn_no_syns := ?_
+      rcv_sync := ?_
+      rx_ack_window_sync := ?_
+      rx_urgent_sync := ?_
+      agreed_sync := ?_
+      ts_sync := ?_
+      cong_sync := ?_
+      ecn_sync := ?_
+      owed_sync := ?_
+      receive_mss_ok := ?_
+      syn_unacked_no_text := ?_
+      syn_ack_peer_sync := ?_
+      ecn_setup_syn_ack := ?_
+      urgent_sync := ?_
+      alive_sync := ?_
+      ack_allowance_sync := ?_
+      ack_timer_unacked := ?_
+      syn_probe_unanswered := ?_
+      tw_una_max := ?_
+      retrans_sync := ?_
+      rto_sync := ?_
+      retrans_timer_ge_lastSend := ?_
+      last_send_rto := ?_
+      karn_sync := ?_
+      sent_before := ?_
+      written_eq := ?_
+      send_buf_bytes := ?_
+      recv_buf_bytes := ?_
+      recv_early_bytes := ?_
+      early_above_next := ?_
+      rx_urgent_floor := ?_ }
+  all_goals first
+    | exact fun impossible => (noTuple impossible).elim
+    | intro state
+      rw [listening] at state
+      cases state
+
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
