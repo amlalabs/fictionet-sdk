@@ -5104,6 +5104,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 entry.setting = false := by
                               simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with rfl | rfl | rfl <;> rfl
+                            have agreementRead : next.agreed = incPath.agreed := rfl
                             have protocolRead : next.proto = incPath.proto ++ [pathEvent] :=
                               reductionProto reported current
                             have sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto := by
@@ -5179,7 +5180,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   unfold rcvUpOffset
                                   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                   rfl
-                                · rw [protocolRead]
+                                · rw [protocolRead, agreementRead]
                                   unfold rcvdData
                                   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.map_append, List.sum_append]
                                   simp [pathEvent]
@@ -5206,15 +5207,20 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   unfold sentBefore sentOctets
                                   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                   rfl
-                                · rw [protocolRead]
-                                  unfold ackedStreamOffset
-                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append,
-                                    List.foldl_cons, List.foldl_nil]
-                                  simp only [pathEvent, sndStep]
+                                · rw [protocolRead, agreementRead]
+                                  have unchanged : sndStep incPath.agreed (sndState incPath.agreed incPath.proto)
+                                      (incPath.proto, pathEvent) = sndState incPath.agreed incPath.proto := rfl
                                   have noAdvance : lt32 (sndState incPath.agreed incPath.proto).una
                                       (sndState incPath.agreed incPath.proto).una = false := by
                                     rw [TcpLayerArrive.lt32_nat]; simp
-                                  simp [noAdvance]
+                                  unfold ackedStreamOffset
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append,
+                                    List.foldl_cons, List.foldl_nil]
+                                  change (if (sndState incPath.agreed incPath.proto).iss.isSome &&
+                                      lt32 (sndState incPath.agreed incPath.proto).una
+                                        (sndStep incPath.agreed (sndState incPath.agreed incPath.proto)
+                                          (incPath.proto, pathEvent)).una then _ else _) = _
+                                  simp only [unchanged, noAdvance, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
                               · change ackAllowance next.agreed next.proto = ackAllowance incPath.agreed incPath.proto
                                 rw [protocolRead]
                                 unfold ackAllowance
@@ -5239,9 +5245,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 have receivesLive : connectionLive next.agreed (entries next.log)
                                     next.start.isReopened = connectionLive incPath.agreed
                                       (entries incPath.log) incPath.start.isReopened := by
-                                  change ((entries next.log).any Entry.openCall ||
+                                  change (((entries next.log).any Entry.openCall ||
                                       (next.start.isReopened && phase next.agreed next.proto != .start)) &&
-                                      !ended next.proto =
+                                      !ended next.proto) =
                                     (((entries incPath.log).any Entry.openCall ||
                                       (incPath.start.isReopened && phase incPath.agreed incPath.proto != .start)) &&
                                       !ended incPath.proto)
