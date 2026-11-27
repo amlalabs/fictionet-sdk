@@ -1746,6 +1746,26 @@ private theorem sent_tup_keeps_armed_stall {B E : Type}
   · obtain rfl := ok_inj run
     rfl
 
+/-- An unarmed control send initializes the native retry clock and count. -/
+private theorem sent_tup_starts_wire_retry {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
+    (tuple : SentTup B E) (noText : plan.text = 0#u64)
+    (occupied : endSeq ≠ plan.seq) (unarmed : row.incarnation.timers.retransmit = seq.FAR)
+    (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
+    (tupToConn tuple).incarnation.retrans.una_since = now ∧
+      (tupToConn tuple).incarnation.retrans.retransmissions = 0#u8 := by
+  unfold sentTupStep at run
+  have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
+  have usesSpace : (endSeq != plan.seq) = true := bne_iff_ne.mpr occupied
+  simp only [noText, noMore, usesSpace, unarmed, decide_false, decide_true,
+    Bool.false_or, Bool.true_or, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
+    lift, bind_ok, uncurry_apply_pair] at run
+  obtain ⟨_, _, result⟩ := bind_ok_inv run
+  obtain rfl := ok_inj result
+  exact ⟨rfl, rfl⟩
+
 /-! ### The sender cursor through the steps of `output.Conn.sent` -/
 
 private theorem cold_tx_ne_iff (m : U8) :
@@ -3589,45 +3609,30 @@ private theorem sent_walk_prefix {B E : Type}
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
     hs3_st hs3_reopen hs3_established hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
 
-/-- Sending an armed control segment keeps the waiting retry clock and count. -/
-theorem sent_keeps_armed_retry {B E : Type}
+/-- The send tail keeps the retry fields after selecting the deadline. -/
+private theorem sent_after_tuple_retry_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (old sent : conn.Conn B E) (built : output.Built)
-    (noText : built.plan.text = 0#u64)
-    (armed : old.incarnation.timers.retransmit ≠ seq.FAR)
-    (unheld : old.incarnation.ecn.timer_hold = false)
-    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
-    sent.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
-      sent.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions := by
-  apply sent_walk_prefix iR iM eR eM now old sent built run
-  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
-    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
-  have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
-    rw [shape5, shape4, shape3, shape2, shape1]
-    exact armed
-  have unheld5 : self5.incarnation.ecn.timer_hold = false := by
-    rw [shape5, shape4, shape3, shape2, shape1]
-    exact unheld
-  have tupleKept := sent_tup_keeps_armed_stall iR iM eR eM self5 built.plan end1
-    old.incarnation.send.max now tc1 tuple noText armed5 unheld5 tupleRun
-  have nativeRetry : (tupToConn tuple).incarnation.retrans = old.incarnation.retrans := by
-    rw [tupleKept, shape5, shape4, shape3, shape2, shape1]
+    (before sent : conn.Conn B E) (plan : output.Plan) (synFin : U8)
+    (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (noText : plan.text = 0#u64)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle timerChanged = ok sent) :
+    sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
   unfold sentAfterTuple at remainder
   obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
-  have coldKept : coldRow.incarnation.retrans.una_since = (tupToConn tuple).incarnation.retrans.una_since ∧
-      coldRow.incarnation.retrans.retransmissions = (tupToConn tuple).incarnation.retrans.retransmissions := by
-    have noChange (kept : ok (tupToConn tuple) = ok coldRow) :
-        coldRow.incarnation.retrans.una_since = (tupToConn tuple).incarnation.retrans.una_since ∧
-          coldRow.incarnation.retrans.retransmissions = (tupToConn tuple).incarnation.retrans.retransmissions := by
+  have coldKept : coldRow.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+      coldRow.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
+    have noChange (kept : ok before = ok coldRow) :
+        coldRow.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+          coldRow.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
       obtain rfl := ok_inj kept
       exact ⟨rfl, rfl⟩
     simp only [noText, ↓reduceIte] at coldRun
     split at coldRun
     · split at coldRun
-      · exact TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM (tupToConn tuple)
-          coldRow built.plan old.incarnation.send.max end1 now coldRun
+      · exact TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM before
+          coldRow plan prevMax endSeq now coldRun
       · exact noChange coldRun
     · exact noChange coldRun
   obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
@@ -3656,8 +3661,62 @@ theorem sent_keeps_armed_retry {B E : Type}
   have sentRetry : sent.incarnation.retrans = coldRow.incarnation.retrans := by
     rw [tailShape.1, tailShape.2.1]
     exact idleKept
-  rw [sentRetry, ← nativeRetry]
+  rw [sentRetry]
   exact coldKept
+
+/-- Sending an armed control segment keeps the waiting retry clock and count. -/
+theorem sent_keeps_armed_retry {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (noText : built.plan.text = 0#u64)
+    (armed : old.incarnation.timers.retransmit ≠ seq.FAR)
+    (unheld : old.incarnation.ecn.timer_hold = false)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    sent.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
+  have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact armed
+  have unheld5 : self5.incarnation.ecn.timer_hold = false := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact unheld
+  have tupleKept := sent_tup_keeps_armed_stall iR iM eR eM self5 built.plan end1
+    old.incarnation.send.max now tc1 tuple noText armed5 unheld5 tupleRun
+  have nativeRetry : (tupToConn tuple).incarnation.retrans = old.incarnation.retrans := by
+    rw [tupleKept, shape5, shape4, shape3, shape2, shape1]
+  obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
+    sent built.plan _ _ _ _ _ _ noText remainder
+  exact ⟨clock.trans (congrArg conn.RetransLimits.una_since nativeRetry),
+    count.trans (congrArg conn.RetransLimits.retransmissions nativeRetry)⟩
+
+/-- The first wire control send records its own clock and starts with no retries. -/
+theorem sent_starts_wire_retry {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (noText : built.plan.text = 0#u64)
+    (control : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
+    (unarmed : old.incarnation.timers.retransmit = seq.FAR)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    sent.incarnation.retrans.una_since = now ∧
+      sent.incarnation.retrans.retransmissions = 0#u8 := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _end occupied _next _max _acked _unacked tupleRun remainder
+  have unarmed5 : self5.incarnation.timers.retransmit = seq.FAR := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact unarmed
+  obtain ⟨origin, retries⟩ := sent_tup_starts_wire_retry iR iM eR eM self5 built.plan end1
+    old.incarnation.send.max now tc1 tuple noText (occupied.mpr (Or.inr control)) unarmed5 tupleRun
+  obtain ⟨clock, count⟩ := sent_after_tuple_retry_fields iR iM eR eM (tupToConn tuple)
+    sent built.plan _ _ _ _ _ _ noText remainder
+  exact ⟨clock.trans origin, count.trans retries⟩
 
 /-- One walk of the translated `output.Conn.sent`: the sender cursor, and the burst
 decrease under the burst premises. -/
