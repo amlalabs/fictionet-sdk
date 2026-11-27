@@ -367,7 +367,7 @@ theorem r2_500ms_advice_before_close :
       · rfl
     subst hi8
     refine ⟨⟨10, 7100, by omega, by omega, rfl⟩, fun _ => ⟨11, 7100, ?_, by decide +kernel, rfl⟩⟩
-    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 11 ∨ l = 12 by omega) with rfl | rfl <;> decide +kernel
     · rcases (show l = 11 by omega) with rfl; cases hr
 
@@ -495,6 +495,84 @@ theorem deferred_syn_r2_before_handoff_minimum_rejected :
       Option.some.inj (threshold.symm.trans (by decide +kernel))
     decide +kernel
 
+private def lateSynRetried : List (Entry Unit) :=
+  [.lowerDeferred 1000 1000 true, .timerExpired 2000, .timerExpired 4000,
+   .timerExpired 8000, .negativeAdvice 8000, .report 8000 .excessiveRetransmission,
+   .sent (mkTx 10000 1000 0 fSyn) sMore, .timerExpired 18000, .negativeAdvice 18000,
+   .sent (mkTx 18000 1000 0 fSyn) sMore]
+
+/-- The report went to the application before the first physical SYN, during
+the same handoff stall counted by the subsequent physical retry. -/
+theorem deferred_syn_r1_report_survives_first_wire_send :
+    R1Ok ecfgR agreed lateSynRetried := by
+  have sendIndex : ∀ i x m, lateSynRetried[i]? = some (.sent x m) → i = 6 ∨ i = 9 := by
+    intro i x m seen
+    have inside : i < 10 := (List.getElem?_eq_some_iff.mp seen).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨
+        i = 7 ∨ i = 8 ∨ i = 9 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [lateSynRetried, List.getElem?_cons_zero, List.getElem?_cons_succ,
+        Option.some.injEq, reduceCtorEq] at seen
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  intro i j x m z n y order first retry _ occupiesSyn _ _ _ _ _
+  obtain rfl | rfl := sendIndex i x m first <;> obtain rfl | rfl := sendIndex j z n retry <;>
+    try omega
+  cases first
+  cases retry
+  obtain rfl : y = 1000 := (occupies_one (by decide +kernel) occupiesSyn).trans rfl
+  refine ⟨⟨8, 18000, by decide, by decide, rfl⟩, fun _ => ?_⟩
+  refine ⟨5, 8000, Or.inr ⟨by decide, ⟨⟨1000, 1000, true, none⟩, rfl,
+    rfl, rfl, ?_⟩, ?_⟩, by decide +kernel, rfl⟩
+  · intro i first last
+    rcases (show i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 by omega) with
+      rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  · intro i rx m first last received
+    rcases (show i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with
+      rfl | rfl | rfl | rfl <;> cases received
+
+private def dataRetryAfterSynAck : List (Entry Unit) :=
+  lateSynRetried.take 7 ++
+    [.received { peerSynAck with t := 11000 } rMore,
+     .sent { synAckAck with t := 11001 } sMore, .sent (rData 12000) sMore,
+     .timerExpired 13000, .timerExpired 15000, .timerExpired 19000,
+     .negativeAdvice 19000, .sent (rData 19000) sMore]
+
+/-- Once the first SYN is acknowledged, its report cannot discharge R1 for
+a later independent data stall. -/
+theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
+    ¬ R1Ok ecfgR agreed dataRetryAfterSynAck := by
+  intro good
+  obtain ⟨_, explained⟩ := good 9 14 (rData 12000) sMore (rData 19000) sMore 1001
+    (by decide) rfl rfl (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by
+      intro i early late x m sent
+      rcases (show i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 by omega) with
+        rfl | rfl | rfl | rfl <;> cases sent)
+  obtain ⟨k, tr, same, _, report⟩ := explained (by decide +kernel)
+  have less : k < 14 := same.elim (·.1) (·.1)
+  have reportIndex : k = 5 := by
+    rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+        k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [dataRetryAfterSynAck, lateSynRetried, List.take_succ_cons, List.take_zero,
+        List.cons_append, List.nil_append, List.getElem?_cons_zero, List.getElem?_cons_succ,
+        Option.some.injEq, reduceCtorEq, Entry.report.injEq] at report
+    rfl
+  subst k
+  rcases same with physical | deferred
+  · have noFlight : outstanding (sndState agreed (proj (dataRetryAfterSynAck.take 5))) 1001 =
+        false := by decide +kernel
+    have flight := (physical.2.1 5 (by decide) (by decide)).1
+    rw [noFlight] at flight
+    cases flight
+  · obtain ⟨origin, read, seq, _⟩ := deferred.2.1
+    have marker : deferredRtoOrigin agreed (dataRetryAfterSynAck.take 5) =
+        some ⟨1000, 1000, true, none⟩ := rfl
+    rw [marker] at read
+    obtain rfl := Option.some.inj read
+    exact (by decide : (1000 : UInt32) ≠ 1001) seq
+
 #print axioms r2_above_r1_values
 #print axioms audit2_row14_r2_500ms_closes_at_third_timeout_rejected
 #print axioms audit1_item3_r2_500ms_no_retransmission_rejected
@@ -508,6 +586,8 @@ theorem deferred_syn_r2_before_handoff_minimum_rejected :
 #print axioms first_wire_syn_preserves_deferred_retry
 #print axioms deferred_syn_r2_at_handoff_minimum
 #print axioms deferred_syn_r2_before_handoff_minimum_rejected
+#print axioms deferred_syn_r1_report_survives_first_wire_send
+#print axioms deferred_syn_r1_report_does_not_cover_new_data_stall
 #print axioms r2AboveR1_past_r1
 #print axioms coldaudit_row11_count_r2_before_r1_rejected
 
