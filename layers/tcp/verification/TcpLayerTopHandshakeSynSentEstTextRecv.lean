@@ -396,6 +396,205 @@ theorem acceptedBytes_synText {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoP
       simp
     | _ => rfl
 
+/-! ### The same with a FIN outside the positions -/
+
+/-- The arrival of a `<SYN,ACK>` with no prior receive state and no FIN, whose
+receive positions are the first `k` octets after SEG.SEQ. -/
+theorem receiveArrival_synText' {a' : Agreed} {p : List Event} {x : Rx}
+    (htaken : x.taken = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648)
+    (hest : established a' (p ++ [.received x]) = true) :
+    receiveArrival a' p none x =
+      some { next := UInt32.ofNat (x.seg.header.seq.toNat + 1 + k), queued := [],
+             fin := none, finDone := false } := by
+  have hle := le32_synTextPositions x.seg.header.seq k hk
+  have hqs : (([] : List UInt32) ++ synTextPositions x.seg.header.seq k).filter
+      (fun y => le32 (x.seg.header.seq + 1) y &&
+        (match (none : Option UInt32) with | none => true | some f => le32 y f)) =
+      synTextPositions x.seg.header.seq k := by
+    rw [List.nil_append]
+    apply List.filter_eq_self.mpr
+    intro y hy
+    simp [hle y hy]
+  have hnext := consumePositions_synText x.seg.header.seq k hk
+  have hdrop : (synTextPositions x.seg.header.seq k).filter
+      (le32 (UInt32.ofNat (x.seg.header.seq.toNat + 1 + k))) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro y hy
+    rw [le32_synTextPositions_next x.seg.header.seq k hk y hy]
+    simp
+  unfold receiveArrival
+  simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none, hoff,
+    Bool.false_and, hpos, hest]
+  rw [hqs, hnext, hdrop]
+  simp
+
+/-- The receive state after such a `<SYN,ACK>` that is the first segment
+processed: RCV.NXT = SEG.SEQ + 1 + k, no FIN (RFC 9293 sections 3.10.7.3 and
+3.10.7.4, seventh check). -/
+theorem receiveState_synText' {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
+    (htaken : x.taken = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648)
+    (hest : established a' (p ++ [.received x]) = true) :
+    receiveState a' (p ++ [.received x]) =
+      some { next := UInt32.ofNat (x.seg.header.seq.toNat + 1 + k), queued := x.d.queued,
+             fin := none, finDone := false } := by
+  have h0 : receiveState a' p = none := receiveState_none_of_noProc a' p hnp
+  unfold receiveState
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+  change receiveStep a' (receiveState a' p) (p, .received x) = _
+  rw [h0]
+  simp only [receiveStep, receiveArrival_synText' htaken hoff hpos hk hest, Option.map_some]
+  simp
+
+/-- No peer FIN after it. -/
+theorem peerFinSeq_synText' {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
+    (htaken : x.taken = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648)
+    (hest : established a' (p ++ [.received x]) = true) :
+    peerFinSeq a' (p ++ [.received x]) = none := by
+  unfold peerFinSeq
+  rw [receiveState_synText' hnp htaken hoff hpos hk hest]
+  rfl
+
+/-- k data octets received. -/
+theorem rcvdData_synText' {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
+    (htaken : x.taken = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648)
+    (hest : established a' (p ++ [.received x]) = true) :
+    rcvdData a' (p ++ [.received x]) = k := by
+  have hs := x.seg.header.seq.toNat_lt
+  unfold rcvdData
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.map_append, List.sum_append,
+    List.sum_eq_zero (l := List.map _ (withPrefix p)), Nat.zero_add]
+  rotate_left
+  · intro n hn
+    obtain ⟨⟨q, e⟩, hpe, rfl⟩ := List.mem_map.mp hn
+    have hq := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_of_mem_withPrefix hnp hpe
+    cases e with
+    | received r =>
+      dsimp only
+      rw [receiveState_none_of_noProc a' _ hq]
+      cases receiveState a' q <;> rfl
+    | _ => rfl
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+  rw [receiveState_synText' hnp htaken hoff hpos hk hest, receiveState_none_of_noProc a' p hnp]
+  simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero]
+  rw [← ofNat_toNat_succ, ofNat32_sub_toNat (by omega) (by omega)]
+  omega
+
+/-- The stream the receiver holds after such a `<SYN,ACK>`: the first `k`
+octets of its text, in order. -/
+theorem peerOctets_synText' {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
+    (htaken : x.taken = true) (hsyn : x.seg.header.flags.syn = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648) (hkd : k ≤ x.seg.data.length) (hd : x.seg.data.length < 4294967296)
+    (hest : established a' (p ++ [.received x]) = true) :
+    ∀ j < k, (peerOctets a' (p ++ [.received x]))[j]? = some (some (x.seg.data.getD j 0)) := by
+  have hs := x.seg.header.seq.toNat_lt
+  have hrs := receiveState_synText' hnp htaken hoff hpos hk hest
+  have h0 : receiveState a' p = none := receiveState_none_of_noProc a' p hnp
+  have hfresh : (receivePositions a' p x).filterMap (fun y =>
+      if le32 (x.seg.header.seq + 1) y && !([] : List UInt32).contains y then
+        (octetAt x.seg y).map (y, ·) else none) =
+      (List.range k).map (fun i =>
+        (UInt32.ofNat (x.seg.header.seq.toNat + 1 + i), x.seg.data.getD i 0)) := by
+    rw [hpos]
+    unfold synTextPositions
+    rw [List.filterMap_map]
+    apply filterMap_eq_map_of
+    intro i hi
+    have hi' := List.mem_range.mp hi
+    have hle : le32 (x.seg.header.seq + 1) (UInt32.ofNat (x.seg.header.seq.toNat + 1 + i)) = true := by
+      rw [← ofNat_toNat_succ]; exact le32_ofNat_true (by omega) (by omega)
+    simp only [Function.comp_apply, hle, List.contains_nil, Bool.not_false, Bool.and_self,
+      ↓reduceIte, octetAt_synText hsyn i (by omega) hd, Option.map_some]
+  intro j hj
+  unfold peerOctets recvOctets
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil]
+  have hpre : (withPrefix p).foldl (recvOctetStep a') ⟨[], []⟩ = ⟨[], []⟩ := recvOctets_noProc a' hnp
+  rw [hpre]
+  simp only [recvOctetStep, hrs, h0, Option.getD_none, htaken, Bool.not_false, Bool.and_self,
+    ↓reduceIte, List.nil_append, hfresh]
+  rw [← ofNat_toNat_succ, ofNat32_sub_toNat (by omega) (by omega),
+    show x.seg.header.seq.toNat + 1 + k - (x.seg.header.seq.toNat + 1) = k by omega]
+  rw [filterMap_eq_map_of _ (fun i => List.lookup
+      (UInt32.ofNat (x.seg.header.seq.toNat + 1) + UInt32.ofNat i)
+      (List.map (fun i => (UInt32.ofNat (x.seg.header.seq.toNat + 1 + i), List.getD x.seg.data i 0))
+        (List.range k))) _ (fun i _ => by simp)]
+  rw [List.getElem?_map, List.getElem?_range hj, Option.map_some, ofNat32_add_eq,
+    lookup_synText _ _ k hk j hj]
+/-- Each of those octets is an accepted octet at its stream offset. -/
+theorem acceptedBytes_synText' {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
+    (htaken : x.taken = true) (hsyn : x.seg.header.flags.syn = true) {k : Nat}
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' p x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648) (hkd : k ≤ x.seg.data.length)
+    (hest : established a' (p ++ [.received x]) = true) :
+    ∀ j < k, (j, x.seg.data.getD j 0) ∈ acceptedBytes a' (p ++ [.received x]) := by
+  have hs := x.seg.header.seq.toNat_lt
+  have hrs := receiveState_synText' hnp htaken hoff hpos hk hest
+  have h0 : receiveState a' p = none := receiveState_none_of_noProc a' p hnp
+  intro j hj
+  have hfd : x.seg.firstDataSeq = x.seg.header.seq + 1 := by
+    unfold Segment.firstDataSeq; rw [hsyn]; rfl
+  have hy : x.seg.header.seq + 1 + UInt32.ofNat j = UInt32.ofNat (x.seg.header.seq.toNat + 1 + j) :=
+    (ofNat_toNat_succ_add _ _).symm
+  have hmem : (synTextPositions x.seg.header.seq k).contains
+      (x.seg.header.seq + 1 + UInt32.ofNat j) = true := by
+    rw [hy, List.contains_iff_mem]
+    exact List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩
+  have hle' : le32 (x.seg.header.seq + 1) (x.seg.header.seq + 1 + UInt32.ofNat j) = true := by
+    rw [hy, ← ofNat_toNat_succ]; exact le32_ofNat_true (by omega) (by omega)
+  have hsub : (x.seg.header.seq + 1 + UInt32.ofNat j - (x.seg.header.seq + 1)).toNat = j := by
+    rw [hy, ← ofNat_toNat_succ, ofNat32_sub_toNat (by omega) (by omega)]
+    omega
+  unfold acceptedBytes
+  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons,
+    List.foldl_nil, TcpLayerTopHandshakeSynSentEstKept.foldl_keep _ _ (withPrefix p)]
+  · simp only [h0, hrs, htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.bind_some,
+      Option.bind_none, List.nil_append, hpos]
+    refine List.mem_filterMap.mpr ⟨j, List.mem_range.mpr (by omega), ?_⟩
+    simp only [hfd, hmem, hle', Bool.and_true, Bool.true_and, eq_self_iff_true, ↓reduceIte,
+      hsub, Nat.zero_add]
+  · intro pe hpe acc
+    obtain ⟨q, e⟩ := pe
+    have hq := TcpLayerTopHandshakeSynSentAgreedEventCommon.noProc_of_mem_withPrefix hnp hpe
+    cases e with
+    | received r =>
+      have hr : r.taken = false := TcpLayerTopHandshakeSynSentAgreedBase.taken_false_of_ne
+        (TcpLayerTopHandshakeSynSentAgreedBase.noProc_snoc_received hq)
+      have hq0 : receiveState a' q = none :=
+        receiveState_none_of_noProc a' q
+          (TcpLayerTopHandshakeSynSentAgreedBase.noProc_append_left hq)
+      dsimp only
+      rw [receiveState_none_of_noProc a' _ hq, hq0, hr]
+      simp
+    | _ => rfl
+
 /-- No data octet is received while no segment is processed. -/
 theorem rcvdData_noProc (a : Agreed) {p : List Event} (hnp : NoProc p) : rcvdData a p = 0 := by
   unfold rcvdData
@@ -759,6 +958,22 @@ theorem acceptedBytes_synTextFin {a' : Agreed} {p : List Event} {x : Rx} (hnp : 
       simp
     | _ => rfl
 
+/-- The octet after the first `d` lies outside the first `k ≤ d` positions. -/
+theorem contains_synTextPositions_end (s : UInt32) {k d : Nat} (hk : k ≤ d)
+    (hd : d < 2147483648) :
+    (synTextPositions s k).contains (UInt32.ofNat (s.toNat + 1 + d)) = false := by
+  have hs := s.toNat_lt
+  cases hc : (synTextPositions s k).contains (UInt32.ofNat (s.toNat + 1 + d))
+  · rfl
+  · exfalso
+    rw [List.contains_iff_mem] at hc
+    unfold synTextPositions at hc
+    obtain ⟨j, hj, heq⟩ := List.mem_map.mp hc
+    have hj' := List.mem_range.mp hj
+    have := congrArg UInt32.toNat heq
+    rw [ofNat32, ofNat32] at this
+    omega
+
 end TcpLayerTopHandshakeSynSentEstTextRecv
 
 #print axioms TcpLayerTopHandshakeSynSentEstTextRecv.receivePositions_synText
@@ -774,3 +989,6 @@ end TcpLayerTopHandshakeSynSentEstTextRecv
 #print axioms TcpLayerTopHandshakeSynSentEstTextRecv.rcvdData_synTextFin
 #print axioms TcpLayerTopHandshakeSynSentEstTextRecv.peerOctets_synTextFin
 #print axioms TcpLayerTopHandshakeSynSentEstTextRecv.acceptedBytes_synTextFin
+#print axioms TcpLayerTopHandshakeSynSentEstTextRecv.receiveState_synText'
+#print axioms TcpLayerTopHandshakeSynSentEstTextRecv.peerOctets_synText'
+#print axioms TcpLayerTopHandshakeSynSentEstTextRecv.acceptedBytes_synText'
