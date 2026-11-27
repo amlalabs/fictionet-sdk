@@ -583,6 +583,7 @@ theorem add_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (hown : ∀ a l, owner = .Staged a l → m.Valid ∧ l.val = m.flat.length ∧
       ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp.staged.val)) a.val m.flat)
+    (hk : AddrRow MI s part i)
     {r : core.result.Result Usize responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.add MI s rp part i owner = ok (r, s', rp')) :
@@ -595,7 +596,7 @@ theorem add_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
   obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg rp L part i owner m hi hb (open_mono ho hph) hown h
   refine ⟨hmv, e1, e2, e3, fun d hdd => ?_⟩
   obtain ⟨hil, y, hy, hb', -, -⟩ := hadd d hdd
-  refine ⟨⟨hg', by rw [hd', hd], _, hb', allFrom_add hf ?_, open_add _ (open_mono ho hph),
+  refine ⟨⟨hg', by rw [hd', hd], _, hb', allFrom_add hf ?_ (addrRow_type hk hil hy _), open_add _ (open_mono ho hph),
     by rw [add_an L part hpart, ha]⟩, trivial⟩
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
@@ -622,9 +623,10 @@ theorem addresses_of_loop_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
     split at h
     · rename_i hlt
       have hi : i.val < s.records_len.val := by simpa using hlt
-      obtain ⟨row, -, h⟩ := bind_eq_ok h
+      obtain ⟨row, hrow, h⟩ := bind_eq_ok h
       split at h
-      · obtain ⟨oc, -, h⟩ := bind_eq_ok h
+      · rename_i hcond
+        obtain ⟨oc, -, h⟩ := bind_eq_ok h
         obtain ⟨st, -, h⟩ := bind_eq_ok h
         obtain ⟨b, -, h⟩ := bind_eq_ok h
         split at h
@@ -632,7 +634,8 @@ theorem addresses_of_loop_ainv (MI : responder.Memory M Z R B O S X) (hlaw : Dns
           obtain ⟨b2, -, h⟩ := bind_eq_ok h
           split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_ainv MI hlaw hI part hph hpart i .Own [] hi (fun a l h => by cases h) h1
+            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_ainv MI hlaw hI part hph hpart i .Own [] hi (fun a l h => by cases h)
+              (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
             split at h
@@ -799,7 +802,7 @@ theorem referral_loop_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_ainv MI hlaw hI .Authority hph (by simp [rank]) i .Own [] hi
-            (fun a l h => by cases h) h1
+            (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
@@ -863,13 +866,13 @@ theorem negative_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
   unfold responder.resolve.Server.negative at h
   obtain ⟨zr, hzr', h⟩ := bind_eq_ok h
   rw [hzr, ok.injEq] at hzr'; subst hzr'
-  obtain ⟨row, -, h⟩ := bind_eq_ok h
+  obtain ⟨row, hrow, h⟩ := bind_eq_ok h
   obtain ⟨oc, -, h⟩ := bind_eq_ok h
   obtain ⟨i, -, h⟩ := bind_eq_ok h
   obtain ⟨i1, -, h⟩ := bind_eq_ok h
   obtain ⟨mn, -, h⟩ := bind_eq_ok h
   obtain ⟨cl, -, h⟩ := bind_eq_ok h
-  obtain ⟨ttl, -, h⟩ := bind_eq_ok h
+  obtain ⟨ttl, httl, h⟩ := bind_eq_ok h
   obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
   simp only [uncurry_apply_pair] at h
   have hb' : Built MI s { rp with rcode := rcode } L := hb
@@ -903,9 +906,9 @@ theorem negative_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
         Option.some.inj ((List.getElem?_eq_getElem hil).symm.trans hrs)
       rw [hty, DnsResponderStore.fin16_val, this]; exact hrk
     refine ⟨⟨hg2, by rw [hd2, hd], _, hb2, allFrom_ns ?_ ?_, ⟨hg0, he0⟩, ha⟩, e1, e2, e3⟩
-    · intro x hx; exact hf x (by simpa [Secs.all] using hx)
+    · exact ⟨fun x hx => hf.1 x (by simpa [Secs.all] using hx), fun x hx => hf.2 x (by simpa using hx)⟩
     · rw [hd] at hyh
-      exact Or.inr (Or.inl ⟨y, hyh, hty, rfl⟩)
+      exact Or.inr (Or.inl ⟨y, hyh, hty, soa_ttl_le MI hlaw hg hsoa hil hy hrow httl, rfl⟩)
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     obtain ⟨e, rfl⟩ := from_residual_err hr2
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
@@ -1425,7 +1428,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
             simp only [responder.resolve.Owner.Staged.injEq] at he
             obtain ⟨rfl, rfl⟩ := he
             exact hat
-          obtain ⟨hm1, -, -, -, hadd1⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hmm' h1
+          obtain ⟨hm1, -, -, -, hadd1⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hmm' (addrRow_low _ (by simp [rank])) h1
           have hopen : L.Open .Answer := by
             obtain ⟨-, -, L', hb', -, ho⟩ := hI
             rw [built_unique hb hb']; exact ho

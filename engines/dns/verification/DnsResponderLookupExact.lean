@@ -458,7 +458,7 @@ theorem add_answer_ainv (hlaw : DnsResponderArena.MemoryLawful MI)
   obtain ⟨hil, y, hy, hb', hdl, hat⟩ := hadd d hdd
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
-  refine ⟨hil, y, hy, ⟨hg', by rw [hd', hd], _, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩),
+  refine ⟨hil, y, hy, ⟨hg', by rw [hd', hd], _, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (by simp [rank]),
     open_add _ ho, ?_⟩, hdl, hat⟩
   show L.an ++ [{ y with «name» := y.name }] = A ++ [y]
   rw [ha]
@@ -2130,8 +2130,113 @@ theorem dname_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
   · rw [hs4, hst3, ok.injEq] at h'; subst h'
     rw [e1]; exact hatm
   · rw [← hxe]
-    exact ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx, open_add _ ho3,
+    exact ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3,
       by rw [show (L3.add .Answer x).an = L3.an ++ [x] from rfl, ha3]⟩
+
+
+/-! ## `followed`: a CNAME loop -/
+
+/-- `followed` at the name `m`: true exactly when a CNAME in the answer
+section is owned by `m` (RFC 1034 3.6.2: the name was followed before). -/
+theorem followed_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {held : List Dns.RR} {A : List Dns.RR} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
+    (hI : AInv MI config held .Answer A s rp) (at_ : Usize) (m : Dns.Name) (hmv : m.Valid)
+    (hm : StagedName MI s rp at_ m) {b : Bool}
+    (h : responder.resolve.Server.followed MI s rp at_ = ok b) :
+    b = true ↔ ∃ x ∈ A, x.type.val = Dns.RRType.cname ∧ Dns.Name.Equiv x.name m := by
+  obtain ⟨-, -, L, hb, -, -, ha⟩ := hI
+  obtain ⟨st, rows, hst, hrows, hstg, hA, -, -, -, hcnt, fA, -, -, -⟩ := hb
+  unfold responder.resolve.Server.followed at h
+  obtain ⟨st', hst', h⟩ := bind_eq_ok h
+  rw [hst, ok.injEq] at hst'; subst hst'
+  obtain ⟨rest, hrest⟩ := drop_of_at (hm st hst)
+  have hsl : ∀ n, n < rp.answers.val → n < (rows.val.slice 0 rp.answers.val).length := by
+    intro n hn; rw [List.slice_length]; simp [Slice.length] at hcnt ⊢; have := optN_le rp; omega
+  have hal : ∀ n, n < rp.answers.val → n < L.an.length := by intro n hn; rw [hA]; exact hn
+  have hrow : ∀ n (hn : n < rp.answers.val), ∃ hr : n < rows.val.length,
+      RowFlat (st.val.take rp.staged.val) (rows.val[n]'hr) (L.an[n]'(hal n hn)) := by
+    intro n hn
+    have hr : n < rows.val.length := by simp [Slice.length] at hcnt; have := optN_le rp; omega
+    refine ⟨hr, ?_⟩
+    have := forall₂_getElem fA n (hsl n hn) (hal n hn)
+    have e : (rows.val.slice 0 rp.answers.val)[n]'(hsl n hn) = rows.val[n]'hr := by simp [List.slice]
+    rwa [e] at this
+  suffices H : ∀ k (n : Usize) b, rp.answers.val - n.val ≤ k →
+      responder.resolve.Server.followed_loop MI s.zones_len s.records_len s.blocked_len s.octets_len s.config
+        s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections
+        s.scratch rp at_ st n = ok b →
+      (b = true ↔ ∃ j, n.val ≤ j ∧ ∃ hj : j < rp.answers.val, (L.an[j]'(hal j hj)).type.val = Dns.RRType.cname ∧
+        Dns.Name.Equiv (L.an[j]'(hal j hj)).name m) by
+    rw [H _ 0#usize b le_rfl h, ← ha]
+    constructor
+    · rintro ⟨j, -, hj, ht, he⟩; exact ⟨_, List.getElem_mem _, ht, he⟩
+    · rintro ⟨x, hx, ht, he⟩
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
+      exact ⟨j, by simp, by rw [← hA]; exact hj, ht, he⟩
+  intro k
+  induction k with
+  | zero =>
+    intro n b hn h
+    rw [responder.resolve.Server.followed_loop] at h
+    simp only [lt_false (by omega : rp.answers.val ≤ n.val), ↓reduceIte, ok.injEq] at h
+    subst h
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro j hj1 hj2; omega
+  | succ k ih =>
+    intro n b hn h
+    rw [responder.resolve.Server.followed_loop] at h
+    split at h
+    swap
+    · rename_i hlt
+      have : rp.answers.val ≤ n.val := by simpa using hlt
+      rw [ok.injEq] at h; subst h
+      simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro j hj1 hj2; omega
+    rename_i hlt
+    have hnl : n.val < rp.answers.val := by simpa using hlt
+    obtain ⟨hr, hrf⟩ := hrow n.val hnl
+    obtain ⟨r0, hr0, h⟩ := bind_eq_ok h
+    change responder.write.Server.row MI s n = ok r0 at hr0
+    have hrs : responder.write.Server.row MI s n = ok (rows.val[n.val]'hr) := row_spec MI s rows hrows n hr
+    rw [hrs, ok.injEq] at hr0; subst hr0
+    obtain ⟨hk41, htype, -, -, -, hnat, -, -, -, hxv, -⟩ := hrf
+    have hstep : ∀ n1 : Usize, n1.val = n.val + 1 →
+        (∀ j, n.val ≤ j → ∀ hj : j < rp.answers.val, j = n.val →
+          ¬ ((L.an[j]'(hal j hj)).type.val = Dns.RRType.cname ∧ Dns.Name.Equiv (L.an[j]'(hal j hj)).name m)) →
+        responder.resolve.Server.followed_loop MI s.zones_len s.records_len s.blocked_len s.octets_len s.config
+          s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections
+          s.scratch rp at_ st n1 = ok b →
+        (b = true ↔ ∃ j, n.val ≤ j ∧ ∃ hj : j < rp.answers.val, (L.an[j]'(hal j hj)).type.val = Dns.RRType.cname ∧
+          Dns.Name.Equiv (L.an[j]'(hal j hj)).name m) := by
+      intro n1 hn1 hnot h'
+      rw [ih n1 b (by omega) h']
+      constructor
+      · rintro ⟨j, hj1, hj, hjc⟩; exact ⟨j, by omega, hj, hjc⟩
+      · rintro ⟨j, hj1, hj, hjc⟩
+        by_cases hje : j = n.val
+        · exact absurd hjc (hnot j hj1 hj hje)
+        · exact ⟨j, by omega, hj, hjc⟩
+    split at h
+    · rename_i hck
+      obtain ⟨c, hc, h⟩ := bind_eq_ok h
+      obtain ⟨rest1, hrest1⟩ := drop_of_at hnat
+      obtain ⟨c', hc', hcv⟩ := DnsEngineNames.zones_same_name_rfc st st _ at_ _ m _ _ hxv hmv hrest1 hrest
+      rw [hc', ok.injEq] at hc; subst hc
+      split at h
+      · rename_i hct
+        rw [ok.injEq] at h; subst h
+        refine ⟨fun _ => ⟨n.val, le_rfl, hnl, ?_, hcv.mp hct⟩, fun _ => rfl⟩
+        rw [htype, hck, CNAME_val]; rfl
+      · rename_i hcf
+        obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
+        exact hstep n1 (add_one_val hn1) (fun j _ hj hje ⟨_, he⟩ => by
+          subst hje; exact hcf (hcv.mpr he)) h
+    · rename_i hck
+      obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
+      exact hstep n1 (add_one_val hn1) (fun j _ hj hje ⟨ht, _⟩ => by
+        subst hje; apply hck; rw [htype] at ht
+        have : (rows.val[n.val]'hr).kind.val = responder.store.CNAME.val := by rw [CNAME_val]; exact ht
+        scalar_tac) h
 
 end DnsResponderLookupExact
 
@@ -2146,3 +2251,4 @@ end DnsResponderLookupExact
 #print axioms DnsResponderLookupExact.same_as_row_true
 #print axioms DnsResponderLookupExact.add_once_ainv
 #print axioms DnsResponderLookupExact.dname_ainv
+#print axioms DnsResponderLookupExact.followed_spec
