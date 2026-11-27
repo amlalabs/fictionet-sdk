@@ -432,6 +432,75 @@ theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
       exact ih next (by scalar_tac)
   exact scan 8 0#usize rfl
 
+private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
+    ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
+      ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
+        (result = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro index remaining
+    have stop : ¬ index < Slice.len neighbours := by
+      have length : (Slice.len neighbours).val = neighbours.length := rfl
+      scalar_tac
+    have past : neighbours.val.length ≤ index.val := by
+      unfold Slice.length at remaining
+      omega
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_right stop]
+    exact ⟨false, rfl, by simp [List.drop_eq_nil_iff.mpr past]⟩
+  | succ fuel ih =>
+    intro index remaining
+    have inside : index.val < neighbours.length := by omega
+    have step : index < Slice.len neighbours := by
+      have length : (Slice.len neighbours).val = neighbours.length := rfl
+      scalar_tac
+    obtain ⟨row, read, entry⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec neighbours index inside)
+    obtain ⟨next, increment, nextVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := index) (y := 1#usize) (by have := neighbours.property; scalar_tac))
+    have nextIndex : next.val = index.val + 1 := by scalar_tac
+    have entries : neighbours.val.drop index.val = row :: neighbours.val.drop next.val := by
+      rw [nextIndex, entry]
+      exact (List.cons_getElem_drop_succ (h := inside)).symm
+    obtain ⟨rest, recurse, readRest⟩ := ih next (by omega)
+    rw [fictionet_layer_link.Link.failed4_loop.eq_1, ite_eq_left step, read, Std.bind_ok]
+    by_cases live : row.kept = .Empty ∧ row.address = address ∧ now.val < row.until.val
+    · rw [live.1]
+      have before : now < row.until := live.2.2
+      simp only [Std.bind_ok, ↓reduceIte, live.2.1, before]
+      exact ⟨true, rfl, fun _ => ⟨row, by simp [entries], live⟩, fun _ => rfl⟩
+    · have continued : rest = true ↔ ∃ n ∈ neighbours.val.drop index.val,
+          n.kept = .Empty ∧ n.address = address ∧ now.val < n.until.val := by
+        rw [readRest, entries]
+        constructor
+        · rintro ⟨n, member, classified⟩
+          exact ⟨n, List.mem_cons_of_mem _ member, classified⟩
+        · rintro ⟨n, member, classified⟩
+          rcases List.mem_cons.mp member with rfl | tail
+          · exact (live classified).elim
+          · exact ⟨n, tail, classified⟩
+      refine ⟨rest, ?_, continued⟩
+      cases kept : row.kept with
+      | Empty =>
+        simp only [Std.bind_ok, ↓reduceIte]
+        by_cases same : row.address = address
+        · have expired : ¬ now < row.until := fun active => live ⟨kept, same, active⟩
+          simp [same, expired, increment, Std.bind_ok, recurse]
+        · simp [same, increment, Std.bind_ok, recurse]
+      | Unresolved | Resolved =>
+        simp [increment, Std.bind_ok, recurse]
+
+/-- The native IPv4 query reads exactly the unexpired failure records. -/
+theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
+    ∃ result, fictionet_layer_link.Link.resolution_failed Mem s (.V4 address) = ok result ∧
+      (result = true ↔ ∃ row ∈ s.neighbours.val,
+        row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) := by
+  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice s.now
+    (core.num.U32.from_be_bytes address) s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨result, ?_, by simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead⟩
+  unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
+  simpa [lift, Std.bind_ok] using read
+
 theorem advance_now_val (s : ArrayLink) (now : U64) :
     (if now > s.now then now else s.now).val = max s.now.val now.val := by
   split <;> rename_i h
