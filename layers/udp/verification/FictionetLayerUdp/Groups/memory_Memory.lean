@@ -6,6 +6,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.BootstrapMode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,5 +42,38 @@ structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
     Self_Rows (Socket Self_Meta Self_Payload)
   coreconvertAsRefSelf_AddressesAddressesInst : core.convert.AsRef
     Self_Addresses memory.Addresses
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::BootstrapMode<M>}::configured]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def BootstrapMode.configured
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
+  Result (BootstrapMode M)
+  := do
+  let b ← memoryMemoryInst.BOOTSTRAP
+  ok { mode := b, memory := () }
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::BootstrapMode<M>}::acquiring]:
+    Source: 'layers/udp/src/lib.rs' -/
+def BootstrapMode.acquiring
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : BootstrapMode M) :
+  Result Bool
+  := do
+  let b ← memoryMemoryInst.BOOTSTRAP
+  let b1 ←
+    match b with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
+  if b1
+  then
+    match self.mode with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
+  else ok false
 
 end fictionet_layer_udp

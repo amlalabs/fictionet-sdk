@@ -231,6 +231,10 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rx_ack_window_sync := fun _ => by rw [hP]; exact s38
       rx_urgent_sync := fun _ _ h => by rw [hRfin] at h; cases h
       early_above_next := fun _ r hr => (noHeld r hr).elim
+      kept_fin_backed := fun _ queued => by
+        have empty : keptPeerFin R = none := (keptPeerFin_none_iff R).mpr (by simp [hRfin])
+        rw [empty] at queued
+        cases queued
       rx_urgent_floor := fun _ _ h => by rw [hRfin] at h; cases h
       agreed_sync := fun _ _ => by rw [hA, hP, hRends]; exact ⟨s42, s43, s44, s45, s46, s48⟩
       our_syns_ws := by rw [hP]; exact hsyns

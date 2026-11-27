@@ -239,6 +239,7 @@ theorem listenRow_match_of {Bf Rn : Type}
       rx_ack_window_sync := fun h => absurd h hnft
       rx_urgent_sync := fun h => absurd h hnft
       early_above_next := fun h => absurd h hnft
+      kept_fin_backed := fun h => absurd h hnft
       rx_urgent_floor := fun h => absurd h hnft
       agreed_sync := fun h => absurd h hnft
       our_syns_ws := by rw [hproto]; intro _ s1 hs1; simp [ourSyns, txs] at hs1

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetLayerUdp.Groups.BootstrapMode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,5 +38,6 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   ephemeral_seed : Std.U32
   ephemeral_binds : Std.U32
   deferred_at : Std.U64
+  bootstrap : BootstrapMode M
 
 end fictionet_layer_udp

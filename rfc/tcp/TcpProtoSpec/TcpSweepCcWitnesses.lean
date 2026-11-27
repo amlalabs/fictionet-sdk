@@ -87,14 +87,15 @@ macro "cubic_three" : tactic => `(tactic| (
   dsimp only
   decide +kernel))
 
-/-- RFC 9438 §4.4: "_cwnd_ MUST be incremented by (target - cwnd) / cwnd for
-each received new ACK", target at most 1.5 * cwnd (§4.2): half an SMSS,
+/-- RFC 9438 §4.4 adds `(target - cwnd) / cwnd` per new ACK, with target
+at most 1.5 * cwnd (§4.2). That is half an SMSS,
 2 octets here. cwnd 16 to 18 is accepted. -/
 theorem rfc9438_4_4_half_smss_accepted :
     CongestionStepOk cubicAgreed oneSegment (some cubicStart) { cubicStart with cwnd := 18 } := by
   cubic_one
 
-/-- RFC 9438 §4.3: "α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)", which is
+/-- The factor `α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)` from
+RFC 9438 §4.3 is
 up to 3 for a β_cubic below 0.7 (a SHOULD, §4.6): `W_est` may grow by 3/4
 of a segment on this one-segment ACK, so cwnd 19 is accepted (cold audit
 row 6: the bound holds for any β in RFC 9438's range, not only α ≤ 1), and
@@ -339,7 +340,7 @@ theorem rfc3042_2_states :
 
 /-- RFC 3042 §2: "If the connection is using selective acknowledgments
 [RFC2018], the data sender MUST NOT send new segments in response to
-duplicate ACKs that contain no new SACK information." The SACK connection's
+duplicate ACKs that contain no new SACK information". The SACK connection's
 limited transmit on a duplicate ACK with no SACK block is rejected. -/
 theorem rfc3042_2_no_new_sack_rejected : ¬ CwndBoundOk ltAgreed (ltLog peerSack dupPlain) := by
   intro bound

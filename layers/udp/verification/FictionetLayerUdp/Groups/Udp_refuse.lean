@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Queue_pop
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_first
 @[expose] public section
@@ -60,12 +61,12 @@ def Udp.drop_unfit_loop
   (t : Clause0_Rows) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U32)
   (i3 : Std.U128) (t1 : Clause0_Addresses) (i4 : Std.Usize) (i5 : Std.Usize)
   (o : Option fictionet_interface_datagrams.SendRefusal) (i6 : Std.Usize)
-  (i7 : Std.U32) (i8 : Std.U32) (i9 : Std.U64) (count : Std.Usize)
-  («at» : Std.Usize) :
+  (i7 : Std.U32) (i8 : Std.U32) (i9 : Std.U64) (bm : BootstrapMode M)
+  (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Std.Usize × Std.Usize × Std.U32 × Std.U128 ×
     Clause0_Addresses × Std.Usize × Std.Usize × (Option
     fictionet_interface_datagrams.SendRefusal) × Std.Usize × Std.U32 ×
-    Std.U32 × Std.U64)
+    Std.U32 × Std.U64 × (BootstrapMode M))
   := do
   if «at» < count
   then
@@ -84,20 +85,21 @@ def Udp.drop_unfit_loop
           send_error_at := i6,
           ephemeral_seed := i7,
           ephemeral_binds := i8,
-          deferred_at := i9
+          deferred_at := i9,
+          bootstrap := bm
         } «at»
     match o1 with
     | none =>
       let at1 ← «at» + 1#usize
       Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 i7 i8 i9
-        count at1
+        bm count at1
     | some m =>
       let b ← fits_family m.remote m.len i4 i5
       if b
       then
         let at1 ← «at» + 1#usize
         Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 i7 i8
-          i9 count at1
+          i9 bm count at1
       else
         let self ←
           Udp.refuse memoryMemoryInst
@@ -114,13 +116,15 @@ def Udp.drop_unfit_loop
               send_error_at := i6,
               ephemeral_seed := i7,
               ephemeral_binds := i8,
-              deferred_at := i9
+              deferred_at := i9,
+              bootstrap := bm
             } «at»
         ok (self.rows, self.turn, self.chosen, self.source4, self.source6,
           self.addresses, self.size4_max, self.size6_max, some
           fictionet_interface_datagrams.SendRefusal.TooLarge, UNFIT,
-          self.ephemeral_seed, self.ephemeral_binds, self.deferred_at)
-  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9)
+          self.ephemeral_seed, self.ephemeral_binds, self.deferred_at,
+          self.bootstrap)
+  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9, bm)
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::drop_unfit]:
@@ -134,11 +138,11 @@ def Udp.drop_unfit
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
-  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9) ←
+  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, i7, i8, i9, bm) ←
     Udp.drop_unfit_loop memoryMemoryInst self.rows self.turn self.chosen
       self.source4 self.source6 self.addresses self.size4_max self.size6_max
       self.send_error self.send_error_at self.ephemeral_seed
-      self.ephemeral_binds self.deferred_at count 0#usize
+      self.ephemeral_binds self.deferred_at self.bootstrap count 0#usize
   ok
     {
       rows := t,
@@ -153,7 +157,8 @@ def Udp.drop_unfit
       send_error_at := i6,
       ephemeral_seed := i7,
       ephemeral_binds := i8,
-      deferred_at := i9
+      deferred_at := i9,
+      bootstrap := bm
     }
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::set_sizes]:

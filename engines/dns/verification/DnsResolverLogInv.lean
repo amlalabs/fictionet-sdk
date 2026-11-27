@@ -193,7 +193,7 @@ theorem finish_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         h.handles hpl hx
     have hwork' : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs, QueueProofs.Holds s.output xs ∧
         ∀ hh, workOf tr ys hh = if hh = p.request.handle then
-          (lifeOf tr hh).countP (LEv.queryOf hh) else workOf tr xs hh := by
+          (lifeOf tr hh).countP (LEv.worksFor hh) else workOf tr xs hh := by
       intro ys hys
       obtain ⟨xs, hxs, zs, rfl, hzs⟩ := hq2 ys hys
       refine ⟨xs, hxs, fun hh => ?_⟩

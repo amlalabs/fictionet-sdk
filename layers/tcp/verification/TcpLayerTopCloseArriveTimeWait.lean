@@ -501,7 +501,8 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       rcv_sync := fun _ _ => by
         rw [hag', hproto', hstay.recv, hstay.early, sentAcks_snoc_received]
         simp only [hps_some, ↓reduceIte]
-        refine ⟨rs, receiveState_snoc_tw hrs hdone hq, hnxt0, hfd0, hfin_f0,
+        refine ⟨rs, receiveState_snoc_tw hrs hdone hq, hnxt0, hfd0,
+          (fun fresh => by rw [hrfin] at fresh; cases fresh),
           by rw [peerFinSeq_snoc_tw hrs hdone hq]; exact hpf0, ?_, ?_, hqb⟩
         · intro w hw y hle hin
           simp only [List.mem_filterMap] at hw
@@ -671,6 +672,9 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         rw [hag', hproto']
         exact ⟨by rw [recvOctets_snoc_tw_held_lookup hrs hdone hq hmem_q]; exact hlk, acceptedBytes_snoc_sub hab⟩
       early_above_next := fun _ => by rw [hstay.recv, hstay.early]; exact hrmi.early_above_next h4t
+      kept_fin_backed := fun _ active => by
+        have done : c'.recv.fin = true := by rw [hstay.recv, hrfin]
+        simp [keptPeerFin, done] at active
       rx_urgent_floor := fun _ _ hf => by rw [hstay.recv, hrfin] at hf; cases hf }
   case owed =>
     intro _ r hr

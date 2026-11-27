@@ -702,3 +702,97 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
     assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
     assert_eq!(b.rows[0].incarnation.state, State::Established);
 }
+
+/// `a` closes first and ends in TIME-WAIT; both sides agreed ECN.
+fn time_wait_pair(seed: u32) -> (Host, Host) {
+    let (mut a, mut b) = pair(
+        made(4096, 4096, 8, seed),
+        made(4096, 4096, 8, seed + 1),
+        true,
+    );
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 2);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 2);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(matches!(a.rows[0].incarnation.agreed.ecn, Ecn::On));
+    assert!(!a.rows[0].incarnation.ecn.ece_owed);
+    assert!(!a.rows[0].incarnation.ack_owed);
+    (a, b)
+}
+
+/// A segment from `b` to the TIME-WAIT row of `a`.
+fn to_time_wait(a: &Host, sequence: u32, flags: u8) -> Vec<u8> {
+    let outgoing = segment::Outgoing {
+        source_port: 80,
+        destination_port: 20000,
+        sequence,
+        acknowledgment: a.rows[0].incarnation.send.una as u32,
+        flags,
+        window: 1024,
+        urgent: 0,
+        options: segment::Summary::absent(),
+    };
+    let header = segment::header_len(&down(), &outgoing, 0, 0).unwrap();
+    let mut bytes = vec![0; header];
+    assert!(segment::write(&down(), &outgoing, &[], header, &mut bytes));
+    bytes
+}
+
+/// RFC 3168 section 6.1.3 echoes CE only on a packet the receiver accepts:
+/// in TIME-WAIT, CE on the zero-length ACK the zero-window allowance passes
+/// outside the window, or on a segment without ACK, sets no ECN-Echo.
+#[test]
+fn ce_on_a_time_wait_segment_that_is_not_accepted_is_ignored() {
+    let (mut a, _) = time_wait_pair(71);
+    let next = a.rows[0].incarnation.recv.next as u32;
+    a.rows[0].incarnation.recv.edge = a.rows[0].incarnation.recv.next;
+    let allowed = to_time_wait(&a, next.wrapping_add(1), fictionet_layer_tcp::ACK);
+    a.take_with_ce(&down(), &allowed, Syns::Taken, true, 3);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(
+        !a.rows[0].incarnation.ecn.ece_owed,
+        "CE on an out-of-window segment in TIME-WAIT must not turn ECE on"
+    );
+    let bare = to_time_wait(&a, next, 0);
+    a.take_with_ce(&down(), &bare, Syns::Taken, true, 3);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(
+        !a.rows[0].incarnation.ecn.ece_owed,
+        "CE on a TIME-WAIT segment without ACK must not turn ECE on"
+    );
+    let acceptable = to_time_wait(&a, next, fictionet_layer_tcp::ACK);
+    a.take_with_ce(&down(), &acceptable, Syns::Taken, true, 3);
+    assert!(
+        a.rows[0].incarnation.ecn.ece_owed,
+        "CE on the acceptable ACK must be echoed"
+    );
+}
+
+/// RFC 9293 section 3.10.7.4: an unacceptable segment is acknowledged. In
+/// TIME-WAIT with a zero receive window, the zero-length ACK the allowance
+/// passes at RCV.NXT + 1 is outside the window and owes an ACK.
+#[test]
+fn zero_length_ack_outside_a_zero_time_wait_window_owes_ack() {
+    let (mut a, _) = time_wait_pair(73);
+    let next = a.rows[0].incarnation.recv.next;
+    a.rows[0].incarnation.recv.edge = next;
+    let mut out = vec![0u8; 1600];
+    let at_next = to_time_wait(&a, next as u32, fictionet_layer_tcp::ACK);
+    a.take(&down(), &at_next, Syns::Taken, 3);
+    assert!(!a.rows[0].incarnation.ack_owed);
+    assert!(a.pull(&mut out, 3).is_none());
+
+    let past = to_time_wait(&a, (next as u32).wrapping_add(1), fictionet_layer_tcp::ACK);
+    a.take(&down(), &past, Syns::Taken, 4);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    let (len, _) = a
+        .pull(&mut out, 4)
+        .expect("ACK for the outside-window segment");
+    let decoded = segment::decode(&up(), &out[..len]).expect("valid ACK");
+    assert_eq!(
+        decoded.fields.flags & fictionet_layer_tcp::ACK,
+        fictionet_layer_tcp::ACK
+    );
+    assert_eq!(decoded.fields.acknowledgment, next as u32);
+}

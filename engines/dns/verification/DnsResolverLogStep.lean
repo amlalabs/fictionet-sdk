@@ -103,6 +103,12 @@ theorem lifeOf_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
     simp only [Bool.not_eq_true', Bool.not_eq_false] at hb
     simp [hb]
 
+theorem endedIn_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+    endedIn (tr ++ [e]) h = if e.begins h then false else (endedIn tr h || e.endsFor h) := by
+  unfold endedIn
+  rw [lifeOf_snoc]
+  split <;> simp [List.any_append]
+
 theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
     lastBegin (tr ++ [e]) h = match e with
       | .begin r => if r.handle = h then some r else lastBegin tr h
@@ -111,8 +117,10 @@ theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
   rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.findSome?_cons]
   cases e with
   | begin r => by_cases hr : r.handle = h <;> simp [hr]
-  | out t o => rfl
-  | reply hh t src => rfl
+  | out t o pe => rfl
+  | reply hh t src fs => rfl
+  | spend hh => rfl
+  | ended hh => rfl
 
 /-- A lookup's handle is free when `handle_in_use` says so. -/
 theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U64)
@@ -256,7 +264,7 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           simp only [LEv.begins, decide_eq_true_eq]
           exact Ne.symm hhe
         rw [ite_eq_right_of_eq_false _ _ (eq_false hb)]
-        simp [hhe, List.countP_append, LEv.queryOf]
+        simp [hhe, List.countP_append, LEv.worksFor, LEv.queryOf, LEv.isSpend]
     refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, p1, hmem, hreq⟩
     rotate_left 11
     · intro xs hxs x hx
@@ -309,11 +317,12 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       refine ⟨h.1.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp at hb; subst hb; rw [hreq]; exact hfree a ha
     · intro x hx; simp only at hx; rw [hlive] at hx
-      rw [lastBegin_snoc]; simp only
+      rw [lastBegin_snoc, endedIn_snoc]; simp only
       rcases List.mem_append.mp hx with hx | hx
       · rw [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree x hx)))]
-        exact h.1.begun x hx
-      · simp at hx; subst hx; rw [hreq]; simp
+        refine ⟨(h.1.begun x hx).1, ?_⟩
+        simp [LEv.begins, LEv.endsFor, Ne.symm (hfree x hx), (h.1.begun x hx).2]
+      · simp at hx; subst hx; rw [hreq]; simp [LEv.begins]
     · intro x hx; simp only at hx; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · exact h.1.servers x hx

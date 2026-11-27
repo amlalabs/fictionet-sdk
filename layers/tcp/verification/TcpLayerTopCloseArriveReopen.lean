@@ -1406,7 +1406,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       rcv_sync := fun _ _ => by
         rw [hproto_eq, hrcv_new, hrf.recv_fin]
         refine ⟨{ next := y_syn.seg.header.seq + 1, queued := [], fin := none, finDone := false },
-          rfl, ?_, rfl, fun _ => rfl, ?_, ?_, ?_, ?_⟩
+          rfl, ?_, rfl, (fun _ => (keptPeerFin_fresh c' (by
+            simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR])).symm), ?_, ?_, ?_, ?_⟩
         · rw [hrf.recv_next, hcycle_mod]
         · unfold peerFinSeq; rw [hrcv_new]; rfl
         · simp [show cNew.agreed = aNew from rfl, hno_acks]
@@ -1630,6 +1631,9 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       early_above_next := fun _ r hr => by
         rw [hrf.recv_early] at hr
         simp [TcpLayerSackInv.boardOf] at hr
+      kept_fin_backed := fun _ active => by
+        rw [keptPeerFin_fresh c' (by simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR])] at active
+        cases active
       rx_urgent_floor := fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by

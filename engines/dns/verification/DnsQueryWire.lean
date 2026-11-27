@@ -252,7 +252,7 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
       obtain ⟨-, -, hwrite⟩ := hres
       have hlenm : (Dns.Encode.message m).length ≤ 282 := by
         simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
-      obtain ⟨k, w', out', hemit, hk, htake, henc⟩ := hwrite out (by omega) hmax
+      obtain ⟨k, w', out', hemit, hk, htake, henc, -⟩ := hwrite out (by omega) hmax
       refine ⟨some k, sc', out', ?_, n, hv, hflat, htake, henc, ?_⟩
       · unfold query.query_wire
         simp only [hb, ↓reduceIte, hqb, bind_ok, hi, hoff, hcnt, lift]

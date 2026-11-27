@@ -14,8 +14,8 @@ public import FictionetPz.Groups.byteorder_U16
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_put
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.not_single_host

@@ -37,7 +37,7 @@ inductive Part where
   | sendIss | sendUna | sendNext | sendMax | sendWindow | sendWl | sendMaxWindow | sendFin
   | sendBuffer
   | recvNext | recvEdge | recvIrs | recvFin | recvBuffer | recvEarly | recvUrgent | recvUnack
-  | recvColdUrgent | recvColdTs
+  | recvColdUrgent | recvColdTs | recvColdFin
   | sendColdTs | sendColdLoss | sendColdUrgent
   | rxAckWindow | tsRecent | lastAckSent | ackOwed
   | nagle | ccAlgorithm | retransLimits | retransState | userTimeoutMs | keepAliveMs
@@ -81,6 +81,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .recvColdUrgent, r, r' =>
     r'.recv_cold.urgent_signaled = r.recv_cold.urgent_signaled ∧
     r'.recv_cold.consumed = r.recv_cold.consumed
+  | .recvColdFin, r, r' => r'.recv_cold.early_fin = r.recv_cold.early_fin
   | .recvColdTs, r, r' => r'.recv_cold.ts_recent_at = r.recv_cold.ts_recent_at
   | .sendColdTs, r, r' =>
     r'.send_cold.ts_bytes = r.send_cold.ts_bytes ∧ r'.send_cold.ts_bytes_at = r.send_cold.ts_bytes_at
@@ -157,7 +158,7 @@ def Fld.rowReads : Fld → List Part
   | .snd_sync =>
     [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow]
   | .unsent_syn_no_syns => [.state, .sendMax, .sendIss]
-  | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly]
+  | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
@@ -194,6 +195,7 @@ def Fld.rowReads : Fld → List Part
   | .recv_buf_bytes => [.state, .recvBuffer, .recvNext, .recvFin, .recvIrs, .recvColdUrgent]
   | .recv_early_bytes => [.state, .recvEarly, .recvBuffer, .recvNext, .recvIrs]
   | .early_above_next => [.state, .recvEarly, .recvNext]
+  | .kept_fin_backed => [.state, .recvEarly, .recvNext, .recvFin, .recvEdge, .recvColdFin]
 
 section
 variable {Bf Rn : Type}
@@ -243,7 +245,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, hs, textStart, rowPhase] using h
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, keptPeerFin, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -503,7 +505,7 @@ def Fld.logReads : Fld → List Obs
   | .no_pending_obl => [.obl]
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
-  | .syn_unacked_no_text | .early_above_next | .ack_timer_unacked | .syn_probe_unanswered
+  | .syn_unacked_no_text | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
   | .tw_una_max => []
   | .phase_eq => [.phase]
   | .listening_eq | .fin_called_iff | .settings_sync => [.calls]

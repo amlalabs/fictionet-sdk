@@ -553,7 +553,7 @@ theorem logOfA_no_setR2 {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
 theorem r2Now_of_no_setR2 {Message : Type} (cfg : TcpProtoSpec.EndpointConfig)
     (q : List (TcpProtoSpec.Entry Message)) (h : ∀ e ∈ q, ∀ t r, e ≠ .user t (.setR2 r)) :
     TcpProtoSpec.r2Now cfg q = cfg.r2 := by
-  unfold TcpProtoSpec.r2Now TcpProtoSpec.lastCall
+  simp only [TcpProtoSpec.r2Now, TcpProtoSpec.lastCall]
   rw [List.filterMap_eq_nil_iff.2]
   · rfl
   · intro e he
@@ -586,16 +586,12 @@ theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
     · rw [r2Now_of_no_setR2 cfg _ hnone, hr2] at hth
       exact (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1
   have hm : 180000 ≤ hostA.r2Ms := Nat.le_refl _
-  clear hreach
-  have hreach := hreach'
-  simp only [TcpProtoSpec.reached] at hreach
-  split at hreach <;>
-    (simp only [Option.any_eq_true, decide_eq_true_eq] at hreach
-     obtain ⟨f, _, hf⟩ := hreach
-     have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp
-     have := times j i hji _ _ hj hi
-     simp only [TcpProtoSpec.Entry.time, TcpProtoSpec.Event.time] at this
-     omega)
+  simp only [TcpProtoSpec.reached, Option.any_eq_true, decide_eq_true_eq] at hreach'
+  obtain ⟨f, _, hf⟩ := hreach'
+  have hji : j < i := TcpProtoSpec.lt_of_inResponse hresp
+  have htime := times j i hji _ _ hj hi
+  simp only [TcpProtoSpec.Entry.time, TcpProtoSpec.Event.time] at htime
+  omega
 
 theorem quitter_not_C12 : ¬ C12 quitter silent := by
   intro h

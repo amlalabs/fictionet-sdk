@@ -1030,8 +1030,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               unsent_syn_no_syns := fun _ heq => by
                 rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns hft (by rw [hr_iss, hr_max] at heq; exact heq)
               rcv_sync := fun _ hne => by
-                rw [hproto_eq, hr_recv, hr_early]
-                exact hmatch0.rcv_sync hft (hr_state ▸ hne)
+                rw [hproto_eq]
+                simpa only [keptPeerFin, hr_recv, hr_early, hr_rcold] using
+                  hmatch0.rcv_sync hft (hr_state ▸ hne)
               rx_ack_window_sync := fun _ => by
                 rw [hproto_eq, show row0'.has_rx_ack_window = row.has_rx_ack_window from by rw [hrow'_eq],
                     show row0'.last_rx_ack_window = row.last_rx_ack_window from by rw [hrow'_eq]]
@@ -1042,6 +1043,8 @@ theorem call_send {M Bf Rn Rw Ow : Type}
                 exact hmatch0.rx_urgent_sync hft (hr_state ▸ hne) (hr_recv ▸ hnf)
               early_above_next := fun _ => by
                 rw [hr_recv, hr_early]; exact hmatch0.early_above_next hft
+              kept_fin_backed := fun _ => by
+                simpa only [keptPeerFin, hr_recv, hr_early, hr_rcold] using hmatch0.kept_fin_backed hft
               rx_urgent_floor := fun _ hne hnf => by
                 rw [hproto_eq, hent_eq, hr_recv, hr_rcold,
                     receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]

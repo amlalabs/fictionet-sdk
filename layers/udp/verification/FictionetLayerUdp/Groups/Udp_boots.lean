@@ -6,8 +6,8 @@ public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.bootstrap_send
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
@@ -41,7 +41,7 @@ def Udp.boots
   (m : Meta) :
   Result Bool
   := do
-  let b ← unspecified_source memoryMemoryInst m
+  let b ← unspecified_source memoryMemoryInst m self.bootstrap
   if b
   then
     let port ←
