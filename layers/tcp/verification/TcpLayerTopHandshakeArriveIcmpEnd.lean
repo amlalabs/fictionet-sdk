@@ -153,6 +153,61 @@ theorem follows_passive_hard_icmp {M : Type}
       exact hcarried.trans carried.symm
     · simpa only [Inc.toConn, hd] using hcarried
 
+/-- At the typed close the host reads the actual quoted error from the old
+incarnation even when the record has a new listener after it. -/
+theorem hard_icmp_close_host_event {M : Type}
+    (cs : Nat → List (Inc M)) (log : List (HostEv M)) (nm t : Nat)
+    (init next : List (Inc M)) (inc : Inc M) (ie : IcmpError M) (passive : Bool)
+    (tail : List (Ev M)) (tailNonempty : tail ≠ [])
+    (hcount : (subLog nm log).length = totalOwn (init ++ [inc]))
+    (hcs : cs nm = (init ++ [{ inc with own := inc.own ++ .entry (.icmp t ie) :: tail }]) ++ next)
+    (htcp : ie.protocol = 6) (hquote : icmpQuotedPair ie = some inc.pair)
+    (hhard : ie.hard = true) (hnotTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
+    (hflight : ie.seqInFlight inc.agreed inc.proto = true)
+    (hrole : openedPassively (entries inc.log) = passive)
+    (hclose : CloseOk inc.agreed inc.proto t (.hardIcmp passive)) :
+    HardIcmpCloseOk cs
+      (log ++ [.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩]) nm t passive := by
+  let tagged : Tagged M := ⟨some inc.pair, none, .entry (.icmp t ie)⟩
+  let grown : Inc M := { inc with own := inc.own ++ tagged.ev :: tail }
+  have count : (subLog nm (log ++ [.conn nm tagged])).length =
+      totalOwn init + inc.own.length + 1 := by
+    rw [subLog_snoc_eq, List.length_append, hcount, totalOwn_append, totalOwn_cons,
+      totalOwn_nil]
+    simp
+  have hln : 0 < tail.length := List.length_pos_iff.mpr tailNonempty
+  have hcur : current (cs nm) (subLog nm (log ++ [.conn nm tagged])).length =
+      some (grown, inc.log ++ [tagged.ev]) := by
+    rw [hcs, count]
+    change current ((init ++ [grown]) ++ next) (totalOwn init + inc.own.length + 1) = _
+    rw [current_append_left (init ++ [grown]) next (by
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil]
+      simp [grown]
+      omega)]
+    rw [current_append_right init [grown] (by simp) (by omega)]
+    have dropInit : totalOwn init + inc.own.length + 1 - totalOwn init =
+        inc.own.length + 1 := by omega
+    rw [dropInit]
+    simp [current, grown, List.take_append, List.append_assoc]
+    change inc.carried ++ (inc.own.take (inc.own.length + 1) ++ [tagged.ev]) =
+      (inc.carried ++ inc.own) ++ [tagged.ev]
+    rw [List.take_of_length_le (by omega), List.append_assoc]
+  have readback : entries (inc.log ++ [tagged.ev]) = entries inc.log ++ [.icmp t ie] :=
+    TcpLayerTopTimersTickRfc.entries_snoc_entry inc.log _
+  have projected : proj (entries (inc.log ++ [tagged.ev])) = inc.proto := by
+    rw [readback, TcpLayerTopDataRfc.proj_append]
+    exact List.append_nil _
+  refine ⟨tagged, ie, grown, inc.log ++ [tagged.ev], ?_, rfl, hcur,
+    htcp, hquote, hhard, hnotTooBig, ?_, ?_, ?_⟩
+  · rw [subLog_snoc_eq, List.getLast?_concat]
+  · rw [projected]
+    exact hflight
+  · rw [readback]
+    unfold openedPassively at hrole ⊢
+    simpa [lastCall_append, lastCall] using hrole
+  · rw [projected]
+    exact hclose
+
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
 private theorem abort_syn_sent_exact {B E : Type}
