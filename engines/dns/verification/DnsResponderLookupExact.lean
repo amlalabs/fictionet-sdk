@@ -63,13 +63,18 @@ def AbsentPart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (f
   ¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
     ((∃ src, Dns.WildcardSource z cls configured n src ∧
         (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
-          ¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
-            c.type.val = Dns.RRType.cname)) →
+          (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
+            c.type.val = Dns.RRType.cname) ∨
+          Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
       full.rcode ≠ Dns.Rcode.nxDomain) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
         (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
         ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
+    (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
+      Dns.BesideCnameAnswers cls configured qn.qtype.val src →
+      ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.nxDomain →
       qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
       ∀ c ∈ configured, c.rclass = cls → Dns.Name.Equiv c.name src →
@@ -84,8 +89,9 @@ def ExistsPart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (f
     (qn : Dns.Question) (n : Dns.Name) : Prop :=
   z.NameExists cls configured n →
     ((qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
-        ¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name n ∧
-          c.type.val = Dns.RRType.cname) →
+        (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name n ∧
+          c.type.val = Dns.RRType.cname) ∨
+        Dns.BesideCnameAnswers cls configured qn.qtype.val n) →
       full.rcode ≠ Dns.Rcode.nxDomain) ∧
     ∀ x ∈ full.answer, Dns.Name.Equiv x.name n → x.rclass = cls →
       (∃ a ∈ configured, Dns.SameRR a x) ∨ (∃ d ∈ configured, Dns.CnameSynthesizable d x)
@@ -734,6 +740,38 @@ theorem node_loop1_no_next (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : U
 /-- A CNAME row of zone `z` owned by `m`. -/
 def CnameAt (rows : List responder.RecordRow) (o : Dns.Bytes) (z : Usize) (m : Dns.Name) : Prop :=
   ∃ r ∈ rows, ∃ y, rrOf o r = some y ∧ r.zone = z ∧ r.kind = responder.store.CNAME ∧ Dns.Name.Equiv y.name m
+
+/-- A row of zone `z` of TYPE `qtype` owned by `m`, `qtype` a TYPE that may be
+beside a CNAME (RFC 2181 10.1, RFC 4035 2.5): `beside_answers`, the node's
+data is not only a CNAME for QTYPE (RFC 1034 4.3.2 step 3a "Otherwise"). -/
+def BesideAt (rows : List responder.RecordRow) (o : Dns.Bytes) (z : Usize) (qtype : U16) (m : Dns.Name) : Prop :=
+  Dns.BesideCnameType qtype.val ∧
+    ∃ r ∈ rows, ∃ y, rrOf o r = some y ∧ r.zone = z ∧ r.kind = qtype ∧ Dns.Name.Equiv y.name m
+
+/-- `BesideAt` is `Dns.BesideCnameAnswers` of the zone's RRs. -/
+theorem besideAt_iff {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) (z : Usize) (hzl : z.val < (zoneRows MI s).length) (qtype : U16)
+    (m : Dns.Name) :
+    BesideAt (recordRows MI s) (octetsOf MI s) z qtype m ↔
+      Dns.BesideCnameAnswers (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1
+        (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 qtype.val m := by
+  have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
+  constructor
+  · rintro ⟨hb, r, hr, y, hy, hrz, hrk, he⟩
+    have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 := by
+      show y ∈ zoneRRs MI s z.val
+      simp only [zoneRRs, List.mem_filterMap, List.mem_filter, decide_eq_true_eq]
+      exact ⟨r, ⟨hr, by rw [hrz]⟩, hy⟩
+    refine ⟨hb, y, hyM, (hf y hyM).1, he, ?_⟩
+    obtain ⟨hty, -, -⟩ := rrOf_fields hy
+    rw [hty, fin16_val, hrk]
+  · rintro ⟨hb, y, hyM, -, he, hyt⟩
+    have hyM' : y ∈ zoneRRs MI s z.val := hyM
+    simp only [zoneRRs, List.mem_filterMap, List.mem_filter, decide_eq_true_eq] at hyM'
+    obtain ⟨r, ⟨hr, hrz⟩, hy⟩ := hyM'
+    refine ⟨hb, r, hr, y, hy, UScalar.eq_of_val_eq hrz, ?_, he⟩
+    obtain ⟨hty, -, -⟩ := rrOf_fields hy
+    rw [kind_eq_iff, ← hyt, hty, fin16_val]
 
 /-! ## `same_data`: the same RDATA, as `RData.canon` compares it -/
 
@@ -1637,6 +1675,40 @@ theorem node_loop1_scan (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
         simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨hz', hsbv.mpr hs'⟩)) h
 
 
+/-- `beside_answers`: whether the staged name `m` owns a row of zone `z` of
+TYPE `qtype`, a TYPE that may be beside a CNAME (`BesideAt`). -/
+theorem beside_answers_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hg : StoreGood MI config s)
+    (z at_ : Usize) (qtype : U16) (m : Dns.Name) (hmv : m.Valid) (hm : StagedName MI s rp at_ m) :
+    ∃ b, responder.resolve.Server.beside_answers MI s z at_ qtype = ok b ∧
+      (b = true ↔ BesideAt (recordRows MI s) (octetsOf MI s) z qtype m) := by
+  unfold responder.resolve.Server.beside_answers
+  rw [beside_cname_eq]
+  simp only [bind_ok]
+  by_cases hb : Beside qtype.val
+  · simp only [decide_eq_true_eq, hb, ↓reduceIte]
+    obtain ⟨st, -, -, hst, -⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+    obtain ⟨rest, hrest⟩ := drop_of_at (hm st hst)
+    obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw (hg.toW MI none) z st at_ (some qtype) m rest hmv hrest
+    simp only [hst, ho, bind_ok]
+    refine ⟨_, rfl, ?_⟩
+    constructor
+    · intro hs
+      cases o with
+      | none => simp [core.option.Option.is_some] at hs
+      | some c =>
+        obtain ⟨hil, y, -, hy, hcz, hk, he⟩ := first_at_some MI hlaw hg z st at_ _ m rest hmv hrest c ho
+        exact ⟨hb, _, List.getElem_mem hil, y, hy, hcz, hk _ rfl, he⟩
+    · rintro ⟨-, r, hr, y, hy, hrz, hrk, he⟩
+      cases o with
+      | none =>
+        exfalso
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
+        exact (hiff.mp rfl) j hj y hy hrz (fun kk hkk => by cases hkk; exact hrk) he
+      | some c => rfl
+  · simp only [decide_eq_true_eq, hb, ↓reduceIte]
+    exact ⟨false, rfl, by simp only [Bool.false_eq_true, false_iff]; exact fun h => hb h.1⟩
+
 /-- `node` at the name `m` of zone `z` (RFC 1034 4.3.2 step 3a). With QTYPE
 neither CNAME nor `*` and a CNAME row of the zone at `m`: that row's RR goes to
 the answer section and the lookup goes on to its target. Otherwise, on a reply
@@ -1648,13 +1720,14 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     (m : Dns.Name) (hmv : m.Valid) (hm : StagedName MI s rp at_ m) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     (∀ a l, r = .Ok (.Next a l) → rp.qtype ≠ responder.store.CNAME ∧ rp.qtype ≠ responder.resolve.ANY ∧
-      SameHead rp rp' ∧ ∃ c ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) c = some y ∧ c.zone = z ∧
+      ¬ BesideAt (recordRows MI s) (octetsOf MI s) z rp.qtype m ∧ SameHead rp rp' ∧ ∃ c ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) c = some y ∧ c.zone = z ∧
         c.kind = responder.store.CNAME ∧ Dns.Name.Equiv y.name m ∧
         AInv MI config held .Answer (A ++ [y]) s' rp' ∧
         ∃ t, y.rdata = .cname t ∧ t.Valid ∧ l.val = t.flat.length ∧ StagedName MI s' rp' a t) ∧
     (r = .Ok .Done →
       (rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY ∨
-        ¬ CnameAt (recordRows MI s) (octetsOf MI s) z m) ∧
+        ¬ CnameAt (recordRows MI s) (octetsOf MI s) z m ∨
+        BesideAt (recordRows MI s) (octetsOf MI s) z rp.qtype m) ∧
       ∃ Bs ph, AInv MI config held ph (A ++ Bs) s' rp' ∧
         (∀ x ∈ Bs, SelRR (recordRows MI s) (octetsOf MI s) z rp.qtype m x) ∧
         SelIn (recordRows MI s) (octetsOf MI s) z rp.qtype m (A ++ Bs) ∧
@@ -1680,10 +1753,16 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     · exact node_loop1_scan MI hlaw z at_ rp.qtype m hmv A fresh _ s rp 0#i32 0#usize [] r s' rp' le_rfl hI' hz hm
         (fun x hx => by simp at hx) hS0 hl st hst
   unfold responder.resolve.Server.node at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  obtain ⟨b', hb', hbiff⟩ := beside_answers_spec MI hlaw hg z at_ rp.qtype m hmv hm
+  rw [hb', ok.injEq] at hb; subst hb
   split at h
   · rename_i hq
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hq
-    obtain ⟨hq1, hq2⟩ := hq
+    have hq' : rp.qtype ≠ responder.store.CNAME ∧ rp.qtype ≠ responder.resolve.ANY ∧ b' = false := by
+      revert hq; cases b' <;> simp
+    obtain ⟨hq1, hq2, hqb⟩ := hq'
+    have hnb : ¬ BesideAt (recordRows MI s) (octetsOf MI s) z rp.qtype m := fun hB => by
+      have := hbiff.mpr hB; rw [hqb] at this; cases this
     obtain ⟨st, hst, h⟩ := bind_eq_ok h
     obtain ⟨o, ho, h⟩ := bind_eq_ok h
     obtain ⟨rest, hrest⟩ := drop_of_at (hm st hst)
@@ -1697,7 +1776,7 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
         exact (hiff.mp rfl) j hj y hy hcz (fun kk hkk => by cases hkk; exact hck) he
       refine ⟨fun a l hal => ?_, fun hst' => ?_⟩
       · exact absurd hal (node_loop0_no_next MI hlaw z at_ rp.qtype _ _ s rp 0#i32 0#usize r s' rp' le_rfl h a l)
-      · exact ⟨Or.inr (Or.inr hnoc), (hloop _ (Or.inl h) _ hst').2⟩
+      · exact ⟨Or.inr (Or.inr (Or.inl hnoc)), (hloop _ (Or.inl h) _ hst').2⟩
     · rename_i c
       obtain ⟨hil, y, hc, hy, hcz, hk, he⟩ := first_at_some MI hlaw hg z st at_ _ m rest hmv hrest c ho
       obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
@@ -1726,7 +1805,7 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
             have := hg.sizes.octets
             simp only [Dns.slice, List.length_take, List.length_drop] at *
             omega
-          refine ⟨hq1, hq2, hsh, _, List.getElem_mem hil, y2, hrowok.rr, hcz, hk _ rfl, he, I1, t, ht, htv,
+          refine ⟨hq1, hq2, hnb, hsh, _, List.getElem_mem hil, y2, hrowok.rr, hcz, hk _ rfl, he, I1, t, ht, htv,
             by rw [← hdlen, ht]; rfl, fun st h => ?_⟩
           have := hat st h; rw [ht] at this; exact this
         · cases hst'
@@ -1738,12 +1817,17 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
   · rename_i hq
     refine ⟨fun a l hal => ?_, fun hst' => ?_⟩
     · exact absurd hal (node_loop1_no_next MI hlaw z at_ rp.qtype _ _ s rp 0#i32 0#usize r s' rp' le_rfl h a l)
-    · have hq' : rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY := by
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, not_not] at hq
+    · have hq' : rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY ∨ b' = true := by
         by_cases h1 : rp.qtype = responder.store.CNAME
         · exact Or.inl h1
-        · exact Or.inr (hq h1)
-      exact ⟨by rcases hq' with h1 | h1 <;> simp [h1], (hloop _ (Or.inr h) _ hst').2⟩
+        · by_cases h2 : rp.qtype = responder.resolve.ANY
+          · exact Or.inr (Or.inl h2)
+          · right; right; revert hq; cases b' <;> simp [h1, h2]
+      refine ⟨?_, (hloop _ (Or.inr h) _ hst').2⟩
+      rcases hq' with h1 | h1 | h1
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl h1)
+      · exact Or.inr (Or.inr (Or.inr (hbiff.mp h1)))
 
 
 
