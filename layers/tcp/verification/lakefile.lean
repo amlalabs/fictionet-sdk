@@ -504,6 +504,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedEventTrace
 -- Phase 4: row planning totality, ACK non-emptiness, and Takes.pull facts.
 @[default_target] lean_lib TcpLayerTopTimersPlan
+-- Text planned into a zero send window: the one-octet persist probe.
+@[default_target] lean_lib TcpLayerTopTimersPlanZeroWindow
 -- Phase 4: Tcp::earliest_deferred walk and wake_step.
 @[default_target] lean_lib TcpLayerTopTimersWakeStep
 -- Phase 4: progress rank and Clauses 1–4 of Phase4Timers.progress_step.
