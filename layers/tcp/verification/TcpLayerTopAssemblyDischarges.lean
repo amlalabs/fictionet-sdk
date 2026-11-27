@@ -53,12 +53,9 @@ Standalone, zero-`sorry` donor module compiling cleanly against `rel/main-candid
   - `listenerTimestamp` (`TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback`)
     discharged unconditionally from `RowMatchesInc.settings_reads.1`.
   - `dg_ipVersion_of_addresses` from `TcpLayerTopDataArrivePrep.dg_addresses_spec`.
-  - `connected_synSent_of_arms` (`8ba668cdcd`) wired with
-    `TcpLayerTopHandshakeSynSentDue.arrive_synSent_due` (`7494099d28`),
-    `TcpLayerTopHandshakeSynSentZeroMss`, `TcpLayerTopHandshakeSynSentCrossingArrive`,
-    and `PrepareTotal` (reducing `SynSent` arrivals to `prepareTotal`,
-    `timerTickRecordInputs`, `synSentUnsent`, and `SynSentComposeInputs`), plus
-    `arrive_synSent_synAck_bare_live` (`b006c59a42`).
+  - `connected_synSent_of_process` combines the SYN-SENT timer, unsent, and
+    selected process paths, using the path room, crossing row, SYN-SENT
+    facts, SYN,ACK reaction, and text arrival inputs.
   - `connected_synRecv_of_routes` wired with `owes_prepare_of_owed_pos_of_prepare_total`,
     `TcpLayerTopHandshakeSynRecvDue.arrive_synRecv_due` (`80f8b1ead5`, discharging `H02.5`
     `synRecvDue`'s `tickInputs`, `prepareAfter`, `twChallenge`, `hco`, `hnc`, `hchallenge`,
@@ -178,13 +175,7 @@ theorem listenerTimestamp_of_rowMatchesInc
   exact TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback slot row
     selected listen reads rows (fun _ hm => hm.settings_reads.1)
 
-/-- Discharge of the `SynSent` Phase 1 continuation through
-`TcpLayerTopHandshakeSynSentCompose.connected_synSent_of_arms` (`8ba668cdcd`),
-`TcpLayerTopHandshakeSynSentDue.arrive_synSent_due` (H02.2, `7494099d28`),
-`TcpLayerTopHandshakeSynSentZeroMss`, `TcpLayerTopHandshakeSynSentCrossingArrive`,
-and `PrepareTotal`.
-Leaves only `prepareTotal`, `timerTickRecordInputs`, `synSentUnsent`, and
-`SynSentComposeInputs`. -/
+/-- Discharge the SYN-SENT continuation through the selected process and timer paths. -/
 theorem connected_synSent_live
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
@@ -217,7 +208,11 @@ theorem connected_synSent_live
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
-    (inputs : TcpLayerTopHandshakeSynSentCompose.SynSentComposeInputs mem laws config key) :
+    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
+    (crossingOk : TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk)
+    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
+    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -236,10 +231,11 @@ theorem connected_synSent_live
         decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-  TcpLayerTopHandshakeSynSentCompose.connected_synSent_of_arms now rel prepareTotal
+  TcpLayerTopHandshakeSynSentCompose.connected_synSent_of_process now rel prepareTotal
+    synSentUnsent
     (fun _ _ _ reads _ slotSome _ =>
       timerTickRecordInputs now rel reads slotSome)
-    synSentUnsent inputs
+    pathRoom crossingOk facts react text
 
 /-- Direct checked export of `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`
 (`b006c59a42`: quiet sent `SYN-SENT` bare `<SYN,ACK>` arrival moving the row to
