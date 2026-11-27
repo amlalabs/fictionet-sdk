@@ -30,6 +30,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerArrive (bind_ok_inv ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerTopInv TcpLayerTopAssembly
 
 set_option autoImplicit false
 
@@ -729,5 +730,84 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   rfl
 
 #print axioms arrive_syn_sent_synAck_run
+
+/-! ## The host step for a bare `<SYN,ACK>` -/
+
+/-- The host's `take_general` for a quiet SYN-SENT row with a sent SYN and a
+`<SYN,ACK>` with an acceptable ACK, no RST, a nonzero effective send MSS, and
+no URG, text or FIN: the row `arrive_syn_sent` returns (in ESTABLISHED, by
+`arrive_syn_sent_synAck_steps` and `synAck_offered_facts`) is written back
+with no reply. -/
+theorem take_general_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn} {clock ack v : U64}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
+    (sent : row.send.iss.val < row.send.max.val)
+    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
+    (huna : row.send.una.val < 2 ^ 62)
+    (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
+    (lifted : seq.lift_seq row.send.una sg.ack = ok ack)
+    (good : ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true)
+    (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
+    (mssv : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
+      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok v)
+    (nonzero : v ≠ 0#u64)
+    (shiftOk : row.agreed.receive_shift.val ≤ 14)
+    (hvalid : (RttProofs.config row.rtt_config).Valid)
+    (hbnd : (RttProofs.tcp row.rtt).Bounded)
+    (bufLe : row.recv_buffer.len.val ≤ (lw.view row.recv_buffer.storage).length)
+    (bare : ((((sg.flags &&& arrive.URG) != 0#u8) || (sg.text > 0#usize)) ||
+      ((sg.flags &&& arrive.FIN) != 0#u8)) = false) :
+    ∃ (after : conn.Conn Bf Rn) (rows_final : Rw),
+      arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
+        decoded.options.window_scale decoded.options.sack_permitted sg bytes
+        row.agreed.receive_shift = ok (.None, after) ∧
+      Tcp.take_general mem s net bytes sy ce now =
+        ok (.Row i, { s with
+          clock := clock
+          rows := rows_final
+          reports_owed := after.reports.pending || (row.reports.pending || s.reports_owed)
+          advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some after) ∧
+      ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  obtain ⟨after, run⟩ := arrive_syn_sent_synAck_run mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst lw { row with now := clock } decoded.options.mss
+    decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
+    ack v ackSet lifted good accepts noRst synSet mssv nonzero shiftOk hvalid hbnd bufLe
+  rw [bare] at run
+  simp only [Bool.false_eq_true, ↓reduceIte] at run
+  obtain ⟨rows_final, take, count, slot, others⟩ :=
+    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
+      now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
+      (fun _ picked native => by
+        rw [lifted] at native
+        obtain rfl := ok_inj native
+        exact good)
+      run
+  exact ⟨after, rows_final, run, take, count, slot, others⟩
+
+#print axioms take_general_synSent_synAck_bare
 
 end TcpLayerTopHandshakeSynSentEstRow
