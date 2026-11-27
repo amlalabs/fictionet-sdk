@@ -1,6 +1,7 @@
 import DnsResponderLookupContent
 import DnsResponderLookupExact
 import DnsResponderLookupAbsent
+import DnsResponderLookupTail
 
 /-! # `DoneGroups` fields from the lookup's walk
 
@@ -320,7 +321,165 @@ theorem done_fits_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     · have := hgl (by omega)
       refine ⟨by omega, by omega, by omega, by omega⟩
 
+/-! ## The sections of a complete answer (RFC 2181 5, 5.5, 8; RFC 2308; RFC 9471 3.1) -/
+
+/-- A complete answer's sections have a `Shape` (DnsResponderLookupTail):
+answer only, the negative SOA, or a referral. -/
+theorem done_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
+    {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    {L : Secs} (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L) :
+    DnsResponderLookupTail.Shape L ∧ AllFrom (dataOf MI s).held L := by
+  obtain ⟨I0, -, hn0, hF⟩ := done_start MI hc
+  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
+    hfol, hb, hf⟩ := hc
+  exact ⟨DnsResponderLookupTail.follows_fin MI hlaw hF I0.toInv hn0.nameIn L hb, hf⟩
+
+theorem ns_ne_nil {L : Secs} (h : L.an ++ L.ns = []) : L.an = [] ∧ L.ns = [] := by
+  have := congrArg List.length h
+  rw [List.length_append, List.length_nil] at this
+  exact ⟨List.eq_nil_of_length_eq_zero (by omega), List.eq_nil_of_length_eq_zero (by omega)⟩
+
+/-- `DoneGroups.fits`: the full reply of a complete answer fits the wire
+(RFC 1035 4.1, 4.1.1, 4.1.3; RFC 6891 6.1.1). The addresses are those of
+the answer's or the referral's targets, so a reply with any has an answer
+or an authority RR. -/
+theorem done_fits (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        Dns.Wire.MessageFits (fullOf config.udp_payload Q rp1 q L) := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
+  refine done_fits_of MI hlaw hc fun hne h0 => ?_
+  obtain ⟨ha0, hn0⟩ := ns_ne_nil h0
+  rcases (done_shape MI hlaw hc).1 with ⟨hn, hg, -, he⟩ | ⟨hg, he, -⟩ | ⟨on, hN, hG, hE, -⟩
+  · exact he (fun h1 => hne (by rw [hg, h1]; rfl)) ha0
+  · exact hne (by rw [hg, he]; rfl)
+  · obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ hne
+    rcases List.mem_append.mp hy with hy | hy
+    · obtain ⟨-, x, hx, -⟩ := hG y hy; rw [hn0] at hx; cases hx
+    · obtain ⟨-, x, hx, -⟩ := hE y hy; rw [hn0] at hx; cases hx
+
+/-- Every authority RR of a complete answer is an NS or SOA RR. -/
+theorem shape_ns {L : Secs} (h : DnsResponderLookupTail.Shape L) :
+    ∀ x ∈ L.ns, x.type.val = Dns.RRType.ns ∨ x.type.val = Dns.RRType.soa := by
+  intro x hx
+  rcases h with ⟨hn, -⟩ | ⟨-, -, hs⟩ | ⟨on, hN, -⟩
+  · rw [hn] at hx; cases hx
+  · exact Or.inr (hs x hx)
+  · exact Or.inl (hN x hx).1
+
+/-- An NS or SOA RR and an A or AAAA RR are of different RRSets. -/
+theorem ns_addr_sep {a b : Dns.RR} (ha : a.type.val = Dns.RRType.ns ∨ a.type.val = Dns.RRType.soa)
+    (hb : b.type.val = Dns.RRType.a ∨ b.type.val = Dns.RRType.aaaa) : ¬ Dns.SameRRSet a b := by
+  intro hab
+  have he : a.type.val = b.type.val := by rw [hab.2.2.1]
+  rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] at he <;> exact absurd he (by decide)
+
+theorem full_authority (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (q : Dns.Question) (L : Secs) : (fullOf payload Q rp q L).authority = L.ns := rfl
+
+theorem full_additionalRRs (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (q : Dns.Question) (L : Secs) : (fullOf payload Q rp q L).additionalRRs = L.gl ++ L.ex := by
+  unfold fullOf; exact DnsResponderTrunc.reply_additionalRRs _ _ _ _ _ _
+
+/-- `DoneGroups.authoritySep` (RFC 2181 5.5): no authority RR shares an RRSet
+with an additional RR: the authority section holds NS or SOA RRs, the
+additional section A or AAAA RRs. -/
+theorem done_authoritySep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).authority,
+          ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc a ha b hb
+  obtain ⟨hS, hf⟩ := done_shape MI hlaw hc
+  rw [full_authority] at ha
+  rw [full_additionalRRs] at hb
+  exact ns_addr_sep (shape_ns hS a ha) (hf.2 b hb)
+
+/-- `DoneGroups.extraNotGlue` (RFC 9471 3.1): no other address of a complete
+answer is in-domain glue: outside a referral the authority section has no
+NS RR; in a referral every NS RR has the cut's owner, so an address
+`RefAddr .NotGlue` took is below none of them. -/
+theorem done_extraNotGlue (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc y hy hgl
+  obtain ⟨-, ns', hns', -, hnt', -, t', -, he', hb'⟩ := hgl
+  rw [full_authority] at hns'
+  rcases (done_shape MI hlaw hc).1 with ⟨hn, -⟩ | ⟨-, -, hs⟩ | ⟨on, hN, hG, hE, -⟩
+  · rw [hn] at hns'; cases hns'
+  · rw [hs ns' hns'] at hnt'; exact absurd hnt' (by decide)
+  · obtain ⟨-, ns, hns, -, -, t, -, he, -, hnb⟩ := hE y hy
+    have hnn : Dns.Name.Equiv ns'.name ns.name :=
+      DnsResponderStore.eqv_trans (hN ns' hns').2 (DnsResponderStore.eqv_symm (hN ns hns).2)
+    have htt : Dns.Name.Equiv t' t := DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm he') he
+    exact hnb rfl (DnsResponderStore.below_congr htt hnn hb')
+
+/-- `DoneGroups.extraSep` (RFC 2181 5.5): no other address of a complete
+answer shares an RRSet with an answer, authority or glue RR. Answer: the
+pass adds no RR of an answer RR's RRSet (`AnSep`); authority: NS or SOA
+against A or AAAA; glue: in a referral the glue's targets are below the
+cut's owner and the other addresses' are not. -/
+theorem done_extraSep (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc r hr x hx hxr
+  obtain ⟨hS, hf⟩ := done_shape MI hlaw hc
+  have hrt := hf.2 r (List.mem_append_right _ hr)
+  have hsep : DnsResponderLookupRRSets.AnSep L → x ∈ L.an → False := fun h hxa =>
+    h r (List.mem_append_right _ hr) x hxa hxr
+  rcases List.mem_append.mp hx with hx | hx
+  · rcases List.mem_append.mp hx with hx | hx
+    · rcases hS with ⟨-, -, h, -⟩ | ⟨-, he, -⟩ | ⟨-, -, -, -, h⟩
+      · exact hsep h hx
+      · rw [he] at hr; cases hr
+      · exact hsep h hx
+    · exact ns_addr_sep (shape_ns hS x hx) hrt hxr
+  · rcases hS with ⟨-, hg, -⟩ | ⟨-, he, -⟩ | ⟨on, hN, hG, hE, -⟩
+    · rw [hg] at hx; cases hx
+    · rw [he] at hr; cases hr
+    · obtain ⟨-, ns', hns', -, -, t', -, he', hb', -⟩ := hG x hx
+      obtain ⟨-, ns, hns, -, -, t, -, he, -, hnb⟩ := hE r hr
+      have hnn : Dns.Name.Equiv ns'.name ns.name :=
+        DnsResponderStore.eqv_trans (hN ns' hns').2 (DnsResponderStore.eqv_symm (hN ns hns).2)
+      have htt : Dns.Name.Equiv t' t :=
+        DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm he')
+          (DnsResponderStore.eqv_trans hxr.1 he)
+      exact hnb rfl (DnsResponderStore.below_congr htt hnn (hb' rfl))
+
+/-- `DoneGroups.answerSep` (RFC 2181 5.5) given its authority half: no
+additional RR of a complete answer shares an RRSet with an answer RR
+(`AnSep`). -/
+theorem done_answerSep_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
+    {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    {L : Secs} (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    (hns : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :
+    ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).answer,
+      ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).authority ++
+        (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b := by
+  intro a ha b hb
+  have ha' : a ∈ L.an := ha
+  rw [full_authority, full_additionalRRs] at hb
+  rcases List.mem_append.mp hb with hb | hb
+  · exact hns a ha' b hb
+  · have hsep : DnsResponderLookupRRSets.AnSep L := by
+      rcases (done_shape MI hlaw hc).1 with ⟨-, -, h, -⟩ | ⟨hg, he, -⟩ | ⟨-, -, -, -, h⟩
+      · exact h
+      · intro r hr; simp [hg, he] at hr
+      · exact h
+    exact hsep b hb a ha'
+
 end DnsResponderLookupMisc
 
 #print axioms DnsResponderLookupMisc.done_rcode
 #print axioms DnsResponderLookupMisc.done_fits_of
+#print axioms DnsResponderLookupMisc.done_fits
+#print axioms DnsResponderLookupMisc.done_authoritySep
+#print axioms DnsResponderLookupMisc.done_extraNotGlue
+#print axioms DnsResponderLookupMisc.done_extraSep
+#print axioms DnsResponderLookupMisc.done_answerSep_of
