@@ -176,7 +176,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
         by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
         · exact arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
             slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
-            (fun _ => room) receivedWire header inputBytes inputLocal broadcast sourceValid pairNet
+            (fun _ => room) receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
             below finishUnicast
         · by_cases reset : f.rst = false ∧ f.ack = true
           · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
@@ -185,7 +185,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
               selected state full reset.1 reset.2 inputBytes below finishUnicast
           · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
               slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
-              ?_ receivedWire header inputBytes inputLocal broadcast sourceValid pairNet
+              ?_ receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
               below finishUnicast
             rw [flags]
             exact fun flagsReset => False.elim (reset flagsReset)

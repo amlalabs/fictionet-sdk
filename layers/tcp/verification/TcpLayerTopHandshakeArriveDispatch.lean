@@ -1536,6 +1536,8 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
     (hR : TcpTopRel mem laws config key s_b l' h') :
     TcpTopRel mem laws config key s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
+  have listen2 : row2.state = .Listen := hlis
+  have noPair : ¬ HasFourTuple row2.state := by rw [listen2]; exact id
   have hcnt_ab : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_a.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_b.rows := h_cnta.trans h_cntb.symm
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
@@ -1561,7 +1563,7 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
         ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf },
      fun hrm => { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
-        ts_sync := fun hf => by simp [HasFourTuple, row2, hlis] at hf }⟩
+        ts_sync := fun hf => False.elim (noPair hf) }⟩
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
   have hact_to_b : ∀ j r inc, ActiveRowInc mem laws s_a cs l' j r inc →
       (j = at_ ∧ r = row2 ∧ ActiveRowInc mem laws s_b cs l' at_ row inc) ∨
@@ -1685,7 +1687,7 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
           · exact hrows.pre_sync_clean j r hsb
         send_max_le_buf := fun j r hs hft => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, -⟩ | ⟨-, hsb⟩
-          · subst j; subst r; simp [HasFourTuple, row2, hlis] at hft
+          · subst j; subst r; exact False.elim (noPair hft)
           · exact hrows.send_max_le_buf j r hsb hft
         listen_start_clean := hrows.listen_start_clean
         reopen_no_syn_data := hrows.reopen_no_syn_data
@@ -1700,7 +1702,7 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
               (fun _ => by
                 obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
                 exact ⟨hwk, inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩),
-              (fun hf => by simp [HasFourTuple, row2, hlis] at hf)⟩
+              (fun hf => by exact False.elim (noPair hf))⟩
           · exact hrows.slot_wf j r hsb
         closed_inc_ended := fun nm hnm inc hinc hna =>
           hrows.closed_inc_ended nm hnm inc hinc (fun ⟨j, r, hsb, hne, hid, hrm⟩ => by
@@ -1710,9 +1712,9 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
             · exact ⟨j, r, hsa, hne, hid, hrm⟩)
         unique_tcb := fun i1 i2 r1 r2 hne h1 h2 hf1 hf2 => by
           rcases hslot_cases i1 r1 h1 with ⟨hja1, hr1e, -⟩ | ⟨-, hb1⟩
-          · subst i1; subst r1; simp [HasFourTuple, row2, hlis] at hf1
+          · subst i1; subst r1; exact False.elim (noPair hf1)
           · rcases hslot_cases i2 r2 h2 with ⟨hja2, hr2e, -⟩ | ⟨-, hb2⟩
-            · subst i2; subst r2; simp [HasFourTuple, row2, hlis] at hf2
+            · subst i2; subst r2; exact False.elim (noPair hf2)
             · exact hrows.unique_tcb i1 i2 r1 r2 hne hb1 hb2 hf1 hf2
         unique_listen := fun i1 i2 r1 r2 hne h1 h2 hl1 hl2 hlp => by
           rcases hslot_cases i1 r1 h1 with ⟨hja1, hr1e, hb1⟩ | ⟨-, hb1⟩
@@ -1866,6 +1868,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         urgent := UInt16.ofNat decoded.fields.urgent.val })
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) ||
@@ -1956,7 +1959,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
           all_goals (subst hbd1; simp [hbd2] at hnov)
   -- `row.timers.wake = FAR` (from `slot_wf` for `Listen`) → `tick_row_for_take` only bumps `row.now := eff`
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis |>.1
-  have htw_at_far : row.reopen.tw_at_far = false :=
+  have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
@@ -2022,10 +2025,12 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
            sourceValid :=
              !dg.source_directed_broadcast &&
                !dg.source_anycast &&
-               !(netSwap (netOf net)).remoteGroup } : TcpProtoSpec.Arrival) = false := by
+               !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm
-    unfold TcpProtoSpec.discardsSyn at h1 ⊢
-    simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+    rw [netOf_source_of_network hnet_of] at h1
+    simpa [discardsSyn, HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
+  have notGroup : discardsBroadcast arr.arrival = false := hnot_broadcast
   have hpair_eq : arr.pair =
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
@@ -2061,7 +2066,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       exact hml.2 j rj hsj ((matchesPeerConn_iff_endsToPair rj srcA dstA net _ _ hnet_of).mpr ⟨hft, hpeq⟩)
     have hw_mem : w ∈ (held cs (toHostLog l)).listening :=
       (mem_held_listening_iff hreads hrows w).mpr ⟨at_, row, hslot, hlis, rfl⟩
-    exact ⟨⟨hdisc_false, hnt, hw_mem, hwtk⟩, congrArg Lookup.Records.listening (recordAt_listen hreads hrows hslot hlis)⟩
+    exact ⟨⟨Bool.or_eq_false_iff.mpr ⟨notGroup, hdisc_false⟩, hnt, hw_mem, hwtk⟩, congrArg Lookup.Records.listening (recordAt_listen hreads hrows hslot hlis)⟩
   -- `reports_owed` and `advice_owed` are unchanged by ticking `row`
   have hrep_idem : (if row1.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
     dsimp only [row1]
@@ -2100,7 +2105,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem s0 at_ eff row back hmut
       (by rw [hwk_far]; intro h0; exact Nat.lt_irrefl _ h0.2)
       (by rw [htw_at_far]; intro h0; cases h0.2)
-      (by rw [hlis]; intro h0; cases h0)]
+      (by change row.state ≠ .Closed; rw [hlis]; intro h0; cases h0)]
     rw [hnow_b, hrep_b, hadv_b]
   have harr_row_listen1 : ∀ rep row',
       listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2119,9 +2124,10 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     rw [hwk1, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hr1_id : ({ row1 with now := row1.now } : conn.Conn Bf Rn) = row1 := rfl
-    have hr1_st : row1.state = .Listen := hlis
+    have hr1_st : row1.incarnation.state = .Listen := hlis
     rw [hr1_id, hr1_st]; dsimp only
-    rw [← hr1_st, hends, bind_ok, hl_ok]
+    rw [hends, bind_ok]
+    exact hl_ok
   let seg_ts_present : Bool := sg.stamps.isSome
   let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
@@ -2215,17 +2221,17 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
-    have hlis_ok : TcpProtoSpec.ListenOk arr.arrival .ignore := by
+    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore := by
       rcases hcase with hr | ⟨hr, ha, hs⟩
-      · exact Or.inr (Or.inl hr)
-      · exact Or.inr (Or.inr ⟨hr, ha, hs⟩)
+      · exact Or.inr (Or.inr (Or.inl hr))
+      · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))
     obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff he hRel hrec heff hhost_le
       (fun _ _ hc => by simp [he] at hc) rfl rfl
       (fun cs hreads hrows => by
         obtain ⟨hd, hh⟩ := hdisp_listen cs hreads hrows
-        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok⟩)
+        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok _⟩)
       (fun _ _ _ hc => by simp [he] at hc)
       (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
       (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -2320,7 +2326,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         (fun _ _ hc => by simp [ev] at hc)
         (fun cs hreads hrows => by
           obtain ⟨hd, hh⟩ := hdisp_listen cs hreads hrows
-          exact ⟨hloc_eq, hacc, hrep_ok, w, hd, hh, ⟨hdisc_false, hrst, hack, hrst_ok⟩⟩)
+          exact ⟨hloc_eq, hacc, hrep_ok, w, hd, hh, ⟨hdisc_false, notGroup, hrst, Or.inl hack, hrst_ok⟩⟩)
         (fun _ _ _ hc => by simp [he] at hc)
         (by simp [ev, arr, CallsEv.below, tookBelow, answer, hbelow_eq])
         (by simp [ev, CallsEv.above, tookAbove, answer])
@@ -2434,11 +2440,11 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
     · exact False.elim (by simp [HasFourTuple, hlis] at hft_row)
     · have hlt := hsyn_started row hslot hss
       have hph : phase inc.agreed inc.proto = .synSent := by
-        rw [hrm.phase_eq, rowPhase, hss]; simp [hlt]
+        rw [hrm.phase_eq, rowPhase, show row.state = .SynSent from hss]; simp [hlt]
       have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hack_ne])
       exact Or.inl ⟨Or.inl hph, by rw [hph_hdr]; exact hack_t⟩
     · have hph : phase inc.agreed inc.proto = .synReceived := by
-        rw [hrm.phase_eq, rowPhase, hsr]
+        rw [hrm.phase_eq, rowPhase, show row.state = .SynReceived from hsr]
       have hack_t : seg.header.flags.ack = true := hack_iff.mp (by simp [hack_ne])
       exact Or.inl ⟨Or.inr (Or.inl hph), by rw [hph_hdr]; exact hack_t⟩
   · have hlis := hlis_m.1
