@@ -47,19 +47,24 @@ theorem arrive_ingest_sack_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (inspect : Bool)
     (hinv : SackBoardInv lwE c)
-    (huna_lt : c.send.una.val < 2 ^ 62) :
-    ∃ c', arrive.Conn.ingest_sack_blocks bR bM eR eM c sack sack_len = ok c' ∧
-      c' = { c with sacked := c'.sacked, cold_mask := c'.cold_mask } ∧
+    (huna_lt : c.incarnation.send.una.val < 2 ^ 62) :
+    ∃ (learned : Bool) (c' : conn.Conn B E),
+      arrive.Conn.ingest_sack_blocks bR bM eR eM c sack sack_len inspect = ok (learned, c') ∧
+      c' = { c with
+              sacked := c'.sacked,
+              incarnation.send_cold.ep_seg_sent := c'.incarnation.send_cold.ep_seg_sent,
+              incarnation.cold_mask := c'.incarnation.cold_mask } ∧
       SackBoardInv lwE c' ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-  obtain ⟨sacked, mask, run, inv, size, deferred, _⟩ :=
+  obtain ⟨learned, sacked, segments, mask, run, inv, size, deferred, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE c
-      sack sack_len hinv (by rw [limit]; exact huna_lt)
-  exact ⟨{ c with sacked := sacked, cold_mask := mask }, run, rfl, inv, size, deferred⟩
+      sack sack_len inspect hinv (by rw [limit]; exact huna_lt)
+  exact ⟨learned, _, run, rfl, inv, size, deferred⟩
 
 /-! ## `arrive.Conn.time_wait_again` (when `state ≠ .TimeWait`), `conn.Conn.unsent`, `be32` -/
 
@@ -67,10 +72,10 @@ theorem arrive_time_wait_again_ne_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flags : U8) (sequence : U32) (text : Usize)
-    (hne : c.state ≠ .TimeWait) :
+    (hne : c.incarnation.state ≠ .TimeWait) :
     arrive.Conn.time_wait_again bR bM eR eM c flags sequence text = ok c := by
   unfold arrive.Conn.time_wait_again
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | TimeWait => exact absurd hst hne
   | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     simp only [bind_ok, uncurry_apply_pair, arrive_has_spec, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
@@ -81,10 +86,10 @@ theorem conn_unsent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM c = ok u ∧
-      u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
+      u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
   unfold conn.Conn.unsent
-  obtain ⟨sent, hsent, hsentv⟩ := ok_of_spec (sub0_spec c.send.next c.send.una)
-  obtain ⟨u, hu, huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send.buffer.len) sent)
+  obtain ⟨sent, hsent, hsentv⟩ := ok_of_spec (sub0_spec c.incarnation.send.next c.incarnation.send.una)
+  obtain ⟨u, hu, huv⟩ := ok_of_spec (sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
   simp only [hsent, lift, hu, bind_ok]
   refine ⟨u, rfl, ?_⟩
   rw [huv, cast_usize_u64, hsentv]
@@ -338,49 +343,52 @@ theorem arrive_sack_recovery_spec {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (hinv : SackBoardInv lwE c)
-    (hle : c.send.una.val ≤ c.send.max.val)
-    (hspan : c.send.max.val - c.send.una.val ≤ 2 ^ 31)
-    (hmss : c.congestion.mss.val ≤ 65535) :
+    (hle : c.incarnation.send.una.val ≤ c.incarnation.send.max.val)
+    (hspan : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 2 ^ 31)
+    (hmss : c.incarnation.congestion.mss.val ≤ 65535) :
     ∃ c', arrive.Conn.sack_recovery bR bM eR eM c = ok c' ∧
-      c' = { c with resend := c'.resend, congestion := c'.congestion, send_cold := c'.send_cold } ∧
-      c'.congestion = { c.congestion with cwnd := c'.congestion.cwnd } ∧
-      (0 < c.congestion.cwnd.val → 0 < c.congestion.ssthresh.val → 0 < c'.congestion.cwnd.val) := by
+      c' = { c with
+              incarnation.resend := c'.incarnation.resend,
+              incarnation.congestion := c'.incarnation.congestion,
+              incarnation.send_cold := c'.incarnation.send_cold } ∧
+      c'.incarnation.congestion = { c.incarnation.congestion with cwnd := c'.incarnation.congestion.cwnd } ∧
+      (0 < c.incarnation.congestion.cwnd.val → 0 < c.incarnation.congestion.ssthresh.val → 0 < c'.incarnation.congestion.cwnd.val) := by
   unfold arrive.Conn.sack_recovery
-  obtain ⟨edge, hedge, -⟩ := assemble_lost_edge_spec lwE c.sacked c.congestion.mss
-    c.send.una.val c.send.max.val hinv hmss hspan
-  obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.send.una c.send.max
-    edge c.send_cold.rxt hinv hle hspan
-  obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.send.una c.send.max
-  obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.congestion fl pipe
+  obtain ⟨edge, hedge, -⟩ := assemble_lost_edge_spec lwE c.sacked c.incarnation.congestion.mss
+    c.incarnation.send.una.val c.incarnation.send.max.val hinv hmss hspan
+  obtain ⟨pipe, hpipe, hpipe_le⟩ := assemble_pipe_spec lwE c.sacked c.incarnation.send.una c.incarnation.send.max
+    edge c.incarnation.send_cold.rxt hinv hle hspan
+  obtain ⟨fl, hfl, hflv⟩ := congestion_flight_spec c.incarnation.send.una c.incarnation.send.max
+  obtain ⟨cg, hcg, hcgeq, hcg_pos⟩ := congestion_sack_window_spec c.incarnation.congestion fl pipe
   rw [hedge, bind_ok, hpipe, bind_ok, hfl, bind_ok, hcg, bind_ok]
-  cases hr : c.resend with
+  cases hr : c.incarnation.resend with
   | First =>
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
   | No | Lost =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hcap_ep : c.send_cold.ep_seg_sent >= c.send_cold.ep_seg_budget
+    by_cases hcap_ep : c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget
     · simp only [hcap_ep, ↓reduceIte]
       exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
     · simp only [hcap_ep, ↓reduceIte]
       obtain ⟨pm, hpm, hpmv⟩ := ok_of_spec
-        (UScalar.add_spec (x := pipe) (y := c.congestion.mss) (by rw [u64_scalar_max_val]; omega))
+        (UScalar.add_spec (x := pipe) (y := c.incarnation.congestion.mss) (by rw [u64_scalar_max_val]; omega))
       rw [hpm, bind_ok]
-      by_cases hlt : c.congestion.ssthresh < pm
+      by_cases hlt : c.incarnation.congestion.ssthresh < pm
       · simp only [hlt, ↓reduceIte]
         exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
       · simp only [hlt, ↓reduceIte]
-        obtain ⟨m1, hm1, -⟩ := max64_spec c.send.una c.send_cold.rxt
+        obtain ⟨m1, hm1, -⟩ := max64_spec c.incarnation.send.una c.incarnation.send_cold.rxt
         obtain ⟨h0, h1, hfh⟩ := assemble_first_hole_spec lwE c.sacked m1 edge hinv.len_le
         simp only [hm1, hfh, bind_ok, uncurry_apply_pair]
         by_cases hge : h0 >= h1
         · simp only [hge, ↓reduceIte]
           exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
         · simp only [hge, ↓reduceIte]
-          have hpipe_le_sst : pipe.val ≤ c.congestion.ssthresh.val := by
-            have : ¬ c.congestion.ssthresh.val < pm.val := hlt; omega
+          have hpipe_le_sst : pipe.val ≤ c.incarnation.congestion.ssthresh.val := by
+            have : ¬ c.incarnation.congestion.ssthresh.val < pm.val := hlt; omega
           obtain ⟨rm, hrm, -⟩ := ok_of_spec
-            (UScalar.sub_spec (x := c.congestion.ssthresh) (y := pipe) hpipe_le_sst)
+            (UScalar.sub_spec (x := c.incarnation.congestion.ssthresh) (y := pipe) hpipe_le_sst)
           rw [hrm, bind_ok]
           exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
 
