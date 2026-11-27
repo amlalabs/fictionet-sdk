@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import Pool
 import TcpLayerUser
 import TcpProtoSpec
 import TcpSegmentRfc
@@ -265,21 +266,119 @@ theorem refresh_cold_mask_eq {B E : Type}
   obtain ⟨mask, rfl⟩ := hmask
   exact ⟨mask, hd⟩
 
-/-- `hold_fin` changes the row only in `recv_cold`: it keeps the position of a
-FIN that came ahead of RCV.NXT when held text ends at it (RFC 9293 section
-3.10.7.4, SHLD-31). -/
-theorem hold_fin_frame {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+private theorem hold_fin_scan (kept at_ : U64) (len : Usize) (rows : Slice assemble.Run) :
+    ∀ (fuel : Nat) (i : Usize) (result : U64 × Usize), len.val - i.val ≤ fuel →
+      arrive.Conn.hold_fin_loop kept len at_ rows i = ok result →
+      result = (kept, len) ∨
+        ∃ n : Usize, result = (at_, n) ∧ 0 < n.val ∧ n.val ≤ len.val := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro i result remaining run
+    have done : ¬ i < len := fun h => by
+      have : i.val < len.val := h
+      omega
+    unfold arrive.Conn.hold_fin_loop at run
+    simp only [done, ↓reduceIte] at run
+    exact Or.inl (ok_inj run).symm
+  | succ fuel ih =>
+    intro i result remaining run
+    unfold arrive.Conn.hold_fin_loop at run
+    split at run
+    · rename_i live
+      have below : i.val < len.val := live
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      split at run
+      · obtain ⟨j, step, run⟩ := bind_ok_inv run
+        have next : j.val = i.val + 1 := add_ok_val step
+        exact Or.inr ⟨j, (ok_inj run).symm, by omega, by omega⟩
+      · obtain ⟨j, step, run⟩ := bind_ok_inv run
+        have next : j.val = i.val + 1 := add_ok_val step
+        exact ih j result (by omega) run
+    · exact Or.inl (ok_inj run).symm
+
+/-- A retained FIN keeps the prefix ending at its backing run. An ignored
+FIN leaves the row unchanged. -/
+theorem hold_fin_cases {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (at_ : U64)
-    (h : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
-    ∃ rc, c' = { c with incarnation.recv_cold := rc } := by
-  unfold arrive.Conn.hold_fin at h
-  split at h
-  · obtain rfl := ok_inj h
-    exact ⟨c.incarnation.recv_cold, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨rc, -, h⟩ := bind_ok_inv h
-    exact ⟨rc, (ok_inj h).symm⟩
+    (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
+    c' = c ∨ ∃ n : Usize,
+      c' = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
+        0 < n.val ∧ n.val ≤ c.early.len.val := by
+  unfold arrive.Conn.hold_fin at run
+  split at run
+  · exact Or.inl (ok_inj run).symm
+  · obtain ⟨rows, _, run⟩ := bind_ok_inv run
+    obtain ⟨result, scan, run⟩ := bind_ok_inv run
+    rcases hold_fin_scan _ _ _ rows _ _ result (Nat.le_refl _) scan with same | kept
+    · rw [same] at run
+      exact Or.inl (ok_inj run).symm
+    · obtain ⟨n, actual, positive, within⟩ := kept
+      rw [actual] at run
+      exact Or.inr ⟨n, (ok_inj run).symm, positive, within⟩
+
+theorem hold_fin_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (at_ : U64)
+    (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
+    ∃ rc len, c' = { c with incarnation.recv_cold := rc, early.len := len } := by
+  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨n, rfl, _, _⟩
+  · exact ⟨_, _, rfl⟩
+  · exact ⟨_, n, rfl⟩
+
+/-- The stored-FIN scan only indexes the active early-run entries. -/
+theorem hold_fin_returns {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (at_ : U64)
+    (fits : c.early.len.val ≤ (lwE.view c.early.rows).length) :
+    ∃ next, arrive.Conn.hold_fin bR bM eR eM c at_ = ok next ∧ next.state = c.state := by
+  unfold arrive.Conn.hold_fin
+  split
+  · exact ⟨_, rfl, rfl⟩
+  · rw [lwE.as_ref, bind_ok]
+    have scan : ∀ fuel : Nat, ∀ i : Usize, c.early.len.val - i.val ≤ fuel →
+        ∃ mark, arrive.Conn.hold_fin_loop c.incarnation.recv_cold.early_fin c.early.len at_
+          (lwE.view c.early.rows) i = ok mark := by
+      intro fuel
+      induction fuel with
+      | zero =>
+        intro i left
+        unfold arrive.Conn.hold_fin_loop
+        have done : ¬ i < c.early.len := fun h => by
+          have below : i.val < c.early.len.val := h
+          omega
+        simp only [done, ↓reduceIte]
+        exact ⟨_, rfl⟩
+      | succ fuel ih =>
+        intro i left
+        unfold arrive.Conn.hold_fin_loop
+        split
+        · rename_i live
+          have below : i.val < c.early.len.val := live
+          obtain ⟨r, run, _⟩ := ok_of_spec
+            (Slice.index_usize_spec (lwE.view c.early.rows) i (by omega))
+          rw [run, bind_ok]
+          have bound := c.early.len.hBounds
+          obtain ⟨j, step, index⟩ := ok_of_spec
+            (UScalar.add_spec (x := i) (y := 1#usize) (by
+              rw [UScalar.max_def]
+              have one : (1#usize : Usize).val = 1 := rfl
+              omega))
+          split
+          · rw [step, bind_ok]
+            exact ⟨_, rfl⟩
+          · rw [step, bind_ok]
+            apply ih j
+            have one : (1#usize : Usize).val = 1 := rfl
+            omega
+        · exact ⟨_, rfl⟩
+    obtain ⟨⟨mark, len⟩, run⟩ := scan _ 0#usize (Nat.le_refl _)
+    rw [run, bind_ok]
+    exact ⟨_, rfl, rfl⟩
 
 /-- A successful cold-mask refresh changes only its summary byte. -/
 theorem refresh_cold_mask_result {B E : Type}

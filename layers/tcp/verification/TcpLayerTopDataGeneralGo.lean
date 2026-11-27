@@ -3080,7 +3080,7 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       · rw [← ok_inj hc3]
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTopCloseArriveTextSpec.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | eq <;>
+        rcases TcpLayerTopCloseArriveTextSpec.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, eq, _, _⟩ <;>
           rw [eq]
       · rw [← ok_inj hc3]
   split at h
