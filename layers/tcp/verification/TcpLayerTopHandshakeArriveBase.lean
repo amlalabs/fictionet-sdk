@@ -764,6 +764,32 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
+theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
+    {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
+    (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
+    s'.clock = s.clock := by
+  unfold Tcp.owe_with_ts at howe
+  obtain ⟨⟨places, back⟩, -, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+  change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
+  split at howe
+  · rw [← TcpLayerScoreboard.ok_inj howe]
+  · cases reply with
+    | None => rw [← TcpLayerScoreboard.ok_inj howe]
+    | Reset sq =>
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      rw [← TcpLayerScoreboard.ok_inj howe]
+    | ResetAck ak =>
+      simp only [lift, bind_ok] at howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
+      rw [← TcpLayerScoreboard.ok_inj howe]
+
 end TcpLayerTopHandshakeArriveBase
 
 namespace TcpLayerTopCloseHelpers
@@ -806,3 +832,28 @@ theorem network_of_endsToPair {e : conn.Ends} {p : Lookup.Pair AddressesRoutes.A
   | V6 l r => simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
 
 end TcpLayerTopCloseHelpers
+
+namespace TcpLayerTopCloseArriveUntaken
+
+theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {sy : Syns} {ce : Bool} {r : Arrived}
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hsy : syns_of dg = ok sy)
+    (hce : ce_of net dg = ok ce)
+    (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
+    (unicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) ||
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
+  apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'
+    haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
+  cases ce
+  · simpa [Tcp.take_with_ce] using ht
+  · exact ht
+
+end TcpLayerTopCloseArriveUntaken
