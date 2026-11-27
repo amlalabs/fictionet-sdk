@@ -62,7 +62,7 @@ theorem send_mss_for_total {B E : Type}
     (c : conn.Conn B E) (mss : Option U16) (stamps : Bool) :
     ∃ v : U64, arrive.Conn.send_mss_for bR bM eR eM c mss stamps = ok v := by
   have step : ∀ {α β : Type} {x : Result α} {f : α → Result β},
-      (∃ a, x = ok a) → (∀ a, ∃ b, f a = ok b) → ∃ b, (x >>= f) = ok b := by
+      (∃ a, x = ok a) → (∀ a, ∃ b, f a = ok b) → ∃ b, Aeneas.Std.bind x f = ok b := by
     intro α β x f hx hf
     obtain ⟨a, rfl⟩ := hx
     obtain ⟨b, hb⟩ := hf a
@@ -237,12 +237,15 @@ theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow : Type}
     obtain ⟨ack, lift, resetEq⟩ :=
       TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
         update.at_row state unaLimit
-    rw [resetEq, flags, noRst, if_neg Bool.false_ne_true]
+    rw [resetEq, flags, noRst]
     by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · rw [wireAck] at lift
-      rw [ackSet, if_pos rfl]
-      exact congrArg ok (acceptable ackSet ack lift)
-    · rw [Bool.eq_false_iff.mpr ackSet, if_neg Bool.false_ne_true]
+      have good := acceptable ackSet ack lift
+      rw [ackSet]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact congrArg ok good
+    · rw [Bool.eq_false_iff.mpr ackSet]
+      simp only [Bool.false_eq_true, ↓reduceIte]
   have frame : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss sg.stamps.isSome =
@@ -362,7 +365,7 @@ private theorem same_decoded {proto : U8} {dg : fictionet_interface_datagrams.Da
     ∀ {proto' : U8} {dg' : fictionet_interface_datagrams.Datagram (Slice U8)}
       {src' dst' : fictionet_core.addresses.Address} {net' : fictionet_proto_tcp.segment.Network}
       {bytes' : Slice U8} {decoded' : fictionet_proto_tcp.segment.Decoded},
-      (Bl.Upward (.Transport proto dg) : Bl) = .Upward (.Transport proto' dg') →
+      ((.Upward (.Transport proto dg) : Bl)) = .Upward (.Transport proto' dg') →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg' = ok (src', dst') →
       network_of src' dst' = ok (some net') →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg' = ok bytes' →
