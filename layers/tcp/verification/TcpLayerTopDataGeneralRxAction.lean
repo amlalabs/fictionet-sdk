@@ -57,7 +57,7 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
        else
          x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb key).rfc5961Syn = true ∧
-           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.action) ∨
+           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
@@ -148,7 +148,7 @@ theorem synced_rst_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     (hrst : x.seg.header.flags.rst = true) (hseq : x.seg.header.seq ≠ x.d.rcvNxt)
     (hwin : rstInCurrentWindow 0 (effectiveRcvWnd a p x)
       ((x.seg.header.seq - x.d.rcvNxt).toNat : Int))
-    (hact : ChallengeOk (tcpLocalConfigOf rb key) act) :
+    (hact : ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled act) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Rst = true := rfl
@@ -174,7 +174,7 @@ theorem synced_syn (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synchronized)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (hact : ChallengeOk (tcpLocalConfigOf rb key) act) :
+    (hact : ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled act) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
