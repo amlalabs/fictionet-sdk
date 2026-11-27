@@ -17,7 +17,7 @@ by `Server::answer` on `Transport::Udp` and sent back between the endpoints
   the owners of its NS records below the origin that are not below another
   such owner, and its configured data is its record rows.
 * `respOf`: the responder the run is judged as: the receiver profile of
-  `Dns.decode`, the interface addresses it replies from, QUERY its only
+  `Dns.decodeLenient` (RFC 3597 4), the interface addresses it replies from, QUERY its only
   OPCODE, no recursion, nothing it vouches for, and the UDP payload it
   offers.
 * `CallServes`: the queries one call serves, as `Dns.Run.Served` records:
@@ -125,13 +125,15 @@ noncomputable def dataOf (s : responder.Server M Z R B O S X) : Dns.Run.ServedDa
 
 end View
 
-/-- The responder a run is judged as: it reads queries as `Dns.decode` does,
+/-- The responder a run is judged as: it reads queries as `Dns.decodeLenient`
+does (the receiver RFC 3597 4 recommends, the one `read::read` runs: its
+`whole` is exactly `Dns.decodeLenient` accepting, `DnsResponderRead.read_rfc`),
 replies from the interface's addresses, implements QUERY only (the
 default), offers no recursion (the default), vouches for nothing, and
 offers `config.udp_payload` octets over UDP. Its zones and held RRs are
 each query's `dataOf`. -/
 def respOf (config : responder.Config) (addresses : Slice Address) : Dns.Run.Responder :=
-  { opq := false
+  { opq := true
     authentic := fun _ => False
     permitted := fun a => a ∈ ownOf addresses
     addresses := ownOf addresses

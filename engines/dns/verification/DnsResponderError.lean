@@ -236,6 +236,9 @@ theorem stage_opt_spec (MI : responder.Memory M Z R B O S X) (self : responder.S
           { self with arenas := { self.arenas with stage := t } },
           { reply with staged := 1#usize }) ∧
       ttl.val = reply.rcode.val / 16 * 2 ^ 24 + (if d then 2 ^ 15 else 0) ∧
+      d = (match Q.opt with
+        | none => false
+        | some o => (o.ttl.val / 2 ^ 15 % 2 == 1)) ∧
       MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st1 ∧
       st1.length = st.length ∧ st1.val = st.val.set 0 0#u8 := by
   obtain ⟨t, st1, hs, ht, hl, hv⟩ := stage_root MI self reply st hlaw hst hlen hstg
@@ -244,17 +247,28 @@ theorem stage_opt_spec (MI : responder.Memory M Z R B O S X) (self : responder.S
   have h10 : (1#usize : Std.Usize) + 0#usize = ok 1#usize := usize_add_eq _ _ _ (by simp)
   cases hqo : Q.opt with
   | none =>
-    refine ⟨t, st1, false, t0, ?_, by simp [ht0v], ht, hl, hv⟩
+    refine ⟨t, st1, false, t0, ?_, by simp [ht0v], rfl, ht, hl, hv⟩
     unfold responder.write.Server.stage_opt
     simp [lift, hs, hblk, hqo, h01, h10, hi1, ht0, optRecord]
   | some o =>
-    obtain ⟨i, hi, -⟩ := ok_of_spec
+    obtain ⟨i, hi, hiv, -⟩ := ok_of_spec
       (UScalar.ShiftRight_IScalar_spec (x := o.ttl) (y := 15#i32) (by decide) (by decide))
+    have hiv' : i.val = o.ttl.val / 2 ^ 15 := by
+      rw [hiv, Nat.shiftRight_eq_div_pow]; rfl
+    have hand : (i &&& 1#u32).val = o.ttl.val / 2 ^ 15 % 2 := by
+      rw [UScalar.val_and, show (1#u32).val = 1 from rfl, hiv',
+        show (1 : Nat) = 2 ^ 1 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
     by_cases hb : i &&& 1#u32 = 1#u32
-    · refine ⟨t, st1, true, t0 ||| 32768#u32, ?_, by simp [ht0v, horv], ht, hl, hv⟩
+    · have hd : (o.ttl.val / 2 ^ 15 % 2 == 1) = true := by
+        rw [← hand, hb]; rfl
+      refine ⟨t, st1, true, t0 ||| 32768#u32, ?_, by simp [ht0v, horv], by simp [hqo]; simpa using hd, ht, hl, hv⟩
       unfold responder.write.Server.stage_opt
       simp [lift, hs, hblk, hqo, h01, h10, hi1, ht0, responder.read.Opt.dnssec_ok, hi, hb, optRecord]
-    · refine ⟨t, st1, false, t0, ?_, by simp [ht0v], ht, hl, hv⟩
+    · have hd : (o.ttl.val / 2 ^ 15 % 2 == 1) = false := by
+        have : (i &&& 1#u32).val ≠ 1 := fun h => hb (UScalar.eq_of_val_eq (by rw [h]; rfl))
+        rw [hand] at this
+        simpa using this
+      refine ⟨t, st1, false, t0, ?_, by simp [ht0v], by simp [hqo]; simpa using hd, ht, hl, hv⟩
       unfold responder.write.Server.stage_opt
       simp [lift, hs, hblk, hqo, h01, h10, hi1, ht0, responder.read.Opt.dnssec_ok, hi, hb, optRecord]
 
@@ -351,8 +365,8 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
     (hout : (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)).length
       ≤ out.length)
     (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ n self' out', responder.write.Server.emit MI self Q reply false count out =
-        ok (.Reply n, self', out') ∧
+    ∃ n sc' out', responder.write.Server.emit MI self Q reply false count out =
+        ok (.Reply n, { self with scratch := sc' }, out') ∧
       n.val = (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)).length ∧
       (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
         Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) := by
@@ -395,7 +409,7 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
   | Err e => exact absurd hfits hres
   | Ok w =>
     obtain ⟨n, w', out', hw, hn, htake, -⟩ := hres.2.2 out hout hout'
-    refine ⟨n, { self with scratch := sc' }, out', ?_, hn, htake⟩
+    refine ⟨n, sc', out', ?_, hn, htake⟩
     have hc1 : ¬ count > Slice.len rows := by scalar_tac
     have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
     have hc3 : ¬ (0#usize : Std.Usize) > count := by scalar_tac
@@ -551,7 +565,22 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
         r.rcode = rcode.val ∧ r.header.qr = true ∧ r.header.id.val = Q.id.val ∧
         r.header.opcode.val = Q.flags.val / 2048 % 16 ∧ r.header.aa = false ∧ r.header.tc = false ∧
         r.header.ra = false ∧ r.header.rd = (Q.flags.val / 256 % 2 == 1) ∧
-        r.question = [] ∧ r.answer = [] ∧ r.authority = [] ∧ r.opt?.isSome = b ∧ Dns.SenderRules r := by
+        r.question = [] ∧ r.answer = [] ∧ r.authority = [] ∧ r.opt?.isSome = b ∧ Dns.SenderRules r ∧
+        (∃ oo, r = headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf oo) ∧
+          length.val = (Dns.Encode.message r).length ∧
+          (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take length.val = Dns.Encode.message r ∧
+          Dns.Wire.MessageFits r ∧
+          ∀ o, oo = some o → o.udpPayloadSize.val = self.config.udp_payload.val ∧
+            o.extendedRcode.val = rcode.val / 16 ∧ o.version.val = 0 ∧ o.z.val = 0 ∧ o.options = [] ∧
+            o.dnssecOk = (match Q.opt with
+              | none => false
+              | some op => (op.ttl.val / 2 ^ 15 % 2 == 1))) ∧
+        ∃ t t2 sc, self' = { self with arenas := { self.arenas with stage := t, sections := t2 }, scratch := sc } ∧
+          (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
+            ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length) ∧
+          (∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rs →
+            ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
+              rs'.length = rs.length) := by
   obtain ⟨-, -, -, -, hls, hlx⟩ := hlaw
   obtain ⟨st, hst, hst1, hstm⟩ := hstage
   obtain ⟨rows, hrows, hrows1⟩ := hsect
@@ -574,14 +603,17 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     have hlen : (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val rcode.val)
         (addsOf none))).length = 12 := by
       simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf, Dns.Wire.length_beBytes]
-    obtain ⟨n, self', out', he, hn, htake⟩ := emit_spec MI self Q
+    obtain ⟨n, sc', out', he, hn, htake⟩ := emit_spec MI self Q
       { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
         qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := false, glue := 0#usize,
         extra := 0#usize, blocked := false, staged := 0#usize }
       0#usize out st rows (Slice.new Std.U8) (addsOf none) rfl rfl rfl rfl hst (by simp) hstm hrows
       (by simp) (by simp) (by simp [addsOf]) ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
-    refine ⟨n, self', out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf none),
-      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend⟩
+    refine ⟨n, _, out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf none),
+      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend,
+      ⟨none, rfl, hn, htake, hfits, fun o h => by cases h⟩,
+      self.arenas.stage, self.arenas.sections, sc', rfl,
+      fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩
     · have hle : (12#usize : Std.Usize) ≤ room := by scalar_tac
       unfold responder.write.Server.finish
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
@@ -591,7 +623,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       exact Dns.Wire.decode_message false hfits
   | true =>
     -- OPT: staged, put at row 0, then the header and OPT.
-    obtain ⟨t, st1, d, ttl, hso, httl, hst1', hl1, hv1⟩ := stage_opt_spec MI self Q
+    obtain ⟨t, st1, d, ttl, hso, httl, hdo, hst1', hl1, hv1⟩ := stage_opt_spec MI self Q
       { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
         qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
         extra := 0#usize, blocked := false, staged := 0#usize } st hls hst hst1 rfl rfl hrc16
@@ -641,7 +673,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       (rows.set 0#usize (optRecord self.config.udp_payload ttl)) (optRecord self.config.udp_payload ttl)
       hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
       (by simp) rfl rfl
-    obtain ⟨n, self', out', he, hn, htake⟩ := emit_spec MI
+    obtain ⟨n, sc', out', he, hn, htake⟩ := emit_spec MI
       { self with arenas := { self.arenas with stage := t, sections := t2 } } Q
       { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
         qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
@@ -652,8 +684,13 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       (by simp only [show (1#usize : Std.Usize).val = 1 from rfl]; rw [hrow0]
           exact List.Forall₂.cons hamean List.Forall₂.nil)
       ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
-    refine ⟨n, self', out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf (some o)),
-      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend⟩
+    refine ⟨n, _, out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf (some o)),
+      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend,
+      ⟨some o, rfl, hn, htake, hfits, fun o' h => by
+        cases h; exact ⟨rfl, rfl, rfl, rfl, rfl, hdo⟩⟩,
+      t, t2, sc', rfl,
+      fun st' h => by rw [hst, ok.injEq] at h; subst h; exact ⟨st1, hst1', hl1⟩,
+      fun rs h => by rw [hrows, ok.injEq] at h; subst h; exact ⟨_, hrows2, by simp⟩⟩
     · have hle : (23#usize : Std.Usize) ≤ room := by scalar_tac
       have hnl : ¬ room.val < 23 := by omega
       unfold responder.write.Server.finish

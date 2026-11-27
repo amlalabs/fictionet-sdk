@@ -124,8 +124,17 @@ package engineDns where
 -- The UDP and TCP call contracts from one answer contract (udp_reply, serve's
 -- framing loop).
 @[default_target] lean_lib DnsResponderLift
+-- What the responder knows of a query that decodes: its OPT record and header
+-- as the decoded message has them.
+@[default_target] lean_lib DnsResponderQuery
+-- What a reply must show to serve its query (Dns.Run.ServedOk), from the
+-- reply's header, sections and the full response it truncates.
+@[default_target] lean_lib DnsResponderServed
 -- Server::answer against AnswerServes, branch by branch.
 @[default_target] lean_lib DnsResponderAnswer
 -- The responder's store invariant: Server::new establishes it, add_zone,
 -- add_record and block keep it (RFC 1034 3.6.2; RFC 2181 5.2, 6, 10.1; RFC 6672 2.4).
 @[default_target] lean_lib DnsResponderStore
+-- The header-only answers to queries that decode (NOTIMP/BADVERS for other
+-- OPCODEs, FORMERR for QDCOUNT above 1, FORMERR/BADVERS for no question).
+@[default_target] lean_lib DnsResponderBare
