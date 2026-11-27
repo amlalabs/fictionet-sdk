@@ -461,20 +461,14 @@ theorem runs_add_at_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
       (lwE.view r'.rows).length = (lwE.view r.rows).length ∧
       (o = none → r'.len = r.len) ∧
       (∀ idx, o = some idx → idx.val < r'.len.val) := by
-  obtain ⟨back, hmut, hback⟩ := lwE.as_mut r.rows
+  obtain ⟨_, hmut, _⟩ := lwE.as_mut r.rows
   have hlen : r.len.val ≤ (lwE.view r.rows).length := hinv.1
   obtain ⟨at_, left, s1, hadd, hnone, hsome⟩ := assemble_add_at_total (lwE.view r.rows) r.len start stop hlen
-  have hok_at : assemble.Runs.add_at eR eM r start stop = ok (at_, { rows := back s1, len := left }) := by
-    unfold assemble.Runs.add_at
-    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
-  have hok_add : assemble.Runs.add eR eM r start stop =
-      ok (core.option.Option.is_some at_, { rows := back s1, len := left }) := by
-    unfold assemble.Runs.add
-    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
-  obtain ⟨hinv', hcap'⟩ :=
-    TcpLayerSackInv.runs_add_inv lwE r { rows := back s1, len := left }
-      (core.option.Option.is_some at_) start stop lo hi hinv hlo hhi hok_add
-  exact ⟨at_, { rows := back s1, len := left }, hok_at, hinv', hcap', hnone, hsome⟩
+  have run := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop hmut hadd
+  dsimp only at run
+  obtain ⟨inv, capacity⟩ :=
+    TcpLayerSackInv.runs_add_at_inv lwE r _ at_ start stop lo hi hinv hlo hhi run
+  exact ⟨at_, _, run, inv, capacity, hnone, hsome⟩
 
 /-- Total spec for `assemble.Runs.add`: succeeds whenever `RunsInv` holds,
 preserving `RunsInv` and backing capacity. -/
@@ -484,16 +478,11 @@ theorem runs_add_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
     ∃ b r', assemble.Runs.add eR eM r start stop = ok (b, r') ∧
       TcpLayerSackInv.RunsInv lwE r' lo hi ∧
       (lwE.view r'.rows).length = (lwE.view r.rows).length := by
-  obtain ⟨back, hmut, _⟩ := lwE.as_mut r.rows
-  have hlen : r.len.val ≤ (lwE.view r.rows).length := hinv.1
-  obtain ⟨at_, left, s1, hadd, _, _⟩ := assemble_add_at_total (lwE.view r.rows) r.len start stop hlen
-  have hok : assemble.Runs.add eR eM r start stop =
-      ok (core.option.Option.is_some at_, { rows := back s1, len := left }) := by
-    unfold assemble.Runs.add
-    simp only [hmut, bind_ok, uncurry_apply_pair, hadd]
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_add_inv lwE r { rows := back s1, len := left }
-    (core.option.Option.is_some at_) start stop lo hi hinv hlo hhi hok
-  exact ⟨core.option.Option.is_some at_, { rows := back s1, len := left }, hok, hinv', hcap'⟩
+  obtain ⟨at_, result, run, inv, capacity, _, _⟩ :=
+    runs_add_at_total eR eM lwE r start stop lo hi hinv hlo hhi
+  refine ⟨core.option.Option.is_some at_, result, ?_, inv, capacity⟩
+  unfold assemble.Runs.add
+  simp only [run, bind_ok, uncurry_apply_pair]
 
 private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize)
     (hlen : len.val ≤ rows.length) (max : U64) :
