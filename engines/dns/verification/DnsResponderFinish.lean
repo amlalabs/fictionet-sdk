@@ -1307,4 +1307,57 @@ theorem qmean_of_flat (bytes : Slice Std.U8) (rp : responder.write.Reply) (qn : 
   rw [spec_eq]
   simpa [hl] using hd
 
+/-- A reply staged before `finish`: as `Staged`, with the question written in
+full at the stage's front, room in the stage for OPT, and the OPT row's
+place (when there is OPT) left for `finish` to fill. -/
+def PreStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (qs : List Dns.Question) (an ns : List Dns.RR) (ar : List Dns.RR) :
+    Prop :=
+  ∃ st rows, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+    MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧
+    rp.staged.val + 7 ≤ st.length ∧ st.length + 65600 ≤ Usize.max ∧ 1 ≤ rows.length ∧
+    an.length = rp.answers.val ∧ ns.length = rp.authorities.val ∧
+    ar.length = rp.glue.val + rp.extra.val ∧
+    rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val ≤
+      rows.length ∧
+    (rp.echo = true → ∃ qn t c, qs = [⟨qn, t, c⟩] ∧
+      Dns.Wire.At (wireOf (st.val.take rp.staged.val)) 0 qn.flat ∧
+      rp.qname_len.val = qn.flat.length ∧ qn.Valid ∧ t.val = rp.qtype.val ∧ c.val = rp.qclass.val) ∧
+    (rp.echo = false → qs = []) ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val)) (rows.val.slice 0 rp.answers.val) an ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice rp.answers.val (rp.answers.val + rp.authorities.val)) ns ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))
+        (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val))
+      ar
+
+theorem question_parts (bytes : Slice Std.U8) (rp : responder.write.Reply) (qs : List Dns.Question)
+    (he : rp.echo = true → ∃ qn t c, qs = [⟨qn, t, c⟩] ∧
+      Dns.Wire.At (wireOf bytes.val) 0 qn.flat ∧
+      rp.qname_len.val = qn.flat.length ∧ qn.Valid ∧ t.val = rp.qtype.val ∧ c.val = rp.qclass.val)
+    (hn : rp.echo = false → qs = []) :
+    List.Forall₂ (DnsEncAccept.QMean bytes) (questionOf rp) qs ∧
+      (qs.flatMap Dns.Encode.question).length = (if rp.echo then rp.qname_len.val + 4 else 0) := by
+  cases hecho : rp.echo with
+  | false =>
+    rw [hn hecho]
+    simp [questionOf, hecho]
+  | true =>
+    obtain ⟨qn, t, c, rfl, hat, hl, hv, ht, hc⟩ := he hecho
+    refine ⟨?_, ?_⟩
+    · simp only [questionOf, hecho, ↓reduceIte]
+      exact List.Forall₂.cons (qmean_of_flat bytes rp qn t c hat hl hv ht hc) List.Forall₂.nil
+    · simp [question_length, hl]
+
+/-- Without OPT, a reply staged before `finish` is staged. -/
+theorem staged_of_pre (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (qs : List Dns.Question) (an ns ar : List Dns.RR)
+    (hp : PreStaged MI s rp qs an ns ar) (hopt : rp.opt = false) :
+    Staged MI s rp qs an ns none ar := by
+  obtain ⟨st, rows, hst, hrows, hstg, hmax, -, han, hns, har, hcnt, he, hn, hA, hN, hR⟩ := hp
+  obtain ⟨hq, hql⟩ := question_parts (bytesOf st rp.staged.val) rp qs (by simpa using he) hn
+  exact ⟨st, rows, hst, hrows, by omega, hmax, han, hns, har, by simp [hopt], hcnt, hq, hql, hA, hN,
+    (fun o h => by cases h), hR⟩
+
 end DnsResponderFinish
