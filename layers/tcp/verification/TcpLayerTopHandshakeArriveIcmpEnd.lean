@@ -4792,6 +4792,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               case agreed => exact (kept (by simp)).elim
                               case congestion => exact (kept (by simp)).elim
                               case now => exact Nat.le_refl _
+                              case offerTs => rfl
                               all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
                             have congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic := by
                               obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -4904,10 +4905,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 apply Nat.le_trans _ (Nat.le_max_left _ _)
                                 exact hRel.clock_inv.deferred_clock (by rwa [← deferredMask])
                               · intro j otherRow slot
+                                have sameNow : row1.now = row.now := by rw [rowShape]
                                 rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
                                   ⟨rfl, rfl⟩ | ⟨_, previousSlot⟩
-                                · have sameNow : row1.now = row.now := by rw [rowShape]
-                                  rw [sameNow]
+                                · rw [sameNow]
                                   exact Nat.le_trans
                                     (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
                                 · exact Nat.le_trans
