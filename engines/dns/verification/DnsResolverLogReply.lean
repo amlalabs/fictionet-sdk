@@ -363,4 +363,136 @@ theorem remove_server_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [hc] at this
     omega
 
+theorem consume_attempt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot : Usize) (route : Route) (id : U16) (h : J m tr s)
+    (hp : LivePos s at_ slot) :
+    Ok (retry.Dns.consume_attempt s slot route id) (J m tr) := by
+  intro s' h'
+  unfold retry.Dns.consume_attempt at h'
+  ok_simp h'
+  obtain ⟨row, back, hmut, i, a, -, rfl⟩ := h'
+  obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+  refine h.write at_ slot hp.1 hp.2 hsL _ ?_ rfl rfl rfl
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem server_fault_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot server : Usize) (route : Route) (id : U16) (h : J m tr s)
+    (hp : LivePos s at_ slot) :
+    Ok (retry.Dns.server_fault s at_ slot server route id) (J m tr) := by
+  intro s' h'
+  unfold retry.Dns.server_fault at h'
+  ok_simp h'
+  obtain ⟨s1, hs1, h'⟩ := h'
+  obtain ⟨h1, ho1⟩ := remove_server_J s at_ slot server h hp s1 hs1
+  split at h'
+  · rename_i hc
+    exact consume_attempt_J s1 at_ slot route id h1 (hp.congr (ho1 hc) hc) s' h'
+  · rw [ok_eq_ok] at h'; subst h'; exact h1
+
+theorem record_rtt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (slot : Usize) (route : Route) (h : J m tr s) :
+    Ok (rtt.Dns.record_rtt s slot route) (J m tr) := by
+  intro s' h'
+  unfold rtt.Dns.record_rtt at h'
+  split at h'
+  · ok_simp h'
+    obtain ⟨o, -, h'⟩ := h'
+    split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+    · unfold rtt.Dns.remember at h'
+      ok_simp h'
+      obtain ⟨sl, -, sl1, -, sl2, -, rfl⟩ := h'
+      exact ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), h.2.1, h.2.2⟩
+  · rw [ok_eq_ok] at h'; subst h'; exact h
+
+/-- The live row at list position `at_` has request `r`. -/
+def ReqAt {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usize) (r : Lookup S) : Prop :=
+  ∃ p, (live s.lookups)[at_.val]? = some p ∧ p.request = r
+
+/-- A row write at a live position keeps that position's request. -/
+theorem write_req {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
+    (at_ slot : Usize) (hp : LivePos s at_ slot) (hsL : slot.val < L.val) (p' : Pending S A)
+    (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
+    (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
+    (r : Lookup S) (hr : ReqAt s at_ r) : ReqAt s' at_ r := by
+  obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2
+  have hpl : (live s.lookups)[at_.val]? = some
+      (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
+    rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
+      List.getElem?_eq_getElem]
+  obtain ⟨p, hp', hpr⟩ := hr
+  rw [hpl] at hp'; cases hp'
+  refine ⟨p', ?_, hsame.1.trans hpr⟩
+  rw [hl]
+  have := set_live s.lookups hsl slot p' at_.val o ho hso
+  simp only [hp.1, ↓reduceIte] at this
+  rw [this, List.getElem?_set_self (by rw [live_length _ hsl]; exact hp.1)]
+
+theorem spend_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Usize)
+    (hsl : SlotsOk s.lookups) (hp : LivePos s at_ slot) (r : Lookup S) (hr : ReqAt s at_ r) :
+    Ok (retry.Dns.spend s slot) (fun s' => ReqAt s' at_ r ∧ s'.now = s.now) := by
+  intro s' h'
+  unfold retry.Dns.spend at h'
+  ok_simp h'
+  obtain ⟨row, back, hmut, h'⟩ := h'
+  obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+  split at h'
+  · ok_simp h'
+    obtain ⟨i, -, i1, -, rfl⟩ := h'
+    refine ⟨write_req hsl at_ slot hp hsL _ ?_ rfl r hr, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
+  · rw [ok_eq_ok] at h'; subst h'
+    exact ⟨write_req hsl at_ slot hp hsL _ ⟨rfl, rfl, rfl⟩ rfl r hr, rfl⟩
+
+theorem restart_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Usize)
+    (hsl : SlotsOk s.lookups) (hp : LivePos s at_ slot) (r : Lookup S) (hr : ReqAt s at_ r) :
+    Ok (retry.Dns.restart s slot) (fun s' => ReqAt s' at_ r) := by
+  intro s' h'
+  unfold retry.Dns.restart at h'
+  ok_simp h'
+  obtain ⟨s1, hs1, row, back, hmut, rfl⟩ := h'
+  have hl1 : s1.lookups = s.lookups := by
+    unfold tick.Dns.clear_queries at hs1
+    ok_simp hs1
+    obtain ⟨p, -, hs1⟩ := hs1
+    split at hs1
+    · ok_simp hs1; obtain ⟨q, -, rfl⟩ := hs1; rfl
+    · rw [ok_eq_ok] at hs1; subst hs1; rfl
+  have hr1 : ReqAt s1 at_ r := by unfold ReqAt; rw [hl1]; exact hr
+  have hp1 : LivePos s1 at_ slot := hp.congr (by rw [hl1]) (by rw [hl1])
+  obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+  refine write_req (by rw [hl1]; exact hsl) at_ slot hp1 hsL _ ?_ rfl r hr1
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- `retry_classic` keeps `J`, the live position and its request. -/
+theorem retry_classic_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s) (hp : LivePos s at_ slot)
+    (r : Lookup S) (hr : ReqAt s at_ r) :
+    Ok (retry.Dns.retry_classic s slot) (fun s' => J m tr s' ∧ LivePos s' at_ slot ∧
+      s'.now = s.now ∧ ReqAt s' at_ r) := by
+  intro s' h'
+  unfold retry.Dns.retry_classic at h'
+  ok_simp h'
+  obtain ⟨s1, hs1, row, back, hmut, h'⟩ := h'
+  obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 hs1
+  have hr1 := restart_req s at_ slot h.1.slots hp r hr s1 hs1
+  have hp1 := hp.congr ho1 hc1
+  have hsL := (rows_index_mut _ _ _ _ hmut).1
+  set w : Dns L S A C Q P X := { s1 with
+    lookups := { s1.lookups with
+      rows := back ({ row with
+        round_count := 0#usize, edns := false, preferred := none } : Pending S A) } } with hwdef
+  have hpw : LivePos w at_ slot := hp1.congr rfl rfl
+  have hw : J m tr w := by
+    obtain ⟨-, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+    refine h1.write at_ slot hp1.1 hp1.2 hsL _ ?_ rfl rfl rfl
+    exact ⟨rfl, rfl, rfl⟩
+  have hrw : ReqAt w at_ r := by
+    obtain ⟨-, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+    refine write_req h1.1.slots at_ slot hp1 hsL _ ?_ rfl r hr1
+    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨h3, ho3, hc3⟩ := spend_J' w at_ slot hw hpw s' h'
+  obtain ⟨hr3, hn3⟩ := spend_req w at_ slot hw.1.slots hpw r hrw s' h'
+  exact ⟨h3, hpw.congr ho3 hc3, by rw [hn3]; exact hn1, hr3⟩
+
 end DnsResolverLog
