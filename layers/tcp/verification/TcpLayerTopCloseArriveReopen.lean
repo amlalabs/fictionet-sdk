@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
+import TcpLayerTopDataGeneralEnvTraceSyn
 
 /-! # Phase 3 (close): RFC 6191 §2 `TIME-WAIT` reopen arrival (`arrive_phase3_reopen`)
 
@@ -792,6 +793,8 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
       x_reop.d.timestampOffer = row.settings.offer_timestamps ∧
       ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
         inc.agreed (entries inc.log) x_reop ∧
+      (x_reop.d.queued = [] ∧ x_reop.d.ceHonored = false ∧ x_reop.d.throttled = false ∧
+        x_reop.d.hostThrottled = false) ∧
       RecvOk (netSwap (TcpSegmentRfc.netOf net))
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x_reop := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
@@ -894,7 +897,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     simp only [x_reop, Rx.seg, dgArrival, d, dPre, Segment.isSynAck, hack, Bool.and_false,
       Bool.false_and, Bool.or_false, beq_eq_false_iff_ne.mpr notProcess]
     split <;> simp
-  refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
   · simp [ChallengeArrivalOk, x_reop, d, dPre]
   refine ⟨hrec_net, by simp [x_reop, Rx.seg, dgArrival, d, dPre, hrst], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hnot_hs]; simp only [Bool.false_eq_true, ↓reduceIte]
@@ -942,6 +945,76 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     · unfold RcvNxtOk; rw [hrs]; exact hrs_nxt.symm
     · dsimp only [x_reop, d, dPre]; exact Nat.mul_pos (by decide) (Nat.pow_pos (by decide))
     · intro _ _ hproc; exact False.elim (notProcess hproc)
+
+/-- A stale eligible SYN supplies a silent receive observation for the old owner. -/
+theorem stale_reopen_observation {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {segSpec : TcpProtoSpec.Segment} {now : U64}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l) (notBefore : NotBeforeInv mem laws s cs l)
+    (active : ActiveRowInc mem laws s cs l i row inc) (timeWait : row.state = .TimeWait)
+    (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
+    (options : TcpSegmentRfc.Rep decoded.options segSpec.options)
+    (sequence : segSpec.header.seq = UInt32.ofNat seg.seq.val)
+    (flags : segSpec.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val)
+    (timestamps : seg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)))
+    (admitted : discardsSyn (dgArrival dg net segSpec) = false)
+    (localHost : (segSpec.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (scope : reopenTwScope row seg = true) (stale : TcpLayerTier1.timeWaitSynFresh row seg = false) :
+    ∃ x : Rx,
+      x.t = now.val ∧ x.bytes = tcpOcts bytes.val ∧ x.seg = segSpec ∧
+      x.arrival = dgArrival dg net segSpec ∧ x.d.action = .dropSilent ∧
+      x.d.timestampOffer = row.settings.offer_timestamps ∧
+      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+        inc.agreed (entries inc.log) x ∧
+      (x.d.queued = [] ∧ x.d.ceHonored = false ∧ x.d.throttled = false ∧ x.d.hostThrottled = false) ∧
+      RecvOk (netSwap (TcpSegmentRfc.netOf net))
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+  have matched := active.2.2.2
+  have four : HasFourTuple row.state := by rw [timeWait]; trivial
+  have noSynSent : row.state ≠ .SynSent := by rw [timeWait]; exact conn.State.noConfusion
+  have ⟨unaMax, _, _, _, _, _, _, issUna, _⟩ := timeWait_send_facts reads rows notBefore active timeWait
+  have issMax : row.send.iss.val < row.send.max.val := by rwa [← unaMax]
+  have synAcked := (matched.snd_sync four issMax).2.2.2.1
+  obtain ⟨receive, readReceive, _⟩ := matched.rcv_sync four noSynSent
+  have member := List.mem_of_getLast? active.2.2.1
+  obtain ⟨_, _, _, endpoint⟩ :=
+    (reads.1 (slotRecordId i row) matched.in_names).2.2.2.2.2.2.2.2 inc member
+  have valid := endpoint.2.2.2.2.1
+  have state := matched.state_sync four
+  rw [timeWait] at state
+  have ourSyn : ourSyns inc.proto ≠ [] := ourFinAcked_implies_ourSyns_ne_nil valid state.2.2.2
+  have peer : (peerSyn inc.proto).isSome = true := by
+    have readPeer := receiveState_isSome_iff_peerSyn_of_valid valid.2.2.2.2.2.2.2.2.2.2
+    change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at readPeer
+    rw [readReceive] at readPeer
+    exact readPeer.symm
+  have ready : established inc.agreed inc.proto = true := by
+    simp [established, peer, synAcked, issUna]
+  have seen : handshakeSeen inc.proto = true := by
+    unfold handshakeSeen
+    cases known : ourSyns inc.proto with
+    | nil => exact False.elim (ourSyn known)
+    | cons a l => simp [peer]
+  obtain ⟨_, _, _, agreedTs, _, settled⟩ := matched.agreed_sync four noSynSent
+  have nonempty : inc.proto ≠ [] := by
+    intro empty
+    rw [empty] at ourSyn
+    exact ourSyn rfl
+  have agreement := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid valid nonempty
+  have hTs := (TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled
+    agreement seen (settled ready)).2.2
+  have timestampAgreement : tsOkNow inc.agreed inc.proto =
+      (match row.agreed.stamps with | .On => true | .Off => false) :=
+    hTs.trans agreedTs
+  exact reopen_recvOk_old reads active timeWait wire options sequence flags timestamps
+    admitted localHost .dropSilent (.inr ⟨scope, stale, timestampAgreement, rfl⟩)
 
 /-- Construct the fresh reopened `Agreed` parameters `aNew` and `y_syn : Rx`
 and prove `RecvOk` + `AgreedOk`. -/
@@ -1857,7 +1930,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     rw [← hpair_eq, hsrcp_s]; unfold endsToPair; rw [hsp_eq]
   -- Construct `x_reop`, `y_syn`, `m`, `aNew`, `xTag`, `es`, `cs'`
   let net' := netSwap (TcpSegmentRfc.netOf net)
-  obtain ⟨x_reop, hxt, hxb, hxs, hxarr, hxact, hxoffer, hxchallenge, hrecv_old⟩ :=
+  obtain ⟨x_reop, hxt, hxb, hxs, hxarr, hxact, hxoffer, hxchallenge, _, hrecv_old⟩ :=
     reopen_recvOk_old hR hact htw hrec_net hrep hseq_s hfl_s hstmp_d hdis_f hloc_f
       .reopen (Or.inl ⟨hcan, Or.inl rfl⟩)
   let aNew : Agreed :=
@@ -3040,5 +3113,6 @@ theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
 
 #print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen
 #print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay
+#print axioms TcpLayerTopCloseArriveReopen.stale_reopen_observation
 
 end TcpLayerTopCloseArriveReopen
