@@ -156,13 +156,22 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
   have nativeState : c.incarnation.state = .Established := hest
   have hcst : ({ c with incarnation.state := conn.State.Established } : conn.Conn Bf Rn) = c := by
     rw [← nativeState]
+  have notSynSent : c.incarnation.state ≠ .SynSent := by
+    rw [nativeState]
+    exact conn.State.noConfusion
+  have synSentGuard : Tcp.syn_sent_unsent mem { s with
+        clock := c.now
+        rows := rows2
+        reports_owed := s.reports_owed || c.reports.pending
+        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ = ok false :=
+    TcpLayerTier1.syn_sent_unsent_false mem _ at_ c hrow2 (.inl notSynSent)
   have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
         clock := c.now
         rows := rows2
         reports_owed := s.reports_owed || c.reports.pending
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg decoded.options.mss =
       ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
     simp only [nativeState, Bool.and_false]
   obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -188,8 +197,8 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     (owedLaw laws).as_ref, hseg_eta]
   split
   all_goals
-    simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok, uncurry_apply_pair, nativeState,
-      hcst, hrw]
+    simp only [hwo, listenerGate, synSentGuard, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
+      uncurry_apply_pair, nativeState, hcst, hrw]
     cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
       simp [htos, hcs, hp, bind_ok, uncurry_apply_pair]
 
@@ -331,6 +340,7 @@ theorem route_general {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now : U64) (hstw : c.state ≠ .TimeWait)
+    (inactive : c.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited)
     (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((sg.flags &&& arrive.ACK) != 0#u8)) ||
@@ -339,7 +349,7 @@ theorem route_general {B E : Type}
       arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes decoded.options.sack
         decoded.options.sack_len ce := fun ends => by
   rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
-    ce now hstw]
+    ce now hstw inactive]
   exact ite_eq_left_of_eq_true _ _ (eq_true hsel)
 
 #print axioms route_general
@@ -367,7 +377,10 @@ theorem route_same_ack_pure {B E : Type}
   have hif {α : Type} {p : Prop} [Decidable p] (a b : α) (h : ¬ p) : (if p then a else b) = b := by
     simp [h]
   rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
-    ce now hstw]
+    ce now hstw (.inl (by
+      change c.state ≠ .SynReceived
+      rw [hest]
+      exact conn.State.noConfusion))]
   refine (hif _ _ ?_).trans ?_
   · exact fun hh => Bool.false_ne_true (hsel.symm.trans hh)
   · rw [arrive_open_same_ack_pure bR bM eR eM c sg bytes hest htext hge hlim hak]
@@ -3554,9 +3567,17 @@ theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
       unfold arrive.Conn.arrive_open_general_with
       rw [TcpLayerArrive.has_rst, bind_ok, hrst]
       simp only [↓reduceIte, hr, bind_ok]
-    · unfold arrive.Conn.arrive_open_general_with
+    · have inactive : c.state ≠ .SynReceived := by
+        rw [hest]
+        exact conn.State.noConfusion
+      have hunsent := TcpLayerArrive.syn_ack_unsent_false
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        c (.inl inactive)
+      unfold arrive.Conn.arrive_open_general_with
       rw [TcpLayerArrive.has_rst, bind_ok, hrst]
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.false_eq_true, ↓reduceIte, hunsent, bind_ok, not_false_eq_true,
+        decide_true, Bool.and_true]
       cases hs : c.agreed.stamps <;>
         simp only [TcpLayerTopDataGeneralOpenBranch.missingStamp, hs, Bool.false_and,
           Bool.true_and, Bool.false_eq_true] at hmissing
