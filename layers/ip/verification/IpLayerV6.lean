@@ -133,7 +133,7 @@ theorem v6_gather_finish_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
       sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
       holdNone := by show r_cur.holding = r_cur.count; rw [hhold_c, hcnt_c]; exact hinv_eff.holdNone,
-      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
+      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
       frozen := hinv_eff.frozen_of rfl rfl hcnt_c rfl hdm_c,
       sound := by
         intro k0 r0 hm0
@@ -1301,7 +1301,7 @@ theorem v6_gather_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             holdNone := by
               show r_f.holding = r_f.count
               rw [hhf, hcf, hholdx, hcntx, hhold0, hcnt0]; exact hinv.holdNone,
-            defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
+            defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
             frozen := hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0)),
             sound := fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1,
             v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1 }⟩
@@ -1544,7 +1544,7 @@ theorem v6_gather_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
             sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
             holdNone := ((hhold4.trans hhold0).trans hinv.holdNone).trans (hcnt4.trans hcnt0).symm,
-            defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
+            defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
             frozen := hinv_eff.frozen_of rfl rfl (hcnt4.trans hcnt0) rfl (hdm4.trans hdm0),
             sound := by
               intro k0 r0 hm0
@@ -2114,7 +2114,7 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ a h', v6.deliver mem s.host now h link false p = ok (a, h') ∧
       (match a with | .Held | .Refused _ => False | _ => True) ∧
       ((a = .Done ∧ h' = s.host ∧
-         q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
+         q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
          ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
        (∃ (ds : List StackBoundary.Frame) (q0 : Whole.State),
          Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -2264,7 +2264,7 @@ theorem v6_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               dsimp only at ha_out; rw [hout] at ha_out; unfold ReadUp6 at ha_out
               cases u with
               | Upward ua => cases ua <;> exact False.elim ha_out
-              | PathMtu _ _ | ProbeDue _ => exact False.elim ha_out
+              | ProbeDue _ _ => exact False.elim ha_out
             | transport pr' d' =>
               exact False.elim (by
                 obtain ⟨hri, _⟩ := hstep
@@ -2534,7 +2534,7 @@ abbrev ArriveBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧
   ((a = .Done ∧ s' = s ∧
-    q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
+    q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
     ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
      (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
    (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
