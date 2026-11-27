@@ -1956,6 +1956,12 @@ private abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
     (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
     ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now.val)
 
+/-- A silent ARP scan may append upper notices while preserving current IPv6 work. -/
+def ArpPreservesNdAt (c : _root_.Link.Calls.Config) (now : U64)
+    (before after : _root_.Link.Calls.State) : Prop :=
+  before.nd.missedDeadline = false → ¬ before.nd.Overdue c now.val →
+    after.nd = { before.nd with owedUp := after.nd.owedUp }
+
 private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     {index : Nat} {before after : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now index before after failed) :
@@ -1965,11 +1971,11 @@ private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
         after = { before with
           neighbours := after.neighbours
           owed_up := after.owed_up
-          owed_up_len := after.owed_up_len } := by
+          owed_up_len := after.owed_up_len } ∧ ArpPreservesNdAt c now q q' := by
   induction scan with
   | done s =>
     intro q inv clock
-    exact ⟨[], q, .nil rfl, by simp [ArpSilentAt], inv, rfl⟩
+    exact ⟨[], q, .nil rfl, by simp [ArpSilentAt], inv, rfl, fun _ _ => rfl⟩
   | skip _ _ _ ih =>
     intro q inv clock
     exact ih inv clock
@@ -1978,7 +1984,7 @@ private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     have member := List.mem_of_getElem? update.entry
     have three : row.sent.val = 3 := by rw [update.due.2.1]; unfold ARP_ATTEMPTS; rfl
     have attempted : 0 < row.sent.val := by omega
-    obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh⟩ := inv.flush_expired
+    obtain ⟨flush, q0, flushRun, quietFlush, _, inv0, fresh, ndFlush⟩ := inv.flush_expired_with_nd
     have absent : ¬ ∃ ea ∈ q0.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address := by
       rintro ⟨entry, found, _, same⟩
       have stale := (inv0.nb_arp_waiting row member update.due.1).2 attempted entry found same
@@ -1988,11 +1994,17 @@ private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
     obtain ⟨wanted, history⟩ := (inv0.nb_arp_attempts row member update.due.1).2 attempted
     obtain ⟨step, inv1, _, _⟩ := arpFailureUpdate_step inv0 update clock wanted history absent
     have clock' : updated.now = now := by rw [update.fields]; exact clock
-    obtain ⟨rest, q', restRun, quietRest, inv', frame⟩ := ih inv1 clock'
+    let failedState : _root_.Link.Calls.State :=
+      { q0 with
+        failed4 := (bytes4 row.address, min (2 ^ 64 - 1) (q0.arp.clock + 3000)) ::
+          q0.failed4.filter (fun entry => entry.1 != bytes4 row.address)
+        nd := { q0.nd with owedUp := q0.nd.owedUp ++ [.unreachable (bytes4 row.address)] } }
+    have failedInv : StateInv c updated failedState := inv1
+    obtain ⟨rest, q', restRun, quietRest, inv', frame, ndRest⟩ := ih failedInv clock'
     let ev : _root_.Link.Calls.Ev := .arpResolutionFailed (bytes4 row.address)
     have prefixRun : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (flush ++ [ev]) _ :=
       .snoc flushRun step
-    refine ⟨(flush ++ [ev]) ++ rest, q', runs_append prefixRun restRun, ?_, inv', ?_⟩
+    refine ⟨(flush ++ [ev]) ++ rest, q', runs_append prefixRun restRun, ?_, inv', ?_, ?_⟩
     · intro event found
       rcases List.mem_append.mp found with first | suffix
       · rcases List.mem_append.mp first with earlier | current
@@ -2009,7 +2021,17 @@ private theorem arp_failure_scan_runs {c : _root_.Link.Calls.Config} {now : U64}
           owed_up_len := final.owed_up_len } := frame
         _ = _ := by rw [update.fields]
 
-theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    · intro missed overdue
+      have ndSame : q0.nd = q.nd := ndFlush missed (by rwa [inv.clock_eq, clock])
+      have failedFrame : failedState.nd = { q.nd with owedUp := failedState.nd.owedUp } := by
+        have beforeFlush : failedState.nd = { q0.nd with owedUp := failedState.nd.owedUp } := rfl
+        rw [beforeFlush]
+        conv_rhs => rw [← ndSame]
+      have missed' : failedState.nd.missedDeadline = false := by rw [failedFrame]; exact missed
+      have overdue' : ¬ failedState.nd.Overdue c now.val := by rw [failedFrame]; exact overdue
+      rw [ndRest missed' overdue', failedFrame]
+
+theorem request_header_spec_with_nd {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
     ∃ o s' es q', fictionet_layer_link.Link.request_header Mem s = ok (o, s') ∧
       s' = { s with
@@ -2024,12 +2046,14 @@ theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       (o = none →
         (s.now.val < U64.max / 2 → s.now.val < s'.arp_due.val ∨ ExhaustedArpRow s') ∧
         (s'.arp_due.val = U64.max → s'.addresses_len.val = 0 ∨
-          ∀ n ∈ s'.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes))) := by
+          ∀ n ∈ s'.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes))) ∧
+      ArpPreservesNdAt c s.now q q' := by
   unfold fictionet_layer_link.Link.request_header
   by_cases early : s.now < s.arp_due
   · rw [ite_eq_left early]
     refine ⟨none, s, [], q, rfl, rfl, .nil rfl, by simp [ArpSilentAt], inv,
-      (fun _ impossible => by cases impossible), fun _ => ⟨fun _ => Or.inl early, fun never => ?_⟩⟩
+      (fun _ impossible => by cases impossible), (fun _ => ⟨fun _ => Or.inl early, fun never => ?_⟩),
+      fun _ _ => rfl⟩
     by_cases noLocal : s.addresses_len.val = 0
     · exact Or.inl noLocal
     · right
@@ -2040,12 +2064,12 @@ theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       omega
   · rw [ite_eq_right early]
     obtain ⟨scanned, failed, run, trace⟩ := fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
-    obtain ⟨es, q1, runs, quiet, scannedInv, frame⟩ := arp_failure_scan_runs trace inv rfl
+    obtain ⟨es, q1, runs, quiet, scannedInv, frame, ndQuiet⟩ := arp_failure_scan_runs trace inv rfl
     have now : scanned.now = s.now := by conv_lhs => rw [frame]
     rw [run, Std.bind_ok]
     obtain ⟨o, final, finished, fields, finalInv, available, absent⟩ :=
       request_header_after_scan_spec scannedInv
-    refine ⟨o, final, es, q1, ?_, ?_, runs, quiet, finalInv, ?_, ?_⟩
+    refine ⟨o, final, es, q1, ?_, ?_, runs, quiet, finalInv, ?_, ?_, ndQuiet⟩
     · rw [← now]
       exact finished
     · calc
@@ -2069,6 +2093,26 @@ theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       · have maxed := maxSpec timer
         rw [fields]
         exact maxed
+
+theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) :
+    ∃ o s' es q', fictionet_layer_link.Link.request_header Mem s = ok (o, s') ∧
+      s' = { s with
+        neighbours := s'.neighbours
+        owed_up := s'.owed_up
+        owed_up_len := s'.owed_up_len
+        arp_due := s'.arp_due } ∧
+      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
+      ArpSilentAt c s.now es ∧ StateInv c s' q' ∧
+      (∀ hd, o = some hd → hd = ⟨MIN_FRAME, (), 0#usize⟩ ∧
+        ∃ idx, fictionet_layer_link.Link.wanted Mem s' s'.now = ok idx ∧ idx.val < 8) ∧
+      (o = none →
+        (s.now.val < U64.max / 2 → s.now.val < s'.arp_due.val ∨ ExhaustedArpRow s') ∧
+        (s'.arp_due.val = U64.max → s'.addresses_len.val = 0 ∨
+          ∀ n ∈ s'.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes))) := by
+  obtain ⟨output, final, log, state, run, physical, runs, silent, valid, available, absent, _⟩ :=
+    request_header_spec_with_nd inv
+  exact ⟨output, final, log, state, run, physical, runs, silent, valid, available, absent⟩
 
 theorem request_spacing_append (l : List Nat) (t : Nat)
     (hpre : _root_.Link.Arp.RequestSpacing l) (h : ∀ x ∈ l, x + 1000 ≤ t) :
@@ -2189,7 +2233,10 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       (es.flatMap (_root_.Link.Calls.rfc c).up) = [] ∧
       (es.flatMap (_root_.Link.Calls.rfc c).down) = [.frame (out'.val.map _root_.Link.ofWire)] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧ s'.nd = s.nd ∧ s'.now = s.now ∧
+      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val → q'.nd = q.nd) ∧
+      (∀ e ∈ es, (_root_.Link.Calls.rfc c).down e ≠ [] →
+        ∀ t a opts ip icmp r w, e ≠ .dadNs t a opts ip icmp r w) := by
   obtain ⟨idx', hidx', -, hok, -⟩ := wanted_spec s s.now
   rw [hwanted, ok.injEq] at hidx'; subst hidx'
   obtain ⟨hpos, hunh, n, hn_get, hku, hwy, htries, hspaced⟩ := hok hidx_lt
@@ -2288,8 +2335,8 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         (by rw [hmk]; decide) (by rw [hku]; decide) haddr
   have hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
     intro u hu; rw [hu] at hunh; exact hunh
-  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0⟩ := inv.flush_expired
-  obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, -, inv1, hfresh1, hnone⟩ :=
+  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0, ndFlush⟩ := inv.flush_expired_with_nd
+  obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, ndForget, inv1, hfresh1, hnone⟩ :=
     inv0.forget_unkept n0.address hover hnot_cached hfresh0
   let es1 := es0 ++ esU
   have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
@@ -2569,7 +2616,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
           exact huni
         · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
           exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw }
-  refine ⟨s', out', es1 ++ [ev_req], q', hrun, hout'_len, .snoc hruns1 hstep_req, ?_, ?_, ?_, ?_, ?_, hinv'⟩
+  refine ⟨s', out', es1 ++ [ev_req], q', hrun, hout'_len, .snoc hruns1 hstep_req, ?_, ?_, ?_, ?_, ?_, hinv', rfl, rfl, ?_, ?_⟩
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).1)]; rfl
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.1)]; rfl
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.1)]; rfl
@@ -2580,6 +2627,26 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       · exact Or.inl h
       · exact Or.inr (by rw [h, inv.clock_eq])
     · simp only [List.mem_singleton] at h2; subst h2; exact Or.inr rfl
+  · intro missed overdue
+    have sameNd : q1.nd = q.nd := ndForget.trans (ndFlush missed (by rwa [inv.clock_eq]))
+    have clear : m = false := by
+      cases value : m with
+      | false => rfl
+      | true =>
+        exfalso
+        rcases hm.mp value with old | late
+        · rw [sameNd, missed] at old
+          cases old
+        · rw [sameNd] at late
+          exact overdue late
+    change { q1.nd with missedDeadline := m } = q.nd
+    rw [sameNd, clear, ← missed]
+  · intro event found produces t a opts ip icmp request wire same
+    rcases List.mem_append.mp found with old | current
+    · exact produces (hsil1 event old).2.2.2.1
+    · have value := List.mem_singleton.mp current
+      rw [value] at same
+      simp [ev_req] at same
 
 theorem learn_no_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
     (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)

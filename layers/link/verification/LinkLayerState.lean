@@ -2641,7 +2641,7 @@ theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → P
     exact .snoc ih hstep
 
 /-- Flush all expired ARP table entries via a silent sequence of `.station (.flush ...)` events. -/
-theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : ArrayLink}
+private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hlen : q.arp.table.length ≤ n) :
     ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
       (∀ e ∈ es,
@@ -2650,14 +2650,15 @@ theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s :
         (_root_.Link.Calls.rfc c).time e = some q.arp.clock) ∧
       q'.arp.clock = q.arp.clock ∧
       StateInv c s q' ∧
-      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) := by
+      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
+      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd) := by
   induction n generalizing q with
   | zero =>
     have hemp : q.arp.table = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
-    exact ⟨[], q, .nil rfl, by simp, rfl, inv, by simp [hemp]⟩
+    exact ⟨[], q, .nil rfl, by simp, rfl, inv, by simp [hemp], fun _ _ => rfl⟩
   | succ k ih =>
     by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
-    · exact ⟨[], q, .nil rfl, by simp, rfl, inv, hall⟩
+    · exact ⟨[], q, .nil rfl, by simp, rfl, inv, hall, fun _ _ => rfl⟩
     · have hex : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ q.arp.clock := by
         by_contra hno
         apply hall
@@ -2669,8 +2670,8 @@ theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s :
       have hlen1 : (q.arp.table.erase (e, a)).length ≤ k := by
         have hlt := List.length_erase_of_mem hmem
         omega
-      obtain ⟨es, q', hruns, hsil, hclk, inv', hfresh⟩ := ih inv1 hlen1
-      refine ⟨.station (.flush q.arp.clock e a) :: es, q', ?_, ?_, hclk, inv', hfresh⟩
+      obtain ⟨es, q', hruns, hsil, hclk, inv', hfresh, quiet⟩ := ih inv1 hlen1
+      refine ⟨.station (.flush q.arp.clock e a) :: es, q', ?_, ?_, hclk, inv', hfresh, ?_⟩
       · have h0 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [] q :=
           .nil rfl
         have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
@@ -2683,6 +2684,39 @@ theorem StateInv.flush_expired_aux (n : Nat) {c : _root_.Link.Calls.Config} {s :
         rcases List.mem_cons.mp hev with rfl | hrest
         · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         · exact hsil ev hrest
+      · intro missed overdue
+        obtain ⟨_, reported, -, recorded, assembled, -⟩ := hstep
+        have same : reported = m := (congrArg (fun state => state.nd.missedDeadline) assembled).symm
+        have clear : m = false := by
+          cases value : m with
+          | false => rfl
+          | true =>
+            exfalso
+            rw [← same] at value
+            rcases recorded.mp value with prior | late
+            · rw [missed] at prior
+              cases prior
+            · exact overdue late
+        have unchanged : { q.nd with missedDeadline := m } = q.nd := by
+          rw [clear, ← missed]
+        have quiet' := quiet (by rw [unchanged]; exact missed) (by rw [unchanged]; exact overdue)
+        rw [unchanged] at quiet'
+        exact quiet'
+
+/-- Clearing expired ARP entries preserves neighbor discovery when its deadlines are current. -/
+theorem StateInv.flush_expired_with_nd {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+    ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
+      (∀ e ∈ es,
+        (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+        (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+        (_root_.Link.Calls.rfc c).time e = some q.arp.clock) ∧
+      q'.arp.clock = q.arp.clock ∧
+      StateInv c s q' ∧
+      (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) ∧
+      (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd) :=
+  inv.flush_expired_nd_aux q.arp.table.length (le_refl _)
+
 
 theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
@@ -2694,7 +2728,9 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
       q'.arp.clock = q.arp.clock ∧
       StateInv c s q' ∧
       (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) :=
-  inv.flush_expired_aux q.arp.table.length (le_refl _)
+  by
+    obtain ⟨es, final, steps, sides, clock, valid, fresh, _⟩ := inv.flush_expired_with_nd
+    exact ⟨es, final, steps, sides, clock, valid, fresh⟩
 
 /-- With every entry within its timeout and the hold-back over, the pair of
 an address `x` the cache does not hold is dropped (`Station.Ev.forget`, the
