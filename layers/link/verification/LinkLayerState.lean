@@ -395,6 +395,43 @@ theorem advance_spec (s : ArrayLink) (now : U64) :
   unfold fictionet_layer_link.Link.advance
   split <;> rfl
 
+/-- The IPv4 failure scan leaves an empty neighbour arena unchanged. -/
+theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
+    (empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty) :
+    fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
+  have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+    unfold fictionet_layer_link.Link.neighbours_len
+    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  have scan : ∀ (fuel : Nat) (index : Usize), 8 - index.val = fuel →
+      fictionet_layer_link.Link.fail_due_arp_loop Mem s t index = ok s := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro index remaining
+      have atEnd : ¬ index < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_right atEnd]
+    | succ fuel ih =>
+      intro index remaining
+      have atEntry : index < 8#usize := by scalar_tac
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
+      simp only [array_as_ref_eq, Std.bind_ok]
+      obtain ⟨n, read, item⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_usize_spec s.neighbours.to_slice index
+          (by simp [Slice.length, Array.val_to_slice, s.neighbours.property]; scalar_tac))
+      have member : n ∈ s.neighbours.val := by
+        rw [item]
+        simp only [Array.val_to_slice]
+        exact List.getElem_mem _
+      rw [read, Std.bind_ok, empty n member]
+      simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+      rw [add, Std.bind_ok]
+      exact ih next (by scalar_tac)
+  exact scan 8 0#usize rfl
+
 theorem advance_now_val (s : ArrayLink) (now : U64) :
     (if now > s.now then now else s.now).val = max s.now.val now.val := by
   split <;> rename_i h
