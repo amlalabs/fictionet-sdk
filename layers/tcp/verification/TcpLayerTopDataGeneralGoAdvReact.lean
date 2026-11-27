@@ -1593,6 +1593,11 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.tw_retransmit_clear.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
+    RowReadyOrDeferred final ∧
+    (∀ t0, earliestOutstanding inc'.agreed inc'.proto = some t0 →
+      final.send.una.val < final.send.max.val ∧
+      (RowReadyOrDeferred final ∨ final.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 final.rtt.rto.val)) ∧
     Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1785,8 +1790,24 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨_, _, _, notBefore, _⟩ := relation.witness
   have rtoRange := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
     observed (notBefore.rtt_min_floor at_ c slot).2 oldFloor oldCap
+  have sendReady : RowReadyOrDeferred final := Or.inl owes
+  have unackedArmed : ∀ t0, earliestOutstanding inc'.agreed inc'.proto = some t0 →
+      final.send.una.val < final.send.max.val ∧
+      (RowReadyOrDeferred final ∨ final.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 final.rtt.rto.val) := by
+    intro t0 outstanding
+    have four : HasFourTuple final.state := by rw [finalState]; trivial
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, unaNext, nextMax, _⟩ := sender
+    have bounded := unaNext.trans nextMax
+    have matched := sndSync four (stateFacts.syn_acked.trans_le bounded)
+    refine ⟨?_, Or.inl sendReady⟩
+    by_contra empty
+    have equal : final.send.una.val = final.send.max.val := by omega
+    simp only [earliestOutstanding] at outstanding
+    rw [matched.2.1, matched.2.2.1, equal] at outstanding
+    simp at outstanding
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
-    stateFacts, observed, rtoRange, settingsReads, timeWaitClear, ackOwed, owes, mask,
+    stateFacts, observed, rtoRange, settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, ?_, out⟩
   intro sampleMatches noMoreSamples contained
