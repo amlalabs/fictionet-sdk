@@ -150,3 +150,6 @@ package engineDns where
 -- The error replies that echo the question (BADVERS, REFUSED for transfers
 -- and for QCLASS 0/NONE/ANY) against AnswerServes.
 @[default_target] lean_lib DnsResponderEchoed
+-- Server::answer's branches put together: AnswerContracts.answer from the
+-- proved branches and the two still open (lookup, undecoded) as premises.
+@[default_target] lean_lib DnsResponderAnswerAll
