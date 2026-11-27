@@ -3702,7 +3702,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                 owed_start_lt := by rw [hs2_f]; exact inv1.owed_start_lt
                 owed_len_le := by rw [hs2_f]; exact inv1.owed_len_le
-                unresolved_owed_lt := by rw [hs2_f]; exact inv1.unresolved_owed_lt
                 owed_arp_rel := by rw [hs2_f]; exact inv1.owed_arp_rel
                 owed_nd_rel := by
                   rw [hs2_f]
@@ -3723,6 +3722,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_nonmcast := by rw [hs2_f]; exact inv1.cache_nonmcast
                 cache_eq := by rw [hs2_f]; exact inv1.cache_eq
                 cache_fields := by rw [hs2_f]; exact inv1.cache_fields
+                cache_failed := by rw [hs2_f]; exact inv1.cache_failed
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
@@ -3837,7 +3837,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 nb_want_unicast := by rw [hs2_nb]; exact inv1.nb_want_unicast
                 owed_start_lt := by rw [hs2_f]; exact inv1.owed_start_lt
                 owed_len_le := by rw [hs2_f]; exact inv1.owed_len_le
-                unresolved_owed_lt := by rw [hs2_f]; exact inv1.unresolved_owed_lt
                 owed_arp_rel := by rw [hs2_f]; exact inv1.owed_arp_rel
                 owed_nd_rel := by
                   rw [hs2_f]
@@ -3858,6 +3857,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_nonmcast := by rw [hs2_f]; exact inv1.cache_nonmcast
                 cache_eq := by rw [hs2_f]; exact inv1.cache_eq
                 cache_fields := by rw [hs2_f]; exact inv1.cache_fields
+                cache_failed := by rw [hs2_f]; exact inv1.cache_failed
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
@@ -4082,7 +4082,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     nb_want_unicast := by rw [hs3_nb]; exact hinv_s2.nb_want_unicast
                     owed_start_lt := by rw [hs3_f]; exact hinv_s2.owed_start_lt
                     owed_len_le := by rw [hs3_f]; exact hinv_s2.owed_len_le
-                    unresolved_owed_lt := by rw [hs3_f]; exact hinv_s2.unresolved_owed_lt
                     owed_arp_rel := by rw [hs3_f]; exact hinv_s2.owed_arp_rel
                     owed_nd_rel := by rw [hs3_f]; exact hinv_s2.owed_nd_rel
                     owed_up_start_lt := by rw [hs3_f]; exact hinv_s2.owed_up_start_lt
@@ -4100,6 +4099,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     cache_nonmcast := by rw [hs3_f]; exact hinv_s2.cache_nonmcast
                     cache_eq := by rw [hs3_f]; exact hinv_s2.cache_eq
                     cache_fields := by rw [hs3_f]; exact hinv_s2.cache_fields
+                    cache_failed := by rw [hs3_f]; exact hinv_s2.cache_failed
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
@@ -4357,7 +4357,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         exact hinv_s2.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                     owed_start_lt := by rw [hs3_f]; exact hinv_s2.owed_start_lt
                     owed_len_le := by rw [hs3_f]; exact hinv_s2.owed_len_le
-                    unresolved_owed_lt := by rw [hs3_f]; exact hinv_s2.unresolved_owed_lt
                     owed_arp_rel := by rw [hs3_f]; exact hinv_s2.owed_arp_rel
                     owed_nd_rel := by rw [hs3_f]; exact hinv_s2.owed_nd_rel
                     owed_up_start_lt := by rw [hs3_f]; exact hinv_s2.owed_up_start_lt
@@ -4375,6 +4374,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     cache_nonmcast := by rw [hs3_f]; exact hinv_s2.cache_nonmcast
                     cache_eq := by rw [hs3_f]; exact hinv_s2.cache_eq
                     cache_fields := by rw [hs3_f]; exact hinv_s2.cache_fields
+                    cache_failed := by rw [hs3_f]; exact hinv_s2.cache_failed
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
@@ -4452,11 +4452,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 nb_want_unicast := by rw [hs4_f]; exact hinv3.nb_want_unicast
                 owed_start_lt := by rw [hs4_st]; exact hinv3.owed_start_lt
                 owed_len_le := by rw [hs4_len, hs3_len]; omega
-                unresolved_owed_lt := by
-                  rw [hs4_ring]
-                  unfold unresolvedCount
-                  rw [List.countP_append]
-                  simpa [unresolvedCount] using hinv3.unresolved_owed_lt
                 owed_arp_rel := by
                   have haddr_eq : s4.address = s3.address := by rw [hs4_f]
                   rw [haddr_eq, hs4_ring]
@@ -4493,6 +4488,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_nonmcast := by rw [hs4_f]; exact hinv3.cache_nonmcast
                 cache_eq := by rw [hs4_f]; exact hinv3.cache_eq
                 cache_fields := by rw [hs4_f]; exact hinv3.cache_fields
+                cache_failed := by rw [hs4_f]; exact hinv3.cache_failed
                 owedNs_perm := by rw [hs4_f]; exact hinv3.owedNs_perm
                 nsTimes_bound := by rw [hs4_f]; exact hinv3.nsTimes_bound
                 ns_unheld_le := by rw [hs4_f]; exact hinv3.ns_unheld_le
@@ -4890,7 +4886,6 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   exact inv.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
               owed_start_lt := by rw [hs'_f]; exact inv.owed_start_lt
               owed_len_le := by rw [hs'_f]; exact inv.owed_len_le
-              unresolved_owed_lt := by rw [hs'_f]; exact inv.unresolved_owed_lt
               owed_arp_rel := by rw [hs'_f]; exact inv.owed_arp_rel
               owed_nd_rel := by rw [hs'_f]; exact inv.owed_nd_rel
               owed_up_start_lt := by rw [hs'_f]; exact inv.owed_up_start_lt
@@ -4908,6 +4903,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               cache_nonmcast := by rw [hs'_f]; exact inv.cache_nonmcast
               cache_eq := by rw [hs'_f]; exact inv.cache_eq
               cache_fields := by rw [hs'_f]; exact inv.cache_fields
+              cache_failed := by rw [hs'_f]; exact inv.cache_failed
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le
@@ -5223,7 +5219,6 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   exact inv.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
               owed_start_lt := by rw [hs'_f]; exact inv.owed_start_lt
               owed_len_le := by rw [hs'_f]; exact inv.owed_len_le
-              unresolved_owed_lt := by rw [hs'_f]; exact inv.unresolved_owed_lt
               owed_arp_rel := by rw [hs'_f]; exact inv.owed_arp_rel
               owed_nd_rel := by rw [hs'_f]; exact inv.owed_nd_rel
               owed_up_start_lt := by rw [hs'_f]; exact inv.owed_up_start_lt
@@ -5241,6 +5236,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               cache_nonmcast := by rw [hs'_f]; exact inv.cache_nonmcast
               cache_eq := by rw [hs'_f]; exact inv.cache_eq
               cache_fields := by rw [hs'_f]; exact inv.cache_fields
+              cache_failed := by rw [hs'_f]; exact inv.cache_failed
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le

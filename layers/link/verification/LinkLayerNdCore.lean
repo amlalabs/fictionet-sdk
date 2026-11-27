@@ -7,7 +7,7 @@ import LinkRfc
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
 Proves every core Neighbor Discovery query, mutation, queue helper, state
-transition, API call, timer sweep, `pull`, and `prune_owed` of `ArrayLink`
+transition, API call, timer sweep, and `prune_owed` of `ArrayLink`
 against `Link.Calls.Step` and `StateInv`:
 
 1. `nd.Nd` query and mutation specs (`owned`, `own_place`, `listens`,
@@ -15,14 +15,14 @@ against `Link.Calls.Step` and `StateInv`:
    `active_count`, `first_empty`, `first_stale`, `earliest_inactive`, `victim`,
    `is_router`, `dest_place`, `set_dest`, `drop_router`).
 2. Owed and owed-up queue helpers (`schedule`, `owe_up`, `drop_owed_na`,
-   `drop_owed_na_to`, `unresolved_owed_count`, `drop_oldest_unresolved`,
+   `drop_owed_na_to`, `drop_oldest_unresolved`,
    `resolve_owed_na`, `ready_owed_offset`).
 3. ND state transitions and API calls (`next_due`, `remove_router`,
    `found_duplicate`, `refresh_deadlines`, `router_place`, `router_victim`,
    `router_lifetime`, `apply6`, `resolve6`, `sending6`, `wrapping6`,
    `confirm6`, `request`, `report`, `parameters`).
-4. Timers, `pull`, and `prune_owed` (`dad_timer`, `neighbour_timer`, `timers`,
-   `pull_owed`, `pull`, `prune_owed`). -/
+4. Timers and `prune_owed` (`dad_timer`, `neighbour_timer`, `timers`,
+   `prune_owed`). The upward pull is proved in `LinkLayerTop`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -719,10 +719,122 @@ theorem cache_find_iff_place (n : ArrayNd) (addr : U128) (idx : Usize)
     intro hnz
     exact hne hnz j (by omega) _ (List.getElem?_eq_getElem hj)
 
+/-- The cache view of a list: the row for `a`, hidden while its resolution failed. -/
+theorem cacheView_none_of_absent (l : List nd.Neighbour6) (a : _root_.Link.Nd.Ip6)
+    (h : ∀ nb ∈ l, nb.address ≠ 0#u128 → ip6Of nb.address ≠ a) :
+    (l.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+      (fun n => if n.failed then none else some (readEntry n.entry)) = none := by
+  rw [List.find?_eq_none.mpr]
+  · rfl
+  · intro nb hnb
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, not_and]
+    exact h nb hnb
+
+theorem cache_none_of_absent {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (addr : U128)
+    (h : ∀ nb ∈ s.nd.cache.val, nb.address ≠ addr) : q.nd.cache (ip6Of addr) = none := by
+  rw [inv.cache_eq]
+  exact cacheView_none_of_absent _ _ fun nb hnb _ e => h nb hnb (ip6Of_inj e)
+
+/-- The cache view at a row's address, for a nodup cache. -/
+theorem cacheView_of_mem (l : List nd.Neighbour6) (hlen : l.length = 8)
+    (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
+      ∀ n1 n2, l[i]? = some n1 → l[j]? = some n2 →
+        n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)
+    {nb : nd.Neighbour6} (hmem : nb ∈ l) (hnz : nb.address ≠ 0#u128) :
+    (l.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of nb.address))).bind
+      (fun n => if n.failed then none else some (readEntry n.entry)) =
+      if nb.failed then none else some (readEntry nb.entry) := by
+  have hfind : l.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of nb.address)) = some nb := by
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hmem
+    rw [List.find?_eq_some_iff_getElem]
+    refine ⟨by rw [Bool.and_eq_true]; exact ⟨bne_iff_ne.mpr hnz, decide_eq_true rfl⟩,
+      i, hi, rfl, fun j hj => ?_⟩
+    cases hp : (l[j].address != 0#u128 && decide (ip6Of l[j].address = ip6Of l[i].address))
+    · rfl
+    · rw [Bool.and_eq_true] at hp
+      exact absurd (ip6Of_inj (of_decide_eq_true hp.2))
+        (hnodup j i (by omega) (by omega) (by omega) _ _ (List.getElem?_eq_getElem (by omega))
+          (List.getElem?_eq_getElem hi) (bne_iff_ne.mp hp.1) hnz)
+  rw [hfind]; rfl
+
+theorem cache_of_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {nb : nd.Neighbour6} (hmem : nb ∈ s.nd.cache.val) (hnz : nb.address ≠ 0#u128) :
+    q.nd.cache (ip6Of nb.address) = if nb.failed then none else some (readEntry nb.entry) := by
+  rw [inv.cache_eq]
+  exact cacheView_of_mem _ (cache_len_8 s.nd) inv.cache_nodup hmem hnz
+
+theorem cache_of_live {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {nb : nd.Neighbour6} (hmem : nb ∈ s.nd.cache.val) (hnz : nb.address ≠ 0#u128)
+    (hlive : nb.failed = false) :
+    q.nd.cache (ip6Of nb.address) = some (readEntry nb.entry) := by
+  rw [cache_of_mem inv hmem hnz, hlive]; rfl
+
+/-- Replacing one row keeps the failed-row facts when the new row has them. -/
+theorem cacheFailed_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6)
+    (hl : ∀ n ∈ l, n.address ≠ 0#u128 → n.failed = true →
+      n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max)
+    (hx : x.address ≠ 0#u128 → x.failed = true →
+      x.entry.reach = .Incomplete ∧ x.want_ns = .Nothing ∧ x.deadline.val < U64.max) :
+    ∀ n ∈ l.set i x, n.address ≠ 0#u128 → n.failed = true →
+      n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max := by
+  intro n hn
+  rcases List.mem_or_eq_of_mem_set hn with h | h
+  · exact hl n h
+  · subst h; exact hx
+
+/-- The ARP fields of `StateInv` read only the neighbour table, clock and
+broadcast list of the link and the ARP side of the model. -/
+theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts) (hn : s'.neighbours = s.neighbours)
+    (hnow : s'.now = s.now) (hk : s'.keep_ms = s.keep_ms)
+    (hf : q'.failed4 = q.failed4) (harp : q'.arp = q.arp) :
+    ArpBroadcastsAgree s' c.station ∧
+    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved → row.want = .Yes) ∧
+    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+      row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)) ∧
+    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+      (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
+      (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
+        entry.2 + s'.keep_ms.val ≤ s'.now.val)) ∧
+    (∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
+      ((bytes4 address, expiry) ∈ q'.failed4 ↔
+        ∃ row ∈ s'.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)) := by
+  have hhist : ∀ row, ArpFailureAttemptHistory q' row ↔ ArpFailureAttemptHistory q row := by
+    intro row; unfold ArpFailureAttemptHistory; rw [hf, harp]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro a ha; rw [hb]; exact inv.station_broadcasts a ha
+  · rw [hn]; exact inv.nb_arp_unresolved_wanted
+  · rw [hn]; intro row hr hk'
+    obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'
+    exact ⟨h1, fun h => ⟨(h2 h).1, (hhist row).mpr (h2 h).2⟩⟩
+  · rw [hn, hf, harp, hnow, hk]; exact inv.nb_arp_waiting
+  · rw [hn, hf, hnow]; exact inv.nb_arp_cooldown
+
+/-- A row that is not INCOMPLETE, or owes a solicitation, is live. -/
+theorem live_of_not_incomplete {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {n : nd.Neighbour6}
+    (hmem : n ∈ s.nd.cache.val) (hnz : n.address ≠ 0#u128) (h : n.entry.reach ≠ .Incomplete) :
+    n.failed = false := by
+  cases hf : n.failed
+  · rfl
+  · exact absurd (inv.cache_failed n hmem hnz hf).1 h
+
+theorem live_of_want {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {n : nd.Neighbour6}
+    (hmem : n ∈ s.nd.cache.val) (hnz : n.address ≠ 0#u128) (h : n.want_ns ≠ .Nothing) :
+    n.failed = false := by
+  cases hf : n.failed
+  · rfl
+  · exact absurd (inv.cache_failed n hmem hnz hf).2.1 h
+
 theorem entry_spec (n : ArrayNd) (addr : U128) :
     ∃ r, nd.Nd.entry Mem n addr = ok r ∧
-      r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).map
-        nd.Neighbour6.entry := by
+      r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
+        (fun nb => if nb.failed then none else some nb.entry) := by
   unfold nd.Nd.entry
   obtain ⟨idx, hidx, hle, hz, hlt, hne⟩ := place_spec n addr
   simp only [hidx, mem_cache_ref, array_as_ref_eq, Std.bind_ok]
@@ -747,20 +859,25 @@ theorem entry_spec (n : ArrayNd) (addr : U128) :
       simp only [Array.val_to_slice] at hnbv; rw [hnbv]
     simp only [hlt8, ↓reduceIte] at hfind
     rw [hfind, hget]
-    exact ⟨some nb.entry, rfl, rfl⟩
+    cases hf : nb.failed
+    · exact ⟨some nb.entry, by simp [hf], by simp [hf]⟩
+    · exact ⟨none, by simp [hf], by simp [hf]⟩
 
 theorem entry_eq_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (addr : U128) :
     ∃ r, nd.Nd.entry Mem s.nd addr = ok r ∧ r.map readEntry = q.nd.cache (ip6Of addr) := by
   obtain ⟨r, hr, hrv⟩ := entry_spec s.nd addr
   refine ⟨r, hr, ?_⟩
-  rw [hrv, inv.cache_eq, Option.map_map]
-  rfl
+  rw [hrv, inv.cache_eq]
+  cases (s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))) with
+  | none => rfl
+  | some nb => cases hf : nb.failed <;> simp [hf]
 
 theorem resolved_spec (n : ArrayNd) (addr : U128) :
     ∃ r, nd.Nd.resolved Mem n addr = ok r ∧
       r = (n.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
-        (fun nb => if nb.entry.reach = .Incomplete then none else some nb.entry.link) := by
+        (fun nb => if nb.failed then none else
+          if nb.entry.reach = .Incomplete then none else some nb.entry.link) := by
   unfold nd.Nd.resolved
   obtain ⟨o, ho, hov⟩ := entry_spec n addr
   rw [ho, Std.bind_ok]
@@ -769,8 +886,10 @@ theorem resolved_spec (n : ArrayNd) (addr : U128) :
     rw [hf] at hov; subst hov; exact ⟨none, rfl, rfl⟩
   | some nb =>
     rw [hf] at hov; subst hov
-    simp only [Option.map_some, Option.bind_some]
-    cases hr : nb.entry.reach <;> simp [hr]
+    cases hfl : nb.failed
+    · simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte]
+      cases hr : nb.entry.reach <;> simp [hr]
+    · simp [hfl]
 
 theorem resolved_iff_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (addr : U128) :
@@ -786,9 +905,11 @@ theorem resolved_iff_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     | none => rw [hf] at hrv; simp at hrv
     | some nb =>
       rw [hf] at hrv
-      simp only [Option.bind_some, Option.map_some] at hrv ⊢
-      cases hrc : nb.entry.reach <;> simp [hrc] at hrv
-      all_goals (subst hrv; exact ⟨readEntry nb.entry, rfl, by simp [readEntry, readReach, hrc], by simp [readEntry, hrc]⟩)
+      cases hfl : nb.failed
+      · simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte] at hrv ⊢
+        cases hrc : nb.entry.reach <;> simp [hrc] at hrv
+        all_goals (subst hrv; exact ⟨readEntry nb.entry, rfl, by simp [readEntry, readReach, hrc], by simp [readEntry, hrc]⟩)
+      · simp [hfl] at hrv
   · intro hnone en hen
     rw [hnone] at hrv
     rw [inv.cache_eq] at hen
@@ -796,11 +917,12 @@ theorem resolved_iff_cache {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     | none => rw [hf] at hen; simp at hen
     | some nb =>
       rw [hf] at hrv hen
-      simp only [Option.map_some, Option.some.injEq] at hen
-      subst hen
-      simp only [Option.bind_some] at hrv
-      cases hrc : nb.entry.reach <;> simp [hrc] at hrv
-      simp [readEntry, readReach, hrc]
+      cases hfl : nb.failed
+      · simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hen hrv
+        subst hen
+        cases hrc : nb.entry.reach <;> simp [hrc] at hrv
+        simp [readEntry, readReach, hrc]
+      · simp [hfl] at hen
 
 theorem active_count_loop_spec (n : ArrayNd) :
     ∀ (k : Nat) (cnt at' : Usize), 8 - at'.val = k → at'.val ≤ 8 → cnt.val ≤ at'.val →
@@ -833,35 +955,29 @@ theorem active_count_loop_spec (n : ArrayNd) :
     have hdrop : n.cache.val.drop at'.val = nb :: n.cache.val.drop (at'.val + 1) := by
       rw [List.drop_eq_getElem_cons hat8]
       simp only [Array.val_to_slice] at hnbv; rw [hnbv]
-    let isAct : Bool := nb.address != 0#u128 && match nb.entry.reach with
+    let isAct : Bool := nb.address != 0#u128 && !nb.failed && match nb.entry.reach with
       | .Incomplete | .Delay | .Probe => true | _ => false
+    have hshape :
+        (do let b ← match nb.entry.reach with
+              | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
+              | .Delay => ok true | .Probe => ok true
+            if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) =
+        (if isAct = true then cnt + 1#usize else ok cnt) := by
+      cases hrc : nb.entry.reach <;> cases hfl : nb.failed <;> simp [isAct, hrc, hfl]
     have hstep_cnt : ∃ cnt1 : Usize,
         (do let b ← match nb.entry.reach with
               | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
               | .Delay => ok true | .Probe => ok true
-            if (nb.address != 0#u128) && b then cnt + 1#usize else ok cnt) = ok cnt1 ∧
+            if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) = ok cnt1 ∧
         cnt1.val = cnt.val + if isAct then 1 else 0 := by
-      cases hrc : nb.entry.reach <;> simp only [Std.bind_ok, Bool.and_true, Bool.and_false]
-      · by_cases hnz : (nb.address != 0#u128) = true
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hnz)]
-          obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-          exact ⟨c1, hc1, by simp [isAct, hrc, hnz]; scalar_tac⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hnz)]
-          exact ⟨cnt, rfl, by simp [isAct, hrc, hnz]⟩
-      · exact ⟨cnt, rfl, by simp [isAct, hrc]⟩
-      · exact ⟨cnt, rfl, by simp [isAct, hrc]⟩
-      · by_cases hnz : (nb.address != 0#u128) = true
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hnz)]
-          obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-          exact ⟨c1, hc1, by simp [isAct, hrc, hnz]; scalar_tac⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hnz)]
-          exact ⟨cnt, rfl, by simp [isAct, hrc, hnz]⟩
-      · by_cases hnz : (nb.address != 0#u128) = true
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hnz)]
-          obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-          exact ⟨c1, hc1, by simp [isAct, hrc, hnz]; scalar_tac⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hnz)]
-          exact ⟨cnt, rfl, by simp [isAct, hrc, hnz]⟩
+      rw [hshape]
+      by_cases hA : isAct = true
+      · obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
+        exact ⟨c1, by rw [ite_eq_left_of_eq_true _ _ (eq_true hA)]; exact hc1,
+          by rw [ite_eq_left_of_eq_true _ _ (eq_true hA)]; scalar_tac⟩
+      · have hA' : isAct = false := by simpa using hA
+        exact ⟨cnt, by rw [ite_eq_right_of_eq_false _ _ (eq_false hA)],
+          by rw [hA']; rfl⟩
     obtain ⟨cnt1, hcnt1, hcnt1v⟩ := hstep_cnt
     obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
@@ -874,14 +990,14 @@ theorem active_count_loop_spec (n : ArrayNd) :
         let b ← match nb.entry.reach with
           | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
           | .Delay => ok true | .Probe => ok true
-        let count1 ← if (nb.address != 0#u128) && b then cnt + 1#usize else ok cnt
+        let count1 ← if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt
         let at1 ← at' + 1#usize
         nd.Nd.active_count_loop n.cache.to_slice count1 at1) = ok r := by
         have hbind : (do
           let b ← match nb.entry.reach with
             | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false
             | .Delay => ok true | .Probe => ok true
-          if (nb.address != 0#u128) && b then cnt + 1#usize else ok cnt) = ok cnt1 := hcnt1
+          if ((nb.address != 0#u128) && (¬ nb.failed)) && b then cnt + 1#usize else ok cnt) = ok cnt1 := hcnt1
         cases hrc : nb.entry.reach <;> simp only [hrc, Std.bind_ok] at hbind ⊢ <;>
           (rw [hbind, Std.bind_ok, hat1, Std.bind_ok]; exact hr)
       exact hrun
@@ -899,7 +1015,7 @@ theorem active_count_spec (n : ArrayNd) :
   obtain ⟨r, hr, hrv⟩ := active_count_loop_spec n 8 0#usize 0#usize (by decide) (by decide) (by decide)
   have hle : activeCount n.cache.val ≤ 8 := by
     unfold activeCount
-    have := List.countP_le_length (l := n.cache.val) (p := fun nb => nb.address != 0#u128 && match nb.entry.reach with
+    have := List.countP_le_length (l := n.cache.val) (p := fun nb => nb.address != 0#u128 && !nb.failed && match nb.entry.reach with
       | .Incomplete | .Delay | .Probe => true | _ => false)
     rw [cache_len_8] at this; exact this
   exact ⟨r, hr, by simpa using hrv, by simp at hrv; omega⟩
@@ -1162,40 +1278,6 @@ theorem victim_spec (n : ArrayNd) :
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
         have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
         exact ⟨hemp_ne j (by omega) _ (List.getElem?_eq_getElem hj), hei_8 h8 _ hnb⟩
-
-theorem victim_lt_8_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) :
-    ∃ idx, nd.Nd.victim Mem s.nd = ok idx ∧
-      idx.val < 8 ∧
-      ∃ nb, s.nd.cache.val[idx.val]? = some nb ∧
-        (nb.address = 0#u128 ∨
-          ((nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) ∧ nb.want_ns = .Nothing)) := by
-  obtain ⟨idx, hidx, hle, hlt, h8⟩ := victim_spec s.nd
-  have hlt8 : idx.val < 8 := by
-    by_contra hge
-    have heq8 : idx.val = 8 := by omega
-    have hall := h8 heq8
-    have hact : activeCount s.nd.cache.val = 8 := by
-      have hlen8 : s.nd.cache.val.length = 8 := cache_len_8 s.nd
-      refine Eq.trans ?_ hlen8
-      unfold activeCount
-      rw [List.countP_eq_length]
-      intro nb hnb
-      obtain ⟨hnz, hnot_inact⟩ := hall nb hnb
-      have hcf := inv.cache_fields nb hnb hnz
-      simp only [Bool.and_eq_true, bne_iff_ne]
-      refine ⟨hnz, ?_⟩
-      cases hrc : nb.entry.reach with
-      | Incomplete | Delay | Probe => rfl
-      | Reachable =>
-        exfalso; apply hnot_inact; refine ⟨Or.inr hrc, ?_⟩
-        by_contra hne; rcases (hcf.2.2.2.2.2.2.1 hne).2 with h | h <;> simp [hrc] at h
-      | Stale =>
-        exfalso; apply hnot_inact; refine ⟨Or.inl hrc, ?_⟩
-        by_contra hne; rcases (hcf.2.2.2.2.2.2.1 hne).2 with h | h <;> simp [hrc] at h
-    have := inv.active_count_lt
-    omega
-  exact ⟨idx, hidx, hlt8, hlt hlt8⟩
 
 theorem is_router_loop_spec (n : ArrayNd) (addr : U128) :
     ∀ (k : Nat) (at' : Usize), 2 - at'.val = k → at'.val ≤ 2 →
@@ -1554,6 +1636,7 @@ theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           rw [hnd_f.2.2.1] at hnb
           have hcf := inv.cache_fields nb hnb hnz
           simpa [cacheDeadline, hnd_f.2.2.2.2.2.1, hnd_f.2.2.2.2.2.2.1] using hcf
+        cache_failed := by rw [hnd_f.2.2.1]; exact inv.cache_failed
         owedNs_perm := by rw [hnd_f.2.2.1]; exact inv.owedNs_perm
         nsTimes_bound := by rw [hnd_f.2.2.1, hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv.nsTimes_bound
         ns_unheld_le := by rw [hnd_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv.ns_unheld_le
@@ -2105,106 +2188,36 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
   rw [hs', Std.bind_ok]
   exact ⟨s', rfl, hs'_eq, hs'_st, hs'_le, by simpa [keep] using hs'_ring⟩
 
-theorem unresolved_owed_count_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∀ (m : Nat) (cnt k : Usize), s.owed_len.val - k.val = m → k.val ≤ s.owed_len.val → cnt.val ≤ k.val →
-      ∃ r, discovery.Link.unresolved_owed_count_loop s.owed_start s.owed_len s.owed.to_slice 8#usize cnt k = ok r ∧
-        r.val = cnt.val + unresolvedCount ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val) := by
-  intro m
-  induction m with
-  | zero =>
-    intro cnt k hm hk hcnt
-    rw [discovery.Link.unresolved_owed_count_loop.eq_1]
-    have hnot : ¬ (k < s.owed_len) := by scalar_tac
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-    have hdrop : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val = [] :=
-      List.drop_eq_nil_of_le (by omega)
-    exact ⟨cnt, rfl, by simp [hdrop, unresolvedCount]⟩
-  | succ m ih =>
-    intro cnt k hm hk hcnt
-    rw [discovery.Link.unresolved_owed_count_loop.eq_1]
-    have hlt : k < s.owed_len := by scalar_tac
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    have h8v : (8#usize).val = 8 := rfl
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize hs (by omega) (by decide)
-    rw [h8v] at hidxv
-    rw [hidx, Std.bind_ok]
-    have hidx8 : idx.val < 8 := by rw [hidxv]; omega
-    obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, owed_len_8]; omega))
-    rw [hitem, Std.bind_ok]
-    have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-    have hitem_eq : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
-      simp only [ringElems, List.getElem_map, List.getElem_range]
-      have hlt_o : idx.val < s.owed.val.length := by rw [owed_len_8]; omega
-      rw [← hidxv, LinkStationSend.getD_eq _ _ _ hlt_o]
-      simpa [Array.val_to_slice] using hitemv.symm
-    have hdrop_cons : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val =
-        item :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (k.val + 1) := by
-      rw [List.drop_eq_getElem_cons (by omega), hitem_eq]
-    let isRes : Bool := match item with
-      | .Arp _ => false
-      | .Nd out => match out.target_link with | .Resolve => true | .Known => false
-    have hmatch : (match item with
-        | Owed.Arp _ => ok false
-        | Owed.Nd out => match out.target_link with | .Known => ok false | .Resolve => ok true) = ok isRes := by
-      cases item with | Arp _ => rfl | Nd out => cases h : out.target_link <;> simp [isRes, h]
-    have h1v : (1#usize).val = 1 := rfl
-    obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-    have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
-    cases hr_b : isRes with
-    | true =>
-      obtain ⟨c1, hc1, hc1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := cnt) (y := 1#usize) (by scalar_tac))
-      have hc1e : c1.val = cnt.val + 1 := by rw [hc1v, h1v]
-      obtain ⟨r, hr, hrv⟩ := ih c1 k1 (by omega) (by omega) (by omega)
-      refine ⟨r, ?_, ?_⟩
-      · refine Eq.trans (congrArg (· >>= _) hmatch) ?_
-        simp [hr_b, hc1, hk1, hr]
-      · rw [hrv, hk1e, hdrop_cons]
-        unfold unresolvedCount
-        rw [List.countP_cons]
-        cases item with
-        | Arp _ => simp [isRes] at hr_b
-        | Nd out => cases h : out.target_link <;> simp [isRes, h] at hr_b ⊢ <;> omega
-    | false =>
-      obtain ⟨r, hr, hrv⟩ := ih cnt k1 (by omega) (by omega) (by omega)
-      refine ⟨r, ?_, ?_⟩
-      · refine Eq.trans (congrArg (· >>= _) hmatch) ?_
-        simp [hr_b, hk1, hr]
-      · rw [hrv, hk1e, hdrop_cons]
-        unfold unresolvedCount
-        rw [List.countP_cons]
-        cases item with
-        | Arp _ => simp
-        | Nd out => cases h : out.target_link <;> simp [isRes, h] at hr_b ⊢
+/-- A queued unicast Neighbor Advertisement to `dst` still waiting for `dst`'s
+link-layer address (the native `drop_oldest_unresolved` test). -/
+def isResolve : ndwire.TargetLink → Bool
+  | .Resolve => true
+  | .Known => false
 
-theorem unresolved_owed_count_spec (s : ArrayLink)
+def pendingFor (dst : U128) : Owed → Bool
+  | .Arp _ => false
+  | .Nd out => decide (out.destination = dst) && isResolve out.target_link
+
+theorem pendingFor_nd {dst : U128} {out : ndwire.NdOut} :
+    pendingFor dst (.Nd out) = true ↔ out.destination = dst ∧ out.target_link = .Resolve := by
+  cases h : out.target_link <;> simp [pendingFor, isResolve, h]
+
+theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (dst : U128)
     (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ r, discovery.Link.unresolved_owed_count Mem s = ok r ∧
-      r.val = unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-  unfold discovery.Link.unresolved_owed_count
-  simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
-  have hlen8 : s.owed.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
-  rw [hlen8]
-  obtain ⟨r, hr, hrv⟩ := unresolved_owed_count_loop_spec s hs hlen s.owed_len.val 0#usize 0#usize (by simp) (Nat.zero_le _) (Nat.zero_le _)
-  exact ⟨r, hr, by simpa using hrv⟩
-
-theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     ∀ (m : Nat) (k : Usize), s.owed_len.val - k.val = m → k.val ≤ s.owed_len.val →
-      (∀ i < k.val, ∀ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some (.Nd out) →
-        out.target_link ≠ .Resolve) →
+      (∀ i < k.val, ∀ x, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some x →
+        pendingFor dst x = false) →
       ∃ s',
         discovery.Link.drop_oldest_unresolved_loop Mem
-          s.medium s.address s.addresses s.addresses_len s.neighbours s.keep_ms s.nd
+          s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms s.nd
           s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start s.owed_up_len
-          s.now s.due s.unheld_since s.arp_due 8#usize k = ok s' ∧
+          s.now s.due s.unheld_since s.arp_due dst 8#usize k = ok s' ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-        ((unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) = 0 ∧ s' = s) ∨
-         (∃ off out, off < s.owed_len.val ∧ out.target_link = .Resolve ∧
+        (((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).all (fun x => !pendingFor dst x) ∧ s' = s) ∨
+         (∃ off out, off < s.owed_len.val ∧ out.target_link = .Resolve ∧ out.destination = dst ∧
+           (∀ i < off, ∀ x, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some x →
+             pendingFor dst x = false) ∧
            ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
              (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
                Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
@@ -2220,17 +2233,12 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (hs : s.owed_start.val 
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
     refine ⟨s, rfl, rfl, hs, le_refl _, Or.inl ⟨?_, rfl⟩⟩
-    unfold unresolvedCount
-    rw [List.countP_eq_zero]
+    rw [List.all_eq_true]
     intro x hx
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
     have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
     have hjlt : j < k.val := by omega
-    cases hx' : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]'hj with
-    | Arp _ => simp
-    | Nd out =>
-      have hne := hpre j hjlt out (by rw [List.getElem?_eq_getElem hj, hx'])
-      cases htl : out.target_link <;> simp [htl] at hne ⊢
+    simp [hpre j hjlt _ (List.getElem?_eq_getElem hj)]
   | succ m ih =>
     intro k hm hk hpre
     rw [discovery.Link.drop_oldest_unresolved_loop.eq_1]
@@ -2250,20 +2258,20 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (hs : s.owed_start.val 
       have hlt_o : idx.val < s.owed.val.length := by rw [owed_len_8]; omega
       rw [← hidxv, LinkStationSend.getD_eq _ _ _ hlt_o]
       simpa [Array.val_to_slice] using hitemv.symm
-    let isRes : Bool := match item with
-      | .Arp _ => false
-      | .Nd out => match out.target_link with | .Resolve => true | .Known => false
     have hmatch : (match item with
         | Owed.Arp _ => ok false
-        | Owed.Nd out => match out.target_link with | .Known => ok false | .Resolve => ok true) = ok isRes := by
-      cases item with | Arp _ => rfl | Nd out => cases h : out.target_link <;> simp [isRes, h]
-    cases hr_b : isRes with
+        | Owed.Nd out => do
+          let b ← match out.target_link with | .Known => ok false | .Resolve => ok true
+          ok ((out.destination = dst) && b)) = ok (pendingFor dst item) := by
+      cases item with
+      | Arp _ => rfl
+      | Nd out => cases h : out.target_link <;> simp [pendingFor, isResolve, h]
+    cases hr_b : pendingFor dst item with
     | true =>
       cases item with
-      | Arp _ => simp [isRes] at hr_b
+      | Arp _ => simp [pendingFor] at hr_b
       | Nd out =>
-        have htl : out.target_link = .Resolve := by
-          cases h : out.target_link <;> simp [isRes, h] at hr_b ⊢
+        obtain ⟨hdst, htl⟩ := pendingFor_nd.mp hr_b
         obtain ⟨item', s1, hpop, hs1_st, hs1_len, hs1_eq, hsplit, hs1_ring⟩ :=
           pop_owed_spec s k hs hlen (by scalar_tac)
         have hitem'_eq : item' = .Nd out := by
@@ -2275,7 +2283,7 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (hs : s.owed_start.val 
           exact (Option.some.inj hget).symm
         subst hitem'_eq
         refine ⟨s1, ?_, hs1_eq, hs1_st, by omega,
-          Or.inr ⟨k.val, out, by omega, htl, hsplit, hs1_ring, hs1_len⟩⟩
+          Or.inr ⟨k.val, out, by omega, htl, hdst, hpre, hsplit, hs1_ring, hs1_len⟩⟩
         refine Eq.trans (congrArg (· >>= _) hmatch) ?_
         simp [hr_b, hpop]
     | false =>
@@ -2284,52 +2292,43 @@ theorem drop_oldest_unresolved_loop_spec (s : ArrayLink) (hs : s.owed_start.val 
         (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
       have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
       obtain ⟨s', hs', hs'_rest⟩ := ih k1 (by omega) (by omega) (by
-        intro i hi out hout
+        intro i hi x hx
         by_cases hik : i < k.val
-        · exact hpre i hik out hout
+        · exact hpre i hik x hx
         · have heq : i = k.val := by omega
           subst heq
-          rw [List.getElem?_eq_getElem (by omega), hitem_eq] at hout
-          cases hout
-          cases h : out.target_link <;> simp [isRes, h] at hr_b ⊢)
+          rw [List.getElem?_eq_getElem (by omega), hitem_eq] at hx
+          cases hx
+          exact hr_b)
       refine ⟨s', ?_, hs'_rest⟩
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       simp [hr_b, hk1, hs']
 
-theorem drop_oldest_unresolved_pure (s : ArrayLink)
-    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
-    (hpos : 0 < unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) :
-    ∃ s' off out, discovery.Link.drop_oldest_unresolved Mem s = ok s' ∧
+/-- `drop_oldest_unresolved s dst` removes the first queued advertisement to
+`dst` still waiting for resolution, or changes nothing when none is queued. -/
+theorem drop_oldest_unresolved_pure (s : ArrayLink) (dst : U128)
+    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
+    ∃ s', discovery.Link.drop_oldest_unresolved Mem s dst = ok s' ∧
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      s'.owed_start.val < 8 ∧ s'.owed_len.val = s.owed_len.val - 1 ∧
-      off < s.owed_len.val ∧ out.target_link = .Resolve ∧
-      ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
-          Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
-      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
-          (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
-      unresolvedCount (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) + 1 =
-        unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+      s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
+      (((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).all (fun x => !pendingFor dst x) ∧ s' = s) ∨
+       (∃ off out, off < s.owed_len.val ∧ out.target_link = .Resolve ∧ out.destination = dst ∧
+         (∀ i < off, ∀ x, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some x →
+           pendingFor dst x = false) ∧
+         ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
+           (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
+             Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
+         ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+           (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
+             (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
+         s'.owed_len.val = s.owed_len.val - 1)) := by
   unfold discovery.Link.drop_oldest_unresolved
   simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok]
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
   rw [hlen8]
-  obtain ⟨s', hs', hs'_eq, hs'_st, hs'_le, hres⟩ :=
-    drop_oldest_unresolved_loop_spec s hs hlen s.owed_len.val 0#usize (by simp) (Nat.zero_le _) (fun i hi => by simp at hi)
-  rcases hres with ⟨hz, -⟩ | ⟨off, out, hoff, htl, hsplit, hring, hlen'⟩
-  · omega
-  · refine ⟨s', off, out, hs', hs'_eq, hs'_st, hlen', hoff, htl, hsplit, hring, ?_⟩
-    have hcnt : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
-        unresolvedCount ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) +
-        (1 + unresolvedCount ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1))) := by
-      conv_lhs => rw [hsplit]
-      rw [unresolvedCount_append]
-      unfold unresolvedCount
-      rw [List.countP_cons]
-      simp [htl]; omega
-    rw [hring, unresolvedCount_append]; omega
+  exact drop_oldest_unresolved_loop_spec s dst hs hlen s.owed_len.val 0#usize (by simp) (Nat.zero_le _)
+    (fun i hi => by simp at hi)
 
 theorem ready_owed_offset_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     ∀ (m : Nat) (k : Usize), s.owed_len.val - k.val = m → k.val ≤ s.owed_len.val →
@@ -2567,7 +2566,8 @@ transiently inside `prune_owed` before calling `drop_oldest_unresolved`). -/
 theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State}
     (hclk : q.arp.clock = s.now.val) (hipv6 : q.nd.ipv6Disabled = false)
-    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
+    (dst : U128) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
+    (hpend : ∃ x ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8, pendingFor dst x = true)
     (hge2 : 2 ≤ unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8))
     (hnd : ∃ dropped live,
       q.nd.owedNa.Perm (dropped ++ live) ∧
@@ -2579,7 +2579,7 @@ theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLin
       List.Forall₂ (NdNaRel c q s.address)
         (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live) :
     ∃ s' sol q',
-      discovery.Link.drop_oldest_unresolved Mem s = ok s' ∧
+      discovery.Link.drop_oldest_unresolved Mem s dst = ok s' ∧
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
       s'.owed_start.val < 8 ∧ s'.owed_len.val = s.owed_len.val - 1 ∧
       owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
@@ -2599,8 +2599,34 @@ theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLin
             x.received + 1000 < s.now.val)) ∧
         List.Forall₂ (NdNaRel c q' s.address)
           (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live') := by
-  obtain ⟨s', off, out, hdrop, hs'_eq, hs'_st, hs'_len, hoff, htl, hsplit, hring, hcnt⟩ :=
-    drop_oldest_unresolved_pure s hs hlen (by omega)
+  obtain ⟨s', hdrop, hs'_eq, hs'_st, -, hres⟩ := drop_oldest_unresolved_pure s dst hs hlen
+  obtain ⟨off, out, hoff, htl, -, -, hsplit, hring, hs'_len⟩ : ∃ off out, off < s.owed_len.val ∧
+      out.target_link = .Resolve ∧ out.destination = dst ∧
+      (∀ i < off, ∀ x, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some x →
+        pendingFor dst x = false) ∧
+      ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
+        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
+          Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
+      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
+          (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
+      s'.owed_len.val = s.owed_len.val - 1 := by
+    rcases hres with ⟨hall, -⟩ | h
+    · obtain ⟨x, hx, hpx⟩ := hpend
+      have := List.all_eq_true.mp hall x hx
+      simp [hpx] at this
+    · exact h
+  have hcnt : unresolvedCount (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) + 1 =
+      unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+    have hc : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
+        unresolvedCount ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) +
+        (1 + unresolvedCount ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1))) := by
+      conv_lhs => rw [hsplit]
+      rw [unresolvedCount_append]
+      unfold unresolvedCount
+      rw [List.countP_cons]
+      simp [htl]; omega
+    rw [hring, unresolvedCount_append]; omega
   have harps : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
       owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
     rw [hring]; conv_rhs => rw [hsplit]
@@ -2659,10 +2685,11 @@ theorem drop_oldest_unresolved_step {c : _root_.Link.Calls.Config} {s : ArrayLin
 
 /-- Full `StateInv` spec for `drop_oldest_unresolved`. -/
 theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (dst : U128)
+    (hpend : ∃ x ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8, pendingFor dst x = true)
     (hge2 : 2 ≤ unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) :
     ∃ s' sol q',
-      discovery.Link.drop_oldest_unresolved Mem s = ok s' ∧
+      discovery.Link.drop_oldest_unresolved Mem s dst = ok s' ∧
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
       s'.owed_len.val = s.owed_len.val - 1 ∧
       unresolvedCount (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) + 1 =
@@ -2671,7 +2698,7 @@ theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       SilentAt c s.now.val (.dropUnresolvedNa s.now.val sol) ∧
       StateInv c s' q' := by
   obtain ⟨s', sol, q', hdrop, hs'_eq, hs'_st, hs'_len, harps, hcnt, hstep, hsilent, ⟨m, hm, hq'_eq⟩, hnd'⟩ :=
-    drop_oldest_unresolved_step inv.clock_eq inv.ipv6_enabled inv.owed_start_lt inv.owed_len_le hge2 inv.owed_nd_rel
+    drop_oldest_unresolved_step inv.clock_eq inv.ipv6_enabled dst inv.owed_start_lt inv.owed_len_le hpend hge2 inv.owed_nd_rel
   refine ⟨s', sol, q', hdrop, hs'_eq, hs'_len, hcnt, hstep, hsilent, ?_⟩
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
   have hsf : s'.medium = s.medium ∧ s'.address = s.address ∧ s'.addresses = s.addresses ∧
@@ -2687,6 +2714,11 @@ theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       station_hw := by rw [hsf.2.1]; exact inv.station_hw
       station_mac := by rw [hsf.2.1]; exact inv.station_mac
       station_timeout := by rw [hsf.2.2.2.2.2.1]; exact inv.station_timeout
+      station_broadcasts := by rw [hs'_eq]; exact inv.station_broadcasts
+      nb_arp_unresolved_wanted := by rw [hs'_eq]; exact inv.nb_arp_unresolved_wanted
+      nb_arp_attempts := by rw [hs'_eq]; exact inv.nb_arp_attempts
+      nb_arp_waiting := by rw [hs'_eq]; exact inv.nb_arp_waiting
+      nb_arp_cooldown := by rw [hs'_eq]; exact inv.nb_arp_cooldown
       keep_ms_eq := by rw [hsf.2.2.2.2.2.1]; exact inv.keep_ms_eq
       transmits_eq := by rw [hsf.2.2.2.2.2.2.1]; exact inv.transmits_eq
       dad_one := by rw [hsf.2.2.2.2.2.2.1]; exact inv.dad_one
@@ -2706,7 +2738,6 @@ theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       nb_want_unicast := by rw [hsf.2.2.2.2.1]; exact inv.nb_want_unicast
       owed_start_lt := hs'_st
       owed_len_le := by have := inv.owed_len_le; omega
-      unresolved_owed_lt := by have := inv.unresolved_owed_lt; omega
       owed_arp_rel := by rw [hsf.2.1, harps]; exact inv.owed_arp_rel
       owed_nd_rel := by simpa [hsf.2.1, hsf.2.2.2.2.2.2.2.2.2.2.1] using hnd'
       owed_up_start_lt := by rw [hsf.2.2.2.2.2.2.2.2.1]; exact inv.owed_up_start_lt
@@ -2724,6 +2755,7 @@ theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       cache_nonmcast := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
       cache_eq := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_eq
       cache_fields := by rw [hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
+      cache_failed := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_failed
       owedNs_perm := by rw [hsf.2.2.2.2.2.2.1]; exact inv.owedNs_perm
       nsTimes_bound := by rw [hsf.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
       ns_unheld_le := by rw [hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -2961,7 +2993,6 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
                 nb_want_unicast := by rw [hsf.2.2.2.2.1]; exact inv.nb_want_unicast
                 owed_start_lt := hs1_st
                 owed_len_le := by omega
-                unresolved_owed_lt := by have := inv.unresolved_owed_lt; omega
                 owed_arp_rel := by rw [hsf.2.1, harps1]; exact inv.owed_arp_rel
                 owed_nd_rel := ⟨sol :: dropped, l1 ++ l2, hperm1, fun x hx => by
                   rcases List.mem_cons.mp hx with rfl | hx'
@@ -2985,6 +3016,7 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
                 cache_nonmcast := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
                 cache_eq := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_eq
                 cache_fields := by rw [hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
+                cache_failed := by rw [hsf.2.2.2.2.2.2.1]; exact inv.cache_failed
                 owedNs_perm := by rw [hsf.2.2.2.2.2.2.1]; exact inv.owedNs_perm
                 nsTimes_bound := by rw [hsf.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
                 ns_unheld_le := by rw [hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -3096,7 +3128,6 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
               rw [hnds1]
               exact list_forall2_append hl1 (List.Forall₂.cons hrel' hl2)
             exact { inv with
-              unresolved_owed_lt := by have := inv.unresolved_owed_lt; omega
               owed_arp_rel := by rw [harps1]; exact inv.owed_arp_rel
               owed_nd_rel := ⟨dropped, l1 ++ sol :: l2, hperm, hdrop_inv, hlive1⟩ }
           have ⟨hk1le, hk1rem⟩ := nat_sub_succ hk1e hk hm
@@ -3499,19 +3530,24 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         have := hact_lt (whenReady n.ns_spaced_from s.nd.retrans_ms.val)
         omega
       refine ⟨?_, hwn⟩
-      have hdl_eq := hcf.2.2.2.2.2.2.2.2.1
-      rw [hdl_eq] at hnl
-      cases hrc : n.entry.reach with
-      | Stale => rfl
-      | Reachable =>
-        simp [cacheDeadline, hrc] at hnl
-        have := hact_lt (n.since.val + s.nd.reachable_ms.val); omega
-      | Delay =>
-        simp [cacheDeadline, hrc] at hnl
-        have := hact_lt (n.since.val + 5000); omega
-      | Incomplete | Probe =>
-        simp [cacheDeadline, hrc, hwn] at hnl
-        have := hact_lt (n.since.val + s.nd.retrans_ms.val); omega
+      cases hfl : n.failed with
+      | true =>
+        have := (inv.cache_failed n hn hnz hfl).2.2
+        omega
+      | false =>
+        have hdl_eq := hcf.2.2.2.2.2.2.2.2.1 hfl
+        rw [hdl_eq] at hnl
+        cases hrc : n.entry.reach with
+        | Stale => rfl
+        | Reachable =>
+          simp [cacheDeadline, hrc] at hnl
+          have := hact_lt (n.since.val + s.nd.reachable_ms.val); omega
+        | Delay =>
+          simp [cacheDeadline, hrc] at hnl
+          have := hact_lt (n.since.val + 5000); omega
+        | Incomplete | Probe =>
+          simp [cacheDeadline, hrc, hwn] at hnl
+          have := hact_lt (n.since.val + s.nd.retrans_ms.val); omega
     · intro r hr
       by_contra hnz
       have hrf := (inv.routers_fields r hr hnz).2
@@ -3526,7 +3562,11 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     · obtain ⟨hst, hwn⟩ := hcache n hn hnz
       rcases hwc with rfl | ⟨hne, _⟩
       · have hcf := inv.cache_fields n hn hnz
-        have hdl := hcf.2.2.2.2.2.2.2.2.1
+        have hfl : n.failed = false := by
+          cases hf : n.failed
+          · rfl
+          · have := (inv.cache_failed n hn hnz hf).1; rw [hst] at this; cases this
+        have hdl := hcf.2.2.2.2.2.2.2.2.1 hfl
         simp only [cacheDeadline, hst] at hdl
         exact UScalar.eq_of_val_eq (hdl.trans hmax.symm)
       · exact absurd hwn hne
@@ -4327,6 +4367,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           cache_nonmcast := by rw [hnd_eq]; exact inv.cache_nonmcast
           cache_eq := by rw [hnd_eq]; exact inv.cache_eq
           cache_fields := by rw [hnd_eq]; exact inv.cache_fields
+          cache_failed := by rw [hnd_eq]; exact inv.cache_failed
           owedNs_perm := by rw [hnd_eq]; exact inv.owedNs_perm
           nsTimes_bound := by rw [hnd_eq]; exact inv.nsTimes_bound
           ns_unheld_le := by rw [hnd_eq]; exact inv.ns_unheld_le
@@ -4719,7 +4760,6 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           nb_want_unicast := by rw [hsf.2.2.2.2.1]; exact inv.nb_want_unicast
           owed_start_lt := by rw [hsf.2.2.2.2.2.2.2.1]; exact inv.owed_start_lt
           owed_len_le := by rw [hsf.2.2.2.2.2.2.2.2.1]; exact inv.owed_len_le
-          unresolved_owed_lt := by rw [hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.1]; exact inv.unresolved_owed_lt
           owed_arp_rel := by rw [hsf.2.1, hsf.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.1, hsf.2.2.2.2.2.2.2.2.1]; exact inv.owed_arp_rel
           owed_nd_rel := by
             obtain ⟨dr, lv, hp, hd, hl⟩ := hinv_m.owed_nd_rel
@@ -4740,6 +4780,7 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           cache_nonmcast := by rw [hs'_nd]; exact inv.cache_nonmcast
           cache_eq := by rw [hs'_nd]; exact inv.cache_eq
           cache_fields := by rw [hs'_nd, hsf.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
+          cache_failed := by rw [hs'_nd]; exact inv.cache_failed
           owedNs_perm := by rw [hs'_nd]; exact inv.owedNs_perm
           nsTimes_bound := by rw [hs'_nd]; exact inv.nsTimes_bound
           ns_unheld_le := by rw [hs'_nd, hsf.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -5020,7 +5061,6 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
       q.arp.clock = s.now.val →
       s.owed_start.val < 8 →
       s.owed_len.val ≤ 8 →
-      unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8 →
       List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed →
       (∃ dropped live1 live2,
@@ -5038,14 +5078,13 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
       s.owed_len.val - k.val = m →
       ∃ s' : ArrayLink,
         discovery.Link.resolve_owed_na_loop Mem s s.now dst en.link 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧
         (s'.owed_len.val ≤ 8 ∧ s'.owed_len.val ≤ s.owed_len.val) ∧
-        unresolvedCount (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) < 8 ∧
         List.Forall₂ (ArpOwedRel (s'.address.val.map _root_.Link.ofWire))
           (owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) q.arp.owed ∧
         (∃ dropped live,
@@ -5060,7 +5099,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
   intro m
   induction m with
   | zero =>
-    intro s k hclk hs hlen hunr harp hnd hk hm
+    intro s k hclk hs hlen harp hnd hk hm
     rw [discovery.Link.resolve_owed_na_loop.eq_1]
     have hnot : ¬ (k < s.owed_len) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
@@ -5077,9 +5116,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
     cases hl2
     rw [htake_all] at hl1
     simp only [List.append_nil] at hperm
-    exact ⟨s, rfl, rfl, hs, ⟨hlen, le_refl _⟩, hunr, harp, ⟨dropped, live1, hperm, hdrop, hl1⟩⟩
+    exact ⟨s, rfl, rfl, hs, ⟨hlen, le_refl _⟩, harp, ⟨dropped, live1, hperm, hdrop, hl1⟩⟩
   | succ m ih =>
-    intro s k hclk hs hlen hunr harp hnd hk hm
+    intro s k hclk hs hlen harp hnd hk hm
     rw [discovery.Link.resolve_owed_na_loop.eq_1]
     have hlt : k < s.owed_len := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
@@ -5117,9 +5156,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
       have hl2' : List.Forall₂ (NdNaRelExcept dst c q s.address)
           (owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k1.val)) live2 := by
         rw [hdrop_cons] at hl2; simp [owedNds, List.filterMap_cons] at hl2; rw [hk1e]; exact hl2
-      obtain ⟨s', hs', hs'_eq, hst', hlen', hunr', harp', hnd'⟩ :=
-        ih s k1 hclk hs hlen hunr harp ⟨dropped, live1, live2, hperm, hdrop, hl1', hl2'⟩ hk1le hk1rem
-      exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', hunr', harp', hnd'⟩
+      obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
+        ih s k1 hclk hs hlen harp ⟨dropped, live1, live2, hperm, hdrop, hl1', hl2'⟩ hk1le hk1rem
+      exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', harp', hnd'⟩
     | Nd out =>
       rw [hdrop_cons] at hl2
       simp only [owedNds, List.filterMap_cons] at hl2
@@ -5186,11 +5225,6 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
                 owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
               rw [hs1_ring]; conv_rhs => rw [hsplit_r]
               rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
-            have hunres1 : unresolvedCount (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) ≤
-                unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-              rw [hs1_ring]; conv_rhs => rw [hsplit_r]
-              rw [unresolvedCount_append, unresolvedCount_append]
-              unfold unresolvedCount; rw [List.countP_cons]; cases out.target_link <;> simp
             have htk_len : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val).length = k.val := by
               rw [List.length_take, hrl]; omega
             have htk1 : (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).take k.val =
@@ -5202,8 +5236,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
             have hs1_now : s1.now = s.now := by rw [hs1_eq]
             have hs1_addr : s1.address = s.address := by rw [hs1_eq]
             have ⟨hkle1, hrem1⟩ := nat_sub_sub_one hs1_len hk hm
-            obtain ⟨s', hs', hs'_eq, hst', hlen', hunr', harp', hnd'⟩ :=
-              ih s1 k (by rw [hs1_now]; exact hclk) hs1_st (by omega) (by omega)
+            obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
+              ih s1 k (by rw [hs1_now]; exact hclk) hs1_st (by omega)
                 (by rw [hs1_addr, harps1]; exact harp)
                 ⟨sol :: dropped, live1, live2', hperm1, fun x hx => by
                   rcases List.mem_cons.mp hx with rfl | hx'
@@ -5213,7 +5247,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
                   by rw [hs1_addr, htk1]; exact hl1,
                   by rw [hs1_addr, hdr1]; exact hl2_tail⟩
                 hkle1 hrem1
-            refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', ⟨hlen'.1, by omega⟩, hunr', harp', hnd'⟩
+            refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', ⟨hlen'.1, by omega⟩, harp', hnd'⟩
             refine Eq.trans (congrArg (· >>= _) hexp_eq) ?_
             rw [bind_tc_ok]
             change (if expired = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.resolve_owed_na_loop Mem self1 s.now dst en.link 8#usize k else _) = _
@@ -5248,12 +5282,6 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
                 owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
               rw [hs1_ring]; conv_rhs => rw [hsplit_r]
               rw [owedArps_append, owedArps_append]; simp [owedArps, List.filterMap_cons]
-            have hunres1 : unresolvedCount (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) ≤
-                unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-              rw [hs1_ring]; conv_rhs => rw [hsplit_r]
-              rw [unresolvedCount_append, unresolvedCount_append]
-              unfold unresolvedCount; rw [List.countP_cons, List.countP_cons]
-              cases htl : out.target_link <;> simp [out', htl]
             have hrel' : NdNaRel c q s.address out' sol := by
               obtain ⟨h1, h2, h3, h4, _, h6⟩ := hrel_out
               refine ⟨h1, h2, h3, h4, ?_, by simpa [out', hw_eq] using h6⟩
@@ -5287,13 +5315,13 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
             rw [← hs1_len_eq] at hk1le hk1rem
             have hperm1 : q.nd.owedNa.Perm (dropped ++ ((live1 ++ [sol]) ++ live2')) := by
               simpa [List.append_assoc] using hperm
-            obtain ⟨s', hs', hs'_eq, hst', hlen', hunr', harp', hnd'⟩ :=
-              ih s1 k1 hclk hs hlen (by omega) (by rw [harps1]; exact harp)
+            obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
+              ih s1 k1 hclk hs hlen (by rw [harps1]; exact harp)
                 ⟨dropped, live1 ++ [sol], live2', hperm1, hdrop,
                   by rw [htk1, owedNds_append]; exact list_forall2_append hl1 (List.Forall₂.cons hrel' List.Forall₂.nil),
                   by rw [hdr1]; exact hl2_tail⟩
                 hk1le hk1rem
-            refine ⟨s', ?_, by rw [hs'_eq], hst', ⟨hlen'.1, by rw [← hs1_len_eq]; exact hlen'.2⟩, hunr', harp', hnd'⟩
+            refine ⟨s', ?_, by rw [hs'_eq], hst', ⟨hlen'.1, by rw [← hs1_len_eq]; exact hlen'.2⟩, harp', hnd'⟩
             refine Eq.trans (congrArg (· >>= _) hexp_eq) ?_
             rw [bind_tc_ok]
             have hout_eq : { out with destination := dst, «to» := en.link, anycast_at := w, target_link := .Known } = out' := by
@@ -5317,20 +5345,19 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config} {q : _root_.L
           have hrel_full := ndNaRelExcept_to_full hrel_out hdeq
           have hperm1 : q.nd.owedNa.Perm (dropped ++ ((live1 ++ [sol]) ++ live2')) := by
             simpa [List.append_assoc] using hperm
-          obtain ⟨s', hs', hs'_eq, hst', hlen', hunr', harp', hnd'⟩ :=
-            ih s k1 hclk hs hlen hunr harp
+          obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
+            ih s k1 hclk hs hlen harp
               ⟨dropped, live1 ++ [sol], live2', hperm1, hdrop,
                 by rw [hk1e, htake_succ, owedNds_append]; exact list_forall2_append hl1 (List.Forall₂.cons hrel_full List.Forall₂.nil),
                 by rw [hk1e]; exact hl2_tail⟩
               hk1le hk1rem
-          exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', hunr', harp', hnd'⟩
+          exact ⟨s', by simp only [hk1, Std.bind_ok, hs'], hs'_eq, hst', hlen', harp', hnd'⟩
 
 theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (dst : U128) (en : nd.Entry)
     (hclk : q.arp.clock = s.now.val)
     (hs : s.owed_start.val < 8)
     (hlen : s.owed_len.val ≤ 8)
-    (hunr : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8)
     (harp : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
       (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed)
     (hnd : ∃ dropped live,
@@ -5358,7 +5385,6 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
       s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
       s'.owed_start.val < 8 ∧
       (s'.owed_len.val ≤ 8 ∧ s'.owed_len.val ≤ s.owed_len.val) ∧
-      unresolvedCount (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) < 8 ∧
       List.Forall₂ (ArpOwedRel (s'.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) q.arp.owed ∧
       (∃ dropped live,
@@ -5372,13 +5398,13 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
           (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live) := by
   unfold discovery.Link.resolve_owed_na
   by_cases hinc : en.reach = .Incomplete
-  · exact ⟨s, by simp [hinc], rfl, hs, ⟨hlen, le_refl _⟩, hunr, harp, hinc_full (Or.inl hinc)⟩
+  · exact ⟨s, by simp [hinc], rfl, hs, ⟨hlen, le_refl _⟩, harp, hinc_full (Or.inl hinc)⟩
   · have hmatch : (match en.reach with
         | nd.Reach.Incomplete => ok true | nd.Reach.Reachable => ok false | nd.Reach.Stale => ok false
         | nd.Reach.Delay => ok false | nd.Reach.Probe => ok false) = ok false := by
       cases h : en.reach <;> simp [h] at hinc ⊢
     by_cases hskip : s.owed_len = 0#usize ∨ dst = nd.ALL_NODES
-    · refine ⟨s, ?_, rfl, hs, ⟨hlen, le_refl _⟩, hunr, harp, hinc_full (Or.inr hskip)⟩
+    · refine ⟨s, ?_, rfl, hs, ⟨hlen, le_refl _⟩, harp, hinc_full (Or.inr hskip)⟩
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       rcases hskip with h0 | hall
       · simp [h0]
@@ -5386,12 +5412,12 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
     · have hne1 : s.owed_len ≠ 0#usize := fun h => hskip (Or.inl h)
       have hne2 : dst ≠ nd.ALL_NODES := fun h => hskip (Or.inr h)
       obtain ⟨dropped, live, hperm, hdrop, hl⟩ := hnd
-      obtain ⟨s', hs', hs'_eq, hst', hlen', hunr', harp', hnd'⟩ :=
+      obtain ⟨s', hs', hs'_eq, hst', hlen', harp', hnd'⟩ :=
         resolve_owed_na_loop_repair dst en hne2 hinc (hcache hinc hne2) hnm_dst
-          s.owed_len.val s 0#usize hclk hs hlen hunr harp
+          s.owed_len.val s 0#usize hclk hs hlen harp
           ⟨dropped, [], live, hperm, hdrop, by simp [owedNds], by simpa using hl⟩
           (Nat.zero_le _) (by simp)
-      refine ⟨s', ?_, hs'_eq, hst', hlen', hunr', harp', hnd'⟩
+      refine ⟨s', ?_, hs'_eq, hst', hlen', harp', hnd'⟩
       refine Eq.trans (congrArg (· >>= _) hmatch) ?_
       have hlen8 : s.owed.to_slice.len = 8#usize := by
         apply UScalar.eq_of_val_eq; simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
@@ -5413,11 +5439,11 @@ theorem countP_set {α : Type} (p : α → Bool) (l : List α) (i : Nat) (x : α
 
 theorem activeCount_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6) (hi : i < l.length) :
     let isAct (n : nd.Neighbour6) : Bool :=
-      n.address != 0#u128 && match n.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false
+      n.address != 0#u128 && !n.failed && match n.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false
     activeCount (l.set i x) + (if isAct l[i] then 1 else 0) = activeCount l + (if isAct x then 1 else 0) := by
   intro isAct
   have heq : ∀ y : nd.Neighbour6,
-      (y.address != 0#u128 && match y.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = isAct y := fun _ => rfl
+      (y.address != 0#u128 && !y.failed && match y.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = isAct y := fun _ => rfl
   have h1 : activeCount (l.set i x) = (l.set i x).countP isAct := by
     unfold activeCount; congr 1
   have h2 : activeCount l = l.countP isAct := by
@@ -5493,10 +5519,12 @@ theorem cache_find?_set_other (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbo
       ∀ n1 n2, l[j]? = some n1 → l[k]? = some n2 → n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address)
     (hfresh : x.address ≠ 0#u128 → ∀ j < l.length, j ≠ i → ∀ n, l[j]? = some n → n.address ≠ x.address)
     (a : _root_.Link.Nd.Ip6) :
-    ((l.set i x).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) =
-      if x.address ≠ 0#u128 ∧ a = ip6Of x.address then some (readEntry x.entry)
+    ((l.set i x).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+        (fun n => if n.failed then none else some (readEntry n.entry)) =
+      if x.address ≠ 0#u128 ∧ a = ip6Of x.address then (if x.failed then none else some (readEntry x.entry))
       else if l[i].address ≠ 0#u128 ∧ a = ip6Of l[i].address then none
-      else (l.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) := by
+      else (l.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+        (fun n => if n.failed then none else some (readEntry n.entry)) := by
   rw [find?_set_key nd.Neighbour6.address l i x hi hnodup hfresh a]
   by_cases h1 : x.address ≠ 0#u128 ∧ a = ip6Of x.address
   · have h1' : x.address ≠ 0#u128 ∧ ip6Of x.address = a := ⟨h1.1, h1.2.symm⟩
@@ -5544,14 +5572,12 @@ private structure Apply6Step12 (c : _root_.Link.Calls.Config) (s : ArrayLink)
   hs2_eq : s2 = { s1 with
     owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
     owed_up := s2.owed_up, owed_up_len := s2.owed_up_len }
-  hs12_step : ∀ {α : Type} (K : ArrayLink → Result α),
+  hs12_step : ∀ (K : ArrayLink → Result ArrayLink),
       (do
         let b ← match actions.routers with | .Keep => ok false | .Remove => ok true
         let self1 ← if b then discovery.Link.remove_router Mem s address else ok s
         let b1 ← match actions.queued with | .Keep => ok false | .Send => ok false | .Unreachable => ok true
-        let self2 ← if b1 then do let (_, self3) ← Link.owe_up Mem self1 (OwedUp.Unreachable address); discovery.Link.drop_owed_na_to Mem self3 address
-          else ok self1
-        K self2) = K s2
+        if b1 then discovery.Link.fail_resolution6 Mem self1 s.now address else K self1) = K s2
   hr_nodup1 : ∀ i j, i < 2 → j < 2 → i ≠ j → ∀ r1 r2, s1.nd.routers.val[i]? = some r1 → s1.nd.routers.val[j]? = some r2 →
     r1.address ≠ 0#u128 → r2.address ≠ 0#u128 → r1.address ≠ r2.address
   hr_eq1 : ∀ a, (if (readActions actions).contains .removeRouter then
@@ -5571,7 +5597,6 @@ private structure Apply6Step12 (c : _root_.Link.Calls.Config) (s : ArrayLink)
       (fun d => ip6Of d.hop)
   hs2_ost : s2.owed_start.val < 8
   hs2_olen : s2.owed_len.val ≤ 8 ∧ s2.owed_len.val ≤ s.owed_len.val
-  hs2_unr : unresolvedCount (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) < 8
   hs2_arp : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) q.arp.owed
   hs2_ust : s2.owed_up_start.val < 16
@@ -5626,7 +5651,7 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
     (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m)
     (haddr_nz : address ≠ 0#u128) (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
-    (hup_space : actions.queued = .Unreachable → s.owed_up_len.val ≤ 16) :
+    (hnu : actions.queued ≠ .Unreachable) :
     Nonempty (Apply6Step12 c s q address after1 actions confirmed m) := by
   let q_base := apply6QBase s q address after1 actions confirmed m
   -- Step 1: `actions.routers`
@@ -5732,16 +5757,12 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
         rw [inv.dests_eq a]
   obtain ⟨s1, hs1_exec, hs1_eq, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1, hs1_keep_r⟩ := hstep1
-  -- Step 2: `actions.queued` (`Unreachable` -> `owe_up` + `drop_owed_na_to`)
-  have hstep2 : ∃ s2 : ArrayLink,
-      (do let b1 ← match actions.queued with | .Keep => ok false | .Send => ok false | .Unreachable => ok true
-          if b1 then do let (_, self3) ← Link.owe_up Mem s1 (OwedUp.Unreachable address); discovery.Link.drop_owed_na_to Mem self3 address
-          else ok s1) = ok s2 ∧
+  -- Step 2: `actions.queued` is not `Unreachable`, so the rest runs on `s1`
+  have hstep2 : ∃ s2 : ArrayLink, s2 = s1 ∧
       s2 = { s1 with
         owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
         owed_up := s2.owed_up, owed_up_len := s2.owed_up_len } ∧
       s2.owed_start.val < 8 ∧ (s2.owed_len.val ≤ 8 ∧ s2.owed_len.val ≤ s.owed_len.val) ∧
-      unresolvedCount (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) < 8 ∧
       List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) q.arp.owed ∧
       s2.owed_up_start.val < 16 ∧ s2.owed_up_len.val ≤ 16 ∧
@@ -5768,9 +5789,8 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnu, Bool.false_eq_true, ↓reduceIte, _root_.Link.Calls.pushOwedUp_nil]
       have hna_eq : q_base.nd.owedNa = q.nd.owedNa := by
         simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hnu, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨s1, by simp, rfl, by rw [hs1_owed.2.1]; exact inv.owed_start_lt,
+      refine ⟨s1, rfl, rfl, by rw [hs1_owed.2.1]; exact inv.owed_start_lt,
         ⟨by rw [hs1_owed.2.2.1]; exact inv.owed_len_le, by rw [hs1_owed.2.2.1]⟩,
-        by rw [hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1]; exact inv.unresolved_owed_lt,
         by rw [hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1]; exact inv.owed_arp_rel,
         by rw [hs1_owed.2.2.2.2.1]; exact inv.owed_up_start_lt,
         by rw [hs1_owed.2.2.2.2.2]; exact inv.owed_up_len_le,
@@ -5779,79 +5799,8 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           by rw [hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1]; exact hlive0⟩,
         ⟨fun _ => ⟨hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1⟩,
          fun hr _ => ⟨hs1_keep_r hr, hs1_keep_r hr⟩⟩⟩
-    | Unreachable =>
-      have hu_t : (readActions actions).contains .addressUnreachable = true := by
-        rw [readActions_contains_unreach, hq_act]; rfl
-      have hup_le : s1.owed_up_len.val ≤ 16 := by rw [hs1_owed.2.2.2.2.2]; exact hup_space hq_act
-      obtain ⟨b_up, s3, hs3, hs3_st, hs3_len, _, hs3_eq, hs3_ring⟩ :=
-        owe_up_any_spec s1 (OwedUp.Unreachable address) (by rw [hs1_owed.2.2.2.2.1]; exact inv.owed_up_start_lt) hup_le
-      have hs3_owed : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
-        rw [hs3_eq]; exact ⟨hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1⟩
-      obtain ⟨s2, hs2, hs2_eq, hs2_st, hs2_len, hs2_ring⟩ :=
-        drop_owed_na_to_spec s3 address (by rw [hs3_owed.2.1]; exact inv.owed_start_lt)
-          (by rw [hs3_owed.2.2]; exact inv.owed_len_le)
-      have hs2_up : s2.owed_up = s3.owed_up ∧ s2.owed_up_start = s3.owed_up_start ∧ s2.owed_up_len = s3.owed_up_len := by
-        rw [hs2_eq]; exact ⟨rfl, rfl, rfl⟩
-      have haddr_ne_all : address ≠ nd.ALL_NODES := by
-        intro heq; apply haddr_nm; rw [heq]; simp [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
-      have harps2 : owedArps (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) =
-          owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-        rw [hs2_ring, owedArps_filter_nd_only, hs3_owed.1, hs3_owed.2.1, hs3_owed.2.2]
-      have hunr2 : unresolvedCount (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) < 8 := by
-        rw [hs2_ring, hs3_owed.1, hs3_owed.2.1, hs3_owed.2.2]
-        exact Nat.lt_of_le_of_lt (unresolvedCount_filter_le _ _) inv.unresolved_owed_lt
-      have hnds2 : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) =
-          (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)).filter
-            (fun out => !(decide (out.destination = address) && decide (out.destination ≠ nd.ALL_NODES))) := by
-        rw [hs2_ring, owedNds_filter_nd_only, hs3_owed.1, hs3_owed.2.1, hs3_owed.2.2]
-        congr 1; funext out
-        by_cases h1 : out.destination = address
-        · subst h1; simp [haddr_ne_all]
-        · simp [h1]
-      let p_sol : _root_.Link.Calls.Solicited → Bool :=
-        fun sol => !(sol.ip.src == ip6Of address && !_root_.Link.Nd.isUnspecified sol.ip.src)
-      have hlive2 : List.Forall₂ (NdNaRel c q s.address)
-          (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) (live0.filter p_sol) := by
-        rw [hnds2]
-        refine list_forall2_filter hlive0 fun out sol hrel => ?_
-        dsimp only [p_sol]
-        by_cases hdst : out.destination = address
-        · have hne : out.destination ≠ nd.ALL_NODES := hdst ▸ haddr_ne_all
-          obtain ⟨hnu, hsrc⟩ := ndNaRel_non_allNodes_src hrel hne
-          rw [hdst] at hsrc
-          simp only [hdst, decide_true, haddr_ne_all, ne_eq, not_false_eq_true, Bool.and_self,
-            Bool.not_true, ← hsrc, beq_self_eq_true]
-          rw [hsrc, hnu]; rfl
-        · simp only [hdst, decide_false, Bool.false_and, Bool.not_false]
-          symm; rw [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
-          by_cases hu : _root_.Link.Nd.isUnspecified sol.ip.src = true
-          · exact Or.inr (by simp [hu])
-          · left; intro heq
-            have h3 := hrel.2.2.1
-            dsimp only [_root_.Link.Nd.Host.naReply] at h3
-            have hnu : ¬ sol.ip.src = _root_.Link.Nd.unspecified := by
-              intro h; apply hu; rw [h]; decide
-            simp only [hnu, ↓reduceIte] at h3
-            exact hdst (ip6Of_inj (h3.trans heq))
-      have hperm2 : q_base.nd.owedNa.Perm (dropped0.filter p_sol ++ live0.filter p_sol) := by
-        have hna : q_base.nd.owedNa = q.nd.owedNa.filter p_sol := by
-          simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hu_t, ↓reduceIte, p_sol]
-        rw [hna, ← List.filter_append]
-        exact List.Perm.filter p_sol hperm0
-      have hup_eq : q_base.nd.owedUp = (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 16).map readOwedUp := by
-        rw [hs2_up.1, hs2_up.2.1, hs2_up.2.2, hs3_ring]
-        rw [hs1_owed.2.2.2.1, hs1_owed.2.2.2.2.1, hs1_owed.2.2.2.2.2, ← inv.owed_up_eq]
-        simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hu_t, hq_act, ↓reduceIte, readOwedUp, ip6Of_toList]
-      refine ⟨s2, by simp only [Std.bind_ok, ↓reduceIte, hs3]; exact hs2,
-        by rw [hs2_eq, hs3_eq], hs2_st,
-        ⟨by rw [hs3_owed.2.2] at hs2_len; have := inv.owed_len_le; omega, by rw [hs3_owed.2.2] at hs2_len; exact hs2_len⟩, hunr2,
-        by rw [harps2]; exact inv.owed_arp_rel,
-        by rw [hs2_up.2.1, hs3_st, hs1_owed.2.2.2.2.1]; exact inv.owed_up_start_lt,
-        by rw [hs2_up.2.2]; exact hs3_len, hup_eq,
-        ⟨dropped0.filter p_sol, live0.filter p_sol, hperm2,
-          fun x hx => hdrop0_m x (List.mem_of_mem_filter hx), hlive2⟩,
-        ⟨fun h => absurd rfl h, fun _ h => absurd rfl h⟩⟩
-  obtain ⟨s2, hs2_exec, hs2_eq, hs2_ost, hs2_olen, hs2_unr, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_no_unr⟩ := hstep2
+    | Unreachable => exact absurd hq_act hnu
+  obtain ⟨s2, hs2_exec, hs2_eq, hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_no_unr⟩ := hstep2
   have hs2_keep : s2.medium = s.medium ∧ s2.address = s.address ∧ s2.addresses = s.addresses ∧
       s2.addresses_len = s.addresses_len ∧ s2.neighbours = s.neighbours ∧ s2.keep_ms = s.keep_ms ∧
       s2.now = s.now ∧ s2.due = s.due ∧ s2.unheld_since = s.unheld_since ∧ s2.arp_due = s.arp_due ∧
@@ -5870,28 +5819,22 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       s2.nd.routers = s1.nd.routers ∧ s2.nd.dests = s1.nd.dests := by
     rw [hs2_eq]; rw [hs1_eq]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hs12_step : ∀ {α : Type} (K : ArrayLink → Result α),
+  have hs12_step : ∀ (K : ArrayLink → Result ArrayLink),
       (do
         let b ← match actions.routers with | .Keep => ok false | .Remove => ok true
         let self1 ← if b then discovery.Link.remove_router Mem s address else ok s
         let b1 ← match actions.queued with | .Keep => ok false | .Send => ok false | .Unreachable => ok true
-        let self2 ← if b1 then do let (_, self3) ← Link.owe_up Mem self1 (OwedUp.Unreachable address); discovery.Link.drop_owed_na_to Mem self3 address
-          else ok self1
-        K self2) = K s2 := by
-    intro α K
+        if b1 then discovery.Link.fail_resolution6 Mem self1 s.now address else K self1) = K s2 := by
+    intro K
     have h1 := hs1_exec
-    have h2 := hs2_exec
+    rw [hs2_exec]
     cases hr : actions.routers <;> simp only [hr, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h1 ⊢
     · rw [ok.injEq] at h1; subst h1
-      cases hq' : actions.queued <;> simp only [hq', Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h2 ⊢
-      · rw [ok.injEq] at h2; subst h2; rfl
-      · rw [ok.injEq] at h2; subst h2; rfl
-      · exact Eq.trans (congrArg (· >>= K) h2) (by rw [bind_tc_ok])
+      cases hq' : actions.queued <;> simp only [hq', Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      exact absurd hq' hnu
     · rw [h1, Std.bind_ok]
-      cases hq' : actions.queued <;> simp only [hq', Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h2 ⊢
-      · rw [ok.injEq] at h2; subst h2; rfl
-      · rw [ok.injEq] at h2; subst h2; rfl
-      · exact Eq.trans (congrArg (· >>= K) h2) (by rw [bind_tc_ok])
+      cases hq' : actions.queued <;> simp only [hq', Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+      exact absurd hq' hnu
   -- Now run `nd.Nd.place s2.nd address`
   obtain ⟨at0, hat0, hat0_le, _, hat0_lt_raw, hat0_ne_raw⟩ := place_spec s2.nd address
   have hat0_lt : at0.val < 8 → ∃ nb, s.nd.cache.val[at0.val]? = some nb ∧ nb.address = address := fun h => by
@@ -5915,7 +5858,7 @@ private theorem apply6_step12 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         (fun d => ip6Of d.hop) := by
     intro a; rw [hs2_nd_fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact hd_eq1 a
   exact ⟨⟨s1, s2, hs1_eq, hs2_eq, hs12_step, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1,
-    hs2_ost, hs2_olen, hs2_unr, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
+    hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
     at0, hat0, hat0_le, hat0_lt, hat0_ne, hqb_keep, hqb_routers, hqb_dests⟩⟩
 
 /-- Auxiliary structural postconditions of `discovery.Link.apply6`. -/
@@ -6020,7 +5963,7 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
     intro q_base
     unfold discovery.Link.apply6
     obtain ⟨s1, s2, hs1_eq, hs2_eq, hs12_step, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1,
-      hs2_ost, hs2_olen, hs2_unr, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
+      hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
       at0, hat0, hat0_le, hat0_lt, hat0_ne, hqb_keep, hqb_routers, hqb_dests⟩ := h12
     have hsol_none : actions.solicit = .Nothing := by
       cases hs_act : actions.solicit with
@@ -6058,18 +6001,17 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
           let b ← match actions.routers with | .Keep => ok false | .Remove => ok true
           let self1 ← if b then discovery.Link.remove_router Mem s address else ok s
           let b1 ← match actions.queued with | .Keep => ok false | .Send => ok false | .Unreachable => ok true
-          let self2 ← if b1 then do let (_, self3) ← Link.owe_up Mem self1 (OwedUp.Unreachable address); discovery.Link.drop_owed_na_to Mem self3 address
-            else ok self1
-          let «at» ← nd.Nd.place Mem self2.nd address
-          let i ← nd.Nd.cache_len Mem self2.nd
-          if «at» < i then
-            let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref self2.nd.cache
-            let evicted ← Slice.index_usize s_ «at»
-            let self3 ← discovery.Link.note_ns_evicted Mem self2 evicted.ns_spaced_from
-            let (s1_, as_mut_back) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut self3.nd.cache
-            let s2_ ← Slice.update s1_ «at» nd.NO_NEIGHBOUR6
-            ok { self3 with nd := { self3.nd with cache := as_mut_back s2_ } }
-          else ok self2) = ok s' := by
+          if b1 then discovery.Link.fail_resolution6 Mem self1 s.now address else do
+            let «at» ← nd.Nd.place Mem self1.nd address
+            let i ← nd.Nd.cache_len Mem self1.nd
+            if «at» < i then
+              let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref self1.nd.cache
+              let evicted ← Slice.index_usize s_ «at»
+              let self3 ← discovery.Link.note_ns_evicted Mem self1 evicted.ns_spaced_from
+              let (s1_, as_mut_back) ← Mem.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut self3.nd.cache
+              let s2_ ← Slice.update s1_ «at» nd.NO_NEIGHBOUR6
+              ok { self3 with nd := { self3.nd with cache := as_mut_back s2_ } }
+            else ok self1) = ok s' := by
         rw [hs12_step, hat0, Std.bind_ok, cache_len_eq, Std.bind_ok,
             ite_eq_left_of_eq_true _ _ (eq_true hlt), mem_cache_ref, Std.bind_ok, hevic0, Std.bind_ok,
             hnote, Std.bind_ok, mem_cache_mut, array_as_mut_eq, Std.bind_ok]
@@ -6094,7 +6036,7 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
           · rw [List.getElem?_set_ne (Ne.symm hj0)] at hn2
             exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
       have hcache_eq' : ∀ a, q_base.nd.cache a =
-          (s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) := by
+          (s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
         intro a
         have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
         rw [hcs, hc_val, cache_find?_set_other s.nd.cache.val at0.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hat0_8)
@@ -6153,7 +6095,7 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
         rw [hcs, hc_val]
         have h := activeCount_set s.nd.cache.val at0.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hat0_8)
         dsimp only at h
-        have hno_act : (nd.NO_NEIGHBOUR6.address != 0#u128 && match nd.NO_NEIGHBOUR6.entry.reach with
+        have hno_act : (nd.NO_NEIGHBOUR6.address != 0#u128 && !nd.NO_NEIGHBOUR6.failed && match nd.NO_NEIGHBOUR6.entry.reach with
             | .Incomplete | .Delay | .Probe => true | _ => false) = false := by simp [nd.NO_NEIGHBOUR6]
         simp only [hno_act, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h
         have hinv_a := inv.active_count_lt
@@ -6245,6 +6187,11 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
             station_hw := by rw [hs2_keep.2.1]; exact inv.station_hw
             station_mac := by rw [hs2_keep.2.1]; exact inv.station_mac
             station_timeout := by rw [hs2_keep.2.2.2.2.2.1]; exact inv.station_timeout
+            station_broadcasts := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]; exact inv.station_broadcasts
+            nb_arp_unresolved_wanted := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+            nb_arp_attempts := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]; exact inv.nb_arp_attempts
+            nb_arp_waiting := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]; exact inv.nb_arp_waiting
+            nb_arp_cooldown := by dsimp only [s', s3]; rw [hs2_eq, hs1_eq]; exact inv.nb_arp_cooldown
             keep_ms_eq := by rw [hs2_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
             transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
             dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -6266,7 +6213,6 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
             nb_want_unicast := by rw [hs2_keep.2.2.2.2.1]; exact inv.nb_want_unicast
             owed_start_lt := hs2_ost
             owed_len_le := hs2_olen.1
-            unresolved_owed_lt := hs2_unr
             owed_arp_rel := by rw [hqb_keep.1, hs2_keep.2.1]; exact hs2_arp
             owed_nd_rel := howed_nd'
             owed_up_start_lt := hs2_ust
@@ -6283,6 +6229,10 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
             own_refused_inv := by (try rw [hqb_keep.2.2.2.2.1]); (try rw [hqb_keep.2.2.2.2.2.1]); (try rw [hs'_nd]); (try rw [hs2_keep.2.2.2.2.2.2.1]); exact inv.own_refused_inv
             active_count_lt := hact_lt'
             cache_nodup := hcache_nodup'
+            cache_failed := by
+              have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
+              rw [hcs, hc_val]
+              exact cacheFailed_set _ _ _ inv.cache_failed (fun h => (h (by simp [nd.NO_NEIGHBOUR6])).elim)
             cache_nonmcast := by
               intro n hn hnz
               have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
@@ -6399,12 +6349,10 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
     · -- `at0 = 8`: `address` not in cache, `after1 = none`, return `s2` unchanged!
       have hat0_8 : at0.val = 8 := by have : ¬ (at0.val < 8) := fun h => hlt h; omega
       have hnone_q : q.nd.cache (ip6Of address) = none := by
-        rw [inv.cache_eq, Option.map_eq_none_iff, List.find?_eq_none]
-        intro nb hnb; obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+        refine cache_none_of_absent inv address fun nb hnb => ?_
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
         have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-        have hne := hat0_ne j (by omega) _ (List.getElem?_eq_getElem hj)
-        have hne_ip : ip6Of (s.nd.cache.val[j]'hj).address ≠ ip6Of address := fun e => hne (ip6Of_inj e)
-        simp [hne_ip]
+        exact hat0_ne j (by omega) _ (List.getElem?_eq_getElem hj)
       have hqb_cache : q_base.nd.cache = q.nd.cache := by
         funext a; dsimp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
         split_ifs with ha
@@ -6463,6 +6411,11 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
           station_hw := by rw [hs2_keep.2.1]; exact inv.station_hw
           station_mac := by rw [hs2_keep.2.1]; exact inv.station_mac
           station_timeout := by rw [hs2_keep.2.2.2.2.2.1]; exact inv.station_timeout
+          station_broadcasts := by rw [hs2_eq, hs1_eq]; exact inv.station_broadcasts
+          nb_arp_unresolved_wanted := by rw [hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+          nb_arp_attempts := by rw [hs2_eq, hs1_eq]; exact inv.nb_arp_attempts
+          nb_arp_waiting := by rw [hs2_eq, hs1_eq]; exact inv.nb_arp_waiting
+          nb_arp_cooldown := by rw [hs2_eq, hs1_eq]; exact inv.nb_arp_cooldown
           keep_ms_eq := by rw [hs2_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
           transmits_eq := by rw [hs2_keep.2.2.2.2.2.2.2.2.2.2.2]; exact inv.transmits_eq
           dad_one := by rw [hs2_keep.2.2.2.2.2.2.2.2.2.2.2]; exact inv.dad_one
@@ -6484,7 +6437,6 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
           nb_want_unicast := by rw [hs2_keep.2.2.2.2.1]; exact inv.nb_want_unicast
           owed_start_lt := hs2_ost
           owed_len_le := hs2_olen.1
-          unresolved_owed_lt := hs2_unr
           owed_arp_rel := by rw [hqb_keep.1, hs2_keep.2.1]; exact hs2_arp
           owed_nd_rel := ⟨dr, lv, hp, fun x hx => Or.inl (by rw [hqb_keep.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact hd x hx), by
             rw [hs2_keep.2.1]
@@ -6513,6 +6465,7 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
             have hdl : cacheDeadline { s.nd with routers := s2.nd.routers, dests := s2.nd.dests, generation := s2.nd.generation } n = cacheDeadline s.nd n := by
               unfold cacheDeadline; rfl
             rw [hdl]; exact inv.cache_fields n hn hnz
+          cache_failed := by rw [hs2_keep.2.2.2.2.2.2.2.2.2.2.2]; exact inv.cache_failed
           owedNs_perm := by rw [hqb_ns, hs2_keep.2.2.2.2.2.2.2.2.2.2.2]; exact inv.owedNs_perm
           nsTimes_bound := by rw [hqb_keep.2.2.2.2.2.2.2.1, hs2_keep.2.2.2.2.2.2.2.2.2.2.2]; exact inv.nsTimes_bound
           ns_unheld_le := by rw [hs2_keep.2.2.2.2.2.2.2.2.2.2.2, hs2_keep.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -6561,12 +6514,12 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
           let b2 ← discovery.same_reach before.entry.reach en.reach
           let ns_spaced_from ← if h12.at0 = i then ok self3.nd.ns_unheld else ok before.ns_spaced_from
           let (want_ns, b3) ← match actions.solicit with | .Nothing => ok (nd.Solicit.Nothing, true) | .Multicast => ok (nd.Solicit.Multicast, false) | .Unicast => ok (nd.Solicit.Unicast, false)
-          let want_ns1 ← if b3 then if decide (h12.at0 = i) || decide (¬ b2) then ok nd.Solicit.Nothing else ok before.want_ns else ok want_ns
+          let want_ns1 ← if b3 then if (decide (h12.at0 = i) || before.failed) || decide (¬ b2) then ok nd.Solicit.Nothing else ok before.want_ns else ok want_ns
           let b4 ← match confirmed with | .No => ok false | .Yes => ok true
           let (r, b5) ← match en.reach with | .Incomplete => ok (nd.Reach.Incomplete, false) | .Reachable => ok (nd.Reach.Reachable, true) | .Stale => ok (nd.Reach.Stale, false) | .Delay => ok (nd.Reach.Delay, false) | .Probe => ok (nd.Reach.Probe, false)
           let b6 ← match want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-          let (i1, i2, i3) ← if ((decide (h12.at0 = i) || decide (¬ b2)) || (b4 && b5)) || (decide (¬ (decide (h12.at0 = i) || decide (¬ b2))) && decide (¬ b6)) then do
-              let i4 ← if decide (h12.at0 = i) || decide (¬ b2) then ok 0#u8 else ok before.sent
+          let (i1, i2, i3) ← if (((decide (h12.at0 = i) || before.failed) || decide (¬ b2)) || (b4 && b5)) || (decide (¬ ((decide (h12.at0 = i) || before.failed) || decide (¬ b2))) && decide (¬ b6)) then do
+              let i4 ← if (decide (h12.at0 = i) || before.failed) || decide (¬ b2) then ok 0#u8 else ok before.sent
               let i5 ← match r with
                 | .Incomplete => ok core.num.U64.MAX
                 | .Reachable => do let i6 ← lift (core.num.U64.saturating_add s.now self3.nd.reachable_ms); discovery.active_at i6
@@ -6575,7 +6528,7 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
                 | .Probe => ok core.num.U64.MAX
               ok (s.now, i5, i4)
             else ok (before.since, before.deadline, before.sent)
-          discovery.Link.finish_apply6 Mem self3 s.now at1_ { address, entry := en, since := i1, deadline := i2, sent := i3, want_ns := want_ns1, ns_spaced_from }
+          discovery.Link.finish_apply6 Mem self3 s.now at1_ { address, entry := en, since := i1, deadline := i2, sent := i3, failed := false, want_ns := want_ns1, ns_spaced_from }
       else
         let s_ ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref h12.s2.nd.cache
         let before ← Slice.index_usize s_ h12.at0
@@ -6583,12 +6536,12 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
         let b2 ← discovery.same_reach before.entry.reach en.reach
         let ns_spaced_from ← if h12.at0 = i then ok self3.nd.ns_unheld else ok before.ns_spaced_from
         let (want_ns, b3) ← match actions.solicit with | .Nothing => ok (nd.Solicit.Nothing, true) | .Multicast => ok (nd.Solicit.Multicast, false) | .Unicast => ok (nd.Solicit.Unicast, false)
-        let want_ns1 ← if b3 then if decide (h12.at0 = i) || decide (¬ b2) then ok nd.Solicit.Nothing else ok before.want_ns else ok want_ns
+        let want_ns1 ← if b3 then if (decide (h12.at0 = i) || before.failed) || decide (¬ b2) then ok nd.Solicit.Nothing else ok before.want_ns else ok want_ns
         let b4 ← match confirmed with | .No => ok false | .Yes => ok true
         let (r, b5) ← match en.reach with | .Incomplete => ok (nd.Reach.Incomplete, false) | .Reachable => ok (nd.Reach.Reachable, true) | .Stale => ok (nd.Reach.Stale, false) | .Delay => ok (nd.Reach.Delay, false) | .Probe => ok (nd.Reach.Probe, false)
         let b6 ← match want_ns with | .Nothing => ok true | .Multicast => ok false | .Unicast => ok false
-        let (i1, i2, i3) ← if ((decide (h12.at0 = i) || decide (¬ b2)) || (b4 && b5)) || (decide (¬ (decide (h12.at0 = i) || decide (¬ b2))) && decide (¬ b6)) then do
-            let i4 ← if decide (h12.at0 = i) || decide (¬ b2) then ok 0#u8 else ok before.sent
+        let (i1, i2, i3) ← if (((decide (h12.at0 = i) || before.failed) || decide (¬ b2)) || (b4 && b5)) || (decide (¬ ((decide (h12.at0 = i) || before.failed) || decide (¬ b2))) && decide (¬ b6)) then do
+            let i4 ← if (decide (h12.at0 = i) || before.failed) || decide (¬ b2) then ok 0#u8 else ok before.sent
             let i5 ← match r with
               | .Incomplete => ok core.num.U64.MAX
               | .Reachable => do let i6 ← lift (core.num.U64.saturating_add s.now self3.nd.reachable_ms); discovery.active_at i6
@@ -6597,7 +6550,7 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
               | .Probe => ok core.num.U64.MAX
             ok (s.now, i5, i4)
           else ok (before.since, before.deadline, before.sent)
-        discovery.Link.finish_apply6 Mem self3 s.now h12.at0 { address, entry := en, since := i1, deadline := i2, sent := i3, want_ns := want_ns1, ns_spaced_from }) =
+        discovery.Link.finish_apply6 Mem self3 s.now h12.at0 { address, entry := en, since := i1, deadline := i2, sent := i3, failed := false, want_ns := want_ns1, ns_spaced_from }) =
     discovery.Link.finish_apply6 Mem s3 s.now at1 place
   hat1_lt8 : at1.val < 8
   hs3_eq : s3 = { h12.s2 with nd := { h12.s2.nd with ns_unheld := s3.nd.ns_unheld } }
@@ -6618,17 +6571,17 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
   hact_lt' : activeCount (s.nd.cache.val.set at1.val place) < 8
   hother_ne : ∀ j < 8, j ≠ at1.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address
   hcache_eq' : ∀ a, q_col.nd.cache a =
-    ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry)
+    ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry))
   hfields' : ∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 →
-    n.since.val = q_col.nd.since (ip6Of n.address) ∧
+    (n.failed = false → n.since.val = q_col.nd.since (ip6Of n.address)) ∧
     n.since.val ≤ s.now.val ∧
-    n.sent.val = q_col.nd.sent (ip6Of n.address) ∧
+    (n.failed = false → n.sent.val = q_col.nd.sent (ip6Of n.address)) ∧
     n.sent.val ≤ 3 ∧
     (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
     (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
     (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
     ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-    n.deadline.val = cacheDeadline s.nd n ∧
+    (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
     (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
   hns_perm' : q_col.nd.owedNs.Perm ((s.nd.cache.val.set at1.val place).filterMap fun n =>
     if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·))
@@ -6642,6 +6595,7 @@ private structure Apply6Pre (c : _root_.Link.Calls.Config) (s : ArrayLink)
       place.since = nb.since ∧ place.sent = nb.sent ∧ place.want_ns = nb.want_ns) ∨
     place.since = s.now
   hpl_want : actions.solicit ≠ .Nothing → place.want_ns = actions.solicit
+  hpl_live : place.failed = false
 
 private theorem apply6_dl_comp (s : ArrayLink) (en : nd.Entry) :
     ∃ dl_new : U64,
@@ -6677,14 +6631,16 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
     (hsol_reach : (actions.solicit = .Multicast → ∃ en', some en = some en' ∧ en'.reach = .Incomplete) ∧
       (actions.solicit = .Unicast → ∃ en', some en = some en' ∧ en'.reach = .Probe))
     (hinc_sol : ∀ en', some en = some en' → (en'.reach = .Incomplete ∨ en'.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach ≠ en'.reach) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.failed = true ∨ nb.entry.reach ≠ en'.reach) →
       actions.solicit ≠ .Nothing)
     (hactive_bound : ∀ en', some en = some en' →
       (en'.reach = .Incomplete ∨ en'.reach = .Delay ∨ en'.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address →
+        nb.failed = true ∨ nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
       activeCount s.nd.cache.val + 1 < 8)
     (h12 : Apply6Step12 c s q address (some en) actions confirmed m)
-    (hfresh : h12.at0 = 8#usize) :
+    (hfresh : h12.at0 = 8#usize)
+    (hvictim8 : ∀ v, nd.Nd.victim Mem s.nd = ok v → v.val < 8) :
     Nonempty (Apply6Pre c s q address en actions confirmed m h12) := by
         let q_base := apply6QBase s q address (some en) actions confirmed m
         let s2 := h12.s2
@@ -6699,18 +6655,13 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
         have hnot_mem : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address := by
           intro nb hnb; obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
           exact hnot_in j (by rw [cache_len_8] at hj; exact hj) _ (List.getElem?_eq_getElem hj)
-        have hq_none : q.nd.cache (ip6Of address) = none := by
-          rw [inv.cache_eq, Option.map_eq_none_iff, List.find?_eq_none]
-          intro nb hnb; have hne := hnot_mem nb hnb
-          have hne_ip : ip6Of nb.address ≠ ip6Of address := fun e => hne (ip6Of_inj e)
-          simp [hne_ip]
+        have hq_none : q.nd.cache (ip6Of address) = none := cache_none_of_absent inv address hnot_mem
         obtain ⟨at1, hat1, hat1_le, hat1_lt_spec, hat1_full⟩ := victim_spec s2.nd
         have hat1_lt8 : at1.val < 8 := by
-          obtain ⟨v, hv, hvlt, _⟩ := victim_lt_8_of_stateInv inv
           have hveq : nd.Nd.victim Mem s2.nd = nd.Nd.victim Mem s.nd := by
             unfold nd.Nd.victim nd.Nd.first_empty nd.Nd.first_stale nd.Nd.earliest_inactive nd.Nd.cache_len
             rw [hs2_nd_fields.2.2.1]
-          rw [hveq, hv, ok.injEq] at hat1; subst hat1; exact hvlt
+          rw [hveq] at hat1; exact hvictim8 at1 hat1
         have hat1_ne8 : at1 ≠ 8#usize := fun e => by
           have : at1.val = 8 := by rw [e]; rfl
           omega
@@ -6757,6 +6708,11 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
               rcases hbef_kind with h0 | ⟨hr, _⟩
               · exact absurd h0 hbnz
               · exact hr
+            have hbef_live : before.failed = false := by
+              cases hf : before.failed
+              · rfl
+              · have := (inv.cache_failed before (List.mem_of_getElem? hbef_get) hbnz hf).1
+                rcases hbef_reach with h | h <;> rw [h] at this <;> cases this
             have hbef_q : q_base.nd.cache (ip6Of before.address) = some (readEntry before.entry) := by
               dsimp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
               rw [ite_eq_right_of_eq_false _ _ (eq_false hbef_ne_ip), inv.cache_eq]
@@ -6770,7 +6726,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                     exact inv.cache_nodup p.val at1.val hlt hat1_lt8 hne nb before hnb_get hbef_get (hnb_addr ▸ hbnz) hbnz hnb_addr
                   · exact hpne hbnz at1.val (by omega) before hbef_get rfl
                 rw [hiff, ite_eq_left_of_eq_true _ _ (eq_true (by omega)), hp_eq, hbef_get]
-              rw [hfind]; rfl
+              rw [hfind]; simp [hbef_live]
             obtain ⟨m_col, hm_col⟩ := _root_.Link.Calls.exists_missedAt c q_base.nd s.now.val
             have hm_mono : m = true → m_col = true := by
               intro h; unfold _root_.Link.Calls.missedAt at hm_col; exact hm_col.mpr (Or.inl h)
@@ -6875,8 +6831,8 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
         obtain ⟨s3, es_col, q_col, hs3_exec, hs3_eq, hruns_col, hsil_col, hqcol_f, hqcol_cache, hqcol_ss, hqcol_ns, hns_t0, hnu_b⟩ := hcol
         -- A new entry's solicitations are spaced from `ns_unheld` after any eviction.
         let place : nd.Neighbour6 :=
-          { address, entry := en, since := s.now, deadline := dl_new, sent := 0#u8, want_ns := actions.solicit,
-            ns_spaced_from := s3.nd.ns_unheld }
+          { address, entry := en, since := s.now, deadline := dl_new, sent := 0#u8, failed := false,
+            want_ns := actions.solicit, ns_spaced_from := s3.nd.ns_unheld }
         have hns_t : ∀ a t, t ∈ q.nd.nsTimes a →
             (∃ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧
               ∃ l : U64, n.ns_spaced_from = .At l ∧ t ≤ l.val) ∨
@@ -6903,7 +6859,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
         have hact_lt' : activeCount (s.nd.cache.val.set at1.val place) < 8 := by
           have h := activeCount_set s.nd.cache.val at1.val place (by rw [cache_len_8]; exact hat1_lt8)
           dsimp only at h
-          have hbef_nact : (before.address != 0#u128 && match before.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = false := by
+          have hbef_nact : (before.address != 0#u128 && !before.failed && match before.entry.reach with | .Incomplete | .Delay | .Probe => true | _ => false) = false := by
             rcases hbef_kind with h0 | ⟨hs_r | hr_r, _⟩
             · simp [h0]
             · simp [hs_r]
@@ -6916,11 +6872,11 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
           | Incomplete | Delay | Probe =>
             have hab := hactive_bound en rfl (by simp [hrc]) (fun nb hnb hna => absurd hna (hnot_mem nb hnb))
             dsimp only [place] at h ⊢
-            simp only [hrc, Bool.and_true, bne_iff_ne, haddr_nz, not_false_eq_true, decide_true, ↓reduceIte] at h
+            simp only [hrc, Bool.and_true, Bool.not_false, bne_iff_ne, haddr_nz, not_false_eq_true, decide_true, ↓reduceIte] at h
             rw [ite_eq_left haddr_nz] at h
             omega
         have hcache_eq' : ∀ a, q_col.nd.cache a =
-            ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) := by
+            ((s.nd.cache.val.set at1.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
           intro a
           rw [hqcol_cache a, cache_find?_set_other s.nd.cache.val at1.val place (by rw [cache_len_8]; exact hat1_lt8)
             (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi) (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
@@ -6931,19 +6887,19 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
           · subst ha
             have hne_b : ¬ (before.address ≠ 0#u128 ∧ ip6Of address = ip6Of before.address) := by
               rintro ⟨_, heq⟩; exact hnot_in at1.val hat1_lt8 before hbef_get (ip6Of_inj heq.symm)
-            simp only [Option.map_some, haddr_nz, hne_b, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+            simp only [Option.map_some, haddr_nz, hne_b, ne_eq, not_false_eq_true, and_self, Bool.false_eq_true, ↓reduceIte]
           · simp only [haddr_nz, ha, and_false, ↓reduceIte]
             split_ifs with hb
             · rfl
             · rw [inv.cache_eq a]
         have hfields' : ∀ n ∈ s.nd.cache.val.set at1.val place, n.address ≠ 0#u128 →
-            n.since.val = q_col.nd.since (ip6Of n.address) ∧ n.since.val ≤ s.now.val ∧
-            n.sent.val = q_col.nd.sent (ip6Of n.address) ∧ n.sent.val ≤ 3 ∧
+            (n.failed = false → n.since.val = q_col.nd.since (ip6Of n.address)) ∧ n.since.val ≤ s.now.val ∧
+            (n.failed = false → n.sent.val = q_col.nd.sent (ip6Of n.address)) ∧ n.sent.val ≤ 3 ∧
             (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
             (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
             (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
             ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-            n.deadline.val = cacheDeadline s.nd n ∧
+            (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
             (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val) := by
           intro n hn hnz
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
@@ -6959,7 +6915,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
               rw [hss.1]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, Bool.true_or, and_self, ↓reduceIte, ite_self]
             have hsent_p : q_col.nd.sent (ip6Of address) = 0 := by
               rw [hss.2]; simp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hmoved, and_self, ↓reduceIte]
-            refine ⟨by simp [place, hsince_p], by simp [place], by simp [place, hsent_p], by simp [place],
+            refine ⟨fun _ => by simp [place, hsince_p], by simp [place], fun _ => by simp [place, hsent_p], by simp [place],
               fun hw => by obtain ⟨en', heq, hrc⟩ := hsol_reach.2 hw; cases heq; simp [place, hrc],
               fun hw => by obtain ⟨en', heq, hrc⟩ := hsol_reach.1 hw; cases heq; simp [place, hrc],
               fun hw => ⟨by simp [place], by
@@ -6967,7 +6923,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
                 | Nothing => exact absurd hws hw
                 | Multicast => obtain ⟨en', heq, hrc⟩ := hsol_reach.1 hws; cases heq; exact Or.inl hrc
                 | Unicast => obtain ⟨en', heq, hrc⟩ := hsol_reach.2 hws; cases heq; exact Or.inr hrc⟩,
-              fun hact => haddr_active en rfl hact, ?_, fun t ht => hnu_b t ht⟩
+              fun hact => haddr_active en rfl hact, fun _ => ?_, fun t ht => hnu_b t ht⟩
             dsimp only [place, cacheDeadline]
             rw [hdl_new_val]
             cases hrc : en.reach with
@@ -7039,7 +6995,7 @@ private theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayL
           exact h2
         refine ⟨⟨at1, s3, place, es_col, q_col, ?_, hat1_lt8, hs3_eq, rfl, rfl, hruns_col, hsil_col, hqcol_f,
           hact_lt', fun j hj _ nb hnb => hnot_in j hj nb hnb, hcache_eq', hfields', hns_perm',
-          hns_t, hnu_b, (fun l hl => hnu_b l hl), Or.inr rfl, fun _ => rfl⟩⟩
+          hns_t, hnu_b, (fun l hl => hnu_b l hl), Or.inr rfl, fun _ => rfl, rfl⟩⟩
         change _ = _
         have hfresh' : at0 = 8#usize := hfresh
         rw [cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hfresh'), hat1, Std.bind_ok,
@@ -7188,11 +7144,12 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
     (hsol_reach : (actions.solicit = .Multicast → ∃ en', some en = some en' ∧ en'.reach = .Incomplete) ∧
       (actions.solicit = .Unicast → ∃ en', some en = some en' ∧ en'.reach = .Probe))
     (hinc_sol : ∀ en', some en = some en' → (en'.reach = .Incomplete ∨ en'.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach ≠ en'.reach) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.failed = true ∨ nb.entry.reach ≠ en'.reach) →
       actions.solicit ≠ .Nothing)
     (hactive_bound : ∀ en', some en = some en' →
       (en'.reach = .Incomplete ∨ en'.reach = .Delay ∨ en'.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address →
+        nb.failed = true ∨ nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
       activeCount s.nd.cache.val + 1 < 8)
     (hresolicit_ok : actions.solicit ≠ .Nothing →
       ∀ nb ∈ s.nd.cache.val, nb.address = address → (some en).any (fun e => decide (e.reach = nb.entry.reach)) = true →
@@ -7226,27 +7183,31 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
         have hother_ne : ∀ j < 8, j ≠ at0.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address := by
           intro j hj hne nb hnb heq
           exact inv.cache_nodup j at0.val hj hat0_lt8 hne nb before hnb hbef_get (heq ▸ haddr_nz) (hbef_addr ▸ haddr_nz) (heq.trans hbef_addr.symm)
-        have hq_some : q.nd.cache (ip6Of address) = some (readEntry before.entry) := by
-          rw [inv.cache_eq]
-          have hfind : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of address)) = some before := by
-            have hiff := cache_find_iff_place s.nd address at0 hat0_le (fun h => absurd h haddr_nz)
-              (fun h => ⟨haddr_nz, hat0_lt h⟩) (fun _ => hat0_ne)
-            rw [hiff, ite_eq_left_of_eq_true _ _ (eq_true hat0_lt8), hbef_get]
-          rw [hfind]; rfl
-        let moved : Bool := !decide (before.entry.reach = en.reach)
+        have hq_view : q.nd.cache (ip6Of address) =
+            if before.failed then none else some (readEntry before.entry) := by
+          rw [← hbef_addr]; exact cache_of_mem inv hbef_mem (hbef_addr ▸ haddr_nz)
+        let moved : Bool := before.failed || !decide (before.entry.reach = en.reach)
+        have hnm : moved = false → before.failed = false ∧ before.entry.reach = en.reach := by
+          intro h; simp only [moved, Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_true_eq] at h; exact h
+        have hmv_t : moved = true → before.failed = true ∨ before.entry.reach ≠ en.reach := by
+          intro h; simpa [moved] using h
         let confirms : Bool := readConfirmed confirmed && decide (en.reach = .Reachable)
         let re_solicit : Bool := !moved && (match actions.solicit with | .Nothing => false | _ => true)
         have hmoved_q : decide ((q.nd.cache (ip6Of address)).map (·.reach) ≠ (Option.map readEntry (some en)).map (·.reach)) = moved := by
-          rw [hq_some]; simp only [Option.map_some, ne_eq, Option.some.injEq, moved]
-          by_cases h : before.entry.reach = en.reach
-          · simp [h, readEntry]
-          · have hne : readReach before.entry.reach ≠ readReach en.reach := fun e => h (readReach_inj e)
-            simp [h, hne, readEntry]
+          rw [hq_view]
+          cases hbf : before.failed
+          · simp only [hbf, Bool.false_eq_true, ↓reduceIte, Option.map_some, ne_eq, Option.some.injEq, moved,
+              Bool.false_or]
+            by_cases h : before.entry.reach = en.reach
+            · simp [h, readEntry]
+            · have hne : readReach before.entry.reach ≠ readReach en.reach := fun e => h (readReach_inj e)
+              simp [h, hne, readEntry]
+          · simp [moved, hbf]
         have hconf_q : (readConfirmed confirmed && (Option.map readEntry (some en)).any (·.reach == .reachable)) = confirms := by
           dsimp only [confirms]; cases confirmed <;> cases hrc : en.reach <;> simp [readConfirmed, readEntry, readReach, hrc]
         have hresolicit_bef : moved = false → actions.solicit ≠ .Nothing → before.want_ns = .Nothing ∧ before.sent.val < 3 := by
-          intro hnm hne_s
-          have hsame : before.entry.reach = en.reach := by simp [moved] at hnm; exact hnm
+          intro hnm' hne_s
+          have hsame : before.entry.reach = en.reach := (hnm hnm').2
           exact hresolicit_ok hne_s before hbef_mem hbef_addr (by simp [hsame])
         let want_ns1 : nd.Solicit := match actions.solicit with
           | .Nothing => if moved then .Nothing else before.want_ns
@@ -7254,36 +7215,43 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
         let place : nd.Neighbour6 :=
           if moved || confirms || re_solicit then
             { address, entry := en, since := s.now, deadline := dl_new,
-              sent := if moved then 0#u8 else before.sent, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from }
+              sent := if moved then 0#u8 else before.sent, failed := false, want_ns := want_ns1,
+              ns_spaced_from := before.ns_spaced_from }
           else
             { address, entry := en, since := before.since, deadline := before.deadline,
-              sent := before.sent, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from }
+              sent := before.sent, failed := false, want_ns := want_ns1, ns_spaced_from := before.ns_spaced_from }
         have hact_lt' : activeCount (s.nd.cache.val.set at0.val place) < 8 := by
           have h := activeCount_set s.nd.cache.val at0.val place (by rw [cache_len_8]; exact hat0_lt8)
           dsimp only at h; rw [hbef_el] at h
           have hpl_a : place.address = address := by dsimp only [place]; split_ifs <;> rfl
           have hpl_e : place.entry = en := by dsimp only [place]; split_ifs <;> rfl
-          simp only [hpl_a, hpl_e] at h
+          have hpl_f : place.failed = false := by dsimp only [place]; split_ifs <;> rfl
+          simp only [hpl_a, hpl_e, hpl_f, Bool.not_false, Bool.and_true] at h
+          have hinv_a := inv.active_count_lt
           cases hrc : en.reach with
           | Reachable | Stale =>
             simp only [hrc, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h
-            have := inv.active_count_lt; omega
+            split_ifs at h <;> omega
           | Incomplete | Delay | Probe =>
-            cases hbrc : before.entry.reach with
-            | Incomplete | Delay | Probe =>
-              simp only [hrc, hbrc, hbef_addr, haddr_nz, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte] at h
-              have := inv.active_count_lt; omega
-            | Reachable | Stale =>
-              have hab := hactive_bound en rfl (by simp [hrc]) (fun nb hnb hna => by
+            simp only [hrc, Bool.and_true, bne_iff_ne, ne_eq, haddr_nz, not_false_eq_true, decide_true, ↓reduceIte] at h
+            split_ifs at h with hcount
+            · omega
+            · have hab := hactive_bound en rfl (by simp [hrc]) (fun nb hnb hna => by
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
                 have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
                 by_cases hja : j = at0.val
-                · subst hja; rw [hbef_el]; simp [hbrc]
+                · subst hja; rw [hbef_el]
+                  cases hbf : before.failed
+                  · cases hbrc : before.entry.reach
+                    all_goals first
+                      | exact Or.inr (Or.inl rfl)
+                      | exact Or.inr (Or.inr rfl)
+                      | exact absurd (by simp [hbf, hbrc, hbef_addr, haddr_nz]) hcount
+                  · exact Or.inl rfl
                 · exact absurd hna (hother_ne j hj8 hja _ (List.getElem?_eq_getElem hj)))
-              simp only [hrc, hbrc, hbef_addr, haddr_nz, bne_iff_ne, ne_eq, not_false_eq_true, decide_true, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h
               omega
         have hcache_eq' : ∀ a, q_base.nd.cache a =
-            ((s.nd.cache.val.set at0.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) := by
+            ((s.nd.cache.val.set at0.val place).find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
           intro a
           have hpl_a : place.address = address := by dsimp only [place]; split_ifs <;> rfl
           have hpl_e : place.entry = en := by dsimp only [place]; split_ifs <;> rfl
@@ -7292,16 +7260,18 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
             (fun _ j hj hne nb hnb => hpl_a.symm ▸ hother_ne j (by rw [cache_len_8] at hj; exact hj) hne nb hnb) a, hbef_el, hbef_addr, hpl_a, hpl_e]
           dsimp only [q_base, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
           by_cases ha : a = ip6Of address
-          · subst ha; simp [haddr_nz]
+          · subst ha
+            have hpl_f : place.failed = false := by dsimp only [place]; split_ifs <;> rfl
+            simp [haddr_nz, hpl_f]
           · simp [ha, inv.cache_eq a]
         have hfields' : ∀ n ∈ s.nd.cache.val.set at0.val place, n.address ≠ 0#u128 →
-            n.since.val = q_base.nd.since (ip6Of n.address) ∧ n.since.val ≤ s.now.val ∧
-            n.sent.val = q_base.nd.sent (ip6Of n.address) ∧ n.sent.val ≤ 3 ∧
+            (n.failed = false → n.since.val = q_base.nd.since (ip6Of n.address)) ∧ n.since.val ≤ s.now.val ∧
+            (n.failed = false → n.sent.val = q_base.nd.sent (ip6Of n.address)) ∧ n.sent.val ≤ 3 ∧
             (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
             (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
             (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
             ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-            n.deadline.val = cacheDeadline s.nd n ∧
+            (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
             (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val) := by
           intro n hn hnz
           obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
@@ -7323,11 +7293,23 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
               rw [hmoved_q]; simp
             rw [hpl_a, hpl_e, hpl_l, hpl_w, hsince_q, hsent_q]
             have hsince_eq : place.since.val = if (moved || confirms || re_solicit) = true then s.now.val else q.nd.since (ip6Of address) := by
-              dsimp only [place]; split_ifs <;> simp [hbef_cf.1, hbef_addr]
+              by_cases hc : (moved || confirms || re_solicit) = true
+              · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+                dsimp only [place]; rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+              · have hmf : moved = false := by
+                  cases hm : moved
+                  · rfl
+                  · exact absurd (by simp [hm]) hc
+                rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+                dsimp only [place]; rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+                exact (hbef_cf.1 (hnm hmf).1).trans (by rw [hbef_addr])
             have hsince_le : place.since.val ≤ s.now.val := by
               dsimp only [place]; split_ifs <;> first | exact le_refl _ | exact hbef_cf.2.1
             have hsent_eq : place.sent.val = if moved = true then 0 else q.nd.sent (ip6Of address) := by
-              dsimp only [place]; cases hm_b : moved <;> cases hc_b : confirms <;> cases hr_b : re_solicit <;> simp [hm_b, hc_b, hr_b, hbef_cf.2.2.1, hbef_addr]
+              dsimp only [place]; cases hm_b : moved
+              · have hl := (hnm hm_b).1
+                cases hc_b : confirms <;> cases hr_b : re_solicit <;> simp [hm_b, hc_b, hr_b, hbef_cf.2.2.1 hl, hbef_addr]
+              · cases hc_b : confirms <;> cases hr_b : re_solicit <;> simp [hm_b, hc_b, hr_b]
             have hsent_le : place.sent.val ≤ 3 := by
               dsimp only [place]; cases hm_b : moved <;> cases hc_b : confirms <;> cases hr_b : re_solicit <;> simp [hm_b, hc_b, hr_b, hbef_cf.2.2.2.1]
             have hw_u : want_ns1 = .Unicast → en.reach ≠ .Incomplete := by
@@ -7341,7 +7323,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                 | true => simp [hm_b] at hw
                 | false =>
                   simp only [hm_b, Bool.false_eq_true, ↓reduceIte] at hw
-                  have hsame : before.entry.reach = en.reach := by simp [moved] at hm_b; exact hm_b
+                  have hsame : before.entry.reach = en.reach := (hnm hm_b).2
                   rw [← hsame]; exact hbef_cf.2.2.2.2.1 hw
             have hw_m : want_ns1 = .Multicast → en.reach = .Incomplete := by
               intro hw; dsimp only [want_ns1] at hw
@@ -7354,7 +7336,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                 | true => simp [hm_b] at hw
                 | false =>
                   simp only [hm_b, Bool.false_eq_true, ↓reduceIte] at hw
-                  have hsame : before.entry.reach = en.reach := by simp [moved] at hm_b; exact hm_b
+                  have hsame : before.entry.reach = en.reach := (hnm hm_b).2
                   rw [← hsame]; exact hbef_cf.2.2.2.2.2.1 hw
             have hw_nz : want_ns1 ≠ .Nothing → place.sent.val < 3 ∧ (en.reach = .Incomplete ∨ en.reach = .Probe) := by
               intro hw
@@ -7368,7 +7350,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                 | Multicast => obtain ⟨en', heq, hrc⟩ := hsol_reach.1 hws; cases heq; exact Or.inl hrc
                 | Unicast => obtain ⟨en', heq, hrc⟩ := hsol_reach.2 hws; cases heq; exact Or.inr hrc
               | false =>
-                have hsame : before.entry.reach = en.reach := by simp [moved] at hm_b; exact hm_b
+                have hsame : before.entry.reach = en.reach := (hnm hm_b).2
                 have hps : place.sent.val = before.sent.val := by
                   dsimp only [place]; cases confirms <;> cases re_solicit <;> simp [hm_b]
                 cases hws : actions.solicit with
@@ -7395,7 +7377,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                 cases hrc : en.reach with
                 | Reachable | Delay | Stale => rfl
                 | Incomplete | Probe =>
-                  have hne_r : before.entry.reach ≠ en.reach := by simp [moved] at hm_b; exact hm_b
+                  have hne_r := hmv_t hm_b
                   have hne_sol := hinc_sol en rfl (by simp [hrc]) (fun nb hnb hna => by
                     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hnb
                     have hi8 : i < 8 := by rw [cache_len_8] at hi; exact hi
@@ -7407,7 +7389,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                   | Nothing => exact absurd hws hne_sol
                   | Multicast | Unicast => rfl
               | false =>
-                have hsame : before.entry.reach = en.reach := by simp [moved] at hm_b; exact hm_b
+                have hsame : before.entry.reach = en.reach := (hnm hm_b).2
                 cases hws : actions.solicit with
                 | Nothing =>
                   have hre_f : re_solicit = false := by simp [re_solicit, hws]
@@ -7421,7 +7403,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                   | false =>
                     have hpd : place.deadline = before.deadline := by dsimp only [place]; simp [hm_b, hc_b, hre_f]
                     have hps : place.since = before.since := by dsimp only [place]; simp [hm_b, hc_b, hre_f]
-                    rw [hpd, hps, hw_eq, ← hsame]; exact hbef_cf.2.2.2.2.2.2.2.2.1
+                    rw [hpd, hps, hw_eq, ← hsame]; exact hbef_cf.2.2.2.2.2.2.2.2.1 (hnm hm_b).1
                 | Multicast =>
                   have hre_t : re_solicit = true := by simp [re_solicit, hm_b, hws]
                   have hpd : place.deadline = dl_new := by dsimp only [place]; simp [hre_t]
@@ -7434,8 +7416,8 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
                   have hw_eq : want_ns1 = .Unicast := by simp [want_ns1, hws]
                   obtain ⟨en', heq, hrc⟩ := hsol_reach.2 hws; cases heq
                   rw [hpd, hdl_new_val, hw_eq, hrc]
-            exact ⟨hsince_eq, hsince_le, hsent_eq, hsent_le, hw_u, hw_m, hw_nz, fun h => haddr_active en rfl h,
-              hdl_eq, hbef_cf.2.2.2.2.2.2.2.2.2⟩
+            exact ⟨fun _ => hsince_eq, hsince_le, fun _ => hsent_eq, hsent_le, hw_u, hw_m, hw_nz,
+              fun h => haddr_active en rfl h, fun _ => hdl_eq, hbef_cf.2.2.2.2.2.2.2.2.2⟩
           · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
             have hne_a : (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)).address ≠ address :=
               hother_ne j hj8 hja _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8))
@@ -7453,15 +7435,25 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
             if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)) :=
           apply6_some_update_ns_perm inv address en actions confirmed m at0 before place
             haddr_nz hat0_lt8 hbef_get hbef_addr hbef_el hat0_ne hother_ne
-            (fun hnm hne => (hresolicit_bef hnm hne).1)
+            (fun hnm' hne => by
+              rcases Bool.eq_false_or_eq_true before.failed with hbf | hbf
+              · exact (inv.cache_failed before hbef_mem (hbef_addr ▸ haddr_nz) hbf).2.1
+              · exact (hresolicit_bef (by simpa [moved, hbf] using hnm') hne).1)
             (by dsimp only [place]; split_ifs <;> rfl)
-            (by dsimp only [place, want_ns1]; split_ifs <;> rfl)
+            (by
+              have hpw : place.want_ns = want_ns1 := by dsimp only [place]; split_ifs <;> rfl
+              rw [hpw]; dsimp only [want_ns1, moved]
+              rcases Bool.eq_false_or_eq_true before.failed with hbf | hbf
+              · have hwn := (inv.cache_failed before hbef_mem (hbef_addr ▸ haddr_nz) hbf).2.1
+                cases actions.solicit <;> simp [hbf, hwn]
+              · simp [hbf])
         refine ⟨⟨at0, s2, place, [], q_base, ?_, hat0_lt8, rfl,
           by dsimp only [place]; split_ifs <;> rfl,
           by dsimp only [place]; split_ifs <;> rfl,
           .nil rfl, by simp,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, id⟩,
-          hact_lt', hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_⟩⟩
+          hact_lt', hother_ne, hcache_eq', hfields', hns_perm', ?_, ?_, ?_, ?_, ?_,
+          by dsimp only [place]; split_ifs <;> rfl⟩⟩
         · change _ = _
           rw [cache_len_eq, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hfresh),
               mem_cache_ref, Std.bind_ok, hbef0, Std.bind_ok]
@@ -7494,23 +7486,25 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
           have hd_nF : decide (¬ False) = true := by decide
           have hsol_cases : actions.solicit = .Nothing ∨ actions.solicit = .Multicast ∨ actions.solicit = .Unicast := by
             cases actions.solicit <;> simp
-          by_cases hmv : before.entry.reach = erc
-          · have hd_mv : decide (before.entry.reach = erc) = true := decide_eq_true hmv
-            rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases confirmed <;> cases erc <;>
-              (simp only [hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, readConfirmed, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
-                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
-                Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_step ⊢;
-               try (rw [hdl_step, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-               try (first | (rw [ok.injEq] at hdl_step; rw [hdl_step]) | rw [← hdl_step]);
-               try rfl)
-          · have hd_mv : decide (before.entry.reach = erc) = false := decide_eq_false hmv
-            rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases confirmed <;> cases erc <;>
-              (simp only [hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, readConfirmed, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
-                ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
-                Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_step ⊢;
-               try (rw [hdl_step, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
-               try (first | (rw [ok.injEq] at hdl_step; rw [hdl_step]) | rw [← hdl_step]);
-               try rfl)
+          rcases Bool.eq_false_or_eq_true before.failed with hbf | hbf
+          all_goals
+            by_cases hmv : before.entry.reach = erc
+            · have hd_mv : decide (before.entry.reach = erc) = true := decide_eq_true hmv
+              rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases confirmed <;> cases erc <;>
+                (simp only [hbf, hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, readConfirmed, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
+                  ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
+                  Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_step ⊢;
+                 try (rw [hdl_step, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
+                 try (first | (rw [ok.injEq] at hdl_step; rw [hdl_step]) | rw [← hdl_step]);
+                 try rfl)
+            · have hd_mv : decide (before.entry.reach = erc) = false := decide_eq_false hmv
+              rcases hsol_cases with hws | hws | hws <;> simp only [hws] <;> cases confirmed <;> cases erc <;>
+                (simp only [hbf, hd_fr, hd_mv, hd_nt, hd_nf, hd_nT, hd_nF, readConfirmed, bind_tc_ok, Std.bind_ok, uncurry_apply_pair,
+                  ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true,
+                  Bool.false_eq_true, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] at hdl_step ⊢;
+                 try (rw [hdl_step, Std.bind_ok]; simp only [bind_tc_ok, Std.bind_ok, uncurry_apply_pair]);
+                 try (first | (rw [ok.injEq] at hdl_step; rw [hdl_step]) | rw [← hdl_step]);
+                 try rfl)
         · intro a t ht
           rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
           · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
@@ -7544,8 +7538,7 @@ private theorem apply6_some_update_pre {c : _root_.Link.Calls.Config} {s : Array
           by_cases hcond : (moved || confirms || re_solicit) = true
           · exact Or.inr (by simp only [hcond, ↓reduceIte])
           · have hmv_f : moved = false := by cases hm : moved; rfl; simp [hm] at hcond
-            have hrc_eq : before.entry.reach = en.reach := by
-              dsimp only [moved] at hmv_f; simpa using hmv_f
+            have hrc_eq : before.entry.reach = en.reach := (hnm hmv_f).2
             have hsol_n : actions.solicit = .Nothing := by
               cases hws : actions.solicit with
               | Nothing => rfl
@@ -7587,6 +7580,32 @@ theorem step_nsUnsendable_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _ro
     q''.nd.dadRefused = q.nd.dadRefused := by
   obtain ⟨-, -, -, -, m, -, rfl⟩ := h; rfl
 
+/-- A run whose every step keeps the IPv4 cooldowns ends with them as it started. -/
+theorem runs_preserve_failed4 {c : _root_.Link.Calls.Config} {q0 q' : _root_.Link.Calls.State}
+    {es : List _root_.Link.Calls.Ev}
+    (hrun : Machines.Rfc.Runs (fun x => x = q0) (_root_.Link.Calls.Step c) es q')
+    (hpres : ∀ e ∈ es, ∀ q q'', _root_.Link.Calls.Step c q e q'' → q''.failed4 = q.failed4) :
+    q'.failed4 = q0.failed4 := by
+  revert hpres
+  induction hrun with
+  | nil h => intro _; rw [h]
+  | snoc r s ih =>
+    rename_i log q1 q2 e
+    intro hpres
+    rw [hpres e (List.mem_append_right _ (List.mem_singleton_self _)) q1 q2 s]
+    exact ih (fun e' he' => hpres e' (List.mem_append_left _ he'))
+
+theorem step_collect_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
+    {t : Nat} {a : _root_.Link.Nd.Ip6} (h : _root_.Link.Calls.Step c q (.collect t a) q'') :
+    q''.failed4 = q.failed4 := by
+  obtain ⟨-, en, m, -, -, -, rfl⟩ := h; rfl
+
+theorem step_nsUnsendable_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
+    {t : Nat} {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action}
+    (h : _root_.Link.Calls.Step c q (.nsUnsendable t a act) q'') :
+    q''.failed4 = q.failed4 := by
+  obtain ⟨-, -, -, -, m, -, rfl⟩ := h; rfl
+
 private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (en : nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -7614,11 +7633,11 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     intro q_base
     unfold discovery.Link.apply6
     obtain ⟨s1, s2, hs1_eq, hs2_eq, hs12_step, hr_nodup1, hr_eq1, hr_f1, hr_due1, hd_nodup1, hd_nm1, hd_eq1,
-      hs2_ost, hs2_olen, hs2_unr, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
+      hs2_ost, hs2_olen, hs2_arp, hs2_ust, hs2_ulen, hs2_upeq, hs2_nd, hs2_keep, hs2_no_unr, hs2_nd_fields,
       at0, hat0, _, _, _, _, _, _⟩ := h12
     obtain ⟨at1, s3, place, es_col, q_col, hpre_eq, hat1_lt8, hs3_eq, hpl_addr, hpl_entry,
       hruns_col, hsil_col, hqcol_f, hact_lt', hother_ne, hcache_eq', hfields', hns_perm',
-      hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want⟩ := hpre
+      hns_t, hnu_b, hpl_spaced, hpl_since, hpl_want, hpl_live⟩ := hpre
     have hs3_eq' : s3 = { s2 with nd := { s2.nd with ns_unheld := s3.nd.ns_unheld } } := hs3_eq
     have hs3_nd_f : s3.nd.own = s.nd.own ∧ s3.nd.own_len = s.nd.own_len ∧ s3.nd.cache = s.nd.cache ∧
         s3.nd.retrans_ms = s.nd.retrans_ms ∧ s3.nd.reachable_ms = s.nd.reachable_ms ∧
@@ -7636,7 +7655,9 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         List.getElem_set_self _
       have hmem := List.getElem_mem (l := s.nd.cache.val.set at1.val place) (n := at1.val) (by rw [List.length_set, cache_len_8]; exact hat1_lt8)
       rw [hms] at hmem; exact hmem
-    have hpl_cf := hfields' place hpl_mem (hpl_addr ▸ haddr_nz)
+    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10⟩ := hfields' place hpl_mem (hpl_addr ▸ haddr_nz)
+    have hpl_cf := And.intro (c1 hpl_live) (And.intro c2 (And.intro (c3 hpl_live) (And.intro c4
+      (And.intro c5 (And.intro c6 (And.intro c7 (And.intro c8 (And.intro (c9 hpl_live) c10))))))))
     -- Analyze `finish_apply6`
     obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s3.nd (by rw [hs3_nd_f.2.1]; exact inv.own_len_le)
       (fun i hi o ho => (inv.own_nonzero i (by rw [← hs3_nd_f.2.1]; exact hi) o (by rw [← hs3_nd_f.1]; exact ho)).1)
@@ -7678,13 +7699,13 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           q_ns.nd.retransChangedAt = q.nd.retransChangedAt ∧
           q_ns.nd.dadFinished = q.nd.dadFinished ∧ (q_col.nd.missedDeadline = true → q_ns.nd.missedDeadline = true)) ∧
         (∀ n ∈ s.nd.cache.val.set at1.val place1, n.address ≠ 0#u128 →
-          n.since.val = q_ns.nd.since (ip6Of n.address) ∧ n.since.val ≤ s.now.val ∧
-          n.sent.val = q_ns.nd.sent (ip6Of n.address) ∧ n.sent.val ≤ 3 ∧
+          (n.failed = false → n.since.val = q_ns.nd.since (ip6Of n.address)) ∧ n.since.val ≤ s.now.val ∧
+          (n.failed = false → n.sent.val = q_ns.nd.sent (ip6Of n.address)) ∧ n.sent.val ≤ 3 ∧
           (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
           (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
           (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-          n.deadline.val = cacheDeadline s.nd n ∧
+          (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
           (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)) ∧
         q_ns.nd.owedNs.Perm ((s.nd.cache.val.set at1.val place1).filterMap fun n =>
           if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)) ∧
@@ -7768,11 +7789,11 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
           by_cases hja : j = at1.val
           · subst hja; rw [List.getElem_set_self]
-            refine ⟨by simp [place1, q_ns, hpl_addr], by simp [place1],
-              by simp [place1, q_ns, hpl_addr, hsent1_val, hpl_cf.2.2.1], by simp [place1, hsent1_val]; omega,
+            refine ⟨fun _ => by simp [place1, q_ns, hpl_addr], by simp [place1],
+              fun _ => by simp [place1, q_ns, hpl_addr, hsent1_val, hpl_cf.2.2.1], by simp [place1, hsent1_val]; omega,
               by simp [place1], by simp [place1], by simp [place1],
               fun h => hpl_cf.2.2.2.2.2.2.2.1 h,
-              by dsimp only [place1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val],
+              fun _ => by dsimp only [place1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val],
               hpl_cf.2.2.2.2.2.2.2.2.2⟩
           · rw [List.getElem_set_ne (Ne.symm hja)] at hnz ⊢
             have hne_a := hother_ne j hj8 hja _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8))
@@ -7805,6 +7826,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     obtain ⟨place1, es_ns, q_ns, hns_exec, hpl1_eq, hruns_ns, hsil_ns, hqns_f, hfields1, hns_perm1, hpl1_asrc, hpl1_since⟩ := hns_branch
     have hpl1_addr : place1.address = address := by rw [hpl1_eq]; exact hpl_addr
     have hpl1_entry : place1.entry = en := by rw [hpl1_eq]; exact hpl_entry
+    have hpl1_live : place1.failed = false := by rw [hpl1_eq]; exact hpl_live
     have hpl1_last : place1.ns_spaced_from = place.ns_spaced_from := by rw [hpl1_eq]
     obtain ⟨sl3, hsl3, hsl3v⟩ := LinkStationSend.ok_of_spec
       (Slice.update_spec s3.nd.cache.to_slice at1 place1 (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hat1_lt8))
@@ -7872,9 +7894,9 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi) (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
           (fun _ j hj hne nb hnb => hpl_addr ▸ hother_ne j (by rw [cache_len_8] at hj; exact hj) hne nb hnb) (ip6Of address)]
         simp [hpl_addr, haddr_nz]
-      rw [hf]; simp [hpl_entry]
+      rw [hf]; simp [hpl_entry, hpl_live]
     have hqns_cache_eq : ∀ a, q_ns.nd.cache a =
-        (c_arr.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map (fun n => readEntry n.entry) := by
+        (c_arr.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind (fun n => if n.failed then none else some (readEntry n.entry)) := by
       intro a
       rw [hqns_f.2.2.2.2.2.2.1, hcache_eq', hc_val]
       rw [cache_find?_set_other s.nd.cache.val at1.val place (by rw [cache_len_8]; exact hat1_lt8)
@@ -7883,7 +7905,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         cache_find?_set_other s.nd.cache.val at1.val place1 (by rw [cache_len_8]; exact hat1_lt8)
           (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi) (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
           (fun _ j hj hne nb hnb => hpl1_addr ▸ hother_ne j (by rw [cache_len_8] at hj; exact hj) hne nb hnb) a]
-      rw [hpl_addr, hpl_entry, hpl1_addr, hpl1_entry]
+      rw [hpl_addr, hpl_entry, hpl1_addr, hpl1_entry, hpl_live, hpl1_live]
     -- Build `NdNaRelExcept address` for `s5` and `q_ns` (and full `NdNaRel` if `en.reach = Incomplete`)
     have hqns_cache_other : ∀ a, a ≠ ip6Of address → q_ns.nd.cache a = none ∨ q_ns.nd.cache a = q.nd.cache a := by
       intro a hne
@@ -7966,11 +7988,10 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           simp [ringElems, this]
         rw [he] at hl ⊢; simp only [owedNds, List.filterMap_nil] at hl ⊢; cases hl; exact .nil
       · exfalso; apply haddr_nm; rw [hall]; simp [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
-    obtain ⟨s', hs'_res, hs'_eq, hs'_ost, hs'_olen, hs'_unr, hs'_arp, hs'_nd_rel⟩ :=
+    obtain ⟨s', hs'_res, hs'_eq, hs'_ost, hs'_olen, hs'_arp, hs'_nd_rel⟩ :=
       resolve_owed_na_repair_spec address place1.entry
         (by rw [hqns_f.1, hs5_owed.2.2.2.2.2.2.1]; exact inv.clock_eq)
         (by rw [hs5_owed.2.1]; exact hs2_ost) (by rw [hs5_owed.2.2.1]; exact hs2_olen.1)
-        (by rw [hs5_owed.1, hs5_owed.2.1, hs5_owed.2.2.1]; exact hs2_unr)
         (by rw [hqns_f.1, hs5_owed.1, hs5_owed.2.1, hs5_owed.2.2.1, hs5_owed.2.2.2.2.2.2.2]; exact hs2_arp)
         hnd_except (fun _ _ => by rw [hpl1_entry]; exact hqns_cache_addr) haddr_nm hnd_inc_full
     -- Stitch the full execution of `apply6`
@@ -8082,7 +8103,8 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         rw [hcs, hc_val]
         have h1 := activeCount_set s.nd.cache.val at1.val place (by rw [cache_len_8]; exact hat1_lt8)
         have h2 := activeCount_set s.nd.cache.val at1.val place1 (by rw [cache_len_8]; exact hat1_lt8)
-        dsimp only at h1 h2; simp only [hpl_addr, hpl_entry] at h1; simp only [hpl1_addr, hpl1_entry] at h2
+        dsimp only at h1 h2; simp only [hpl_addr, hpl_entry, hpl_live] at h1
+        simp only [hpl1_addr, hpl1_entry, hpl1_live] at h2
         omega
       have hcnodup1 : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
           s'.nd.cache.val[i]? = some n1 → s'.nd.cache.val[j]? = some n2 →
@@ -8119,12 +8141,25 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           rw [hs'_keep.2.2.2.2.2.2.2.2.2.2.1, hrt]
           exact ⟨Nat.le_trans hs5_due_s ha, fun hwn => Nat.le_trans hs5_due_s (hb hwn)⟩
       have hinv_m := inv.with_missedDeadline q_ns.nd.missedDeadline (fun h => hmd_ns (by unfold _root_.Link.Calls.missedAt at hm; exact hm.mpr (Or.inl h)))
+      have hq_f4 : q_ns.failed4 = q.failed4 :=
+        (runs_preserve_failed4 hruns_ns (fun e he _ _ hs => by
+          obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he; exact step_nsUnsendable_failed4 hs)).trans
+        ((runs_preserve_failed4 hruns_col (fun e he _ _ hs => by
+          obtain ⟨a, rfl⟩ := hsil_col e he; exact step_collect_failed4 hs)).trans rfl)
+      have harpf := arp_fields_congr (q' := q_ns) inv
+        (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
+        hs'_keep.2.2.2.2.1 hs'_keep.2.2.2.2.2.2.2.2.2.1 hs'_keep.2.2.2.2.2.1 hq_f4 hqns_f.1
       exact
         { hinv_m with
           medium := hs'_keep.1.trans inv.medium
           station_hw := by rw [hs'_keep.2.1]; exact inv.station_hw
           station_mac := by rw [hs'_keep.2.1]; exact inv.station_mac
           station_timeout := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.station_timeout
+          station_broadcasts := by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.station_broadcasts
+          nb_arp_unresolved_wanted := by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+          nb_arp_attempts := harpf.2.2.1
+          nb_arp_waiting := harpf.2.2.2.1
+          nb_arp_cooldown := harpf.2.2.2.2
           keep_ms_eq := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
           transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
           dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -8146,7 +8181,6 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           nb_want_unicast := by rw [hs'_keep.2.2.2.2.1]; exact inv.nb_want_unicast
           owed_start_lt := hs'_ost
           owed_len_le := hs'_olen.1
-          unresolved_owed_lt := hs'_unr
           owed_arp_rel := hs'_arp
           owed_nd_rel := hs'_nd_rel
           owed_up_start_lt := by rw [hs'_keep.2.2.2.2.2.2.2.1]; exact hs2_ust
@@ -8170,6 +8204,11 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             exact inv.own_refused_inv
           active_count_lt := hact_lt1
           cache_nodup := hcnodup1
+          cache_failed := by
+            have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
+            rw [hcs, hc_val]
+            refine cacheFailed_set _ _ _ inv.cache_failed (fun _ hf => ?_)
+            rw [hpl1_live] at hf; cases hf
           cache_nonmcast := by
             intro n hn hnz
             have hcs : s'.nd.cache = c_arr := by rw [hs'_nd]
@@ -8248,10 +8287,433 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           rs_solicit_at := by rw [hqns_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hqns_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hs'_nd]; exact inv.rs_solicit_at
           due_bound := hdue' }
 
-/-- Core spec for `discovery.Link.apply6`: handles router removal, address-unreachable
-notification & NA drop, cache deletion or insertion/update (with optional `.collect` eviction),
-optional `.nsUnsendable` when no assigned address exists, deadline scheduling, and
-`resolve_owed_na`. Handles both normal transitions and `RetransTimeout` re-solicitation cleanly. -/
+/-- A queued advertisement keeps its relation when the model's ARP side and own
+addresses stay and each cache entry either stays or is deleted. -/
+theorem ndNaRel_congr {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
+    {mac : Std.Array U8 6#usize} {out : ndwire.NdOut} {sol : _root_.Link.Calls.Solicited}
+    (h : NdNaRel c q mac out sol) (harp : q'.arp = q.arp) (hown : q'.nd.own = q.nd.own)
+    (hcache : ∀ a, q'.nd.cache a = none ∨ q'.nd.cache a = q.nd.cache a) :
+    NdNaRel c q' mac out sol := by
+  have hassign : q'.nd.assigned sol.target = q.nd.assigned sol.target := by
+    unfold _root_.Link.Calls.NdState.assigned; rw [hown]
+  unfold NdNaRel at h ⊢
+  rw [harp, hown, hassign]
+  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := h
+  refine ⟨r1, r2, r3, r4, ?_, r6⟩
+  cases htl : out.target_link with
+  | Known =>
+    rw [htl] at r5
+    dsimp only at r5 ⊢
+    split_ifs at r5 ⊢ with hmc
+    · exact r5
+    · intro en hen hne
+      rcases hcache _ with h0 | h1
+      · rw [h0] at hen; cases hen
+      · rw [h1] at hen; exact r5 en hen hne
+  | Resolve =>
+    rw [htl] at r5
+    refine ⟨r5.1, ?_⟩
+    rcases hcache _ with h0 | h1
+    · rw [h0]; rfl
+    · rw [h1]; exact r5.2
+
+/-- `fail_resolution6` with the upward queue full changes nothing: the
+notice cannot be queued, so the row stays as it was and its timer runs out
+again on the next sweep. -/
+theorem fail_resolution6_full (s : ArrayLink) (now : U64) (address : U128)
+    (hfull : ¬ s.owed_up_len.val < 16) :
+    discovery.Link.fail_resolution6 Mem s now address = ok s := by
+  unfold discovery.Link.fail_resolution6 fictionet_layer_link.Link.owe_up
+  have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
+  have hnlt : ¬ s.owed_up_len < OWED_UP := by
+    intro h; apply hfull; have : s.owed_up_len.val < OWED_UP.val := h; omega
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hnlt)]
+  simp
+
+/-- `fail_resolution6` with room in the upward queue: it queues the
+unreachable notice, drops the advertisements waiting on the neighbour, marks
+the neighbour's row failed with the cooldown deadline (`UNREACHABLE_MS`
+from `now`) and schedules that deadline. -/
+theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
+    (hst : s.owed_up_start.val < 16) (hroom : s.owed_up_len.val < 16)
+    (hos : s.owed_start.val < 8) (hol : s.owed_len.val ≤ 8)
+    (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+    (hn : s.nd.cache.val[place.val]? = some n) (haddr : n.address = address) (hnz : address ≠ 0#u128)
+    (hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ address) :
+    ∃ s' dl,
+      discovery.Link.fail_resolution6 Mem s now address = ok s' ∧
+      dl.val = min (min U64.max (now.val + UNREACHABLE_MS.val)) (U64.max - 1) ∧ dl.val < U64.max ∧
+      s' = { s with
+        nd := { s.nd with cache := s'.nd.cache }
+        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+        due := s'.due } ∧
+      s'.nd.cache.val = s.nd.cache.val.set place.val { n with deadline := dl, failed := true } ∧
+      s'.due = (if dl < s.due then dl else s.due) ∧
+      s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
+      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16 =
+        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 ++ [OwedUp.Unreachable address] ∧
+      s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
+      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
+        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter (fun
+          | .Arp _ => true
+          | .Nd out => !((out.destination == address) && (out.destination != nd.ALL_NODES))) := by
+  unfold discovery.Link.fail_resolution6
+  obtain ⟨s1, hs1, hs1_st, hs1_len, hs1_eq, hs1_ring⟩ := owe_up_spec s (OwedUp.Unreachable address) hst hroom
+  simp only [hs1, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+  have hs1_owed : s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len ∧ s1.nd = s.nd := by
+    rw [hs1_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨s2, hs2, hs2_eq, hs2_st, hs2_len, hs2_ring⟩ :=
+    drop_owed_na_to_spec s1 address (by rw [hs1_owed.2.1]; exact hos) (by rw [hs1_owed.2.2.1]; exact hol)
+  rw [hs2, Std.bind_ok]
+  have hnd2 : s2.nd = s.nd := by rw [hs2_eq]; exact hs1_owed.2.2.2
+  obtain ⟨idx, hidx, hle, -, hlt, hne⟩ := place_spec s2.nd address
+  have hidx_v : idx.val = place.val := by
+    rw [hnd2] at hlt hne
+    by_contra hneq
+    rcases Nat.lt_or_gt_of_ne hneq with h | h
+    · obtain ⟨_, nb, hnb, hnba⟩ := hlt (by omega)
+      exact hfirst idx.val h nb hnb hnba
+    · exact hne hnz place.val h n hn haddr
+  have hidx_lt : idx < 8#usize := by
+    have : idx.val < 8 := by omega
+    exact this
+  rw [hidx, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)]
+  obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now UNREACHABLE_MS)
+  simp only [lift, Std.bind_ok, hdl, mem_cache_mut, array_as_mut_eq, uncurry_apply_pair]
+  have hidx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
+  obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
+    (Slice.index_mut_usize_spec s2.nd.cache.to_slice idx (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
+  have hn1 : n1 = n := by
+    simp only [Array.val_to_slice] at hn1v
+    have hget2 : s2.nd.cache.val[idx.val]? = some n := by rw [hnd2, hidx_v]; exact hn
+    have h := List.getElem?_eq_getElem hidx_len
+    rw [hget2] at h
+    rw [hn1v]; exact (Option.some.inj h).symm
+  simp only [hmut, Std.bind_ok, uncurry_apply_pair, schedule_spec]
+  subst hn1
+  let t : Std.Array nd.Neighbour6 8#usize := arrayMutBack s2.nd.cache (back { n1 with deadline := dl, failed := true })
+  have ht_val : t.val = s.nd.cache.val.set place.val { n1 with deadline := dl, failed := true } := by
+    have hb : (back { n1 with deadline := dl, failed := true }).val =
+        s2.nd.cache.val.set idx.val { n1 with deadline := dl, failed := true } := by
+      rw [hback, slice_set_val, Array.val_to_slice]
+    rw [arrayMutBack_val s2.nd.cache _ (by rw [hb, List.length_set, cache_len_8]; rfl), hb, hnd2, hidx_v]
+  have hs2_f : s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len ∧
+      s2.now = s.now ∧ s2.due = s.due := by
+    rw [hs2_eq, hs1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨_, dl, rfl, ?_, hdl_lt, ?_, ht_val, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hdlv, u64_saturating_add_val]
+  · rw [hs2_eq, hs1_eq]
+  · simp only [hs2_f.2.2.2.2]
+  · simp only [hs2_f.2.2.1, hs1_len]
+  · simp only [hs2_f.1, hs2_f.2.1, hs2_f.2.2.1]; exact hs1_ring
+  · exact hs2_st
+  · rw [← hs1_owed.2.2.1]; exact hs2_len
+  · rw [hs2_ring, hs1_owed.1, hs1_owed.2.1, hs1_owed.2.2.1]
+
+/-- `apply6` for an exhausted INCOMPLETE entry (RFC 4861 section 7.3.3: address
+resolution failed). With room in the upward queue the link queues the
+unreachable notice, drops the advertisements waiting on the neighbour and
+keeps the row hidden while its cooldown runs; the model deletes the entry,
+which the hidden row stands for. With the queue full nothing changes. -/
+theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+    (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
+    (hlive : n.failed = false) (hrc : n.entry.reach = .Incomplete) (hwn : n.want_ns = .Nothing)
+    (m : Bool) (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
+    let acts : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
+    ∃ s', discovery.Link.apply6 Mem s s.now n.address none acts discovery.Confirmed.No = ok s' ∧
+      s' = { s with
+        nd := { s.nd with
+          cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+          generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+        due := s'.due } ∧
+      s'.due.val ≤ s.due.val ∧
+      ((s.owed_up_len.val < 16 ∧
+          StateInv c s' (apply6QBase s q n.address none acts discovery.Confirmed.No m)) ∨
+        (¬ s.owed_up_len.val < 16 ∧ s' = s)) := by
+  intro acts
+  have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
+  have hn_cf := inv.cache_fields n hn_mem hnz
+  have hn_nm := inv.cache_nonmcast n hn_mem hnz
+  have hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
+    intro j hj nb hnb heq
+    exact inv.cache_nodup j place.val (by omega) hpl (by omega) _ _ hnb hn (heq ▸ hnz) hnz heq
+  have hother : ∀ j < 8, j ≠ place.val → ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
+    intro j hj hne nb hnb heq
+    exact inv.cache_nodup j place.val hj hpl hne _ _ hnb hn (heq ▸ hnz) hnz heq
+  have hexec_of : ∀ s', discovery.Link.fail_resolution6 Mem s s.now n.address = ok s' →
+      discovery.Link.apply6 Mem s s.now n.address none acts discovery.Confirmed.No = ok s' := by
+    intro s' h
+    unfold discovery.Link.apply6
+    simp only [acts, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+    exact h
+  by_cases hroom : s.owed_up_len.val < 16
+  swap
+  · exact ⟨s, hexec_of s (fail_resolution6_full s s.now n.address hroom), rfl, le_refl _, Or.inr ⟨hroom, rfl⟩⟩
+  obtain ⟨s', dl, hfr, -, hdl_lt, hs'_eq, hcache', hdue', hulen', hupring', hos', hol', hring'⟩ :=
+    fail_resolution6_room s s.now n.address inv.owed_up_start_lt hroom inv.owed_start_lt inv.owed_len_le
+      place hpl n hn rfl hnz hfirst
+  have hdue_le : s'.due.val ≤ s.due.val := by
+    rw [hdue']; split_ifs with h
+    · have : dl.val < s.due.val := h; omega
+    · exact le_refl _
+  refine ⟨s', hexec_of s' hfr, by rw [hs'_eq], hdue_le, Or.inl ⟨hroom, ?_⟩⟩
+  -- The model after the failure.
+  let q_base := apply6QBase s q n.address none acts discovery.Confirmed.No m
+  let x : nd.Neighbour6 := { n with deadline := dl, failed := true }
+  have hq_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
+    rw [cache_of_mem inv hn_mem hnz, hlive]; rfl
+  have hu_t : (readActions acts).contains .addressUnreachable = true := by
+    rw [readActions_contains_unreach]; rfl
+  have hsol_nil : ((readActions acts).filter fun x => x == .multicastNs || x == .unicastNs) = [] := by
+    rw [readActions_filter_solicit]; rfl
+  have haddr_ne_all : n.address ≠ nd.ALL_NODES := by
+    intro heq; apply hn_nm; rw [heq]; simp [nd.ALL_NODES, fictionet_proto_link.ndp.ALL_NODES]
+  have hqb_cache : ∀ a, q_base.nd.cache a = if a = ip6Of n.address then none else q.nd.cache a := by
+    intro a; simp [q_base, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+  have hqb_since : ∀ a, a ≠ ip6Of n.address → q_base.nd.since a = q.nd.since a := by
+    intro a ha; simp [q_base, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
+  have hqb_sent : ∀ a, a ≠ ip6Of n.address → q_base.nd.sent a = q.nd.sent a := by
+    intro a ha; simp [q_base, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, ha]
+  have huniq : ∀ nb ∈ s.nd.cache.val, nb.address = n.address → nb = n := by
+    intro nb hnb ha
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+    by_cases hjp : j = place.val
+    · subst hjp
+      have h := List.getElem?_eq_getElem hj; rw [hn] at h; exact Option.some.inj h.symm
+    · exact absurd ha (hother j hj8 hjp _ (List.getElem?_eq_getElem hj))
+  have hq_not_ns : ∀ p ∈ q.nd.owedNs, p.1 ≠ ip6Of n.address := by
+    intro p hp heq
+    obtain ⟨nb, hnb, hfp⟩ := List.mem_filterMap.mp (inv.owedNs_perm.mem_iff.mp hp)
+    by_cases hz : (nb.address == 0#u128) = true
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hfp; cases hfp
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hfp
+      cases hwn' : nb.want_ns <;> simp only [readSolicit, hwn', Option.map_none, Option.map_some] at hfp
+      · cases hfp
+      all_goals
+        cases hfp
+        have ha : nb.address = n.address := ip6Of_inj heq
+        rw [huniq nb hnb ha, hwn] at hwn'; cases hwn'
+  have hqb_ns : q_base.nd.owedNs = q.nd.owedNs := by
+    simp only [q_base, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+      hsol_nil, List.map_nil, List.append_nil]
+    rw [List.filter_eq_self]
+    intro p hp; simp [hq_not_ns p hp]
+  -- The owed rings.
+  obtain ⟨dropped0, live0, hperm0, hdrop0, hlive0⟩ := inv.owed_nd_rel
+  have hdrop0_m : ∀ x ∈ dropped0, m = true :=
+    fun x hx => missedAt_of_dropped_mem inv hm hperm0 hdrop0 hx
+  have harps' : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
+      owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+    rw [hring', owedArps_filter_nd_only]
+  have hnds' : owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
+      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)).filter
+        (fun out => !(decide (out.destination = n.address) && decide (out.destination ≠ nd.ALL_NODES))) := by
+    rw [hring', owedNds_filter_nd_only]
+    congr 1; funext out
+    by_cases h1 : out.destination = n.address
+    · rw [h1]; simp [haddr_ne_all]
+    · simp [h1]
+  let p_sol : _root_.Link.Calls.Solicited → Bool :=
+    fun sol => !(sol.ip.src == ip6Of n.address && !_root_.Link.Nd.isUnspecified sol.ip.src)
+  have hlive' : List.Forall₂ (NdNaRel c q s.address)
+      (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) (live0.filter p_sol) := by
+    rw [hnds']
+    refine list_forall2_filter hlive0 fun out sol hrel => ?_
+    dsimp only [p_sol]
+    by_cases hdst : out.destination = n.address
+    · have hne : out.destination ≠ nd.ALL_NODES := hdst ▸ haddr_ne_all
+      obtain ⟨hnu, hsrc⟩ := ndNaRel_non_allNodes_src hrel hne
+      rw [hdst] at hsrc
+      simp only [hdst, decide_true, haddr_ne_all, ne_eq, not_false_eq_true, Bool.and_self,
+        Bool.not_true, ← hsrc, beq_self_eq_true]
+      rw [hsrc, hnu]; rfl
+    · simp only [hdst, decide_false, Bool.false_and, Bool.not_false]
+      symm; rw [Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
+      by_cases hu : _root_.Link.Nd.isUnspecified sol.ip.src = true
+      · exact Or.inr (by simp [hu])
+      · left; intro heq
+        have h3 := hrel.2.2.1
+        dsimp only [_root_.Link.Nd.Host.naReply] at h3
+        have hnu : ¬ sol.ip.src = _root_.Link.Nd.unspecified := by
+          intro h; apply hu; rw [h]; decide
+        simp only [hnu, ↓reduceIte] at h3
+        exact hdst (ip6Of_inj (h3.trans heq))
+  have hperm' : q_base.nd.owedNa.Perm (dropped0.filter p_sol ++ live0.filter p_sol) := by
+    have hna : q_base.nd.owedNa = q.nd.owedNa.filter p_sol := by
+      simp only [q_base, apply6QBase, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+        hu_t, ↓reduceIte, p_sol]
+    rw [hna, ← List.filter_append]
+    exact List.Perm.filter p_sol hperm0
+  have hup_eq : q_base.nd.owedUp =
+      (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp := by
+    have hst' : s'.owed_up_start = s.owed_up_start := by rw [hs'_eq]
+    rw [hupring', List.map_append, ← inv.owed_up_eq]
+    have hlen : q.nd.owedUp.length = s.owed_up_len.val := by
+      rw [inv.owed_up_eq]; simp [ringElems]
+    simp only [q_base, apply6QBase, acts, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
+      hu_t, ↓reduceIte, _root_.Link.Calls.pushOwedUp, readOwedUp, ip6Of_toList, List.map_cons, List.map_nil]
+    simp [hlen] <;> omega
+  -- The new cache.
+  have hx_addr : x.address = n.address := rfl
+  have hcache_nodup' : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+      s'.nd.cache.val[i]? = some n1 → s'.nd.cache.val[j]? = some n2 →
+      n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address := by
+    intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
+    rw [hcache'] at hn1 hn2
+    by_cases hi0 : i = place.val
+    · subst hi0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl)] at hn1; cases hn1
+      rw [List.getElem?_set_ne hij] at hn2
+      exact Ne.symm (hother j hj (Ne.symm hij) n2 hn2)
+    · rw [List.getElem?_set_ne (Ne.symm hi0)] at hn1
+      by_cases hj0 : j = place.val
+      · subst hj0; rw [List.getElem?_set_self (by rw [cache_len_8]; exact hpl)] at hn2; cases hn2
+        exact hother i hi hi0 n1 hn1
+      · rw [List.getElem?_set_ne (Ne.symm hj0)] at hn2
+        exact inv.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
+  have hn_el : s.nd.cache.val[place.val]'(by rw [cache_len_8]; exact hpl) = n := by
+    have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : place.val < s.nd.cache.val.length)
+    rw [hn] at h; exact Option.some.inj h.symm
+  have hact' : activeCount s'.nd.cache.val < 8 := by
+    rw [hcache']
+    have h := activeCount_set s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
+    have hinv_a := inv.active_count_lt
+    dsimp only at h
+    simp only [x, Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Nat.add_zero] at h ⊢
+    split_ifs at h <;> omega
+  have hcache_eq' : ∀ a, q_base.nd.cache a =
+      (s'.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+        (fun n => if n.failed then none else some (readEntry n.entry)) := by
+    intro a
+    rw [hcache', cache_find?_set_other s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
+      (fun i j hi hj hij x y hx hy h1 h2 => inv.cache_nodup i j (by rw [cache_len_8] at hi; exact hi)
+        (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
+      (fun _ j hj hne nb hnb => hother j (by rw [cache_len_8] at hj; exact hj) hne nb hnb) a, hn_el, hqb_cache]
+    by_cases ha : a = ip6Of n.address
+    · simp [ha, x, hnz]
+    · have ha' : ¬ (a = ip6Of x.address) := ha
+      simp only [ha, ↓reduceIte, ha', and_false]
+      exact inv.cache_eq a
+  have hmem_set : ∀ nb ∈ s'.nd.cache.val, nb = x ∨ (nb ∈ s.nd.cache.val ∧ nb.address ≠ n.address ∨ nb.address = 0#u128) := by
+    intro nb hnb
+    rw [hcache'] at hnb
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+    have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
+    by_cases hjp : j = place.val
+    · subst hjp; left; exact List.getElem_set_self _
+    · right
+      rw [List.getElem_set_ne (Ne.symm hjp)]
+      by_cases hz : (s.nd.cache.val[j]'(by rw [cache_len_8]; exact hj8)).address = 0#u128
+      · exact Or.inr hz
+      · exact Or.inl ⟨List.getElem_mem _, hother j hj8 hjp _ (List.getElem?_eq_getElem _)⟩
+  have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
+  rw [hs'_eq]
+  exact
+    { hinv_m with
+      owed_start_lt := hos'
+      owed_len_le := Nat.le_trans hol' inv.owed_len_le
+      owed_arp_rel := by dsimp only; rw [harps']; exact inv.owed_arp_rel
+      owed_nd_rel := by
+        refine ⟨dropped0.filter p_sol, live0.filter p_sol, hperm',
+          fun x hx => Or.inl (hdrop0_m x (List.mem_of_mem_filter hx)), ?_⟩
+        have hcongr : ∀ out sol, NdNaRel c q s.address out sol →
+            NdNaRel c (apply6QBase s q n.address none acts discovery.Confirmed.No m) s.address out sol :=
+          fun out sol hrel => ndNaRel_congr hrel rfl rfl (fun a => by
+            have h := hqb_cache a
+            split_ifs at h
+            · exact Or.inl h
+            · exact Or.inr h)
+        exact hlive'.imp (fun a b hab => hcongr a b hab)
+      owed_up_len_le := by show s'.owed_up_len.val ≤ 16; omega
+      owed_up_eq := by
+        have hst : s'.owed_up_start = s.owed_up_start := by rw [hs'_eq]
+        show q_base.nd.owedUp = (ringElems s'.owed_up.val s.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp
+        rw [← hst]; exact hup_eq
+      active_count_lt := hact'
+      cache_nodup := hcache_nodup'
+      cache_nonmcast := by
+        intro nb hnb hnbz
+        rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz
+        · exact hn_nm
+        · exact inv.cache_nonmcast nb hm' hnbz
+        · exact absurd hz hnbz
+      cache_eq := hcache_eq'
+      cache_fields := by
+        intro nb hnb hnbz
+        rcases hmem_set nb hnb with rfl | ⟨hm', hne⟩ | hz
+        · obtain ⟨-, c2, -, c4, c5, c6, c7, c8, -, c10⟩ := hn_cf
+          exact ⟨fun h => by simp [x] at h, c2, fun h => by simp [x] at h, c4, c5, c6, c7, c8,
+            fun h => by simp [x] at h, c10⟩
+        · have hne_ip : ip6Of nb.address ≠ ip6Of n.address := fun e => hne (ip6Of_inj e)
+          obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10⟩ := inv.cache_fields nb hm' hnbz
+          exact ⟨fun h => (c1 h).trans (hqb_since _ hne_ip).symm, c2,
+            fun h => (c3 h).trans (hqb_sent _ hne_ip).symm, c4, c5, c6, c7, c8, c9, c10⟩
+        · exact absurd hz hnbz
+      cache_failed := by
+        intro nb hnb
+        have hnb' : nb ∈ s.nd.cache.val.set place.val x := by rw [← hcache']; exact hnb
+        exact cacheFailed_set _ _ x inv.cache_failed (fun _ _ => ⟨hrc, hwn, hdl_lt⟩) nb hnb'
+      owedNs_perm := by
+        show q_base.nd.owedNs.Perm (s'.nd.cache.val.filterMap _)
+        rw [hqb_ns, hcache']
+        let f : nd.Neighbour6 → Option (_root_.Link.Nd.Ip6 × _root_.Link.Nd.Host.Action) :=
+          fun n => if n.address == 0#u128 then none else (readSolicit n.want_ns).map (ip6Of n.address, ·)
+        have hfm := filterMap_set_perm f s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
+        have hfx : f x = f n := rfl
+        rw [hn_el] at hfm
+        change q.nd.owedNs.Perm ((s.nd.cache.val.set place.val x).filterMap f)
+        rw [hfm.1, hfx, ← hfm.2]
+        exact inv.owedNs_perm
+      nsTimes_bound := by
+        dsimp only
+        intro a t ht
+        rcases inv.nsTimes_bound a t ht with ⟨nb, hnb, hnbz, hnba, l, hnl, htl⟩ | ⟨hnc, u, hu, htu⟩
+        · by_cases hna : nb.address = n.address
+          · have := huniq nb hnb hna; subst this
+            refine Or.inl ⟨x, ?_, hnbz, hnba, l, hnl, htl⟩
+            rw [hcache']; exact List.mem_of_getElem? (List.getElem?_set_self (by rw [cache_len_8]; exact hpl))
+          · refine Or.inl ⟨nb, ?_, hnbz, hnba, l, hnl, htl⟩
+            rw [hcache']
+            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+            have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+            have hjp : j ≠ place.val := fun e => by subst e; rw [hn_el] at hna; exact hna rfl
+            have hms : (s.nd.cache.val.set place.val x)[j]'(by rw [List.length_set]; exact hj) =
+                s.nd.cache.val[j]'hj := List.getElem_set_ne (Ne.symm hjp) _
+            exact hms ▸ List.getElem_mem _
+        · refine Or.inr ⟨fun nb hnb hnbz => ?_, u, hu, htu⟩
+          rw [hcache'] at hnb
+          exact uncached_set (n' := x) hnc (fun h => hnc n hn_mem h) nb hnb hnbz
+      cache_spaced_le_since := by
+        intro nb hnb hnbz l hl
+        rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz
+        · exact inv.cache_spaced_le_since n hn_mem hnz l hl
+        · exact inv.cache_spaced_le_since nb hm' hnbz l hl
+        · exact absurd hz hnbz
+      due_bound := by
+        dsimp only [dueBound]
+        obtain ⟨d1, d2, d3, d4⟩ := inv.due_bound
+        refine ⟨Nat.le_trans hdue_le d1,
+          fun i hi o ho ht => Nat.le_trans hdue_le (d2 i hi o ho ht), ?_,
+          fun r hr hnz' => Nat.le_trans hdue_le (d4 r hr hnz')⟩
+        intro nb hnb hnbz
+        rcases hmem_set nb hnb with rfl | ⟨hm', -⟩ | hz
+        · refine ⟨?_, fun h => absurd hwn h⟩
+          rw [hdue']; split_ifs with h
+          · exact le_refl _
+          · exact Nat.le_of_not_lt h
+        · obtain ⟨da, db⟩ := d3 nb hm' hnbz
+          exact ⟨Nat.le_trans hdue_le da, fun h => Nat.le_trans hdue_le (db h)⟩
+        · exact absurd hz hnbz }
+
+/-- Core spec for `discovery.Link.apply6` when no address resolution failed:
+router removal, cache deletion or insertion/update (with optional `.collect`
+eviction), optional `.nsUnsendable` when no assigned address exists, deadline
+scheduling, and `resolve_owed_na`. -/
 theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (after1 : Option nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed)
@@ -8263,16 +8725,21 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     (hsol_reach : (actions.solicit = .Multicast → ∃ en, after1 = some en ∧ en.reach = .Incomplete) ∧
       (actions.solicit = .Unicast → ∃ en, after1 = some en ∧ en.reach = .Probe))
     (hinc_sol : ∀ en, after1 = some en → (en.reach = .Incomplete ∨ en.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach ≠ en.reach) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.failed = true ∨ nb.entry.reach ≠ en.reach) →
       actions.solicit ≠ .Nothing)
-    (hup_space : actions.queued = .Unreachable → s.owed_up_len.val ≤ 16)
+    (hnu : actions.queued ≠ .Unreachable)
     (hactive_bound : ∀ en, after1 = some en →
       (en.reach = .Incomplete ∨ en.reach = .Delay ∨ en.reach = .Probe) →
-      (∀ nb ∈ s.nd.cache.val, nb.address = address → nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
+      (∀ nb ∈ s.nd.cache.val, nb.address = address →
+        nb.failed = true ∨ nb.entry.reach = .Reachable ∨ nb.entry.reach = .Stale) →
       activeCount s.nd.cache.val + 1 < 8)
     (hresolicit_ok : actions.solicit ≠ .Nothing →
       ∀ nb ∈ s.nd.cache.val, nb.address = address → after1.any (fun e => decide (e.reach = nb.entry.reach)) = true →
-        nb.want_ns = .Nothing ∧ nb.sent.val < 3) :
+        nb.want_ns = .Nothing ∧ nb.sent.val < 3)
+    (hvictim : ∀ en, after1 = some en →
+      (∀ nb ∈ s.nd.cache.val, nb.address ≠ address) →
+      ∃ nb ∈ s.nd.cache.val, nb.address = 0#u128 ∨
+        ((nb.entry.reach = .Stale ∨ nb.entry.reach = .Reachable) ∧ nb.want_ns = .Nothing)) :
     let n1 := (q.nd.setEntry s.now.val (ip6Of address) (after1.map readEntry)
         (readConfirmed confirmed && (after1.map readEntry).any (·.reach == .reachable))).act
         (ip6Of address) (readActions actions) (if actions.queued = .Unreachable then some 16 else none)
@@ -8296,14 +8763,27 @@ theorem apply6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
          ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧
            ¬ ∃ a, q.nd.assigned a = true))) ∧
       StateInv c s' q' := by
-  obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz haddr_nm hup_space
+  obtain ⟨h12⟩ := apply6_step12 inv address after1 actions confirmed m hm haddr_nz haddr_nm hnu
   cases after1 with
   | none => exact apply6_none_branch inv address actions confirmed m hm haddr_nz hsol_reach h12
   | some en =>
     by_cases hfresh : h12.at0 = 8#usize
-    · obtain ⟨hpre⟩ := apply6_some_fresh_pre inv address en actions confirmed m haddr_nz
-        haddr_active hsol_reach hinc_sol hactive_bound h12 hfresh
-      exact apply6_finish inv address en actions confirmed m hm haddr_nz haddr_nm h12 hpre
+    · obtain ⟨v, hv, hv_le, hv_lt, hv_full⟩ := victim_spec s.nd
+      by_cases hv8 : v.val < 8
+      · obtain ⟨hpre⟩ := apply6_some_fresh_pre inv address en actions confirmed m haddr_nz
+          haddr_active hsol_reach hinc_sol hactive_bound h12 hfresh
+          (fun v' hv' => by rw [hv, ok.injEq] at hv'; subst hv'; exact hv8)
+        exact apply6_finish inv address en actions confirmed m hm haddr_nz haddr_nm h12 hpre
+      · exfalso
+        have h08 : h12.at0.val = 8 := by rw [hfresh]; rfl
+        have hnot_mem : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address := by
+          intro nb hnb; obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+          exact h12.hat0_ne j (by rw [cache_len_8] at hj; omega) _ (List.getElem?_eq_getElem hj)
+        obtain ⟨nb, hnb, hfree⟩ := hvictim en rfl hnot_mem
+        obtain ⟨hnz, hno⟩ := hv_full (by omega) nb hnb
+        rcases hfree with h0 | h1
+        · exact hnz h0
+        · exact hno h1
     · obtain ⟨hpre⟩ := apply6_some_update_pre inv address en actions confirmed m haddr_nz
         haddr_active hsol_reach hinc_sol hactive_bound hresolicit_ok h12 hfresh
       exact apply6_finish inv address en actions confirmed m hm haddr_nz haddr_nm h12 hpre
@@ -8406,64 +8886,90 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     subst hbef
     have ha1_none : after1 = none := by simpa using hafter1
     subst ha1_none
-    have hfind_none : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of confirm.neighbor)) = none := by
-      simpa using hbef_find.symm
-    obtain ⟨pl, hpl, hpl_le, hpl_hz, hpl_lt, hpl_ne⟩ := place_spec s.nd confirm.neighbor
-    have hpl8 : nd.Nd.place Mem s.nd confirm.neighbor = ok 8#usize := by
-      have hcf := cache_find_iff_place s.nd confirm.neighbor pl hpl_le hpl_hz hpl_lt hpl_ne
-      rw [hfind_none] at hcf
-      by_cases hlt : pl.val < 8
-      · rw [ite_eq_left hlt] at hcf
-        obtain ⟨_, nb, hnb_get, _⟩ := hpl_lt hlt
-        rw [hnb_get] at hcf; cases hcf
-      · have h8 : pl = 8#usize := UScalar.eq_of_val_eq (by have : (8#usize).val = 8 := rfl; omega)
-        rwa [h8] at hpl
-    have happly_id : discovery.Link.apply6 Mem s s.now confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s := by
-      unfold discovery.Link.apply6
-      simp only [nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
-      rw [ite_eq_right_of_eq_false _ _ (by decide)]
-    have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s := by
-      unfold discovery.Link.confirm6
-      rw [hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly_id
-    have hq_none : q.nd.cache (ip6Of confirm.neighbor) = none := by simpa using hbef_eq.symm
-    have hq_not_ns : ∀ p ∈ q.nd.owedNs, p.1 ≠ ip6Of confirm.neighbor := by
-      intro p hp heq
-      have hmem := inv.owedNs_perm.mem_iff.mp hp
-      obtain ⟨nb, hnb, hfp⟩ := List.mem_filterMap.mp hmem
-      by_cases hnz : (nb.address == 0#u128) = true
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hnz)] at hfp; cases hfp
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false hnz)] at hfp
-        have hnb_nz : nb.address ≠ 0#u128 := by simpa using hnz
-        cases hwn : nb.want_ns <;> simp only [readSolicit, hwn, Option.map_none, Option.map_some] at hfp
-        · cases hfp
-        · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
-        · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
-    have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
-    have hqb_eq : apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m =
-        { q with nd := { q.nd with missedDeadline := m } } := by
-      dsimp only [apply6QBase]; rw [hno]
-      dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
-      simp only [Option.map_none, Option.any_none, Bool.and_false, List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
-      have hch : ¬ (q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none := by simp [hq_none]
-      have hch_f : decide ((q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none) = false := decide_eq_false hch
-      have hcf : (fun x => if x = ip6Of confirm.neighbor then none else q.nd.cache x) = q.nd.cache := by
-        funext x; split_ifs with hx
-        · subst hx; exact hq_none.symm
-        · rfl
-      have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of confirm.neighbor then false else true) = q.nd.owedNs := by
-        rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
-      simp only [hch_f, Bool.or_false, Bool.false_eq_true, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
-    have hinv_m : StateInv c s (apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m) := by
-      rw [hqb_eq]
-      exact inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
-    exact ⟨s, [], _, hconfirm_exec, runs_single_step hstep_cf, by simp, rsFieldsUnchangedOrCleared_refl s, hinv_m⟩
+    cases hfind_none : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of confirm.neighbor)) with
+    | some nb =>
+      -- The row is failed: deleting it is the model's no-op on an absent entry.
+      have hnb_mem : nb ∈ s.nd.cache.val := List.mem_of_find?_eq_some hfind_none
+      have hnb_pred := List.find?_some hfind_none
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hnb_pred
+      have hnb_addr : nb.address = confirm.neighbor := ip6Of_inj hnb_pred.2
+      have haddr_nz : confirm.neighbor ≠ 0#u128 := hnb_addr ▸ hnb_pred.1
+      have haddr_nm : confirm.neighbor.val / 2 ^ 120 ≠ 0xff :=
+        hnb_addr ▸ inv.cache_nonmcast nb hnb_mem (hnb_addr ▸ haddr_nz)
+      obtain ⟨s', es, q', happly, hs'_eq, _, hruns, hsil, hinv'⟩ :=
+        apply6_spec inv confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m hm
+          haddr_nz haddr_nm (fun _ h => by cases h)
+          ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
+          (fun _ h => by cases h) (by simp [nd.NO_ACTIONS]) (fun _ h => by cases h) (by simp [nd.NO_ACTIONS])
+          (fun _ h => by cases h)
+      have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
+        unfold discovery.Link.confirm6
+        rw [hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
+      exact ⟨s', es, q', hconfirm_exec, runs_append (runs_single_step hstep_cf) hruns,
+        fun e he => (hsil e he).1,
+        ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
+        hinv'⟩
+    | none =>
+      obtain ⟨pl, hpl, hpl_le, hpl_hz, hpl_lt, hpl_ne⟩ := place_spec s.nd confirm.neighbor
+      have hpl8 : nd.Nd.place Mem s.nd confirm.neighbor = ok 8#usize := by
+        have hcf := cache_find_iff_place s.nd confirm.neighbor pl hpl_le hpl_hz hpl_lt hpl_ne
+        rw [hfind_none] at hcf
+        by_cases hlt : pl.val < 8
+        · rw [ite_eq_left hlt] at hcf
+          obtain ⟨_, nb, hnb_get, _⟩ := hpl_lt hlt
+          rw [hnb_get] at hcf; cases hcf
+        · have h8 : pl = 8#usize := UScalar.eq_of_val_eq (by have : (8#usize).val = 8 := rfl; omega)
+          rwa [h8] at hpl
+      have happly_id : discovery.Link.apply6 Mem s s.now confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s := by
+        unfold discovery.Link.apply6
+        simp only [nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl8, cache_len_eq]
+        rw [ite_eq_right_of_eq_false _ _ (by decide)]
+      have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s := by
+        unfold discovery.Link.confirm6
+        rw [hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly_id
+      have hq_none : q.nd.cache (ip6Of confirm.neighbor) = none := by simpa using hbef_eq.symm
+      have hq_not_ns : ∀ p ∈ q.nd.owedNs, p.1 ≠ ip6Of confirm.neighbor := by
+        intro p hp heq
+        have hmem := inv.owedNs_perm.mem_iff.mp hp
+        obtain ⟨nb, hnb, hfp⟩ := List.mem_filterMap.mp hmem
+        by_cases hnz : (nb.address == 0#u128) = true
+        · rw [ite_eq_left_of_eq_true _ _ (eq_true hnz)] at hfp; cases hfp
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false hnz)] at hfp
+          have hnb_nz : nb.address ≠ 0#u128 := by simpa using hnz
+          cases hwn : nb.want_ns <;> simp only [readSolicit, hwn, Option.map_none, Option.map_some] at hfp
+          · cases hfp
+          · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
+          · cases hfp; dsimp only at heq; have hfn := List.find?_eq_none.mp hfind_none nb hnb; simp [hnb_nz, heq] at hfn
+      have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
+      have hqb_eq : apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m =
+          { q with nd := { q.nd with missedDeadline := m } } := by
+        dsimp only [apply6QBase]; rw [hno]
+        dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+        simp only [Option.map_none, Option.any_none, Bool.and_false, List.contains_nil, List.filter_nil, List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
+        have hch : ¬ (q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none := by simp [hq_none]
+        have hch_f : decide ((q.nd.cache (ip6Of confirm.neighbor)).map (·.reach) ≠ none) = false := decide_eq_false hch
+        have hcf : (fun x => if x = ip6Of confirm.neighbor then none else q.nd.cache x) = q.nd.cache := by
+          funext x; split_ifs with hx
+          · subst hx; exact hq_none.symm
+          · rfl
+        have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of confirm.neighbor then false else true) = q.nd.owedNs := by
+          rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
+        simp only [hch_f, Bool.or_false, Bool.false_eq_true, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false, ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
+      have hinv_m : StateInv c s (apply6QBase s q confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m) := by
+        rw [hqb_eq]
+        exact inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
+      exact ⟨s, [], _, hconfirm_exec, runs_single_step hstep_cf, by simp, rsFieldsUnchangedOrCleared_refl s, hinv_m⟩
   | some en =>
     subst hbef
     cases hfd : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of confirm.neighbor)) with
     | none => rw [hfd] at hbef_find; simp at hbef_find
     | some nb =>
-      rw [hfd] at hbef_find; simp only [Option.map_some, Option.some.injEq] at hbef_find
-      have hnb_en : nb.entry = en := hbef_find.symm
+      rw [hfd] at hbef_find
+      have hnb_live : nb.failed = false := by
+        cases h : nb.failed
+        · rfl
+        · simp [h] at hbef_find
+      have hnb_en : nb.entry = en := by simpa [hnb_live] using hbef_find.symm
       have hnb_mem : nb ∈ s.nd.cache.val := List.mem_of_find?_eq_some hfd
       have hnb_pred := List.find?_some hfd
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hnb_pred
@@ -8479,27 +8985,30 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         cases hrc0 : en.reach <;> simp [hrc0] at hrc
         rw [← hnb_addr]; exact hnb_cf.2.2.2.2.2.2.2.1 (Or.inl (hnb_en ▸ hrc0))
       have hinc_sol : ∀ en', after1 = some en' → (en'.reach = .Incomplete ∨ en'.reach = .Probe) →
-          (∀ nb' ∈ s.nd.cache.val, nb'.address = confirm.neighbor → nb'.entry.reach ≠ en'.reach) →
+          (∀ nb' ∈ s.nd.cache.val, nb'.address = confirm.neighbor →
+            nb'.failed = true ∨ nb'.entry.reach ≠ en'.reach) →
           nd.NO_ACTIONS.solicit ≠ .Nothing := by
         intro en' ha' hrc hall
         rw [hafter1] at ha'; simp only [Option.map_some, Option.some.injEq] at ha'; subst ha'
         cases hrc0 : en.reach <;> simp [hrc0] at hrc
-        exact absurd (by rw [hnb_en]; simp only [hrc0]) (hall nb hnb_mem hnb_addr)
+        exact absurd (by rw [hnb_en]; simp only [hrc0])
+          ((hall nb hnb_mem hnb_addr).resolve_left (by simp [hnb_live]))
       have hactive_bound : ∀ en', after1 = some en' →
           (en'.reach = .Incomplete ∨ en'.reach = .Delay ∨ en'.reach = .Probe) →
           (∀ nb' ∈ s.nd.cache.val, nb'.address = confirm.neighbor →
-            nb'.entry.reach = .Reachable ∨ nb'.entry.reach = .Stale) →
+            nb'.failed = true ∨ nb'.entry.reach = .Reachable ∨ nb'.entry.reach = .Stale) →
           activeCount s.nd.cache.val + 1 < 8 := by
         intro en' ha' hrc hall
         rw [hafter1] at ha'; simp only [Option.map_some, Option.some.injEq] at ha'; subst ha'
         cases hrc0 : en.reach <;> simp [hrc0] at hrc
-        have hcontra := hall nb hnb_mem hnb_addr
+        have hcontra := (hall nb hnb_mem hnb_addr).resolve_left (by simp [hnb_live])
         rw [hnb_en, hrc0] at hcontra; rcases hcontra with h | h <;> cases h
       obtain ⟨s', es, q', happly, hs'_eq, _, hruns, hsil, hinv'⟩ :=
         apply6_spec inv confirm.neighbor after1 nd.NO_ACTIONS discovery.Confirmed.Yes m hm
           haddr_nz haddr_nm haddr_active
           ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
           hinc_sol (by simp [nd.NO_ACTIONS]) hactive_bound (by simp [nd.NO_ACTIONS])
+          (fun _ _ hall => absurd hnb_addr (hall nb hnb_mem))
       have hconfirm_exec : discovery.Link.confirm6 Mem s s.now confirm = ok s' := by
         unfold discovery.Link.confirm6
         rw [hbefore, Std.bind_ok, hnud, Std.bind_ok]; simp only [uncurry_apply_pair]; exact happly
@@ -8511,7 +9020,8 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
 /-- Helper: the Neighbor Cache read of `q` at a neighbor held in slot `place` of `s`. -/
 private theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8)
-    (n : nd.Neighbour6) (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128) :
+    (n : nd.Neighbour6) (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
+    (hlive : n.failed = false) :
     q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
   rw [inv.cache_eq]
   have hfd : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of n.address)) = some n := by
@@ -8521,7 +9031,7 @@ private theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLi
     have hcf := cache_find_iff_place s.nd n.address place (by omega)
       (fun h => absurd h hnz) (fun _ => ⟨hnz, n, hn, rfl⟩) (fun _ => hne_pre)
     rw [ite_eq_left hpl, hn] at hcf; exact hcf
-  rw [hfd]; rfl
+  rw [hfd]; simp [hlive]
 
 /-- RFC 4861 7.3.3: the timer of a `Reachable` entry whose ReachableTime has run out moves it to
 `Stale`. `neighbour_timer` does it in place: the slot `place` of the new cache holds the `Stale`
@@ -8548,9 +9058,10 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       nb'.address = n.address ∧ nb'.entry = { n.entry with reach := .Stale } ∧
       StateInv c s' q' := by
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
+  have hlive : n.failed = false := live_of_not_incomplete inv hn_mem hnz (by rw [hrc]; decide)
   have hn_cf := inv.cache_fields n hn_mem hnz
   have hn_nm := inv.cache_nonmcast n hn_mem hnz
-  have hq_cache_n := neighbour_cache_read inv place hpl n hn hnz
+  have hq_cache_n := neighbour_cache_read inv place hpl n hn hnz hlive
   have hel_t : elapsed s.now n.since s.nd.reachable_ms = ok true := by
     rw [elapsed_spec, decide_eq_true hel]
   let after1 : Option nd.Entry := some { n.entry with reach := .Stale }
@@ -8564,7 +9075,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) .reachableTimeout)
       (apply6QBase s q n.address after1 nd.NO_ACTIONS discovery.Confirmed.No m) := by
     refine ⟨by rw [inv.clock_eq], Or.inl rfl, ?_, m, hm, ?_⟩
-    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1]; exact hel
+    · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
     · dsimp only [apply6QBase, readConfirmed]
       rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
       have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) .reachableTimeout =
@@ -8586,9 +9097,10 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (by simp [nd.NO_ACTIONS])
       (fun en' ha' h _ => by simp [after1] at ha'; subst ha'; rcases h with h | h | h <;> cases h)
       (by simp [nd.NO_ACTIONS])
+      (fun _ _ hall => absurd rfl (hall n hn_mem))
   have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
-    rw [hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
     exact happly
   obtain ⟨k, hk8, nb', hcache, haddr, hentry, hother⟩ := hpost.2.2.2.2.2.2.2.2 _ rfl
   have hkp : k = place.val := by
@@ -8660,8 +9172,10 @@ private theorem sending6_set_same {c : _root_.Link.Calls.Config} {s : ArrayLink}
             exact inv.cache_nodup pl.val j hpl_lt' hj8 hne_j _ _ hnb'_get (List.getElem?_eq_getElem hj)
               (hnb'_a ▸ haddr_nz) (hnb_a ▸ haddr_nz) (hnb'_a.trans hnb_a.symm)
           rw [hjp, List.getElem?_eq_getElem hj] at hce
-          simp only [Option.map_some, Option.some.injEq] at hce
-          exact hce.symm
+          simp only [Option.bind_some] at hce
+          split at hce
+          · cases hce
+          · exact (Option.some.inj hce).symm
         cases hwn : nb.want_ns <;> simp only [readSolicit, hwn, Option.map_none, Option.map_some] at hfp
         · cases hfp
         · cases hfp
@@ -8686,6 +9200,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
     (hinv_qd : StateInv c s1 q_d) (address : U128) (nb : nd.Neighbour6) (m : Bool)
     (haddr_nz : address ≠ 0#u128) (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
     (haddr_ne1 : address ≠ 1#u128) (hact_b : activeCount s1.nd.cache.val + 1 < 8)
+    (hrow : ∃ nb' ∈ s1.nd.cache.val, nb'.address = address)
     (hrc : nb.entry.reach = .Stale) (hmd_qd : q_d.nd.missedDeadline = m)
     (hm_qd : _root_.Link.Calls.missedAt c q_d.nd s1.now.val m) :
     ∃ s' es_post q',
@@ -8706,9 +9221,10 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
       (by simp [nd.NO_ACTIONS])
       (fun _ _ _ _ => hact_b)
       (by simp [nd.NO_ACTIONS])
+      (fun _ _ hall => by obtain ⟨nb', hm', ha'⟩ := hrow; exact absurd ha' (hall nb' hm'))
   have hnud_rfc : _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter) =
       (some (readEntry { nb.entry with reach := .Delay }), []) := by
-    rcases nb with ⟨a, ⟨rc, lk, rt⟩, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
+    rcases nb with ⟨a, ⟨rc, lk, rt⟩, _, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
     cases rt <;> rfl
   have hqsend_eq : apply6QBase s1 q_d address after1 nd.NO_ACTIONS discovery.Confirmed.No m =
       (let r := _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter)
@@ -8788,12 +9304,13 @@ theorem runs_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
 
 /-- A `Reachable` entry whose ReachableTime has not run out is left alone by its timer. -/
 theorem neighbour_timer_reachable_idle (s : ArrayLink) (n : nd.Neighbour6)
+    (hlive : n.failed = false)
     (hrc : n.entry.reach = .Reachable) (hel : ¬ (n.since.val + s.nd.reachable_ms.val ≤ s.now.val)) :
     discovery.Link.neighbour_timer Mem s s.now n = ok s := by
   have hel_f : elapsed s.now n.since s.nd.reachable_ms = ok false := by
     rw [elapsed_spec, decide_eq_false hel]
   unfold discovery.Link.neighbour_timer
-  rw [hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
 
 /-- The check at the start of `sending6`'s stale step: a `Reachable` entry that asks for no
 solicitation runs its own timer first. -/
@@ -8823,7 +9340,7 @@ private theorem sending6_timer_step (s1 : ArrayLink) (n : nd.Neighbour6) (now : 
     (if n.entry.reach = .Reachable then
       (do let self2 ← discovery.Link.neighbour_timer Mem s1 now n; K self2)
      else K s1) := by
-  rcases n with ⟨a, ⟨rc, lk, rt⟩, sn, dl, st, wn, ln⟩
+  rcases n with ⟨a, ⟨rc, lk, rt⟩, sn, dl, st, fl, wn, ln⟩
   cases rc <;> cases wn <;> simp_all [Std.bind_ok]
 
 /-- Helper for step 1 of `sending6_spec`: optional `set_dest` update plus `missedAt`. -/
@@ -9031,13 +9548,11 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
   have hclk_same : q1.arp.clock = q.arp.clock := by rw [hq1_eq]
   by_cases hpl8 : pl = 8#usize
   · have hq1_none : q1.nd.cache (ip6Of address) = none := by
-      rw [← hqd_cache, hinv_qd.cache_eq, Option.map_eq_none_iff, List.find?_eq_none]
-      intro nb hnb
+      rw [← hqd_cache]
+      refine cache_none_of_absent hinv_qd address fun nb hnb => ?_
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
       have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-      have hne := hpl_ne haddr_nz j (by rw [hpl8]; exact hj8) _ (List.getElem?_eq_getElem hj)
-      have hne_ip : ip6Of (s1.nd.cache.val[j]'hj).address ≠ ip6Of address := fun e => hne (ip6Of_inj e)
-      simp [hne_ip]
+      exact hpl_ne haddr_nz j (by rw [hpl8]; exact hj8) _ (List.getElem?_eq_getElem hj)
     have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s1 := by
       unfold discovery.Link.sending6
       rw [hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
@@ -9056,10 +9571,10 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have haddr_nm : address.val / 2 ^ 120 ≠ 0xff :=
       hnb_addr ▸ hinv_qd.cache_nonmcast nb hnb_mem_s1 hnz_nb
     have hmc_f : _root_.Link.Nd.isMulticast (ip6Of address) = false := isMulticast_ip6Of_false address haddr_nm
-    have hq1_some : q1.nd.cache (ip6Of address) = some (readEntry nb.entry) := by
-      rw [← hqd_cache, hinv_qd.cache_eq, cache_find_iff_place s1.nd address pl hpl_le hpl_hz hpl_lt hpl_ne,
-          ite_eq_left hpl_lt8, hnb_get]
-      rfl
+    have hq1_view : q1.nd.cache (ip6Of address) = if nb.failed then none else some (readEntry nb.entry) := by
+      rw [← hqd_cache, ← hnb_addr]; exact cache_of_mem hinv_qd hnb_mem_s1 hnz_nb
+    have hq1_some : nb.failed = false → q1.nd.cache (ip6Of address) = some (readEntry nb.entry) :=
+      fun h => by rw [hq1_view, h]; rfl
     have hnb_cf := hinv_qd.cache_fields nb hnb_mem_s1 hnz_nb
     have hwn_nb : nb.entry.reach = .Reachable → nb.want_ns = .Nothing := by
       intro hre
@@ -9104,11 +9619,13 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hnz2 : nb2.address ≠ 0#u128 := hnb2_addr ▸ hnz_nb
       have hq2c : q2s.nd.cache (ip6Of address) = some (readEntry nb2.entry) := by
         have h := neighbour_cache_read hinv2 pl hpl_lt8 nb2 hn2 hnz2
+          (live_of_not_incomplete hinv2 (List.mem_of_getElem? hn2) hnz2 (by rw [hrc2]; decide))
         rw [hnb2_addr, hnb_addr] at h
         exact h
       have hq2cX : X.nd.cache (ip6Of address) = some (readEntry nb2.entry) := by rw [hX]; exact hq2c
       have hq_hop : q.nd.cache (ip6Of address) = some (readEntry nb.entry) := by
         have h := neighbour_cache_read inv pl hpl_lt8 nb (by rw [← hs1_cache]; exact hnb_get) hnz_nb
+          (live_of_not_incomplete inv hnb_mem_s hnz_nb (by rw [hre]; decide))
         rw [hnb_addr] at h
         exact h
       have hact_s2 : activeCount s2.nd.cache.val = activeCount s.nd.cache.val := by
@@ -9133,7 +9650,7 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rw [hs2_now]; exact ⟨fun h => Or.inl h, fun h => h.elim id (fun hov => hm2s.mpr (Or.inr hov))⟩
       obtain ⟨s', es_post, q', happly, hrest⟩ :=
         sending6_stale_helper hinv_qdD address nb2 m2 haddr_nz haddr_nm haddr_ne1
-          (by rw [hact_s2]; exact hact_b) hrc2 rfl hm_qdD
+          (by rw [hact_s2]; exact hact_b) ⟨nb2, List.mem_of_getElem? hn2, hnb2_addr.trans hnb_addr⟩ hrc2 rfl hm_qdD
       have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s' := by
         rw [hbody, ite_eq_left hre, hnt_exec', Std.bind_ok,
           sending6_tail s2 pl hpl_lt8 nb2 s.now address hn2, ite_eq_left hrc2]
@@ -9199,7 +9716,8 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         by_cases hr : nb.entry.reach = .Reachable
         · have hel : ¬ (nb.since.val + s1.nd.reachable_ms.val ≤ s1.now.val) := by
             rw [hs1_now]; exact fun h => haged ⟨hr, h⟩
-          have h := neighbour_timer_reachable_idle s1 nb hr hel
+          have h := neighbour_timer_reachable_idle s1 nb
+            (live_of_not_incomplete hinv_qd hnb_mem_s1 hnz_nb (by rw [hr]; decide)) hr hel
           rw [hs1_now] at h
           rw [ite_eq_left hr, h, Std.bind_ok]
         · rw [ite_eq_right hr]
@@ -9207,11 +9725,15 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hfresh : ∀ e', q1.nd.cache (ip6Of address) = some e' → e'.reach = .reachable →
           s.now.val < q1.nd.since (ip6Of address) + q1.nd.vars.reachableTime := by
         intro e' he' hre'
-        rw [hq1_some] at he'; cases he'
+        have hlive : nb.failed = false := by
+          cases hbf : nb.failed
+          · rfl
+          · rw [hq1_view, hbf] at he'; simp at he'
+        rw [hq1_some hlive] at he'; cases he'
         have hre := hreach_reachable.mp hre'
         have hnot : ¬ nb.since.val + s1.nd.reachable_ms.val ≤ s.now.val := fun h => haged ⟨hre, h⟩
         have hsince : nb.since.val = q1.nd.since (ip6Of address) := by
-          have h := hnb_cf.1
+          have h := hnb_cf.1 hlive
           rw [hqd_d1] at h
           rw [hnb_addr] at h
           exact h
@@ -9229,14 +9751,15 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         obtain ⟨hact_b, haddr_ne1⟩ := hstale_active nb hnb_mem_s hnb_addr (Or.inl hrc)
         obtain ⟨s', es_post, q', happly, hrest⟩ :=
           sending6_stale_helper hinv_qd address nb m haddr_nz haddr_nm haddr_ne1
-            (by rw [hs1_cache]; exact hact_b) hrc hmd_qd hm_qd'
+            (by rw [hs1_cache]; exact hact_b) ⟨nb, hnb_mem_s1, hnb_addr⟩ hrc hmd_qd hm_qd'
         have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s' := by
           rw [hbody, hidle, sending6_tail s1 pl hpl_lt8 nb s.now address hnb_get, ite_eq_left hrc]
           rwa [hs1_now] at happly
         refine ⟨s', es_pre, q1, m, es_post, q', hsend_exec, hruns_pre, hsil_pre, hclk_same, hpre, hm1, ?_⟩
         dsimp only; rw [← hqd_def]
         have hne_inc : (readEntry nb.entry).reach ≠ .incomplete := by simp [readEntry, readReach, hrc]
-        simp only [hmc_f, Bool.false_eq_true, ↓reduceIte, hq1_some]
+        simp only [hmc_f, Bool.false_eq_true, ↓reduceIte,
+          hq1_some (live_of_not_incomplete hinv_qd hnb_mem_s1 hnz_nb (by rw [hrc]; decide))]
         rw [ite_eq_left hne_inc]
         simpa only [hs1_now] using hrest
       | Incomplete | Reachable | Delay | Probe =>
@@ -9244,11 +9767,15 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           rw [hbody, hidle, sending6_tail s1 pl hpl_lt8 nb s.now address hnb_get, ite_eq_right (by simp [hrc])]
         refine ⟨s1, es_pre, q1, m, [], q_d, hsend_exec, hruns_pre, hsil_pre, hclk_same, hpre, hm1, ?_⟩
         dsimp only; rw [← hqd_def]
-        simp only [hmc_f, Bool.false_eq_true, ↓reduceIte, hq1_some]
+        by_cases hbf : nb.failed = true
+        · simp only [hmc_f, Bool.false_eq_true, ↓reduceIte, hq1_view, hbf]
+          exact ⟨.nil rfl, by simp, hinv_qd⟩
+        have hlive : nb.failed = false := by simpa using hbf
+        simp only [hmc_f, Bool.false_eq_true, ↓reduceIte, hq1_some hlive]
         split_ifs with hne_inc
         · have hrc_en : (readEntry nb.entry).reach = .reachable ∨ (readEntry nb.entry).reach = .delay ∨ (readEntry nb.entry).reach = .probe := by
             simp [readEntry, readReach, hrc] at hne_inc ⊢
-          rw [sending6_set_same hinv_qd address s.now.val (readEntry nb.entry) haddr_nz (by rw [hqd_cache]; exact hq1_some) hrc_en]
+          rw [sending6_set_same hinv_qd address s.now.val (readEntry nb.entry) haddr_nz (by rw [hqd_cache]; exact hq1_some hlive) hrc_en]
           exact ⟨.nil rfl, by simp, hinv_qd⟩
         · exact ⟨.nil rfl, by simp, hinv_qd⟩
 
@@ -9672,11 +10199,6 @@ private theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   let keep_na_nd : ndwire.NdOut → Bool := fun out => match out.header with
     | .NeighborAdvertisement _ _ _ target => target != address
     | _ => true
-  have hs1_unr : unresolvedCount (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) < 8 := by
-    rw [hs1_ring]
-    have hle := unresolvedCount_filter_le (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
-      (fun | .Arp _ => true | .Nd out => keep_na_nd out)
-    have := inv.unresolved_owed_lt; exact Nat.lt_of_le_of_lt hle this
   have hs1_arps : owedArps (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) =
       owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
     rw [hs1_ring]; exact owedArps_filter_nd_only _ keep_na_nd
@@ -9877,6 +10399,11 @@ private theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       station_hw := by rw [hs'_keep.2.1]; exact inv.station_hw
       station_mac := by rw [hs'_keep.2.1]; exact inv.station_mac
       station_timeout := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.station_timeout
+      station_broadcasts := by rw [hs'_wo_eq, hs1_eq]; exact inv.station_broadcasts
+      nb_arp_unresolved_wanted := by rw [hs'_wo_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+      nb_arp_attempts := by rw [hs'_wo_eq, hs1_eq]; exact inv.nb_arp_attempts
+      nb_arp_waiting := by rw [hs'_wo_eq, hs1_eq]; exact inv.nb_arp_waiting
+      nb_arp_cooldown := by rw [hs'_wo_eq, hs1_eq]; exact inv.nb_arp_cooldown
       keep_ms_eq := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
       transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
       dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -9896,7 +10423,6 @@ private theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       nb_want_unicast := by rw [hs'_keep.2.2.2.2.1]; exact inv.nb_want_unicast
       owed_start_lt := by rw [hs'_keep.2.2.2.2.2.2.2.1]; exact hs1_ost
       owed_len_le := by rw [hs'_keep.2.2.2.2.2.2.2.2.1]; exact hs1_olen
-      unresolved_owed_lt := by rw [hs'_keep.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.1]; exact hs1_unr
       owed_arp_rel := by rw [hs'_keep.2.1, hs'_keep.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.1, hs1_arps]; exact inv.owed_arp_rel
       owed_nd_rel := by rw [hs'_keep.2.1, hs'_keep.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact howed_nd_w
       owed_up_start_lt := by rw [hs'_keep.2.2.2.2.2.2.2.2.2.2.1]; exact inv.owed_up_start_lt
@@ -9926,6 +10452,7 @@ private theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         intro n hn hnz; rw [hs'_nd] at hn
         have hdl : cacheDeadline s'.nd n = cacheDeadline s.nd n := by unfold cacheDeadline; rw [hs'_nd]
         rw [hdl, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields n hn hnz
+      cache_failed := by rw [hs'_nd]; exact inv.cache_failed
       owedNs_perm := by rw [hs'_nd]; exact inv.owedNs_perm
       nsTimes_bound := by rw [hs'_nd]; exact inv.nsTimes_bound
       ns_unheld_le := by rw [hs'_nd, hs'_keep.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -10181,7 +10708,6 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       (if keep_na = true then ok s else discovery.Link.drop_owed_na Mem s address) = ok s1_a ∧
       s1_a = { s with owed := s1_a.owed, owed_start := s1_a.owed_start, owed_len := s1_a.owed_len } ∧
       s1_a.owed_start.val < 8 ∧ s1_a.owed_len.val ≤ 8 ∧
-      unresolvedCount (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) < 8 ∧
       owedArps (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) =
         owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) ∧
       owedNds (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) =
@@ -10189,18 +10715,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
          else (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)).filter (fun out => out.source != address)) := by
     cases hk : keep_na with
     | true =>
-      exact ⟨s, by simp, rfl, inv.owed_start_lt, inv.owed_len_le, inv.unresolved_owed_lt, rfl, by simp⟩
+      exact ⟨s, by simp, rfl, inv.owed_start_lt, inv.owed_len_le, rfl, by simp⟩
     | false =>
       obtain ⟨s1_a, hs1a_exec, hs1a_eq, hs1a_ost, hs1a_olen_le, hs1a_ring⟩ :=
         drop_owed_na_spec s address inv.owed_start_lt inv.owed_len_le
       let keep_na_nd : ndwire.NdOut → Bool := fun out => match out.header with
         | .NeighborAdvertisement _ _ _ target => target != address
         | _ => true
-      have hs1a_unr : unresolvedCount (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) < 8 := by
-        rw [hs1a_ring]
-        have hle := unresolvedCount_filter_le (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
-          (fun | .Arp _ => true | .Nd out => keep_na_nd out)
-        have := inv.unresolved_owed_lt; exact Nat.lt_of_le_of_lt hle this
       have hs1a_nds : owedNds (ringElems s1_a.owed.val s1_a.owed_start.val s1_a.owed_len.val 8) =
           (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)).filter (fun out => out.source != address) := by
         rw [hs1a_ring, owedNds_filter_nd_only _ keep_na_nd]
@@ -10216,8 +10737,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             simp only [List.filter_cons, keep_na_nd, hhdr, hsrc, ih]
         exact hcongr _ _ hl
       refine ⟨s1_a, by simp [hs1a_exec], hs1a_eq, hs1a_ost, by have := inv.owed_len_le; omega,
-        hs1a_unr, by rw [hs1a_ring]; exact owedArps_filter_nd_only _ keep_na_nd, by simp [hs1a_nds]⟩
-  obtain ⟨s1_a, hs1a_exec, hs1a_eq, hs1a_ost, hs1a_olen, hs1a_unr, hs1a_arps, hs1a_nds⟩ := hdrop_step
+        by rw [hs1a_ring]; exact owedArps_filter_nd_only _ keep_na_nd, by simp [hs1a_nds]⟩
+  obtain ⟨s1_a, hs1a_exec, hs1a_eq, hs1a_ost, hs1a_olen, hs1a_arps, hs1a_nds⟩ := hdrop_step
   have hs1a_nd : s1_a.nd = s.nd := by rw [hs1a_eq]
   obtain ⟨s1, hs1_wo, hs1_wo_eq, hs1_len, hs1_take, hs1_due⟩ :=
     withdraw_own_pure s1_a address (by rw [hs1a_nd]; exact inv.own_len_le) (by rw [hs1a_nd]; exact inv.own_nodup)
@@ -10317,7 +10838,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, a, addrs, al, nb, km, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
+        rcases s1 with ⟨med, a, addrs, al, bc, nb, km, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, fun h => by cases h⟩
@@ -10828,6 +11349,11 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       station_hw := by rw [hs'_keep.2.1]; exact inv.station_hw
       station_mac := by rw [hs'_keep.2.1]; exact inv.station_mac
       station_timeout := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.station_timeout
+      station_broadcasts := by rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.station_broadcasts
+      nb_arp_unresolved_wanted := by rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
+      nb_arp_attempts := by rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_attempts
+      nb_arp_waiting := by rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_waiting
+      nb_arp_cooldown := by rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_cooldown
       keep_ms_eq := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
       transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
       dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -10847,7 +11373,6 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       nb_want_unicast := by rw [hs'_keep.2.2.2.2.1]; exact inv.nb_want_unicast
       owed_start_lt := by rw [hs'_keep.2.2.2.2.2.2.2.1]; exact hs1a_ost
       owed_len_le := by rw [hs'_keep.2.2.2.2.2.2.2.2.1]; exact hs1a_olen
-      unresolved_owed_lt := by rw [hs'_keep.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.1]; exact hs1a_unr
       owed_arp_rel := by
         rw [hs'_keep.2.1, hs'_keep.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.1, hs'_keep.2.2.2.2.2.2.2.2.1, hs1a_arps]
         exact inv.owed_arp_rel
@@ -10942,6 +11467,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         intro n hn hnz; rw [hs'_nd] at hn
         have hdl : cacheDeadline s'.nd n = cacheDeadline s.nd n := by unfold cacheDeadline; rw [hs'_nd]
         rw [hdl, hs'_keep.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields n hn hnz
+      cache_failed := by rw [hs'_nd]; exact inv.cache_failed
       owedNs_perm := by rw [hs'_nd]; exact inv.owedNs_perm
       nsTimes_bound := by rw [hs'_nd]; exact inv.nsTimes_bound
       ns_unheld_le := by rw [hs'_nd, hs'_keep.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -11225,7 +11751,6 @@ theorem request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
               { hbase with
                 owed_start_lt := hs1_ost
                 owed_len_le := hlen_le
-                unresolved_owed_lt := by rw [hring_eq]; exact hbase.unresolved_owed_lt
                 owed_arp_rel := by rw [hring_eq]; exact hbase.owed_arp_rel
                 owed_nd_rel := by rw [hring_eq]; exact hbase.owed_nd_rel }
             rwa [← heq1] at hsame
@@ -11476,6 +12001,11 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           station_hw := by rw [hs'_eq]; exact inv.station_hw
           station_mac := by rw [hs'_eq]; exact inv.station_mac
           station_timeout := by rw [hs'_eq]; exact inv.station_timeout
+          station_broadcasts := by rw [hs'_eq]; exact inv.station_broadcasts
+          nb_arp_unresolved_wanted := by rw [hs'_eq]; exact inv.nb_arp_unresolved_wanted
+          nb_arp_attempts := by rw [hs'_eq]; exact inv.nb_arp_attempts
+          nb_arp_waiting := by rw [hs'_eq]; exact inv.nb_arp_waiting
+          nb_arp_cooldown := by rw [hs'_eq]; exact inv.nb_arp_cooldown
           keep_ms_eq := by rw [hs'_eq]; exact inv.keep_ms_eq
           transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
           dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -11495,7 +12025,6 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           nb_want_unicast := by rw [hs'_eq]; exact inv.nb_want_unicast
           owed_start_lt := by rw [hs'_eq]; exact inv.owed_start_lt
           owed_len_le := by rw [hs'_eq]; exact inv.owed_len_le
-          unresolved_owed_lt := by rw [hs'_eq]; exact inv.unresolved_owed_lt
           owed_arp_rel := by rw [hs'_eq]; exact inv.owed_arp_rel
           owed_nd_rel := by
             obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
@@ -11583,6 +12112,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
             have hdl : cacheDeadline s'.nd n = cacheDeadline s.nd n := by unfold cacheDeadline; rw [hs'_nd]
             have hnow : s'.now = s.now := by rw [hs'_eq]
             rw [hdl, hnow]; exact inv.cache_fields n hn hnz
+          cache_failed := by rw [hs'_nd]; exact inv.cache_failed
           owedNs_perm := by rw [hs'_nd]; exact inv.owedNs_perm
           nsTimes_bound := by rw [hs'_nd]; exact inv.nsTimes_bound
           ns_unheld_le := by rw [hs'_nd, show s'.now = s.now by rw [hs'_eq]]; exact inv.ns_unheld_le
@@ -11638,7 +12168,7 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       ∃ s' es q',
         discovery.Link.timers_loop0 Mem s s.now at' = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd.own, s'.nd.own_len,
            s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
            s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
@@ -11721,8 +12251,91 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
     · rw [ok.injEq] at hs1_exec; subst hs1_exec
       rw [hat1, Std.bind_ok]; exact hloop2
 
-/-- Full spec for `discovery.Link.neighbour_timer`: handles `ReachableTimeout`, `DelayTimeout`,
-and `RetransTimeout` (both `sent < 3` re-solicitation and `sent = 3` deletion/unreachable). -/
+/-- The timer of a failed row ran out: its cooldown ended and the row is
+removed. The model's entry was already deleted at the failure, so only the
+clock reading moves (`tick`). -/
+private theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
+    (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
+    (hfl : n.failed = true) :
+    ∃ s' es q',
+      discovery.Link.neighbour_timer Mem s s.now n = ok s' ∧
+      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
+      (∀ e ∈ es, SilentAt c s.now.val e) ∧
+      s' = { s with
+        nd := { s.nd with
+          cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
+          generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
+        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
+        due := s'.due } ∧
+      s'.due.val ≤ s.due.val ∧
+      StateInv c s' q' := by
+  have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
+  have hn_nm := inv.cache_nonmcast n hn_mem hnz
+  have hwn : n.want_ns = .Nothing := (inv.cache_failed n hn_mem hnz hfl).2.1
+  have hq_none : q.nd.cache (ip6Of n.address) = none := by
+    rw [cache_of_mem inv hn_mem hnz, hfl]; rfl
+  have huniq : ∀ nb ∈ s.nd.cache.val, nb.address = n.address → nb = n := by
+    intro nb hnb ha
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+    have hjp : j = place.val := by
+      by_contra hne
+      exact inv.cache_nodup j place.val hj8 hpl hne _ _ (List.getElem?_eq_getElem hj) hn (ha ▸ hnz) hnz ha
+    subst hjp
+    have h := List.getElem?_eq_getElem hj; rw [hn] at h; exact Option.some.inj h.symm
+  have hq_not_ns : ∀ p ∈ q.nd.owedNs, p.1 ≠ ip6Of n.address := by
+    intro p hp heq
+    obtain ⟨nb, hnb, hfp⟩ := List.mem_filterMap.mp (inv.owedNs_perm.mem_iff.mp hp)
+    by_cases hz : (nb.address == 0#u128) = true
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hfp; cases hfp
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hfp
+      cases hwn' : nb.want_ns <;> simp only [readSolicit, hwn', Option.map_none, Option.map_some] at hfp
+      · cases hfp
+      all_goals
+        cases hfp
+        have ha : nb.address = n.address := ip6Of_inj heq
+        rw [huniq nb hnb ha, hwn] at hwn'; cases hwn'
+  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
+  have hno : readActions nd.NO_ACTIONS = [] := by simp [readActions, nd.NO_ACTIONS]
+  have hqb : apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m =
+      { q.at s.now.val with nd := { q.nd with missedDeadline := m } } := by
+    rw [state_at_self q s.now.val inv.clock_eq]
+    dsimp only [apply6QBase]; rw [hno]
+    dsimp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
+    simp only [Option.map_none, Option.any_none, Bool.and_false, List.contains_nil, List.filter_nil,
+      List.map_nil, List.append_nil, Bool.false_eq_true, ↓reduceIte]
+    have hch : ¬ (q.nd.cache (ip6Of n.address)).map (·.reach) ≠ none := by simp [hq_none]
+    have hch_f : decide ((q.nd.cache (ip6Of n.address)).map (·.reach) ≠ none) = false := decide_eq_false hch
+    have hcf : (fun x => if x = ip6Of n.address then none else q.nd.cache x) = q.nd.cache := by
+      funext x; split_ifs with hx
+      · subst hx; exact hq_none.symm
+      · rfl
+    have hns : q.nd.owedNs.filter (fun p => if p.1 = ip6Of n.address then false else true) = q.nd.owedNs := by
+      rw [List.filter_eq_self]; intro p hp; simp [hq_not_ns p hp]
+    simp only [hch_f, Bool.or_false, Bool.false_eq_true, nd.NO_ACTIONS, ne_eq, not_true_eq_false, and_false,
+      ↓reduceIte, hcf, hns, _root_.Link.Calls.pushOwedUp_nil]
+  have hstep : _root_.Link.Calls.Step c q (.tick s.now.val)
+      (apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m) := by
+    rw [hqb]; exact ⟨by rw [inv.clock_eq], m, hm, rfl⟩
+  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+    apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
+      (fun _ h => by cases h) ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
+      (fun _ h => by cases h) (by simp [nd.NO_ACTIONS]) (fun _ h => by cases h) (by simp [nd.NO_ACTIONS])
+      (fun _ h => by cases h)
+  have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
+    unfold discovery.Link.neighbour_timer
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]
+    exact happly
+  exact ⟨s', .tick s.now.val :: es, q', hnt, runs_append (runs_single_step hstep) hruns,
+    fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩)
+      (fun h => (hsil e h).1),
+    hs'_eq, hpost.1, hinv'⟩
+
+/-- Full spec for `discovery.Link.neighbour_timer`: handles a failed row's cooldown end,
+`ReachableTimeout`, `DelayTimeout`, and `RetransTimeout` (both `sent < 3`
+re-solicitation and `sent = 3` deletion/unreachable). -/
 theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (place : Usize) (hpl : place.val < 8) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (hnz : n.address ≠ 0#u128)
@@ -11740,6 +12353,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         due := s'.due } ∧
       s'.due.val ≤ s.due.val ∧
       StateInv c s' q' := by
+  by_cases hfl : n.failed = true
+  · exact neighbour_timer_failed inv place hpl n hn hnz hfl
+  have hlive : n.failed = false := by simpa using hfl
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   have hn_cf := inv.cache_fields n hn_mem hnz
   have hn_nm := inv.cache_nonmcast n hn_mem hnz
@@ -11752,16 +12368,8 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       exact inv.cache_nodup j place.val hj8 hpl hne _ _ (List.getElem?_eq_getElem hj) hn (ha ▸ hnz) hnz ha
     subst hjp
     have h := List.getElem?_eq_getElem hj; rw [hn] at h; exact Option.some.inj h.symm
-  have hq_cache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
-    rw [inv.cache_eq]
-    have hfd : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of n.address)) = some n := by
-      have hne_pre : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
-        intro j hj nb hnb heq
-        exact inv.cache_nodup j place.val (by omega) hpl (by omega) _ _ hnb hn (heq ▸ hnz) hnz heq
-      have hcf := cache_find_iff_place s.nd n.address place (by omega)
-        (fun h => absurd h hnz) (fun _ => ⟨hnz, n, hn, rfl⟩) (fun _ => hne_pre)
-      rw [ite_eq_left hpl, hn] at hcf; exact hcf
-    rw [hfd]; rfl
+  have hq_cache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) :=
+    neighbour_cache_read inv place hpl n hn hnz hlive
   have hnot_owed_ns : (ip6Of n.address, _root_.Link.Nd.Host.Action.multicastNs) ∉ q.nd.owedNs ∧
       (ip6Of n.address, _root_.Link.Nd.Host.Action.unicastNs) ∉ q.nd.owedNs := by
     constructor <;> intro hmem
@@ -11779,7 +12387,8 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
   cases hrc : n.entry.reach with
   | Stale =>
     refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
-    unfold discovery.Link.neighbour_timer; rw [hrc]
+    unfold discovery.Link.neighbour_timer
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc]
   | Reachable =>
     by_cases hel : n.since.val + s.nd.reachable_ms.val ≤ s.now.val
     · obtain ⟨s', es, q', nb', hnt_exec, hruns, hsil, -, hs'_eq, hdue, -, -, -, hinv'⟩ :=
@@ -11789,7 +12398,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [elapsed_spec, decide_eq_false hel]
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
       unfold discovery.Link.neighbour_timer
-      rw [hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
   | Delay =>
     have h5000 : nd.DELAY_FIRST_PROBE_TIME_MS.val = 5000 := by simp [nd.DELAY_FIRST_PROBE_TIME_MS]
     by_cases hel : n.since.val + 5000 ≤ s.now.val
@@ -11808,7 +12417,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           (apply6QBase s q n.address after1 acts discovery.Confirmed.No m) := by
         refine ⟨by rw [inv.clock_eq], Or.inr (Or.inl rfl), ?_, m, hm, ?_⟩
         · dsimp only [_root_.Link.Nd.Host.TimerAfter, _root_.Link.Nd.Host.delayFirstProbeTime]
-          rw [← hn_cf.1]; exact hel
+          rw [← hn_cf.1 hlive]; exact hel
         · dsimp only [apply6QBase, readConfirmed]
           rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
           have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) .delayTimeout =
@@ -11837,11 +12446,14 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           ⟨by simp [acts], fun _ => ⟨{ n.entry with reach := .Probe }, rfl, rfl⟩⟩
           (fun _ _ _ _ => by simp [acts])
           (by simp [acts, nd.NO_ACTIONS])
-          (fun _ _ _ hall => by have h := hall n hn_mem rfl; rw [hrc] at h; rcases h with h | h <;> cases h)
+          (fun _ _ _ hall => by
+            have h := hall n hn_mem rfl; rw [hrc] at h
+            rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
           (fun _ nb hnb hna hsame => by rw [huniq nb hnb hna] at hsame; simp [after1, hrc] at hsame)
+          (fun _ _ hall => absurd rfl (hall n hn_mem))
       have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
         unfold discovery.Link.neighbour_timer
-        rw [hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
+        rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
         exact happly
       exact ⟨s', .nud s.now.val (ip6Of n.address) .delayTimeout :: es, q', hnt_exec,
         runs_append (runs_single_step hstep_nud) hruns,
@@ -11851,7 +12463,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [elapsed_spec, h5000, decide_eq_false hel]
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
       unfold discovery.Link.neighbour_timer
-      rw [hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
   | Incomplete | Probe =>
     by_cases hel : n.since.val + s.nd.retrans_ms.val ≤ s.now.val
     · have hel_t : elapsed s.now n.since s.nd.retrans_ms = ok true := by
@@ -11872,9 +12484,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val))
             (apply6QBase s q n.address (some n.entry) acts discovery.Confirmed.No m) := by
-          have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := hn_cf.2.2.1.symm
+          have hqsent : q.nd.sent (ip6Of n.address) = n.sent.val := (hn_cf.2.2.1 hlive).symm
           refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
-          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1]; exact hel
+          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
           · dsimp only [apply6QBase, readConfirmed]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
             have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout n.sent.val) =
@@ -11903,11 +12515,14 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
              fun h => ⟨n.entry, rfl, by simp [acts, sol, hrc] at h ⊢⟩⟩
             (fun _ _ _ _ => hsol_ne)
             (by simp [acts, nd.NO_ACTIONS])
-            (fun _ _ _ hall => by have h := hall n hn_mem rfl; rw [hrc] at h; rcases h with h | h <;> cases h)
+            (fun _ _ _ hall => by
+            have h := hall n hn_mem rfl; rw [hrc] at h
+            rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
             (fun _ nb hnb hna _ => by rw [huniq nb hnb hna]; exact ⟨hwn, hlt3⟩)
+            (fun _ _ hall => absurd rfl (hall n hn_mem))
         have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
           unfold discovery.Link.neighbour_timer
-          rw [hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
+          rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
           exact happly
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val) :: es, q', hnt_exec,
           runs_append (runs_single_step hstep_nud) hruns,
@@ -11927,9 +12542,9 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
         have hstep_nud : _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3))
             (apply6QBase s q n.address none acts discovery.Confirmed.No m) := by
-          have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.2.2.1, hsent3_val]
+          have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.2.2.1 hlive, hsent3_val]
           refine ⟨by rw [inv.clock_eq], Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), ?_, m, hm, ?_⟩
-          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1]; exact hel
+          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.1 hlive]; exact hel
           · dsimp only [apply6QBase, readConfirmed]
             rw [state_at_self q s.now.val inv.clock_eq, hq_cache_n]
             have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout 3) =
@@ -11960,20 +12575,37 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
               · subst hx; simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, hq_cache_n]
               · rfl
             simp only [hsince_eq]
+        have hnt_of : ∀ s'', discovery.Link.apply6 Mem s s.now n.address none acts discovery.Confirmed.No = ok s'' →
+            discovery.Link.neighbour_timer Mem s s.now n = ok s'' := by
+          intro s'' happly
+          unfold discovery.Link.neighbour_timer
+          rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]
+          simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
+          exact happly
+        by_cases hinc : n.entry.reach = .Incomplete
+        · have hacts : acts = { routers := .Keep, solicit := .Nothing, queued := .Unreachable } := by
+            simp [acts, hinc]
+          obtain ⟨s', happly, hs'_eq, hdue, hres⟩ :=
+            apply6_unreach_spec inv place hpl n hn hnz hlive hinc hwn m hm
+          rw [← hacts] at happly hres
+          rcases hres with ⟨-, hinv'⟩ | ⟨-, hss⟩
+          · exact ⟨s', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3)], _, hnt_of s' happly,
+              runs_single_step hstep_nud,
+              fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
+              hs'_eq, hdue, hinv'⟩
+          · rw [hss] at happly
+            exact ⟨s, [], q, hnt_of s happly, .nil rfl, by simp, rfl, le_refl _, inv⟩
         obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
           apply6_spec inv n.address none acts discovery.Confirmed.No m hm
             hnz hn_nm
             (fun _ ha => by cases ha)
             ⟨by simp [acts], by simp [acts]⟩
             (fun _ ha => by cases ha)
-            (fun _ => inv.owed_up_len_le)
+            (by simp [acts, hinc])
             (fun _ ha => by cases ha)
             (by simp [acts])
-        have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
-          unfold discovery.Link.neighbour_timer
-          rw [hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
-          exact happly
-        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q', hnt_exec,
+            (fun _ ha => by cases ha)
+        exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q', hnt_of s' happly,
           runs_append (runs_single_step hstep_nud) hruns,
           fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
           hs'_eq, hpost.1, hinv'⟩
@@ -11981,7 +12613,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         rw [elapsed_spec, decide_eq_false hel]
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
       unfold discovery.Link.neighbour_timer
-      rw [hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_f, Std.bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
 
 /-- Helper for the `nsUnsendable` branch inside `discovery.Link.timers_loop1`. -/
 private theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -12052,6 +12684,11 @@ private theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : A
         have : activeCount (s.nd.cache.val.set place.val n1) = activeCount s.nd.cache.val :=
           Nat.add_right_cancel h1
         rw [this]; exact inv.active_count_lt
+      cache_failed := by
+        change ∀ x ∈ c_arr.val, _
+        rw [hc_val]
+        exact cacheFailed_set _ _ _ inv.cache_failed (fun hz hf =>
+          absurd (inv.cache_failed n (List.mem_of_getElem? hn_get) hz hf).2.1 hwn_nz)
       cache_nodup := by
         intro i j hi hj hij x y hx hy h1nz h2nz
         change c_arr.val[i]? = some x at hx; change c_arr.val[j]? = some y at hy; rw [hc_val] at hx hy
@@ -12094,11 +12731,12 @@ private theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : A
         have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
         by_cases hjp : j = place.val
         · subst hjp; rw [List.getElem_set_self]
-          refine ⟨by simp [s', n1, q'], by simp [s', n1],
-            by simp [s', n1, q', hsent1_val, hn_cf.2.2.1], by simp [s', n1, hsent1_val]; omega,
+          have hlive_n : n.failed = false := live_of_want inv (List.mem_of_getElem? hn_get) hnz hwn_nz
+          refine ⟨fun _ => by simp [s', n1, q'], by simp [s', n1],
+            fun _ => by simp [s', n1, q', hsent1_val, hn_cf.2.2.1 hlive_n], by simp [s', n1, hsent1_val]; omega,
             by simp [s', n1], by simp [s', n1], by simp [s', n1],
             fun h => hn_cf.2.2.2.2.2.2.2.1 h,
-            by dsimp only [s', n1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val],
+            fun _ => by dsimp only [s', n1, cacheDeadline]; rcases hreach_ip with hrc | hrc <;> simp [hrc, hdl1_val],
             hn_cf.2.2.2.2.2.2.2.2.2⟩
         · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz ⊢
           have hne_a := hother_ne j hj8 hjp _ (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8))
@@ -12175,7 +12813,7 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
       s.due.val ≤ s.now.val →
       ∃ s' es q',
         discovery.Link.timers_loop1 Mem s s.now place = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -12461,6 +13099,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
                 intro nb hnb hnbz; rw [hn1_eq] at hnb
                 have hdl : cacheDeadline n1 nb = cacheDeadline s.nd nb := by unfold cacheDeadline; rw [hn1_eq]
                 rw [hdl]; exact inv.cache_fields nb hnb hnbz
+              cache_failed := by rw [hn1_eq]; exact inv.cache_failed
               owedNs_perm := by rw [hn1_eq]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hn1_eq]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hn1_eq]; exact inv.ns_unheld_le
@@ -12597,6 +13236,8 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']
   | tick _ =>
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']
+  | arpResolutionFailed _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; simp
   | nd _ _ _ _ _ _ _ =>
     have h := hsil.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | na _ _ _ _ _ _ _ _ =>
@@ -12750,26 +13391,28 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     change (do
       let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
-      let n1 ← discovery.Link.timers_loop2 Mem p.2.2.2.2.2.2.1 s.now 0#usize
+      let n1 ← discovery.Link.timers_loop2 Mem p.2.2.2.2.2.2.2.1 s.now 0#usize
       let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
       let b ← elapsed s.now n1.enabled_at i32
       let i33 ← if ((n1.solicit_at ≤ s.now) && (n1.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok n1.solicit_at
       let i34 ← discovery.Link.next_due Mem {
         medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-        neighbours := p.2.2.2.2.1, keep_ms := p.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+          ipv4_broadcasts := p.2.2.2.2.1, neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1,
+          nd := { n1 with solicit_at := i33 }, owed := p.2.2.2.2.2.2.2.2.1,
+          owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
+          owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
       ok {
         medium := p.1, address := p.2.1, addresses := p.2.2.1, addresses_len := p.2.2.2.1,
-        neighbours := p.2.2.2.2.1, keep_ms := p.2.2.2.2.2.1, nd := { n1 with solicit_at := i33 },
-        owed := p.2.2.2.2.2.2.2.1, owed_start := p.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.1,
-        owed_up := p.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.1,
-        owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        due := i34, unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }) = ok s'
+          ipv4_broadcasts := p.2.2.2.2.1, neighbours := p.2.2.2.2.2.1, keep_ms := p.2.2.2.2.2.2.1,
+          nd := { n1 with solicit_at := i33 }, owed := p.2.2.2.2.2.2.2.2.1,
+          owed_start := p.2.2.2.2.2.2.2.2.2.1, owed_len := p.2.2.2.2.2.2.2.2.2.2.1,
+          owed_up := p.2.2.2.2.2.2.2.2.2.2.2.1, owed_up_start := p.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          owed_up_len := p.2.2.2.2.2.2.2.2.2.2.2.2.2.1, now := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, due := i34,
+          unheld_since := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          arp_due := p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }) = ok s'
     rw [← hs1_now, hl1, Std.bind_ok]; dsimp only
     rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
     have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
@@ -12823,7 +13466,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
     (haddr_nz : address ≠ 0#u128) (haddr_ne1 : address ≠ 1#u128)
     (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
-    (hnone : q.nd.cache (ip6Of address) = none)
+    (hno_cache_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address)
     (hact : activeCount s.nd.cache.val + 1 < 8) :
     ∃ s' es q',
       (do
@@ -12854,8 +13497,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
        s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
        ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of address))) ∧
       StateInv c s' q' := by
-  obtain ⟨v, hv_exec, hv_lt, _⟩ := victim_lt_8_of_stateInv inv
-  have hv_ne8 : v ≠ 8#usize := fun h => by rw [h] at hv_lt; exact absurd hv_lt (by decide)
+  obtain ⟨v, hv_exec, hv_le, hv_spec, hv_full⟩ := victim_spec s.nd
   let b1 : Bool := (q.nd.routers (ip6Of address)).isSome
   have hb1_exec : nd.Nd.is_router Mem s.nd address = ok b1 := is_router_iff inv address
   let router : nd.IsRouter := if b1 then .Yes else .No
@@ -12865,20 +13507,42 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     dsimp only [after1, acts]
     unfold nd.nud_step nd.soliciting
     simp [nd.NO_NEIGHBOUR6, nd.NO_ACTIONS, Std.bind_ok]
-  have hno_cache_s : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address := by
-    intro nb hnb ha
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
-    obtain ⟨pl, hpl, hpl_le, hpl_z, hpl_lt, hpl_ne⟩ := place_spec s.nd address
-    have hcf := cache_find_iff_place s.nd address pl hpl_le (fun h => absurd h haddr_nz) hpl_lt hpl_ne
-    have hq_c := inv.cache_eq (ip6Of address)
-    rw [hnone] at hq_c
-    by_cases hpl8 : pl.val < 8
-    · rw [ite_eq_left hpl8] at hcf
-      obtain ⟨_, nb', hnb', _⟩ := hpl_lt hpl8
-      rw [hnb'] at hcf; rw [hcf] at hq_c; simp at hq_c
-    · have hpl_eq : pl.val = 8 := by omega
-      exact absurd ha (hpl_ne haddr_nz j (by omega) _ (List.getElem?_eq_getElem hj))
+  have hnone : q.nd.cache (ip6Of address) = none := cache_none_of_absent inv address hno_cache_s
+  by_cases hv_lt : v.val < 8
+  swap
+  · -- Every place is taken by an active or failed row: the call keeps `s`.
+    have hv8 : v = 8#usize := UScalar.eq_of_val_eq (by have := hv_le; simp; omega)
+    have hdue : s.due.val < U64.max := by
+      by_contra hge
+      have hall : ∀ nb ∈ s.nd.cache.val, (nb.address != 0#u128 && !nb.failed && match nb.entry.reach with
+          | .Incomplete | .Delay | .Probe => true | _ => false) = true := by
+        intro nb hnb
+        obtain ⟨hnz, hno⟩ := hv_full (by omega) nb hnb
+        cases hfl : nb.failed
+        · have hcf := inv.cache_fields nb hnb hnz
+          cases hrc : nb.entry.reach <;> simp only [hnz, hfl, hrc, bne_iff_ne, ne_eq, not_false_eq_true,
+            Bool.not_false, Bool.true_and, Bool.and_true, decide_true]
+          all_goals first
+            | rfl
+            | (exfalso; apply hno; refine ⟨by simp [hrc], ?_⟩
+               by_contra hw
+               rcases (hcf.2.2.2.2.2.2.1 hw).2 with h | h <;> rw [hrc] at h <;> cases h)
+        · have hdl := (inv.cache_failed nb hnb hnz hfl).2.2
+          have hdb := (inv.due_bound.2.2.1 nb hnb hnz).1
+          have := u64_max_nat
+          omega
+      have hcount : activeCount s.nd.cache.val = 8 := by
+        have h8 : activeCount s.nd.cache.val = s.nd.cache.val.length := by
+          unfold activeCount; exact List.countP_eq_length.mpr hall
+        rw [h8, cache_len_8]
+      omega
+    refine ⟨s, [], q, by rw [hv_exec, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hv8)], .nil rfl, by simp, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, fun nb hnb _ _ => hnb, fun nb hnb ha => absurd ha (hno_cache_s nb hnb),
+      fun r hr hnz => ⟨r, hr, hnz, rfl⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, hdue, rsFieldsUnchangedOrCleared_refl s, rfl,
+        fun _ e he => by cases he⟩, inv⟩
+  have hv_ne8 : v ≠ 8#usize := fun h => by rw [h] at hv_lt; exact absurd hv_lt (by decide)
+  obtain ⟨nbv, hnbv, hkind⟩ := hv_spec hv_lt
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   have hstep_res : _root_.Link.Calls.Step c q (.resolve s.now.val (ip6Of address))
       (apply6QBase s q address after1 acts discovery.Confirmed.No m) := by
@@ -12913,6 +13577,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       (by simp [acts, nd.NO_ACTIONS])
       (fun _ _ _ _ => hact)
       (fun _ nb hnb hna _ => absurd hna (hno_cache_s nb hnb))
+      (fun _ _ _ => ⟨nbv, List.mem_of_getElem? hnbv, hkind⟩)
   have hexec : (do
       let i4 ← nd.Nd.victim Mem s.nd
       if i4 = 8#usize then ok s
@@ -12933,9 +13598,13 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     simp only [after1, Option.some.injEq] at ha1; subst ha1
     have hnb'_cf := hinv'.cache_fields nb' hnb'_mem hnb'_nz
     have hdb := hinv'.due_bound.2.2.1 nb' hnb'_mem hnb'_nz
+    by_cases hfl' : nb'.failed = true
+    · have := (hinv'.cache_failed nb' hnb'_mem hnb'_nz hfl').2.2
+      have := hdb.1; have := u64_max_nat; omega
+    have hlive' : nb'.failed = false := by simpa using hfl'
     cases hwn : nb'.want_ns with
     | Nothing =>
-      have hdl := hnb'_cf.2.2.2.2.2.2.2.2.1
+      have hdl := hnb'_cf.2.2.2.2.2.2.2.2.1 hlive'
       unfold cacheDeadline at hdl
       rw [hnb'_en, hwn] at hdl; dsimp only at hdl
       have hact_le : activeAt (nb'.since.val + s'.nd.retrans_ms.val) ≤ U64.max - 1 := Nat.min_le_right _ _
@@ -12977,13 +13646,14 @@ private theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : 
   have hpos : 0 < activeCount s.nd.cache.val := Nat.pos_of_ne_zero hne
   obtain ⟨nb, hnb_mem, hnb_p⟩ := List.countP_pos_iff.mp hpos
   simp only [Bool.and_eq_true, bne_iff_ne] at hnb_p
-  obtain ⟨hnb_nz, hnb_act⟩ := hnb_p
+  obtain ⟨⟨hnb_nz, hnb_live⟩, hnb_act⟩ := hnb_p
+  have hnb_live' : nb.failed = false := by simpa using hnb_live
   have hcf := inv.cache_fields nb hnb_mem hnb_nz
   have hdb := inv.due_bound.2.2.1 nb hnb_mem hnb_nz
   have hdue_v : s.due.val = U64.max := by rw [hdue]; exact u64_max_val
   cases hwn : nb.want_ns with
   | Nothing =>
-    have hdl := hcf.2.2.2.2.2.2.2.2.1
+    have hdl := hcf.2.2.2.2.2.2.2.2.1 hnb_live'
     unfold cacheDeadline at hdl
     rw [hwn] at hdl
     cases hrc : nb.entry.reach with
@@ -13062,13 +13732,6 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
     obtain ⟨pl, hpl, hpl_le, _, hpl_lt, hpl_ne⟩ := place_spec s1.nd address
     by_cases hpl8 : pl < 8#usize
     · have hpl8_nat : pl.val < 8 := hpl8
-      have hq_not_none : q.nd.cache (ip6Of address) ≠ none := by
-        rw [inv.cache_eq]
-        have hcf := cache_find_iff_place s1.nd address pl hpl_le (fun h => absurd h haddr_nz) hpl_lt hpl_ne
-        rw [ite_eq_left hpl8_nat] at hcf
-        obtain ⟨_, nb_p, hnb_p_get, _⟩ := hpl_lt hpl8_nat
-        change (s1.nd.cache.val.find? _).map _ ≠ none
-        rw [hcf, hnb_p_get]; simp
       obtain ⟨en0, hen0, hen0v⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s1.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; omega))
       obtain ⟨_, nb_p, hnb_p_get, hnb_p_addr⟩ := hpl_lt hpl8_nat
@@ -13111,7 +13774,9 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
         have hq1_cache_a : q1.nd.cache (ip6Of address) = some (readEntry nb_p.entry) := by
           rw [hinv1.cache_eq]
           have hcf := cache_find_iff_place s1.nd address pl hpl_le (fun h => absurd h haddr_nz) hpl_lt hpl_ne
-          rw [ite_eq_left hpl8_nat, hnb_p_get] at hcf; rw [hcf]; rfl
+          rw [ite_eq_left hpl8_nat, hnb_p_get] at hcf; rw [hcf]
+          simp [live_of_not_incomplete hinv1 (List.mem_of_getElem? hnb_p_get) (hnb_p_addr ▸ haddr_nz)
+            (by rw [hrc_st]; decide)]
         have hstep_col : _root_.Link.Calls.Step c q1 (.collect s1.now.val (ip6Of address)) q_col := by
           refine ⟨by rw [hinv1.clock_eq], readEntry nb_p.entry, m_c, hq1_cache_a,
             Or.inl (by simp [readEntry, readReach, hrc_st]), hm_c, ?_⟩
@@ -13120,14 +13785,14 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
           rw [hc_val]
           have h1 := activeCount_set s1.nd.cache.val pl.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hpl8_nat)
           rw [hnb_el] at h1
-          have hno : (nd.NO_NEIGHBOUR6.address != 0#u128 && match nd.NO_NEIGHBOUR6.entry.reach with
+          have hno : (nd.NO_NEIGHBOUR6.address != 0#u128 && !nd.NO_NEIGHBOUR6.failed && match nd.NO_NEIGHBOUR6.entry.reach with
               | .Incomplete | .Delay | .Probe => true | _ => false) = false := by simp [nd.NO_NEIGHBOUR6]
-          have hnb_inact : (nb_p.address != 0#u128 && match nb_p.entry.reach with
+          have hnb_inact : (nb_p.address != 0#u128 && !nb_p.failed && match nb_p.entry.reach with
               | .Incomplete | .Delay | .Probe => true | _ => false) = false := by simp [hrc_st]
           simp only [hno, hnb_inact, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h1
           exact h1
         have hcol_cache_eq : ∀ a, q_col.nd.cache a =
-            (c_arr.val.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = a))).map (fun x => readEntry x.entry) := by
+            (c_arr.val.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = a))).bind (fun x => if x.failed then none else some (readEntry x.entry)) := by
           intro a; rw [hc_val]
           rw [cache_find?_set_other s1.nd.cache.val pl.val nd.NO_NEIGHBOUR6 (by rw [cache_len_8]; exact hpl8_nat)
             (fun i j hi hj hij x y hx hy h1 h2 => hinv1.cache_nodup i j (by rw [cache_len_8] at hi; exact hi) (by rw [cache_len_8] at hj; exact hj) hij x y hx hy h1 h2)
@@ -13145,6 +13810,11 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
               station_hw := by rw [hscol_eq]; exact hinv1.station_hw
               station_mac := by rw [hscol_eq]; exact hinv1.station_mac
               station_timeout := by rw [hscol_eq]; exact hinv1.station_timeout
+              station_broadcasts := by rw [hscol_eq]; exact hinv1.station_broadcasts
+              nb_arp_unresolved_wanted := by rw [hscol_eq]; exact hinv1.nb_arp_unresolved_wanted
+              nb_arp_attempts := by rw [hscol_eq]; exact hinv1.nb_arp_attempts
+              nb_arp_waiting := by rw [hscol_eq]; exact hinv1.nb_arp_waiting
+              nb_arp_cooldown := by rw [hscol_eq]; exact hinv1.nb_arp_cooldown
               keep_ms_eq := by rw [hscol_eq]; exact hinv1.keep_ms_eq
               transmits_eq := by rw [hscol_eq]; exact hinv1.transmits_eq
               dad_one := by rw [hscol_eq]; exact hinv1.dad_one
@@ -13164,7 +13834,6 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
               nb_want_unicast := by rw [hscol_eq]; exact hinv1.nb_want_unicast
               owed_start_lt := by rw [hscol_eq]; exact hinv1.owed_start_lt
               owed_len_le := by rw [hscol_eq]; exact hinv1.owed_len_le
-              unresolved_owed_lt := by rw [hscol_eq]; exact hinv1.unresolved_owed_lt
               owed_arp_rel := by rw [hscol_eq]; exact hinv1.owed_arp_rel
               owed_nd_rel := by
                 obtain ⟨dr, lv, hp, hd, hl⟩ := hinv1.owed_nd_rel
@@ -13205,6 +13874,9 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
               own_dad_inv := by rw [hscol_eq]; exact hinv1.own_dad_inv
               own_refused_inv := by (try rw [hscol_eq]); exact hinv1.own_refused_inv
               active_count_lt := by rw [hscol_eq]; dsimp only; rw [hact_col]; exact hinv1.active_count_lt
+              cache_failed := by
+                rw [hscol_eq]; dsimp only; rw [hc_val]
+                exact cacheFailed_set _ _ _ hinv1.cache_failed (fun h => (h (by simp [nd.NO_NEIGHBOUR6])).elim)
               cache_nodup := by
                 intro i j hi hj hij x y hx hy h1nz h2nz
                 rw [hscol_eq] at hx hy; dsimp only at hx hy; rw [hc_val] at hx hy
@@ -13335,8 +14007,20 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
           simp [q_col, _root_.Link.Calls.NdState.setEntry]
         have hact_col_lt : activeCount s_col.nd.cache.val + 1 < 8 := by
           rw [hscol_eq]; dsimp only; rw [hact_col]; omega
+        have hno_col : ∀ nb ∈ s_col.nd.cache.val, nb.address ≠ address := by
+          intro nb hnb ha
+          rw [hscol_eq] at hnb; dsimp only at hnb; rw [hc_val] at hnb
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+          have hj8 : j < 8 := by rw [List.length_set, cache_len_8] at hj; exact hj
+          by_cases hjp : j = pl.val
+          · subst hjp; rw [List.getElem_set_self] at ha
+            exact haddr_nz (by rw [← ha]; simp [nd.NO_NEIGHBOUR6])
+          · rw [List.getElem_set_ne (Ne.symm hjp)] at ha
+            exact hinv1.cache_nodup j pl.val hj8 hpl8_nat hjp _ nb_p
+              (List.getElem?_eq_getElem (by rw [cache_len_8]; exact hj8)) hnb_p_get
+              (by rw [ha]; exact haddr_nz) hnb_nz (ha.trans hnb_p_addr.symm)
         obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, _, _, _, hfields_ins, hinv'⟩ :=
-          resolve6_insert_helper hinv_col address haddr_nz haddr_ne1 haddr_nm hq_col_none hact_col_lt
+          resolve6_insert_helper hinv_col address haddr_nz haddr_ne1 haddr_nm hno_col hact_col_lt
         have hscol_now : s_col.now = s.now := by rw [hscol_eq]
         have hscol_ow : s_col.owed = s.owed ∧ s_col.owed_start = s.owed_start ∧ s_col.owed_len = s.owed_len := by
           rw [hscol_eq]; exact ⟨rfl, rfl, rfl⟩
@@ -13355,7 +14039,7 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
           fun e he => (List.mem_cons.mp he).elim
             (fun h1 => h1 ▸ hs1_now ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h2 => hscol_now ▸ hsil_ins e h2),
           hs'_now.trans hscol_now, hs'_ow.trans hscol_ow.1, hs'_ost.trans hscol_ow.2.1, hs'_olen.trans hscol_ow.2.2,
-          fun h => absurd h hq_not_none,
+          fun (h : q.nd.cache (ip6Of address) = none) => absurd (hq1_cache_a.symm.trans h) (Option.some_ne_none _),
           ⟨hfields_ins.1.trans hscol_f.1, hfields_ins.2.1.trans hscol_f.2.1,
            hfields_ins.2.2.1.trans hscol_f.2.2.1, hfields_ins.2.2.2.1.trans hscol_f.2.2.2.1,
            hfields_ins.2.2.2.2.1.trans hscol_f.2.2.2.2.1,
@@ -13409,7 +14093,7 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
                 simp only [h1, decide_true, Bool.true_and, hd2, Bool.and_false, Bool.false_and]
             · have hd1 : decide (s1.due = core.num.U64.MAX) = false := decide_eq_false h1
               simp only [hd1, Bool.true_and, Bool.false_and]
-        refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl, fun h => absurd h hq_not_none,
+        refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl, fun h => by rw [h]; rfl,
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _, fun _ => ⟨rfl, fun _ _ _ _ =>
             ⟨nb_p, List.mem_of_getElem? hnb_p_get, hnb_p_addr ▸ haddr_nz, hnb_p_addr⟩⟩, rfl, by simp⟩,
           inv⟩
@@ -13421,10 +14105,11 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
           simp only [hcond_col_f, Bool.false_eq_true, ↓reduceIte]
     · -- `¬ (pl < 8)`: cache miss (`q.nd.cache (ip6Of address) = none`)
       have hpl_eq8 : pl.val = 8 := by have : ¬ (pl.val < 8) := hpl8; omega
-      have hq1_none : q1.nd.cache (ip6Of address) = none := by
-        rw [hinv1.cache_eq]
-        have hcf := cache_find_iff_place s1.nd address pl hpl_le (fun h => absurd h haddr_nz) hpl_lt hpl_ne
-        rw [ite_eq_right (by omega : ¬ pl.val < 8)] at hcf; rw [hcf]; rfl
+      have hno1 : ∀ nb ∈ s1.nd.cache.val, nb.address ≠ address := by
+        intro nb hnb ha
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+        exact hpl_ne haddr_nz j (by rw [cache_len_8] at hj; omega) _ (List.getElem?_eq_getElem hj) ha
+      have hq1_none : q1.nd.cache (ip6Of address) = none := cache_none_of_absent hinv1 address hno1
       obtain ⟨asrc, hasrc, _, hasrc_z⟩ := assigned_source_spec s1.nd hinv1.own_len_le (fun i hi o ho => (hinv1.own_nonzero i hi o ho).1)
       by_cases has0 : asrc = 0#u128
       · refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl, fun h => by rw [h]; rfl,
@@ -13456,7 +14141,7 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
         · have hact_lt : activeCount s1.nd.cache.val + 1 < 8 := by
             have : ¬ (ac1.val ≥ 8) := hge; omega
           obtain ⟨s', es_ins, q', hins_exec, hruns_ins, hsil_ins, hs'_now, hs'_own, hs'_own_len, _, hs'_ow, hs'_ost, hs'_olen, _, hcache_a, _, hfields_ins, hinv'⟩ :=
-            resolve6_insert_helper hinv1 address haddr_nz haddr_ne1 haddr_nm hq1_none hact_lt
+            resolve6_insert_helper hinv1 address haddr_nz haddr_ne1 haddr_nm hno1 hact_lt
           have hinc_q' : (q'.nd.cache (ip6Of address)).all (·.reach == .incomplete) = true := by
             rw [hinv'.cache_eq]
             cases hfd : s'.nd.cache.val.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = ip6Of address)) with
@@ -13465,7 +14150,10 @@ theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
               have hp := List.find?_some hfd
               simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
               have hrc := (hcache_a nb' (List.mem_of_find?_eq_some hfd) (ip6Of_inj hp.2)).1
-              simp [readEntry, readReach, hrc]
+              simp only [Option.bind_some]
+              split
+              · rfl
+              · simp [readEntry, readReach, hrc]
           refine ⟨s', es_ins, q', ?_, hruns_ins, hsil_ins, hs'_now, hs'_ow, hs'_ost, hs'_olen, fun _ => hinc_q',
             ⟨hfields_ins.1, hfields_ins.2.1, hfields_ins.2.2.1, hfields_ins.2.2.2.1, hfields_ins.2.2.2.2.1,
              hs'_own, hs'_own_len, hfields_ins.2.2.2.2.2.2.2.1, hfields_ins.2.2.2.2.2.1,
@@ -13527,163 +14215,6 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     rw [hmcast, Std.bind_ok]; simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
     rw [← hs1_now]; exact hrn
 
-/-- Full spec for `Link.pull_owed`: advances the clock, runs due timers,
-and pops the oldest queued upward report/parameters/unreachable item (emitting `Step.up`) or
-returns `Pulled.Nothing` if the upward queue is empty. -/
-theorem pull_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (now : U64) :
-    ∃ p s' es q',
-      Link.pull_owed Mem s now = ok (p, s') ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      s'.now.val = max s.now.val now.val ∧
-      (match p with
-       | .Nothing => ∀ e ∈ es, SilentAt c (max s.now.val now.val) e
-       | .Up x => ∃ es_sil, es = es_sil ++ [.up (readToIp x)] ∧
-           ∀ e ∈ es_sil, SilentAt c (max s.now.val now.val) e
-       | .Taken => False) ∧
-      StateInv c s' q' := by
-  have hadv := advance_spec s now
-  let now1 : U64 := if now > s.now then now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := by
-    dsimp only [now1]; split_ifs with h
-    · have : s.now.val < now.val := h; omega
-    · have : ¬ (s.now.val < now.val) := h; omega
-  have hs1_step : ∃ es1 q1,
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-      (∀ e ∈ es1, SilentAt c now1.val e) ∧
-      StateInv c s1 q1 := by
-    by_cases hgt : s.now < now
-    · obtain ⟨m_t, hm_t⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
-      let q1 : _root_.Link.Calls.State := { q.at now1.val with nd := { q.nd with missedDeadline := m_t } }
-      have htick : _root_.Link.Calls.Step c q (.tick now1.val) q1 :=
-        ⟨by rw [inv.clock_eq]; omega, m_t, hm_t, rfl⟩
-      have hinv1 : StateInv c s1 q1 :=
-        (inv.tick now1 (by omega)).with_missedDeadline m_t (fun h => hm_t.mpr (Or.inl h))
-      exact ⟨[.tick now1.val], q1, runs_single_step htick,
-        fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, hinv1⟩
-    · have hnow1_eq : now1 = s.now := by
-        dsimp only [now1]; rw [ite_eq_right (show ¬ (now > s.now) from hgt)]
-      have hs1_id : s1 = s := by dsimp only [s1]; rw [hnow1_eq]
-      exact ⟨[], q, .nil rfl, by simp, hs1_id ▸ inv⟩
-  obtain ⟨es1, q1, hruns1, hsil1, hinv1⟩ := hs1_step
-  have htm : ∃ s2 es2 q2,
-      (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
-      Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es2 q2 ∧
-      (∀ e ∈ es2, SilentAt c now1.val e) ∧
-      s2.now = now1 ∧ StateInv c s2 q2 := by
-    by_cases hdue : s1.due ≤ s1.now
-    · obtain ⟨s2, es2, q2, ht, hr, hs, hnow2, _, _, hinv2⟩ := timers_spec hinv1 hdue
-      exact ⟨s2, es2, q2, by rw [ite_eq_left hdue]; exact ht, hr, hs, hnow2, hinv2⟩
-    · exact ⟨s1, [], q1, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl, hinv1⟩
-  obtain ⟨s2, es2, q2, hs2_exec, hruns2, hsil2, hs2_now, hinv2⟩ := htm
-  by_cases hup0 : s2.owed_up_len = 0#usize
-  · refine ⟨.Nothing, s2, es1 ++ es2, q2, ?_, runs_append hruns1 hruns2, by rw [hs2_now, hnow1_val],
-      fun e he => hnow1_val ▸ (List.mem_append.mp he).elim (hsil1 e) (hsil2 e), hinv2⟩
-    unfold Link.pull_owed
-    rw [hadv, Std.bind_ok]
-    have hs2_bind : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 := hs2_exec
-    simp only [s1, now1] at hs2_bind
-    rw [hs2_bind, Std.bind_ok, ite_eq_left hup0]
-  · have hup_pos : 0 < s2.owed_up_len.val := by
-      have : s2.owed_up_len.val ≠ 0 := fun h => hup0 (UScalar.eq_of_val_eq h)
-      omega
-    have hup16 : s2.owed_up.val.length = 16 := s2.owed_up.property
-    obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec s2.owed_up s2.owed_up_start (by simp [Array.length, hup16]; exact hinv2.owed_up_start_lt))
-    obtain ⟨st1, hst1, hst1v⟩ := after_spec s2.owed_up_start OWED_UP
-      (by simp [OWED_UP]; exact hinv2.owed_up_start_lt) (by simp [OWED_UP]; scalar_tac)
-    have hst1_val : st1.val = (s2.owed_up_start.val + 1) % 16 := by
-      simpa [OWED_UP] using hst1v
-    obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.sub_spec (x := s2.owed_up_len) (y := 1#usize) (by scalar_tac))
-    have hlen1_val : len1.val = s2.owed_up_len.val - 1 := by scalar_tac
-    let s3 : ArrayLink := { s2 with owed_up_start := st1, owed_up_len := len1 }
-    have hring_pop : ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 16 =
-        item :: ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 16 := by
-      have hsucc : s2.owed_up_len.val = len1.val + 1 := by omega
-      rw [hsucc, ringElems_pop s2.owed_up.val s2.owed_up_start.val len1.val 16 (by decide)]
-      dsimp only [s3]; rw [hst1_val, hitemv]
-      have hlt : s2.owed_up_start.val < s2.owed_up.val.length := by rw [hup16]; exact hinv2.owed_up_start_lt
-      rw [Nat.mod_eq_of_lt hinv2.owed_up_start_lt, LinkStationSend.getD_eq _ _ _ hlt]
-    let q3 : _root_.Link.Calls.State := { q2 with nd := { q2.nd with
-        owedUp := (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 16).map readOwedUp } }
-    have hstep_up : _root_.Link.Calls.Step c q2 (.up (readOwedUp item)) q3 := by
-      refine ⟨[], (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 16).map readOwedUp, ?_, rfl⟩
-      rw [hinv2.owed_up_eq, hring_pop, List.map_cons, List.nil_append]
-    have hinv3 : StateInv c s3 q3 :=
-      { hinv2 with
-        owed_up_start_lt := by dsimp only [s3]; rw [hst1_val]; omega
-        owed_up_len_le := by dsimp only [s3]; have := hinv2.owed_up_len_le; omega
-        owed_up_eq := rfl }
-    have hmatch : ∀ it : OwedUp, ∃ x : fictionet_interface_packets.ToIp (Slice U8),
-        (match it with
-         | OwedUp.Address report => ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Address report), s3)
-         | OwedUp.Parameters params => ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Parameters params), s3)
-         | OwedUp.Unreachable hop => do
-             let a ← lift (core.num.U128.to_be_bytes hop)
-             let sl ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice Std.U8)) EMPTY_PACKET ()
-             ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V6 a, packet := sl }), s3)) =
-        ok (fictionet_core.layer.Pulled.Up x, s3) ∧
-        readToIp x = readOwedUp it := by
-      intro it
-      cases it with
-      | Address r => exact ⟨.Address r, rfl, rfl⟩
-      | Parameters p => exact ⟨.Parameters p, rfl, rfl⟩
-      | Unreachable hop =>
-        obtain ⟨sl, hsl⟩ : ∃ sl : Slice U8,
-            core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok sl :=
-          ⟨EMPTY_PACKET.to_slice, rfl⟩
-        refine ⟨.Unreachable { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := sl }, ?_, ?_⟩
-        · simp only [lift, Std.bind_ok, hsl]
-        · simp only [readToIp, readOwedUp, readAddress, bytes16]
-          congr 1; rw [CodecMeaning.u128_to_be_bytes]
-    obtain ⟨x, hx_exec, hx_read⟩ := hmatch item
-    refine ⟨.Up x, s3, (es1 ++ es2) ++ [.up (readToIp x)], q3, ?_,
-      runs_append (runs_append hruns1 hruns2) (runs_single_step (hx_read ▸ hstep_up)),
-      by change s2.now.val = _; rw [hs2_now, hnow1_val],
-      ⟨es1 ++ es2, rfl, fun e he => hnow1_val ▸ (List.mem_append.mp he).elim (hsil1 e) (hsil2 e)⟩, hinv3⟩
-    unfold Link.pull_owed
-    rw [hadv, Std.bind_ok]
-    have hs2_bind : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 := hs2_exec
-    simp only [s1, now1] at hs2_bind
-    rw [hs2_bind, Std.bind_ok, ite_eq_right hup0, hitem, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
-    exact hx_exec
-
-/-- Full spec for the `Takes::pull` trait method on `ArrayLink`. -/
-theorem pull_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (now : U64) :
-    ∃ p s' es q',
-      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        Mem s now = ok (p, s') ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (match p with
-       | .Nothing => ∀ e ∈ es, SilentAt c (max s.now.val now.val) e
-       | .Up x => ∃ es_sil, es = es_sil ++ [.up (readToIp x)] ∧
-           ∀ e ∈ es_sil, SilentAt c (max s.now.val now.val) e
-       | .Taken => False) ∧
-      StateInv c s' q' := by
-  by_cases hfast : s.owed_up_len = 0#usize ∧ now < s.due
-  · have hcond : (decide (s.owed_up_len = 0#usize) && decide (now < s.due)) = true := by
-      have hd1 : decide (s.owed_up_len = 0#usize) = true := decide_eq_true hfast.1
-      have hd2 : decide (now < s.due) = true := decide_eq_true hfast.2
-      simp only [hd1, hd2, Bool.and_self]
-    refine ⟨.Nothing, s, [], q, ?_, .nil rfl, by simp, inv⟩
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-    simp only [hcond, ↓reduceIte]
-  · have hcond : (decide (s.owed_up_len = 0#usize) && decide (now < s.due)) = false := by
-      by_cases h1 : s.owed_up_len = 0#usize
-      · have h2 : ¬ (now < s.due) := fun h => hfast ⟨h1, h⟩
-        have hd1 : decide (s.owed_up_len = 0#usize) = true := decide_eq_true h1
-        have hd2 : decide (now < s.due) = false := decide_eq_false h2
-        simp only [hd1, hd2, Bool.and_false]
-      · have hd1 : decide (s.owed_up_len = 0#usize) = false := decide_eq_false h1
-        simp only [hd1, Bool.false_and]
-    obtain ⟨p, s', es, q', hpull, hruns, _, hmatch, hinv'⟩ := pull_owed_spec inv now
-    refine ⟨p, s', es, q', ?_, hruns, hmatch, hinv'⟩
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-    simp only [hcond, Bool.false_eq_true, ↓reduceIte]; exact hpull
-
 private theorem take_remove_mem_take_succ {α : Type} (l : List α) (j k : Nat) (x : α)
     (hx : x ∈ (l.take j ++ l.drop (j + 1)).take k) :
     x ∈ l.take (k + 1) := by
@@ -13719,7 +14250,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) →
       ∃ s' es q',
         discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -13908,6 +14439,11 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   station_hw := by rw [hs1_f.2.1]; exact inv.station_hw
                   station_mac := by rw [hs1_f.2.1]; exact inv.station_mac
                   station_timeout := by rw [hs1_f.2.2.2.2.2.1]; exact inv.station_timeout
+                  station_broadcasts := by rw [hs1_eq]; exact inv.station_broadcasts
+                  nb_arp_unresolved_wanted := by rw [hs1_eq]; exact inv.nb_arp_unresolved_wanted
+                  nb_arp_attempts := by rw [hs1_eq]; exact inv.nb_arp_attempts
+                  nb_arp_waiting := by rw [hs1_eq]; exact inv.nb_arp_waiting
+                  nb_arp_cooldown := by rw [hs1_eq]; exact inv.nb_arp_cooldown
                   keep_ms_eq := by rw [hs1_f.2.2.2.2.2.1]; exact inv.keep_ms_eq
                   transmits_eq := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.transmits_eq
                   dad_one := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.dad_one
@@ -13927,7 +14463,6 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   nb_want_unicast := by rw [hs1_f.2.2.2.2.1]; exact inv.nb_want_unicast
                   owed_start_lt := hs1_st
                   owed_len_le := by have := inv.owed_len_le; omega
-                  unresolved_owed_lt := by have := inv.unresolved_owed_lt; omega
                   owed_arp_rel := by rw [hs1_f.2.1, harps_after]; exact inv.owed_arp_rel
                   owed_nd_rel := ⟨dr, l1 ++ l2, hperm1, fun x hx =>
                     Or.inl (missedAt_of_dropped_mem inv hm_e hperm hdrop_inv hx),
@@ -13947,6 +14482,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   cache_nonmcast := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
                   cache_eq := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_eq
                   cache_fields := by rw [hs1_f.2.2.2.2.2.2.1, hs1_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
+                  cache_failed := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_failed
                   owedNs_perm := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.owedNs_perm
                   nsTimes_bound := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
                   ns_unheld_le := by rw [hs1_f.2.2.2.2.2.2.1, hs1_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -14006,6 +14542,11 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   station_hw := by rw [hs1_f.2.1]; exact inv.station_hw
                   station_mac := by rw [hs1_f.2.1]; exact inv.station_mac
                   station_timeout := by rw [hs1_f.2.2.2.2.2.1]; exact inv.station_timeout
+                  station_broadcasts := by rw [hs1_eq]; exact inv.station_broadcasts
+                  nb_arp_unresolved_wanted := by rw [hs1_eq]; exact inv.nb_arp_unresolved_wanted
+                  nb_arp_attempts := by rw [hs1_eq]; exact inv.nb_arp_attempts
+                  nb_arp_waiting := by rw [hs1_eq]; exact inv.nb_arp_waiting
+                  nb_arp_cooldown := by rw [hs1_eq]; exact inv.nb_arp_cooldown
                   keep_ms_eq := by rw [hs1_f.2.2.2.2.2.1]; exact inv.keep_ms_eq
                   transmits_eq := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.transmits_eq
                   dad_one := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.dad_one
@@ -14025,7 +14566,6 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   nb_want_unicast := by rw [hs1_f.2.2.2.2.1]; exact inv.nb_want_unicast
                   owed_start_lt := hs1_st
                   owed_len_le := by have := inv.owed_len_le; omega
-                  unresolved_owed_lt := by have := inv.unresolved_owed_lt; omega
                   owed_arp_rel := by rw [hs1_f.2.1, harps_after]; exact inv.owed_arp_rel
                   owed_nd_rel := ⟨sol :: dr, l1 ++ l2, hperm1, fun x hx => by
                     rcases List.mem_cons.mp hx with rfl | hx'
@@ -14047,6 +14587,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                   cache_nonmcast := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
                   cache_eq := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_eq
                   cache_fields := by rw [hs1_f.2.2.2.2.2.2.1, hs1_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
+                  cache_failed := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.cache_failed
                   owedNs_perm := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.owedNs_perm
                   nsTimes_bound := by rw [hs1_f.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
                   ns_unheld_le := by rw [hs1_f.2.2.2.2.2.2.1, hs1_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
@@ -14175,7 +14716,7 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
       (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       ∃ s' es q',
         discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -14389,7 +14930,7 @@ theorem prune_owed_loop0_spec {c : _root_.Link.Calls.Config} :
       (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       ∃ s' es q',
         discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -14432,14 +14973,10 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
         ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
           en.linkAddr = some (macOf out.to)) →
       ∃ s' es q',
-        discovery.Link.prune_owed_loop1 Mem s 8#usize j = ok
-          (s'.medium, s'.address, s'.addresses, s'.addresses_len,
-           s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
-           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-           s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
+        discovery.Link.prune_owed_loop1 Mem s.nd s.owed s.owed_start s.owed_len 8#usize j = ok s'.owed ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
         (∀ e ∈ es, SilentAt c s.now.val e) ∧
-        s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
+        s' = { s with owed := s'.owed } ∧
         q'.nd.cache = q.nd.cache ∧
         (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
           ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001) ∧
@@ -14531,445 +15068,158 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
             ih inv j1 (by omega) (by omega) hnoexp hmax_cache hkp1
           refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩
           rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, ite_eq_left hall, hj1]
+          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, hall, bne_self_eq_false,
+            Bool.false_eq_true, ↓reduceIte, hj1]
           exact hloop
         · obtain ⟨ores, hores_exec, hores_some, hores_none⟩ := resolved_iff_cache inv out.destination
-          cases hores_c : ores with
-          | some link =>
-            rw [hores_c] at hores_exec
-            obtain ⟨en_c, hcache_en, hrc_ne, hlink_match⟩ := hores_some link hores_c
-            let out_k : ndwire.NdOut := { out with «to» := link, target_link := .Known }
-            obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
-              (Slice.update_spec s.owed.to_slice idx (Owed.Nd out_k) (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
-            let ow_arr : Std.Array Owed 8#usize := arrayMutBack s.owed sl2
-            have how_val : ow_arr.val = s.owed.val.set idx.val (Owed.Nd out_k) := by
-              have hb : sl2.val = s.owed.val.set idx.val (Owed.Nd out_k) := by rw [hsl2v, slice_set_val, Array.val_to_slice]
-              exact (arrayMutBack_val s.owed sl2 (by rw [hb, List.length_set, howed8]; rfl)).trans hb
-            let s1 : ArrayLink := { s with owed := ow_arr }
-            have hring1 : ringElems ow_arr.val s.owed_start.val s.owed_len.val 8 =
-                (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++
-                  Owed.Nd out_k :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1) := by
-              rw [how_val, hidx_val,
-                ringElems_set_at s.owed.val s.owed_start.val s.owed_len.val 8 j.val (Owed.Nd out_k) howed8 inv.owed_start_lt inv.owed_len_le hj_lt]
-              have hlen_r : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-              apply List.ext_getElem
-              · simp [hlen_r]; omega
-              · intro i hi1 hi2
-                by_cases hij : i = j.val
-                · subst hij; rw [List.getElem_set_self, List.getElem_append_right (by simp [List.length_take, hlen_r])]
-                  simp [List.length_take, hlen_r, Nat.min_eq_left (Nat.le_of_lt hj_lt)]
-                · rw [List.getElem_set_ne (Ne.symm hij)]
-                  by_cases hilt : i < j.val
-                  · rw [List.getElem_append_left (by simp [List.length_take, hlen_r]; omega), List.getElem_take]
-                  · rw [List.getElem_append_right (by simp [List.length_take, hlen_r]; omega)]
-                    have hlt_t : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = j.val := by
-                      rw [List.length_take, hlen_r]; omega
-                    have hsub : i - ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = (i - j.val - 1) + 1 := by omega
-                    simp only [hsub, List.getElem_cons_succ, List.getElem_drop]
-                    congr 1; omega
-            have harps1 : owedArps (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
-                owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-              rw [hring1, owedArps_append]; conv_rhs => rw [hring_split, hitem_c]
-              rw [owedArps_append]; rfl
-            have hunr1 : unresolvedCount (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) ≤
-                unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-              rw [hring1, unresolvedCount_append]; conv_rhs => rw [hring_split, hitem_c]
-              rw [unresolvedCount_append]
-              cases htl_o : out.target_link <;> simp [unresolvedCount, out_k, htl_o]
-            obtain ⟨dr, lv, hperm, hdrop_inv, hlive_rel⟩ := inv.owed_nd_rel
-            have hnds0 : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
-                owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
-                  out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
-              conv_lhs => rw [hring_split, hitem_c]
-              rw [owedNds_append]; rfl
-            have hnds1 : owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
-                owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
-                  out_k :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
-              rw [hring1, owedNds_append]; rfl
-            rw [hnds0] at hlive_rel
-            obtain ⟨l1, sol, l2, hlv_eq, hpre_r, hrel_sol, hpost_r⟩ := list_forall2_split_mid hlive_rel
-            subst hlv_eq
-            have hrel_k : NdNaRel c q s.address out_k sol := by
-              have hsrc_eq := ndNaRel_non_allNodes_src hrel_sol hall
-              obtain ⟨r1, r2, r3, r4, _, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩ := hrel_sol
-              refine ⟨r1, r2, r3, r4, ?_, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩
-              dsimp only [out_k]
-              have hnm : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-                  (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = false := by
-                rw [← r3, hsrc_eq.2]; exact r11
-              rw [hnm]; simp only [Bool.false_eq_true, ↓reduceIte]
-              intro en hen _
-              rw [← r3, hcache_en, Option.some.injEq] at hen; subst hen; exact hlink_match
-            have hlive1 : List.Forall₂ (NdNaRel c q s.address) (owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8)) (l1 ++ sol :: l2) := by
-              rw [hnds1]
-              exact list_forall2_append hpre_r (List.Forall₂.cons hrel_k hpost_r)
-            have hinv1 : StateInv c s1 q :=
-              { inv with
-                unresolved_owed_lt := by have := inv.unresolved_owed_lt; exact Nat.lt_of_le_of_lt hunr1 this
-                owed_arp_rel := by change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps1]; exact inv.owed_arp_rel
-                owed_nd_rel := ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive1⟩ }
-            have hnoexp1 : ∀ out' ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
-                ∀ t0 : U64, out'.anycast_at = .At t0 → s1.now.val < t0.val + 1001 := by
-              change ∀ out' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8), _
-              rw [hnds1]; intro out' hout'
-              rcases List.mem_append.mp hout' with h1 | h2
-              · exact hnoexp out' (by rw [hnds0]; exact List.mem_append_left _ h1)
-              · rcases List.mem_cons.mp h2 with rfl | h3
-                · exact hnoexp out hout_mem_all
-                · exact hnoexp out' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
-            have hmax_cache1 : s1.due = core.num.U64.MAX →
-                ∀ out' ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
-                  out'.destination ≠ nd.ALL_NODES →
-                  ∃ n ∈ s1.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out'.destination := by
-              intro hmax out' hout'
-              change out' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) at hout'
-              rw [hnds1] at hout'
-              rcases List.mem_append.mp hout' with h1 | h2
-              · exact hmax_cache hmax out' (by rw [hnds0]; exact List.mem_append_left _ h1)
-              · rcases List.mem_cons.mp h2 with rfl | h3
-                · exact hmax_cache hmax out hout_mem_all
-                · exact hmax_cache hmax out' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
-            obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec
-              (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
-            have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
-            have hkp1 : ∀ out', Owed.Nd out' ∈ (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).take j1.val →
-                out'.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out'.destination) = false →
-                ∃ en, q.nd.cache (ip6Of out'.destination) = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out'.to) := by
-              change ∀ out', Owed.Nd out' ∈ (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).take j1.val → _
-              have ht1 : (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).take j1.val =
-                  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++ [Owed.Nd out_k] := by
-                rw [hring1, hj1_val, List.take_append]
-                have hlt_t : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = j.val := by
-                  simp [ringElems]; omega
-                rw [List.take_of_length_le (by omega), hlt_t, show j.val + 1 - j.val = 1 by omega]; rfl
-              rw [ht1]; intro out' hout' hkn hnm
-              rcases List.mem_append.mp hout' with h1 | h2
-              · exact hknown_pre out' h1 hkn hnm
-              · simp only [List.mem_singleton, Owed.Nd.injEq] at h2; subst h2
-                exact ⟨en_c, hcache_en, hrc_ne, hlink_match⟩
-            obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩ :=
-              ih hinv1 j1 (by change j1.val ≤ s.owed_len.val; omega) (by change 2 * s.owed_len.val - j1.val ≤ m; omega)
-                hnoexp1 hmax_cache1 hkp1
-            refine ⟨s', es, q', ?_, hruns, hsil, by rw [hs'_eq], hqc, hnoexp', hknown', hmax', hinv'⟩
-            rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-            simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, ite_eq_right hall, hores_exec, mem_owed_mut, array_as_mut_eq]
-            change Std.bind (s.owed.to_slice.update idx (Owed.Nd out_k)) (fun s2_ =>
-              Std.bind (j + 1#usize) (fun j1_ =>
-                discovery.Link.prune_owed_loop1 Mem { s with owed := arrayMutBack s.owed s2_ } 8#usize j1_)) = _
-            rw [hsl2, Std.bind_ok, hj1, Std.bind_ok]; exact hloop
-          | none =>
-            rw [hores_c] at hores_exec
-            have hall_inc : (q.nd.cache (ip6Of out.destination)).all (·.reach == .incomplete) = true := by
+          obtain ⟨a_to, tl, hmatch, hknown_fact, hres_fact⟩ : ∃ (a_to : Std.Array U8 6#usize) (tl : ndwire.TargetLink),
+              (match ores with
+                | none => ok (out.to, ndwire.TargetLink.Resolve)
+                | some link => ok (link, ndwire.TargetLink.Known)) = ok (a_to, tl) ∧
+              (tl = .Known → ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete ∧
+                en.linkAddr = some (macOf a_to)) ∧
+              (tl = .Resolve → (q.nd.cache (ip6Of out.destination)).all (·.reach == .incomplete) = true) := by
+            cases hores_c : ores with
+            | some link =>
+              obtain ⟨en_c, h1, h2, h3⟩ := hores_some link hores_c
+              refine ⟨link, .Known, rfl, fun _ => ⟨en_c, h1, h2, h3⟩, ?_⟩
+              intro h; cases h
+            | none =>
+              refine ⟨out.to, .Resolve, rfl, ?_, ?_⟩
+              · intro h; cases h
+              intro _
               cases hc : q.nd.cache (ip6Of out.destination) with
               | none => rfl
               | some en_q =>
                 have hinc := hores_none hores_c en_q hc
                 simp [hinc]
-            cases htl_c : out.target_link with
-            | Resolve =>
-              obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec
-                (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
-              have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
-              have hkp1 : ∀ out', Owed.Nd out' ∈ (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j1.val →
-                  out'.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out'.destination) = false →
-                  ∃ en, q.nd.cache (ip6Of out'.destination) = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out'.to) := by
-                rw [hj1_val, htake_succ, hitem_c]; intro out' hout' hkn hnm
-                rcases List.mem_append.mp hout' with h1 | h2
-                · exact hknown_pre out' h1 hkn hnm
-                · simp only [List.mem_singleton, Owed.Nd.injEq] at h2; subst h2; rw [htl_c] at hkn; cases hkn
-              obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩ :=
-                ih inv j1 (by omega) (by omega) hnoexp hmax_cache hkp1
-              refine ⟨s', es, q', ?_, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩
-              rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-              simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c,
-                ite_eq_right hall, hores_exec, htl_c, ↓reduceIte, hj1]
-              exact hloop
-            | Known =>
-              let out_r : ndwire.NdOut := { out with target_link := .Resolve }
-              obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
-                (Slice.update_spec s.owed.to_slice idx (Owed.Nd out_r) (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
-              let ow_arr : Std.Array Owed 8#usize := arrayMutBack s.owed sl2
-              have how_val : ow_arr.val = s.owed.val.set idx.val (Owed.Nd out_r) := by
-                have hb : sl2.val = s.owed.val.set idx.val (Owed.Nd out_r) := by rw [hsl2v, slice_set_val, Array.val_to_slice]
-                exact (arrayMutBack_val s.owed sl2 (by rw [hb, List.length_set, howed8]; rfl)).trans hb
-              let s_mid : ArrayLink := { s with owed := ow_arr }
-              have hring_mid : ringElems ow_arr.val s.owed_start.val s.owed_len.val 8 =
-                  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++
-                    Owed.Nd out_r :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1) := by
-                rw [how_val, hidx_val,
-                  ringElems_set_at s.owed.val s.owed_start.val s.owed_len.val 8 j.val (Owed.Nd out_r) howed8 inv.owed_start_lt inv.owed_len_le hj_lt]
-                have hlen_r : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-                apply List.ext_getElem
-                · simp [hlen_r]; omega
-                · intro i hi1 hi2
-                  by_cases hij : i = j.val
-                  · subst hij; rw [List.getElem_set_self, List.getElem_append_right (by simp [List.length_take, hlen_r])]
-                    simp [List.length_take, hlen_r, Nat.min_eq_left (Nat.le_of_lt hj_lt)]
-                  · rw [List.getElem_set_ne (Ne.symm hij)]
-                    by_cases hilt : i < j.val
-                    · rw [List.getElem_append_left (by simp [List.length_take, hlen_r]; omega), List.getElem_take]
-                    · rw [List.getElem_append_right (by simp [List.length_take, hlen_r]; omega)]
-                      have hlt_t : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = j.val := by
-                        rw [List.length_take, hlen_r]; omega
-                      have hsub : i - ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = (i - j.val - 1) + 1 := by omega
-                      simp only [hsub, List.getElem_cons_succ, List.getElem_drop]
-                      congr 1; omega
-              have harps_mid : owedArps (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
-                  owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-                rw [hring_mid, owedArps_append]; conv_rhs => rw [hring_split, hitem_c]
-                rw [owedArps_append]; rfl
-              have hunr_mid : unresolvedCount (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
-                  unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) + 1 := by
-                rw [hring_mid, unresolvedCount_append]; conv_rhs => rw [hring_split, hitem_c]
-                rw [unresolvedCount_append]
-                simp [unresolvedCount, out_r, htl_c]; omega
-              obtain ⟨dr, lv, hperm, hdrop_inv, hlive_rel⟩ := inv.owed_nd_rel
-              have hnds0 : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
-                  owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
-                    out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
-                conv_lhs => rw [hring_split, hitem_c]
-                rw [owedNds_append]; rfl
-              have hnds_mid : owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
-                  owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
-                    out_r :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
-                rw [hring_mid, owedNds_append]; rfl
-              rw [hnds0] at hlive_rel
-              obtain ⟨l1, sol, l2, hlv_eq, hpre_r, hrel_sol, hpost_r⟩ := list_forall2_split_mid hlive_rel
-              subst hlv_eq
-              have hrel_r : NdNaRel c q s.address out_r sol := by
-                have hsrc_eq := ndNaRel_non_allNodes_src hrel_sol hall
-                obtain ⟨r1, r2, r3, r4, _, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩ := hrel_sol
-                refine ⟨r1, r2, r3, r4, ?_, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩
-                dsimp only [out_r]
-                have hnm : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-                    (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = false := by
-                  rw [← r3, hsrc_eq.2]; exact r11
-                exact ⟨hnm, by rw [← r3]; exact hall_inc⟩
-              have hlive_mid : List.Forall₂ (NdNaRel c q s.address)
-                  (owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8)) (l1 ++ sol :: l2) := by
-                rw [hnds_mid]
-                exact list_forall2_append hpre_r (List.Forall₂.cons hrel_r hpost_r)
-              have hnoexp_mid : ∀ out' ∈ owedNds (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8),
-                  ∀ t0 : U64, out'.anycast_at = .At t0 → s_mid.now.val < t0.val + 1001 := by
-                change ∀ out' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8), _
-                rw [hnds_mid]; intro out' hout'
-                rcases List.mem_append.mp hout' with h1 | h2
-                · exact hnoexp out' (by rw [hnds0]; exact List.mem_append_left _ h1)
-                · rcases List.mem_cons.mp h2 with rfl | h3
-                  · exact hnoexp out hout_mem_all
-                  · exact hnoexp out' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
-              have hmax_cache_mid : s_mid.due = core.num.U64.MAX →
-                  ∀ out' ∈ owedNds (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8),
-                    out'.destination ≠ nd.ALL_NODES →
-                    ∃ n ∈ s_mid.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out'.destination := by
-                intro hmax out' hout'
-                change out' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) at hout'
-                rw [hnds_mid] at hout'
-                rcases List.mem_append.mp hout' with h1 | h2
-                · exact hmax_cache hmax out' (by rw [hnds0]; exact List.mem_append_left _ h1)
-                · rcases List.mem_cons.mp h2 with rfl | h3
-                  · exact hmax_cache hmax out hout_mem_all
-                  · exact hmax_cache hmax out' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
-              have hkp_mid_succ : ∀ out', Owed.Nd out' ∈ (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8).take (j.val + 1) →
-                  out'.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out'.destination) = false →
-                  ∃ en, q.nd.cache (ip6Of out'.destination) = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out'.to) := by
-                have ht_mid : (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8).take (j.val + 1) =
-                    (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++ [Owed.Nd out_r] := by
-                  change (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).take (j.val + 1) = _
-                  rw [hring_mid, List.take_append]
+          let out' : ndwire.NdOut := { out with «to» := a_to, target_link := tl }
+          obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
+            (Slice.update_spec s.owed.to_slice idx (Owed.Nd out') (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
+          let ow_arr : Std.Array Owed 8#usize := arrayMutBack s.owed sl2
+          have how_val : ow_arr.val = s.owed.val.set idx.val (Owed.Nd out') := by
+            have hb : sl2.val = s.owed.val.set idx.val (Owed.Nd out') := by rw [hsl2v, slice_set_val, Array.val_to_slice]
+            exact (arrayMutBack_val s.owed sl2 (by rw [hb, List.length_set, howed8]; rfl)).trans hb
+          let s1 : ArrayLink := { s with owed := ow_arr }
+          have hring1 : ringElems ow_arr.val s.owed_start.val s.owed_len.val 8 =
+              (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++
+                Owed.Nd out' :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1) := by
+            rw [how_val, hidx_val,
+              ringElems_set_at s.owed.val s.owed_start.val s.owed_len.val 8 j.val (Owed.Nd out') howed8 inv.owed_start_lt inv.owed_len_le hj_lt]
+            have hlen_r : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
+            apply List.ext_getElem
+            · simp [hlen_r]; omega
+            · intro i hi1 hi2
+              by_cases hij : i = j.val
+              · subst hij; rw [List.getElem_set_self, List.getElem_append_right (by simp [List.length_take, hlen_r])]
+                simp [List.length_take, hlen_r, Nat.min_eq_left (Nat.le_of_lt hj_lt)]
+              · rw [List.getElem_set_ne (Ne.symm hij)]
+                by_cases hilt : i < j.val
+                · rw [List.getElem_append_left (by simp [List.length_take, hlen_r]; omega), List.getElem_take]
+                · rw [List.getElem_append_right (by simp [List.length_take, hlen_r]; omega)]
                   have hlt_t : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = j.val := by
-                    simp [ringElems]; omega
-                  rw [List.take_of_length_le (by omega), hlt_t, show j.val + 1 - j.val = 1 by omega]; rfl
-                rw [ht_mid]; intro out' hout' hkn hnm
-                rcases List.mem_append.mp hout' with h1 | h2
-                · exact hknown_pre out' h1 hkn hnm
-                · simp only [List.mem_singleton, Owed.Nd.injEq] at h2; subst h2; cases hkn
-              obtain ⟨cnt, hcnt_exec, hcnt_val⟩ := unresolved_owed_count_spec s_mid inv.owed_start_lt inv.owed_len_le
-              have hcnt_le8 : cnt.val ≤ 8 := by
-                rw [hcnt_val]; change unresolvedCount (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) ≤ 8
-                rw [hunr_mid]; have := inv.unresolved_owed_lt; omega
-              by_cases hge8 : cnt ≥ 8#usize
-              · have hge2 : 2 ≤ unresolvedCount (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8) := by
-                  have : cnt.val ≥ 8 := hge8; rw [← hcnt_val]; omega
-                have hnd_mid : ∃ dropped live, q.nd.owedNa.Perm (dropped ++ live) ∧
-                    (∀ x ∈ dropped, q.nd.missedDeadline = true ∨
-                      ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
-                        (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
-                          (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-                        x.received + 1000 < s_mid.now.val)) ∧
-                    List.Forall₂ (NdNaRel c q s_mid.address)
-                      (owedNds (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8)) live :=
-                  ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive_mid⟩
-                obtain ⟨s2, sol_d, q2, hdrop_exec, hs2_eq, hs2_st, hs2_len, harps2, hcnt2, hstep2, hsil2, ⟨m2, hm2, hq2_eq⟩, hnd2⟩ :=
-                  drop_oldest_unresolved_step (s := s_mid) inv.clock_eq inv.ipv6_enabled inv.owed_start_lt inv.owed_len_le hge2 hnd_mid
-                obtain ⟨s2_p, j_drop, _, hdrop_p, _, _, _, _, _, _, hring2_p, _⟩ :=
-                  drop_oldest_unresolved_pure s_mid inv.owed_start_lt inv.owed_len_le (by omega)
-                rw [hdrop_exec, ok.injEq] at hdrop_p; subst hdrop_p
-                have hs2_f : s2.medium = s.medium ∧ s2.address = s.address ∧ s2.addresses = s.addresses ∧
-                    s2.addresses_len = s.addresses_len ∧ s2.neighbours = s.neighbours ∧ s2.keep_ms = s.keep_ms ∧
-                    s2.nd = s.nd ∧ s2.owed_up = s.owed_up ∧ s2.owed_up_start = s.owed_up_start ∧
-                    s2.owed_up_len = s.owed_up_len ∧ s2.now = s.now ∧ s2.due = s.due ∧
-                    s2.unheld_since = s.unheld_since ∧ s2.arp_due = s.arp_due := by
-                  rw [hs2_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-                have hs2_len_s : s2.owed_len.val = s.owed_len.val - 1 := by
-                  rw [hs2_len]
-                have hq2_cache : q2.nd.cache = q.nd.cache := by rw [hq2_eq]
-                have hinv2 : StateInv c s2 q2 := by
-                  have hinv_m := inv.with_missedDeadline m2 (fun h => hm2.mpr (Or.inl h))
-                  rw [hq2_eq] at hnd2 ⊢
-                  exact
-                    { hinv_m with
-                      medium := hs2_f.1.trans inv.medium
-                      station_hw := by rw [hs2_f.2.1]; exact inv.station_hw
-                      station_mac := by rw [hs2_f.2.1]; exact inv.station_mac
-                      station_timeout := by rw [hs2_f.2.2.2.2.2.1]; exact inv.station_timeout
-                      keep_ms_eq := by rw [hs2_f.2.2.2.2.2.1]; exact inv.keep_ms_eq
-                      transmits_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.transmits_eq
-                      dad_one := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dad_one
-                      loopback_s := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.loopback_s
-                      clock_eq := by rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.clock_eq
-                      addrs4_len := by rw [hs2_f.2.2.2.1]; exact inv.addrs4_len
-                      addrs4_nodup := by rw [hs2_f.2.2.1, hs2_f.2.2.2.1]; exact inv.addrs4_nodup
-                      addrs4_eq := by rw [hs2_f.2.2.1, hs2_f.2.2.2.1]; exact inv.addrs4_eq
-                      nb_nodup := by rw [hs2_f.2.2.2.2.1]; exact inv.nb_nodup
-                      nb_resolved_in_table := by rw [hs2_f.2.2.2.2.1, hs2_f.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.nb_resolved_in_table
-                      table_in_nb := by rw [hs2_f.2.2.2.2.1, hs2_f.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.table_in_nb
-                      table_pro := by rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.table_pro
-                      asked_bound := by rw [hs2_f.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.asked_bound
-                      nb_asked_le := by rw [hs2_f.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.nb_asked_le
-                      unheld_le := by rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.2.1]; exact inv.unheld_le
-                      arp_due_bound := by rw [hs2_f.2.2.2.1, hs2_f.2.2.2.2.1, hs2_f.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.2.2]; exact inv.arp_due_bound
-                      nb_want_unicast := by rw [hs2_f.2.2.2.2.1]; exact inv.nb_want_unicast
-                      owed_start_lt := hs2_st
-                      owed_len_le := by have := inv.owed_len_le; change s2.owed_len.val ≤ 8; omega
-                      unresolved_owed_lt := by
-                        have : unresolvedCount (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8) ≤ 8 := by
-                          rw [← hcnt_val]; exact hcnt_le8
-                        omega
-                      owed_arp_rel := by rw [hs2_f.2.1, harps2]; change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps_mid]; exact inv.owed_arp_rel
-                      owed_nd_rel := by rw [hs2_f.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact hnd2
-                      owed_up_start_lt := by rw [hs2_f.2.2.2.2.2.2.2.2.1]; exact inv.owed_up_start_lt
-                      owed_up_len_le := by rw [hs2_f.2.2.2.2.2.2.2.2.2.1]; exact inv.owed_up_len_le
-                      owed_up_eq := by rw [hs2_f.2.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.1]; exact inv.owed_up_eq
-                      own_len_le := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.own_len_le
-                      own_nonzero := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.own_nonzero
-                      own_nodup := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.own_nodup
-                      own_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.own_eq
-                      dups_mem := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dups_mem
-                      own_dad_inv := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.own_dad_inv
-                      own_refused_inv := by (try rw [hs2_f.2.2.2.2.2.2.1]); (try rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1]); exact inv.own_refused_inv
-                      active_count_lt := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.active_count_lt
-                      cache_nodup := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.cache_nodup
-                      cache_nonmcast := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.cache_nonmcast
-                      cache_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.cache_eq
-                      cache_fields := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.cache_fields
-                      owedNs_perm := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.owedNs_perm
-                      nsTimes_bound := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.nsTimes_bound
-                      ns_unheld_le := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.ns_unheld_le
-                      cache_spaced_le_since := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.cache_spaced_le_since
-                      retransChangedAt_le := by rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.retransChangedAt_le
-                      routers_nodup := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.routers_nodup
-                      routers_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.routers_eq
-                      routers_fields := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.routers_fields
-                      dests_nodup := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dests_nodup
-                      dests_nonmcast := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dests_nonmcast
-                      dest_next_lt := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dest_next_lt
-                      dests_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.dests_eq
-                      vars_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.vars_eq
-                      mtu_bounds := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.mtu_bounds
-                      retrans_bounds := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.retrans_bounds
-                      reachable_bounds := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.reachable_bounds
-                      enabled_eq := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.enabled_eq
-                      enabled_inv := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.enabled_inv
-                      rs_len := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.rs_len
-                      rs_last := by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.1]; exact inv.rs_last
-                      rs_solicit_at := by rw [hs2_f.2.2.2.2.2.2.1]; exact inv.rs_solicit_at
-                      due_bound := by
-                        obtain ⟨d1, d2, d3, d4⟩ := inv.due_bound
-                        exact ⟨by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.1]; exact d1,
-                          by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.1]; exact d2,
-                          by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.1]; exact d3,
-                          by rw [hs2_f.2.2.2.2.2.2.1, hs2_f.2.2.2.2.2.2.2.2.2.2.2.1]; exact d4⟩ }
-                have hmem_s2_mid : ∀ x ∈ ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8,
-                    x ∈ ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8 := by
-                  intro x hx; rw [hring2_p] at hx
-                  rcases List.mem_append.mp hx with h1 | h2
-                  · exact List.mem_of_mem_take h1
-                  · exact List.mem_of_mem_drop h2
-                have hnoexp2 : ∀ out' ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8),
-                    ∀ t0 : U64, out'.anycast_at = .At t0 → s2.now.val < t0.val + 1001 := by
-                  intro out' hout'
-                  obtain ⟨x, hx_m, hx_f⟩ := List.mem_filterMap.mp hout'
-                  rw [hs2_f.2.2.2.2.2.2.2.2.2.2.1]
-                  exact hnoexp_mid out' (List.mem_filterMap.mpr ⟨x, hmem_s2_mid x hx_m, hx_f⟩)
-                have hmax_cache2 : s2.due = core.num.U64.MAX →
-                    ∀ out' ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8),
-                      out'.destination ≠ nd.ALL_NODES →
-                      ∃ n ∈ s2.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out'.destination := by
-                  intro hmax out' hout' hne_all
-                  obtain ⟨x, hx_m, hx_f⟩ := List.mem_filterMap.mp hout'
-                  rw [hs2_f.2.2.2.2.2.2.1]
-                  exact hmax_cache_mid (hs2_f.2.2.2.2.2.2.2.2.2.2.2.1.symm.trans hmax) out'
-                    (List.mem_filterMap.mpr ⟨x, hmem_s2_mid x hx_m, hx_f⟩) hne_all
-                have hkp2 : ∀ out', Owed.Nd out' ∈ (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8).take j.val →
-                    out'.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out'.destination) = false →
-                    ∃ en, q2.nd.cache (ip6Of out'.destination) = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out'.to) := by
-                  intro out' hout' hkn hnm
-                  rw [hring2_p] at hout'
-                  have hx_in := take_remove_mem_take_succ (ringElems s_mid.owed.val s_mid.owed_start.val s_mid.owed_len.val 8) j_drop j.val (Owed.Nd out') hout'
-                  rw [hq2_cache]
-                  exact hkp_mid_succ out' hx_in hkn hnm
-                obtain ⟨s', es3, q', hloop, hruns3, hsil3, hs'_eq, hqc3, hnoexp', hknown', hmax', hinv'⟩ :=
-                  ih hinv2 j (by omega) (by omega) hnoexp2 hmax_cache2 hkp2
-                refine ⟨s', .dropUnresolvedNa s.now.val sol_d :: es3, q', ?_,
-                  runs_append (runs_single_step hstep2) hruns3,
-                  fun e he => (List.mem_cons.mp he).elim (fun h1 => h1 ▸ hsil2) (fun h2 => hs2_f.2.2.2.2.2.2.2.2.2.2.1 ▸ hsil3 e h2),
-                  by rw [hs'_eq, hs2_eq], hqc3.trans hq2_cache, hnoexp', hknown', hmax', hinv'⟩
-                rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-                simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c,
-                  ite_eq_right hall, hores_exec, htl_c, Bool.false_eq_true, ↓reduceIte, mem_owed_mut, array_as_mut_eq]
-                change Std.bind (s.owed.to_slice.update idx (Owed.Nd out_r)) (fun s2_ =>
-                  Std.bind (discovery.Link.unresolved_owed_count Mem { s with owed := arrayMutBack s.owed s2_ }) (fun i =>
-                    if i ≥ 8#usize then
-                      Std.bind (discovery.Link.drop_oldest_unresolved Mem { s with owed := arrayMutBack s.owed s2_ }) (fun self1 =>
-                        discovery.Link.prune_owed_loop1 Mem self1 8#usize j)
-                    else
-                      Std.bind (j + 1#usize) (fun j1_ =>
-                        discovery.Link.prune_owed_loop1 Mem { s with owed := arrayMutBack s.owed s2_ } 8#usize j1_))) = _
-                rw [hsl2, Std.bind_ok]
-                change Std.bind (discovery.Link.unresolved_owed_count Mem s_mid) (fun i => if i ≥ 8#usize then _ else _) = _
-                rw [hcnt_exec, Std.bind_ok, ite_eq_left hge8, hdrop_exec, Std.bind_ok]
-                exact hloop
-              · have hunr_lt8 : unresolvedCount (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) < 8 := by
-                  have : ¬ (cnt.val ≥ 8) := hge8; rw [hcnt_val] at this; exact Nat.lt_of_not_ge this
-                have hinv_mid : StateInv c s_mid q :=
-                  { inv with
-                    unresolved_owed_lt := hunr_lt8
-                    owed_arp_rel := by change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps_mid]; exact inv.owed_arp_rel
-                    owed_nd_rel := ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive_mid⟩ }
-                obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec
-                  (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
-                have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
-                obtain ⟨s', es2, q', hloop, hruns2, hsil2, hs'_eq, hqc2, hnoexp', hknown', hmax', hinv'⟩ :=
-                  ih hinv_mid j1 (by change j1.val ≤ s.owed_len.val; omega)
-                    (by change 2 * s.owed_len.val - j1.val ≤ m; omega)
-                    hnoexp_mid hmax_cache_mid (by rw [hj1_val]; exact hkp_mid_succ)
-                refine ⟨s', es2, q', ?_, hruns2, hsil2, by rw [hs'_eq], hqc2, hnoexp', hknown', hmax', hinv'⟩
-                rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
-                simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c,
-                  ite_eq_right hall, hores_exec, htl_c, Bool.false_eq_true, ↓reduceIte, mem_owed_mut, array_as_mut_eq]
-                change Std.bind (s.owed.to_slice.update idx (Owed.Nd out_r)) (fun s2_ =>
-                  Std.bind (discovery.Link.unresolved_owed_count Mem { s with owed := arrayMutBack s.owed s2_ }) (fun i =>
-                    if i ≥ 8#usize then
-                      Std.bind (discovery.Link.drop_oldest_unresolved Mem { s with owed := arrayMutBack s.owed s2_ }) (fun self1 =>
-                        discovery.Link.prune_owed_loop1 Mem self1 8#usize j)
-                    else
-                      Std.bind (j + 1#usize) (fun j1_ =>
-                        discovery.Link.prune_owed_loop1 Mem { s with owed := arrayMutBack s.owed s2_ } 8#usize j1_))) = _
-                rw [hsl2, Std.bind_ok]
-                change Std.bind (discovery.Link.unresolved_owed_count Mem s_mid) (fun i => if i ≥ 8#usize then _ else _) = _
-                rw [hcnt_exec, Std.bind_ok, ite_eq_right hge8, hj1, Std.bind_ok]
-                exact hloop
+                    rw [List.length_take, hlen_r]; omega
+                  have hsub : i - ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = (i - j.val - 1) + 1 := by omega
+                  simp only [hsub, List.getElem_cons_succ, List.getElem_drop]
+                  congr 1; omega
+          have harps1 : owedArps (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
+              owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+            rw [hring1, owedArps_append]; conv_rhs => rw [hring_split, hitem_c]
+            rw [owedArps_append]; rfl
+          obtain ⟨dr, lv, hperm, hdrop_inv, hlive_rel⟩ := inv.owed_nd_rel
+          have hnds0 : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
+              owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
+                out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
+            conv_lhs => rw [hring_split, hitem_c]
+            rw [owedNds_append]; rfl
+          have hnds1 : owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) =
+              owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val) ++
+                out' :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (j.val + 1)) := by
+            rw [hring1, owedNds_append]; rfl
+          rw [hnds0] at hlive_rel
+          obtain ⟨l1, sol, l2, hlv_eq, hpre_r, hrel_sol, hpost_r⟩ := list_forall2_split_mid hlive_rel
+          subst hlv_eq
+          have hrel_k : NdNaRel c q s.address out' sol := by
+            have hsrc_eq := ndNaRel_non_allNodes_src hrel_sol hall
+            obtain ⟨r1, r2, r3, r4, _, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩ := hrel_sol
+            refine ⟨r1, r2, r3, r4, ?_, r6, r7, r8, r9, r10, r11, r12, r13, r14⟩
+            have hnm : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
+                (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = false := by
+              rw [← r3, hsrc_eq.2]; exact r11
+            cases htl : tl with
+            | Known =>
+              obtain ⟨en_c, hcache_en, hrc_ne, hlink_match⟩ := hknown_fact htl
+              dsimp only [out']; rw [htl]
+              rw [hnm]; simp only [Bool.false_eq_true, ↓reduceIte]
+              intro en hen _
+              rw [← r3, hcache_en, Option.some.injEq] at hen; subst hen; exact hlink_match
+            | Resolve =>
+              dsimp only [out']; rw [htl]
+              exact ⟨hnm, by rw [← r3]; exact hres_fact htl⟩
+          have hlive1 : List.Forall₂ (NdNaRel c q s.address) (owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8)) (l1 ++ sol :: l2) := by
+            rw [hnds1]
+            exact list_forall2_append hpre_r (List.Forall₂.cons hrel_k hpost_r)
+          have hinv1 : StateInv c s1 q :=
+            { inv with
+              owed_arp_rel := by change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps1]; exact inv.owed_arp_rel
+              owed_nd_rel := ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive1⟩ }
+          have hnoexp1 : ∀ out'' ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
+              ∀ t0 : U64, out''.anycast_at = .At t0 → s1.now.val < t0.val + 1001 := by
+            change ∀ out'' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8), _
+            rw [hnds1]; intro out'' hout''
+            rcases List.mem_append.mp hout'' with h1 | h2
+            · exact hnoexp out'' (by rw [hnds0]; exact List.mem_append_left _ h1)
+            · rcases List.mem_cons.mp h2 with rfl | h3
+              · exact hnoexp out hout_mem_all
+              · exact hnoexp out'' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
+          have hmax_cache1 : s1.due = core.num.U64.MAX →
+              ∀ out'' ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
+                out''.destination ≠ nd.ALL_NODES →
+                ∃ n ∈ s1.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out''.destination := by
+            intro hmax out'' hout''
+            change out'' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8) at hout''
+            rw [hnds1] at hout''
+            rcases List.mem_append.mp hout'' with h1 | h2
+            · exact hmax_cache hmax out'' (by rw [hnds0]; exact List.mem_append_left _ h1)
+            · rcases List.mem_cons.mp h2 with rfl | h3
+              · exact hmax_cache hmax out hout_mem_all
+              · exact hmax_cache hmax out'' (by rw [hnds0]; exact List.mem_append_right _ (List.mem_cons_of_mem _ h3))
+          obtain ⟨j1, hj1, hj1v⟩ := LinkStationSend.ok_of_spec
+            (Usize.add_spec (x := j) (y := 1#usize) (usize_add1_bound (by omega)))
+          have hj1_val : j1.val = j.val + 1 := by simpa using hj1v
+          have hkp1 : ∀ out'', Owed.Nd out'' ∈ (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).take j1.val →
+              out''.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out''.destination) = false →
+              ∃ en, q.nd.cache (ip6Of out''.destination) = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out''.to) := by
+            change ∀ out'', Owed.Nd out'' ∈ (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).take j1.val → _
+            have ht1 : (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).take j1.val =
+                (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val ++ [Owed.Nd out'] := by
+              rw [hring1, hj1_val, List.take_append]
+              have hlt_t : ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val).length = j.val := by
+                simp [ringElems]; omega
+              rw [List.take_of_length_le (by omega), hlt_t, show j.val + 1 - j.val = 1 by omega]; rfl
+            rw [ht1]; intro out'' hout'' hkn hnm
+            rcases List.mem_append.mp hout'' with h1 | h2
+            · exact hknown_pre out'' h1 hkn hnm
+            · simp only [List.mem_singleton, Owed.Nd.injEq] at h2; subst h2
+              exact hknown_fact hkn
+          obtain ⟨s', es, q', hloop, hruns, hsil, hs'_eq, hqc, hnoexp', hknown', hmax', hinv'⟩ :=
+            ih hinv1 j1 (by change j1.val ≤ s.owed_len.val; omega) (by change 2 * s.owed_len.val - j1.val ≤ m; omega)
+              hnoexp1 hmax_cache1 hkp1
+          refine ⟨s', es, q', ?_, hruns, hsil, by rw [hs'_eq], hqc, hnoexp', hknown', hmax', hinv'⟩
+          rw [discovery.Link.prune_owed_loop1, ite_eq_left hlt]
+          simp only [hidx, Std.bind_ok, mem_owed_ref, array_as_ref_eq, hitem, hitem_c, bne_iff_ne, ne_eq, hall,
+            not_false_eq_true, ↓reduceIte, hores_exec]
+          cases ores with
+          | none =>
+            simp only [ok.injEq, Prod.mk.injEq] at hmatch
+            obtain ⟨rfl, rfl⟩ := hmatch
+            simp only [Std.bind_ok, uncurry_apply_pair, mem_owed_mut, array_as_mut_eq]
+            rw [hsl2, Std.bind_ok, hj1, Std.bind_ok]; exact hloop
+          | some link =>
+            simp only [ok.injEq, Prod.mk.injEq] at hmatch
+            obtain ⟨rfl, rfl⟩ := hmatch
+            simp only [Std.bind_ok, uncurry_apply_pair, mem_owed_mut, array_as_mut_eq]
+            rw [hsl2, Std.bind_ok, hj1, Std.bind_ok]; exact hloop
     · have hge : ¬ (j < s.owed_len) := hlt
       have hj_eq : j.val = s.owed_len.val := by have : ¬ (j.val < s.owed_len.val) := hlt; omega
       have htake : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take j.val =
@@ -15123,14 +15373,8 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   ·
     unfold discovery.Link.prune_owed
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec, Std.bind_ok, ← hs2_now]
-    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hloop0, uncurry_apply_pair]
-    have hs3_mk : ({
-        medium := s3.medium, address := s3.address, addresses := s3.addresses,
-        addresses_len := s3.addresses_len, neighbours := s3.neighbours, keep_ms := s3.keep_ms,
-        nd := s3.nd, owed := s3.owed, owed_start := s3.owed_start, owed_len := s3.owed_len,
-        owed_up := s3.owed_up, owed_up_start := s3.owed_up_start, owed_up_len := s3.owed_up_len,
-        now := s3.now, due := s3.due, unheld_since := s3.unheld_since, arp_due := s3.arp_due } : ArrayLink) = s3 := rfl
-    rw [hs3_mk, hloop1, Std.bind_ok]; simp only [uncurry_apply_pair]
+    simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hlen8, hloop0, uncurry_apply_pair, hloop1]
+    rw [hs'_eq]
   · intro early
     have up4 : s'.owed_up_len = s3.owed_up_len := by rw [hs'_eq]
     have up2 : s2.owed_up_len = s1.owed_up_len := by rw [hs2_eq]
@@ -15178,36 +15422,12 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
 
 #print axioms prune_owed_up_eq_before_due
 
-theorem request_header_state_frame (s next : ArrayLink) (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
-    (run : Link.request_header Mem s = ok (header, next)) :
-    next = { s with arp_due := next.arp_due } := by
-  unfold Link.request_header at run
-  split at run
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    rfl
-  · obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-    obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-    split at run
-    · obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-      obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-      obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-      obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-      obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-      split at run <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run); rfl)
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-      rfl
-
-theorem request_header_owed_up_eq (s next : ArrayLink) (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
-    (run : Link.request_header Mem s = ok (header, next)) :
-    next.owed_up_len = s.owed_up_len := by
-  have frame := request_header_state_frame s next header run
-  rw [frame]
-
-/-- Before the effective ND deadline, actual Link preparation retains
-its upward notice count even when it prunes queued frames or selects ARP. -/
+/-- Before the effective ND and ARP deadlines, actual Link preparation retains
+its upward notice count even when it prunes queued frames. -/
 theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max now.val s.now.val < s.due.val)
+    (arpEarly : max now.val s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
@@ -15259,19 +15479,20 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
   · rename_i allUnready
     have quietReady : discovery.Link.ready_owed_offset Mem pruned = ok pruned.owed_len := by
       rwa [allUnready] at ready_eq
-    have requestFrame : ∀ (base : ArrayLink),
-        base = { pruned with due := base.due } →
-        Link.request_header Mem base = ok (result, next) →
-        next.owed_up_len = s.owed_up_len ∧
-          (result = none → discovery.Link.ready_owed_offset Mem next = ok next.owed_len) := by
-      intro base same request
-      have frame := request_header_state_frame base next result request
-      refine ⟨?_, fun _ => ?_⟩
-      · rw [frame, same]
-        exact retained
-      · rw [frame, same]
-        change discovery.Link.ready_owed_offset Mem pruned = ok pruned.owed_len
-        exact quietReady
+    have prunedArp : pruned.arp_due = s.arp_due := by
+      split at prune
+      · obtain ⟨s', -, -, hpr, -, -, -, -, -, -, ⟨-, -, -, -, had, -⟩, -⟩ := prune_owed_spec advancedInv
+        rw [hpr] at prune
+        obtain rfl := Result.ok_injective prune
+        exact had
+      · obtain rfl := Result.ok_injective prune
+        rfl
+    have arpQuiet : ∀ (base : ArrayLink), base = { pruned with due := base.due } →
+        advanced.now < base.arp_due := by
+      intro base same
+      rw [same]
+      change clock.val < pruned.arp_due.val
+      rw [prunedArp, clockVal]; exact arpEarly
     split at run
     · obtain ⟨len, len_eq, run⟩ := LinkLayerState.bind_success run
       split at run
@@ -15281,11 +15502,13 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
         split at run
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
           exact ⟨retained, fun _ => quietReady⟩
-        · exact requestFrame { pruned with due := due } rfl run
+        · rename_i late
+          exact absurd (arpQuiet { pruned with due := due } rfl) late
     · split at run
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
         exact ⟨retained, fun _ => quietReady⟩
-      · exact requestFrame pruned rfl run
+      · rename_i late
+        exact absurd (arpQuiet pruned rfl) late
   · repeat' obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
     exact ⟨retained, fun h => by cases h⟩
@@ -15293,19 +15516,21 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max now.val s.now.val < s.due.val)
+    (arpEarly : max now.val s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len :=
-  (prepare_before_due_frame_spec inv now early result run).1
+  (prepare_before_due_frame_spec inv now early arpEarly result run).1
 
 /-- The actual quiet prepared state contains no selectable outbound frame. -/
 theorem prepare_none_ready_offset_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max now.val s.now.val < s.due.val)
+    (arpEarly : max now.val s.now.val < s.arp_due.val)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (none, next)) :
     discovery.Link.ready_owed_offset Mem next = ok next.owed_len :=
-  (prepare_before_due_frame_spec inv now early none run).2 rfl
+  (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl
 
 #print axioms prepare_none_ready_offset_before_due
 
@@ -15314,7 +15539,8 @@ initially empty upward queue empty. This says nothing about device supply. -/
 theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
     {s prepared next : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64)
-    (early : max now.val s.now.val < s.due.val) (empty : s.owed_up_len = 0#usize)
+    (early : max now.val s.now.val < s.due.val)
+    (arpEarly : max now.val s.now.val < s.arp_due.val) (empty : s.owed_up_len = 0#usize)
     (header : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (out written : Slice U8)
     (ready : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -15322,7 +15548,7 @@ theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
     (emitted : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
       Mem prepared now out = ok (next, written)) :
     prepared.owed_up_len = 0#usize ∧ next.owed_up_len = 0#usize := by
-  have hp := prepare_owed_up_eq_before_due inv now early (some header) ready
+  have hp := prepare_owed_up_eq_before_due inv now early arpEarly (some header) ready
   have he := LinkLayerState.emit_owed_up_eq prepared next now out written emitted
   exact ⟨hp.trans empty, he.trans (hp.trans empty)⟩
 

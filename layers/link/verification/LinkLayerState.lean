@@ -1488,7 +1488,7 @@ def NdNaRel (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : 
 
 /-- Number of active (`Incomplete`, `Delay`, or `Probe`) Neighbor Cache entries. -/
 def activeCount (cache : List nd.Neighbour6) : Nat :=
-  cache.countP fun n => n.address != 0#u128 && match n.entry.reach with
+  cache.countP fun n => n.address != 0#u128 && !n.failed && match n.entry.reach with
     | .Incomplete | .Delay | .Probe => true
     | _ => false
 
@@ -1701,7 +1701,6 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
-  unresolved_owed_lt : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
@@ -1758,19 +1757,23 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   cache_nonmcast : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.address.val / 2 ^ 120 ≠ 0xff
   cache_eq : ∀ a : _root_.Link.Nd.Ip6,
     q.nd.cache a =
-      (s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).map
-        (fun n => readEntry n.entry)
+      (s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a))).bind
+        (fun n => if n.failed then none else some (readEntry n.entry))
   cache_fields : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 →
-    n.since.val = q.nd.since (ip6Of n.address) ∧
+    (n.failed = false → n.since.val = q.nd.since (ip6Of n.address)) ∧
     n.since.val ≤ s.now.val ∧
-    n.sent.val = q.nd.sent (ip6Of n.address) ∧
+    (n.failed = false → n.sent.val = q.nd.sent (ip6Of n.address)) ∧
     n.sent.val ≤ 3 ∧
     (n.want_ns = .Unicast → n.entry.reach ≠ .Incomplete) ∧
     (n.want_ns = .Multicast → n.entry.reach = .Incomplete) ∧
     (n.want_ns ≠ .Nothing → n.sent.val < 3 ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)) ∧
     ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe) → n.address ≠ 1#u128) ∧
-    n.deadline.val = cacheDeadline s.nd n ∧
+    (n.failed = false → n.deadline.val = cacheDeadline s.nd n) ∧
     (∀ t : U64, n.ns_spaced_from = .At t → t.val ≤ s.now.val)
+  /-- A row whose address resolution failed (hidden from the cache view while
+  its cooldown runs) was INCOMPLETE with no solicitation owed. -/
+  cache_failed : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = true →
+    n.entry.reach = .Incomplete ∧ n.want_ns = .Nothing ∧ n.deadline.val < U64.max
   owedNs_perm : q.nd.owedNs.Perm
     (s.nd.cache.val.filterMap fun n =>
       if n.address == 0#u128 then none
@@ -2257,7 +2260,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 omega
               owed_start_lt := by simp
               owed_len_le := by simp
-              unresolved_owed_lt := by simp [ringElems, unresolvedCount]
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
               owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [ringElems, owedNds]⟩
               owed_up_start_lt := by simp
@@ -2289,9 +2291,15 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 exact absurd hno_nb6_addr hnz
               cache_eq := by
                 intro a
-                change none = ((arrayMutBack arenas.neighbours6 c1).val.find? _).map _
+                change none = ((arrayMutBack arenas.neighbours6 c1).val.find? _).bind _
                 simp [hcv, hno_nb6_addr]
               cache_fields := by
+                intro n hn hnz
+                change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
+                rw [hcv] at hn
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+                exact absurd hno_nb6_addr hnz
+              cache_failed := by
                 intro n hn hnz
                 change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn
                 rw [hcv] at hn
@@ -2510,7 +2518,6 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       nb_want_unicast := inv.nb_want_unicast
       owed_start_lt := inv.owed_start_lt
       owed_len_le := inv.owed_len_le
-      unresolved_owed_lt := inv.unresolved_owed_lt
       owed_arp_rel := inv.owed_arp_rel
       owed_nd_rel := by
         obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
@@ -2545,6 +2552,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       cache_fields := fun n hn hnz => by
         obtain ⟨h1, h2, h3, h4, h5, h5a, h5b, h5c, h6, h7⟩ := inv.cache_fields n hn hnz
         exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5a, h5b, h5c, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
+      cache_failed := inv.cache_failed
       owedNs_perm := inv.owedNs_perm
       nsTimes_bound := inv.nsTimes_bound
       ns_unheld_le := fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
