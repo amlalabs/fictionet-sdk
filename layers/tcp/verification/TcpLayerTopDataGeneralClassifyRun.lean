@@ -452,7 +452,7 @@ theorem ack_stage_text_retransmit_with_frame
       run notReset notMissing passed (Or.inl ⟨notSyn, rfl⟩) hasAck
   rw [advanced] at actual
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
-  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState⟩ := (continued rfl).2.2
+  obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _⟩ := (continued rfl).2.2
   have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
   obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputRing, inputEarly, inputFin, inputSound⟩ := entered bounded
   refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputRing, inputEarly, inputFin, inputSound⟩
@@ -656,51 +656,11 @@ theorem ack_stage_established_timer
   have earlyFrame := inputEarly.trans afterEarly
   obtain ⟨ring, early, nextEdge, edgeLimit⟩ := receiver_inputs rows slot established
   have recv : textInput.recv = c.recv := inputRecv.trans afterRecv
-  have inputBound : textInput.recv.next.val < seq.LIMIT.val := by rw [recv]; exact env.next_lim
-  have skip : ∀ pos : U64, seq.lift_seq textInput.recv.next sg.seq = ok pos →
-      textInput.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by
-    intro pos posRun
-    have below : textInput.recv.next.val < 2 ^ 62 := by
-      have := inputBound; rw [limit_eq] at this; exact this
-    obtain ⟨actual, eq, value⟩ := TcpLayerAcceptable.ok_of_spec
-      (TcpLayerAcceptable.lift_seq_spec textInput.recv.next sg.seq below)
-    rw [posRun] at eq
-    obtain rfl := TcpLayerArrive.ok_inj eq
-    have size : 2147483648 < 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]
-      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> decide
-    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
-    split at value <;> omega
-  have bufferBound : textInput.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    rw [ringFrame]
-    have used := ring.2.1
-    have storage := ring.1
-    have usizeBound : Usize.max < 2 ^ 64 := by
-      rw [Usize.max_def]
-      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
-    omega
-  have timerFrame :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_frame_of_take
-      bR bM rR rM (inputState.trans afterState) (inputSound afterSound) inputBound
-      (by rw [recv]; exact edgeLimit) bufferBound (by
-        intro input taken position textPos whole liftRun posRun localState localSound next edge' localRing localEarly takeRun
-        have localSkip : input.recv.next.val - textPos.val < 2 ^ UScalarTy.Usize.numBits := by
-          rw [next]
-          have positionBound := skip position liftRun
-          have value := TcpLayerArrive.add_ok position
-            (core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8)) textPos posRun
-          omega
-        obtain ⟨resultWhole, result, resultRun, resultState, resultTimer, resultNow, resultRtt,
-          resultSound, resultEdge, _⟩ := TcpLayerTopCloseArriveTextSpec.take_text_established_frame
-            bR bM rR rM (bufLaw laws) (runsLaw laws) input sg bytes textPos localState localSound
-            (by rw [localRing, ringFrame]; exact ring)
-            (by rw [localEarly, localRing, next, edge', recv, ringFrame, earlyFrame]; exact early)
-            (by rw [next, edge', recv]; exact nextEdge)
-            (by rw [edge', recv]; exact Nat.le_of_lt edgeLimit) fits localSkip
-        rw [takeRun] at resultRun
-        obtain ⟨rfl, rfl⟩ := ok_pair_inj resultRun
-        exact ⟨resultState, resultTimer, resultNow, resultRtt, resultSound, resultEdge⟩) textRun
-  obtain ⟨textClock, textRtt, _, effect⟩ := timerFrame
+  obtain ⟨textClock, textRtt, _, effect⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_established_timer_mask_frame
+      bR bM rR rM (bufLaw laws) (runsLaw laws) (inputState.trans afterState) (inputSound afterSound)
+      (by rw [ringFrame]; exact ring) (by rw [recv, ringFrame, earlyFrame]; exact early)
+      (by rw [recv]; exact nextEdge) (by rw [recv]; exact edgeLimit) fits textRun
   rw [timer, clock, rtt, finalState]
   rcases effect with same | cleared
   · left
