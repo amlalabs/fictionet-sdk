@@ -1251,16 +1251,14 @@ RFC 8200 4:
 -/
 /- RFC text (verbatim):
 RFC 4862 5.4.2:
-  The Neighbor Solicitation's IP Source Address is set to the unspecified
-  address.
-
-RFC 4862 5.4.2:
-  The solicitation's IP destination address is set to the solicited-node
-  multicast address of the target address.
+  The solicitation's Target Address is set to the address being checked,
+  the IP source is set to the unspecified address, and the IP
+  destination is set to the solicited-node multicast address of the
+  target address.
 
 RFC 4861 6.3.7:
-  The IP source address is set to the unspecified address if no address is
-  yet assigned to the sending interface.
+  The IP source address is set to either one of the
+  interface's unicast addresses or the unspecified address.
 
 RFC 4861 4.1:
   Destination Address

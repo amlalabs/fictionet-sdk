@@ -4478,8 +4478,8 @@ or, in the Reno-friendly region, "_cwnd_ SHOULD be set to _W_est_" (§4.3).
 `W_est` "is set equal to _cwnd_epoch_ at the start of the congestion
 avoidance stage" and "on every new ACK" grows by "α_cubic *
 segments_acked / cwnd" (§4.3, Figure 4; in octets `acked * SMSS / cwnd`),
-with "α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)". "β_cubic SHOULD be set to
-0.7" (§4.6) is a SHOULD, and RFC 5681 lets ssthresh be set below `β *
+with `α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)`. RFC 9438 §4.6
+recommends β_cubic = 0.7, and RFC 5681 lets ssthresh be set below `β *
 flight_size` ("no more than"), so the log does not fix β; for every β in
 [0, 1) α_cubic is at most 3, the factor used here.
 
@@ -4536,10 +4536,10 @@ one answers the record before it, and so only lowers cwnd and ssthresh.
   _ssthresh_, CUBIC MUST employ a slow start algorithm", RFC 9438 §4.10);
   in congestion avoidance each ACK raises cwnd by at most SMSS (RFC 5681
   §3.1: "MUST NOT increment cwnd by more than SMSS bytes"), and cwnd stays
-  within RFC 9438's own growth: "_cwnd_ MUST be incremented by (target -
-  cwnd) / cwnd for each received new ACK" with target at most "1.5 * cwnd"
-  (RFC 9438 §§4.2, 4.4, 4.5), or, in the Reno-friendly region, "_cwnd_
-  SHOULD be set to _W_est_" (§4.3), both bounded from the log by
+  within RFC 9438's own growth. Sections 4.2, 4.4 and 4.5 add
+  `(target - cwnd) / cwnd` per new ACK with target at most `1.5 * cwnd`.
+  In the Reno-friendly region, RFC 9438 §4.3 says "_cwnd_ SHOULD be set
+  to _W_est_". Both are bounded from the log by
   `cubicCaBounds`. A cwnd kept in whole segments meets both.
 * The first and second duplicate ACKs: "the TCP sender MUST NOT change cwnd
   to reflect these two segments" (RFC 5681 §3.2 step 1).
@@ -4695,10 +4695,6 @@ def pathConfirmedSinceRecord (tr : List (Entry Message)) : Bool :=
 
 /- RFC 791 §3.1, verbatim:
 
-      Loose Source and Record Route
-      [...]
-         Type=131
-
         The option begins with the option type code.  The second octet
         is the option length which includes the option type code and the
         length octet, the pointer octet, and length-3 octets of route
@@ -4772,8 +4768,9 @@ and then raised again), and mandatory congestion reductions on loss timeout (RFC
 a segment) and recovery exit outside a multi-loss `lossEpisode` (RFC 5681
 §3.2 step 6, §4.3) are recorded before any subsequent data segment is sent.
 So is a new SMSS after a path-MTU reduction that leaves the sender unable to
-transmit a segment of the recorded SMSS (RFC 1191 §6.4: values "derived from
-the PMTU" are "updated" when "the PMTU changes"; RFC 5681 §2). -/
+transmit a segment of the recorded SMSS. RFC 1191 §6.4 describes
+updating values derived from the PMTU when the path MTU changes. RFC 5681
+§2 defines SMSS. -/
 def CongestionRecordsOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
     (tr : List (Entry Message)) : Prop :=
   (∀ pe ∈ prefixes tr, match pe.2 with
@@ -6634,9 +6631,8 @@ def ReceiveDataOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 
 /-- The segment `x`, received after `p`, is a cause for an abort in response
 to it by the named rule of `noSendRoom` (RFC 9293 §3.7.1): in SYN-SENT, a
-<SYN,ACK> without RST whose ACK is acceptable ("If SND.UNA < SEG.ACK =<
-SND.NXT, then the ACK is acceptable", §3.10.7.3; not `SEG.ACK =< ISS or
-SEG.ACK > SND.NXT`, `ActionOk`), whose MSS option leaves no room for data
+<SYN,ACK> without RST whose ACK satisfies `SND.UNA < SEG.ACK =< SND.NXT`
+(RFC 9293 §3.10.7.3, `ActionOk`), whose MSS option leaves no room for data
 (Timestamps counted when this side's SYN and `x` both carry them), and that
 was answered with a reset. -/
 def synSentNoRoomAbort (a : Agreed) (p : List Event) (x : Rx) : Prop :=
@@ -8692,8 +8688,9 @@ def IcmpRecommendedOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Mess
   (SHLD-20).
 -/
 
-/-- SHLD-20 (RFC 9293 §3.9.1.8; RFC 1122 §4.2.4.1, "ALP can disable Error
-Report Routine"): no ERROR_REPORT, the soft-error reports (an ICMP error,
+/-- SHLD-20 (RFC 9293 §3.9.1.8, with the corresponding requirement in
+RFC 1122 §4.2.4.1 and summary in §4.2.5): no ERROR_REPORT, the soft-error
+reports (an ICMP error,
 excessive retransmission), is given while the application has them off
 (`reportsOn`). -/
 def ErrorReportsOffOk (cfg : EndpointConfig) (tr : List (Entry Message)) : Prop :=

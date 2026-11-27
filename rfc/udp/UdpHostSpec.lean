@@ -1660,10 +1660,9 @@ def PathTooBig {Message : Type} (e : IcmpError Message) : Prop :=
 
 /-- A Packet Too Big or Fragmentation Needed about a datagram a receive port
 sent reaches that port as an ICMP error, whole, and is never discarded: the
-notification of a decreased PMTU UDP owes the application (RFC 1191 6.2: "The
-packetization layers must be notified about decreases in the PMTU"; RFC 1122
-4.1.3.3: "UDP MUST pass to the application layer all ICMP error messages that
-it receives from the IP layer"). The check of RFC 6936 section 4, item 10
+notification of a decreased PMTU UDP owes the application. RFC 1191
+§6.2 requires IP to notify the packetization layer of a decrease, and
+RFC 1122 §4.1.3.3 requires UDP to pass IP's ICMP errors to the application. The check of RFC 6936 section 4, item 10
 (`IcmpActOk`) still applies. -/
 theorem too_big_reaches_sender {Message : Type} (ports : List ReceivePort)
     (hosts : List Address) (tp : TunnelPorts) (e : IcmpError Message) (hptb : PathTooBig e)

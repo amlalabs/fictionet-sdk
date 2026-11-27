@@ -292,8 +292,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
      by a higher network layer), and generates an Ethernet packet with
      a type field of ether_type$ADDRESS_RESOLUTION.
 
-  "Flush only after the timeout" (RFC 1122 section 2.3.2.1, `flush`) is
-  this model's own bound on the table, not a rule of RFC 826. A station
+  This model bounds the table by flushing only after a timeout (`flush`).
+  RFC 1122 section 2.3.2.1 requires a mechanism to flush out-of-date cache
+  entries and allows one based on a timeout. A station
   whose memory is full keeps no new pair; it starts a hold-back of one
   timeout from the reception that merged or added a pair it did not keep
   (`holdBack`, a pair merged or added at the latest time is in the table),
