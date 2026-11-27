@@ -516,13 +516,24 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpEthStep {
         let now = self.last_now;
-        let prepared = match udp.prepare(now) {
-            Some(unit) => Some(unit),
+        match udp.prepare(now) {
+            Some(unit) => self.prepare_udp_eth_unit(udp, now, &unit),
             None => self.prepare_udp_after_link_failure(udp, now),
-        };
-        let Some(unit) = prepared else {
-            return UdpEthStep::None;
-        };
+        }
+    }
+
+    /// Plans the Ethernet frame of the datagram `unit` the UDP layer chose.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into prepare_udp_eth keeps Ethernet UDP TX fused"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn prepare_udp_eth_unit<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        now: u64,
+        unit: &Header<fictionet_layer_udp::ToIp>,
+    ) -> UdpEthStep {
         let ip_hdr = match self.ip.header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
@@ -558,23 +569,27 @@ impl Stack {
         self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested)
     }
 
-    /// Consumes the notice after ordinary sender selection found no work.
+    /// Consumes the notice after ordinary sender selection found no work,
+    /// then plans the datagram of the socket it unblocks.
     #[cold]
     #[inline(never)]
     fn prepare_udp_after_link_failure<M: UdpMemory>(
         &mut self,
         udp: &mut Udp<M>,
         now: u64,
-    ) -> Option<Header<fictionet_layer_udp::ToIp>> {
+    ) -> UdpEthStep {
         if !self.link_failed {
-            return None;
+            return UdpEthStep::None;
         }
         self.link_failed = false;
         if udp.deferred_at == u64::MAX {
-            return None;
+            return UdpEthStep::None;
         }
         udp.unblocked();
-        udp.prepare(now)
+        match udp.prepare(now) {
+            Some(unit) => self.prepare_udp_eth_unit(udp, now, &unit),
+            None => UdpEthStep::None,
+        }
     }
 
     /// Refuses a datagram whose next hop failed resolution. Otherwise asks
