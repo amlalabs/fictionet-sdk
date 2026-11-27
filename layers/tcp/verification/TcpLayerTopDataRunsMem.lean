@@ -1346,6 +1346,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
           sack_recent_len := c'.recv_cold.sack_recent_len
           early_fin := c'.recv_cold.early_fin },
         recv_buffer := c'.recv_buffer, early := c'.early } ∧
+      (c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR) ∧
       RingWf lwB c'.recv_buffer ∧
       (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
@@ -1381,7 +1382,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   rw [hoff, bind_ok, hwin, bind_ok, hrm, bind_ok, hroom, bind_ok, hfin, bind_ok, hlim, bind_ok]
   by_cases hge : offset >= lim
   · simp only [hge, ↓reduceIte]
-    refine ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, hwf_buf, rfl, rfl, rfl, rfl, hinv_early, rfl,
+    refine ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, Or.inl rfl, hwf_buf, rfl, rfl, rfl, rfl, hinv_early, rfl,
       fun _ hp => Or.inl hp, fun p hp => ?_⟩
     dsimp only at hp ⊢; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
   · have hlt : offset.val < lim.val := by have : ¬ lim.val ≤ offset.val := hge; omega
@@ -1425,7 +1426,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       simp only [hi2, hadd', bind_ok, uncurry_apply_pair]
       cases o' with
       | none =>
-        refine ⟨{ c with incarnation.ack_owed := true, early := r' }, rfl, rfl,
+        refine ⟨{ c with incarnation.ack_owed := true, early := r' }, rfl, rfl, Or.inl rfl,
           hwf_buf, rfl, rfl, rfl, rfl, hinv_r, hcap_r,
           fun p hp => Or.inl (by dsimp only at hp; rwa [hnone rfl, hz] at hp), fun p hp => ?_⟩
         dsimp only at hp ⊢; rw [hnone rfl, hz] at hp; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
@@ -1449,6 +1450,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         have hmem_r := hsome idx rfl
         have hc1_early : c1.early = r' := by rw [hc1eq]
         refine ⟨c', rfl, by rw [hc'eq]; dsimp only [c2]; rw [hc1eq],
+          Or.inl (by rw [hc'eq]; change c1.recv_cold.early_fin = _; rw [hc1eq]),
           by rw [hc'eq]; exact hr1_wf, by rw [hc'eq]; rw [hr1_cap, hc1_buf],
           by rw [hc'eq]; rw [hr1_st, hc1_buf], by rw [hc'eq]; rw [hr1_len, hc1_buf],
           by rw [hc'eq]; rw [hr1_rb, hc1_buf],
@@ -1493,6 +1495,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       have hfin_evict : ∀ (base : conn.Conn B E) (r1 : assemble.Runs E) (added : Option Usize),
           base = { c1 with early := base.early, incarnation.recv_cold := base.recv_cold } →
           base.recv_cold = { c1.recv_cold with early_fin := base.recv_cold.early_fin } →
+          (base.recv_cold.early_fin = c.recv_cold.early_fin ∨ base.recv_cold.early_fin = seq.FAR) →
           RunsInv lwE r1 lo hi →
           (lwE.view r1.rows).length = (lwE.view c.early.rows).length →
           (∀ idx, added = some idx → idx.val < r1.len.val) →
@@ -1517,6 +1520,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
                 sack_recent_len := c'.recv_cold.sack_recent_len
                 early_fin := c'.recv_cold.early_fin },
               recv_buffer := c'.recv_buffer, early := c'.early } ∧
+            (c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR) ∧
             RingWf lwB c'.recv_buffer ∧
             (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
             c'.recv_buffer.start = c.recv_buffer.start ∧
@@ -1533,7 +1537,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
                ringByteAt lwB c'.recv_buffer k =
                  if inBoard b0 p then ringByteAt lwB c.recv_buffer k
                  else UInt8.ofNat (bytes.val.getD (at_.val + (p - position.val)) 0#u8).val)) := by
-        intro base r1 added hbase hcold hinv_r1 hcap_r1 hidx_r1 hsub_r1
+        intro base r1 added hbase hcold marker hinv_r1 hcap_r1 hidx_r1 hsub_r1
         have hbuf : base.recv_buffer = c1.recv_buffer := by rw [hbase]
         have hsub_window (p : Nat) (hp : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
             inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
@@ -1570,7 +1574,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
               rw [hs_get (p - position.val) (by omega)]
         cases added with
         | none =>
-          refine ⟨{ base with early := r1 }, rfl, ?_, ?_, ?_, ?_, ?_, ?_,
+          refine ⟨{ base with early := r1 }, rfl, ?_, marker, ?_, ?_, ?_, ?_, ?_,
             hinv_r1, hcap_r1, hsub_window, ?_⟩
           · rw [hbase, hcold, hc1eq]
           · rw [hbuf]; exact hwf1
@@ -1596,6 +1600,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
               rw [hc'eq, hc3eq]
               dsimp only [c2]
               rw [hbase, hcold, hc1eq],
+            by rw [hc'eq, hc3eq]; exact marker,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hwf1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hcap1,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hst1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hlen1,
             by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hrb1, by rw [hc'eq, hc3eq]; exact hinv_r1,
@@ -1607,7 +1612,8 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
       cases o' with
       | some idx =>
         simp only [bind_ok, uncurry_apply_pair]
-        refine hfin_evict c1 r' (some idx) rfl (by cases c1; rfl) hinv_r (by rw [hcap_r, hc1_early]) hidx_r ?_
+        refine hfin_evict c1 r' (some idx) rfl (by cases c1; rfl)
+          (Or.inl (by rw [hc1eq])) hinv_r (by rw [hcap_r, hc1_early]) hidx_r ?_
         intro p hp
         have hm := (hsome idx rfl p).mp hp
         rw [hc1_early, hi2v] at hm
@@ -1624,6 +1630,14 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
             ev.recv_cold = { c1.recv_cold with early_fin := ev.recv_cold.early_fin } := by
           rw [hev_eq]
           split <;> cases c1.recv_cold <;> rfl
+        have evictedMarker : ev.recv_cold.early_fin = c.recv_cold.early_fin ∨
+            ev.recv_cold.early_fin = seq.FAR := by
+          rw [hev_eq]
+          split
+          · exact Or.inr rfl
+          · left
+            change c1.recv_cold.early_fin = _
+            rw [hc1eq]
         change i4_sub.val + 1 = r'.len.val at hi4_v
         have hinv_drop : RunsInv lwE { r' with len := i4_sub } lo hi :=
           runsInv_drop_len lwE r' i4_sub lo hi hinv_r (by omega)
@@ -1650,11 +1664,11 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         simp only [hev, hev_early, hadd2', bind_ok, uncurry_apply_pair]
         cases added1' with
         | none =>
-          exact hfin_evict ev r2' none hev_frame hev_cold hinv_r2
+          exact hfin_evict ev r2' none hev_frame hev_cold evictedMarker hinv_r2
             (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2
             (fun p hp => Or.inl (hsub_drop p (by rwa [hnone2 rfl] at hp)))
         | some idx =>
-          refine hfin_evict ev r2' (some idx) hev_frame hev_cold hinv_r2
+          refine hfin_evict ev r2' (some idx) hev_frame hev_cold evictedMarker hinv_r2
             (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2 ?_
           intro p hp
           rcases (hsome2 idx rfl p).mp hp with hd | ⟨hp1, hp2⟩

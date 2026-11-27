@@ -116,6 +116,21 @@ def TakeTextBytesPost {B E : Type}
       if inBoard b0 q then ringByteAt lwB c.recv_buffer k0
       else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - pos)) 0#u8).val)
 
+private theorem noKeptFin_of_marker_frame {B E : Type} {c c' : conn.Conn B E}
+    (old : ¬ TcpLayerArrive.KeptFin c)
+    (next : c.recv.next.val ≤ c'.recv.next.val) (edge : c'.recv.edge = c.recv.edge)
+    (marker : c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR)
+    (bounded : c.recv.edge.val < seq.LIMIT.val) :
+    ¬ TcpLayerArrive.KeptFin c' := by
+  rintro ⟨ahead, inside⟩
+  rw [edge] at inside
+  rcases marker with same | far
+  · rw [same] at ahead inside
+    exact old ⟨next.trans ahead, inside⟩
+  · rw [far] at inside
+    have horizon : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+    exact Nat.not_lt_of_ge (bounded.le.trans horizon) inside
+
 /-- Non-empty `early` sub-branch of `take_text_nofin_bytes_spec`, factored for
 modularity and fast elaboration. -/
 private theorem take_text_nofin_early_nonempty_spec {B E : Type}
@@ -153,7 +168,7 @@ private theorem take_text_nofin_early_nonempty_spec {B E : Type}
           ok (c1, cnt))
         let self2 ← arrive.Conn.text_taken bR bM eR eM { self1 with changed := true }
         ok (decide (taken = off), self2)) = ok (decide (cnt = off), c3) ∧
-      TakeTextBytesPost lwB lwE c c3 seg bytes pos_u.val := by
+      TakeTextBytesPost lwB lwE c c3 seg bytes pos_u.val ∧ ¬ TcpLayerArrive.KeptFin c3 := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have h64_eq : U64.max = 2 ^ 64 - 1 := by
     rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]
@@ -260,7 +275,12 @@ private theorem take_text_nofin_early_nonempty_spec {B E : Type}
     have h3 : cnt.val = i7.val - c.recv.next.val := by rw [hi7_eq]; exact hcnt_eq
     exact (by omega : ∀ a b d e f : Nat, b ≤ d → d ≤ e → f = d - b → a + f + (e - d) = a + (e - b))
       c.recv_buffer.len.val c.recv.next.val i7.val c_j.recv.next.val cnt.val h1 h2 h3
-  refine ⟨c3, hdo,
+  have outputNoKept : ¬ TcpLayerArrive.KeptFin c3 :=
+    noKeptFin_of_marker_frame hnk
+      (by rw [hc3_nxt]; exact (show c.recv.next.val ≤ i7.val by rw [hi7_eq]; exact hhi_ge).trans hge_j)
+      (by rw [hc3_c]) (Or.inl (by rw [hc3eq, hc_jeq, hc_ext, hc_ueq])) hedge_lt
+  refine ⟨c3, hdo, ?_, outputNoKept⟩
+  refine ⟨
     (by have hs1 : c3.recv_cold.sack_recent = c.recv_cold.sack_recent := by rw [hc3_c]
         have hs2 : c3.recv_cold.sack_recent_len = c.recv_cold.sack_recent_len := by rw [hc3_c]
         rw [hs1, hs2]; exact hc3_c),
@@ -341,7 +361,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     (hseg : seg.at.val + seg.text.val ≤ bytes.length)
     (hnk : ¬ TcpLayerArrive.KeptFin c) :
     ∃ whole c', arrive.Conn.take_text bR bM eR eM c seg bytes pos_u = ok (whole, c') ∧
-      TakeTextBytesPost lwB lwE c c' seg bytes pos_u.val := by
+      TakeTextBytesPost lwB lwE c c' seg bytes pos_u.val ∧ ¬ TcpLayerArrive.KeptFin c' := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hedge_u64 : c.recv.edge.val ≤ U64.max := by
     have := c.recv.edge.hBounds; rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits] at *; omega
@@ -352,7 +372,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
   by_cases hgt : pos_u > c.recv.next
   · have hgtv : c.recv.next.val < pos_u.val := hgt
     simp only [hgt, ↓reduceIte]
-    obtain ⟨c2, hc2, hc2eq, hwf2, hcap2, hst2, hlen2, hrb2, hinv2, hcapE2, hboard2, hbytes2⟩ :=
+    obtain ⟨c2, hc2, hc2eq, marker, hwf2, hcap2, hst2, hlen2, hrb2, hinv2, hcapE2, hboard2, hbytes2⟩ :=
       arrive_hold_early_bytes_spec lwB lwE c seg.at seg.text bytes pos_u c.recv.next.val c.recv.edge.val
         hwf_rx hinv_early (by omega) (Nat.le_refl _) (by omega) hseg hwin_le_rm rfl hedge_u64
     obtain ⟨c2', hc2', -, -, -, -, -, -, -, -, hdef2⟩ :=
@@ -365,7 +385,9 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     have heq2 : c2 = c2' := TcpLayerArrive.ok_inj (hc2.symm.trans hc2')
     have hc2_nxt : c2.recv.next = c.recv.next := by rw [hc2eq]
     rw [hc2, bind_ok]
-    refine ⟨false, c2, rfl, by rw [hc2eq], hwf2, hcap2, hst2,
+    refine ⟨false, c2, rfl, ?_, noKeptFin_of_marker_frame hnk
+      (by rw [hc2_nxt]) (by rw [hc2eq]) marker hedge_lt⟩
+    refine ⟨by rw [hc2eq], hwf2, hcap2, hst2,
       by rw [hc2_nxt], by rw [hc2_nxt]; exact hnext_le_edge,
       by rw [hc2_nxt, hlen2]; simp, by rw [hc2_nxt]; exact hinv2, hcapE2,
       by rw [heq2]; exact hdef2, fun _ => by rw [hc2eq],
@@ -398,7 +420,8 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     by_cases hsk : skip >= seg.text
     · have hskv : seg.text.val ≤ skip.val := hsk
       simp only [hsk, ↓reduceIte]
-      refine ⟨decide (skip = seg.text), { c with incarnation.ack_owed := true }, rfl, rfl, hwf_rx, rfl, rfl,
+      refine ⟨decide (skip = seg.text), { c with incarnation.ack_owed := true }, rfl, ?_, hnk⟩
+      refine ⟨rfl, hwf_rx, rfl, rfl,
         Nat.le_refl _, hnext_le_edge, by simp, hinv_early, rfl, rfl, fun _ => rfl,
         rfl, rfl, rfl, rfl, Or.inr rfl,
         fun q h1 h2 => by change q < c.recv.next.val at h2; omega,
@@ -459,7 +482,9 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
         have hc3_nxt : c3.recv.next = i7 := by rw [hc3eq]
         have hc3_early : c3.early = c.early := by rw [hc3eq]
         have hc3_buf : c3.recv_buffer = r1 := by rw [hc3eq]
-        refine ⟨decide (taken = off), c3, rfl, by rw [hc3eq], by rw [hc3_buf]; exact hr1_wf,
+        refine ⟨decide (taken = off), c3, rfl, ?_, noKeptFin_of_marker_frame hnk
+          (by rw [hc3_nxt]; omega) (by rw [hc3eq]) (Or.inl (by rw [hc3eq])) hedge_lt⟩
+        refine ⟨by rw [hc3eq], by rw [hc3_buf]; exact hr1_wf,
           by rw [hc3_buf]; exact hr1_cap, by rw [hc3_buf]; exact hr1_st,
           by rw [hc3_nxt]; omega,
           by rw [hc3_nxt]; omega,
@@ -507,11 +532,11 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
           omega
         simp only [roomRun, bind_ok, keptRun, keptEq]
         simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, lift, bind_ok, uncurry_apply_pair]
-        obtain ⟨c3, hdo, hpost⟩ := take_text_nofin_early_nonempty_spec lwB lwE c seg bytes s_sl pos_u cnt off
+        obtain ⟨c3, hdo, hpost, noKept⟩ := take_text_nofin_early_nonempty_spec lwB lwE c seg bytes s_sl pos_u cnt off
           hno_fin hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hle_pos (by omega) hcntv (by omega)
           hs_sl_get hnk
         dsimp only [cnt] at hdo
-        exact ⟨decide (cnt = off), c3, hdo, hpost⟩
+        exact ⟨decide (cnt = off), c3, hdo, hpost, noKept⟩
 
 /-- Full postcondition of `arrive.Conn.arrive_text` on an open pre-FIN row (no-FIN segment). -/
 def ArriveTextOpenPost {B E : Type}
@@ -561,7 +586,7 @@ def ArriveTextOpenPost {B E : Type}
 /-- Exact byte + board + urgent specification of `arrive.Conn.arrive_text` for a
 pre-FIN open data row (`Established | FinWait1 | FinWait2`, `c.recv.fin = false`)
 on a no-FIN segment (`(seg.flags &&& arrive.FIN) = 0#u8`). -/
-theorem arrive_text_nofin_open_bytes_spec {B E : Type}
+theorem arrive_text_nofin_open_bytes_with_fin_frame {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -580,7 +605,7 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
     (hseg : seg.at.val + seg.text.val ≤ bytes.length)
     (hnk : ¬ TcpLayerArrive.KeptFin c) :
     ∃ c', arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok c' ∧
-      ArriveTextOpenPost lwB lwE c c' seg bytes := by
+      ArriveTextOpenPost lwB lwE c c' seg bytes ∧ ¬ TcpLayerArrive.KeptFin c' := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos_u, hpos_u, hpos_uv⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext_lt)
@@ -637,7 +662,7 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
           arrive.Conn.hold_fin bR bM eR eM self2 finAt
         else ok self2
         if self3.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM self3 else ok self3) = ok c' ∧
-        ArriveTextOpenPost lwB lwE c c' seg bytes := by
+        ArriveTextOpenPost lwB lwE c c' seg bytes ∧ ¬ TcpLayerArrive.KeptFin c' := by
     intro s hs; subst hs
     have hrec_id : { c with incarnation.state := c.state } = c := rfl
     have hfrom0 : core.convert.num.FromU64Bool.from false = 0#u64 := rfl
@@ -735,11 +760,16 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
     have hc1_edge : c1.recv.edge = c.recv.edge := by rw [hc1eq]
     have hc1_buf : c1.recv_buffer = c.recv_buffer := by rw [hc1eq]
     have hc1_early : c1.early = c.early := by rw [hc1eq]
+    have noKeptInput : ¬ TcpLayerArrive.KeptFin c1 := by
+      change ¬ (c1.recv.next.val ≤ c1.recv_cold.early_fin.val ∧
+        c1.recv_cold.early_fin.val < c1.recv.edge.val)
+      rw [hc1_next, hc1_early_fin, hc1_edge]
+      exact hnk
     have hfinish : ∀ (c2 : conn.Conn B E),
-        TakeTextBytesPost lwB lwE c1 c2 seg bytes pos_u.val →
+        TakeTextBytesPost lwB lwE c1 c2 seg bytes pos_u.val → ¬ TcpLayerArrive.KeptFin c2 →
         ∃ c', (if c2.recv.next >= seq.LIMIT then arrive.Conn.reset bR bM eR eM c2 else ok c2) = ok c' ∧
-          ArriveTextOpenPost lwB lwE c c' seg bytes := by
-      intro c2 hpost2
+          ArriveTextOpenPost lwB lwE c c' seg bytes ∧ ¬ TcpLayerArrive.KeptFin c' := by
+      intro c2 hpost2 noKeptOutput
       obtain ⟨hc2eq, hwf2, hcap2, hst2, hge2, hle2, hlen2, hinv2, hcapE2, hdef2, hack2,
         hrt2, htw2, hper2, hidle2, hwake2, hcov2, hstop2, hb1_2, hold2, hnew2, hearly2⟩ := hpost2
       have hnot_lim : ¬ (c2.recv.next >= seq.LIMIT) := fun h => by
@@ -781,7 +811,8 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
             early_fin := c.recv_cold.early_fin }
           incarnation.cold_mask := c.cold_mask } = { c1 with incarnation.cold_mask := c.cold_mask } := by
         rw [hc2_urg, hc2_rep, hc2_rc_eq]; rw [hc1eq]
-      refine ⟨c2, rfl, hc2_c, by rw [hc2_urg]; exact hurg1,
+      refine ⟨c2, rfl, ?_, noKeptOutput⟩
+      refine ⟨hc2_c, by rw [hc2_urg]; exact hurg1,
         fun ht => by rw [hc2_cons]; exact hcons1_t ht,
         fun hf => by rw [hc2_cons]; exact hcons1_f hf,
         by rw [hc2_sig]; exact hsig1,
@@ -797,18 +828,14 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
       rw [hrwin, bind_ok]
       by_cases hwpos : rwin > 0#u64
       · simp only [hwpos, ↓reduceIte]
-        obtain ⟨whole, c2, htk, hpost2⟩ := take_text_nofin_bytes_spec lwB lwE c1 seg bytes pos_u hno_fin
+        obtain ⟨whole, c2, htk, hpost2, noKeptOutput⟩ := take_text_nofin_bytes_spec lwB lwE c1 seg bytes pos_u hno_fin
           (by rw [hc1_buf]; exact hwf_rx) (by rw [hc1_early, hc1_next, hc1_edge]; exact hinv_early)
           (by rw [hc1_edge, hc1_next, hc1_buf]; exact hwin_le_rm)
           (by rw [hc1_next, hc1_edge]; exact hnext_le_edge) (by rw [hc1_edge]; exact hedge_lt)
           (by rw [hc1_next]; exact hskip_bound) (by rw [hc1_early, hc1_next]; exact hnot_at_next) hseg
-          (by
-            change ¬ (c1.recv.next.val ≤ c1.recv_cold.early_fin.val ∧
-              c1.recv_cold.early_fin.val < c1.recv.edge.val)
-            rw [hc1_next, hc1_early_fin, hc1_edge]
-            exact hnk)
+          noKeptInput
         simp only [htk, bind_ok, uncurry_apply_pair]
-        exact hfinish c2 hpost2
+        exact hfinish c2 hpost2 noKeptOutput
       · simp only [hwpos, ↓reduceIte, bind_ok, uncurry_apply_pair]
         have hedge_eq : c1.recv.edge.val = c1.recv.next.val := by
           have h0 : ¬ (0 < rwin.val) := hwpos
@@ -824,7 +851,7 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
             by rw [hc1_early, hc1_next]; rintro (h0 | ⟨h1, h2⟩); exact hnot_at_next h0; omega,
             fun _ hq => Or.inl hq, fun _ _ => rfl, fun _ hk => by omega,
             fun q hq => by dsimp only; rw [ite_eq_left_of_eq_true _ _ (eq_true hq)]⟩
-        exact hfinish c1 hpost_c1
+        exact hfinish c1 hpost_c1 noKeptInput
     · have htxt0 : seg.text.val = 0 := by have : ¬ 0 < seg.text.val := htxt; omega
       simp only [htxt, decide_false, Bool.false_eq_true, ↓reduceIte]
       have hpost_c1 : TakeTextBytesPost lwB lwE c1 c1 seg bytes pos_u.val := by
@@ -839,10 +866,10 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
       by_cases hp : pos_u = c1.recv.next
       · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
         have hrec_id2 : { c1 with incarnation.ack_owed := c1.ack_owed } = c1 := rfl
-        rw [hrec_id2]; exact hfinish c1 hpost_c1
+        rw [hrec_id2]; exact hfinish c1 hpost_c1 noKeptInput
       · simp only [hp, ↓reduceIte, bind_ok, uncurry_apply_pair]
         have hrec_id2 : { c1 with incarnation.ack_owed := c1.ack_owed } = c1 := rfl
-        rw [hrec_id2]; exact hfinish c1 hpost_c1
+        rw [hrec_id2]; exact hfinish c1 hpost_c1 noKeptInput
   cases hst : c.state with
   | Established | FinWait1 | FinWait2 =>
     simp only [arrive.Conn.arrive_text, hst, bind_ok, uncurry_apply_pair]
@@ -851,6 +878,31 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
 
 /-- Post-FIN `arrive.Conn.arrive_text` (`CloseWait | Closing | LastAck | TimeWait`,
 no-FIN segment): leaves the connection completely unchanged (`ok c`). -/
+theorem arrive_text_nofin_open_bytes_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hnofin_row : c.recv.fin = false)
+    (hno_syn : (seg.flags &&& arrive.SYN) = 0#u8)
+    (hno_fin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (hwf_rx : RingWf lwB c.recv_buffer)
+    (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hseg : seg.at.val + seg.text.val ≤ bytes.length)
+    (hnk : ¬ TcpLayerArrive.KeptFin c) :
+    ∃ c', arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok c' ∧
+      ArriveTextOpenPost lwB lwE c c' seg bytes := by
+  obtain ⟨final, run, post, _⟩ :=
+    arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c seg bytes hstate hnofin_row hno_syn hno_fin
+      hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hnot_at_next hseg hnk
+  exact ⟨final, run, post⟩
+
 theorem arrive_text_nofin_after_fin_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -876,6 +928,7 @@ theorem arrive_text_nofin_after_fin_spec {B E : Type}
       Bool.false_and, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair, hnot_lim];
      show ok { c with incarnation.state := _ } = ok c; rw [← h])
 
+#print axioms arrive_text_nofin_open_bytes_with_fin_frame
 #print axioms arrive_text_nofin_open_bytes_spec
 #print axioms arrive_text_nofin_after_fin_spec
 
