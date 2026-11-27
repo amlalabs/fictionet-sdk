@@ -658,7 +658,8 @@ theorem karn_sample_of_covered
     rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
   rw [rttOf_of_advancing hadv]
   simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, off, act, cov, time, and_self,
-    ↓reduceIte, Option.map_some] <;> exact ⟨_, rfl⟩
+    ↓reduceIte, Option.map_some]
+  exact ⟨_, rfl⟩
 
 #print axioms karn_sample_of_covered
 
