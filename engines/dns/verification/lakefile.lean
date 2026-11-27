@@ -199,5 +199,10 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupNoDup
 @[default_target] lean_lib DnsResponderLookupAa
 @[default_target] lean_lib DnsResponderLookupAuth
+-- The required authority of a complete answer: SOA or referral NS RRs of
+-- the question's class, never beside a terminal answer (RFC 2308 3; RFC 1034
+-- 4.3.2 step 3b; RFC 2181 9).
+@[default_target] lean_lib DnsResponderLookupAuthWalk
+
 @[default_target] lean_lib DnsResponderLookupMeets
 @[default_target] lean_lib DnsResponderLookupAnswerNoDup
