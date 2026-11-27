@@ -148,11 +148,14 @@ public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Pick
 public import FictionetEngineDns.Groups.responder_resolve_Full
+public import FictionetEngineDns.Groups.responder_resolve_OPT_ROOM
 public import FictionetEngineDns.Groups.responder_resolve_Step
 public import FictionetEngineDns.Groups.responder_resolve_be32
 public import FictionetEngineDns.Groups.responder_store_SRV
 public import FictionetEngineDns.Groups.responder_store_MX
 public import FictionetEngineDns.Groups.responder_store_NS
+public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_SERVFAIL
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
@@ -161,7 +164,6 @@ public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_BlockedRow
 public import FictionetEngineDns.Groups.responder_RecordRow
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_Reply
 public import FictionetEngineDns.Groups.responder_write_EMPTY
 public import FictionetEngineDns.Groups.responder_write_Server_put
 public import FictionetEngineDns.Groups.responder_write_Reply_additional
@@ -175,7 +177,6 @@ public import FictionetEngineDns.Groups.responder_write_NOERROR
 public import FictionetEngineDns.Groups.responder_write_BADVERS
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_write_FORMERR
-public import FictionetEngineDns.Groups.responder_write_SERVFAIL
 public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
 public import FictionetEngineDns.Groups.responder_store_Server_octets
 public import FictionetEngineDns.Groups.responder_store_DNAME

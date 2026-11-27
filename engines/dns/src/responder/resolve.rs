@@ -71,6 +71,10 @@ enum Pick {
 /// The reply has more records than its arena holds.
 pub(crate) struct Full;
 
+/// Octets of the stage `finish` needs for the OPT record of a query that
+/// carried one: its root owner and the Blocked error's option.
+const OPT_ROOM: usize = 7;
+
 /// Where following one name ends.
 enum Step {
     /// Follow the name at `at` in the stage.
@@ -107,6 +111,23 @@ fn target(kind: u16, x: &[u8], data: usize) -> Option<(usize, bool)> {
         return Some((data + 6, true));
     }
     None
+}
+
+/// The reply when the lookup runs out of room: SERVFAIL with the question
+/// alone (RFC 1035 section 4.1.1: "The name server was unable to process
+/// this query due to a problem with the name server").
+const fn failed(reply: Reply) -> Reply {
+    Reply {
+        rcode: SERVFAIL,
+        aa: false,
+        answers: 0,
+        authorities: 0,
+        glue: 0,
+        extra: 0,
+        blocked: false,
+        staged: reply.qname_len,
+        ..reply
+    }
 }
 
 impl<M: Memory> Server<M> {
@@ -236,21 +257,22 @@ impl<M: Memory> Server<M> {
                 }
                 Outcome::Dropped
             }
-            Ok(_) => self.finish(q, reply, on, out),
-            Err(Full) => {
-                let failed = Reply {
-                    rcode: SERVFAIL,
-                    aa: false,
-                    answers: 0,
-                    authorities: 0,
-                    glue: 0,
-                    extra: 0,
-                    blocked: false,
-                    staged: reply.qname_len,
-                    ..reply
-                };
-                self.finish(q, failed, on, out)
+            Ok(_) => {
+                // The lookup leaves the OPT record its room in the stage,
+                // or the reply is the server failure the lookup gives
+                // when it runs out of room.
+                let left = self
+                    .arenas
+                    .stage
+                    .as_ref()
+                    .len()
+                    .saturating_sub(reply.staged);
+                if reply.opt & (left < OPT_ROOM) {
+                    return self.finish(q, failed(reply), on, out);
+                }
+                self.finish(q, reply, on, out)
             }
+            Err(Full) => self.finish(q, failed(reply), on, out),
         }
     }
 
