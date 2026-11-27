@@ -463,6 +463,106 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
           exact accept_ok asRef cl inst EInst hlaw c c₁ g T m idx scr2 sl f' t hpre hfl2 hix2 hp hc
             hmm hack hfm hspec.1 (hbiff.mp rfl) h
 
+/-- SELECTING on a message of the outstanding DHCPDISCOVER that names this
+client: a selectable DHCPOFFER is kept, any other message discarded. -/
+theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (idx : dhcp.Index) (scr : S) (sl : Slice U8)
+    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hfl : Floor inst scr) (hix : Indexed asRef inst (reread c idx scr) m sl)
+    (hp : c.phase = .Selecting) (hcount : c.offer_count.val < OFFERS.val)
+    (hx : m.reading.header.xid = c.xid)
+    (hid : match (msgOf asRef m).opts 61 with
+        | some id => (stateOf asRef inst c g).clientId = some id
+        | none => (msgOf asRef m).htype = (stateOf asRef inst c g).htype ∧
+            (msgOf asRef m).hwAddr = (stateOf asRef inst c g).hw)
+    (h : (match m.reading.kind with
+        | .Discover => ok (reread c idx scr)
+        | .Offer => do
+          let b1 ← host_address m.reading.header.yiaddr
+          if b1 then do
+            let (o, self2) ← Client.word asRef cl inst (reread c idx scr) m 54#u8
+            match o with
+            | none => ok self2
+            | some s1 => do
+              let (lease, self3) ← Client.duration_option asRef cl inst self2 m 51#u8
+              let (acceptable, self4) ← Client.acceptable asRef cl inst self3 m s1 lease
+              Client.collect asRef cl inst self4 m s1 acceptable
+          else ok (reread c idx scr)
+        | .Request => ok (reread c idx scr)
+        | .Decline => ok (reread c idx scr)
+        | .Ack => ok (reread c idx scr)
+        | .Nak => ok (reread c idx scr)
+        | .Release => ok (reread c idx scr)
+        | .Inform => ok (reread c idx scr)) = ok c₁) :
+    StageConcl asRef inst EInst config vals entropy g T
+        ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
+      Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
+  have hinv := hpre.inv
+  obtain ⟨-, -, -, hmt, hmx, hmy, -⟩ := built_facts asRef hpre.built
+  have hsp : (stateOf asRef inst c g).phase = .selecting := by simp [stateOf, hp, phaseOf]
+  have noop : ∀ scr', Floor inst scr' → ¬ Dhcp.selectableOffer (msgOf asRef m) →
+      c₁ = reread c idx scr' →
+      StageConcl asRef inst EInst config vals entropy g T
+          ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
+        Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
+    intro scr' hfl' hns hc
+    subst hc
+    exact recv_noop asRef cl inst EInst c g T idx scr' _ hinv hfl' hpre.stop hpre.lease hpre.next
+      (.selectingDiscard _ _ _ _ hsp (fun ⟨_, h⟩ => hns h))
+  have notOffer : m.reading.kind ≠ .Offer → ¬ Dhcp.selectableOffer (msgOf asRef m) := by
+    rintro hk ⟨h1, -, -⟩
+    rw [hmt] at h1
+    cases hk' : m.reading.kind <;> rw [hk'] at h1 hk <;> simp [typeOf] at h1 hk
+  cases hk : m.reading.kind with
+  | Discover | Request | Decline | Ack | Nak | Release | Inform =>
+    simp only [hk, Result.ok.injEq] at h
+    exact noop scr hfl (notOffer (by rw [hk]; simp)) h.symm
+  | Offer =>
+    simp only [hk] at h
+    rw [DhcpEngineValues.host_address_spec, bind_ok] at h
+    cases hh : Dhcp.hostAddress (UInt32.ofNat m.reading.header.yiaddr.val) with
+    | false =>
+      simp only [hh, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+      refine noop scr hfl ?_ h.symm
+      rintro ⟨-, -, h3⟩
+      rw [hmy] at h3
+      rw [hh] at h3
+      cases h3
+    | true =>
+      simp only [hh, ↓reduceIte] at h
+      obtain ⟨⟨o, c2⟩, hw, h⟩ := bind_eq_ok _ _ _ h
+      obtain ⟨r, scr2, hw', hix2, hr⟩ := word_spec asRef cl inst hlaw.1 hix 54#u8
+      rw [hw', Result.ok.injEq, Prod.mk.injEq] at hw
+      obtain ⟨rfl, rfl⟩ := hw
+      rw [uncurry_apply_pair] at h
+      have hsid : (msgOf asRef m).serverId = r.map ofU32 := by
+        rw [hr, serverId_wordOf]; rfl
+      cases r with
+      | none =>
+        simp only [Result.ok.injEq] at h
+        refine noop scr2 hix2.scratch ?_ h.symm
+        rintro ⟨-, h2, -⟩
+        rw [hsid] at h2
+        cases h2
+      | some s1 =>
+        simp only at h
+        obtain ⟨⟨ls, c3⟩, hd, h⟩ := bind_eq_ok _ _ _ h
+        obtain ⟨r3, scr3, hd', hix3, -⟩ := duration_option_spec asRef cl inst hlaw.1 hix2 51#u8
+        rw [hd', Result.ok.injEq, Prod.mk.injEq] at hd
+        obtain ⟨rfl, rfl⟩ := hd
+        rw [uncurry_apply_pair] at h
+        obtain ⟨⟨acc, c4⟩, ha, h⟩ := bind_eq_ok _ _ _ h
+        rw [uncurry_apply_pair] at h
+        obtain ⟨scr4, rfl, hix4⟩ := acceptable_frame asRef cl inst hlaw.1 hix3 ha
+        obtain ⟨a, k, ch, rfl, hk1, ha1, -, -⟩ := collect_frame asRef cl inst (c := reread c idx scr4) hcount h
+        have hsel : Dhcp.selectableOffer (msgOf asRef m) :=
+          ⟨by rw [hmt, hk]; rfl, by rw [hsid]; rfl, by rw [hmy]; exact hh⟩
+        exact recv_collect asRef cl inst EInst c g T m idx scr4 s1 acc k a ch hpre hix4.scratch hp
+          hcount (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx hsid hmx
+          hmy hk1 ha1
+
 end Recv
 
 end DhcpClientRecv
