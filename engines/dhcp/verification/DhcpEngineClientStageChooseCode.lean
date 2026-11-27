@@ -142,12 +142,13 @@ theorem offer_clone_ok (hlaw : CloneLaw asRef cl) (o o' : Offer B)
   exact ⟨rfl, rfl, msgOf_copy asRef o.message t hl, fun hB => built_copy asRef o.message t hB hl⟩
 
 /-- The client `Client.choose` sends its DHCPREQUEST from: REQUESTING with the
-chosen offer `o'` and its 'xid', one try, the collection window closed. -/
+chosen offer `o'` and its 'xid', one try, the lease timed from now (the
+DHCPREQUEST), the collection window closed. -/
 def chooseFrom (c : Client B M V D W S OFFERS OUT) (o' : Offer B) :
     Client B M V D W S OFFERS OUT :=
   { c with
     choose_at := none, phase := .Requesting, xid := o'.message.reading.header.xid,
-    tries := 1#u64, chosen := some o' }
+    tries := 1#u64, request_at := c.now, chosen := some o' }
 
 /-- `Client.choose` on the held offer `o` in row `row`: a clone `o'` of it is
 chosen, the DHCPREQUEST selecting it is queued after `xs`, and the first

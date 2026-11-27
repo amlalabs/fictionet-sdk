@@ -15,25 +15,15 @@ open DhcpClientTimers (add_ok sub_ok bind_ok_inv)
 
 namespace DhcpClientView
 
-/-- `times_ordered`: T1 before T2 before the expiry, or no times at all. -/
-theorem times_ordered_spec (t1 t2 ex : Option U64) :
-    times_ordered t1 t2 ex = ok ((Dhcp.ltT (t1.map (·.val)) (t2.map (·.val)) &&
-      Dhcp.ltT (t2.map (·.val)) (ex.map (·.val))) ||
-      (t1.isNone && t2.isNone && ex.isNone)) := by
-  cases t1 <;> cases t2 <;> cases ex <;>
-    simp [times_ordered, DhcpEngineValues.lt_t_spec, Dhcp.ltT]
-
-/-- A lease `times_ordered` accepts meets `TimesOk`. -/
+/-- A lease `times_ok` accepts meets `TimesOk`. -/
 theorem timesOk_of_ordered {B : Type} (l : Lease B)
-    (h : times_ordered l.t1 l.t2 l.expires = ok true) : TimesOk l := by
-  rw [times_ordered_spec, Result.ok.injEq] at h
-  unfold TimesOk Dhcp.LeaseTimesOk
-  simp only [leaseOf]
-  simp only [Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with ⟨h1, h2⟩ | ⟨⟨h1, h2⟩, h3⟩
-  · exact Or.inl ⟨h1, h2⟩
-  · right
-    refine ⟨?_, ?_, ?_⟩ <;> (cases hx : l.expires <;> simp_all)
+    (h : times_ok l.t1 l.t2 l.expires = ok true) : TimesOk l := by
+  obtain ⟨r, hr, hiff⟩ := DhcpEngineValues.times_ok_spec l.t1 l.t2 l.expires
+  rw [h, Result.ok.injEq] at hr
+  subst hr
+  have hok := hiff.mp rfl
+  unfold TimesOk
+  simpa [leaseOf] using hok
 
 section Apply
 

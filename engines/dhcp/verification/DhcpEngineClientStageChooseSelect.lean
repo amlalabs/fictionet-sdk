@@ -6,8 +6,8 @@ At the end of the collection window the client takes the first acceptable
 offer it holds, keeps a clone of it, and broadcasts (or sends where the
 DHCPDISCOVER went) the DHCPREQUEST that selects it, with the offer's 'xid'
 and the DHCPDISCOVER's 'secs', moving to REQUESTING (RFC 2131 §3.1 step 3,
-§4.4.1, `Dhcp.ClientStep.select`). The lease still counts from the
-DHCPDISCOVER. -/
+§4.4.1, `Dhcp.ClientStep.select`). The lease counts from this
+DHCPREQUEST. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -26,7 +26,7 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 theorem select_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (O : Dhcp.Message)
     (o' : Offer B) (m : Dhcp.Message) (hp : c.phase = .Selecting)
     (f_phase : c₁.phase = .Requesting) (f_xid : ofU32 c₁.xid = m.xid)
-    (f_req : c₁.request_at = c.request_at) (f_started : c₁.started_at = c.started_at)
+    (f_req : c₁.request_at = c.now) (f_started : c₁.started_at = c.started_at)
     (f_secs : c₁.discover_secs = c.discover_secs)
     (f_dd : c₁.discover_destination = c.discover_destination)
     (f_count : c₁.offer_count = c.offer_count) (f_offers : c₁.offers = c.offers)
@@ -39,8 +39,8 @@ theorem select_state (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost) (O : D
         ⟨ofU32 c.discover_destination, ofU32 c.discover_destination == Dhcp.limitedBroadcast,
           g.noReuse⟩ =
       { stateOf asRef inst c g with
-        phase := .requesting, chosen := some O, xid := m.xid, unicastLeft := 0,
-        lastDst := ofU32 c.discover_destination,
+        phase := .requesting, chosen := some O, xid := m.xid, sentAt := c.now.val,
+        unicastLeft := 0, lastDst := ofU32 c.discover_destination,
         broadcastTried := ofU32 c.discover_destination == Dhcp.limitedBroadcast } := by
   have hvals : valsOf inst c₁ = valsOf inst c := by unfold valsOf; rw [f_arenas]
   have hoff : offersOf asRef c₁ = offersOf asRef c := by unfold offersOf; rw [f_count, f_offers]
@@ -219,7 +219,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
             candidate_times := fun _ h => by subst hc₁; simp [chooseFrom, hcand] at h
             remembered_times := fun l h => by subst hc₁; exact hI.shape.remembered_times l h
             started_le := by subst hc₁; exact hI.shape.started_le
-            request_le := by subst hc₁; exact hI.shape.request_le
+            request_le := by subst hc₁; exact le_refl _
             init_clean := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
             reboot_offers := fun h => by rw [f_phase] at h; cases h
             lease_clean := fun h => by rw [f_phase] at h; cases h
