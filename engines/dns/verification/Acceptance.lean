@@ -195,6 +195,7 @@ def samplePending1 : Pending 1#usize 1#usize where
   sent := Array.repeat 1#usize Sent.ZERO
   sent_count := 0#usize
   udp_sends := Array.repeat 1#usize 0#u32
+  server_next := Array.repeat 1#usize 0#u64
   tcp_sends := Array.repeat 1#usize 0#u32
   next := 0#u64
   remaining := 1#u32
@@ -225,6 +226,7 @@ def samplePending2Tried0 : Pending 2#usize 1#usize where
   sent := Array.repeat 1#usize Sent.ZERO
   sent_count := 0#usize
   udp_sends := Array.repeat 2#usize 0#u32
+  server_next := Array.repeat 2#usize 0#u64
   tcp_sends := Array.repeat 2#usize 0#u32
   next := 0#u64
   remaining := 2#u32
@@ -248,6 +250,7 @@ def samplePending2Att : Pending 1#usize 2#usize where
   sent := Array.repeat 2#usize Sent.ZERO
   sent_count := 0#usize
   udp_sends := Array.repeat 1#usize 0#u32
+  server_next := Array.repeat 1#usize 0#u64
   tcp_sends := Array.repeat 1#usize 0#u32
   next := 0#u64
   remaining := 1#u32
@@ -938,6 +941,12 @@ private theorem sampleEng_udp_route :
     apply ite_step_t (by decide)
     apply bind_step hrow0
     apply bind_step samplePending1_is_next2
+    apply bind_step (x := true)
+    · unfold lookup.ready
+      apply ite_step_f (by decide)
+      apply bind_step (x := 0#u64)
+      · simp [samplePending1, Array.index_usize, Slice.index_usize, Array.repeat_val]
+      · rfl
     apply ite_step_t rfl
     apply bind_step hsrc
     rfl
@@ -961,11 +970,12 @@ private theorem sampleEng_finish_ok (why : Failure) :
       lift, hc0, bind_ok]
   have hrow0 : sampleEngExhausted.lookups.rows.index_usize 0#usize = ok samplePending0Rem :=
     array_make1_idx0 samplePending0Rem (by decide)
-  have hclear : tick.Dns.clear_queries sampleEngExhausted 0#usize = ok sampleEngExhausted := by
-    unfold tick.Dns.clear_queries
-    simp only [hrow0, bind_ok,
-      show (samplePending0Rem.attempt_count != 0#usize) = false by decide,
-      Bool.false_eq_true, ↓reduceIte]
+  have hdrop : table.drop_where table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
+      (emptyQueue Queued 1#usize) 1#u64 = ok (emptyQueue Queued 1#usize) := by
+    unfold table.drop_where fictionet_core.queue.Queue.impl.len
+    simp only [emptyQueue, bind_ok]
+    unfold table.drop_where_loop
+    exact ite_step_f (by decide) rfl
   have hrem : ∃ s, slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
       sampleEngExhausted.lookups 0#usize = ok s := by
     unfold slots.Slots.remove_at
@@ -991,7 +1001,7 @@ private theorem sampleEng_finish_ok (why : Failure) :
   unfold tick.Dns.finish Dns.enqueue
   simp only [hslot0, bind_ok, show (0#usize < 1#usize) by decide, ↓reduceIte, hrow0,
     show samplePending0Rem.remaining = 0#u32 from rfl,
-    lift, hc064, hmul, hadd, hclear, hs,
+    lift, hc064, hmul, hadd, hs, hdrop,
     show sampleEngExhausted.client_credits = 5#u64 from rfl, hsub,
     show samplePending0Rem.request.handle = 1#u64 from rfl,
     show sampleEngExhausted.output = emptyQueue (Queued) 1#usize from rfl, hq]
@@ -1049,6 +1059,12 @@ private theorem sampleEng_close_idle_ok :
     apply ite_step_f (by change ¬ (0#u64 > 4000#u64); scalar_tac)
     apply bind_step hout
     apply ite_step_f (by decide)
+    apply bind_step (x := true)
+    · unfold Dns.room fictionet_core.queue.Queue.impl.len
+      simp only [show sampleEngIdleConn.output.len = 0#usize from rfl, bind_ok]
+      rw [usize_sub_eq 1#usize 0#usize 1#usize (by decide) rfl, bind_ok]
+      rfl
+    apply ite_step_t rfl
     apply bind_step hrem_eq
     apply bind_step (x := { sampleEngIdleConn with connection_count := i1, connections := a1, output := q })
     · unfold Dns.enqueue
@@ -1194,6 +1210,7 @@ theorem multiQdMsg_overflow : Dns.StandardQuestionOverflow multiQdMsg := by
           removed := 0#u64, round := Array.repeat S 0#u8, round_count := 0#usize,
           sent := Array.repeat A Sent.ZERO, sent_count := 0#usize,
           udp_sends := Array.repeat S 0#u32, tcp_sends := Array.repeat S 0#u32,
+          server_next := Array.repeat S 0#u64,
           next := 0#u64, remaining := 0#u32, tcp := false, edns := false,
           udp_size := 512#u16, middle_size_tried := false, preferred := none },
           Array.repeat L 0#u16, 0#usize⟩,
