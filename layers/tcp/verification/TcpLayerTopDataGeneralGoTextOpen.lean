@@ -229,13 +229,14 @@ theorem text_open_accept {B E : Type}
       rw [← hseg_byte _ hin hacc]
       exact ⟨hl, hm⟩
 
-/-- A no-FIN data segment can finish an already queued FIN by filling
-the gap to its backing run. The completed FIN is not a receive-ring byte. -/
-theorem text_open_fin_from_queue {B E : Type}
+/-- Receive-side refinement when the native row completes a retained FIN.
+The prior marker and queued positions are read from the connection log.
+The native witnesses describe the bytes on the completed row. -/
+theorem receive_from_completed_retained_fin {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
-    {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position textPosition : U64}
+    {c c6 beforeFin : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
     {a : Agreed} {p : List Event} {dl : Nat} {x : Rx} {rs : ReceiveState}
     (hseg : SegRel sg x.seg)
     (hdata : ∀ i, i < sg.text.val →
@@ -262,37 +263,16 @@ theorem text_open_fin_from_queue {B E : Type}
       remainingWindow (UInt32.ofNat c.recv.next.val) sa = some w →
       w.1 = UInt32.ofNat c.recv.next.val ∧ w.2 ≤ c.recv.edge.val - c.recv.next.val)
     (hbuf : RecvBufAt lwB c a p dl) (hearly : RecvEarlyAt lwB lwE c a p)
-    (nativeState : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (mask : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (edge : c.recv.edge.val < seq.LIMIT.val)
-    (positionRun : seq.lift_seq c.recv.next sg.seq = ok position)
-    (textPositionRun : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
-      ok textPosition)
-    (inOrder : textPosition.val ≤ c.recv.next.val)
-    (newText : c.recv.next.val - textPosition.val < sg.text.val)
-    (fit : sg.at.val + sg.text.val ≤ bytes.length)
-    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
-      held.2 = c.recv_cold.early_fin.val ∧
-        held.1 ≤ c.recv.next.val + min
-          (min (min (sg.text.val - (c.recv.next.val - textPosition.val)) (c.recv.edge.val - c.recv.next.val))
-            ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
-          (c.recv_cold.early_fin.val - c.recv.next.val))
     (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
-    (run : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c6) :
+    (finished : c6.recv.fin = true) (finalNext : c6.recv.next.val = c.recv_cold.early_fin.val + 1)
+    (take : TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition)
+    (sameRing : c6.recv_buffer = beforeFin.recv_buffer) (emptyRuns : c6.early.len = 0#usize)
+    (sameEdge : c6.recv.edge = c.recv.edge) (sameIrs : c6.recv.irs = c.recv.irs) :
     ReceiveQueueOk a p x ∧
     RcvSyncAt lwE c6 a (p ++ [.received x]) ∧ RecvBufAt lwB c6 a (p ++ [.received x]) dl ∧
     RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) := by
-  have noNativeFin : (sg.flags &&& arrive.FIN) = 0#u8 :=
-    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact noFin)
-  obtain ⟨beforeFin, afterFin, actual, call, _, _, _, _, _, finished, finalNext,
-      take, sameRing, emptyRuns, sameEdge, sameIrs, _⟩ :=
-    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes bR bM eR eM lwB lwE c sg bytes
-      position textPosition c.recv.next.val nativeState mask ring runs kept edge oldFin positionRun
-      textPositionRun inOrder newText noNativeFin fit backed
-  rw [run] at call
-  obtain rfl := TcpLayerArrive.ok_inj call
   have emptyLength : c6.early.len.val = 0 := by rw [emptyRuns]; rfl
   have emptyQueue : x.d.queued = [] := by
     rw [outputQueue]
@@ -396,6 +376,75 @@ theorem text_open_fin_from_queue {B E : Type}
   · intro run member
     simp [boardOf, emptyLength] at member
 
+/-- A no-FIN data segment can finish an already queued FIN by filling
+the gap to its backing run. The completed FIN is not a receive-ring byte. -/
+theorem text_open_fin_from_queue {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position textPosition : U64}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx} {rs : ReceiveState}
+    (hseg : SegRel sg x.seg)
+    (hdata : ∀ i, i < sg.text.val →
+      x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noSyn : x.seg.header.flags.syn = false) (noFin : x.seg.header.flags.fin = false)
+    (verdict : x.d.verdict = .accept) (action : x.d.action = .process)
+    (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (peer : (peerSyn p).isSome = true)
+    (establishedAfter : established a (p ++ [.received x]) = true)
+    (before : receiveState a p = some rs) (oldNext : rs.next = UInt32.ofNat c.recv.next.val)
+    (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat c.recv_cold.early_fin.val))
+    (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (liftable : 4294967296 ≤ c.recv.next.val)
+    (span : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (pos : textPosition.val = lifted c.recv.next.val sg.seq.val)
+    (queued : ∀ y, y ∈ rs.queued ↔
+      y ∈ boardSeqs (boardOf (lwE.view c.early.rows) c.early.len) ∨
+        y = UInt32.ofNat c.recv_cold.early_fin.val)
+    (acks : ∀ w ∈ sentAcks a p, ∀ y, le32 (UInt32.ofNat c.recv.next.val) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat c.recv.next.val) (c.recv.edge.val - c.recv.next.val) y = true)
+    (remainder : ∀ sa ∈ sentAcks a p, ∀ w,
+      remainingWindow (UInt32.ofNat c.recv.next.val) sa = some w →
+      w.1 = UInt32.ofNat c.recv.next.val ∧ w.2 ≤ c.recv.edge.val - c.recv.next.val)
+    (hbuf : RecvBufAt lwB c a p dl) (hearly : RecvEarlyAt lwB lwE c a p)
+    (nativeState : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (mask : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (edge : c.recv.edge.val < seq.LIMIT.val)
+    (positionRun : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textPositionRun : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val ∧
+        held.1 ≤ c.recv.next.val + min
+          (min (min (sg.text.val - (c.recv.next.val - textPosition.val)) (c.recv.edge.val - c.recv.next.val))
+            ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_cold.early_fin.val - c.recv.next.val))
+    (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
+    (run : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c6) :
+    ReceiveQueueOk a p x ∧
+    RcvSyncAt lwE c6 a (p ++ [.received x]) ∧ RecvBufAt lwB c6 a (p ++ [.received x]) dl ∧
+    RecvEarlyAt lwB lwE c6 a (p ++ [.received x]) := by
+  have noNativeFin : (sg.flags &&& arrive.FIN) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact noFin)
+  obtain ⟨beforeFin, afterFin, actual, call, _, _, _, _, _, finished, finalNext,
+      take, sameRing, emptyRuns, sameEdge, sameIrs, _⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes bR bM eR eM lwB lwE c sg bytes
+      position textPosition c.recv.next.val nativeState mask ring runs kept edge oldFin positionRun
+      textPositionRun inOrder newText noNativeFin fit backed
+  rw [run] at call
+  obtain rfl := TcpLayerArrive.ok_inj call
+  exact receive_from_completed_retained_fin lwB lwE hseg hdata noSyn noFin verdict action
+    rxNext receiveWindow peer establishedAfter before oldNext pending marker oldFin kept liftable
+    span pos queued acks remainder hbuf hearly runs outputQueue finished finalNext take
+    sameRing emptyRuns sameEdge sameIrs
+
 /-- An advancing ACK that answers `Go` preserves the backing receive storage
 through the actual text input. When the new text reaches the backing run,
 the text stage consumes the retained FIN and leaves the received bytes
@@ -442,7 +491,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     c2.send.una = ack ∧ reply = .None ∧ final.state = .CloseWait ∧
     final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
-    final.early.len = 0#usize ∧
+    final.early.len = 0#usize ∧ final.recv.edge = c.recv.edge ∧ final.recv.irs = c.recv.irs ∧
     ∃ (input output beforeFin : conn.Conn B E),
       input.recv = c.recv ∧ input.recv_buffer = c.recv_buffer ∧ input.early = c.early ∧
       input.recv_cold.early_fin = c.recv_cold.early_fin ∧
@@ -501,7 +550,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     rw [hr, hf]
     exact kept
   obtain ⟨beforeFin, _, actual, arrived, _, _, _, _, _, consumed, next, received, sameRing,
-    empty, _, _, closes⟩ :=
+    empty, finalEdge, finalIrs, closes⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
       input sg bytes position textPosition c.recv.next.val (Or.inl (inputState.trans state))
       (inputMask mask) (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
@@ -513,10 +562,12 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   rw [ite_eq_left advancing] at una
   refine ⟨una, noReply, finalState.trans (closes (inputState.trans state)),
     by rw [finalRecv, consumed], by rw [finalRecv, next, hf], by rw [finalEarly, empty],
+    by rw [finalRecv, finalEdge, hr], by rw [finalRecv, finalIrs, hr],
     input, output, beforeFin, hr, hb, he, hf, textInput, finalRecv, finalEarly, ?_,
     finalRing.trans sameRing⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, hr, hb, he, hf] using received
 
+#print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue
 #print axioms advancing_ack_joins_retained_fin
 
