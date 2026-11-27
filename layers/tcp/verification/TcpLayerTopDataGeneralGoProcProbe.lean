@@ -112,4 +112,56 @@ theorem zwp_of_probeSync {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx}
 
 #print axioms zwp_of_probeSync
 
+/-! ## Producers for the other steps -/
+
+/-- A row without a four-tuple carries the record. -/
+theorem probeSync_of_not_four {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple c.state) : ProbeSync c inc := fun four => absurd four h
+
+/-- A fresh incarnation (`start_sending` clears `probe_seen`, `start_idle`
+clears `probe_answered`) whose log has no effective probe. -/
+theorem probeSync_fresh {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hseen : c.retrans.probe_seen = false) (hans : c.probe_answered = .No)
+    (hlog : effProbeSent inc.agreed inc.proto = false) : ProbeSync c inc := by
+  intro _
+  rw [hseen, hlog, hans]
+  exact ⟨Iff.rfl, fun h => by cases h⟩
+
+/-- A step that keeps both marks, the state's four-tuple and the log's
+probes keeps the record. -/
+theorem probeSync_of_same {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hold : ProbeSync c inc) (hstate : HasFourTuple c'.state → HasFourTuple c.state)
+    (hseen : c'.retrans.probe_seen = c.retrans.probe_seen)
+    (hans : c'.probe_answered = c.probe_answered)
+    (hlog : effProbeSent inc'.agreed inc'.proto = effProbeSent inc.agreed inc.proto) :
+    ProbeSync c' inc' := by
+  intro four
+  rw [hseen, hans, hlog]
+  exact hold (hstate four)
+
+/-- A send appends one effective probe exactly when its segment is one. -/
+theorem effProbeSent_snoc_sent (a : Agreed) (p : List Event) (x : Tx) :
+    effProbeSent a (p ++ [.sent x]) = (effProbeSent a p || isEffProbe a p x.seg) := by
+  unfold effProbeSent
+  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.any_append]
+  simp [isEffProbeEv]
+
+/-- **The send producer.** A send that marks `probe_seen` exactly when its
+segment is an effective probe (`hseen`, with `z` the native test: text sent
+while the window is zero), clears the answer when it marks (`hans`), and
+appends that segment to the log (`hlog`). -/
+theorem probeSync_sent {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {z : Bool}
+    (hold : ProbeSync c inc) (hstate : HasFourTuple c'.state → HasFourTuple c.state)
+    (hseen : c'.retrans.probe_seen = (c.retrans.probe_seen || z))
+    (hans : c'.probe_answered = .Yes → c.probe_answered = .Yes)
+    (hlog : effProbeSent inc'.agreed inc'.proto = (effProbeSent inc.agreed inc.proto || z)) :
+    ProbeSync c' inc' := by
+  intro four
+  obtain ⟨iff0, ans0⟩ := hold (hstate four)
+  rw [hseen, hlog, Bool.or_eq_true, Bool.or_eq_true]
+  refine ⟨⟨fun h => h.elim (fun s => Or.inl (iff0.mp s)) Or.inr,
+    fun h => h.elim (fun s => Or.inl (iff0.mpr s)) Or.inr⟩, fun hy => Or.inl (ans0 (hans hy))⟩
+
+#print axioms probeSync_sent
+
 end TcpLayerTopDataGeneralGoProcProbe
