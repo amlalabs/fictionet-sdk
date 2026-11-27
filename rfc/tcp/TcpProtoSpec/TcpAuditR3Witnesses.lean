@@ -2239,7 +2239,7 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
   have hq' : q = (1030, echo) := by
     simpa [f1TsAckEcho, mkRx, mkSeg, Segment.tsValues] using hq
   subst hq'
-  exact stale k s n hk hs hle hage v hv heq
+  exact stale k s n hk hs hle hage v (List.mem_of_mem_head? hv) heq
 
 /-- **2H F1 Positive (echo of no sent TSval):** the ACK at `t = 1030` echoes
 `999`, which this end never sent; it gives no valid measurement and owes no

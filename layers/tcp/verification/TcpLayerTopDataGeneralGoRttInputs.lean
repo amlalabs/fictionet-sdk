@@ -499,31 +499,6 @@ private theorem lt_of_lt32_ofNat {a b U : Nat} (ha : U ≤ a) (hb : U ≤ b)
     decide_eq_true_eq] at h
   omega
 
-/-- A loss detection, an RTO or a retransmission after `i` that Karn's gap clause of
-`RttSamplingPossible` rules out. -/
-private theorem no_karn_event {a : Agreed} {tr : List (Entry Msg)} {e0 : Entry Msg} {i : Nat}
-    (gap : ∀ k e, i < k → k < tr.length → (tr ++ [e0])[k]? = some e →
-      match e with
-      | .lossDetected _ _ | .timerExpired _ => False
-      | .sent z _ => ∀ y', retransmits a (proj ((tr ++ [e0]).take k)) z.seg y' = false
-      | _ => True)
-    (ev : ∃ k e, i < k ∧ k < tr.length ∧ tr[k]? = some e ∧
-      match e with
-      | .lossDetected _ _ | .timerExpired _ => True
-      | .sent z _ => ∃ y', retransmits a (proj (tr.take k)) z.seg y' = true
-      | _ => False) : False := by
-  obtain ⟨k, e, hik, hk, hke, hm⟩ := ev
-  have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
-  rw [List.take_append_of_le_length (Nat.le_of_lt hk)] at g
-  cases e with
-  | lossDetected => exact g
-  | timerExpired => exact g
-  | sent z _ =>
-    obtain ⟨y', hy'⟩ := hm
-    rw [g y'] at hy'
-    cases hy'
-  | _ => exact hm
-
 /-- **`honce` of `adv_reaction_rest_open`, Timestamps off** (RFC 6298 section 3, "at least
 one RTT measurement per RTT (unless that is not possible per Karn's algorithm)"): on an
 advancing ACK, a once-sent stream segment whose sampling Karn permits (the ACK covers all of
@@ -581,7 +556,19 @@ theorem once_rtt_karn
     · rcases hrec.karn_before four off act iT sT nT hiT hsT htT hsoT hoccT i s n lt hs hss hso
         yN h1 h2 hocc with rtt | ev
       · exact Or.inl rtt
-      · exact (no_karn_event gap ev).elim
+      · obtain ⟨k, e, hik, hk, hke, hmm⟩ := ev
+        have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
+        rw [List.take_append_of_le_length (Nat.le_of_lt hk)] at g
+        exfalso
+        cases e with
+        | lossDetected => exact g
+        | timerExpired => exact g
+        | sent z _ =>
+          dsimp only at g hmm
+          obtain ⟨y', hy'⟩ := hmm
+          rw [g y'] at hy'
+          cases hy'
+        | _ => exact hmm
     · subst eq
       rw [hs] at hsT
       obtain ⟨rfl, rfl⟩ : s = sT ∧ n = nT := by
@@ -595,7 +582,19 @@ theorem once_rtt_karn
   · rcases (hm.karn_sync four).2 off (by simpa using act) i s n hi hs hss hso yN h1 h2 hocc with
       rtt | ev
     · exact Or.inl rtt
-    · exact (no_karn_event gap ev).elim
+    · obtain ⟨k, e, hik, hk, hke, hmm⟩ := ev
+      have g := gap k e hik hk (by rw [List.getElem?_append_left hk]; exact hke)
+      rw [List.take_append_of_le_length (Nat.le_of_lt hk)] at g
+      exfalso
+      cases e with
+      | lossDetected => exact g
+      | timerExpired => exact g
+      | sent z _ =>
+        dsimp only at g hmm
+        obtain ⟨y', hy'⟩ := hmm
+        rw [g y'] at hy'
+        cases hy'
+      | _ => exact hmm
 
 #print axioms once_rtt_karn
 

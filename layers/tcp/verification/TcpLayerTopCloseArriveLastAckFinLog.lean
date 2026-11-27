@@ -479,8 +479,8 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
             lt32 y (sndState a (p ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
-         (tsOkNow a p = true ∧ ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧
-           r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
+         (tsOkNow a p = true ∧
+           ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hcong_new : ∀ t c, e = .congestion t c → CongestionRecordOk (cfgOf secret) net a tr c)
     (hcong_ca : ∀ t c, e = .congestion t c →
       ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
