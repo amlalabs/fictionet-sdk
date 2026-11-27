@@ -613,6 +613,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstFields
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstHost
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBare
+-- SYN-SENT: the bare SYN,ACK row from the native run.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBareRun
 -- SYN-SENT: the ProcOut of a SYN,ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstOut
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
