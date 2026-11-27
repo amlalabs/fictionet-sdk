@@ -650,7 +650,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
         let last = self.incarnation.send_cold.ep_last_seq;
-        let first = self.incarnation.send_cold.ep_first_seq;
         let mut covered = false;
         let mut i = 0;
         let mut learned = false;
@@ -670,7 +669,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 };
                 learned |= self.sacked.add(left, right) & is_new;
                 // A block holds the whole run a segment arrived in.
-                covered |= ((left <= last) & (last < right)) | ((left <= first) & (first < right));
+                covered |= (left <= last) & (last < right);
             }
             i += 1;
         }
@@ -686,8 +685,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the loss was detected". The episode's round of `ep_seg_budget`
     /// segments ends one RTT after the last segment it sent: at an ACK that
     /// acknowledges, cumulatively or by a SACK block (`covered`), that
-    /// segment or the first one sent in the same millisecond. Either comes
-    /// whatever holes remain below them. With SACK, when those segments were
+    /// segment, whatever holes remain below it. An ACK of an earlier segment
+    /// of the round, even one sent in the same millisecond, can come sooner
+    /// than one RTT after the later ones. With SACK, when those segments were
     /// lost, the ACKs of earlier ones still arrive, and the round ends at the
     /// first a smoothed RTT after the last segment went. Without SACK the
     /// repairs follow partial ACKs, each of which acknowledges the repair
@@ -710,16 +710,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// [`ep_round_check`](Self::ep_round_check) for an ACK that moves SND.UNA
-    /// to `ack`: it acknowledges the round's last segment, or the first one
-    /// sent in the same millisecond, when it passes the start of either.
+    /// to `ack`: it acknowledges the round's last segment when it passes its
+    /// start.
     #[cold]
     #[inline(never)]
     const fn ep_round_ack(&mut self, ack: u64) {
-        let first = min64(
-            self.incarnation.send_cold.ep_first_seq,
-            self.incarnation.send_cold.ep_last_seq,
-        );
-        self.ep_round_check(ack > first);
+        self.ep_round_check(ack > self.incarnation.send_cold.ep_last_seq);
     }
 
     /// In fast recovery with SACK, the scoreboard's answer to an ACK (RFC

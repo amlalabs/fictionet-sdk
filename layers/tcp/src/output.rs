@@ -1249,9 +1249,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
-            if (row.send_cold.ep_seg_sent == 0) | (now != row.send_cold.ep_last_at) {
-                row.send_cold.ep_first_seq = plan.seq;
-            }
             row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
             row.send_cold.ep_last_seq = plan.seq;
             row.send_cold.ep_last_at = now;
