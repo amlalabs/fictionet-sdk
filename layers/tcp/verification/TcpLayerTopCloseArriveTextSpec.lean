@@ -2859,6 +2859,119 @@ theorem arrive_text_nonreceiving_frame_spec (c : conn.Conn B E)
     arrive_text_nonreceiving_timer_spec iR iM eR eM c seg bytes state bounded
   exact ⟨final, run, timer, sender⟩
 
+/-- A successful ESTABLISHED text receive preserves the retransmission timer
+through the native urgent, text, and FIN steps, unless it resets the row. -/
+theorem arrive_text_established_timer_frame_of_take
+    {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (state : c.state = .Established) (mask : ColdMaskSound c)
+    (bounded : c.recv.next.val < seq.LIMIT.val) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1)
+    (takeFrame : ∀ (input taken : conn.Conn B E) (position textPos : U64) (whole : Bool),
+      seq.lift_seq c.recv.next seg.seq = ok position →
+      position + core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = ok textPos →
+      input.state = .Established → ColdMaskSound input →
+      input.recv.next = c.recv.next → input.recv.edge = c.recv.edge →
+      input.recv_buffer = c.recv_buffer → input.early = c.early →
+      arrive.Conn.take_text iR iM eR eM input seg bytes textPos = ok (whole, taken) →
+      (taken.state = .Established ∨ taken.state = .CloseWait) ∧
+      taken.timers.retransmit = input.timers.retransmit ∧ taken.now = input.now ∧
+      taken.rtt = input.rtt ∧ ColdMaskSound taken ∧ taken.recv.next.val ≤ input.recv.edge.val)
+    (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
+    final.now = c.now ∧ final.rtt = c.rtt ∧ ColdMaskSound final ∧
+      (final.timers.retransmit = c.timers.retransmit ∨
+        final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
+  have unchanged : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
+  change c.incarnation.state = .Established at state
+  unfold arrive.Conn.arrive_text at run
+  rw [state] at run
+  simp only [bind_ok, uncurry_apply_pair, arrive_has_spec, lift] at run
+  obtain ⟨position, liftRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨textPos, posRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
+    rw [← state, unchanged]
+  simp only [sameState, Bool.and_true] at run
+  obtain ⟨input, urgentRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+  have inputFrame : input.state = .Established ∧ ColdMaskSound input ∧
+      input.recv.next = c.recv.next ∧ input.recv.edge = c.recv.edge ∧
+      input.recv_buffer = c.recv_buffer ∧ input.early = c.early ∧
+      input.timers.retransmit = c.timers.retransmit ∧ input.now = c.now ∧ input.rtt = c.rtt := by
+    split at urgentRun
+    · obtain ⟨_, _, _, _, actual, _, sound, _⟩ :=
+        note_urgent_total_spec iR iM eR eM c seg c.recv.next bounded bufferBound mask
+      rw [urgentRun] at actual
+      obtain rfl := TcpLayerArrive.ok_inj actual
+      exact ⟨state, sound, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← TcpLayerArrive.ok_inj urgentRun]
+      exact ⟨state, mask, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨inputState, inputMask, inputNext, inputEdge, inputRing, inputEarly,
+    inputTimer, inputNow, inputRtt⟩ := inputFrame
+  obtain ⟨⟨body, whole⟩, textRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+  simp only [uncurry_apply_pair, bind_ok, arrive_has_spec] at run
+  have textFrame : (body.state = .Established ∨ body.state = .CloseWait) ∧
+      body.timers.retransmit = c.timers.retransmit ∧ body.now = c.now ∧ body.rtt = c.rtt ∧
+      ColdMaskSound body ∧ body.recv.next.val < seq.LIMIT.val := by
+    split at textRun
+    · obtain ⟨wnd, _, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
+      split at textRun
+      · obtain ⟨⟨takenWhole, taken⟩, takeRun, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
+        simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at textRun
+        obtain ⟨rfl, rfl⟩ := textRun
+        obtain ⟨bodyState, timer, clock, rtt, sound, limit⟩ :=
+          takeFrame input taken position textPos takenWhole liftRun posRun inputState inputMask
+            inputNext inputEdge inputRing inputEarly takeRun
+        exact ⟨bodyState, timer.trans inputTimer, clock.trans inputNow, rtt.trans inputRtt,
+          sound, Nat.lt_of_le_of_lt limit (by rw [inputEdge]; exact edge)⟩
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj textRun)
+        exact ⟨Or.inl inputState, inputTimer, inputNow, inputRtt, inputMask,
+          by rw [inputNext]; exact bounded⟩
+    · simp only [↓reduceIte] at textRun
+      obtain ⟨⟨owed, ws⟩, _, textRun⟩ := TcpLayerArrive.bind_ok_inv textRun
+      simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at textRun
+      obtain ⟨rfl, _⟩ := textRun
+      exact ⟨Or.inl inputState, inputTimer, inputNow, inputRtt, inputMask,
+        by rw [show ({ input with incarnation.ack_owed := owed } : conn.Conn B E).recv.next =
+          input.recv.next from rfl, inputNext]; exact bounded⟩
+  obtain ⟨bodyState, bodyTimer, bodyNow, bodyRtt, bodyMask, bodyBound⟩ := textFrame
+  obtain ⟨next, finRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+  have finFrame : (next.state = .Established ∨ next.state = .CloseWait) ∧
+      next.timers.retransmit = body.timers.retransmit ∧ next.now = body.now ∧
+      next.rtt = body.rtt ∧ ColdMaskSound next := by
+    split at finRun
+    · split at finRun
+      · rcases bodyState with live | closing
+        · exact arrive_fin_established_frame iR iM eR eM live bodyBound bodyMask finRun
+        · obtain ⟨actual, actualRun, duplicate, fresh⟩ := arrive_fin_spec iR iM eR eM body bodyBound
+          rw [finRun] at actualRun
+          obtain rfl := TcpLayerArrive.ok_inj actualRun
+          cases received : body.recv.fin
+          · obtain ⟨_, _, _, _, sound, _, _, _, frame⟩ := fresh received
+            rw [frame (Or.inl closing)]
+            exact ⟨Or.inr closing, rfl, rfl, rfl, sound⟩
+          · rw [(duplicate received).2 (by change body.state ≠ .TimeWait; rw [closing]; intro impossible; cases impossible)]
+            exact ⟨Or.inr closing, rfl, rfl, rfl, bodyMask⟩
+      · rw [← TcpLayerArrive.ok_inj finRun]
+        exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
+    · split at finRun
+      · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
+        rcases hold_fin_cases iR iM eR eM body next positionFin finRun with same | held
+        · rw [same]; exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
+        · rw [held]; exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
+      · rw [← TcpLayerArrive.ok_inj finRun]
+        exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
+  obtain ⟨nextState, nextTimer, nextNow, nextRtt, nextMask⟩ := finFrame
+  split at run
+  · have notSynReceived : next.incarnation.state ≠ .SynReceived := by
+      rcases nextState with state | state <;>
+        rw [show next.incarnation.state = _ from state] <;> intro impossible <;> cases impossible
+    obtain ⟨_, reset, _, sound⟩ := reset_sync_spec iR iM eR eM next notSynReceived
+    rw [run] at reset
+    obtain rfl := TcpLayerArrive.ok_inj reset
+    exact ⟨nextNow.trans bodyNow, nextRtt.trans bodyRtt, sound, Or.inr ⟨rfl, by simp [conn.Timers.NONE]⟩⟩
+  · rw [← TcpLayerArrive.ok_inj run]
+    exact ⟨nextNow.trans bodyNow, nextRtt.trans bodyRtt, nextMask, Or.inl (nextTimer.trans bodyTimer)⟩
+
+#print axioms arrive_text_established_timer_frame_of_take
+
 end ConnText
 
 #print axioms join_early_held_before_fin_spec
