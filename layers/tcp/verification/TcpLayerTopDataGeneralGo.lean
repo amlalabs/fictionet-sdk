@@ -1223,18 +1223,21 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     ∃ (mw : U64) (before : conn.Conn B E),
       mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
       (do
-        let initial := { c with send := { c.send with max_window := mw } }
-        let prepared ← if (sack_len > 0#u8) &&
+        let initial := { c with incarnation.send := { c.send with max_window := mw } }
+        let (prepared, _) ← if (sack_len > 0#u8) &&
             (match c.agreed.sack with | .Off => false | .On => true) then
-          arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len
-          else ok initial
+          do
+            let (found, next) ← arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len
+              ((ack = c.send.una) && (c.congestion.duplicate_acks < 2#u64))
+            ok (next, found)
+          else ok (initial, false)
         if (match c.agreed.ecn with | .Off => false | .On => true) &&
             ((seg.flags &&& arrive.ECE) != 0#u8) then
           arrive.Conn.handle_ece iR iM eR eM prepared
           else ok prepared) = ok before ∧
       before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
-      before.karn = c.karn ∧ before.cc.algorithm = c.cc.algorithm ∧
-      before.send_cold = c.send_cold ∧ EceAckFrame c.congestion before.congestion ∧
+      before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
+      before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧ EceAckFrame c.congestion before.congestion ∧
       AckDuplicateOutcome before after seg ack
         ((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8)) := by
@@ -1444,8 +1447,8 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
     (hc4b : c3.agreed.stamps = .Off → c4 = c3)
     (hc5a : ce = true → c4.agreed.ecn = .On →
       conn.Conn.refresh_cold_mask iR iM eR eM
-        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
-    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with ecn := tailEcn c4 sg })
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (hc5b : (ce = true → c4.agreed.ecn = .Off) → c5 = { c4 with incarnation.ecn := tailEcn c4 sg })
     (hpost : ArriveTextOpenPost lwB lwE c5 c6 sg bytes)
     (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
       row = { c6 with owes := c6.owes || tailOwes c6 u }) :
@@ -1638,6 +1641,8 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       (entries inc.log) inc.start.isReopened)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       established inc.agreed (inc.proto ++ [.received x]) = true ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -1690,7 +1695,12 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     rw [huna, not_lt32_una_of_outstanding lwB lwE env y hout] at hlt
     cases hlt
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := none) (optUrg := optUrg)
-    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact hm.not_ended htime hV
+    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact
+    (fun h => by
+      have impossible : timeWait inc.agreed inc.proto = true := h
+      rw [env.time_wait] at impossible
+      cases impossible)
+    hchallenge hm.not_ended htime hV
     hlocal hret hm.no_abort_call
     (fun h => by
       have h2 : phase inc.agreed inc.proto = .start := h
@@ -1727,6 +1737,8 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
       (entries inc.log) inc.start.isReopened)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg : x.seg.header.flags.urg = false)
     (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
@@ -1738,7 +1750,7 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
   have h := go_slice_trace_urgent (optUrg := none) rb key net lwB lwE env hm hest hiu htr
-    hrecv hact hsyn (fun n hn => by cases hn) (by
+    hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
       simp [rxUrgentOffset, rxUrgent, hurg] at hu) hak hports htime hlocal hret
   simpa [TcpLayerTopDataProcBurst.optEntry] using h
@@ -1759,6 +1771,8 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       established inc.agreed (inc.proto ++ [.received x]) = true ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -1808,7 +1822,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hurg_ok hurg_new hak
+  have htr' := go_slice_trace_urgent rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge hurg_ok hurg_new hak
     hports htime hlocal hret
   have hes : ∀ e ∈ es, TcpLayerTopDataGeneralGoReads.ReactEntry e ∧ e.time = x.t := by
     cases optUrg with
@@ -1848,6 +1862,8 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg : x.seg.header.flags.urg = false)
     (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una)
     (hports : ConnectionPortsOk (inc.proto ++ [.received x]))
@@ -1864,7 +1880,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
   have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR hcs env hm hest hiu
-    hnet hrecv hact hsyn (fun n hn => by cases hn) (by
+    hnet hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
       simp [rxUrgentOffset, rxUrgent, hurg] at hu) hak hports htimeH hlocal hret hfits hdispatch
   simpa [TcpLayerTopDataProcBurst.optEntry] using h
