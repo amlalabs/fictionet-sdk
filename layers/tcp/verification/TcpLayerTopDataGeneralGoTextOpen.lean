@@ -41,6 +41,7 @@ open TcpLayerTopInv TcpLayerTopDataRunsMem TcpLayerTopDataArriveRfcCore
 open TcpLayerTopDataProcPos TcpLayerTopDataProcRfc TcpLayerTopDataProcText
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralGoTextSpec
 open TcpLayerAcceptable (lifted)
+open TcpLayerTopDataGeneralOpenBranch (recvColdText)
 open TcpLayerSackInv (boardOf RunsInv)
 
 set_option autoImplicit false
@@ -721,10 +722,10 @@ theorem advancing_ack_text_stage {B E : Type}
     c2.send.una = ack ∧ reply = .None ∧
     ∃ (input output : conn.Conn B E),
       input.state = .Established ∧ input.recv = c.recv ∧ input.recv_buffer = c.recv_buffer ∧
-      input.early = c.early ∧ input.recv_cold.early_fin = c.recv_cold.early_fin ∧ ColdMaskSound input ∧
+      input.early = c.early ∧ recvColdText input.recv_cold = recvColdText c.recv_cold ∧ ColdMaskSound input ∧
       arrive.Conn.arrive_text iR iM eR eM input sg bytes = ok output ∧
       final.state = output.state ∧ final.recv = output.recv ∧ final.recv_buffer = output.recv_buffer ∧
-      final.early = output.early ∧ final.recv_cold.early_fin = output.recv_cold.early_fin ∧
+      final.early = output.early ∧ recvColdText final.recv_cold = recvColdText output.recv_cold ∧
       (output.ack_owed = true → final.ack_owed = true) ∧
       (final.state ≠ .Closed → output.ack_owed = true → final.owes = true) ∧
       input.timers.retransmit = c2.timers.retransmit ∧ input.now = c2.now ∧ input.rtt = c2.rtt ∧
@@ -746,7 +747,7 @@ theorem advancing_ack_text_stage {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj lifted
   have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
   obtain ⟨mask, _, _, _, _, _, _, _, _, _, una, _, _, _, recv, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, cold, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, after⟩ :=
     inside ⟨lower, sent⟩
   have state : c2.state = .Established := by
@@ -765,8 +766,8 @@ theorem advancing_ack_text_stage {B E : Type}
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   obtain ⟨noReply, _, input, output, textInput, finalTimer, finalNow, finalRtt, entered, finalState, _, finalRecv,
-    finalRing, finalEarly, finalMarker, finalAck, finalOwes⟩ := tail rfl
-  obtain ⟨inputTimer, inputNow, inputRtt, inputRecv, inputState, inputRing, inputRuns, inputMarker,
+    finalRing, finalEarly, finalCold, finalAck, finalOwes⟩ := tail rfl
+  obtain ⟨inputTimer, inputNow, inputRtt, inputRecv, inputState, inputRing, inputRuns, inputCold,
     inputMask⟩ :=
     entered (by rw [recv]; exact env.next_lim)
   have hr := inputRecv.trans recv
@@ -774,11 +775,10 @@ theorem advancing_ack_text_stage {B E : Type}
     sg sack sackLen go
   have hb := inputRing.trans buffer
   have he := inputRuns.trans early
-  have hf := inputMarker.trans
-    (TcpLayerArrive.arrive_ack_with_go_early_fin iR iM eR eM _ _ sg sack sackLen go)
   rw [ite_eq_left advancing] at una
-  exact ⟨una, noReply, input, output, inputState.trans state, hr, hb, he, hf, inputMask mask,
-    textInput, finalState, finalRecv, finalRing, finalEarly, finalMarker, finalAck, finalOwes,
+  exact ⟨una, noReply, input, output, inputState.trans state, hr, hb, he,
+    inputCold.trans (congrArg recvColdText cold), inputMask mask,
+    textInput, finalState, finalRecv, finalRing, finalEarly, finalCold, finalAck, finalOwes,
     inputTimer, inputNow, inputRtt, finalTimer, finalNow, finalRtt⟩
 
 /-- An advancing ACK that answers `Go` preserves the backing receive storage
@@ -837,11 +837,12 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
       final.recv = output.recv ∧ final.early = output.early ∧
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition ∧
       final.recv_buffer = beforeFin.recv_buffer := by
-  obtain ⟨una, noReply, input, output, state, hr, hb, he, hf, mask, textInput, finalState,
+  obtain ⟨una, noReply, input, output, state, hr, hb, he, cold, mask, textInput, finalState,
     finalRecv, finalRing, finalEarly, _, ackFrame, owedFrame,
     inputTimer, inputNow, inputRtt, finalTimer, finalNow, finalRtt⟩ :=
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
+  have hf : input.recv_cold.early_fin = c.recv_cold.early_fin := congrArg Prod.fst cold
   have keptInput : TcpLayerArrive.KeptFin input := by
     change input.recv.next.val ≤ input.recv_cold.early_fin.val ∧
       input.recv_cold.early_fin.val < input.recv.edge.val
@@ -907,8 +908,8 @@ theorem advancing_ack_without_text {B E : Type}
     c2.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
     final.recv = c.recv ∧ final.recv_buffer = c.recv_buffer ∧ final.early = c.early ∧
     final.recv_cold.early_fin = c.recv_cold.early_fin := by
-  obtain ⟨una, noReply, input, output, state, recv, buffer, early, marker, _, text, finalState,
-    finalRecv, finalRing, finalEarly, finalMarker, _, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨una, noReply, input, output, state, recv, buffer, early, cold, _, text, finalState,
+    finalRecv, finalRing, finalEarly, finalCold, _, _, _, _, _, _, _, _⟩ :=
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
   have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
@@ -920,7 +921,7 @@ theorem advancing_ack_without_text {B E : Type}
   rw [ite_eq_right bounded, text] at same
   obtain rfl := TcpLayerArrive.ok_inj same
   exact ⟨una, noReply, finalState.trans state, finalRecv.trans recv, finalRing.trans buffer,
-    finalEarly.trans early, finalMarker.trans marker⟩
+    finalEarly.trans early, congrArg Prod.fst (finalCold.trans cold)⟩
 
 /-- The actual advancing-ACK continuation keeps its pending FIN when
 in-order text leaves the established receive phase open. -/
@@ -966,10 +967,12 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
       held.2 = c.recv_cold.early_fin.val) ∧
     TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition := by
-  obtain ⟨una, noReply, input, output, state, recv, buffer, early, marker, mask, textRun, stateAfter,
-    finalRecv, finalRing, finalEarly, finalMarker, _⟩ :=
+  obtain ⟨una, noReply, input, output, state, recv, buffer, early, cold, mask, textRun, stateAfter,
+    finalRecv, finalRing, finalEarly, finalCold, _⟩ :=
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
       go liftAck advancing sent
+  have marker : input.recv_cold.early_fin = c.recv_cold.early_fin := congrArg Prod.fst cold
+  have finalMarker : final.recv_cold.early_fin = output.recv_cold.early_fin := congrArg Prod.fst finalCold
   have keptInput : TcpLayerArrive.KeptFin input := by
     change input.recv.next.val ≤ input.recv_cold.early_fin.val ∧
       input.recv_cold.early_fin.val < input.recv.edge.val
