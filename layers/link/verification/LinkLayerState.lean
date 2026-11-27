@@ -517,6 +517,7 @@ def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Address r => .report (readAddressReport r)
   | .Parameters p => .parameters (readParameters p)
   | .Unreachable h => .unreachable (bytes16 h)
+  | .Unreachable4 h => .unreachable (bytes4 h)
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request
