@@ -200,6 +200,38 @@ theorem awaitedSyns_of_crossing_fresh {row after : conn.Conn Bf Rn} {inc inc' : 
   TcpLayerTopRowReadsAwaited.awaitedSyns_of_crossing hnp hproto hact hinit hseq hirs hiss hmax
     fresh.our_syn
 
+/-- **`SynSentFresh` at OPEN** (`user.Conn.open_active`, RFC 9293 section 3.10.1): the
+row OPEN leaves against its record's first log, whose protocol log is empty. The row
+facts are what `open_active` sets (`TcpLayerTopHandshakeConnOps.open_active_full_spec`,
+`open_active_ecn_spec`, `TcpLayerTopHandshakeOpen.open_active_extra_spec`, and the cold
+send and receive fields `start_sending` clears). -/
+theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (proto : inc.proto = [])
+    (ack : row.timers.ack = seq.FAR) (unacked : row.recv.unacknowledged = 0#u8)
+    (urgent : row.recv_cold.urgent_signaled = false) (earlyFin : row.recv_cold.early_fin = seq.FAR)
+    (tsBytes : row.send_cold.ts_bytes.val = 0) (tsAt : row.send_cold.ts_bytes_at = row.now)
+    (prevLoss : row.send_cold.prev_loss_end = 0#u64) (ecnState : row.ecn = conn.EcnState.OFF)
+    (stamps : row.agreed.stamps = .Off) (probeSince : row.retrans.probe_since = seq.FAR)
+    (agreedEcn : row.agreed.ecn = .Off) (opened : row.opened = .Active) :
+    SynSentFresh row inc where
+  ack_far := ack
+  unacked_zero := unacked
+  urgent_clear := urgent
+  no_kept_fin := TcpLayerTopRowReads.noKeptFin_of_far earlyFin
+  no_owed := by rw [proto]; rfl
+  ts_bytes_small := by rw [tsBytes]; decide
+  ts_bytes_at_le := Nat.le_of_eq (congrArg (fun x : U64 => x.val) tsAt)
+  prev_loss_zero := prevLoss
+  ece_clear := by rw [ecnState]; simp [conn.EcnState.OFF]
+  hold_clear := by rw [ecnState]; simp [conn.EcnState.OFF]
+  early_far := earlyFin
+  bytes_zero := fun _ => by rw [proto]; rfl
+  stamps_off := stamps
+  probe_far := probeSince
+  our_syn := ourSynIss_of_noInitialSyn (by rw [proto]; intro t ht; simp [txs] at ht)
+  ecn_off := agreedEcn
+  active := opened
+
 /-- The SYN-SENT row facts `CrossingSynSentExtra` (`TcpLayerTopHandshakeSynSentCrossingCompose`)
 names, from the row's `SynSentFresh`: Timestamps and ECN not agreed, no zero-window probe
 running, and the open active. -/
@@ -222,3 +254,4 @@ end TcpLayerTopRowsInvPlusAccept
 #print axioms TcpLayerTopRowsInvPlusAccept.ourSynIss_snoc_resent
 #print axioms TcpLayerTopRowsInvPlusAccept.awaitedSyns_of_crossing_fresh
 #print axioms TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh
+#print axioms TcpLayerTopRowsInvPlusAccept.synSentFresh_of_open
