@@ -2435,7 +2435,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cg.ssthresh.val ≤ lossThresholdFor (isCubic c.settings.algorithm)
           (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
             c.incarnation.congestion.mss.val ∧
-        (cg.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∨ cg.cwnd.val ≤ cg.ssthresh.val + 3 * c.incarnation.congestion.mss.val) ∧
+        cg.cwnd.val ≤ cg.ssthresh.val + 3 * c.incarnation.congestion.mss.val ∧
         (ece_block = false → PrevLossCap c = false →
           cg.ssthresh.val = lossThresholdFor (isCubic c.settings.algorithm)
             (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
@@ -3111,7 +3111,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cg3.ssthresh.val ≤ lossThresholdFor (isCubic c.settings.algorithm)
           (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
             c.incarnation.congestion.mss.val ∧
-        (cw2.val ≤ c.incarnation.congestion.cwnd.val ∨ cw2.val ≤ cg3.ssthresh.val + 3 * c.incarnation.congestion.mss.val) ∧
+        cw2.val ≤ cg3.ssthresh.val + 3 * c.incarnation.congestion.mss.val ∧
         (ece_block = false → PrevLossCap c = false →
           cg3.ssthresh.val = lossThresholdFor (isCubic c.settings.algorithm)
             (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
@@ -3131,7 +3131,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         | true =>
           have hle := hcw3' hec
           rw [hm2, hmm1] at hle
-          right; omega
+          omega
         | false =>
           rcases hcw3 hec with heq | hle
           · have hcweq : cg3.cwnd.val = cg2.cwnd.val := by rw [heq]
@@ -3140,8 +3140,8 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             have hcw21 : cg2.cwnd.val = cg1.cwnd.val := by rw [h21]
             have hss21 : cg2.ssthresh.val = cg1.ssthresh.val := by rw [h21]
             have := dupCwnd_le c.settings.algorithm cg1.ssthresh.val c.incarnation.congestion.mss.val
-            right; rw [hcw1] at hcw21; omega
-          · right; omega
+            rw [hcw1] at hcw21; omega
+          · omega
       · intro hec hcap
         have h32 := hcap3' hec hcap
         have h21 := hnece2 hec
@@ -3239,7 +3239,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
         cg.ssthresh.val ≤ lossThresholdFor (isCubic c.settings.algorithm)
           (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
             c.incarnation.congestion.mss.val ∧
-        (cg.cwnd.val ≤ c.incarnation.congestion.cwnd.val ∨ cg.cwnd.val ≤ cg.ssthresh.val + 3 * c.incarnation.congestion.mss.val) ∧
+        cg.cwnd.val ≤ cg.ssthresh.val + 3 * c.incarnation.congestion.mss.val ∧
         (ece_block = false → PrevLossCap c = false →
           cg.ssthresh.val = lossThresholdFor (isCubic c.settings.algorithm)
             (c.incarnation.send.max.val - c.incarnation.send.una.val - c.incarnation.send_cold.limited_sent.val)
