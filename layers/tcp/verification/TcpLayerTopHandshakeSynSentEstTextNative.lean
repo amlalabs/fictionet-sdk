@@ -67,7 +67,8 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8 ∧
       (c.ack_owed = true → c'.ack_owed = true) ∧
       c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.time_wait = c.timers.time_wait ∧
-      c'.timers.persist = c.timers.persist ∧ c'.timers.idle = c.timers.idle := by
+      c'.timers.persist = c.timers.persist ∧ c'.timers.idle = c.timers.idle ∧
+      (whole = true ↔ min seg.text.val (c.recv.edge.val - c.recv.next.val) = seg.text.val) := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   unfold arrive.Conn.take_text
   have hngt : ¬ (c.recv.next > c.recv.next) := by
@@ -142,12 +143,20 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
   simp only [hi5, Slice.index_SliceIndexRangeUsizeSliceInst, hs_sl, hwr, hi7, lift, bind_ok,
     uncurry_apply_pair, htt]
   refine ⟨_, _, rfl, rfl, ?_, ?_, hr1_wf, hr1_cap, fun j hj => hr1_old j hj, ?_, rfl, hao, hrt,
-    htw, hper, hidle⟩
+    htw, hper, hidle, ?_⟩
   · show i7.val = _; rw [hi7v, hn64]
   · show r1.len.val = _; rw [hr1_len]; show c.recv_buffer.len.val + s_sl.length = _; omega
   · intro j hj
     show ringByteAt lwB r1 (c.recv_buffer.len.val + j) = _
     rw [hr1_new j (by show j < s_sl.length; omega), hs_get j hj]
+  · have hlenv : s_sl.len.val = k := by rw [Slice.len_val]; omega
+    rw [decide_eq_true_eq]
+    constructor
+    · intro he
+      have := congrArg UScalar.val he
+      omega
+    · intro he
+      exact UScalar.eq_of_val_eq (by omega)
 
 /-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves (RCV.NXT =
 SEG.SEQ + 1, no held runs), for a segment with neither URG nor
@@ -367,6 +376,372 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
   rw [this]
   omega
 
+/-- `note_urgent` keeps the receive record's timestamp time and early FIN
+marker. -/
+theorem note_urgent_rest (c c' : conn.Conn B E) (seg : arrive.Seg) (base : U64)
+    (h : arrive.Conn.note_urgent bR bM eR eM c seg base = ok c') :
+    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
+      c'.recv_cold.early_fin = c.recv_cold.early_fin := by
+  unfold arrive.Conn.note_urgent at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · split at h
+    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
+      exact ⟨rfl, rfl⟩
+    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+
+/-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves (RCV.NXT =
+SEG.SEQ + 1, no held runs, no peer FIN, an empty receive buffer), for a
+segment with URG, text and no FIN: RCV.UP := max(RCV.UP, SEG.SEQ + SEG.UP), the user
+signaled when the urgent pointer is past what was consumed (RFC 9293 section
+3.10.7.4, sixth check), then the first min(text, RCV.WND) octets of the text
+appended as in `arrive_text_synAck_plain` (seventh check). -/
+theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.incarnation.state = .Established) (hearly : c.early.len = 0#usize)
+    (hfin0 : c.incarnation.recv.fin = false) (hbuf0 : c.recv_buffer.len = 0#usize)
+    (hnext : c.incarnation.recv.next.val = seq.CYCLE.val + sg.seq.val + 1)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true)
+    (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = true)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hfit : sg.at.val + sg.text.val ≤ bytes.length) (htext : 0 < sg.text.val)
+    (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
+    let up : Nat := TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)
+    c' = { c with
+      changed := c'.changed
+      incarnation.ack_owed := c'.ack_owed
+      incarnation.timers := c'.timers
+      incarnation.cold_mask := c'.cold_mask
+      incarnation.recv := { c.recv with
+        next := c'.recv.next, unacknowledged := c'.recv.unacknowledged, urgent := c'.recv.urgent }
+      incarnation.recv_cold := c'.recv_cold
+      recv_buffer := c'.recv_buffer
+      reports := c'.reports } ∧
+    c'.recv.urgent.val = max c.recv.urgent.val up ∧
+    c'.recv_cold.consumed.val = c.recv.next.val ∧
+    c'.recv_cold.urgent_signaled =
+      ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) ||
+        c.recv_cold.urgent_signaled) ∧
+    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
+    c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    c'.recv.next.val = c.recv.next.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
+    c'.recv_buffer.len.val = min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
+    RingWf lwB c'.recv_buffer ∧
+    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    (∀ j, j < min sg.text.val (c.recv.edge.val - c.recv.next.val) →
+      ringByteAt lwB c'.recv_buffer j = UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
+    ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
+      c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
+    (c.ack_owed = true → c'.ack_owed = true) ∧
+    c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist := by
+  intro up
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
+  have hlen0v : c.recv_buffer.len.val = 0 := by rw [hbuf0]; rfl
+  unfold arrive.Conn.arrive_text at h
+  rw [hst] at h
+  simp only [bind_ok, uncurry_apply_pair] at h
+  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hnext_lt)
+  rw [hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, bind_ok] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨tp, htp, h⟩ := bind_ok_inv h
+  have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
+    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+    have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 =
+        4294967295 := by omega
+    rw [hd]
+    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
+    omega
+  have htp_eq : tp = c.incarnation.recv.next := by
+    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
+    have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
+    exact UScalar.eq_of_val_eq (by omega)
+  subst htp_eq
+  rw [TcpLayerArrive.has_urg, hurg, bind_ok] at h
+  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
+    rw [← hst]
+  have hfin0' : (decide (¬ c.incarnation.recv.fin = true)) = true := by simp [hfin0]
+  simp only [Bool.true_and, Bool.and_self, hfin0', eq_self_iff_true, ↓reduceIte, sameState] at h
+  obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, -, -⟩ :=
+    TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
+      (by have := hwf.1; omega) hnext_lt
+  obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
+  rw [hc1, bind_ok] at h
+  simp only [TcpLayerArrive.has_fin, hfin, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+    bind_ok] at h
+  have e_early : c1.early = c.early := by rw [hc1eq]
+  have e_buf : c1.recv_buffer = c.recv_buffer := by rw [hc1eq]
+  have e_next : c1.recv.next = c.recv.next := by rw [hc1eq]
+  have e_edge : c1.recv.edge = c.recv.edge := by rw [hc1eq]
+  have e_ack : c1.ack_owed = c.ack_owed := by rw [hc1eq]
+  have e_timers : c1.timers = c.timers := by rw [hc1eq]
+  have e_unack : c1.recv.unacknowledged = c.recv.unacknowledged := by rw [hc1eq]
+  have hcons1' : c1.recv_cold.consumed.val = c.recv.next.val := by
+    rw [hcons1, hlen0v, hfin0]; rfl
+  have hnotLim : ∀ n : U64, n.val ≤ c.recv.edge.val → ¬ (n >= seq.LIMIT) := by
+    intro n hn hge
+    have : seq.LIMIT.val ≤ n.val := hge
+    omega
+  have hsig1' : c1.recv_cold.urgent_signaled =
+      ((decide (c.recv.next.val < up) &&
+        ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) ||
+        c.recv_cold.urgent_signaled) := by
+    rw [hsig1, hlen0v, hfin0]; rfl
+  by_cases htx : 0 < sg.text.val
+  · have htx' : (sg.text > 0#usize) := htx
+    simp only [htx', decide_true, ↓reduceIte] at h
+    obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c1
+    change win.val = c1.recv.edge.val - c1.recv.next.val at hwinv
+    rw [e_edge, e_next] at hwinv
+    rw [hwin, bind_ok] at h
+    by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
+    · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
+      simp only [hw', ↓reduceIte] at h
+      obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, hao3, hrt3, -,
+        hper3, -⟩ := take_text_at_next_empty lwB c1 sg bytes (by rw [e_early]; exact hearly)
+          (by rw [e_buf]; exact hwf) (by rw [e_buf, e_edge, e_next]; exact hroom)
+          (by rw [e_edge, e_next]; exact hle) (by rw [e_edge]; exact hedge) htx hfit
+      rw [e_next] at htake
+      rw [htake, bind_ok] at h
+      have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) :=
+        hnotLim _ (by rw [hn3, e_edge, e_next]; omega)
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        hlim3] at h
+      obtain rfl := ok_inj h
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [heq, hc1eq]
+      · rw [heq]; exact hurg1
+      · rw [heq]; exact hcons1'
+      · rw [heq]; exact hsig1'
+      · rw [heq]; exact hts1
+      · rw [heq]; exact hef1
+      · rw [hn3, e_edge, e_next]
+      · rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add]
+      · rw [hcap3, e_buf]
+      · intro j hj
+        have := hnew3 j (by rw [e_edge, e_next]; exact hj)
+        rw [e_buf, hlen0v, Nat.zero_add] at this
+        exact this
+      · right; rw [hun3, e_unack]
+      · intro ha; exact hao3 (by rw [e_ack]; exact ha)
+      · rw [hrt3, e_timers]
+      · rw [hper3, e_timers]
+    · have hw' : ¬ (win > 0#u64) := by
+        show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
+      simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_and,
+        Bool.false_eq_true] at h
+      have hlim0 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+      simp only [hlim0, ↓reduceIte] at h
+      obtain rfl := ok_inj h
+      have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+      rw [hk0]
+      refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1, by rw [e_next, Nat.add_zero],
+        by rw [e_buf, hlen0v],
+        by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
+        Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
+        by rw [e_timers], by rw [e_timers]⟩
+  · exact absurd htext htx
+
+/-- `arrive_fin` on an ESTABLISHED row with no peer FIN: CLOSE-WAIT, RCV.NXT
+past the FIN, the held runs cleared, an ACK owed (RFC 9293 section 3.10.7.4,
+eighth check), the receive buffer, the unacknowledged count, the
+retransmission and delayed-ACK timers kept. -/
+theorem arrive_fin_closeWait {c c' : conn.Conn B E}
+    (hst : c.incarnation.state = .Established) (hfin0 : c.incarnation.recv.fin = false)
+    (hlim : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (h : arrive.Conn.arrive_fin bR bM eR eM c = ok c') :
+    c' = { c with
+      changed := true
+      incarnation.ack_owed := true
+      incarnation.timers := c'.timers
+      incarnation.cold_mask := c'.cold_mask
+      incarnation.state := .CloseWait
+      incarnation.recv := { c.recv with next := c'.recv.next, fin := true }
+      incarnation.keep_alive_at := c'.keep_alive_at
+      incarnation.user_timeout_at := c'.user_timeout_at
+      early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
+    c'.recv.next.val = c.recv.next.val + 1 ∧
+    c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.ack = c.timers.ack ∧
+    c'.timers.persist = c.timers.persist := by
+  obtain ⟨actual, actualRun, -, firstFin⟩ :=
+    TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c hlim
+  rw [h] at actualRun
+  obtain rfl := ok_inj actualRun
+  obtain ⟨next1, next1Value, _, _, _, established, _⟩ := firstFin hfin0
+  obtain ⟨off, on⟩ := established hst
+  cases idle : c.incarnation.idle
+  · rw [off idle]
+    exact ⟨rfl, next1Value, rfl, rfl, rfl⟩
+  · obtain ⟨_, _, shape, _⟩ := on idle
+    rw [shape]
+    exact ⟨rfl, next1Value, rfl, rfl, rfl⟩
+
+/-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves (RCV.NXT =
+SEG.SEQ + 1, no held runs, no peer FIN) for a segment with FIN and no URG whose
+text and FIN fit the window: the text is appended and RCV.NXT passes it and the
+FIN; CLOSE-WAIT (RFC 9293 section 3.10.7.4, seventh and eighth checks). -/
+theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.incarnation.state = .Established) (hearly : c.early.len = 0#usize)
+    (hfin0 : c.incarnation.recv.fin = false)
+    (hnext : c.incarnation.recv.next.val = seq.CYCLE.val + sg.seq.val + 1)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true)
+    (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = false)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hin : sg.text.val < c.recv.edge.val - c.recv.next.val)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hfit : sg.at.val + sg.text.val ≤ bytes.length)
+    (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
+    c' = { c with
+      changed := true
+      incarnation.ack_owed := true
+      incarnation.timers := c'.timers
+      incarnation.cold_mask := c'.cold_mask
+      incarnation.state := .CloseWait
+      incarnation.recv := { c.recv with
+        next := c'.recv.next, unacknowledged := c'.recv.unacknowledged, fin := true }
+      incarnation.keep_alive_at := c'.keep_alive_at
+      incarnation.user_timeout_at := c'.user_timeout_at
+      recv_buffer := c'.recv_buffer
+      early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
+    c'.recv.next.val = c.recv.next.val + sg.text.val + 1 ∧
+    c'.recv_buffer.len.val = c.recv_buffer.len.val + sg.text.val ∧
+    RingWf lwB c'.recv_buffer ∧
+    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    (∀ j, j < sg.text.val →
+      ringByteAt lwB c'.recv_buffer (c.recv_buffer.len.val + j) =
+        UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
+    ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
+      c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
+    c'.timers.retransmit = c.timers.retransmit := by
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
+  have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
+  have hmin : min sg.text.val (c.recv.edge.val - c.recv.next.val) = sg.text.val := by omega
+  unfold arrive.Conn.arrive_text at h
+  rw [hst] at h
+  simp only [bind_ok, uncurry_apply_pair] at h
+  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hnext_lt)
+  rw [hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, bind_ok] at h
+  simp only [lift, bind_ok] at h
+  obtain ⟨tp, htp, h⟩ := bind_ok_inv h
+  have hpos_val : pos.val = seq.CYCLE.val + sg.seq.val := by
+    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+    have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 =
+        4294967295 := by omega
+    rw [hd]
+    simp only [show ¬ (4294967295 < 2147483648) by omega, ↓reduceIte]
+    omega
+  have htp_eq : tp = c.incarnation.recv.next := by
+    have hadd := TcpLayerArrive.add_ok pos (core.convert.num.FromU64Bool.from true) tp htp
+    have h1v : (core.convert.num.FromU64Bool.from true).val = 1 := rfl
+    exact UScalar.eq_of_val_eq (by omega)
+  subst htp_eq
+  rw [TcpLayerArrive.has_urg, hurg, bind_ok] at h
+  have sameState : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
+    rw [← hst]
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, sameState,
+    TcpLayerArrive.has_fin, hfin, Bool.true_and] at h
+  by_cases htx : 0 < sg.text.val
+  · have htx' : (sg.text > 0#usize) := htx
+    simp only [htx', decide_true, ↓reduceIte] at h
+    obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c
+    change win.val = c.recv.edge.val - c.recv.next.val at hwinv
+    rw [hwin, bind_ok] at h
+    have hw' : win > 0#u64 := by
+      show (0#u64).val < win.val
+      rw [hwinv]
+      have h0 : (0#u64 : U64).val = 0 := rfl
+      omega
+    simp only [hw', ↓reduceIte] at h
+    obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, -, hrt3, -,
+      -, -, hwhole⟩ := take_text_at_next_empty lwB c sg bytes hearly hwf hroom
+        (by omega) hedge htx hfit
+    rw [htake, bind_ok] at h
+    have hw1 : whole = true := hwhole.mpr hmin
+    have hc3fin : c3.incarnation.recv.fin = false := by rw [heq]; exact hfin0
+    have hc3st : c3.incarnation.state = .Established := by rw [heq]; exact hst
+    have hcond : (c3.incarnation.recv.fin || decide (c3.incarnation.recv.next <
+        c3.incarnation.recv.edge)) = true := by
+      have he : c3.incarnation.recv.edge = c.incarnation.recv.edge := by rw [heq]
+      simp only [hc3fin, Bool.false_or, decide_eq_true_eq]
+      show c3.incarnation.recv.next.val < c3.incarnation.recv.edge.val
+      rw [he]
+      show c3.recv.next.val < c.recv.edge.val
+      rw [hn3, hmin]; omega
+    simp only [bind_ok, uncurry_apply_pair, hw1, hcond, ↓reduceIte] at h
+    obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c3
+      (by show c3.recv.next.val < _; rw [hn3, hmin]; omega)
+    rw [hc4, bind_ok] at h
+    obtain ⟨heq4, hn4, hrt4, hack4, -⟩ := arrive_fin_closeWait hc3st hc3fin
+      (by show c3.recv.next.val < _; rw [hn3, hmin]; omega) hc4
+    have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
+      intro hge
+      have : seq.LIMIT.val ≤ c4.recv.next.val := hge
+      rw [hn4, hn3, hmin] at this
+      omega
+    simp only [hlim4, ↓reduceIte] at h
+    obtain rfl := ok_inj h
+    refine ⟨?_, by rw [hn4, hn3, hmin], ?_, ?_, ?_, ?_, ?_, by rw [hrt4, hrt3]⟩
+    · rw [heq4, heq]
+    · show (c4.recv_buffer.len.val) = _
+      rw [heq4]; show c3.recv_buffer.len.val = _; rw [hl3, hmin]
+    · rw [heq4]; exact hwf3
+    · rw [heq4]; exact hcap3
+    · intro j hj
+      rw [heq4]
+      exact hnew3 j (by rw [hmin]; exact hj)
+    · right
+      rw [heq4]; show c3.recv.unacknowledged = _; exact hun3
+  · have htx' : ¬ (sg.text > 0#usize) := htx
+    have htx0 : sg.text.val = 0 := by omega
+    simp only [htx', decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
+      uncurry_apply_pair] at h
+    have hself : ({ c with incarnation.ack_owed := c.incarnation.ack_owed } : conn.Conn B E) = c :=
+      rfl
+    have hcond : (c.incarnation.recv.fin || decide (c.incarnation.recv.next <
+        c.incarnation.recv.edge)) = true := by
+      simp only [hfin0, Bool.false_or, decide_eq_true_eq]
+      show c.recv.next.val < c.recv.edge.val
+      omega
+    simp only [hself, hcond, ↓reduceIte] at h
+    obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c (by omega)
+    rw [hc4, bind_ok] at h
+    obtain ⟨heq4, hn4, hrt4, hack4, -⟩ := arrive_fin_closeWait hst hfin0 (by omega) hc4
+    have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
+      intro hge
+      have : seq.LIMIT.val ≤ c4.recv.next.val := hge
+      rw [hn4] at this
+      omega
+    simp only [hlim4, ↓reduceIte] at h
+    obtain rfl := ok_inj h
+    refine ⟨?_, by rw [hn4, htx0], ?_, ?_, ?_, ?_, ?_, hrt4⟩
+    · rw [heq4]
+    · rw [heq4, htx0, Nat.add_zero]
+    · rw [heq4]; exact hwf
+    · rw [heq4]
+    · intro j hj; omega
+    · left
+      rw [heq4]
+      exact ⟨rfl, hack4⟩
+
 /-! ## The window the `<SYN,ACK>`'s text is taken into -/
 
 theorem tcpShiftFor_go_low (C : Nat) : ∀ n s, 14 - s = n → s ≤ 14 →
@@ -447,5 +822,8 @@ end TcpLayerTopHandshakeSynSentEstTextNative
 
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.take_text_at_next_empty
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_plain
+#print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_urg
+#print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_fin_closeWait
+#print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finIn
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.offer_window_fresh
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.synText_window
