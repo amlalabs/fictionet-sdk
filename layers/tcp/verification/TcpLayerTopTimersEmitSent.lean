@@ -1110,17 +1110,19 @@ theorem sent_cold_spec {B E : Type}
     · exact hsc sc hb hba hend
   · exact hsc _ limits.1 limits.2.1 limits.2.2
 
-/-- With cold transmission work enabled, the native post-send tail records
-exactly the contiguous timer retransmission end. -/
-theorem sent_cold_timer_end {B E : Type}
+/-- The native cold send updates the timer retransmission frontier unless
+initial-window-only work returns before the cold tail. -/
+theorem sent_cold_timer_end_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
-    (tx : row.incarnation.cold_mask &&& conn.COLD_TX ≠ 0#u8)
     (run : output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row') :
     row'.incarnation.send_cold.timer_resent_end.val =
-      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
-        (plan.flags &&& arrive.SYN)
+      if row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
+          row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 then
+        row.incarnation.send_cold.timer_resent_end.val
+      else timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq
+        prev_max endSeq row.incarnation.send.window (plan.flags &&& arrive.SYN)
         (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   have tailEnd : ∀ (c c' : conn.Conn B E),
       sentColdTail bR bM eR eM c plan prev_max endSeq now = ok c' →
@@ -1134,20 +1136,45 @@ theorem sent_cold_timer_end {B E : Type}
     exact hrest.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   rw [sent_cold_eq] at run
   have hlt := (scLimited_frame row plan prev_max).2.2
-  simp only [tx, ↓reduceIte] at run
-  split at run
-  · have hend := tailEnd _ _ run
-    dsimp only at hend
-    have frame : ({ scLimited row plan prev_max with
-      iw_sent := (scIW row plan prev_max endSeq).iw_sent } : conn.SendCold).timer_resent_end =
-        row.incarnation.send_cold.timer_resent_end := hlt
-    rw [timerResentEndAfter_congr (congrArg UScalar.val frame)] at hend
-    exact hend
-  · have hend := tailEnd _ _ run
+  by_cases iw : row.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8
+  · rw [ite_eq_left (bne_iff_ne.mpr iw)] at run
+    by_cases tx : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+    · rw [ite_eq_left tx] at run
+      obtain rfl := ok_inj run
+      rw [ite_eq_left ⟨iw, tx⟩]
+      exact congrArg UScalar.val hlt
+    · rw [ite_eq_right tx] at run
+      rw [ite_eq_right (fun quiet => tx quiet.2)]
+      have hend := tailEnd _ _ run
+      dsimp only at hend
+      have frame : ({ scLimited row plan prev_max with
+        iw_sent := (scIW row plan prev_max endSeq).iw_sent } : conn.SendCold).timer_resent_end =
+          row.incarnation.send_cold.timer_resent_end := hlt
+      rw [timerResentEndAfter_congr (congrArg UScalar.val frame)] at hend
+      exact hend
+  · rw [ite_eq_right (fun bit => iw (bne_iff_ne.mp bit))] at run
+    rw [ite_eq_right (fun quiet => iw quiet.1)]
+    have hend := tailEnd _ _ run
     dsimp only at hend
     rw [timerResentEndAfter_congr (congrArg UScalar.val hlt)] at hend
     exact hend
 
+/-- With cold transmission work enabled, the native post-send tail records
+exactly the contiguous timer retransmission end. -/
+theorem sent_cold_timer_end {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (plan : output.Plan) (prev_max endSeq now : U64)
+    (tx : row.incarnation.cold_mask &&& conn.COLD_TX ≠ 0#u8)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prev_max endSeq now = ok row') :
+    row'.incarnation.send_cold.timer_resent_end.val =
+      timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prev_max endSeq row.incarnation.send.window
+        (plan.flags &&& arrive.SYN)
+        (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
+  simpa only [tx, and_false, ↓reduceIte] using
+    sent_cold_timer_end_readback bR bM eR eM row row' plan prev_max endSeq now run
+
+#print axioms sent_cold_timer_end_readback
 #print axioms sent_cold_timer_end
 
 /-! ## 4. `congestion.initial_window`, `idle_restart`, `cubic_idle_restart`, `sent_idle_restart` -/
