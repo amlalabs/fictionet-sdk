@@ -727,7 +727,7 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.v
             { c with
               incarnation.cold_mask := cm,
               incarnation.recv := { c.incarnation.recv with next := next1, fin := true },
-              early := { c.early with len := 0#usize } }
+              early := { c.early with len := 0#usize, dropped := 0#u64 } }
           ColdMaskSound c1 ∧
           (c.incarnation.state = .Established →
             (c.incarnation.idle = .Off → c' = { c1 with incarnation.state := .CloseWait, incarnation.ack_owed := true, changed := true }) ∧
@@ -829,13 +829,13 @@ theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.v
     let c0 : conn.Conn B E :=
       { c with
         incarnation.recv := { c.incarnation.recv with next := next1, fin := true }
-        early := { c.early with len := 0#usize } }
+        early := { c.early with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨cm, hrcm, hdef, hcms⟩ := refresh_cold_mask_spec iR iM eR eM c0
     let c1 : conn.Conn B E :=
       { c with
         incarnation.cold_mask := cm,
         incarnation.recv := { c.incarnation.recv with next := next1, fin := true },
-        early := { c.early with len := 0#usize } }
+        early := { c.early with len := 0#usize, dropped := 0#u64 } }
     have hc1_eq : ({ c0 with incarnation.cold_mask := cm } : conn.Conn B E) = c1 := rfl
     have hc1_st : c1.incarnation.state = c.incarnation.state := rfl
     have hc1_fin : c1.incarnation.send.fin = c.incarnation.send.fin := rfl
@@ -1463,7 +1463,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
             fin := conn.Fin.None },
           incarnation.recv := { c.incarnation.recv with
             unacknowledged := 0#u8, fin := false },
-          early := { c.early with len := 0#usize },
+          early := { c.early with len := 0#usize, dropped := 0#u64 },
           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
           incarnation.congestion := cg0,
@@ -1480,7 +1480,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
           incarnation.send_cold := conn.SendCold.EMPTY,
           incarnation.has_rx_ack_window := false,
           incarnation.last_rx_ack_window := 0#u16,
-          sacked := { c.sacked with len := 0#usize },
+          sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
           incarnation.recv_cold := conn.RecvCold.EMPTY,
           incarnation.cc := { cubic := congestion.Cubic.INITIAL } } ∧
       shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length ∧
@@ -1533,7 +1533,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
       fin := conn.Fin.None },
     incarnation.recv := { c.incarnation.recv with
       unacknowledged := 0#u8, fin := false },
-    early := { c.early with len := 0#usize },
+    early := { c.early with len := 0#usize, dropped := 0#u64 },
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := cg0,
@@ -1550,7 +1550,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
     incarnation.send_cold := conn.SendCold.EMPTY,
     incarnation.has_rx_ack_window := false,
     incarnation.last_rx_ack_window := 0#u16,
-    sacked := { c.sacked with len := 0#usize },
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
     incarnation.recv_cold := conn.RecvCold.EMPTY,
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨idl0, w0, harm0, hidl0v, hw0v⟩ := arm_idle_general_spec iR iM eR eM c_pre_idle
@@ -1841,7 +1841,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
       edge := edge,
       urgent := next,
       unacknowledged := 0#u8, fin := false },
-    early := { c.early with len := 0#usize },
+    early := { c.early with len := 0#usize, dropped := 0#u64 },
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := congestionState,
@@ -1863,7 +1863,7 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     incarnation.send_cold := conn.SendCold.EMPTY,
     incarnation.has_rx_ack_window := false,
     incarnation.last_rx_ack_window := 0#u16,
-    sacked := { c.sacked with len := 0#usize },
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
     incarnation.recv_cold := { conn.RecvCold.EMPTY with
       consumed := next, ts_recent_at := if stamp.isSome then now else conn.RecvCold.EMPTY.ts_recent_at },
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
@@ -1951,7 +1951,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.recv := { c.incarnation.recv with
       irs := irsU64, next := nxtU64, edge := nxtU64, urgent := nxtU64,
       unacknowledged := 0#u8, fin := false },
-    early := { c.early with len := 0#usize },
+    early := { c.early with len := 0#usize, dropped := 0#u64 },
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := cg0,
@@ -1965,7 +1965,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
       r1_advised := false, negative_advice_owed := false },
     incarnation.karn := { c.incarnation.karn with active := false }, incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
     incarnation.send_cold := conn.SendCold.EMPTY, incarnation.has_rx_ack_window := false, incarnation.last_rx_ack_window := 0#u16,
-    sacked := { c.sacked with len := 0#usize },
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
     incarnation.recv_cold := { conn.RecvCold.EMPTY with consumed := nxtU64 },
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, _, hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
@@ -2121,7 +2121,7 @@ structure ReopenNativeFacts
   send_fin : c'.send.fin = conn.Fin.None
   send_buffer : c'.send_buffer = { c.send_buffer with start := 0#usize, len := 0#usize }
   send_cold : c'.send_cold = { conn.SendCold.EMPTY with ts_offset := c.send_cold.ts_offset }
-  sacked : c'.sacked = { c.sacked with len := 0#usize }
+  sacked : c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 }
   recv_irs : c'.recv.irs.val = seq.CYCLE.val + seg.seq.val
   recv_next : c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1
   recv_urgent : c'.recv.urgent = c'.recv.next
@@ -2137,7 +2137,7 @@ structure ReopenNativeFacts
   no_rx_ack_window : c'.has_rx_ack_window = false
   last_rx_ack_window : c'.last_rx_ack_window = 0#u16
   recv_buffer : c'.recv_buffer = { c.recv_buffer with start := 0#usize, len := 0#usize }
-  recv_early : c'.early = { c.early with len := 0#usize }
+  recv_early : c'.early = { c.early with len := 0#usize, dropped := 0#u64 }
   edge_ge : c'.recv.next.val ≤ c'.recv.edge.val
   edge_diff : c'.recv.edge.val - c'.recv.next.val ≤ 1073725440
   edge_scaled : c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val
