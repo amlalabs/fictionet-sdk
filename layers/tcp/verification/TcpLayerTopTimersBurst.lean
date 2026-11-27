@@ -448,6 +448,44 @@ theorem rowSendProgress_lt {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   have he := hexp seq.LIMIT.val
   omega
 
+/-- The retry budget counts each outbound MSS that preparation can use.
+A tentative reopen includes its saved TIME-WAIT row so restoring it
+cannot increase the budget. -/
+def rowMssBudget {B E : Type} (row : conn.Conn B E) : Nat :=
+  (match row.incarnation.state with
+    | .Closed | .Listen => 0
+    | _ => row.incarnation.agreed.send_mss.val) +
+  ((row.reopen.saved.map fun saved => saved.agreed.send_mss.val).getD 0)
+
+theorem rowMssBudget_le {B E : Type} (row : conn.Conn B E) :
+    rowMssBudget row ≤ 2 * U64.max := by
+  have live : row.incarnation.agreed.send_mss.val ≤ U64.max := by scalar_tac
+  unfold rowMssBudget
+  cases saved : row.reopen.saved with
+  | none => cases row.incarnation.state <;> simp_all <;> omega
+  | some old =>
+    have savedBound : old.agreed.send_mss.val ≤ U64.max := by scalar_tac
+    cases row.incarnation.state <;> simp_all <;> omega
+
+theorem rowMssBudget_eq {B E : Type} {before after : conn.Conn B E}
+    (state : after.incarnation.state = before.incarnation.state)
+    (mss : after.incarnation.agreed.send_mss = before.incarnation.agreed.send_mss)
+    (saved : after.reopen.saved = before.reopen.saved) :
+    rowMssBudget after = rowMssBudget before := by
+  unfold rowMssBudget
+  rw [state, mss, saved]
+
+theorem rowMssBudget_live_lt {B E : Type} {before after : conn.Conn B E}
+    (tuple : HasFourTuple before.incarnation.state)
+    (state : after.incarnation.state = before.incarnation.state)
+    (mss : after.incarnation.agreed.send_mss.val < before.incarnation.agreed.send_mss.val)
+    (saved : after.reopen.saved = before.reopen.saved) :
+    rowMssBudget after < rowMssBudget before := by
+  unfold rowMssBudget
+  rw [state, saved]
+  cases live : before.incarnation.state <;>
+    first | exact Nat.add_lt_add_right mss _ | simp [HasFourTuple, live] at tuple
+
 /-! ## Host-level `burst` definition and tier bounds -/
 
 section BurstDef
@@ -471,6 +509,52 @@ def L6 (s : Tcp M Bf Rn Rw Ow) : Nat := seq.FAR.val - s.clock.val
 /-- 6-level lexicographic `burst` measure for Clauses 5 & 6 of `Phase4Timers.progress_step`. -/
 noncomputable def burst (s : Tcp M Bf Rn Rw Ow) : Nat :=
   lex6 B1 B2 B3 B4 B5 (L6 s) (L5 s) (L4 mem s) (L3 mem s) (L2 mem s) (L1 mem s)
+
+def B_MSS : Nat := Usize.max * (2 * U64.max) + 1
+
+noncomputable def mssBudget (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  sumRows mem s.rows rowMssBudget
+
+/-- A path-MTU retry consumes MSS budget while keeping every earlier tier. -/
+noncomputable def retryBurst (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  burst mem s * B_MSS + mssBudget mem s
+
+theorem mssBudget_lt (s : Tcp M Bf Rn Rw Ow) : mssBudget mem s < B_MSS :=
+  Nat.lt_succ_of_le (sumRows_le_mul mem s.rows rowMssBudget _ rowMssBudget_le)
+
+theorem retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
+    (previous : burst mem s' ≤ burst mem s) (mss : mssBudget mem s' ≤ mssBudget mem s) :
+    retryBurst mem s' ≤ retryBurst mem s :=
+  lex2_le previous mss
+
+theorem retryBurst_lt_of_burst {s s' : Tcp M Bf Rn Rw Ow}
+    (previous : burst mem s' < burst mem s) : retryBurst mem s' < retryBurst mem s :=
+  lex2_lt_left previous (mssBudget_lt mem s')
+
+theorem burst_le_of_retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
+    (bound : retryBurst mem s' ≤ retryBurst mem s) : burst mem s' ≤ burst mem s := by
+  by_contra larger
+  exact (not_lt_of_ge bound) (retryBurst_lt_of_burst mem (Nat.lt_of_not_ge larger))
+
+theorem retryBurst_lt_of_mss {s s' : Tcp M Bf Rn Rw Ow}
+    (previous : burst mem s' = burst mem s) (mss : mssBudget mem s' < mssBudget mem s) :
+    retryBurst mem s' < retryBurst mem s := by
+  unfold retryBurst
+  rw [previous]
+  exact Nat.add_lt_add_left mss _
+
+theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
+    {before after : conn.Conn Bf Rn}
+    (oldCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (newCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n)
+    (bound : i.val < n.val)
+    (oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some before))
+    (newRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i = ok (some after))
+    (other : ∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+    mssBudget mem s' + rowMssBudget before = mssBudget mem s + rowMssBudget after :=
+  sumRows_update mem s.rows s'.rows rowMssBudget n i before after
+    oldCount newCount bound oldRead newRead other
 
 theorem L1_lt (s : Tcp M Bf Rn Rw Ow) : L1 mem s < B1 := by
   unfold L1 B1
@@ -744,18 +828,18 @@ private theorem owe_with_burst_fields
       have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
       obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, le_of_eq hiv⟩
 
-theorem offer_reset_burst_le
+theorem offer_reset_burst_and_retry_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
     (hat : at_.val < n.val)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
-    burst mem s1 ≤ burst mem s := by
+    burst mem s1 ≤ burst mem s ∧ retryBurst mem s1 ≤ retryBurst mem s := by
   unfold Tcp.offer_reset at h
   obtain ⟨places, _, h⟩ := bind_ok_inv h
   dsimp only at h
   split at h
-  · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1; exact le_refl _
+  · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1; exact ⟨le_refl _, le_refl _⟩
   · by_cases hgt : s.clock.val < now.val
     · rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
       have hst_clk : (stepped s now).clock.val = now.val := by
@@ -789,7 +873,8 @@ theorem offer_reset_burst_le
             subst hs1_eq
             obtain ⟨_, hclk2, _, _, _⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
             change s2.clock.val = now.val; rw [hclk2]; exact hst_clk
-      exact Nat.le_of_lt (burst_lt_of_clock_gt mem (by omega))
+      have lowers := burst_lt_of_clock_gt mem (s := s) (s' := s1) (by omega)
+      exact ⟨Nat.le_of_lt lowers, Nat.le_of_lt (retryBurst_lt_of_burst mem lowers)⟩
     · rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
       have hstep_eq : stepped s now = s := by
         unfold stepped; have hng : ¬ (now > s.clock) := hgt; simp [hng]
@@ -802,17 +887,24 @@ theorem offer_reset_burst_le
         rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
         have : { s with rows := back0 none } = s := by rw [hbn]
         rw [this]
+        exact ⟨le_refl _, le_refl _⟩
       | some row =>
         cases hr : row.reset with
         | None =>
           simp only [hr] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
           obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-          exact burst_le_of_row_update mem (s := s) (s' := { s with rows := back0 (some row) })
-            rfl (le_refl _) (le_refl _) hcnt (hc1.trans hcnt) hat hrow0
-            (by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = _; rw [hread1 at_]; simp)
-            (fun j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj])
-            (rowBurstLe_refl s.clock row)
+          have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row) := by
+            rw [hread1 at_]; simp
+          have other j (hj : j ≠ at_) :
+              mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) j =
+              mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+            rw [hread1 j]; simp [hj]
+          have previous := burst_le_of_row_update mem (s := s) (s' := { s with rows := back0 (some row) })
+            rfl (le_refl _) (le_refl _) hcnt (hc1.trans hcnt) hat hrow0 selected other (rowBurstLe_refl s.clock row)
+          have mss := mssBudget_update mem (s := s) (s' := { s with rows := back0 (some row) })
+            hcnt (hc1.trans hcnt) hat hrow0 selected other
+          exact ⟨previous, retryBurst_le mem previous (by omega)⟩
         | Owed ends sq tos hop ts_p ts_v ts_e =>
           simp only [hr] at h
           obtain ⟨⟨st', b⟩, hst', h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -869,7 +961,20 @@ theorem offer_reset_burst_le
             unfold L5
             change (if s2.deferred_mask ≠ 0#u8 ∧ s2.deferred_at.val < s2.clock.val then 1 else 0) ≤ _
             rw [hdm2, hda2, hclk2]
-          exact burst_le_of_eq_or_lt mem hclk2' hL5 hL4 hL3 hL2 hL1
+          have previous := burst_le_of_eq_or_lt mem hclk2' hL5 hL4 hL3 hL2 hL1
+          have mss := mssBudget_update mem (s := s) (s' := { s2 with prepared := Prepared.Reset })
+            hcnt hcnt2 hat hrow0 hhr2 hother
+          have same : rowMssBudget r2 = rowMssBudget row := rfl
+          exact ⟨previous, retryBurst_le mem previous (by omega)⟩
+
+theorem offer_reset_burst_le
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize) (n : Usize)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (hat : at_.val < n.val)
+    (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
+    burst mem s1 ≤ burst mem s :=
+  (offer_reset_burst_and_retry_le mem hRows s s1 at_ now o n hcnt hat h).1
 
 theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hp : s.prepared = Prepared.Reset)

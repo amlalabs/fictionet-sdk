@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
+public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -53,6 +54,69 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::backoff_waiting_first]:
+    Source: 'layers/tcp/src/output.rs' -/
+def output.Conn.backoff_waiting_first
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) (syn : Bool) :
+  Result (conn.Conn B E)
+  := do
+  let t ←
+    fictionet_core.rtt.Tcp.expire self.incarnation.rtt_config
+      self.incarnation.rtt syn
+  let i ←
+    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with rtt := t } }
+  let i1 ← lift (core.num.U64.saturating_add now i)
+  let b ←
+    alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                timers := { self.incarnation.timers with retransmit := i1 },
+                rtt := t
+            }
+      }
+  if b
+  then
+    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                timers := { self.incarnation.timers with retransmit := i1 },
+                rtt := t
+            }
+      }
+  else
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                timers := { self.incarnation.timers with retransmit := i1 },
+                rtt := t
+            }
+      }
+
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::retransmit_timeout]:
     Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.retransmit_timeout
@@ -273,37 +337,9 @@ def output.Conn.retransmit_timeout
   else
     if self1.incarnation.send.max = self1.incarnation.send.una
     then
-      let t ←
-        fictionet_core.rtt.Tcp.expire self1.incarnation.rtt_config
-          self1.incarnation.rtt (self1.incarnation.send.una =
-          self1.incarnation.send.iss)
-      let i2 ←
-        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    cold_mask := i1,
-                    rtt := t,
-                    retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          retransmissions := i,
-                          r1_advised := b1,
-                          negative_advice_owed := b2
-                      }
-                },
-              settings := s1,
-              reports := r
-          }
-      let i3 ← lift (core.num.U64.saturating_add now i2)
-      ok
+      output.Conn.backoff_waiting_first coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
         {
           self1
             with
@@ -312,8 +348,6 @@ def output.Conn.retransmit_timeout
                 self1.incarnation
                   with
                   cold_mask := i1,
-                  timers := { self1.incarnation.timers with retransmit := i3 },
-                  rtt := t,
                   retrans :=
                     {
                       self1.incarnation.retrans
@@ -325,7 +359,7 @@ def output.Conn.retransmit_timeout
               },
             settings := s1,
             reports := r
-        }
+        } now (self1.incarnation.send.una = self1.incarnation.send.iss)
     else
       let r1 ←
         assemble.Runs.clear coreconvertAsRefESliceRunInst
