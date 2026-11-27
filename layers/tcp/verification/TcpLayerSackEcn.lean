@@ -2625,6 +2625,85 @@ private theorem arrive_text_ecn_eq
     rw [← ok_inj h, hm, h4, h3.1, h2.1, h1.1]
   · rw [← ok_inj h, h3.1, h2.1, h1.1]
 
+/-- A SYN-RECEIVED row with nothing sent past SND.UNA never answers an ACK
+with `Go`: SEG.ACK past SND.MAX is dropped, and one at or below SND.UNA = SND.MAX
+is reset. -/
+private theorem arrive_ack_with_flat_not_go
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c2 : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (state : c.incarnation.state = .SynReceived) (flat : c.incarnation.send.una = c.incarnation.send.max)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2)) : False := by
+  unfold arrive.Conn.arrive_ack_with at h
+  obtain ⟨ack, -, h⟩ := bind_ok_inv h
+  obtain ⟨low, -, h⟩ := bind_ok_inv h
+  split at h
+  · cases (Prod.mk.inj (ok_inj h)).1
+  · rename_i inside
+    simp only [state, bind_ok, uncurry_apply_pair, Bool.true_and] at h
+    have below : ack ≤ c.incarnation.send.una := by
+      rw [flat]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at inside
+      exact le_of_not_gt inside.2
+    simp only [below, decide_true, ↓reduceIte] at h
+    cases (Prod.mk.inj (ok_inj h)).1
+
+/-- The SYN-RECEIVED row whose SYN,ACK has not gone is in SYN-RECEIVED with
+SND.UNA = SND.MAX. -/
+private theorem syn_ack_unsent_true
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (h : user.Conn.syn_ack_unsent iR iM eR eM c = ok true) :
+    c.incarnation.state = .SynReceived ∧ c.incarnation.send.una = c.incarnation.send.max := by
+  unfold user.Conn.syn_ack_unsent at h
+  cases hs : c.incarnation.state <;> simp [hs] at h
+  exact ⟨rfl, h.2.trans h.1.symm⟩
+
+/-- Taking a crossed SYN,ACK's options leaves the ECN state as it was. -/
+private theorem crossing_syn_ack_ecn
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (stamps : Option (U32 × U32)) (windowScale : Option U8)
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c') :
+    c'.incarnation.ecn = c.incarnation.ecn := by
+  unfold arrive.Conn.crossing_syn_ack at h
+  cases hc : c.incarnation.send_cold.crossing <;>
+    simp only [hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+  · rw [← ok_inj h]
+  · rw [← ok_inj h]
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _, _, _, _, _⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ c' h
+    rw [hm]
+
+/-- Without the `Arrived` mark, taking a crossed SYN,ACK's options changes
+nothing. -/
+private theorem crossing_syn_ack_unmarked
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (stamps : Option (U32 × U32)) (windowScale : Option U8)
+    (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
+    arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c := by
+  unfold arrive.Conn.crossing_syn_ack
+  cases hc : c.incarnation.send_cold.crossing
+  case Arrived => exact absurd hc unmarked
+  all_goals
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    rw [← hc]
+
+/-- An awaited crossing has its crossing `Awaited`. -/
+private theorem crossing_awaited_true
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (h : arrive.Conn.crossing_awaited iR iM eR eM c = ok true) :
+    c.incarnation.send_cold.crossing = .Awaited := by
+  unfold arrive.Conn.crossing_awaited at h
+  cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing <;>
+    simp [hs, hc] at h ⊢
+
 /-- RFC 3168 §§6.1.3, 6.1.5: when an acceptable, PAWS-valid, non-RST, non-SYN
 segment marked with IP CE (`ce = true`) arrives on an ECN-agreed connection in
 `arrive_open_with` (without TIME-WAIT reopen and without being rejected by ACK
@@ -2656,6 +2735,7 @@ theorem arrive_open_with_ce_ece_rfc
   unfold arrive.Conn.arrive_open_with at h
   simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
+  obtain ⟨aw, haw, h⟩ := bind_ok_inv h
   obtain ⟨has_ack, hack_eq, h⟩ := bind_ok_inv h
   rw [hc_ecn] at h
   simp only [bind_ok, uncurry_apply_pair, Bool.true_and, Bool.or_true, ↓reduceIte] at h
@@ -2669,7 +2749,29 @@ theorem arrive_open_with_ce_ece_rfc
     | mk _ _ _ _ _ _ _ ecn_v =>
       rw [h_ag] at hc_ecn; dsimp only at hc_ecn; subst hc_ecn; rfl
   rw [hag] at h
-  change arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes decoded.options.sack decoded.options.sack_len true = ok (reply, c') at h
+  obtain ⟨⟨mid, rep⟩, hdisp, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨⟨r1, s1⟩, hgw, hdisp⟩ := bind_ok_inv hdisp
+  simp only [uncurry_apply_pair] at hdisp
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hdisp)
+  suffices core : ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → s1.incarnation.ecn.ece_owed = true) ∧
+      ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → s1 = c) by
+    cases aw
+    · simp only [Bool.false_eq_true, ↓reduceIte] at h
+      rw [← (Prod.mk.inj (ok_inj h)).2]; exact core
+    · simp only [↓reduceIte] at h
+      obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
+      rw [← (Prod.mk.inj (ok_inj h)).2]
+      refine ⟨fun ack => ?_, fun noAck => ?_⟩
+      · rw [crossing_syn_ack_ecn iR iM eR eM _ _ _ _ hfin]; exact core.1 ack
+      · rw [core.2 noAck] at hfin
+        have awaited := crossing_awaited_true iR iM eR eM c haw
+        rw [crossing_syn_ack_unmarked iR iM eR eM c _ _ (by rw [awaited]; intro e; cases e)] at hfin
+        exact (ok_inj hfin).symm
+  change arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes decoded.options.sack decoded.options.sack_len true = ok (r1, s1) at hgw
+  clear h
+  replace h := hgw
+  clear hgw
   unfold arrive.Conn.arrive_open_general_with at h
   obtain ⟨has_rst, hrst, h⟩ := bind_ok_inv h
   have hrst_f : has_rst = false := by
@@ -2680,6 +2782,7 @@ theorem arrive_open_with_ce_ece_rfc
     rw [hb, hbit] at hrst; exact (ok_inj hrst).symm
   subst hrst_f
   simp only [Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨u, hu, h⟩ := bind_ok_inv h
   obtain ⟨⟨s_st, b1⟩, hst_eq, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hst_id : s_st = c.incarnation.agreed.stamps ∧ (b1 = true ↔ c.incarnation.agreed.stamps = .On) := by
@@ -2692,7 +2795,7 @@ theorem arrive_open_with_ce_ece_rfc
     · cases hseg : seg.stamps
       · exact False.elim (hno_missing_ts ⟨hb1_iff.mp hb1, hseg⟩)
       · rfl
-  simp only [hmiss_f, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [hmiss_f, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
   have hceq2 : ({ c with incarnation := { c.incarnation with
     agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } } : conn.Conn B E) = c := rfl
   rw [hceq2] at h
@@ -2729,6 +2832,11 @@ theorem arrive_open_with_ce_ece_rfc
       cases noAck
     simp only [ha, ↓reduceIte] at h
     obtain ⟨c2, hc2, hc2_ecn, hc2_ftw⟩ := hack_go (ha ▸ hack_eq2.symm)
+    cases u
+    case true =>
+      obtain ⟨state, flat⟩ := syn_ack_unsent_true iR iM eR eM c hu
+      exact (arrive_ack_with_flat_not_go iR iM eR eM c c2 seg _ _ state flat hc2).elim
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [hc2, bind_ok] at h
     simp only [uncurry_apply_pair, bind_ok, ↓reduceIte] at h
     obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
