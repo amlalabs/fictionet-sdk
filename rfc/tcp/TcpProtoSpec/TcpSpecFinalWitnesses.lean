@@ -286,8 +286,9 @@ def smallData : Tx := mkTx 13 1001 5001 fAck (data := [1]) (opts := [.timestamps
 theorem rfc1191_6_4_cap_after_drop : smssCap pathCfg net tsAgreed dropped = 1248 := by
   decide +kernel
 
-/-- RFC 1191 §6.4 (values "derived from the PMTU" are "updated" when "the
-PMTU changes"), RFC 5681 §2: after the path drops below the recorded SMSS,
+/-- RFC 1191 §6.4 describes updating PMTU-derived values after a path
+MTU change. Under the SMSS definition of RFC 5681 §2, when the path drops
+below the recorded SMSS,
 data sent with no new congestion record is rejected. -/
 theorem rfc1191_6_4_stale_smss_rejected :
     ¬ CongestionRecordsOk pathCfg net tsAgreed (dropped ++ [.sent smallData sMore]) := by
@@ -309,10 +310,10 @@ def bcastAck : Arrival :=
 
 def rst : Segment := mkSeg lp rp 1001 0 fRst
 
-/-- Cold audit row 4 (RFC 1122 §4.2.5: "Silently discard seg to bcast/mcast
-addr", MUST; RFC 9293 §3.9.2.3: "this guidance is applicable to all incoming
-segments, not just SYNs"): in CLOSED, dropping the broadcast <ACK> with no
-reply is accepted (the old rule rejected it), and a reset is rejected. -/
+/-- RFC 1122 §4.2.5 summarizes the requirement to silently discard
+broadcast and multicast segments. RFC 9293 §3.9.2.3 applies it to all
+incoming segments. In CLOSED, dropping the broadcast <ACK> is accepted
+and a reset is rejected. -/
 theorem coldaudit_row4_closed_broadcast_ack :
     ClosedOk bcastAck none ∧ ¬ ClosedOk bcastAck (some rst) := by
   unfold ClosedOk
@@ -496,9 +497,9 @@ theorem rfc1191_6_4_repeat_ptb_retransmit_rejected :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [onPtb, ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; omega) | cases hj
 
-/-- RFC 6298 §5 still governs every other retransmission: the same resend
-with an arrival between the notification and it is not "in immediate
-response", and before one RTO it is rejected. -/
+/-- An arrival between the notification and the resend takes it
+outside the immediate response described in RFC 1191 §6.4. RFC 6298 §5
+applies, so the resend before one RTO is rejected. -/
 theorem rfc6298_5_late_ptb_retransmit_rejected :
     ¬ RetransmitTimingOk rtoStd agreed
       (ptbBase ++ [ptbAt 13, .received (mkRx 14 5001 1001 fAck 5001) rMore, .sent (small 15) sMore]) := by
