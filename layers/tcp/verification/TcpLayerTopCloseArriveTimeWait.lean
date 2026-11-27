@@ -378,7 +378,7 @@ structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (
     c'.ack_owed = true
   ece_ecn_off : x.d.action = .process → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
-private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
+theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
@@ -822,7 +822,7 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       exact (Nat.not_lt.mpr low high).elim
 
 
-private theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
+theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}

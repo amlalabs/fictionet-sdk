@@ -2141,7 +2141,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
 
 /-! ## Part 5: Complete `ArriveObl` for `Listen + SYN → SynReceived` -/
 
-private theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg}
@@ -2202,7 +2202,7 @@ private theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         · exact hnb.timers_wake_eq j rj hs_old }
 
-private theorem dueInv_after_listen_syn
+theorem dueInv_after_listen_syn
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
