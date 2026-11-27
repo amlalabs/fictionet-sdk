@@ -1065,6 +1065,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRfc
 @[default_target] lean_lib TcpLayerTopDataGeneralGoRttInputs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentClassify
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentArms
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRoute
 
 -- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
 @[default_target] lean_lib TcpLayerTopDataTakeFastRing
