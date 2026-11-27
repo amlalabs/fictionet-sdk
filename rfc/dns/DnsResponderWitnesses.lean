@@ -495,7 +495,7 @@ theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
   intro z hz
-  simp only [respTwo, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hz
+  simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
   · refine servedZoneRules_of (parent_triple ds_at_cut rfl (by decide)) ?_
     intro qn hqn _ _ c hc _
@@ -524,7 +524,7 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
   intro z hz
-  simp only [respTwo, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hz
+  simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
   · refine servedZoneRules_of (parent_triple zoneStructureP rfl (by decide)) ?_
     intro qn hqn _ _ c hc _
@@ -605,7 +605,7 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
   intro z hz
-  simp only [respTwo, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hz
+  simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
   · exact servedZoneRules_of (parent_triple ds_at_cut rfl (by decide)) (dsAtCutRules_of_type (by decide))
   · refine servedZoneRules_of (triple_inside zoneStructureC rfl (by decide) configuredC_no_cname
