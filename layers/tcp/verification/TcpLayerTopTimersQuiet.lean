@@ -2296,6 +2296,65 @@ private theorem closed_tickedQuiet (eff : U64) (r r' : conn.Conn Bf Rn)
   · simp only [conn.Timers.NONE]
     exact ⟨hlt, hlt, hlt, hlt, Or.inl hlt⟩
 
+private theorem idle_plan_frame
+    (row after : conn.Conn Bf Rn) (now : U64) (lowered : Bool)
+    (run : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok (lowered, after)) :
+    ∃ cwnd cc,
+      after = { row with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
+      cwnd.val ≤ row.incarnation.congestion.cwnd.val ∧
+      lowered = decide (cwnd < row.incarnation.congestion.cwnd) ∧
+      (lowered = true → ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
+        cwnd.val = limit.val) := by
+  unfold output.Conn.restart_after_idle at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨⟨cong, cc⟩, update, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  have ⟨loweredEq, afterEq⟩ := Prod.mk.inj (ok_inj run)
+  have changed : ∃ cwnd,
+      cong = { row.incarnation.congestion with cwnd := cwnd } ∧
+      cwnd.val ≤ row.incarnation.congestion.cwnd.val ∧
+      (cwnd < row.incarnation.congestion.cwnd →
+        ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
+          cwnd.val = limit.val) := by
+    have clamp {limit cwnd : U64}
+        (window : congestion.initial_window row.incarnation.congestion.mss = ok limit)
+        (minRun : seq.min64 limit row.incarnation.congestion.cwnd = ok cwnd) :
+        cwnd.val ≤ row.incarnation.congestion.cwnd.val ∧
+        (cwnd < row.incarnation.congestion.cwnd →
+          ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
+            cwnd.val = limit.val) := by
+      have hmin := min64_val minRun
+      refine ⟨by rw [hmin]; exact Nat.min_le_right _ _, ?_⟩
+      intro decreased
+      exact ⟨limit, window, by have : cwnd.val < row.incarnation.congestion.cwnd.val := decreased; omega⟩
+    cases algorithm : row.settings.algorithm <;> rw [algorithm] at update
+    · obtain ⟨result, run, write⟩ := bind_ok_inv update
+      have eq := (Prod.mk.inj (ok_inj write)).1
+      unfold congestion.idle_restart at run
+      split at run
+      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
+        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
+        exact ⟨cwnd, ((ok_inj run).trans eq).symm, clamp hlimit minimum⟩
+      · exact ⟨_, ((ok_inj run).trans eq).symm, Nat.le_refl _, fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
+    · obtain ⟨⟨result, _⟩, run, write⟩ := bind_ok_inv update
+      simp only [uncurry_apply_pair] at write
+      have eq := (Prod.mk.inj (ok_inj write)).1
+      unfold congestion.cubic_idle_restart at run
+      split at run
+      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
+        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
+        exact ⟨cwnd, (((Prod.mk.inj (ok_inj run)).1).trans eq).symm, clamp hlimit minimum⟩
+      · exact ⟨_, (((Prod.mk.inj (ok_inj run)).1).trans eq).symm, Nat.le_refl _,
+          fun impossible => (Nat.lt_irrefl _ impossible).elim⟩
+  obtain ⟨cwnd, congEq, bounded, clamp⟩ := changed
+  rw [congEq] at afterEq loweredEq
+  refine ⟨cwnd, cc, afterEq.symm, bounded, loweredEq.symm, ?_⟩
+  intro yes
+  exact clamp (of_decide_eq_true (loweredEq.trans yes))
+
 private theorem idle_retry_frame
     (row after : conn.Conn Bf Rn) (now : U64)
     (run : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2305,44 +2364,9 @@ private theorem idle_retry_frame
       after = { row with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } ∧
       congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
       cwnd.val = limit.val ∧ cwnd.val < row.incarnation.congestion.cwnd.val := by
-  unfold output.Conn.restart_after_idle at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨⟨cong, cc⟩, update, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  have ⟨reduced, afterEq⟩ := Prod.mk.inj (ok_inj run)
-  have window : cong.cwnd.val < row.incarnation.congestion.cwnd.val := of_decide_eq_true reduced
-  have changed : ∃ cwnd limit,
-      cong = { row.incarnation.congestion with cwnd := cwnd } ∧
-      congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
-      cwnd.val = limit.val := by
-    cases algorithm : row.settings.algorithm <;> rw [algorithm] at update
-    · obtain ⟨result, run, write⟩ := bind_ok_inv update
-      have eq := (Prod.mk.inj (ok_inj write)).1
-      unfold congestion.idle_restart at run
-      split at run
-      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
-        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
-        exact ⟨cwnd, limit, ((ok_inj run).trans eq).symm, hlimit, by
-          rw [← ((ok_inj run).trans eq), min64_val minimum] at window
-          rw [min64_val minimum]; omega⟩
-      · rw [← eq, ← ok_inj run] at window
-        exact (Nat.lt_irrefl _ window).elim
-    · obtain ⟨⟨result, _⟩, run, write⟩ := bind_ok_inv update
-      simp only [uncurry_apply_pair] at write
-      have eq := (Prod.mk.inj (ok_inj write)).1
-      unfold congestion.cubic_idle_restart at run
-      split at run
-      · obtain ⟨limit, hlimit, run⟩ := bind_ok_inv run
-        obtain ⟨cwnd, minimum, run⟩ := bind_ok_inv run
-        exact ⟨cwnd, limit, (((Prod.mk.inj (ok_inj run)).1).trans eq).symm, hlimit, by
-          rw [← (((Prod.mk.inj (ok_inj run)).1).trans eq), min64_val minimum] at window
-          rw [min64_val minimum]; omega⟩
-      · rw [← eq, ← (Prod.mk.inj (ok_inj run)).1] at window
-        exact (Nat.lt_irrefl _ window).elim
-  obtain ⟨cwnd, limit, congEq, hlimit, cap⟩ := changed
-  rw [congEq] at afterEq window
-  exact ⟨cwnd, cc, limit, afterEq.symm, hlimit, cap, window⟩
+  obtain ⟨cwnd, cc, frame, _, reduced, clamp⟩ := idle_plan_frame mem row after now true run
+  obtain ⟨limit, hlimit, atLimit⟩ := clamp rfl
+  exact ⟨cwnd, cc, limit, frame, hlimit, atLimit, of_decide_eq_true reduced.symm⟩
 
 private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array U8 32#usize)
     (built result : output.Built) (now : U64)
@@ -2458,6 +2482,7 @@ private theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf R
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
     ∃ limit, congestion.initial_window row.incarnation.congestion.mss = ok limit ∧
       after.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
+      after.incarnation.congestion.ssthresh = row.incarnation.congestion.ssthresh ∧
       after.incarnation.congestion.cwnd.val = limit.val ∧
       after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val ∧
       (TickedQuiet mem eff row → TickedQuiet mem eff after) := by
@@ -2465,9 +2490,9 @@ private theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf R
   obtain ⟨cwnd, cc, limit, frame, window, cap, reduced⟩ := idle_retry_frame mem selected after now retry
   rcases seated with rfl | ⟨start, sendCold, synState, rfl⟩
   · rw [frame]
-    exact ⟨limit, window, rfl, cap, reduced, fun quiet => quiet⟩
+    exact ⟨limit, window, rfl, rfl, cap, reduced, fun quiet => quiet⟩
   · rw [frame]
-    refine ⟨limit, window, rfl, cap, reduced, ?_⟩
+    refine ⟨limit, window, rfl, rfl, cap, reduced, ?_⟩
     intro quiet
     obtain ⟨ack, wake, rto, mss, reset, wakeEq⟩ := quiet
     refine ⟨ack, ?_, rto, mss, reset, wakeEq⟩
@@ -2835,7 +2860,7 @@ private theorem offerTail_none_quiet
         have ⟨rowEq, flagsEq⟩ := Prod.mk.inj pairEq
         rw [builtEq, rowEq, flagsEq] at second
         rw [again] at hplan
-        obtain ⟨limit, window, mssEq, cap, _, quiet⟩ :=
+        obtain ⟨limit, window, mssEq, _, cap, _, quiet⟩ :=
           plan_row_retry_facts mem eff eff2 row1 row3 s.key s.built b5_built hplan
         rcases (TcpLayerTopTimersEmitRow.plan_row_result _ _ _ _ row3 row4 s.key b5_built
           built4 eff2 flags second).2 with zero | ⟨one, _⟩ | retry
@@ -2843,7 +2868,7 @@ private theorem offerTail_none_quiet
             built4 flags heff2_ge (quiet hq) zero second
         · exact (noFrame one).elim
         · rw [retry] at second
-          obtain ⟨limit', window', _, cap', reduced, _⟩ :=
+          obtain ⟨limit', window', _, _, cap', reduced, _⟩ :=
             plan_row_retry_facts mem eff eff2 row3 row4 s.key b5_built built4 second
           -- The second planner cannot lower cwnd below the same restart window.
           rw [mssEq, window] at window'
@@ -3179,28 +3204,29 @@ private theorem offer_none_owed
     · simp only [hwfar, ↓reduceIte] at h
       exact offerTail_none_owed mem hRows s s1 at_ now row back0 h
 
-private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
+private def PlanRowRetains (after row : conn.Conn Bf Rn) (code : U8) : Prop :=
+  after.incarnation.ecn = row.incarnation.ecn ∧
+    after.incarnation.cold_mask = row.incarnation.cold_mask ∧
+    (code ≠ PLAN_AGAIN → after.incarnation.congestion = row.incarnation.congestion)
+
+private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
-    row3.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
-      row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val := by
+    PlanRowRetains row3 row res := by
   unfold plan_row at hplan
   obtain ⟨bsyn, _, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
-  have hcmp : row_p.incarnation.cold_mask = row.incarnation.cold_mask := by
+  have hcmp : PlanRowRetains row_p row res := by
     split at hrow_p
-    · unfold seat_syn_iss at hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      unfold user.Conn.seat_iss at hrow_p
-      simp only [lift, bind_ok] at hrow_p
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-      split at hrow_p
-      · obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p; obtain rfl := ok_inj hrow_p; rfl
-      · obtain rfl := ok_inj hrow_p; rfl
-    · obtain rfl := ok_inj hrow_p; rfl
+    · obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
+        TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
+      obtain rfl := ok_inj (seatedRun.symm.trans hrow_p)
+      rw [seatedEq]
+      exact ⟨rfl, rfl, fun _ => rfl⟩
+    · obtain rfl := ok_inj hrow_p
+      exact ⟨rfl, rfl, fun _ => rfl⟩
   obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Segment plan =>
@@ -3211,8 +3237,7 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
       let planned := row_p
       have unchanged : planned = row_p := rfl
       rw [← unchanged] at hplan
-      have hcmpPlanned := hcmp
-      change planned.incarnation.cold_mask = row.incarnation.cold_mask at hcmpPlanned
+      have hcmpPlanned : PlanRowRetains planned row res := hcmp
     case' pos =>
       rw [ite_eq_left hasText] at hplan
       obtain ⟨idle, _, hplan⟩ := bind_ok_inv hplan
@@ -3223,57 +3248,55 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
         let planned := row_p
         have unchanged : planned = row_p := rfl
         rw [← unchanged] at hplan
-        have hcmpPlanned := hcmp
-        change planned.incarnation.cold_mask = row.incarnation.cold_mask at hcmpPlanned
+        have hcmpPlanned : PlanRowRetains planned row res := hcmp
       case' pos =>
         rw [ite_eq_left idleDue] at hplan
         obtain ⟨⟨again, planned⟩, restart, hplan⟩ := bind_ok_inv hplan
         simp only [uncurry_apply_pair] at hplan
-        have hcmpPlanned : planned.incarnation.cold_mask = row.incarnation.cold_mask := by
-          unfold output.Conn.restart_after_idle at restart
-          obtain ⟨_, _, restart⟩ := bind_ok_inv restart
-          obtain ⟨_, _, restart⟩ := bind_ok_inv restart
-          obtain ⟨⟨_, _⟩, _, restart⟩ := bind_ok_inv restart
-          simp only [uncurry_apply_pair] at restart
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restart)
-          exact hcmp
+        obtain ⟨cwnd, cc, frame, bounded, lowered, _⟩ :=
+          idle_plan_frame mem row_p planned now again restart
+        have hcmpPlanned : PlanRowRetains planned row res := by
+          rw [frame]
+          refine ⟨hcmp.1, hcmp.2.1, fun noRepeat => ?_⟩
+          by_cases retry : again = true
+          · rw [ite_eq_left retry] at hplan
+            exact (noRepeat (Prod.mk.inj (ok_inj hplan)).1.symm).elim
+          · have noDecrease : ¬ cwnd.val < row_p.incarnation.congestion.cwnd.val := by
+              intro decreased
+              exact retry (lowered.trans (decide_eq_true decreased))
+            have retained : cwnd = row_p.incarnation.congestion.cwnd :=
+              UScalar.eq_of_val_eq (by omega)
+            rw [retained]
+            exact hcmp.2.2 noRepeat
         by_cases retry : again = true
         case' neg => rw [ite_eq_right retry] at hplan
         case' pos =>
           rw [ite_eq_left retry] at hplan
           obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
-          rw [hcmpPlanned]
+          exact hcmpPlanned
     all_goals
       split at hplan
       · simp only [lift, bind_ok] at hplan
         split at hplan
         · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
-          have hdef2 : (row2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (planned.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-            unfold arrive.Conn.check_retrans_r1_r2 at hcr
-            split at hcr
-            · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcr)
-              rfl
-            · obtain ⟨⟨_, _⟩, _, hcr⟩ := bind_ok_inv hcr
-              simp only [uncurry_apply_pair] at hcr
-              split at hcr
-              · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcr)
-                rfl
-              · obtain ⟨_, _, hcr⟩ := bind_ok_inv hcr
-                split at hcr
-                · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcr)
-                  rfl
-                · obtain ⟨_, _, hcr⟩ := bind_ok_inv hcr
-                  obtain ⟨⟨_, _⟩, _, hcr⟩ := bind_ok_inv hcr
-                  simp only [uncurry_apply_pair] at hcr
-                  split at hcr <;> obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcr) <;> rfl
+          have checked : PlanRowRetains row2 row res := by
+            obtain ⟨check, actual, call, refused, allowed⟩ :=
+              TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec _ _ _ _ planned now
+            have ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (call.symm.trans hcr))
+            rw [sameAllow, sameRow] at refused allowed
+            cases allow with
+            | false =>
+              rw [(refused rfl).2]
+              exact hcmpPlanned
+            | true => rwa [(allowed rfl).1]
           cases allow with
           | true =>
             simp only [↓reduceIte] at hplan
             obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
             obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
             cases o with
-            | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmpPlanned]
-            | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmpPlanned]
+            | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
+            | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
             obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
@@ -3281,27 +3304,27 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
             obtain ⟨ack, _, hplan⟩ := bind_ok_inv hplan
             cases ack with
             | none =>
-              obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmpPlanned]
+              obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
             | some ack =>
               obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
               obtain ⟨out, _, hplan⟩ := bind_ok_inv hplan
               cases out with
               | none =>
-                obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmpPlanned]
+                obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact checked
               | some built =>
                 simp only [lift, bind_ok] at hplan
                 obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
-                rw [hdef2, hcmpPlanned]
+                exact checked
         · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
           cases o with
-          | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hcmpPlanned]
-          | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hcmpPlanned]
+          | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
+          | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
       · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
         cases o with
-        | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hcmpPlanned]
-        | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hcmpPlanned]
+        | none => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
+        | some _ => simp only [lift, bind_ok] at hplan; obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmpPlanned
   | Held =>
     obtain ⟨row_h, hhold, hplan⟩ := bind_ok_inv hplan
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
@@ -3312,20 +3335,173 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
     obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
     obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
     obtain rfl := ok_inj hhold
-    have hap_cm : s_ap.incarnation.cold_mask = row_p.incarnation.cold_mask := by
+    have held : PlanRowRetains s_ap row res := by
       unfold output.Conn.arm_persist at hap
       split at hap
-      · obtain rfl := ok_inj hap; rfl
+      · obtain rfl := ok_inj hap; exact hcmp
       · obtain ⟨_, _, hap⟩ := bind_ok_inv hap
         split at hap
-        · obtain rfl := ok_inj hap; rfl
+        · obtain rfl := ok_inj hap; exact hcmp
         · obtain ⟨_, _, hap⟩ := bind_ok_inv hap
           split at hap
           · obtain ⟨_, _, hap⟩ := bind_ok_inv hap; simp only [lift, bind_ok] at hap
-            obtain rfl := ok_inj hap; rfl
-          · obtain rfl := ok_inj hap; rfl
-    rw [hap_cm, hcmp]
-  | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hcmp]
+            obtain rfl := ok_inj hap; exact hcmp
+          · obtain rfl := ok_inj hap; exact hcmp
+    exact held
+  | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
+
+/-- A retry leaves the sampled congestion state in the actual final row,
+including when the second planner prepares no segment. -/
+theorem plan_row_idle_record_readback (now : U64) (row restarted after : conn.Conn Bf Rn)
+    (key : Array U8 32#usize) (built retryBuilt finalBuilt : output.Built) (flags : U8)
+    (first : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now =
+        ok (PLAN_AGAIN, restarted, retryBuilt))
+    (second : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted key retryBuilt now =
+        ok (flags, after, finalBuilt)) :
+    flags ≠ PLAN_AGAIN ∧ after.incarnation.ecn = row.incarnation.ecn ∧
+      after.incarnation.congestion = restarted.incarnation.congestion ∧
+      after.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
+      after.incarnation.congestion.ssthresh = row.incarnation.congestion.ssthresh ∧
+      after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val := by
+  obtain ⟨limit, window, mss, threshold, atLimit, reduced, _⟩ :=
+    plan_row_retry_facts mem now now row restarted key built retryBuilt first
+  have final : flags ≠ PLAN_AGAIN := by
+    intro retry
+    have run := second
+    rw [retry] at run
+    obtain ⟨limit', window', _, _, atLimit', reduced', _⟩ :=
+      plan_row_retry_facts mem now now restarted after key retryBuilt finalBuilt run
+    rw [mss, window] at window'
+    rw [ok_inj window'] at atLimit
+    omega
+  have firstFrame := plan_row_readback mem row restarted key built retryBuilt now PLAN_AGAIN first
+  have finalFrame := plan_row_readback mem restarted after key retryBuilt finalBuilt now flags second
+  have congestion := finalFrame.2.2 final
+  refine ⟨final, finalFrame.1.trans firstFrame.1, congestion, ?_⟩
+  rw [congestion]
+  exact ⟨mss, threshold, reduced⟩
+
+/-- The selected planner retry supplies a single internal congestion
+sample at the planner clock. Its projection leaves the protocol trace alone. -/
+theorem plan_row_idle_record (now : U64) (row restarted after : conn.Conn Bf Rn)
+    (key : Array U8 32#usize) (built retryBuilt finalBuilt : output.Built) (flags : U8)
+    {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (est : established inc.agreed inc.proto = true)
+    (first : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now =
+        ok (PLAN_AGAIN, restarted, retryBuilt))
+    (second : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst restarted key retryBuilt now =
+        ok (flags, after, finalBuilt)) :
+    let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+      after.congestion.mss.val⟩
+    ∃ pc, congestionNow (entries inc.log) = some pc ∧
+      cv.cwnd < pc.cwnd ∧ cv.ssthresh = pc.ssthresh ∧ cv.smss = pc.smss ∧
+      proj (entries inc.log ++ [.congestion now.val cv]) = inc.proto ∧
+      congestionNow (entries inc.log ++ [.congestion now.val cv]) = some cv := by
+  obtain ⟨pc, known, cwnd, ssthresh, smss⟩ := (matched.cong_sync four est).1
+  obtain ⟨_, _, _, hmss, hssthresh, decrease⟩ :=
+    plan_row_idle_record_readback mem now row restarted after key built retryBuilt finalBuilt flags first second
+  dsimp only
+  refine ⟨pc, known, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [cwnd]; exact decrease
+  · rw [ssthresh]; exact congrArg UScalar.val hssthresh
+  · rw [smss]; exact congrArg UScalar.val hmss
+  · change _ = proj (entries inc.log)
+    simp [proj, List.filterMap_append, Entry.event?]
+  · simp [congestionNow, List.reverse_append]
+
+/-- Read a restart record from the row that the offer actually writes back.
+The output option is immaterial to the internal sample. -/
+theorem offer_tail_idle_record
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {out : Option Usize}
+    {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    {retryBuilt : output.Built}
+    {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst}
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    (slot : SlotSome mem s at_ row)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (est : established inc.agreed inc.proto = true)
+    (first : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
+        ok (PLAN_AGAIN, restarted, retryBuilt))
+    (run : offerTail mem s at_ now row back = ok (out, after)) :
+    ∃ final, SlotSome mem after at_ final ∧ after.clock = effNow s now ∧
+      let cv : CongestionVars := ⟨final.congestion.cwnd.val, final.congestion.ssthresh.val,
+        final.congestion.mss.val⟩
+      ∃ pc, congestionNow (entries inc.log) = some pc ∧
+        cv.cwnd < pc.cwnd ∧ cv.ssthresh = pc.ssthresh ∧ cv.smss = pc.smss ∧
+        proj (entries inc.log ++ [.congestion after.clock.val cv]) = inc.proto ∧
+        congestionNow (entries inc.log ++ [.congestion after.clock.val cv]) = some cv := by
+  have unchanged : ({ row with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = row := by
+    rw [← owes, ← noReset]
+  have clock : (if now > s.clock then ok (now, now) else ok (s.clock, s.clock)) =
+      ok (effNow s now, effNow s now) := by
+    unfold effNow
+    split <;> rfl
+  unfold offerTail at run
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, unchanged, clock, first] at run
+  obtain ⟨⟨built, selected, flags⟩, replan, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  change (if PLAN_AGAIN = PLAN_AGAIN then do
+    let (code, next, packet) ←
+      plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key retryBuilt (effNow s now)
+    ok (packet, next, code)
+  else ok (retryBuilt, restarted, PLAN_AGAIN)) = ok (built, selected, flags) at replan
+  rw [ite_eq_left rfl] at replan
+  obtain ⟨⟨_, _, _⟩, second, replan⟩ := bind_ok_inv replan
+  simp only [uncurry_apply_pair] at replan
+  have ⟨builtEq, pairEq⟩ := Prod.mk.inj (ok_inj replan)
+  have ⟨selectedEq, flagsEq⟩ := Prod.mk.inj pairEq
+  rw [builtEq, selectedEq, flagsEq] at second
+  have record := plan_row_idle_record mem (effNow s now) row restarted selected s.key s.built
+    retryBuilt built flags matched four est first second
+  have writeBack : after.rows = back (some selected) ∧ after.clock = effNow s now := by
+    split at run
+    · obtain rfl := (Prod.mk.inj (ok_inj run)).2
+      exact ⟨rfl, rfl⟩
+    · obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain rfl := (Prod.mk.inj (ok_inj run)).2
+      exact ⟨rfl, rfl⟩
+  obtain ⟨count, counted, bound, _⟩ := slot
+  obtain ⟨sameCount, readBack⟩ := rows.2.1 s.rows at_ row back read selected
+  refine ⟨selected, ⟨count, ?_, bound, ?_⟩, writeBack.2, ?_⟩
+  · rw [writeBack.1]
+    exact sameCount.trans counted
+  · rw [writeBack.1, readBack at_]
+    simp
+  · rw [writeBack.2]
+    exact record
+
+private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
+    (key : Array U8 32#usize) (built built' : output.Built) (now : U64) (res : U8)
+    (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
+    row3.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
+      row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val :=
+  congrArg (fun mask : U8 => mask.val &&& conn.COLD_DEFERRED.val)
+    (plan_row_readback mem row row3 key built built' now res hplan).2.1
 
 /-- `offerTail` returning `none` (nothing owed on the host, room for it) keeps
 `COLD_DEFERRED` on the row it planned. -/
@@ -4080,6 +4256,8 @@ theorem prepare_none_not_due {config : memory.Config} {key : Std.Array U8 32#usi
       ((tcpHostForm config.receive_bytes key).clock l now) :=
   fun h => h
 
+#print axioms plan_row_idle_record_readback
+#print axioms offer_tail_idle_record
 #print axioms build_some_of_plan
 #print axioms prepare_none_quiet
 #print axioms progress_clause4_quiet
