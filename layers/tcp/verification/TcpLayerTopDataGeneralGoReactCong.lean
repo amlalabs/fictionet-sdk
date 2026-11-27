@@ -1155,21 +1155,21 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
       rw [refresh_cold_mask_cong (iR := iR) (iM := iM) (eR := eR) (eM := eM) hd']
       exact hr4
 
-private theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}
+theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
   unfold arrive.Conn.update_window_scaled at h
   iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
 
-private theorem zwp_acked_cong {x d : conn.Conn B E}
+theorem zwp_acked_cong {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
   obtain ⟨cm, hrun, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM x
   rw [hrun] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-private theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
+theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
   unfold arrive.Conn.take_window at h
@@ -1184,7 +1184,7 @@ private theorem take_window_cong {x d : conn.Conn B E} {p u a w : U64}
     · rw [← ok_inj h]; exact a1
   · rw [← ok_inj h]; exact a1
 
-private theorem after_ack_cong {x d : conn.Conn B E} {st : arrive.Step}
+theorem after_ack_cong {x d : conn.Conn B E} {st : arrive.Step}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) (hst : x.state = .Established) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold := by
   obtain ⟨st', d', hrun, hnot, hfa⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
