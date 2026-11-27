@@ -937,6 +937,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 
 -- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
 @[default_target] lean_lib TcpLayerTopDataTakeFastRing
