@@ -978,4 +978,82 @@ theorem tail_sizes (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   · simp only [show (0#usize : Std.Usize).val = 0 from rfl] at hv2v
     rw [hhv, hv2v, hpart, hlenp, hql]; omega
 
+theorem forall₂_take {α β : Type} {R : α → β → Prop} :
+    ∀ (A : List α) (xs : List β) (n : Nat), List.Forall₂ R A xs →
+      List.Forall₂ R (A.take n) (xs.take n) := by
+  intro A xs n h
+  induction h generalizing n with
+  | nil => simp
+  | cons hr _ ih =>
+    cases n with
+    | zero => simp
+    | succ n => simp only [List.take_succ_cons]; exact List.Forall₂.cons hr (ih n)
+
+/-- `emit` of a staged reply's question, answer and authority rows, OPT and
+the first `ar'.length` additional rows (a prefix `ar'` of its additional
+RRs), with TC clear: the encoding of that reply. -/
+theorem emit_staged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (rp : responder.write.Reply) (qs : List Dns.Question)
+    (an ns : List Dns.RR) (oo : Option Dns.Opt) (ar ar' : List Dns.RR) (count : Std.Usize)
+    (hs : Staged MI s rp qs an ns oo ar) (hpre : ar' <+: ar)
+    (hcount : count.val = rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + ar'.length)
+    (hfits : Dns.Wire.MessageFits (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo ar') ∧
+      Dns.SenderRules (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo ar'))
+    (out : Slice Std.U8)
+    (hout : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo ar')).length ≤ out.length)
+    (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ n sc' out', responder.write.Server.emit MI s Q rp false count out =
+        ok (.Reply n, { s with scratch := sc' }, out') ∧
+      n.val = (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+        Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo ar')).length ∧
+      (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
+        Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+          Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo ar') ∧
+      out'.length = out.length := by
+  obtain ⟨st, rows, hst, hrows, hstg, hmax, han, hns, har, hoo, hcnt, hq, -, hA, hN, hO, hR⟩ := hs
+  obtain ⟨tail, rfl⟩ := hpre
+  have hR' : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))) ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0)) + ar'.length)) ar' := by
+    have hsl : rows.val.slice ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))) ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0)) + ar'.length) =
+        (rows.val.slice ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))) ((rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0)) + rp.glue.val + rp.extra.val)).take ar'.length := by
+      unfold List.slice; rw [List.take_take]; congr 1; simp at har; omega
+    rw [hsl]
+    have := forall₂_take _ _ ar'.length hR
+    simpa using this
+  have hrmean : ∀ (A : List fictionet_proto_dns.dns_message.Record) (xs : List Dns.RR),
+      List.Forall₂ (RowFlat (st.val.take rp.staged.val)) A xs →
+      List.Forall₂ (DnsEncAccept.RMean (bytesOf st rp.staged.val)) A xs := by
+    intro A xs h
+    exact h.imp (fun r x hx => rMean_of_flat _ r x (by simpa using hx))
+  have hamean : ∀ (A : List fictionet_proto_dns.dns_message.Record) (xs : List Dns.RR),
+      List.Forall₂ (RowFlat (st.val.take rp.staged.val)) A xs →
+      List.Forall₂ (DnsEncAccept.AMean (bytesOf st rp.staged.val)) A (xs.map .rr) := by
+    intro A xs h
+    induction h with
+    | nil => exact List.Forall₂.nil
+    | cons hx _ ih =>
+      exact List.Forall₂.cons ⟨hx.1, rMean_of_flat _ _ _ (by simpa using hx)⟩ ih
+  have hD : List.Forall₂ (DnsEncAccept.AMean (bytesOf st rp.staged.val))
+      (rows.val.slice (rp.answers.val + rp.authorities.val) count.val) (addsOf oo ++ ar'.map .rr) := by
+    rw [hcount]
+    cases hopt : rp.opt with
+    | false =>
+      have hoo' : oo = none := by cases oo <;> simp_all
+      subst hoo'
+      simp only [hopt, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hR' ⊢
+      simpa [addsOf] using hamean _ _ hR'
+    | true =>
+      obtain ⟨o, rfl⟩ : ∃ o, oo = some o := by cases oo <;> simp_all
+      obtain ⟨hlt, hom, -⟩ := hO o rfl
+      simp only [hopt, ↓reduceIte] at hR' ⊢
+      rw [slice_cons_at _ (rp.answers.val + rp.authorities.val) (rp.answers.val + rp.authorities.val + 1 + ar'.length) (by omega) (by
+        simp only [Slice.length, hopt, ↓reduceIte] at hcnt; simp at har; omega)]
+      exact List.Forall₂.cons hom (hamean _ _ hR')
+  have hcnt' : count.val ≤ rows.length := by rw [hcount]; simp at har; omega
+  exact emit_gen MI s Q rp false count out st rows (bytesOf st rp.staged.val) _ hst hstg hmax hrows hcnt'
+    (by rw [hcount]; omega) (by simp) rfl hq (hrmean _ _ hA) (hrmean _ _ hN) hD hfits hout hout'
+
 end DnsResponderFinish
