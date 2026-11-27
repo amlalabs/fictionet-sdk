@@ -2151,6 +2151,102 @@ private theorem offer_window_le_room {B E : Type}
     have heq_ed : c.recv.edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
     rw [← heq_ed, hed0]; omega
 
+private theorem start_sending_listen_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c s1 : conn.Conn B E)
+    (hlis : c.state = .Listen) (hs1 : user.Conn.start_sending bR bM eR eM c = ok s1) :
+    (RttProofs.config s1.rtt_config).Valid ∧
+    (RttProofs.tcp s1.rtt).Bounded ∧
+    1000 ≤ s1.rtt.rto.val ∧ s1.rtt.rto.val ≤ 60000 ∧
+    1000 ≤ s1.rtt_config.minimum.val ∧
+    s1.send.iss = seq.CYCLE ∧ s1.ends = c.ends ∧ s1.now = c.now ∧
+    s1.agreed.receive_shift.val ≤ 14 ∧
+    s1.recv_buffer.storage = c.recv_buffer.storage ∧ s1.recv_buffer.len = 0#usize ∧
+    s1.keep_alive_from = c.now ∧ s1.retrans.una_since = c.now ∧
+    s1.outstanding_since = c.now ∧ s1.last_heard = c.now ∧
+    s1.timers.idle = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧ s1.user_timeout_at = seq.FAR ∧
+    s1.keep_alive_owed = conn.KeepAlive.No ∧ s1.probes_unanswered = 0#u8 ∧
+    s1.opened = c.opened ∧ s1.reopen = c.reopen ∧ s1.nagle = c.nagle ∧
+    s1.idle = (if (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR then .Off else .On) ∧ s1.ack_delay_ms = c.ack_delay_ms ∧
+    s1.keep_alive_ms = c.keep_alive_ms ∧ s1.user_timeout_ms = c.user_timeout_ms ∧
+    s1.settings.r2_ms = c.settings.r2_ms ∧ s1.tos = c.tos ∧ s1.hop_limit = c.hop_limit ∧
+    s1.challenge = c.challenge ∧ s1.settings.algorithm = c.settings.algorithm ∧
+    s1.ecn.ece_owed = false ∧ s1.ecn.cwr_owed = false ∧ s1.ecn.timer_hold = false ∧
+    s1.ecn.reduced_until = 0#u64 ∧ s1.karn.active = false ∧
+    s1.recv_cold.urgent_signaled = false ∧
+    s1.retrans.probe_since = seq.FAR ∧
+    s1.retrans.negative_advice_owed = false ∧
+    s1.probe_answered = conn.Answered.No ∧
+    s1.has_rx_ack_window = false ∧
+    s1.recv.unacknowledged = 0#u8 ∧
+    s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    s1.rtt.rto.val = 1000 ∧
+    s1.rtt.short_syn_timeout = false ∧
+    s1.send_cold.ts_bytes = 0#u32 ∧
+    s1.send_cold.ts_bytes_at = 0#u64 ∧
+    s1.send_cold.urgent_active = false ∧
+    s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
+    s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ s1.settings = c.settings ∧
+    s1.incarnation.tw_at_far = c.incarnation.tw_at_far := by
+  unfold user.Conn.start_sending at hs1
+  obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+  have hstart_eq : start = seq.CYCLE :=
+    UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
+  rw [hseat, bind_ok] at hs1
+  unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
+  simp only [bind_ok, lw.as_ref] at hs1
+  obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
+  rw [hsh, bind_ok] at hs1
+  obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
+  have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
+  have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
+    unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
+    exact (ok_inj htc).symm
+  have htc_min : 1000 ≤ tc.minimum.val := by
+    have : (RttProofs.config tc).minimum = 1000 := by rw [htc_cfg]
+    simpa [RttProofs.config] using this.ge
+  obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
+  have hrt_sst : rt.short_syn_timeout = false := by
+    unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
+    exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
+  rw [htc, bind_ok, hrt, bind_ok] at hs1
+  obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
+    (by simp [conn.DEFAULT_MSS_V4])
+  rw [hcg0, bind_ok] at hs1
+  simp only [lift, bind_ok] at hs1
+  have settle (row : conn.Conn B E) :
+      alive.Conn.settle_idle bR bM eR eM row =
+        ok { row with incarnation.idle :=
+          if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
+    unfold alive.Conn.settle_idle
+    simp only [lift, bind_ok]
+    split <;> rename_i h <;> simp only [h, ↓reduceIte]
+  rw [settle, bind_ok] at hs1
+  unfold alive.Conn.start_idle at hs1
+  obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
+  rw [harm, bind_ok] at hs1
+  obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)
+  obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+  rw [hm1] at hs1
+  have hrto_val : rt.rto.val = 1000 := by
+    have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by rw [hrt_eq]; rfl
+    have hinit : (RttProofs.config tc).initialRto = 1000 := by rw [htc_cfg]
+    exact hr.trans hinit
+  have htc_repr : (RttProofs.config tc).Representable := by
+    rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
+  have hrbnd : (RttProofs.tcp rt).Bounded := by
+    rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
+  have hge1000 : 1000 ≤ rt.rto.val := by omega
+  have hle60000 : rt.rto.val ≤ 60000 := by omega
+  obtain rfl := ok_inj hs1
+  refine ⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
+    rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
+    (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
+    (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
+    (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl, rfl, rfl⟩
+
 theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2247,97 +2343,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have same := ok_inj run
     subst actual
     exact empty
-  have hs1_facts :
-      (RttProofs.config s1.rtt_config).Valid ∧
-      (RttProofs.tcp s1.rtt).Bounded ∧
-      1000 ≤ s1.rtt.rto.val ∧ s1.rtt.rto.val ≤ 60000 ∧
-      1000 ≤ s1.rtt_config.minimum.val ∧
-      s1.send.iss = seq.CYCLE ∧ s1.ends = ends ∧ s1.now = now ∧
-      s1.agreed.receive_shift.val ≤ 14 ∧
-      s1.recv_buffer.storage = c.recv_buffer.storage ∧ s1.recv_buffer.len = 0#usize ∧
-      s1.keep_alive_from = now ∧ s1.retrans.una_since = now ∧
-      s1.outstanding_since = now ∧ s1.last_heard = now ∧
-      s1.timers.idle = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧ s1.user_timeout_at = seq.FAR ∧
-      s1.keep_alive_owed = conn.KeepAlive.No ∧ s1.probes_unanswered = 0#u8 ∧
-      s1.opened = c.opened ∧ s1.reopen = c.reopen ∧ s1.nagle = c.nagle ∧
-      s1.idle = (if (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR then .Off else .On) ∧ s1.ack_delay_ms = c.ack_delay_ms ∧
-      s1.keep_alive_ms = c.keep_alive_ms ∧ s1.user_timeout_ms = c.user_timeout_ms ∧
-      s1.settings.r2_ms = c.settings.r2_ms ∧ s1.tos = c.tos ∧ s1.hop_limit = c.hop_limit ∧
-      s1.challenge = c.challenge ∧ s1.settings.algorithm = c.settings.algorithm ∧
-      s1.ecn.ece_owed = false ∧ s1.ecn.cwr_owed = false ∧ s1.ecn.timer_hold = false ∧
-      s1.ecn.reduced_until = 0#u64 ∧ s1.karn.active = false ∧
-      s1.recv_cold.urgent_signaled = false ∧
-      s1.retrans.probe_since = seq.FAR ∧
-      s1.retrans.negative_advice_owed = false ∧
-      s1.probe_answered = conn.Answered.No ∧
-      s1.has_rx_ack_window = false ∧
-      s1.recv.unacknowledged = 0#u8 ∧
-      s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-      s1.rtt.rto.val = 1000 ∧
-      s1.rtt.short_syn_timeout = false ∧
-      s1.send_cold.ts_bytes = 0#u32 ∧
-      s1.send_cold.ts_bytes_at = 0#u64 ∧
-      s1.send_cold.urgent_active = false ∧
-      s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
-      s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ s1.settings = c.settings ∧
-      s1.incarnation.tw_at_far = c.incarnation.tw_at_far := by
-    unfold user.Conn.start_sending at hs1
-    obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
-    have hstart_eq : start = seq.CYCLE :=
-      UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
-    rw [hseat, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lw.as_ref] at hs1
-    obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
-    rw [hsh, bind_ok] at hs1
-    obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
-    have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
-    have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
-      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
-      exact (ok_inj htc).symm
-    have htc_min : 1000 ≤ tc.minimum.val := by
-      have : (RttProofs.config tc).minimum = 1000 := by rw [htc_cfg]
-      simpa [RttProofs.config] using this.ge
-    obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
-    have hrt_sst : rt.short_syn_timeout = false := by
-      unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
-      exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
-    rw [htc, bind_ok, hrt, bind_ok] at hs1
-    obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
-      (by simp [conn.DEFAULT_MSS_V4])
-    rw [hcg0, bind_ok] at hs1
-    simp only [lift, bind_ok] at hs1
-    have settle (row : conn.Conn B E) :
-        alive.Conn.settle_idle bR bM eR eM row =
-          ok { row with incarnation.idle :=
-            if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
-      unfold alive.Conn.settle_idle
-      simp only [lift, bind_ok]
-      split <;> rename_i h <;> simp only [h, ↓reduceIte]
-    rw [settle, bind_ok] at hs1
-    unfold alive.Conn.start_idle at hs1
-    obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
-    rw [harm, bind_ok] at hs1
-    obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)
-    obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-    rw [hm1] at hs1
-    have hrto_val : rt.rto.val = 1000 := by
-      have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by rw [hrt_eq]; rfl
-      have hinit : (RttProofs.config tc).initialRto = 1000 := by rw [htc_cfg]
-      exact hr.trans hinit
-    have htc_repr : (RttProofs.config tc).Representable := by
-      rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
-    have hrbnd : (RttProofs.tcp rt).Bounded := by
-      rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
-    have hge1000 : 1000 ≤ rt.rto.val := by omega
-    have hle60000 : rt.rto.val ≤ 60000 := by omega
-    obtain rfl := ok_inj hs1
-    refine ⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
-      rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
-      (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
-      (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl, rfl, rfl⟩
+  have hs1_facts := start_sending_listen_readback bR bM eR eM lw prepared s1 hlis hs1
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
@@ -2386,6 +2392,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   rw [ha_step, bind_ok] at h
   have ha_mss : a.send_mss = s2.agreed.send_mss := by dsimp only [a]; split <;> rfl
   have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
+  have shiftBoundA : a.receive_shift.val ≤ 14 := by rw [ha_rs]; exact s2_rs
   have ha_st : a.stamps = s2.agreed.stamps := by dsimp only [a]; split <;> rfl
   have ha_sc : a.scaling = s2.agreed.scaling := by dsimp only [a]; split <;> rfl
   have receiveMss : a.receive_mss = s2.agreed.receive_mss := by
@@ -2410,9 +2417,14 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h
   have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
-    rw [s2_buffer]; dsimp only [s1_pre]; rw [s1_rbl]; exact Nat.zero_le _
+    rw [s2_buffer]
+    change s1.recv_buffer.len.val ≤ _
+    rw [s1_rbl]
+    exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
-    rw [s2_rcv]; dsimp only [s1_pre]; rw [ha_mss]
+    rw [s2_rcv]
+    change (i8.val - i8.val) + a.send_mss.val ≤ U64.max
+    rw [ha_mss]
     have hsm : s2.agreed.send_mss.val ≤ 1460 := by
       have h2 : netMaxMss ends.network ≤ 1460 := by cases ends.network <;> simp [netMaxMss]
       omega
@@ -2420,27 +2432,37 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     omega
   have h1u64 : (1#u64).val = 1 := rfl
   have hnxt0 : s2.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max := by
-    rw [s2_rcv]; dsimp only [s1_pre]
+    rw [s2_rcv]
+    change i8.val + 65535 * 2 ^ 14 ≤ U64.max
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
-    have : seg.seq.val < 2 ^ 32 := by scalar_tac
+    have seqBound : seg.seq.val < 2 ^ 32 := seg.seq.hBounds
     omega
   let s3 : conn.Conn B E := { accepted with incarnation.cold_mask := m }
   obtain ⟨edge', hoff, -, hnxt_le_ed, hed_le⟩ :=
-    offer_window_spec bR bM eR eM lw s3 hbuf0 (by rw [ha_rs]; exact s2_rs) hkept0 hnxt0
+    offer_window_spec bR bM eR eM lw s3 hbuf0 shiftBoundA hkept0 hnxt0
   have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv_buffer.storage).length := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-    have hsq_lt : seg.seq.val < 2 ^ 32 := by scalar_tac
-    have h0 := offer_window_le_room bR bM eR eM lw s3 edge'
-      (by dsimp only [s3, accepted]; rw [s2_buffer]; exact s1_rbl)
-      (by dsimp only [s3]; rw [s2_rcv])
-      (by dsimp only [s3]; rw [ha_rs]; exact s2_rs)
-      (by dsimp only [s3]; rw [s2_rcv]; dsimp only [s1_pre]; omega)
-      hoff
-    dsimp only [s3, accepted] at h0; rw [s2_rcv, s2_buffer] at h0; exact h0
+    have hsq_lt : seg.seq.val < 2 ^ 32 := seg.seq.hBounds
+    have empty : s2.recv_buffer.len = 0#usize := by
+      rw [s2_buffer]
+      exact s1_rbl
+    have zeroWindow : s2.recv.edge = s2.recv.next := by
+      rw [s2_rcv]
+    have beforeWrap : s2.recv.next.val < seq.LIMIT.val - 2 ^ 31 := by
+      rw [s2_rcv]
+      change i8.val < seq.LIMIT.val - 2 ^ 31
+      have one : (1#u64 : U64).val = 1 := rfl
+      clear * - hi8v hi7v hsq hcyc hsq_lt hlim one
+      omega
+    have room := offer_window_le_room bR bM eR eM lw s3 edge'
+      empty zeroWindow shiftBoundA beforeWrap hoff
+    change edge'.val - s2.recv.next.val ≤ (lw.view s2.recv_buffer.storage).length at room
+    rw [s2_rcv, s2_buffer] at room
+    exact room
   rw [hoff, bind_ok] at h
   obtain rfl := ok_inj h
   have hpow : 2 ^ a.receive_shift.val ≤ 2 ^ 14 :=
-    Nat.pow_le_pow_right (by omega) (by rw [ha_rs]; exact s2_rs)
+    Nat.pow_le_pow_right (by omega) shiftBoundA
   have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
     change edge'.val ≤ max s2.recv.edge.val
       (s2.recv.next.val + 65535 * 2 ^ a.receive_shift.val) at hed_le
