@@ -51,13 +51,6 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
 
 /-! ## Helper lemmas for `Ip.build` -/
 
-private theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b : β}
-    (h : (m >>= f) = ok b) : ∃ a, m = ok a ∧ f a = ok b := by
-  cases m
-  · rename_i a; exact ⟨a, rfl, by simpa only [bind_tc_ok] using h⟩
-  · simp_all
-  · simp_all
-
 private theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} {b : β}
     {f : α → β → Result γ} (hm : m = ok (a, b)) :
     (do let (x, y) ← m; f x y) = f a b := by
