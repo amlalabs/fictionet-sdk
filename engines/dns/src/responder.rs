@@ -154,6 +154,17 @@ pub const fn layout(limits: &Limits) -> Layout {
 /// the OPT record's owner and option.
 const STAGE_FIXED: usize = names::NAME_MAX + 16;
 
+/// Octets past the end of the stage that the reply encoder's position
+/// arithmetic over the staged octets reaches (`Message::emitter`): a name
+/// or RDATA read there ends at most this far beyond the stage's length.
+const STAGE_HEADROOM: usize = 65_600;
+
+/// Whether a stage of `len` octets ends at least [`STAGE_HEADROOM`] octets
+/// before the largest `usize`, so that arithmetic cannot overflow.
+pub(crate) const fn stage_fits(len: usize) -> bool {
+    len <= usize::MAX - STAGE_HEADROOM
+}
+
 /// One value of each arena of `M`, handed to the server once.
 pub struct Arenas<M: Memory> {
     pub zones: M::Zones,
@@ -246,7 +257,8 @@ impl<M: Memory> Server<M> {
     /// is below 512 (RFC 6891 section 6.2.3), the sections arena has room
     /// for no record or for more than a header counts (65,535, RFC 1035
     /// section 4.1.1), or the stage arena is smaller than [`layout`] asks
-    /// for the octets and sections arenas given.
+    /// for the octets and sections arenas given, or ends less than
+    /// 65,600 octets before the largest `usize`.
     pub fn new(config: Config, arenas: Arenas<M>) -> Option<Self> {
         if config.udp_payload < 512 {
             return None;
@@ -258,7 +270,8 @@ impl<M: Memory> Server<M> {
         }
         let reply_records = sections - 1;
         let stage = octets + reply_records * 2 * names::NAME_MAX + STAGE_FIXED;
-        if arenas.stage.as_ref().len() < stage {
+        let stage_len = arenas.stage.as_ref().len();
+        if (stage_len < stage) | !stage_fits(stage_len) {
             return None;
         }
         Some(Self {

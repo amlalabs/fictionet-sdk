@@ -1,5 +1,6 @@
 import DnsResponderLift
 import DnsEncFlat
+import DnsResponderNewBound
 
 /-! # The responder's store invariant
 
@@ -155,7 +156,8 @@ structure Sizes (config : responder.Config) (s : responder.Server M Z R B O S X)
   arenas : ∃ sec st, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections =
       ok sec ∧ MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
     2 ≤ sec.length ∧ sec.length ≤ 65536 ∧
-    (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length
+    (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length ∧
+    st.length + 65600 ≤ Usize.max
 
 /-- The store invariant: `Good` of `DnsResponderLift.AnswerContracts`. -/
 structure StoreGood (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
@@ -232,11 +234,11 @@ theorem StoreGoodW.frame {config : responder.Config} {s : responder.Server M Z R
       ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
         rs'.length = rs.length) :
     StoreGoodW MI w config { s with arenas := { s.arenas with stage := t, sections := t2 }, scratch := sc } := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, h10, h11, h12, h13, h14, h15, h16⟩ := hg
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9, hhead⟩, h10, h11, h12, h13, h14, h15, h16⟩ := hg
   obtain ⟨st', hst', hstl⟩ := hst st hst0
   obtain ⟨sec', hsec', hsecl⟩ := hsec sec hsec0
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, sec', st', hsec', hst', by omega, by omega, by
-    rw [hsecl, hstl]; exact h9⟩, h10, h11, h12, h13, h14, h15, h16⟩
+  exact ⟨⟨h1, h2, h3, h4, h5, h6, sec', st', hsec', hst', by omega, by omega,
+    by rw [hsecl, hstl]; exact h9, by rw [hstl]; exact hhead⟩, h10, h11, h12, h13, h14, h15, h16⟩
 
 theorem StoreGood.frame {config : responder.Config} {s : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) (t : S) (t2 : X) (sc : fictionet_proto_dns.dns_message.Scratch)
@@ -1233,10 +1235,10 @@ theorem good_of_octets {config : responder.Config} {s : responder.Server M Z R B
     StoreGoodW MI w config { s with octets_len := n, arenas := { s.arenas with octets := t } } := by
   obtain ⟨hrr, -, hzo, hd⟩ := dataOf_frame MI (s := s)
     (s' := { s with octets_len := n, arenas := { s.arenas with octets := t } }) hg rfl rfl hf
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, hrows, hzrows, hzones,
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9, hhead⟩, hrows, hzrows, hzones,
     httl, horig, hbl, hapex⟩ := hg
   refine ⟨⟨h1, h2, h3, h4, h5, by rw [hl]; exact hn', sec, st, hsec0, hst0, h7, h8,
-    by rw [hl]; exact h9⟩, ?_, ?_, ?_, ?_, ?_, ?_, fun p hp hw => ?_⟩
+    by rw [hl]; exact h9, hhead⟩, ?_, ?_, ?_, ?_, ?_, ?_, fun p hp hw => ?_⟩
   · intro r hr
     obtain ⟨x, hx⟩ := hrows r hr
     exact ⟨x, rowOk_frame hx hf hn⟩
@@ -4005,12 +4007,12 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
     (hsec : s'.arenas.sections = s.arenas.sections) :
     StoreGoodW MI w config s' := by
   obtain ⟨-, -, hzo, hd⟩ := dataOf_frame MI hg hzr hrr hf
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, hrows, hzrows, hzones, httl,
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9, hhead⟩, hrows, hzrows, hzones, httl,
     horig, hblk, hapex⟩ := hg
   obtain ⟨st', hst', hstl⟩ := hst st hst0
   refine ⟨⟨by rw [hcfg]; exact h1, h2, by rw [hzl, hzn]; exact h3, by rw [hrl, hrn]; exact h4,
     by rw [hbl, hbn]; exact h5, by rw [hol, hon]; exact h6, sec, st', by rw [hsec]; exact hsec0, hst',
-    h7, h8, by rw [hon, hstl]; exact h9⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    h7, h8, by rw [hon, hstl]; exact h9, by rw [hstl]; exact hhead⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro r hr
     rw [hrr] at hr
     obtain ⟨x, hx⟩ := hrows r hr
@@ -4495,12 +4497,12 @@ theorem new_zone_good {config : responder.Config}
         (DnsResponderRun.zoneRows MI s)[p] := by
     intro p hp; simp only [hzr']; rw [List.getElem_append_left hp]
   have hcls' : fin16 cls = x.rclass := rfl
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, hrowsOk, hzrows, hzones, httls,
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9, hhead⟩, hrowsOk, hzrows, hzones, httls,
     horig, hblks⟩ := hg
   obtain ⟨st', hst', hstl⟩ := hout.stage st hst0
   have hsecs : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s1'.arenas.sections = ok sec := by
     rw [show s1'.arenas.sections = s.arenas.sections from hout.sections]; exact hsec0
-  refine ⟨⟨?_, h2, ?_, ?_, ?_, ?_, sec, st', hsecs, hst', h7, h8, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, h2, ?_, ?_, ?_, ?_, sec, st', hsecs, hst', h7, h8, ?_, by rw [hstl]; exact hhead⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show s1.config = config; rw [hout.config]; exact h1
   · show i4.val ≤ (listOf _ s1.arenas.zones).length
     rw [hout.zones, List.length_set, hi4]; omega
@@ -5184,9 +5186,16 @@ theorem new_good {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
   obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
   obtain ⟨size, hsize, h⟩ := bind_eq_ok h
   obtain ⟨stage, hst, h⟩ := bind_eq_ok h
+  obtain ⟨fits, hfitRun, hfits⟩ := DnsResponderNewBound.stage_fits_spec (Slice.len stage)
+  rw [hfitRun, bind_ok] at h
+  by_cases hfit : fits = true
+  swap
+  · simp [hfit] at h
   by_cases hstage : Slice.len stage < size
   · simp [hstage] at h
-  simp only [hstage, ↓reduceIte] at h
+  simp [hstage, hfit] at h
+  have hhead : stage.length + 65600 ≤ Usize.max := by
+    simpa [Slice.len_val] using hfits.mp hfit
   obtain ⟨_, _, h⟩ := bind_eq_ok h
   simp only [ok.injEq, Option.some.injEq] at h
   subst h
@@ -5196,7 +5205,7 @@ theorem new_good {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
     simp only [octetsOf, wireOf, List.length_map, hs']
     rw [listOf_ok _ _ _ hoct]
   refine ⟨⟨rfl, by scalar_tac, by simp, by simp, by simp, by simp, sections, stage, hsec, hst,
-      ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, hhead⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp only [UScalar.lt_equiv, Slice.len_val, not_lt] at hlo; exact hlo
   · simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hhi; exact hhi
   · rw [hlen _ rfl]

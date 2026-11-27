@@ -153,3 +153,6 @@ package engineDns where
 -- Server::answer's branches put together: AnswerContracts.answer from the
 -- proved branches and the two still open (lookup, undecoded) as premises.
 @[default_target] lean_lib DnsResponderAnswerAll
+-- Server::new refuses a stage arena that ends less than 65,600 octets before
+-- the largest usize.
+@[default_target] lean_lib DnsResponderNewBound
