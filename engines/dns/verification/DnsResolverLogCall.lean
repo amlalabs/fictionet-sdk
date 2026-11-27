@@ -55,8 +55,20 @@ theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [qsends_noq _ _ _ xs (hn xs hxs), hlife, List.filterMap_append]
     simp only [List.append_nil]
     cases hb : bevOf h' d (.reply hh s.now src : LEv S) <;> simp [hb]
+  have hcnt : ∀ xs, QueueProofs.Holds s.output xs → ∀ h' d,
+      sendCount (recordOfServer (tr ++ [.reply hh s.now src]) xs s.now.val h' d) =
+        sendCount (recordOfServer tr xs s.now.val h' d) := by
+    intro xs hxs h' d
+    rw [hrec xs hxs, sendCount_append]
+    have : sendCount (bevOf h' d (.reply hh s.now src : LEv S)).toList = 0 := by
+      simp only [bevOf]
+      split <;> rfl
+    omega
   refine ⟨h.slots, h.handles, fun p hp => ?_, h.servers, h.queries, fun e he t ht => ?_,
-    fun xs hxs h' d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_⟩
+    fun xs hxs h' d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
+    fun xs hxs p hp j hj hjc => by rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc,
+    fun xs hxs p hp d hd => by rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd, h.sendsCap,
+    fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl⟩
   · rw [lastBegin_snoc]; exact h.begun p hp
   · rcases List.mem_append.mp he with he | he
     · exact h.clock e he t ht
@@ -133,7 +145,13 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         List.filterMap_cons, List.filterMap_nil, hbev, List.append_assoc]
       cases qsendOf hh d s.now.val x <;> simp
     refine ⟨⟨h.1.slots, h.1.handles, fun p hp => ?_, h.1.servers, fun ys hys hh route id qq opt hm => ?_,
-      fun e he t ht => ?_, fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_⟩, _, hh'⟩
+      fun e he t ht => ?_, fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
+      fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, h.1.sendsCap,
+      fun ys hys hh d hnl => ?_⟩, _, hh'⟩
+    rotate_left 5
+    · simp only; rw [hrec ys hys]; exact h.1.counted _ hxs p hp j hj hjc
+    · simp only; rw [hrec ys hys]; exact h.1.strays _ hxs p hp d hd
+    · simp only; rw [hrec ys hys]; exact h.1.capped _ hxs hh d hnl
     · rw [lastBegin_snoc]; exact h.1.begun p hp
     · rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
       exact h.1.queries _ hxs hh route id qq opt (List.mem_cons_of_mem _ hm)

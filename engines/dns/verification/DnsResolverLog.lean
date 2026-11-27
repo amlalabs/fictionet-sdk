@@ -16,7 +16,11 @@ asks its question at one of its servers, every event's time is at most the
 clock, and, per lookup and server (RFC 1035 7.2), the UDP queries sent and
 queued keep the retransmission interval `m` unless the server replied between
 (`BOk`), and the server's own next-send time (`server_next`) is at least `m`
-after its last query that no reply followed. -/
+after its last query that no reply followed. RFC 1035 7.1: per lookup and
+server, the UDP queries sent and queued are at most the lookup's own count of
+them (`udp_sends`), which is within `retry_limit`; a lookup's queries to an
+endpoint that is not one of its servers are none, and an ended lookup's are
+within `retry_limit`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -99,6 +103,15 @@ followed. -/
 def BOk (m : Nat) (es : List BEv) : Prop :=
   ∀ k t, es[k]? = some (.send t) → ∀ t0, lastSend (es.take k) = some t0 → t0 + m ≤ t
 
+/-- Whether a record entry is a query. -/
+def BEv.isSend : BEv → Bool
+  | .send _ => true
+  | .reply => false
+
+/-- How many queries a record holds (RFC 1035 7.1: the transmissions of a
+query to one server address). -/
+def sendCount (es : List BEv) : Nat := es.countP BEv.isSend
+
 /-- Whether a queued output is a query. -/
 def isQuery : Queued → Bool
   | .Query .. => true
@@ -141,12 +154,30 @@ structure Inv2 {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S))
       lastSend (recordOfServer tr xs s.now.val p.request.handle (serverOf p.request j hj)) =
         some t0 →
       t0 + m ≤ (p.server_next.val[j]'(by rw [p.server_next.property]; exact hj)).val
+  counted : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
+    j < cntOf p.request →
+      sendCount (recordOfServer tr xs s.now.val p.request.handle (serverOf p.request j hj)) ≤
+        (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val
+  strays : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ d,
+    (∀ j (hj : j < S.val), j < cntOf p.request → serverOf p.request j hj ≠ d) →
+      sendCount (recordOfServer tr xs s.now.val p.request.handle d) = 0
+  sendsCap : ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val), j < cntOf p.request →
+    (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ≤ s.config.retry_limit.val
+  capped : ∀ xs, QueueProofs.Holds s.output xs → ∀ h d, (∀ p ∈ live s.lookups, p.request.handle ≠ h) →
+    sendCount (recordOfServer tr xs s.now.val h d) ≤ s.config.retry_limit.val
 
 /-! ## Facts about the records -/
 
 theorem lastSend_append (es fs : List BEv) :
     lastSend (es ++ fs) = fs.foldl lastStep (lastSend es) := by
   unfold lastSend; rw [List.foldl_append]
+
+theorem sendCount_append (es fs : List BEv) : sendCount (es ++ fs) = sendCount es + sendCount fs := by
+  unfold sendCount; exact List.countP_append
+
+@[simp] theorem sendCount_send (t : Nat) : sendCount [.send t] = 1 := rfl
+@[simp] theorem sendCount_reply : sendCount [.reply] = 0 := rfl
+@[simp] theorem sendCount_nil : sendCount [] = 0 := rfl
 
 theorem lastSend_snoc_send (es : List BEv) (t : Nat) : lastSend (es ++ [.send t]) = some t := by
   rw [lastSend_append]; rfl
@@ -235,9 +266,11 @@ theorem Inv2.frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups)
     (hlive : live s'.lookups = live s.lookups) (hnow : s'.now = s.now)
     (hq : ∀ ys, QueueProofs.Holds s'.output ys →
-      ∃ xs, QueueProofs.Holds s.output xs ∧ ys.filter isQuery = xs.filter isQuery) :
+      ∃ xs, QueueProofs.Holds s.output xs ∧ ys.filter isQuery = xs.filter isQuery)
+    (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
     Inv2 m tr s' := by
-  refine ⟨hsl, hlive ▸ h.handles, hlive ▸ h.begun, hlive ▸ h.servers, ?_, hnow ▸ h.clock, ?_, ?_⟩
+  refine ⟨hsl, hlive ▸ h.handles, hlive ▸ h.begun, hlive ▸ h.servers, ?_, hnow ▸ h.clock, ?_, ?_,
+    ?_, ?_, ?_, ?_⟩
   · intro ys hys hh route id q opt hm
     obtain ⟨xs, hxs, hf⟩ := hq ys hys
     rw [hlive]
@@ -251,10 +284,43 @@ theorem Inv2.frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [record_filter tr xs ys _ _ _ hf, hnow] at ht0
     rw [hlive] at hp
     exact h.armed xs hxs p hp j hj hjc t0 ht0
+  · intro ys hys p hp j hj hjc
+    obtain ⟨xs, hxs, hf⟩ := hq ys hys
+    rw [record_filter tr xs ys _ _ _ hf, hnow]
+    rw [hlive] at hp
+    exact h.counted xs hxs p hp j hj hjc
+  · intro ys hys p hp d hd
+    obtain ⟨xs, hxs, hf⟩ := hq ys hys
+    rw [record_filter tr xs ys _ _ _ hf, hnow]
+    rw [hlive] at hp
+    exact h.strays xs hxs p hp d hd
+  · intro p hp j hj hjc
+    rw [hcfg]; rw [hlive] at hp
+    exact h.sendsCap p hp j hj hjc
+  · intro ys hys hh d hnl
+    obtain ⟨xs, hxs, hf⟩ := hq ys hys
+    rw [record_filter tr xs ys _ _ _ hf, hnow, hcfg]
+    rw [hlive] at hnl
+    exact h.capped xs hxs hh d hnl
+
+theorem sendCount_le_append (es fs : List BEv) : sendCount es ≤ sendCount (es ++ fs) := by
+  rw [sendCount_append]; omega
+
+/-- A live lookup's queries to any one endpoint are within `retry_limit`. -/
+theorem Inv2.live_capped {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {s : Dns L S A C Q P X} (h : Inv2 m tr s) (xs : List Queued) (hxs : QueueProofs.Holds s.output xs)
+    (p : Pending S A) (hp : p ∈ live s.lookups) (d : Dns.Endpoint) :
+    sendCount (recordOfServer tr xs s.now.val p.request.handle d) ≤ s.config.retry_limit.val := by
+  by_cases hd : ∃ j, ∃ hj : j < S.val, j < cntOf p.request ∧ serverOf p.request j hj = d
+  · obtain ⟨j, hj, hjc, rfl⟩ := hd
+    exact Nat.le_trans (h.counted xs hxs p hp j hj hjc) (h.sendsCap p hp j hj hjc)
+  · rw [h.strays xs hxs p hp d (fun j hj hjc he => hd ⟨j, hj, hjc, he⟩)]
+    exact Nat.zero_le _
 
 /-- Rows that differ only in what `Inv2` does not read. -/
 def SameRow {S A : Usize} (p p' : Pending S A) : Prop :=
-  p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next
+  p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
+    p'.udp_sends = p.udp_sends
 
 theorem set_mem_same {α : Type} {R : α → α → Prop} (hrefl : ∀ x, R x x) (l : List α) (j : Nat)
     (v : α) (hv : ∀ x, l[j]? = some x → R x v) :
@@ -286,10 +352,11 @@ theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups) (j : Nat)
     (p' : Pending S A) (hp : ∀ p, (live s.lookups)[j]? = some p → SameRow p p')
     (hlive : live s'.lookups = (live s.lookups).set j p') (hnow : s'.now = s.now)
-    (hq : s'.output = s.output) : Inv2 m tr s' := by
-  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => ⟨rfl, rfl, rfl⟩
+    (hq : s'.output = s.output) (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
+    Inv2 m tr s' := by
+  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨hto, hfrom⟩ := set_mem_same hrefl (live s.lookups) j p' hp
-  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_⟩
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       rw [hlive]
@@ -331,6 +398,28 @@ theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
     rw [hnow, hr.1] at ht0
     have := h.armed xs (hq ▸ hxs) x hx j hj hc t0 ht0
-    simp only [hr.2.2]; exact this
+    simp only [hr.2.2.1]; exact this
+  · intro xs hxs y hy j hj hjc
+    obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
+    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
+    rw [hnow, hr.1]
+    have := h.counted xs (hq ▸ hxs) x hx j hj hc
+    simp only [hr.2.2.2]; exact this
+  · intro xs hxs y hy d hd
+    obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
+    rw [hnow, hr.1]
+    exact h.strays xs (hq ▸ hxs) x hx d (by rw [← hr.1]; exact hd)
+  · intro y hy j hj hjc
+    obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
+    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
+    rw [hcfg]
+    have := h.sendsCap x hx j hj hc
+    simp only [hr.2.2.2]; exact this
+  · intro xs hxs hh d hnl
+    rw [hnow, hcfg]
+    refine h.capped xs (hq ▸ hxs) hh d (fun x hx => ?_)
+    obtain ⟨y, hy, hr⟩ := hfrom x hx
+    have := hnl y (hlive ▸ hy)
+    rwa [hr.1] at this
 
 end DnsResolverLog

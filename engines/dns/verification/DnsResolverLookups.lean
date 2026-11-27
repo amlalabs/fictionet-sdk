@@ -16,7 +16,11 @@ lookups (`logOf`) keeps, at every point:
 * time order: the run's clock never goes back;
 * the question per handle: every query the driver takes asks the question of
   the request the lookup with its handle began with (the last `begin` of that
-  handle before it).
+  handle before it);
+* RFC 1035 7.1, RFC 1123 6.1.3.3 (1) and (2): for every lookup and server, the
+  UDP queries the driver took (`sendCount`) are at most `retry_limit`, the
+  original transmission and its retries, while the lookup lives and after it
+  ended.
 -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -153,7 +157,7 @@ theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X
     have := live_length _ hok; rw [hc] at this; exact List.eq_nil_of_length_eq_zero this
   have hnil : ∀ xs, QueueProofs.Holds s0.output xs → xs = [] :=
     fun xs hxs => QueueProofs.holds_unique _ _ _ hxs hq
-  refine ⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, _, hq⟩
+  refine ⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, _, hq⟩
   · rw [hlive]; exact List.Pairwise.nil
   · intro p hp; rw [hlive] at hp; cases hp
   · intro p hp; rw [hlive] at hp; cases hp
@@ -163,6 +167,12 @@ theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X
     rw [hnil xs hxs]
     intro k t hk; simp [recordOfServer, lifeOf] at hk
   · intro xs hxs p hp; rw [hlive] at hp; cases hp
+  · intro xs hxs p hp; rw [hlive] at hp; cases hp
+  · intro xs hxs p hp; rw [hlive] at hp; cases hp
+  · intro p hp; rw [hlive] at hp; cases hp
+  · intro xs hxs h d _
+    rw [hnil xs hxs]
+    simp [recordOfServer, lifeOf]
 
 /-- What the first `n` calls showed of the lookups, in order. -/
 noncomputable def logOf {B : Type} {L S A C Q P X R : Usize} (st : Nat → Dns L S A C Q P X)
@@ -254,11 +264,27 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
       (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) ∧
     (∀ k < n, ∀ h route id q opt, call k = .step .Drain →
       ans k = .stepped (some (.Query h route id q opt)) →
-      ∃ req, lastBegin (logOf st call ans k) h = some req ∧ q = req.question) := by
+      ∃ req, lastBegin (logOf st call ans k) h = some req ∧ q = req.question) ∧
+    (∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf st call ans k) h).filterMap (bevOf h d)) ≤
+      cfg.retry_limit.val) := by
   have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf st call ans k) (st k) := fun k hk =>
     prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
       (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))
-  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_⟩
+  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, fun k hk h d => ?_⟩
+  rotate_left 3
+  · -- RFC 1035 7.1: the queries the driver took, per lookup and server
+    obtain ⟨hi2, xs, hxs⟩ := hK k hk
+    have hinv := run_inv inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
+    rw [← hinv.config]
+    by_cases hl : ∃ p ∈ live (st k).lookups, p.request.handle = h
+    · obtain ⟨p, hp, hph⟩ := hl
+      have := hi2.live_capped xs hxs p hp d
+      rw [hph] at this
+      unfold recordOfServer at this
+      exact Nat.le_trans (sendCount_le_append _ _) this
+    · have := hi2.capped xs hxs h d (fun p hp he => hl ⟨p, hp, he⟩)
+      unfold recordOfServer at this
+      exact Nat.le_trans (sendCount_le_append _ _) this
   · obtain ⟨hi2, xs, hxs⟩ := hK k hk
     have := hi2.backoff xs hxs h d
     unfold recordOfServer at this
