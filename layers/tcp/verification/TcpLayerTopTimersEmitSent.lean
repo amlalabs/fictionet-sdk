@@ -1261,35 +1261,39 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
     simp only [hb, hgt, ↓reduceIte]
     exact ⟨c, cb, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Restarting before planning updates the congestion window and its algorithm state. -/
+/-- A native idle restart reports whether it lowered cwnd, with the
+same slow-start threshold and maximum segment size. -/
 theorem restart_after_idle_frame {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row next : conn.Conn B E) (now : U64)
-    (run : output.Conn.restart_after_idle bR bM eR eM row now = ok next) :
+    (row next : conn.Conn B E) (now : U64) (reduced : Bool)
+    (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
+    (run : output.Conn.restart_after_idle bR bM eR eM row now = ok (reduced, next)) :
     ∃ congestionState cc,
-      next = { row with incarnation.congestion := congestionState, incarnation.cc := cc } := by
+      next = { row with incarnation.congestion := congestionState, incarnation.cc := cc } ∧
+      reduced = decide (congestionState.cwnd < row.incarnation.congestion.cwnd) ∧
+      congestionState.ssthresh = row.incarnation.congestion.ssthresh ∧
+      congestionState.mss = row.incarnation.congestion.mss := by
   unfold output.Conn.restart_after_idle at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨⟨resend, normal⟩, resendRead, run⟩ := bind_ok_inv run
+  obtain ⟨idle, _, run⟩ := bind_ok_inv run
+  obtain ⟨rto, _, run⟩ := bind_ok_inv run
+  obtain ⟨⟨window, cc⟩, update, run⟩ := bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  have sameResend : resend = row.incarnation.resend := by
-    cases hs : row.incarnation.resend <;> rw [hs] at resendRead <;>
-      exact (Prod.mk.inj (ok_inj resendRead)).1.symm
-  subst resend
-  split at run
-  · obtain rfl := ok_inj run
-    exact ⟨_, _, rfl⟩
-  · obtain ⟨_, _, run⟩ := bind_ok_inv run
-    obtain ⟨_, _, run⟩ := bind_ok_inv run
-    split at run
-    · obtain ⟨_, _, run⟩ := bind_ok_inv run
-      obtain rfl := ok_inj run
-      exact ⟨_, _, rfl⟩
-    · obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain rfl := ok_inj run
-      exact ⟨_, _, rfl⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
+  refine ⟨window, cc, rfl, rfl, ?_⟩
+  cases algorithm : row.settings.algorithm with
+  | Reno =>
+    obtain ⟨_, read, _, threshold, mss, _⟩ :=
+      idle_restart_spec row.incarnation.congestion idle rto mssBound
+    rw [algorithm, read, bind_ok] at update
+    rw [← (Prod.mk.inj (ok_inj update)).1]
+    exact ⟨threshold, mss⟩
+  | Cubic =>
+    obtain ⟨_, _, read, _, threshold, mss, _⟩ :=
+      cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic idle rto mssBound
+    rw [algorithm, read, bind_ok, uncurry_apply_pair] at update
+    rw [← (Prod.mk.inj (ok_inj update)).1]
+    exact ⟨threshold, mss⟩
 
 /-! ## 5. `arrive.Conn.offered` -/
 

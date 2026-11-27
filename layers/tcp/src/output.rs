@@ -1167,16 +1167,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// RFC 5681 section 4.1 restart after idle (RFC 9438 section 5.8), at
-    /// `now`, before a segment is planned and built: when no text went for
-    /// longer than the RTO and text is owed, cwnd is set to no more than
-    /// the initial window "before beginning transmission". The restart
-    /// answers no ECN-Echo, so it owes no CWR (RFC 3168 section 6.1.2).
+    /// `now`, before a segment with text is built: when no text went for
+    /// longer than the RTO, cwnd is set to no more than the initial window
+    /// "before beginning transmission". Whether cwnd fell, so the segment
+    /// is planned again under it. The restart answers no ECN-Echo, so it
+    /// owes no CWR (RFC 3168 section 6.1.2).
     #[cold]
     #[inline(never)]
-    pub const fn restart_after_idle(&mut self, now: u64) {
-        if (self.unsent() == 0) & matches!(self.incarnation.resend, Resend::No) {
-            return;
-        }
+    #[must_use]
+    pub const fn restart_after_idle(&mut self, now: u64) -> bool {
+        let prev_cwnd = self.incarnation.congestion.cwnd;
         let idle = sub0(now, self.incarnation.last_send);
         let rto = self.rto_ms();
         let algo = self.settings.algorithm;
@@ -1197,6 +1197,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.cc.cubic = cb;
             }
         }
+        self.incarnation.congestion.cwnd < prev_cwnd
     }
 
     /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment

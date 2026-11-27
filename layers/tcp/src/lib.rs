@@ -1357,7 +1357,11 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
+        let mut planned = plan_row(row, &self.key, &mut self.built, eff);
+        if planned == PLAN_AGAIN {
+            planned = plan_row(row, &self.key, &mut self.built, eff);
+        }
+        if planned != 1 {
             return None;
         }
         self.prepared = Prepared::Row(at);
@@ -1400,7 +1404,11 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
+        let mut planned = plan_row(row, &self.key, &mut self.built, eff);
+        if planned == PLAN_AGAIN {
+            planned = plan_row(row, &self.key, &mut self.built, eff);
+        }
+        if planned != 1 {
             return None;
         }
         self.prepared = Prepared::Row(at);
@@ -2667,8 +2675,13 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row.seat_iss(iss);
 }
 
+/// What [`plan_row`] answers when the restart after idle lowered cwnd
+/// before the planned segment was built: the row is planned again.
+const PLAN_AGAIN: u8 = 2;
+
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
-/// it into `built`: answers whether there is one. A row found to owe none
+/// it into `built`: answers whether there is one (1, else 0, or
+/// [`PLAN_AGAIN`]). A row found to owe none
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
 /// first, from the ISN key `key`. Out of line, so a pull that finds every
 /// row clear is a few instructions where it is made.
@@ -2686,11 +2699,6 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
-    // The restart after idle lowers cwnd before the segment is planned and
-    // built (RFC 5681 section 4.1).
-    if sub0(now, row.incarnation.last_send) > row.rto_ms() {
-        row.restart_after_idle(now);
-    }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {
@@ -2703,6 +2711,14 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             return 0;
         }
     };
+    // The restart after idle lowers cwnd before a segment with text is
+    // built (RFC 5681 section 4.1); the segment is then planned again.
+    if (plan.text > 0)
+        && (sub0(now, row.incarnation.last_send) > row.rto_ms())
+        && row.restart_after_idle(now)
+    {
+        return PLAN_AGAIN;
+    }
     let mut chosen_seq = plan.seq;
     let mut chosen_text = plan.text;
     let mut chosen_flags = plan.flags;

@@ -191,6 +191,11 @@ impl Link {
     /// An ACK of `ack` from B, with SACK blocks `sack` (absolute ranges)
     /// and ECN-Echo when `ece`, in the window B last offered.
     fn ack(&mut self, ack: u64, sack: &[(u64, u64)], ece: bool) {
+        let window = self.a.rows[0].incarnation.last_rx_ack_window;
+        self.ack_with_window(ack, sack, ece, window);
+    }
+
+    fn ack_with_window(&mut self, ack: u64, sack: &[(u64, u64)], ece: bool, window: u16) {
         let row = &self.a.rows[0];
         let mut options = Summary::absent();
         for (i, &(left, right)) in sack.iter().enumerate() {
@@ -206,7 +211,7 @@ impl Link {
             sequence: wire(row.incarnation.recv.next),
             acknowledgment: wire(ack),
             flags: if ece { ACK | ECE } else { ACK },
-            window: row.incarnation.last_rx_ack_window,
+            window,
             urgent: 0,
             options,
         };
@@ -301,4 +306,19 @@ fn reno_idle_restart_lowers_cwnd_first_and_owes_no_cwr() {
 #[test]
 fn cubic_idle_restart_lowers_cwnd_first_and_owes_no_cwr() {
     idle_restart_lowers_cwnd_first_and_owes_no_cwr(Algorithm::Cubic);
+}
+
+#[test]
+fn idle_sender_with_no_frame_keeps_its_congestion_window() {
+    let mut l = Link::open(Algorithm::Reno, true);
+    l.grow(8);
+    let grown = l.a.rows[0].incarnation.congestion.cwnd;
+    assert!(grown > restart_window(l.mss()));
+    l.ack_with_window(l.una(), &[], false, 0);
+    assert_eq!(l.a.rows[0].incarnation.send.window, 0);
+    let row = &l.a.rows[0];
+    l.now = row.incarnation.last_send + row.rto_ms() + 1;
+    l.write(1);
+    assert!(l.a.choose(l.now).is_none());
+    assert_eq!(l.a.rows[0].incarnation.congestion.cwnd, grown);
 }
