@@ -1,15 +1,18 @@
 import TcpLayerTopCloseArrivalInputs
 import TcpLayerTopCloseArriveDue
+import TcpLayerTopCloseArriveTwListener
 
 /-! # Phase 3 (close): TIME-WAIT leaves of `CloseArrivalLeaves`
 
 `time_wait_due_listener`: a TIME-WAIT arrival past its 2 MSL deadline. The
 actual timeout closes the row. The second lookup then finds no row (the CLOSED
 port path, the consumed reset, or the offered segment), or a listener. A
-listener consumes an ignored segment (RST, or neither ACK nor SYN), and leaves
-the segment offered when the reset ring is full and it would owe a reset. The
-listener cases that take the segment are the named premise
-`TimeWaitListenerTaken`.
+listener consumes an ignored segment (RST, or neither ACK nor SYN), leaves
+the segment offered when the reset ring is full and it would owe a reset, and
+otherwise takes it (`TcpLayerTopCloseArriveTwListener`): a reset for an ACK,
+an accepted SYN, or a reset for a SYN whose MSS leaves no send room. The last
+reads the listener's Timestamp offer through the `settings_reads` row clause,
+taken here as the named premise `OfferTimestampsRead`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -26,47 +29,6 @@ open TcpLayerTopCloseArrivalRoute TcpLayerTopCloseArrivalInputs
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTwLeaves
-
-/-- The listener found after the TIME-WAIT timeout takes the segment: the
-segment has no RST and carries ACK or SYN, and when the reset ring is full
-the listener owes no reset for it. Every fact of the actual native run up to
-the listener is given. -/
-def TimeWaitListenerTaken {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
-    (now : U64) (b : Bl) : Prop :=
-  ∀ (rows : Rw) (after : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg)) (i index : Usize)
-    (listener : conn.Conn Bf Rn) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (sy : Syns) (ce : Bool),
-    let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-    b = .Upward (.Transport proto dg) →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-    network_of src dst = ok (some net) →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-    arrive.seg_of decoded (Slice.len bytes) = ok seg →
-    syns_of dg = ok sy → syn_ignored seg.flags sy net = ok false → ce_of net dg = ok ce →
-    TcpTopRel mem laws config key start l h →
-    Tcp.step_clock mem start now = ok (effNow start now, stepped start now) →
-    Tcp.find_for mem (stepped start now) net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i) →
-    Tcp.tick_row_for_take mem (stepped start now) i (effNow start now) = ok (true, after) →
-    TcpTopRel mem laws config key after (l ++ events) h →
-    (tcpHostForm config.receive_bytes key).At (effNow start now).val events →
-    OnTime (tcpHostForm config.receive_bytes key) l events (effNow start now).val (effNow start now).val →
-    index ≠ i → SlotSome mem after index listener → listener.state = .Listen →
-    Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some index) →
-    (∀ r final, Tcp.take_general mem start net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now b = ok (.Done, final)) →
-    (seg.flags &&& arrive.RST) = 0#u8 →
-    ((seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8) →
-    (after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧
-      Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false) →
-    ArriveObl mem laws config key s l h now b
 
 /-- A non-reset segment on the selected TIME-WAIT row is control only in the
 log before the arrival (the same derivation as the private
@@ -150,7 +112,7 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
-    (taken : TimeWaitListenerTaken mem laws config key s l h now b)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
@@ -260,16 +222,55 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
           startSlot (by simp [noRst])
         exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel
           (fullBefore offered.1) prepare control (publicRun _ _ take) kept atTime' onTime'
-      · refine taken rows after events i index listener proto dg src dst net bytes decoded seg sy ce
-          rfl addresses network data decode segment syns keepSeg ceRead startRel step findStepped tick
-          kept atTime onTime different slot listening found publicRun noRst flagged ?_
-        intro full
-        have quiet : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = false :=
-          Bool.eq_false_iff.mpr fun owes => offered ⟨full, owes⟩
-        rw [Bool.or_eq_false_iff] at quiet
-        refine ⟨by simpa using quiet.1, ?_⟩
-        rw [opening]
-        exact congrArg ok quiet.2
+      · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
+            after.owed_len.val < ((owedLaw laws).view after.owed).length := by
+          have le := kept.clock_inv.owed_len_le
+          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
+            intro same
+            apply offered
+            refine ⟨UScalar.eq_of_val_eq ?_, owes⟩
+            rw [Slice.len_val]
+            exact same
+          omega
+        by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
+        · exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
+            addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
+            slot listening noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
+            clockAfter clockBefore kept atTime onTime publicRun
+        · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
+          have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+            rcases flagged with ack | syn
+            · exact absurd ack ackSet
+            · exact syn
+          obtain ⟨_, _, _, _, _, _, _, stamps⟩ :=
+            TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
+          have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
+            rw [stamps, Option.isSome_map]
+          by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
+          · exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
+              addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
+              slot listening noRst noAck synSet usable clockAfter clockBefore kept atTime onTime publicRun
+          · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
+              have test := TcpLayerArrive.has_rst seg.flags
+              rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+              exact (Result.ok_injective test).symm
+            have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
+              have test := TcpLayerArrive.has_syn seg.flags
+              rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at test
+              exact (Result.ok_injective test).symm
+            have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+                TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
+              rw [stampsPresent]
+              unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable
+              by_contra no
+              exact usable (Bool.eq_false_iff.mpr no)
+            have opens : open_ = true := by
+              simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]
+              rfl
+            exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now (effNow start now)
+              proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped tick
+              found slot listening noRst noAck synSet usable (roomOf (by rw [opens, Bool.or_true]))
+              clockAfter clockBefore kept atTime onTime publicRun
   · -- No row matches after the timeout.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
@@ -346,12 +347,12 @@ theorem time_wait_due_listener {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
     (total : PrepareTotal mem laws config key)
-    (taken : TimeWaitListenerTaken mem laws config key s l h now b) :
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws) :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
       TimeWaitDueListener mem laws config key s l h now i → ArriveObl mem laws config key s l h now b :=
-  fun _ _ _ selected state due _ => time_wait_due_full rel total taken selected state due
+  fun _ _ _ selected state due _ => time_wait_due_full rel total offerRead selected state due
 
 #print axioms time_wait_due_full
 #print axioms time_wait_due_listener

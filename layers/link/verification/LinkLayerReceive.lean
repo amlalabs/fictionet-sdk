@@ -3290,16 +3290,6 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hgm']
           split <;> rfl
 
-/-- The recorded current-round attempts cover the native counter and end at
-the time stored in the row. An observed previous cooldown predates that attempt. -/
-def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
-  let target := bytes4 row.address
-  let since : Nat := ((q.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
-  let attempts := (q.arp.asked.filter fun (entry : _root_.Link.Bytes × Nat) => decide (entry.1 = target ∧ since ≤ entry.2)).map Prod.snd
-  ∃ last : U64, row.asked = .At last ∧ attempts.getLast? = some last.val ∧
-    row.sent.val ≤ attempts.length ∧
-    (∀ expiry, (target, expiry) ∈ q.failed4 → expiry ≤ last.val)
-
 private theorem arpFailure_elapsed {row : Neighbour} {now when : U64}
     (due : ArpFailureDue row now) (last : row.asked = .At when) : when.val + 1000 ≤ now.val := by
   have spacedAt := due.2.2
@@ -3407,6 +3397,64 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have bound : after.owed_up_len.val ≤ 16 := by rw [run.length]; have := run.room; omega
   have start : after.owed_up_start = before.owed_up_start := by
     conv_lhs => rw [run.fields]
+  have cooldownValue : cooled.until.val = cooldown := by
+    change (core.num.U64.saturating_add now UNREACHABLE_MS).val = cooldown
+    have duration : UNREACHABLE_MS.val = 3000 := by unfold UNREACHABLE_MS; rfl
+    simp only [u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
+  have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
+      (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by
+    let sought := bytes4 n.address
+    have retained : ∀ rows : List (_root_.Link.Bytes × Nat),
+        (rows.filter (fun entry => entry.1 != target)).find? (fun entry => entry.1 == sought) =
+          rows.find? (fun entry => entry.1 == sought) := by
+      intro rows
+      induction rows with
+      | nil => rfl
+      | cons entry rest ih =>
+        by_cases keep : entry.1 = target
+        · have miss : target ≠ sought := Ne.symm different
+          simp [List.find?_cons, keep, miss, ih]
+        · simp [List.find?_cons, keep, ih]
+    have sameStart : q'.failed4.find? (fun entry => entry.1 == sought) =
+        q.failed4.find? (fun entry => entry.1 == sought) := by
+      change ((target, cooldown) :: q.failed4.filter _).find? (fun entry => entry.1 == sought) = _
+      simpa [Ne.symm different, sought] using retained q.failed4
+    change ArpFailureAttemptHistory q n at prior
+    obtain ⟨t, askedAt, endAt, enough, previousAt⟩ := prior
+    refine ⟨t, askedAt, ?_, ?_, ?_⟩
+    · change ((q.arp.asked.filter fun entry => decide (entry.1 = sought ∧
+        ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).getLast? = _
+      rw [sameStart]
+      exact endAt
+    · change n.sent.val ≤ ((q.arp.asked.filter fun entry => decide (entry.1 = sought ∧
+        ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).length
+      rw [sameStart]
+      exact enough
+    · intro expiry member
+      change (sought, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at member
+      rcases List.mem_cons.mp member with head | tail
+      · exact False.elim (different (congrArg Prod.fst head))
+      · exact previousAt expiry (List.mem_of_mem_filter tail)
+  have otherWaiting (n : Neighbour) (member : n ∈ after.neighbours.val) (unresolved : n.kept = .Unresolved) :
+      n ∈ before.neighbours.val ∧ bytes4 n.address ≠ target := by
+    have kept : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+    obtain ⟨index', within, found⟩ := List.getElem_of_mem member
+    have read : after.neighbours.val[index']? = some n := List.getElem?_eq_some_iff.mpr ⟨within, found⟩
+    have otherIndex : index' ≠ index := by
+      intro same
+      subst index'
+      rw [slot] at read
+      have identical := Option.some.inj read
+      rw [← identical] at kept
+      exact kept rfl
+    have within' : index' < 8 := by
+      change index' < after.neighbours.val.length at within
+      rwa [show after.neighbours.val.length = 8 from after.neighbours.property] at within
+    have indexWithin : index < 8 := by
+      rwa [show before.neighbours.val.length = 8 from before.neighbours.property] at inside
+    have distinct := inv.nb_nodup index' index within' indexWithin otherIndex n row
+      (keptAt index' n read kept) run.entry kept (by rw [run.due.1]; intro same; cases same)
+    exact ⟨oldMember n member kept, fun h => distinct (bytes4_inj h)⟩
   have preserved : StateInv c after q' := by
     rw [run.fields]
     refine { inv with
@@ -3417,6 +3465,9 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       nb_asked_le := ?_
       arp_due_bound := ?_
       nb_want_unicast := ?_
+      nb_arp_attempts := ?_
+      nb_arp_waiting := ?_
+      nb_arp_cooldown := ?_
       owed_up_len_le := bound
       owed_up_eq := by rw [← start]; exact queued }
     · intro i j hi hj different n m nRead mRead nKept mKept
@@ -3456,10 +3507,47 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     · intro n mem unresolved want
       have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
       exact inv.nb_want_unicast n (oldMember n mem keeps) unresolved want
-  refine ⟨event, preserved, ⟨cooled, slot, rfl, rfl, rfl, ?_⟩, other⟩
-  change (core.num.U64.saturating_add now UNREACHABLE_MS).val = cooldown
-  have duration : UNREACHABLE_MS.val = 3000 := by unfold UNREACHABLE_MS; rfl
-  simp only [u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
+    · intro n member unresolved
+      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
+      obtain ⟨bound, history⟩ := inv.nb_arp_attempts n prior unresolved
+      refine ⟨bound, fun positive => ?_⟩
+      obtain ⟨want, traces⟩ := history positive
+      exact ⟨want, currentHistory n different traces⟩
+    · intro n member unresolved
+      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
+      obtain ⟨noCooldown, table⟩ := inv.nb_arp_waiting n prior unresolved
+      refine ⟨fun expiry found => ?_, table⟩
+      change (bytes4 n.address, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at found
+      rcases List.mem_cons.mp found with head | tail
+      · exact False.elim (different (congrArg Prod.fst head))
+      · exact noCooldown expiry (List.mem_of_mem_filter tail)
+    · intro address expiry active
+      have cooledMember : cooled ∈ after.neighbours.val := List.mem_of_getElem? slot
+      constructor
+      · intro member
+        change (bytes4 address, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at member
+        rcases List.mem_cons.mp member with head | tail
+        · obtain ⟨addressEq, expiryEq⟩ := Prod.mk.inj head
+          exact ⟨cooled, cooledMember, rfl, (bytes4_inj addressEq).symm, cooldownValue.trans expiryEq.symm⟩
+        · obtain ⟨old, oldMember, empty, same, date⟩ :=
+            (inv.nb_arp_cooldown address expiry active).mp (List.mem_of_mem_filter tail)
+          have distinct : old ≠ row := by
+            intro same
+            rw [same, run.due.1] at empty
+            cases empty
+          exact ⟨old, newMember old oldMember distinct, empty, same, date⟩
+      · rintro ⟨new, member, empty, same, date⟩
+        change (bytes4 address, expiry) ∈ (target, cooldown) :: q.failed4.filter _
+        rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at member) with old | rfl
+        · have formal := (inv.nb_arp_cooldown address expiry active).mpr ⟨new, old, empty, same, date⟩
+          have different : bytes4 address ≠ target := by
+            intro eq
+            apply noCooldown
+            have live : q.arp.clock < expiry := by simpa only [inv.clock_eq] using active
+            exact ⟨expiry, by simpa only [eq] using formal, live⟩
+          exact List.mem_cons_of_mem _ (List.mem_filter.mpr ⟨formal, by simpa using different⟩)
+        · exact List.mem_cons.mpr (Or.inl (Prod.ext (congrArg bytes4 same.symm) (date.symm.trans cooldownValue)))
+  exact ⟨event, preserved, ⟨cooled, slot, rfl, rfl, rfl, cooldownValue⟩, other⟩
 
 #print axioms arpFailureUpdate_step
 

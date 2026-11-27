@@ -141,3 +141,13 @@ package protoDns where
 
 -- Per-rule rows of the encoder.
 @[default_target] lean_lib DnsEncRows
+
+-- The encoder's pass over RDATA read backwards: a path under a Names rule.
+@[default_target] lean_lib DnsEncBackWalk
+
+-- The encoder's pass over RDATA read backwards, per format: what a path
+-- under DataRule::new's rule says the RDATA is.
+@[default_target] lean_lib DnsEncBackFormats
+
+-- A path of the encoder's pass is RDATA the RFC spec reads, written in full.
+@[default_target] lean_lib DnsEncBackDecode

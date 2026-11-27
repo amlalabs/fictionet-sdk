@@ -196,6 +196,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArrivalInputs
 @[default_target] lean_lib TcpLayerTopCloseTwStay
 @[default_target] lean_lib TcpLayerTopCloseArriveTwLeaves
+@[default_target] lean_lib TcpLayerTopCloseArriveTwAccept
+@[default_target] lean_lib TcpLayerTopCloseArriveTwListener
 
 -- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
@@ -214,6 +216,9 @@ package layerTcp where
 
 -- Phase 3 (close): CLOSING and LAST-ACK arrivals from the selected row (closing, last_ack of CloseArrivalInputs).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingLastAck
+
+-- Phase 3 (close): CLOSING arrivals past the ACK check on the ticked row, and the host step.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGo
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -538,6 +543,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
 -- SYN-SENT: the step for a segment the row drops.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
+-- The selected-row transport arrival, the step given the unicast fact.
+@[default_target] lean_lib TcpLayerTopDataPhaseSelect
+-- SYN-SENT: every quiet arrival that processes no SYN, and the remainder.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.

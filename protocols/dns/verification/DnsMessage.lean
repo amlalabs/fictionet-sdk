@@ -2787,7 +2787,8 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
           List.foldlM (parseStep msg) (pos, m, evs, none, false) l =
             ok (posF, pF, evs ++ evsF, some errF, true) ∧
           dns_message.ReadMessage.opt_present pF = ok false ∧
-          ∀ e ∈ evsF, match e with | .Question _ => True | _ => False
+          (∀ e ∈ evsF, match e with | .Question _ => True | _ => False) ∧
+          evsF.length < k
       | .ok (qs, e, tbl') =>
         (k = 0 → qs = [] ∧ e = pos.val ∧ tbl' = tbl) ∧
         (k > 0 →
@@ -2840,14 +2841,14 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
               ok (core.num.Usize.saturating_add pos tq, { m1 with out := none }, evs, some err, true) := by
             simp [parseStep, hrun, bind_tc_ok, next_some m1 (.Err err) hout1]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with out := none }, [], err, by simp, ?_, fun _ h => by cases h⟩
+          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with out := none }, [], err, by simp, ?_, (fun _ h => by cases h), by simp⟩
           rw [opt_present_eq]; simp [hopt1, hsec1]
         · have hstep0 : parseStep msg (pos, m, evs, none, false) x =
               ok (core.num.Usize.saturating_add pos tq, { m1 with stage := .Done }, evs, some (.Shape .Cut), true) := by
             simp [parseStep, hrun, bind_tc_ok, next_none m1 hout1,
               end_cut m1 hoff1_ne0 (by rcases hstage1 with h | h <;> simp [h])]
           rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl]
-          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with stage := .Done }, [], .Shape .Cut, by simp, ?_, fun _ h => by cases h⟩
+          refine ⟨core.num.Usize.saturating_add pos tq, { m1 with stage := .Done }, [], .Shape .Cut, by simp, ?_, (fun _ h => by cases h), by simp⟩
           rw [opt_present_eq]; simp [hopt1, hsec1]
       | ok rq =>
         obtain ⟨q, e1, tbl1⟩ := rq
@@ -2914,8 +2915,8 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
             c1 c2 c3 (by omega) hc1 hc2 hc3 (by rw [DnsRData.mkUsize_val _ (by omega)]; exact hfuel_ls)
             (fun _ => hready1)
           rw [DnsRData.mkUsize_val _ (by omega), hdqs] at hih
-          obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hevsF⟩ := hih hk_pos
-          refine ⟨posF, pF, .Question qev :: evsF, errF, ?_, hoptF, ?_⟩
+          obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hevsF, hlenF⟩ := hih hk_pos
+          refine ⟨posF, pF, .Question qev :: evsF, errF, ?_, hoptF, ?_, by simp; omega⟩
           · rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl
           · intro e he; rcases List.mem_cons.mp he with rfl | he'
             · trivial
@@ -3159,6 +3160,87 @@ def OptRecMatches (msg : Slice U8) (rec : dns_message.Record) (o : Dns.Opt) : Pr
   rec.ttl.val % 2 ^ 15 = o.z.val ∧
   Dns.decodeOptions wire(msg.val) rec.data.end.val rec.data.start.val = .ok o.options
 
+/-- Whether an event is anything but an OPT record (TYPE 41) of the additional section. -/
+def NotAdditionalOpt : dns_message.Event → Prop
+  | .Record .Additional r => r.kind ≠ 41#u16
+  | _ => True
+
+theorem notAdditionalOpt_of_kind (s : dns_message.Section) (rec : dns_message.Record)
+    (h : rec.kind ≠ 41#u16) : NotAdditionalOpt (.Record s rec) := by
+  cases s <;> simp [NotAdditionalOpt, h]
+
+/-- The first OPT record of the additional section among the events `evs`
+carries the fields of `o`. -/
+def FirstOptRec (msg : Slice U8) (evs : List dns_message.Event) (o : Dns.Opt) : Prop :=
+  ∃ pre rec post, evs = pre ++ .Record .Additional rec :: post ∧
+    (∀ e ∈ pre, NotAdditionalOpt e) ∧ OptRecMatches msg rec o
+
+theorem firstOptRec_head (msg : Slice U8) (rec : dns_message.Record) (evs : List dns_message.Event)
+    (o : Dns.Opt) (h : OptRecMatches msg rec o) : FirstOptRec msg (.Record .Additional rec :: evs) o :=
+  ⟨[], rec, evs, rfl, (fun _ h => by cases h), h⟩
+
+theorem firstOptRec_append (msg : Slice U8) (pre evs : List dns_message.Event) (o : Dns.Opt)
+    (hpre : ∀ e ∈ pre, NotAdditionalOpt e) (h : FirstOptRec msg evs o) :
+    FirstOptRec msg (pre ++ evs) o := by
+  obtain ⟨pre', rec, post, rfl, hpre', hm⟩ := h
+  refine ⟨pre ++ pre', rec, post, by simp, fun e he => ?_, hm⟩
+  rcases List.mem_append.mp he with h | h
+  · exact hpre e h
+  · exact hpre' e h
+
+theorem firstOptRec_cons (msg : Slice U8) (e : dns_message.Event) (evs : List dns_message.Event)
+    (o : Dns.Opt) (he : NotAdditionalOpt e) (h : FirstOptRec msg evs o) :
+    FirstOptRec msg (e :: evs) o :=
+  firstOptRec_append msg [e] evs o (fun x hx => by rw [List.mem_singleton.mp hx]; exact he) h
+
+theorem firstOptRec_mem (msg : Slice U8) (evs : List dns_message.Event) (o : Dns.Opt)
+    (h : FirstOptRec msg evs o) : ∃ rec, .Record .Additional rec ∈ evs ∧ OptRecMatches msg rec o := by
+  obtain ⟨pre, rec, post, rfl, -, hm⟩ := h
+  exact ⟨rec, by simp, hm⟩
+
+/-- Question events are no OPT record. -/
+theorem questionsMatch_notAdditionalOpt (msg : Slice U8) :
+    ∀ evsQ qs, QuestionsMatch msg evsQ qs → ∀ e ∈ evsQ, NotAdditionalOpt e := by
+  intro evsQ; induction evsQ with
+  | nil => intro _ _ _ h; cases h
+  | cons e es ih =>
+    intro qs hm e' he'
+    cases e with
+    | Header _ | Record _ _ => cases qs <;> simp [QuestionsMatch] at hm
+    | Question qev =>
+      cases qs with
+      | nil => simp [QuestionsMatch] at hm
+      | cons q qs' =>
+        simp only [QuestionsMatch] at hm
+        rcases List.mem_cons.mp he' with rfl | hmem
+        · trivial
+        · exact ih _ hm.2.2.2.2.2 e' hmem
+
+/-- The events of records of the answer or authority section hold no OPT
+record of the additional section. -/
+theorem recordsMatch_notAdditionalOpt (msg : Slice U8) (sec : dns_message.Section)
+    (hsec : sec ≠ .Additional) :
+    ∀ evsR rs, RecordsMatch msg sec evsR rs → ∀ e ∈ evsR, NotAdditionalOpt e := by
+  intro evsR; induction evsR with
+  | nil => intro _ _ _ h; cases h
+  | cons e es ih =>
+    intro rs hm e' he'
+    cases e with
+    | Header _ | Question _ => cases rs <;> simp [RecordsMatch] at hm
+    | Record s rec =>
+      cases rs with
+      | nil => simp [RecordsMatch] at hm
+      | cons r' rs' =>
+        cases r' with
+        | rr r =>
+          simp only [RecordsMatch] at hm
+          rcases List.mem_cons.mp he' with rfl | hmem
+          · cases s <;> simp [NotAdditionalOpt, hm.2.1]
+          · exact ih _ hm.2.2.2.2.2 e' hmem
+        | opt o =>
+          simp only [RecordsMatch] at hm
+          exact absurd hm.2.1 hsec
+
 /-- Record-section loop for sections `sec ∈ {1, 2, 3}` (Answer, Authority, Additional). -/
 theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.max) (sec : Nat)
     (hs1 : 1 ≤ sec) (hs3 : sec ≤ 3) :
@@ -3189,7 +3271,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
               posE.val = e ∧
               (sec = 3 → optSeen = false → ∀ o,
                 Dns.recoverAdditionalOpt wire(msg.val) true k tbl pos.val = some o →
-                ∃ rec, .Record .Additional rec ∈ evsR ∧ OptRecMatches msg rec o) ∧
+                FirstOptRec msg evsR o) ∧
               (((sec = 1 ∧ c2 = 0 ∧ c3 = 0) ∨ (sec = 2 ∧ c3 = 0) ∨ sec = 3) ∧
                 List.foldlM (parseStep msg) (pos, m, evs, none, false) l =
                   ok (posE, mE, evs ++ evsR, none, true) ∧
@@ -3210,7 +3292,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
             dns_message.ReadMessage.opt_present pF = ok (optSeen || decide (sc.1 > 0)) ∧
             (sec = 3 → optSeen = false → sc.1 = 1 → ∀ o,
               Dns.recoverAdditionalOpt wire(msg.val) true k tbl pos.val = some o →
-              ∃ rec, .Record .Additional rec ∈ evsR ∧ OptRecMatches msg rec o) ∧
+              FirstOptRec msg evsR o) ∧
             (∀ e ∈ evsR, match e with | .Record _ _ => True | _ => False)) := by
   intro k; induction k with
   | zero => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hk; omega
@@ -3389,7 +3471,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 simp [parseStep, hrun, bind_tc_ok, hpos1_eq, hnext, hdone]
               refine ⟨he1_le, ls, [.Record .Additional rec], DnsRData.mkUsize e1, { m1 with out := none },
                 by rwa [← hs3e], DnsRData.mkUsize_val _ (by omega),
-                (fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                (fun _ _ o' ho' => by cases ho'; exact firstOptRec_head msg rec _ _ horm),
                 Or.inl ⟨Or.inr (Or.inr trivial), by rw [fold_step_cons msg x ls _ _ hstep0, fold_stopped msg ls _ rfl],
                   by simpa using (hdone_props hdone).2.2.2⟩⟩
             | succ k' =>
@@ -3422,7 +3504,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 refine ⟨posF, pF, .Record .Additional rec :: evsR, errF,
                   by rw [fold_step_cons msg x ls _ _ hstep0, hfoldF, List.append_assoc]; rfl,
                   by rw [hoptF]; simpa using hoptF',
-                  (fun _ _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                  (fun _ _ _ o' ho' => by cases ho'; exact firstOptRec_head msg rec _ _ horm),
                   (fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e))⟩
               | ok rrest =>
                 obtain ⟨rs2, e2, tbl2⟩ := rrest
@@ -3444,7 +3526,7 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                   rcases hcases with ⟨-, hfoldE, hoptE⟩ | ⟨himp, -⟩
                   · refine ⟨he2_le, lRem, .Record .Additional rec :: evsR, posE, mE,
                       by rw [← hs3e]; exact recordsMatch_append msg (DnsRData.secOf sec) [.Record .Additional rec] [.opt o] evsR rs2 hrm1 (by rwa [hs3e]),
-                      hposE, (fun _ _ o' ho' => by cases ho'; exact ⟨rec, by simp, horm⟩),
+                      hposE, (fun _ _ o' ho' => by cases ho'; exact firstOptRec_head msg rec _ _ horm),
                       Or.inl ⟨Or.inr (Or.inr trivial),
                         by rw [fold_step_cons msg x ls _ _ hstep0, hfoldE, List.append_assoc]; rfl,
                         by simpa using hoptE⟩⟩
@@ -3635,8 +3717,8 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 hoptF',
                 fun hs3' hoptF'' hsc1 o ho => ?_,
                 fun e he => Or.elim (List.mem_cons.mp he) (fun h => by rw [h]; trivial) (hallRec e)⟩
-              obtain ⟨recO, hmem, horm⟩ := hrecOpt hs3' hoptF'' hsc1 o ho
-              exact ⟨recO, List.mem_cons_of_mem _ hmem, horm⟩
+              exact firstOptRec_cons msg _ evsR o (notAdditionalOpt_of_kind _ rec hne41)
+                (hrecOpt hs3' hoptF'' hsc1 o ho)
             | ok rrest =>
               obtain ⟨rs2, e2, tbl2⟩ := rrest
               rw [hdrest] at hih
@@ -3655,9 +3737,9 @@ theorem records_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize.m
                 refine ⟨he2_le, lRem, .Record (DnsRData.secOf sec) rec :: evsR, posE, mE,
                   recordsMatch_append msg (DnsRData.secOf sec) [.Record (DnsRData.secOf sec) rec] [.rr r] evsR rs2 hrm1 hrm2,
                   hposE,
-                  fun hs3' hoptF'' o ho => by
-                    obtain ⟨recO, hmem, horm⟩ := hrecOpt hs3' hoptF'' o ho
-                    exact ⟨recO, List.mem_cons_of_mem _ hmem, horm⟩,
+                  fun hs3' hoptF'' o ho =>
+                    firstOptRec_cons msg _ evsR o (notAdditionalOpt_of_kind _ rec hne41)
+                      (hrecOpt hs3' hoptF'' o ho),
                   ?_⟩
                 rcases hcases with ⟨hall0, hfoldE, hoptE⟩ | ⟨hmore, hfl, hfoldE, secN, hgt, hle3, h12', h13', h23', hrN⟩
                 · left
@@ -3881,11 +3963,12 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
             (∀ e ∈ rest, match e with | .Record _ _ => True | _ => False)
         | none =>
           errOpt.isSome = true ∧
-          ∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
-      -- (4) Recovered OPT matches `Dns.recoveredOpt`:
+          (∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
+          ∃ h evsQ, evs = .Header h :: evsQ ∧ evsQ.length < Dns.be16 wire(msg.val) 4) ∧
+      -- (4) Recovered OPT matches `Dns.recoveredOpt`, the first OPT event of the additional section:
       (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
         dns_message.ReadMessage.opt_present pF = ok true ∧
-        ∃ rec, .Record .Additional rec ∈ evs ∧ OptRecMatches msg rec o) := by
+        FirstOptRec msg evs o) := by
   have hrange_cons : ∀ n, ∃ x xs, List.range (n + 1) = x :: xs ∧ xs.length = n := by
     intro n; cases h : List.range (n + 1) with
     | nil => have := congrArg List.length h; simp at this
@@ -4086,7 +4169,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
              | .error _ => errOpt.isSome = true ∨ posF.val ≠ msg.val.length) ∧
             (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
               dns_message.ReadMessage.opt_present pF = ok true ∧
-              ∃ rec, .Record .Additional rec ∈ evsR ∧ OptRecMatches msg rec o) := by
+              FirstOptRec msg evsR o) := by
       intro lS posS mS tblS evsQ qs secS hposR hs1S hs3S h1S h2S h3S hfuelS hdqS hlenQ hqmS hreadyS
       -- Step 3 helper: run Additional (when `c3 > 0`), given `an` and `ns` already decoded & plain!
       have hrun_add :
@@ -4120,7 +4203,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
                | .error _ => errOpt.isSome = true ∨ posF.val ≠ msg.val.length) ∧
               (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
                 dns_message.ReadMessage.opt_present pF = ok true ∧
-                ∃ rec, .Record .Additional rec ∈ evsAr ∧ OptRecMatches msg rec o) := by
+                FirstOptRec msg evsAr o) := by
         intro l3 pos3 m3 tbl3 evsAn evsNs an ns hc3p hfuel3 hrecAn hrecNs hrmAn hrmNs hprev hready3
         obtain ⟨anRaw, pos2, tbl2, han, hpan, nsRaw, hns, hpns⟩ := hprev
         have han0 : Dns.optCount anRaw = 0 := (plainRRs_ok_iff anRaw).mp ⟨an, hpan⟩
@@ -4261,7 +4344,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
                | .error _ => errOpt.isSome = true ∨ posF.val ≠ msg.val.length) ∧
               (∀ o, Dns.recoveredOpt true wire(msg.val) = some o →
                 dns_message.ReadMessage.opt_present pF = ok true ∧
-                ∃ rec, .Record .Additional rec ∈ evs23 ∧ OptRecMatches msg rec o) := by
+                FirstOptRec msg evs23 o) := by
         intro l2 pos2 m2 tbl2 sec2 evsAn an hpos23 hs2a hs2b hc2s hc3s hfuel2 hrecAn hrmAn hprevAn hready2
         obtain ⟨anRaw, han, hpan⟩ := hprevAn
         have han0 : Dns.optCount anRaw = 0 := (plainRRs_ok_iff anRaw).mp ⟨an, hpan⟩
@@ -4430,8 +4513,9 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
                     obtain ⟨he, hp, h1, h2, h3, h4, h5, h6⟩ := hdec3
                     exact ⟨he, hp, evsNs, evsAr, rfl, h1, h2, h3, h4, h5, h6⟩
                 · intro o ho
-                  obtain ⟨hoptT, rec, hmem, horm⟩ := hrec3 o ho
-                  exact ⟨hoptT, rec, List.mem_append_right _ hmem, horm⟩
+                  obtain ⟨hoptT, hfirst⟩ := hrec3 o ho
+                  exact ⟨hoptT, firstOptRec_append msg evsNs evsAr o
+                    (recordsMatch_notAdditionalOpt msg .Authority (by intro h; cases h) evsNs _ hrmNs') hfirst⟩
       -- Step 1: run Answer (or skip straight to `hrun_ns` when `c1 = 0`)!
       by_cases hc10 : c1 = 0
       · have hpos23 : c2 > 0 ∨ c3 > 0 := by omega
@@ -4601,8 +4685,9 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
                   obtain ⟨he, hp, evsNs, evsAr, hevs, h1, h2, h3, h4, h5, h6⟩ := hdec2
                   exact ⟨he, hp, evsAn, evsNs, evsAr, by rw [hevs, List.append_assoc], h1, h2, h3, h4, h5, h6⟩
               · intro o ho
-                obtain ⟨hoptT, rec, hmem, horm⟩ := hrec2 o ho
-                exact ⟨hoptT, rec, List.mem_append_right _ hmem, horm⟩
+                obtain ⟨hoptT, hfirst⟩ := hrec2 o ho
+                exact ⟨hoptT, firstOptRec_append msg evsAn evs23 o
+                  (recordsMatch_notAdditionalOpt msg .Answer (by intro h; cases h) evsAn _ hrmAn') hfirst⟩
     -- Dispatch Question section (`c0 = 0` vs `c0 > 0`)!
     by_cases hc00 : c0 = 0
     · have hposR : c1 > 0 ∨ c2 > 0 ∨ c3 > 0 := by omega
@@ -4678,8 +4763,8 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
           Dns.decodeQuestions, pure, Except.pure]
         exact ⟨hdr, [], evsR, rfl, rfl, trivial, (fun _ _ h => by cases h), hallR⟩
       · intro o ho
-        obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
-        exact ⟨hoptT, rec, List.mem_cons_of_mem _ hmem, horm⟩
+        obtain ⟨hoptT, hfirst⟩ := hrecR o ho
+        exact ⟨hoptT, firstOptRec_cons msg _ evsR o trivial hfirst⟩
     · have hc0p : c0 > 0 := by omega
       have hsec0 : p1.section.val = 0 := by
         by_contra hne0
@@ -4692,7 +4777,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
       cases hdq : Dns.decodeQuestions wire(msg.val) c0 [] 12 with
       | error errQ =>
         rw [show (12#usize : Usize).val = 12 from rfl, hdq] at hqloop
-        obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hallQ⟩ := hqloop hc0p
+        obtain ⟨posF, pF, evsF, errF, hfoldF, hoptF, hallQ, hlenF⟩ := hqloop hc0p
         refine ⟨p0, posF, pF, .Header hdr :: evsF, some errF, hp0,
           by rw [hrgH, fold_step_cons msg xH xsH _ _ hstepH]; simpa using hfoldF, ?_, ?_, ?_, ?_⟩
         · unfold Dns.optScan
@@ -4705,7 +4790,7 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
           left; rfl
         · intro _
           simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
-          refine ⟨rfl, fun e he => ?_⟩
+          refine ⟨rfl, fun e he => ?_, hdr, evsF, rfl, hlenF⟩
           rcases List.mem_cons.mp he with rfl | hm
           · trivial
           · have hq := hallQ e hm; cases e <;> simp at hq ⊢
@@ -4791,8 +4876,9 @@ theorem parse_message_full (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ U
             simp only [Dns.receivedQuestions, show Dns.be16 wire(msg.val) 4 = c0 from rfl, hdq]
             exact ⟨hdr, evsQ, evsR, rfl, questionsMatch_length msg evsQ qs hqm, hqm, hhead, hallR⟩
           · intro o ho
-            obtain ⟨hoptT, rec, hmem, horm⟩ := hrecR o ho
-            exact ⟨hoptT, rec, List.mem_cons_of_mem _ (List.mem_append_right _ hmem), horm⟩
+            obtain ⟨hoptT, hfirst⟩ := hrecR o ho
+            exact ⟨hoptT, firstOptRec_cons msg _ _ o trivial
+              (firstOptRec_append msg evsQ evsR o (questionsMatch_notAdditionalOpt msg evsQ qs hqm) hfirst)⟩
 
 /-! ## Self-contained RFC acceptance theorem (`read_message_rfc`) -/
 
@@ -4874,7 +4960,8 @@ theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
   obtain ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, hdec, hqs, hrec⟩ :=
     parse_message_full msg hmax
   refine ⟨p0, posF, pF, evs, errOpt, hp0, hfold, hopt, rfl,
-    ⟨Dns.decodeLenient wire(msg.val), rfl, rfl, ?_⟩, ?_, ?_, hrec⟩
+    ⟨Dns.decodeLenient wire(msg.val), rfl, rfl, ?_⟩, ?_, ?_,
+    fun o ho => ⟨(hrec o ho).1, firstOptRec_mem msg evs o (hrec o ho).2⟩⟩
   · cases hd : Dns.decodeLenient wire(msg.val) with
     | error _ => rw [hd] at hdec; exact hdec
     | ok m =>
@@ -4892,7 +4979,7 @@ theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
   · intro h12
     have h := hqs h12
     cases hq : Dns.receivedQuestions wire(msg.val) with
-    | none => rw [hq] at h; exact h
+    | none => rw [hq] at h; exact ⟨h.1, h.2.1⟩
     | some qs =>
       rw [hq] at h
       obtain ⟨h', evsQ, rest, hevs, hlen, -, -, hrest⟩ := h

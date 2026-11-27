@@ -2330,3 +2330,12 @@ fn a_duplicate_connection_key_keeps_the_first_connection() {
     assert_eq!(engine.take_reply(at, &route, &servfail), Taken::Again);
     assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].removed, 1);
 }
+
+#[test]
+fn a_stage_fits_only_far_from_the_end_of_the_address_space() {
+    assert!(responder::stage_fits(0));
+    assert!(responder::stage_fits(1 << 20));
+    assert!(responder::stage_fits(usize::MAX - 65_600));
+    assert!(!responder::stage_fits(usize::MAX - 65_599));
+    assert!(!responder::stage_fits(usize::MAX));
+}
