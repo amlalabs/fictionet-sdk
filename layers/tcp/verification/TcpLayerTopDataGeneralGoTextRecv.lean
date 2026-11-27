@@ -169,6 +169,7 @@ theorem rx_clauses_procInc {B E : Type}
     {c6 c' : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {rest : List (Entry Msg)}
     (hrest : ∀ e ∈ rest, BurstEntry e) (hnr : ∀ e ∈ rest, ∀ y m', e ≠ .received y m')
     (hrecv : c'.recv = c6.recv) (hcold : c'.recv_cold = c6.recv_cold)
+    (hbuf : c'.recv_buffer = c6.recv_buffer) (hearly : c'.early = c6.early)
     (h1 : RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]))
     (h2 : RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length)
@@ -193,7 +194,7 @@ theorem rx_clauses_procInc {B E : Type}
       peerOctets inc.agreed (inc.proto ++ [.received x]) := by unfold peerOctets; rw [o4]
   rw [hp, ha, hdl]
   unfold RcvSyncAt RecvBufAt RecvEarlyAt RxUrgentAt at *
-  rw [hrecv, hcold, o1, o2, o3, o4, o4', o5, o6, o7]
+  rw [hrecv, hcold, hbuf, hearly, o1, o2, o3, o4, o4', o5, o6, o7]
   exact ⟨h1, h2, h3, h4⟩
 
 #print axioms recvOk_go
