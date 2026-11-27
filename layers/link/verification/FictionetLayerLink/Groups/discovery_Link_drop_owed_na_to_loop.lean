@@ -49,7 +49,7 @@ def discovery.Link.drop_owed_na_to_loop
     (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
-    (Array OwedUp 16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
+    (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
     When × Std.U64)
   := do
   if k < self.owed_len
@@ -135,17 +135,18 @@ def discovery.Link.fail_resolution6
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
+  let i ← UP_CAPACITY
   let (b, self1) ←
-    Link.owe_up memoryMemoryInst self (OwedUp.Unreachable address)
+    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable address) i
   if b
   then
     let self2 ← discovery.Link.drop_owed_na_to memoryMemoryInst self1 address
     let «at» ← nd.Nd.place memoryMemoryInst self2.nd address
-    let i ← nd.Nd.cache_len memoryMemoryInst self2.nd
-    if «at» < i
+    let i1 ← nd.Nd.cache_len memoryMemoryInst self2.nd
+    if «at» < i1
     then
-      let i1 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
-      let deadline ← discovery.active_at i1
+      let i2 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
+      let deadline ← discovery.active_at i2
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
           self2.nd.cache

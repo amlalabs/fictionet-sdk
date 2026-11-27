@@ -8,7 +8,9 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput, ToIp};
+use fictionet_interface_packets::{
+    Address4Request, AddressReport, AddressRequest, Frame, IpInput, LinkCall, ToIp,
+};
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
@@ -655,6 +657,60 @@ fn resolution_fails_after_three_solicitations() {
         "RFC 4861 7.3.3: the entry is deleted"
     );
     assert!(not_rs(drain(&mut l, 9000)).is_empty());
+}
+
+#[test]
+fn saturated_parameter_notices_do_not_postpone_resolution_completion() {
+    let mut l = assigned();
+    assert_eq!(pull_all(&mut l, 2000), vec![format!("assigned:{ME:x}")]);
+
+    l.call(
+        2000,
+        LinkCall::Address4(Address4Request::Install(0xc000_0201)),
+    );
+    let request4 = Frame {
+        next_hop: Address::v4(0xc000_0202),
+        bytes: 40,
+        tos: 0,
+    };
+    let request6 = hop(YOU);
+    l.want(3000, &request4);
+    l.want(3000, &request6);
+    for now in [3000, 4000, 5000] {
+        let (nd, arp): (Vec<_>, Vec<_>) = drain(&mut l, now)
+            .into_iter()
+            .partition(|packet| packet[12..14] == [0x86, 0xdd]);
+        assert_eq!(solicited(nd), vec![YOU]);
+        assert_eq!(arp.len(), 1);
+        assert_eq!(arp[0][12..14], [0x08, 0x06]);
+    }
+
+    let mut expected = Vec::new();
+    for hops in 80..96 {
+        let advertisement = icmp6(
+            group_mac(ALL_NODES),
+            PEER,
+            ROUTER,
+            ALL_NODES,
+            255,
+            &ra(hops, 1800, 0, 0, None, None),
+        );
+        l.arrive(
+            5001,
+            Wire {
+                bytes: &advertisement,
+            },
+        );
+        expected.push(format!("params:{hops}:1500"));
+    }
+
+    assert!(l.prepare(7000).is_none());
+    let completed4 = l.resolution_failed(request4.next_hop);
+    let completed6 = l.resolution_failed(request6.next_hop);
+    expected.push(format!("unreach:{:?}", request6.next_hop));
+    expected.push(format!("unreach:{:?}", request4.next_hop));
+    assert_eq!(pull_all(&mut l, 7000), expected);
+    assert_eq!((completed4, completed6), (true, true));
 }
 
 #[test]
@@ -1631,4 +1687,117 @@ fn a_message_with_a_zero_length_option_changes_nothing() {
     let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &ra_zero);
     l.arrive(3000, Wire { bytes: &f });
     assert_eq!(l.nd.entry(ROUTER), None, "RA: an entry");
+}
+
+struct NeighbourTables<const ARP: usize, const ND: usize>;
+
+impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
+    type Addresses = <Arrays as Memory>::Addresses;
+    type Neighbours = [fictionet_layer_link::Neighbour; ARP];
+    type Own = <Arrays as Memory>::Own;
+    type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; ND];
+    type Routers6 = <Arrays as Memory>::Routers6;
+    type Owed = <Arrays as Memory>::Owed;
+}
+
+fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<NeighbourTables<ARP, ND>> {
+    let defaults = Arenas::arrays();
+    let mut link = Link::new(
+        &Config {
+            neighbours: ARP,
+            neighbours6: ND,
+            ..Config::DEFAULT
+        },
+        Arenas {
+            addresses: defaults.addresses,
+            neighbours: [fictionet_layer_link::NO_NEIGHBOUR; ARP],
+            own: defaults.own,
+            neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],
+            routers6: defaults.routers6,
+            owed: defaults.owed,
+        },
+        Medium::Ethernet,
+        OURS,
+        7,
+    )
+    .expect("the configured layout");
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    assert!(matches!(
+        link.pull(2000),
+        Pulled::Up(ToIp::Address(AddressReport::Assigned(ME)))
+    ));
+    link
+}
+
+#[test]
+fn withdrawing_ipv4_does_not_block_ipv6_discovery_with_a_large_arp_table() {
+    let mut link = assigned_with_neighbours::<16, 8>();
+
+    link.call(
+        2000,
+        LinkCall::Address4(Address4Request::Install(0xc000_0201)),
+    );
+    for offset in 0..16 {
+        link.want(
+            3000,
+            &Frame {
+                next_hop: Address::v4(0xc000_0202 + offset),
+                bytes: 40,
+                tos: 0,
+            },
+        );
+    }
+    link.call(
+        3000,
+        LinkCall::Address4(Address4Request::Withdraw(0xc000_0201)),
+    );
+    assert_eq!(link.arp_due, u64::MAX);
+
+    for now in [3000, 4000, 5000] {
+        let request = hop(YOU);
+        assert!(matches!(link.header(&request), Sending::Later));
+        link.want(now, &request);
+        assert_eq!(solicited(drain(&mut link, now)), vec![YOU]);
+    }
+}
+
+#[test]
+fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
+    let mut link = assigned_with_neighbours::<8, 17>();
+
+    for offset in 0..16 {
+        link.want(3000, &hop(YOU + offset));
+    }
+    assert_eq!(link.nd.active_count(), 16);
+    link.call(3000, LinkCall::Address(AddressRequest::Withdraw(ME)));
+    link.call(
+        3000,
+        LinkCall::Address4(Address4Request::Install(0xc000_0201)),
+    );
+
+    let request4 = Frame {
+        next_hop: Address::v4(0xc000_0202),
+        bytes: 40,
+        tos: 0,
+    };
+    for now in [3000, 4000, 5000, 6000] {
+        assert!(matches!(link.header(&request4), Sending::Later));
+        link.want(now, &request4);
+        let frames = drain(&mut link, now);
+        if now == 5000 {
+            assert_eq!(frames.len(), 1);
+            assert_eq!(frames[0][12..14], [0x86, 0xdd]);
+            assert_eq!(frames[0][54], 133);
+        } else {
+            assert!(frames.is_empty(), "{now}: {frames:?}");
+        }
+    }
+    assert_eq!(link.owed_up_len, 16);
+    link.want(6000, &request4);
+    let requests = drain(&mut link, 6000);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0][12..14], [0x08, 0x06]);
 }

@@ -201,9 +201,10 @@ pub enum Owed {
 /// (`Config::owed`).
 pub const OWED: usize = 8;
 
-/// How many upward records with no frame octets the link keeps owed to IP
-/// at once (`Link::owed_up`).
+/// How many upward records can be queued before ordinary admission stops.
 pub const OWED_UP: usize = 16;
+const RESOLUTION_NOTICES: usize = NEIGHBOURS + nd::NEIGHBOURS6;
+const UP_CAPACITY: usize = OWED_UP + RESOLUTION_NOTICES;
 
 /// A record the link owes IP with no frame octets (RFC 4862 sections 5.4
 /// and 5.4.5; RFC 4861 sections 6.3.4 and 7.2.2).
@@ -253,7 +254,7 @@ pub struct Link<M: Memory> {
     pub owed_len: usize,
     /// Records owed up to IP with no frame octets, `owed_up_len` from
     /// `owed_up_start` round.
-    pub owed_up: [OwedUp; OWED_UP],
+    pub owed_up: [OwedUp; UP_CAPACITY],
     /// Where the first owed-up record lies.
     pub owed_up_start: usize,
     /// How many.
@@ -373,7 +374,7 @@ impl<M: Memory> Link<M> {
             owed,
             owed_start: 0,
             owed_len: 0,
-            owed_up: [NOTHING_UP; OWED_UP],
+            owed_up: [NOTHING_UP; UP_CAPACITY],
             owed_up_start: 0,
             owed_up_len: 0,
             now: 0,
@@ -835,11 +836,11 @@ impl<M: Memory> Link<M> {
         }
         let count = self.neighbours_len();
         let mut at = self.place_of(address);
-        if at < count {
-            if self.held(at, now) {
-                return;
-            }
-        } else {
+        let fresh = at == count;
+        if !fresh && self.held(at, now) {
+            return;
+        }
+        if fresh {
             at = self.free_place(now);
             if at == count {
                 let freed = self.freed_at();
@@ -847,12 +848,17 @@ impl<M: Memory> Link<M> {
                 self.ask_at(freed);
                 return;
             }
-            let mut fresh = NO_NEIGHBOUR;
-            fresh.address = address;
-            self.neighbours.as_mut()[at] = fresh;
+        }
+        let before = self.neighbours.as_ref()[at];
+        let unresolved = !fresh && matches!(before.kept, Kept::Unresolved);
+        if !unresolved && !self.has_resolution_credit(false) {
+            return;
         }
         let n = &mut self.neighbours.as_mut()[at];
-        if !matches!(n.kept, Kept::Unresolved) {
+        if fresh {
+            *n = NO_NEIGHBOUR;
+            n.address = address;
+        } else if !unresolved {
             n.sent = 0;
         }
         n.kept = Kept::Unresolved;
@@ -1072,13 +1078,45 @@ impl<M: Memory> Link<M> {
         out[HEADER + ARP_LEN..].fill(0);
     }
 
-    /// Queues a record owed up to IP with no frame octets, unless the ring
-    /// is full; answers whether it was queued.
+    /// A pending resolution needs one free notice slot until it completes.
+    /// Leave a credit for IPv6 while ARP waits for an IPv4 source address.
+    /// An IPv6 timer still runs after its last source address is removed.
+    fn has_resolution_credit(&self, ipv6: bool) -> bool {
+        let neighbours = self.neighbours.as_ref();
+        let mut ipv4_pending = 0;
+        let mut at = 0;
+        while at < neighbours.len() {
+            if matches!(neighbours[at].kept, Kept::Unresolved) {
+                ipv4_pending += 1;
+            }
+            at += 1;
+        }
+        let cache = self.nd.cache.as_ref();
+        let mut ipv6_pending = 0;
+        let mut at = 0;
+        while at < cache.len() {
+            let row = cache[at];
+            if (row.address != 0) & !row.failed & matches!(row.entry.reach, nd::Reach::Incomplete) {
+                ipv6_pending += 1;
+            }
+            at += 1;
+        }
+        let pending = ipv4_pending + ipv6_pending;
+        (ipv6 || ipv4_pending < RESOLUTION_NOTICES - 1)
+            && pending < RESOLUTION_NOTICES
+            && self.owed_up_len + pending < UP_CAPACITY
+    }
+
+    /// Queues a record owed up to IP while ordinary admission has space.
     pub const fn owe_up(&mut self, item: OwedUp) -> bool {
-        if self.owed_up_len < OWED_UP {
+        self.queue_up(item, OWED_UP)
+    }
+
+    const fn queue_up(&mut self, item: OwedUp, limit: usize) -> bool {
+        if self.owed_up_len < limit {
             let mut at = self.owed_up_start + self.owed_up_len;
-            if at >= OWED_UP {
-                at -= OWED_UP;
+            if at >= UP_CAPACITY {
+                at -= UP_CAPACITY;
             }
             self.owed_up[at] = item;
             self.owed_up_len += 1;
@@ -1103,7 +1141,7 @@ impl<M: Memory> Link<M> {
             return Pulled::Nothing;
         }
         let item = self.owed_up[self.owed_up_start];
-        self.owed_up_start = after(self.owed_up_start, OWED_UP);
+        self.owed_up_start = after(self.owed_up_start, UP_CAPACITY);
         self.owed_up_len -= 1;
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
@@ -1261,7 +1299,7 @@ impl<M: Memory> Link<M> {
             if matches!(n.kept, Kept::Unresolved)
                 && n.sent == ARP_ATTEMPTS
                 && spaced(n.asked, now)
-                && self.owe_up(OwedUp::Unreachable4(n.address))
+                && self.queue_up(OwedUp::Unreachable4(n.address), UP_CAPACITY)
             {
                 let n = &mut self.neighbours.as_mut()[at];
                 n.kept = Kept::Empty;

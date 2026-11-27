@@ -162,7 +162,8 @@ one the Rust constructor builds from its configuration.
 * `timerSlack`: from the configuration (the reading's scheduling slack past
   an RFC deadline; not an RFC value).
 * `maxAddrs4`, `maxAddrs6`: from the configuration (`ADDRESSES = 4`).
-* `maxOwedUp`: from the configuration (`OWED_UP`).
+* `maxOwedUp`: the ordinary upward admission threshold (`OWED_UP`).
+* `maxResolutionOwedUp`: the physical capacity including reserved failure reports.
 * `supportsLifetimes`: from the configuration (false: no finite lifetime is
   handed to the link while stateless autoconfiguration is outside the
   claim).
@@ -224,12 +225,13 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     maxAddrs4 := some 4
     maxAddrs6 := some 4
     maxOwedUp := some 16
+    maxResolutionOwedUp := some 32
     supportsLifetimes := false }
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
   Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxOwedUp
-  Link.Calls.Config.supportsLifetimes
+  Link.Calls.Config.maxResolutionOwedUp Link.Calls.Config.supportsLifetimes
 
 /-- The reading tests each tentative address with one solicitation on
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor
