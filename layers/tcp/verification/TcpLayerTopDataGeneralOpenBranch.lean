@@ -418,6 +418,44 @@ theorem arrive_fin_keeps_keep_alive_owed {B E : Type}
       rw [shape]
     · rw [stillWait (Or.inr (Or.inr (Or.inr tw)))]
 
+/-- The ACK that enters TIME-WAIT from CLOSING is followed by `heard`. -/
+theorem heard_after_closing_ack_clears_probe {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c waiting next : conn.Conn B E) (now : U64)
+    (closing : c.incarnation.state = .Closing)
+    (acked : ∃ at_ : U64, c.incarnation.send.fin = .Sent at_ ∧ at_.val < c.incarnation.send.una.val)
+    (idleOff : c.incarnation.idle = .Off → c.incarnation.keep_alive_owed = .No)
+    (afterAck : arrive.Conn.after_ack iR iM eR eM c = ok (.Go, waiting))
+    (heard : alive.Conn.heard iR iM eR eM waiting now = ok next) :
+    next.incarnation.keep_alive_owed = .No := by
+  obtain ⟨step, actual, run, _, finCases⟩ :=
+    TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM c
+  rw [afterAck] at run
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
+  obtain ⟨at_, fin, acknowledged⟩ := acked
+  obtain ⟨_, timers, shape, _⟩ := (finCases (by rw [fin]; exact acknowledged)).2.1 closing
+  apply heard_keep_alive_owed_no iR iM eR eM waiting next now _ heard
+  intro off
+  rw [shape] at off ⊢
+  exact idleOff off
+
+/-- The FIN that enters TIME-WAIT keeps the probe state cleared by `heard`. -/
+theorem heard_then_fin_clears_probe {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c heardRow finInput next : conn.Conn B E) (now : U64)
+    (idleOff : c.incarnation.idle = .Off → c.incarnation.keep_alive_owed = .No)
+    (heard : alive.Conn.heard iR iM eR eM c now = ok heardRow)
+    (kept : finInput.incarnation.keep_alive_owed = heardRow.incarnation.keep_alive_owed)
+    (bounded : finInput.incarnation.recv.next.val < seq.LIMIT.val)
+    (state : finInput.incarnation.state = .FinWait1 ∨ finInput.incarnation.state = .FinWait2 ∨
+      finInput.incarnation.state = .TimeWait)
+    (fin : arrive.Conn.arrive_fin iR iM eR eM finInput = ok next) :
+    next.incarnation.keep_alive_owed = .No :=
+  (arrive_fin_keeps_keep_alive_owed iR iM eR eM finInput next bounded state fin).trans
+    (kept.trans (heard_keep_alive_owed_no iR iM eR eM c heardRow now idleOff heard))
+
 private theorem heard_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
