@@ -1181,13 +1181,13 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
   have hmax_far : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le maxLimit (by unfold seq.LIMIT seq.FAR; decide)
   have huna'' : c'.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
-    rw [if_pos hadv, hack_eq]
+    rw [ite_cond_eq_true _ _ (eq_true hadv), hack_eq]
   have hts : textStart c = max c.send.una.val (c.send.iss.val + 1) := rfl
   have hlen' : c'.send_buffer.len.val =
       if c.send.una.val < ack.val then
         c.send_buffer.len.val - min (min ack.val (finAt c) - textStart c) c.send_buffer.len.val
       else c.send_buffer.len.val := by
-    rw [if_pos hadv, hbuf, h2len, hfinAt, hts]
+    rw [ite_cond_eq_true _ _ (eq_true hadv), hbuf, h2len, hfinAt, hts]
     omega
   have hbytes' : ∀ k, k < c'.send_buffer.len.val →
       ringByteAt (bufLaw laws) c'.send_buffer k =
@@ -1196,7 +1196,7 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
             min (min ack.val (finAt c) - textStart c) c.send_buffer.len.val else 0) := by
     intro j hj
     rw [hbuf] at hj ⊢
-    rw [h2bytes j hj, if_pos hadv, hfinAt, hts]
+    rw [h2bytes j hj, ite_cond_eq_true _ _ (eq_true hadv), hfinAt, hts]
     congr 1
     rw [h2len] at hj
     omega
