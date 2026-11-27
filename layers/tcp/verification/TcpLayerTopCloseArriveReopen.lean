@@ -1822,6 +1822,50 @@ def reopenSendRoom {B E : Type} (row : conn.Conn B E)
       (TcpLayerTier1.ownMss row.ends.network) -
     (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0)
 
+/-- Zero native send room comes from the MSS option of the received SYN, with
+timestamp overhead determined by the row's current offer. -/
+theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {segment : TcpProtoSpec.Segment}
+    (options : TcpSegmentRfc.Rep decoded.options segment.options)
+    (stamps : seg.stamps = decoded.options.timestamps.map (fun ts => (ts.value, ts.echo)))
+    (zero : reopenSendRoom row decoded seg = 0) :
+    noSendRoom (tsUsedWith row.settings.offer_timestamps segment) segment = true := by
+  have stampRead := options.ts
+  rw [← tsValues_eq_filterMap] at stampRead
+  have haveStamp : (!segment.tsValues.isEmpty) = seg.stamps.isSome := by
+    rw [stamps]
+    cases a : segment.tsValues <;> cases b : decoded.options.timestamps <;>
+      simp [a, b] at stampRead ⊢
+  have optionRead := options.mss
+  rw [← mssValues_eq_filterMap] at optionRead
+  have localRoom : 12 < TcpLayerTier1.ownMss row.ends.network := by
+    cases row.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+  unfold reopenSendRoom at zero
+  unfold noSendRoom tsUsedWith synHdrSize
+  rw [haveStamp]
+  cases offered : (row.settings.offer_timestamps && seg.stamps.isSome)
+  all_goals
+    cases mss : decoded.options.mss with
+    | none =>
+      have defaultRoom : 12 < TcpLayerTier1.peerSendMss row.ends.network none := by
+        cases row.ends.network <;>
+          simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+      rw [mss] at zero
+      simp only [offered, Bool.false_eq_true, ↓reduceIte] at zero
+      omega
+    | some m =>
+      rw [mss] at optionRead zero
+      change min m.val (TcpLayerTier1.ownMss row.ends.network) - _ = 0 at zero
+      cases values : segment.mssValues with
+      | nil => simp [values] at optionRead
+      | cons n tail =>
+        have head : m.val = n := by simpa only [Option.map_some, values, List.head?_cons, Option.some.injEq] using optionRead
+        simp only [List.any_cons, Bool.or_eq_true, decide_eq_true_eq]
+        left
+        simp only [offered, Bool.false_eq_true, ↓reduceIte] at zero ⊢
+        omega
+
 theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
