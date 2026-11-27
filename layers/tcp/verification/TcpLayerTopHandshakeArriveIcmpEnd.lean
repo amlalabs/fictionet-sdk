@@ -3949,6 +3949,40 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             activePath, pathCong, livePath, atTime, onTime⟩ :=
                           TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now carried hslot hft
                             ⟨huna_le, hpos_lt⟩
+                        obtain ⟨_, _, lastPath, matchedPath⟩ := activePath
+                        have recorded := List.mem_of_getLast? lastPath
+                        have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
+                        obtain ⟨net, networkRead, eventOk, trace⟩ := record.2.2.2.2.2.2.2.2 incPath recorded
+                        have sent : row.send.iss.val < row.send.max.val := by
+                          have := hf_i.2.1
+                          have := hf_i.2.2.1
+                          omega
+                        obtain ⟨issRead, unaRead, nextRead, _, _⟩ := matchedPath.snd_sync hft sent
+                        have cycle : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+                        have flight : (tcpErroredOf e).seqInFlight incPath.agreed incPath.proto = true :=
+                          seqInFlight_of_lift_seq (by rw [issRead]; rfl) unaRead nextRead hqseq_spec
+                            (by have := hf_i.1; have := hf_i.2.1; omega)
+                            (by have := hf_i.2.2.1; have := hf_i.2.2.2.1; have := hf_i.2.2.2.2.1; omega)
+                            hf_i.2.2.2.2.2.1 hlift huna_le hpos_lt
+                        let t := (tcpHostForm config.receive_bytes key).clock l now
+                        have timeRead : t = eff.val := by
+                          rw [heff, hRel.clock_inv.clock_eq]
+                          exact Nat.max_comm _ _
+                        have clockRead :
+                            (if now > s.clock then { s with clock := now } else s).clock.val = eff.val := by
+                          rw [heff]
+                          split
+                          · rename_i advanced
+                            change s.clock.val < now.val at advanced
+                            exact (Nat.max_eq_right (Nat.le_of_lt advanced)).symm
+                          · rename_i held
+                            change ¬ s.clock.val < now.val at held
+                            exact (Nat.max_eq_left (Nat.le_of_not_gt held)).symm
+                        have traceTime : ∀ entry ∈ entries incPath.log, entry.time ≤ t :=
+                          inc_entries_time_le pathReads matchedPath.in_names recorded
+                            (fun a ha ta hta => by
+                              rw [timeRead, ← clockRead]
+                              exact clockedRel.clock_inv.host_time_le a ha ta hta)
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
