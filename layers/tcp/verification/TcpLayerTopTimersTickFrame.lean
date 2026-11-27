@@ -83,8 +83,9 @@ theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         obtain ⟨h1, h2⟩ := h.pending_report_pullable inc ha hnp
         exact ⟨h1, hro h2⟩ }
 
-/-- An unchanged log keeps the caller's record histories through the slot update. -/
-theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- Match the endpoint fields used by the row's state when updating a slot
+under the same record histories. A row may also clear its deferral. -/
+theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -96,14 +97,15 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hro : s.reports_owed = true → s'.reports_owed = true)
     (hao : s.advice_owed = true → s'.advice_owed = true)
     (hgen : row'.generation = row.generation)
-    (hends : row'.ends = row.ends)
+    (hends : HasFourTuple row'.state → row'.ends = row.ends)
+    (hport : row'.state = .Listen → row'.ends.local_port = row.ends.local_port)
     (hbound : row'.bound = row.bound)
     (hstate : row'.state = row.state)
     (hreset : row'.reset = row.reset)
     (hpend : row'.reports.pending = row.reports.pending)
     (hpendR : rowPendingReports row' = rowPendingReports row)
-    (hdef : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hdef : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
     (hnew : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
@@ -125,18 +127,20 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
   -- Old slot for every new slot, with the facts the frame keeps.
   have hback : ∀ j r, SlotSome mem s' j r →
       ∃ r0, SlotSome mem s j r0 ∧ slotRecordId j r = slotRecordId j r0 ∧
-        r.state = r0.state ∧ r.reset = r0.reset ∧ r.ends = r0.ends ∧ r.bound = r0.bound ∧
+        r.state = r0.state ∧ r.reset = r0.reset ∧
+        ((HasFourTuple r.state → r.ends = r0.ends) ∧
+          (r.state = .Listen → r.ends.local_port = r0.ends.local_port)) ∧ r.bound = r0.bound ∧
         r.generation = r0.generation ∧
         r.reports.pending = r0.reports.pending ∧ rowPendingReports r = rowPendingReports r0 ∧
-        (r.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-          (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ((r.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+          (r0.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) ∧
         (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc →
           RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc) := by
     intro j r hs
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-    · exact ⟨row, hslot, hid, hstate, hreset, hends, hbound, hgen, hpend, hpendR, hdef,
+    · exact ⟨row, hslot, hid, hstate, hreset, ⟨hends, hport⟩, hbound, hgen, hpend, hpendR, hdef,
         fun inc hm => by rw [hid]; exact hrmi inc hm⟩
-    · exact ⟨r, hs0, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ hm => hm⟩
+    · exact ⟨r, hs0, rfl, rfl, rfl, ⟨fun _ => rfl, fun _ => rfl⟩, rfl, rfl, rfl, rfl, id, fun _ hm => hm⟩
   have hfwd : ∀ j r0, SlotSome mem s j r0 →
       ∃ r, SlotSome mem s' j r ∧ slotRecordId j r = slotRecordId j r0 ∧
         r.state = r0.state ∧ r.reset = r0.reset ∧ r.generation = r0.generation ∧
@@ -186,11 +190,11 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
       deferred_rows_sync := fun ⟨j, r, hs, hst, hbit⟩ => by
         obtain ⟨r0, hs0, _, hst', _, _, _, _, _, _, hdef', _⟩ := hback j r hs
         rw [hup.deferred_mask]
-        exact hq.deferred_rows_sync ⟨j, r0, hs0, by rw [← hst']; exact hst, by rw [← hdef']; exact hbit⟩
+        exact hq.deferred_rows_sync ⟨j, r0, hs0, by rw [← hst']; exact hst, hdef' hbit⟩
       deferred_row_logged := fun j r hs hst hbit => by
         obtain ⟨r0, hs0, hid', hst', _, _, _, _, _, _, hdef', _⟩ := hback j r hs
         rw [hup.deferred_at, hid']
-        exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst) (by rw [← hdef']; exact hbit)
+        exact hq.deferred_row_logged j r0 hs0 (by rw [← hst']; exact hst) (hdef' hbit)
       deferred_owed_imp := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.owed_len]; exact hq.deferred_owed_imp hm
       deferred_mask_bits := by rw [hup.deferred_mask]; exact hq.deferred_mask_bits
@@ -242,14 +246,14 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
         obtain ⟨r10, hs10, _, hst1, _, he1, _⟩ := hback i r1 hs1
         obtain ⟨r20, hs20, _, hst2, _, he2, _⟩ := hback j r2 hs2
-        rw [he1, he2]
+        rw [he1.1 hf1, he2.1 hf2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hf1)
           (by rw [← hst2]; exact hf2)
       unique_listen := fun i j r1 r2 hij hs1 hs2 hl1 hl2 hp => by
         obtain ⟨r10, hs10, _, hst1, _, he1, hb1, _⟩ := hback i r1 hs1
         obtain ⟨r20, hs20, _, hst2, _, he2, hb2, _⟩ := hback j r2 hs2
         rw [hb1, hb2]
-        rw [he1, he2] at hp
+        rw [he1.2 hl1, he2.2 hl2] at hp
         exact hRows.unique_listen i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hl1)
           (by rw [← hst2]; exact hl2) hp
       reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
@@ -278,6 +282,37 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close⟩, hRows', hnb', hdue'⟩
+
+/-- An unchanged log keeps the caller's record histories through the slot update. -/
+theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hup : SlotUpdate mem s s' at_ row')
+    (hro : s.reports_owed = true → s'.reports_owed = true)
+    (hao : s.advice_owed = true → s'.advice_owed = true)
+    (hgen : row'.generation = row.generation)
+    (hends : row'.ends = row.ends)
+    (hbound : row'.bound = row.bound)
+    (hstate : row'.state = row.state)
+    (hreset : row'.reset = row.reset)
+    (hpend : row'.reports.pending = row.reports.pending)
+    (hpendR : rowPendingReports row' = rowPendingReports row)
+    (hdef : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
+    (hnew : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+      SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row') :
+    TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
+  rel_of_slot_update_observed_with_records hRel hR hRows hnb hdue hslot hup hro hao
+    hgen (fun _ => hends) (fun _ => congrArg conn.Ends.local_port hends) hbound hstate hreset
+    hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew
 
 /-- One slot changes and the host log is unchanged. -/
 theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
