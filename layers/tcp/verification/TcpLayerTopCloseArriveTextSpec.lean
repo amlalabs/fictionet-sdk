@@ -2597,7 +2597,7 @@ private theorem hold_fin_loop_cases (len : Usize) (rc : conn.RecvCold) (at_ : U6
     · exact Or.inl (TcpLayerArrive.ok_inj h).symm
 
 /-- `hold_fin` keeps the row, or keeps the FIN position as `early_fin`. -/
-private theorem hold_fin_cases (c c' : conn.Conn B E) (at_ : U64)
+theorem hold_fin_cases (c c' : conn.Conn B E) (at_ : U64)
     (h : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
     c' = c ∨ c' = { c with incarnation.recv_cold := { c.recv_cold with early_fin := at_ } } := by
   unfold arrive.Conn.hold_fin at h
