@@ -248,18 +248,16 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
     obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
     simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
+  have notSynSent : row2.incarnation.state ≠ .SynSent := by
+    rw [hstate]
+    intro h
+    cases h
+  have synSentGuard : Tcp.syn_sent_unsent mem s2 at_ = ok false :=
+    TcpLayerTier1.syn_sent_unsent_false mem s2 at_ row2 selected (Or.inl notSynSent)
   have noOpeningReset : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
-    cases mss : decoded.options.mss
-    · simp [Tcp.listen_syn_would_owe_reset, mss]
-    · unfold Tcp.listen_syn_would_owe_reset
-      simp only [mss, arrive.has, lift, bind_ok]
-      split <;> simp_all [bind_ok]
-      intro _
-      split
-      · simp [bind_ok, hstate]
-      · split
-        · split <;> simp [bind_ok, hstate]
-        · simp [bind_ok, hstate]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s2 at_ row2 sg
+      decoded.options.mss selected notSynSent]
+    simp only [hstate, Bool.and_false]
   unfold Tcp.take_general
   rw [hclk, bind_ok]
   simp only [uncurry_apply_pair]
@@ -285,6 +283,8 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
          rw [hselect, bind_ok]
          dsimp only)
   all_goals
+    rw [synSentGuard, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [(owedLaw laws).as_ref, bind_ok]
     refine ⟨fun ⟨hfull, hwr⟩ => ?_, fun hnot r1 row' tos hop s3 harr hm hs3 => ?_⟩
     · simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
