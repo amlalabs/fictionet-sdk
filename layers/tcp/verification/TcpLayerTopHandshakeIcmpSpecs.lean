@@ -293,6 +293,52 @@ theorem errored_message_spec (e : fictionet_interface_datagrams.Errored (Slice U
   · unfold IcmpError.code
     rw [hget 1 (by omega), hsat1]
 
+/-- The four native ICMP data octets agree with the RFC control-message bytes. -/
+theorem errored_message_rest_spec
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage)
+    (run : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (i : Nat) (index : i < 4) :
+    (msg.rest.val.getD i 0#u8).val = byteAt (tcpErroredOf e).control.bytes (4 + i) := by
+  unfold fictionet_interface_datagrams.ErroredSharedASliceU8.message at run
+  simp only [lift, bind_ok, octet_spec] at run
+  obtain rfl := (TcpLayerScoreboard.ok_inj run).symm
+  obtain ⟨hlen, hend⟩ := bounds
+  have endianByte (j : Usize) (inHeader : j.val < 8) :
+      (e.packet.val.getD
+        (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) j).val 0#u8).val =
+      byteAt (tcpErroredOf e).control.bytes j.val := by
+    have indexRead : (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) j).val =
+        e.start.val + j.val := by
+      rw [usize_sat_add_val, cast_u32_usize_val]
+      have hmax := u32_val_le_usize_max e.«end»
+      omega
+    rw [indexRead]
+    unfold byteAt tcpErroredOf
+    dsimp only
+    have packet : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length := by
+      exact ⟨by omega, by simpa [Slice.length] using hend⟩
+    rw [ite_eq_left packet]
+    have length : (e.packet.val.slice e.start.val e.«end».val).length =
+        e.«end».val - e.start.val := by
+      simp only [List.slice, List.length_take, List.length_drop]
+      omega
+    have inSlice : j.val < (e.packet.val.slice e.start.val e.«end».val).length := by omega
+    have inPacket : e.start.val + j.val < e.packet.val.length := by omega
+    simp only [tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem inSlice,
+      List.getElem?_eq_getElem inPacket, Option.map_some, Option.getD_some]
+    simp only [List.slice, List.getElem_take, List.getElem_drop]
+    let selected : U8 := e.packet.val[e.start.val + j.val]'inPacket
+    change selected.val = selected.val % 256
+    exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
+  have readings : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases readings with rfl | rfl | rfl | rfl
+  · exact endianByte 4#usize (by decide)
+  · exact endianByte 5#usize (by decide)
+  · exact endianByte 6#usize (by decide)
+  · exact endianByte 7#usize (by decide)
+
 /-! ## `quoted_ends_spec` and `icmpQuotedPair` / `quotedSeq` bridge -/
 
 private theorem quoted_ends_loop_spec (orig : Slice U8) (h40 : 40 ≤ orig.val.length)
