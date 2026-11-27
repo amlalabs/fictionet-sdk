@@ -478,7 +478,7 @@ impl<M: Memory> Link<M> {
     }
 
     fn fail_resolution6(&mut self, now: u64, address: u128) {
-        if !self.owe_up(crate::OwedUp::Unreachable(address)) {
+        if !self.queue_up(crate::OwedUp::Unreachable(address), crate::UP_CAPACITY) {
             return;
         }
         self.drop_owed_na_to(address);
@@ -613,12 +613,12 @@ impl<M: Memory> Link<M> {
                 & (self.due == u64::MAX)
                 & (self.owed_up_len == 0)
                 & (self.nd.active_count() + 1 < self.nd.cache_len());
-            if !stale_idle {
+            if !stale_idle || !self.has_resolution_credit(true) {
                 return;
             }
             self.note_ns_evicted(entry.ns_spaced_from);
             self.nd.cache.as_mut()[place] = NO_NEIGHBOUR6;
-        } else if self.nd.assigned_source() == 0 {
+        } else if self.nd.assigned_source() == 0 || !self.has_resolution_credit(true) {
             return;
         }
         if self.nd.active_count() + 1 >= self.nd.cache_len() {
