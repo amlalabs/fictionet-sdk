@@ -87,3 +87,6 @@ package engineDns where
 @[default_target] lean_lib DnsResolverTick
 -- The invariant through every call of Dns::step and Dns::take_reply.
 @[default_target] lean_lib DnsResolverStep
+-- The resolver's whole-run theorem: every run from Dns::new through step and
+-- take_reply is one DnsResolverRun.RunOk allows (resolver_meets_rfc).
+@[default_target] lean_lib DnsResolverTop
