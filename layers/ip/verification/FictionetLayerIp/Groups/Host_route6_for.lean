@@ -13,6 +13,7 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4
 public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.Host_payload_max6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -232,7 +233,7 @@ def Host.header_for
                         Host.next_hop4_for memoryMemoryInst self1 source
                           destination send.tos
                   ok (self1, o2)
-              let (most, _) := self2.payload_max
+              let most ← Host.payload_max4 memoryMemoryInst self2 destination
               match hop with
               | none =>
                 ok (fictionet_core.layer.Sending.Never
@@ -290,7 +291,7 @@ def Host.header_for
                         Host.next_hop4_for memoryMemoryInst self1 source
                           destination send.tos
                   ok (self1, o2)
-              let (most, _) := self2.payload_max
+              let most ← Host.payload_max4 memoryMemoryInst self2 destination
               match hop with
               | none =>
                 ok (fictionet_core.layer.Sending.Never

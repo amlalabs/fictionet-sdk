@@ -542,6 +542,43 @@ fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
 }
 
 #[test]
+fn an_ipv4_send_uses_the_learned_path_limit() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.payload = 781;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 801);
+
+    let sent = v4(6, ME, YOU, &[0; 1000]);
+    let mut notice = vec![3, 4, 0, 0, 0, 0];
+    notice.extend_from_slice(&800u16.to_be_bytes());
+    notice.extend_from_slice(&sent[..28]);
+    let checksum = internet(&notice);
+    notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+    let _ = arrive4(&mut ip, &v4(1, YOU, ME, &notice));
+    assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    // A destination sharing the cache slot keeps the link limit.
+    let mut other = send(ME, YOU + 61);
+    other.payload = request.payload;
+    assert_eq!(now(ip.header(&other)).requested.bytes, 801);
+
+    request.payload -= 1;
+    let admitted = now(ip.header(&request));
+    let mut packet = vec![0; admitted.requested.bytes as usize];
+    ip.wrap(0, &request, &mut packet);
+    let header = header4(&packet).unwrap();
+    assert_eq!(header.total_len, 800);
+    assert!(header.dont_fragment);
+    assert!(!header.more_fragments);
+    assert_eq!(header.fragment_offset, 0);
+    assert_eq!(header.identification, 0);
+}
+
+#[test]
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
     let l = ip();
     let mut big = send(ME, YOU);
