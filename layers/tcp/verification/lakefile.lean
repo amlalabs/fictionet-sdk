@@ -980,6 +980,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
