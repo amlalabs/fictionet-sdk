@@ -291,18 +291,26 @@ private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (n
           | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
         if b then
           let (i, eff) ← if now > s.clock then ok (now, now) else ok (s.clock, s.clock)
-          let (res, c, b1) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          let (planned, c, b1) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
             { row with reset := r } s.key s.built eff
-          if res = 0#u8 then
-            let t := row_mut_back (some c)
-            ok (none, { s with rows := t, built := b1, clock := i })
+          let (b2, c2, planned1) ←
+            if planned = PLAN_AGAIN then do
+              let (planned2, c3, b3) ← plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                mem.coreconvertAsRefSelf_RunsSliceRunInst
+                mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key b1 eff
+              ok (b3, c3, planned2)
+            else ok (b1, c, planned)
+          if planned1 != 1#u8 then
+            let t := row_mut_back (some c2)
+            ok (none, { s with rows := t, built := b2, clock := i })
           else
-            let i1 ← output.Built.length b1
-            let t := row_mut_back (some c)
-            ok (some i1, { s with rows := t, prepared := (Prepared.Row at'), built := b1, clock := i })
+            let i1 ← output.Built.length b2
+            let t := row_mut_back (some c2)
+            ok (some i1, { s with rows := t, prepared := (Prepared.Row at'), built := b2, clock := i })
         else
           let t := row_mut_back (some { row with reset := r })
           Tcp.offer_reset mem { s with rows := t } at' now
@@ -313,6 +321,8 @@ private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (n
     simp only [uncurry] at h
     split at h
     · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry] at h
+      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry] at h
       obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry] at h
