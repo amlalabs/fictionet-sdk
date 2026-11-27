@@ -162,6 +162,7 @@ theorem arrive_phase_one_listener_zero_mss_full
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (timestampOffer : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+      RowsInv mem laws config key host cs log →
       row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
@@ -236,7 +237,7 @@ theorem arrive_phase_one_listener_zero_mss_full
   exact ⟨guard, TcpLayerTopHandshakeListenBackpressure.listener_syn_reset_controlOnly
     mem host slot row decoded sg incoming (slotRecordId slot row) listener
     rowRead state sgStamps options decodedFlags guard reads named dispatch
-    (timestampOffer cs reads) inputLocal accepted initial⟩
+    (timestampOffer cs reads rows) inputLocal accepted initial⟩
 
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
@@ -261,6 +262,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+        RowsInv mem laws config key host cs log →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
@@ -467,6 +469,7 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+        RowsInv mem laws config key host cs log →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (synSent : ConnectedHandshakeArrival mem laws config key host log events now .SynSent)
     (synReceived : ConnectedHandshakeArrival mem laws config key host log events now .SynReceived) :
@@ -501,6 +504,7 @@ theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow : Type}
       ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+        RowsInv mem laws config key s cs l →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog l) (slotRecordId slot row))
     (synSent : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
       ConnectedHandshakeArrival mem laws config key s l h now .SynSent)
