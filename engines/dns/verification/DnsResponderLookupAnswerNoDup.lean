@@ -1,4 +1,6 @@
-import DnsResponderLookupMeets
+import DnsResponderLookupNoDup
+import DnsResponderLookupAa
+import DnsResponderLookupAbsentDone
 
 /-! # No two copies of one RR in the answer section (RFC 2181 5)
 
@@ -23,6 +25,19 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderStore DnsResponderLookupFrame DnsResponderLookupBuilt DnsResponderFinish
 open DnsResponderLookupNoDup (ND nd_snoc nodup_rows)
 open DnsResponderLookupNegative (AInv NameIs AtSrc)
+
+namespace DnsResponderLookupMeets
+
+variable {M Z R B O S X : Type}
+
+/-- No two copies of one RR in the answer section of a complete answer
+(RFC 2181 5), the premise of `done_noDup`. -/
+def AnswerNoDup (MI : responder.Memory M Z R B O S X) : Prop :=
+  ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+      L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)
+
+end DnsResponderLookupMeets
 
 namespace DnsResponderLookupAnswerNoDup
 

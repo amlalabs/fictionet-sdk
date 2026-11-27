@@ -198,5 +198,6 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupAbsentDone
 @[default_target] lean_lib DnsResponderLookupNoDup
 @[default_target] lean_lib DnsResponderLookupAa
+@[default_target] lean_lib DnsResponderLookupAuth
 @[default_target] lean_lib DnsResponderLookupMeets
 @[default_target] lean_lib DnsResponderLookupAnswerNoDup
