@@ -205,18 +205,25 @@ theorem shape_of_table {mtu : Nat} {t : List Pmtu6} (ok : TableOk mtu t) :
 
 /-- Under `PmtuShape`, every IPv6 path's estimate lies between the least of the
 link MTU and 1280 and the link MTU. -/
-theorem estimate_bounds (cfg : HostConfig) (mtu : Nat) (hmtu : cfg.mtu6 = mtu) {st : HostPaths}
+theorem estimate_bounds_effective (cfg : HostConfig) {mtu : Nat}
+    (floor : min mtu 1280 ≤ cfg.mtu6) (bounded : cfg.mtu6 ≤ mtu) {st : HostPaths}
     (hp : PmtuShape mtu st.paths) {k : PathKey} (hk : k.ipv6 = true) :
     min mtu 1280 ≤ st.estimate cfg k ∧ st.estimate cfg k ≤ mtu := by
   unfold HostPaths.estimate
   cases h : st.pmtuOf cfg k with
-  | none => simp [firstHopMtu, hk, hmtu]
+  | none => simpa only [firstHopMtu, hk, ↓reduceIte] using ⟨floor, bounded⟩
   | some e =>
     have hm : e ∈ st.paths := by
       unfold HostPaths.pmtuOf HostPaths.pathOf at h
       exact List.mem_of_find?_eq_some h
     obtain ⟨-, lo, hi, -⟩ := hp e hm
     exact ⟨lo, hi⟩
+
+theorem estimate_bounds (cfg : HostConfig) (mtu : Nat) (hmtu : cfg.mtu6 = mtu) {st : HostPaths}
+    (hp : PmtuShape mtu st.paths) {k : PathKey} (hk : k.ipv6 = true) :
+    min mtu 1280 ≤ st.estimate cfg k ∧ st.estimate cfg k ≤ mtu := by
+  subst mtu
+  exact estimate_bounds_effective cfg (Nat.min_le_left _ _) le_rfl hp hk
 
 /-- Under `PmtuShape`, no record was raised. -/
 theorem increasedAt_none {mtu : Nat} {st : HostPaths} (hp : PmtuShape mtu st.paths)
@@ -246,28 +253,29 @@ the one `TooBigReceived6` allows for a Packet Too Big reporting `reported`
 (at least 1280) about IPv6 path `k`: the path's estimate becomes the least of
 `reported` and the estimate before (RFC 8201 4, 5.2), and the entries stay
 within their bounds. -/
-theorem too_big6_received (cfg : HostConfig)
+theorem too_big6_received_effective (cfg : HostConfig)
     (hcfg : cfg.pmtuPath6 = RfcFormIpReading.ipPmtuPath6) (hdisc : cfg.discover6 = true)
-    {mtuL : Nat} (hmtu6 : cfg.mtu6 = mtuL) (hpos : 0 < mtuL)
+    {ceiling : Nat} (floor : min ceiling 1280 ≤ cfg.mtu6)
+    (bounded : cfg.mtu6 ≤ ceiling) (hpos : 0 < cfg.mtu6)
     {st : HostPaths} {t : List Pmtu6} (ht : t.length = 61) (hst : st.paths = pmtuPaths t)
-    (ok : TableOk mtuL t) {k : PathKey} (hk : k.ipv6 = true) (nowU : U64)
+    (ok : TableOk ceiling t) {k : PathKey} (hk : k.ipv6 = true) (nowU : U64)
     (reported : U32) (h1280 : 1280 ≤ reported.val) (a : U32)
-    (ha : a.val = min reported.val (if (slot t (slotOf k.destination)).mtu.val = 0 then mtuL
+    (ha : a.val = min reported.val (if (slot t (slotOf k.destination)).mtu.val = 0 then cfg.mtu6
       else (slot t (slotOf k.destination)).mtu.val))
     (sent : Bool) :
     TooBigReceived6 cfg st nowU.val k reported.val sent
         { st with paths := pmtuPaths (t.set (slotOf k.destination) ⟨a, nowU⟩) } ∧
-      TableOk mtuL (t.set (slotOf k.destination) ⟨a, nowU⟩) := by
+      TableOk ceiling (t.set (slotOf k.destination) ⟨a, nowU⟩) := by
   set s := slotOf k.destination with hs
   have hslt : s < 61 := slotOf_lt _
-  set E := (if (slot t s).mtu.val = 0 then mtuL else (slot t s).mtu.val) with hE
-  have hEbounds : min mtuL 1280 ≤ E ∧ E ≤ mtuL := by
+  set E := (if (slot t s).mtu.val = 0 then cfg.mtu6 else (slot t s).mtu.val) with hE
+  have hEbounds : min ceiling 1280 ≤ E ∧ E ≤ ceiling := by
     rw [hE]; split
     · omega
     · rename_i hne
       exact ok _ (slot_mem (by omega)) hne
   have hest : st.estimate cfg k = E := by
-    rw [(estimate_entry cfg hcfg hdisc ht hst hk).1, hmtu6]
+    rw [(estimate_entry cfg hcfg hdisc ht hst hk).1]
   have ha_ne : a.val ≠ 0 := by omega
   have hlen' : (t.set s ⟨a, nowU⟩).length = 61 := by simp [ht]
   refine ⟨?_, ?_⟩
@@ -293,6 +301,23 @@ theorem too_big6_received (cfg : HostConfig)
     rcases List.mem_or_eq_of_mem_set he with hm | rfl
     · exact ok e hm hne
     · exact ⟨by simp; omega, by simp; omega⟩
+
+/-- A link using its configured MTU is the fixed-link case. -/
+theorem too_big6_received (cfg : HostConfig)
+    (hcfg : cfg.pmtuPath6 = RfcFormIpReading.ipPmtuPath6) (hdisc : cfg.discover6 = true)
+    {mtuL : Nat} (hmtu6 : cfg.mtu6 = mtuL) (hpos : 0 < mtuL)
+    {st : HostPaths} {t : List Pmtu6} (ht : t.length = 61) (hst : st.paths = pmtuPaths t)
+    (ok : TableOk mtuL t) {k : PathKey} (hk : k.ipv6 = true) (nowU : U64)
+    (reported : U32) (h1280 : 1280 ≤ reported.val) (a : U32)
+    (ha : a.val = min reported.val (if (slot t (slotOf k.destination)).mtu.val = 0 then mtuL
+      else (slot t (slotOf k.destination)).mtu.val))
+    (sent : Bool) :
+    TooBigReceived6 cfg st nowU.val k reported.val sent
+        { st with paths := pmtuPaths (t.set (slotOf k.destination) ⟨a, nowU⟩) } ∧
+      TableOk mtuL (t.set (slotOf k.destination) ⟨a, nowU⟩) := by
+  subst mtuL
+  exact too_big6_received_effective cfg hcfg hdisc (Nat.min_le_left _ _) le_rfl hpos
+    ht hst ok hk nowU reported h1280 a ha sent
 
 /-! ## `pmtu6_slot`, `path_payload6` and `Host.too_big6` -/
 
@@ -661,6 +686,20 @@ theorem path_payload6_spec (t : Std.Array Pmtu6 61#usize) (link : U32) (d : U128
     · refine ⟨link, by simp [hlt], ?_⟩
       have : ¬ (core.num.U32.saturating_sub e.mtu 40#u32).val < link.val := hlt
       rw [hsub] at this; simp; omega
+
+/-- The IPv6 MTU uses the last accepted link value, or the configured initial value. -/
+def hostMtu6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Nat :=
+  if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val
+
+theorem host_mtu6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) :
+    ∃ m, Host.mtu6 mem h = ok m ∧ m.val = hostMtu6 h := by
+  by_cases hv : h.link_mtu6 = 0#u32
+  · exact ⟨h.config.mtu, by simp [Host.mtu6, hv], by simp [hostMtu6, hv]⟩
+  · exact ⟨UScalar.cast .Usize h.link_mtu6, by simp [Host.mtu6, hv],
+      by simpa only [hostMtu6, hv, ↓reduceIte] using U32.cast_Usize_val_eq h.link_mtu6⟩
 
 /-- `Host.too_big6`: the entry of the destination's slot becomes the least of
 the reported MTU and its estimate (the entry, or the link MTU while nothing is
