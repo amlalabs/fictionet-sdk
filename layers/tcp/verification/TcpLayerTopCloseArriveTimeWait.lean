@@ -2012,8 +2012,13 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       by rw [hrst.send_buf]; exact ringWf_clear h2,
       by rw [hrst.recv_buf]; exact h3, by rw [hrst.send_buf]; exact h4,
       by rw [hrst.recv_early]; exact h5, by rw [hrst.sacked]; exact h6,
-      by unfold TcpLayerSackInv.SackBoardInv; rw [hrst.sacked]; exact runsInv_clear (runsLaw laws) row.sacked _ _,
-      by rw [hrst.recv_early]; exact runsInv_clear (runsLaw laws) row.early _ _,
+      by
+        unfold TcpLayerSackInv.SackBoardInv
+        rw [hrst.sacked]
+        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl,
+      by
+        rw [hrst.recv_early]
+        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
       by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge, hrst.settings]; exact h10,
       by rw [hrst.keep_alive_ms]; exact h11, by rw [hrst.user_timeout_ms]; exact h12,
       by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
