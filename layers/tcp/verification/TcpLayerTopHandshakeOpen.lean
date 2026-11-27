@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeArriveBase
+import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeStatusSet
 import TcpLayerTopHandshakeOnTime
 import TcpLayerTopHandshakeOpenListen
@@ -145,7 +146,7 @@ theorem wrapping_add_one_of_ne_max (g : U64) (hne : g ≠ core.num.U64.MAX) :
   exact Nat.mod_eq_of_lt (by omega)
 
 theorem rowPendingReports_with_enabled {Bf Rn : Type} (r : conn.Conn Bf Rn) (en : conn.ReportSwitch) :
-    rowPendingReports { r with reports := { r.reports with enabled := en } } = rowPendingReports r := rfl
+    rowPendingReports { r with settings.reports := en } = rowPendingReports r := rfl
 
 private theorem cold_mask_clear_deferred_tx_rx (m : U8) :
     ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
@@ -165,15 +166,6 @@ private theorem cold_mask_clear_deferred_tx_rx (m : U8) :
     have h2 : (~~~(4#8) &&& 2#8) = 2#8 := by decide
     rw [h2]
 
-private theorem reopenState_none_full :
-    ∃ rs : conn.ReopenState, conn.ReopenState.NONE = ok rs ∧ rs.from_tw = false ∧ rs.tw_at_far = false := by
-  obtain ⟨rs, hrs, hftw⟩ := reopenState_none_spec
-  refine ⟨rs, hrs, hftw, ?_⟩
-  unfold conn.ReopenState.NONE at hrs
-  obtain ⟨_, _, hrs⟩ := bind_ok_inv hrs
-  obtain rfl := ok_inj hrs
-  rfl
-
 theorem open_passive_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -183,20 +175,20 @@ theorem open_passive_cold_mask_sound {B E : Type}
     ColdMaskSound row' ∧
     row'.send.una = row.send.una ∧ row'.send.max = row.send.max ∧
     row'.recv.next = row.recv.next ∧ row'.recv.edge = row.recv.edge ∧
-    row'.reopen.tw_at_far = false ∧
+    row'.incarnation.tw_at_far = false ∧
     row'.agreed = row.agreed := by
   unfold user.Conn.open_passive user.Conn.open_passive_refusal at h
-  rw [hcl] at h
+  rw [show row.incarnation.state = .Closed from hcl] at h
   simp only [lift, bind_ok] at h
   obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
   have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
   rw [hm, bind_ok] at h
-  obtain ⟨rs, hrs, hftw, htwf⟩ := reopenState_none_full
+  have hftw := reopenState_none_spec
   unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear at h
-  simp only [hrs, lift, bind_ok] at h
+  simp only [lift, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   obtain ⟨htx_eq, hrx_eq⟩ := cold_mask_clear_deferred_tx_rx m
-  refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, htwf, rfl⟩
+  refine ⟨⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · intro htx
     rw [htx_eq]
     apply hsound.1
@@ -247,7 +239,7 @@ theorem open_active_extra_spec {B E : Type}
     c'.agreed.stamps = conn.Stamps.Off ∧
     c'.keep_alive_owed = conn.KeepAlive.No ∧
     c'.reopen.from_tw = false ∧
-    c'.reopen.tw_at_far = false ∧
+    c'.incarnation.tw_at_far = false ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.has_rx_ack_window = false ∧
     c'.send_cold.urgent_active = false ∧
@@ -269,7 +261,7 @@ theorem open_active_extra_spec {B E : Type}
   rw [hml, bind_ok] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1_facts :
-      s1.reports = { c.reports with enabled := conn.ReportSwitch.On } ∧
+      s1.reports = c.reports ∧
       (RttProofs.config s1.rtt_config).Valid ∧
       s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
       (RttProofs.tcp s1.rtt).Bounded ∧
@@ -293,7 +285,7 @@ theorem open_active_extra_spec {B E : Type}
     rw [hseat, bind_ok] at hs1
     unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
     simp only [bind_ok, lw.as_ref] at hs1
-    obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv.buffer.storage))
+    obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
     have htc_val : (RttProofs.config tc).Valid := by
@@ -340,8 +332,7 @@ theorem open_active_extra_spec {B E : Type}
   rw [hmss, bind_ok, uncurry_apply_pair] at h
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
   rw [hcg, bind_ok] at h
-  obtain ⟨rs, hrs, hrs_ftw, hrs_twf⟩ := reopenState_none_full
-  rw [hrs, bind_ok] at h
+  have hrs_ftw := reopenState_none_spec
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   have hcms := refresh_cold_mask_sound bR bM eR eM _ m hm
   rw [hm, bind_ok] at h
@@ -349,7 +340,7 @@ theorem open_active_extra_spec {B E : Type}
   dsimp only
   obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21⟩ := hs1_facts
   refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
-    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, hrs_twf, f15, f16, f17, f18, f19, f20, hrm_le, f21⟩
+    f7, f8, f9, f10, ?_, f12, f13, f14, hrs_ftw, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21⟩
   refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
   · rw [hcg_rec, f11]
   · rw [hcg_rec, f11]; simp [seq.CYCLE, seq.LIMIT]
