@@ -582,6 +582,69 @@ theorem deferred_syn_r1_report_does_not_cover_new_data_stall :
 #print axioms r2_500ms_advice_before_close
 #print axioms r2_reached_no_close_rejected
 #print axioms held_resend_timeouts_accrue
+private def deferredDataWithEce : List (Entry Unit) :=
+  [.sent ecnSyn sMore, .received ecnSynAck rMore, .sent ecnAck sMore,
+   .user 12 (.setR2 (some (.elapsed 500))),
+   .sent (mkTx 100 1001 5001 fAck (data := [1]) (ect := true)) sMore,
+   .received (mkRx 110 5001 1002 fAck 5001) rMore,
+   .congestion 110 { cwnd := 1460, ssthresh := 1460, smss := 1460 },
+   .lowerDeferred 1000 1002 false,
+   .received (mkRx 1001 5001 1002 fAckEce 5001) rMore]
+
+private def deferredDataEceExpiries : List (Entry Unit) :=
+  deferredDataWithEce ++ [.timerExpired 2001, .timerExpired 4001, .timerExpired 8001,
+    .negativeAdvice 8001, .report 8001 .excessiveRetransmission, .timerExpired 16001]
+
+/-- Releasing the ECE hold at the retry deadline leaves the first handoff
+live, preserves its original clock and counts the due retransmission timer. -/
+theorem deferred_data_ecn_hold_release_keeps_retry :
+    earliestOutstanding agreed (proj deferredDataWithEce) = none ∧
+      earliestRtoPosition agreed (deferredDataWithEce ++ [.timerExpired 2001]) = some 1002 ∧
+      ordinaryRtoStallSince agreed (deferredDataWithEce ++ [.timerExpired 2001]) 1002 =
+        some 1000 ∧
+      retransmissionTimeouts agreed (deferredDataWithEce ++ [.timerExpired 2001]) 1002 = 1 := by
+  decide +kernel
+
+/-- Four expiries after the handed-off data justify the R2 close even if the
+data has never made it onto the wire. -/
+theorem deferred_data_ecn_hold_r2_close_allowed :
+    TimeoutCloseOk ecfgR agreed (deferredDataEceExpiries ++ [.wire (.closed 16001 .timeout)]) := by
+  intro i t cause _ closed
+  have terminal : i = deferredDataEceExpiries.length := by
+    by_cases prior : i < deferredDataEceExpiries.length
+    · rw [List.getElem?_append_left prior] at closed
+      have selected := List.mem_of_getElem? closed
+      simp [deferredDataEceExpiries, deferredDataWithEce] at selected
+    · have available := (List.getElem?_eq_some_iff.mp closed).1
+      rw [List.length_append, List.length_singleton] at available
+      omega
+  subst i
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at closed
+  change some (Entry.wire (.closed 16001 .timeout)) = some (.wire (.closed t cause)) at closed
+  cases closed
+  exact Or.inl ⟨14, 16001, 1002, .timeoutsAndElapsed 4 500, inResponse_next _ 14, rfl,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    fun h => absurd h (by decide +kernel)⟩
+
+/-- ECE does not forgive the fourth due retry. Continuing without the R2
+close fails the trace rule even though no segment was physically sent. -/
+theorem deferred_data_ecn_hold_no_r2_close_rejected :
+    ¬ R2Ok ecfgR agreed (deferredDataEceExpiries ++ [.negativeAdvice 16001]) := by
+  intro valid
+  obtain ⟨k, t, response, close⟩ := valid.2 14 16001 rfl (by decide) 1002
+    (by decide +kernel) (.timeoutsAndElapsed 4 500) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+  have later := lt_of_inResponse response
+  have selected : k < 16 := by
+    rcases close with closed | ⟨_, _, closed⟩ <;>
+      exact (List.getElem?_eq_some_iff.mp closed).1
+  obtain rfl : k = 15 := by omega
+  rcases close with closed | ⟨_, _, closed⟩ <;> cases closed
+
+#print axioms deferred_data_ecn_hold_release_keeps_retry
+#print axioms deferred_data_ecn_hold_r2_close_allowed
+#print axioms deferred_data_ecn_hold_no_r2_close_rejected
+
 #print axioms deferred_syn_counts_until_elapsed_r2
 #print axioms first_wire_syn_preserves_deferred_retry
 #print axioms deferred_syn_r2_at_handoff_minimum
