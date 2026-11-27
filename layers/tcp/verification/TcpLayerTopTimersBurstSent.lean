@@ -3559,6 +3559,108 @@ private theorem sent_walk_prefix {B E : Type}
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
     hs3_st hs3_reopen hs3_established hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
 
+private theorem sent_tuple_last_send {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
+    (tuple : SentTup B E)
+    (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
+    (tupToConn tuple).incarnation.last_send =
+      if plan.text > 0#u64 then now else row.incarnation.last_send := by
+  unfold sentTupStep at run
+  split at run
+  · obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨selected, read, write⟩ := bind_ok_inv run
+    by_cases text : plan.text > 0#u64
+    case' pos =>
+      rw [ite_eq_left text] at read ⊢
+      obtain ⟨_, _, read⟩ := bind_ok_inv read
+      simp only [lift, bind_ok] at read
+      obtain ⟨_, _, read⟩ := bind_ok_inv read
+      obtain ⟨⟨_, _⟩, _, read⟩ := bind_ok_inv read
+      simp only [uncurry_apply_pair] at read
+      obtain rfl := ok_inj read
+    case' neg =>
+      rw [ite_eq_right text] at read ⊢
+      obtain rfl := ok_inj read
+    all_goals
+      simp only [uncurry_apply_pair] at write
+      obtain ⟨⟨_, _, _, _⟩, _, write⟩ := bind_ok_inv write
+      simp only [uncurry_apply_pair] at write
+      exact (congrArg (fun fields : SentTup B E =>
+        (tupToConn fields).incarnation.last_send) (ok_inj write)).symm
+  · rename_i skipped
+    obtain rfl := ok_inj run
+    have noText : ¬ plan.text > 0#u64 := by
+      intro text
+      apply skipped
+      simp only [text, decide_true, Bool.true_or]
+    rw [ite_eq_right noText]
+    rfl
+
+private theorem sent_after_tuple_last_send {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (before sent : conn.Conn B E) (plan : output.Plan) (synFin : U8)
+    (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle timerChanged = ok sent) :
+    sent.incarnation.last_send = before.incarnation.last_send := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨cold, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldClock : cold.incarnation.last_send = before.incarnation.last_send := by
+    split at coldRun
+    · split at coldRun
+      · split at coldRun
+        · exact TcpLayerTopTimersEmitSent.sent_cold_last_send iR iM eR eM before cold
+            plan prevMax endSeq now coldRun
+        · obtain rfl := ok_inj coldRun; rfl
+      · obtain rfl := ok_inj coldRun; rfl
+    · obtain rfl := ok_inj coldRun; rfl
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨armed, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨settled, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨queued, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape armed settled queued sent tc2 more unsent settleRun queuedRun tail
+  rw [tailShape.1, tailShape.2.1]
+  let beforeIdle := { cold with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) = ok armed := idleRun
+  cases idle with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+    obtain rfl := ok_inj idleRun'
+    exact coldClock
+  | true =>
+    simp only [↓reduceIte] at idleRun'
+    obtain ⟨_, _, _, _, executed, _⟩ :=
+      TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+    rw [idleRun'] at executed
+    obtain rfl := ok_inj executed
+    exact coldClock
+
+/-- A completed positive-text send records the handoff clock. A control-only
+send retains the previous text-send clock. -/
+theorem sent_last_send {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    sent.incarnation.last_send =
+      if built.plan.text > 0#u64 then now else old.incarnation.last_send := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
+  rw [sent_after_tuple_last_send iR iM eR eM (tupToConn tuple) sent built.plan
+    _ _ _ _ _ _ remainder]
+  rw [sent_tuple_last_send iR iM eR eM self5 built.plan end1 old.incarnation.send.max
+    now tc1 tuple tupleRun]
+  rw [shape5, shape4, shape3, shape2, shape1]
+
+#print axioms sent_last_send
+
 /-- The send tail keeps the retry fields after selecting the deadline. -/
 private theorem sent_after_tuple_retry_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
