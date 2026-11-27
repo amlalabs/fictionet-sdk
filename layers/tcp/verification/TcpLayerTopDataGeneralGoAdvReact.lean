@@ -1652,6 +1652,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    (∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
+      g.val ≤ final.generation.val) ∧
+    Fld.in_names.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.pair_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.phase_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.not_ended.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.state_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -2037,6 +2046,99 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Or.inl oldSendFin) env.iss_le_una env.una_le_max env.flight_le
       (rows.send_max_le_buf at_ c slot connected) synAcked advancing sent receiveUna reacts
       sendIss (by rw [sendCold]; exact ackUrgent) finalTimers.2.2.2.2.2
+  have generation : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
+      g.val ≤ final.generation.val := by
+    intro g logged
+    rw [rowSettings.generation]
+    rw [show l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest from rfl,
+      toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at logged
+    rcases logged with older | current
+    · exact rows.gen_mono at_ c g slot older
+    · have named : tcpNameId { row := at_, generation := g } = slotRecordId at_ c := by
+        simp only [toHostLog, procEv, names, List.mem_cons] at current
+        rcases current with received | later
+        · exact received
+        · rw [show toHostLog rest = es.map (fun e => HostEv.conn (slotRecordId at_ c) (reactTag e)) from
+            toHostLog_advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs] at later
+          exact TcpLayerTopDataGeneralGoAdvRow.names_react _ es _ later
+      have same := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj named)
+      change g = c.generation at same
+      rw [same]
+  have named : Fld.in_names.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds, slotRecordId]
+    rw [rowSettings.generation, show l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest from rfl,
+      toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+    exact Or.inl rowMatch.in_names
+  have pair : Fld.pair_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    intro _
+    change endsToPair final.ends = inc.pair
+    rw [rowSettings.ends]
+    exact rowMatch.pair_eq connected
+  have protoAfter : inc'.proto = inc.proto ++ [.received x] ++ proj es :=
+    TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es
+  have entriesAfter : entries inc'.log = entries inc.log ++ [Entry.received x m] ++ es := by
+    rw [show entries inc'.log = _ from TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es)]
+    simp
+  have agreedAfter : inc'.agreed = inc.agreed := rfl
+  have quietProtocol := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj reacts
+  have phaseBefore : phase inc.agreed inc.proto = .synchronized := by
+    rw [rowMatch.phase_eq]
+    unfold rowPhase
+    rw [establishedRow]
+  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
+    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
+    obtain ⟨peer, peerBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
+    unfold established
+    rw [TcpProtoSpec.Handshake.peerSyn_append peerBefore,
+      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
+    rfl
+  have phaseReceive : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
+    unfold phase
+    simp [establishedAfter]
+  have phaseSync : Fld.phase_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [agreedAfter, protoAfter, TcpLayerTopDataGeneralGoAdvRow.phase_cwnd _ _ _ quietProtocol, phaseReceive]
+    unfold rowPhase
+    rw [finalState]
+  have notEnded : Fld.not_ended.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [protoAfter, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ quietProtocol]
+    exact (TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+      rfl verdict phaseBefore rowMatch.not_ended).1
+  have live : Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    intro _
+    refine ⟨?_, fun impossible => by rw [finalState] at impossible; cases impossible⟩
+    rw [entriesAfter, agreedAfter, show inc'.start = inc.start from rfl,
+      TcpLayerTopDataGeneralGoAdvRow.connectionLive_react _ _ _ _ reacts,
+      TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
+        x m inc.start.isReopened rfl phaseBefore phaseReceive rowMatch.not_ended]
+    exact (rowMatch.live_sync connected).1
+  have stateSync : Fld.state_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    obtain ⟨_, _, _, _, _, beforeFin, _⟩ := rowMatch.rcv_sync connected notSynSent
+    rw [freshFin] at beforeFin
+    obtain ⟨_, _, _, _, _, afterFin, _⟩ := sync
+    obtain ⟨_, finFrame, _, _, _, _, _, _, _, waitFrame, closingFrame, lastFrame, localFinFrame⟩ :=
+      TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
+        (proj es) quietProtocol
+    rw [pending, agreedAfter, protoAfter, finFrame] at afterFin
+    have noneOfNotSome (value : Option UInt32) (absent : value.isSome = false) : value = none := by
+      cases value with
+      | none => rfl
+      | some _ => cases absent
+    have sameFin := (noneOfNotSome _ afterFin).trans (noneOfNotSome _ beforeFin).symm
+    obtain ⟨localFin, last, wait, closing⟩ :=
+      TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x noSyn sameFin
+    obtain ⟨_, _, oldLast, _⟩ := rowMatch.state_sync connected
+    rw [establishedRow] at oldLast
+    have localFinNone : ourFinSeq inc.proto = none :=
+      (rowMatch.fin_sent_iff connected).2 (Or.inl (rows.est_fin_none at_ c slot establishedRow))
+    dsimp only [Fld.holds]
+    intro _
+    rw [agreedAfter, protoAfter, finalState, waitFrame, closingFrame, lastFrame, localFinFrame,
+      wait, closing, last, localFin, localFinNone, oldLast, beforeFin]
+    simp
+  have keptBacked : Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := fun _ _ => backing
   have sendReady : RowReadyOrDeferred final := Or.inl owes
   have unackedArmed : ∀ t0, earliestOutstanding inc'.agreed inc'.proto = some t0 →
       final.send.una.val < final.send.max.val ∧
@@ -2059,6 +2161,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     by rw [reopen]; exact leftTimeWait, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync,
+    generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent,
     clear, ?_, out⟩
   intro sampleMatches noMoreSamples contained
@@ -2066,13 +2169,6 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
-    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
-    obtain ⟨peer, peerBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
-    unfold established
-    rw [TcpProtoSpec.Handshake.peerSyn_append peerBefore,
-      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
-    rfl
   let suffix := tailEs x.t optCong emitCwndRed rs
   have split : es = optEntry optRtt (Entry.rtt x.t) ++ suffix := by
     change burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
