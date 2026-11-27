@@ -289,4 +289,110 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · exact h.2
   · rw [ok_eq_ok] at h'; subst h'; right; rfl
 
+/-! ## Rows rewritten in place, queries dropped -/
+
+/-- Every row of the new table keeps what `Inv2` reads of the old one. -/
+def RowsSame {S A L : Usize} (rows rows' : Array (Pending S A) L) : Prop :=
+  ∀ k (hk : k < L.val), SameRow (rows.val[k]'(by rw [rows.property]; exact hk))
+    (rows'.val[k]'(by rw [rows'.property]; exact hk))
+
+/-- The general frame: the same slots, rows that keep what `Inv2` reads, the
+same clock, and a queue whose queries were all queued before and whose UDP
+queries are the same. -/
+theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hord : s'.lookups.order = s.lookups.order)
+    (hcnt : s'.lookups.count = s.lookups.count) (hrows : RowsSame s.lookups.rows s'.lookups.rows)
+    (hnow : s'.now = s.now)
+    (hq : ∀ ys, QueueProofs.Holds s'.output ys → ∃ xs, QueueProofs.Holds s.output xs ∧
+      (∀ y ∈ ys, isQuery y = true → y ∈ xs) ∧
+      ∀ hh d t, ys.filterMap (qsendOf hh d t) = xs.filterMap (qsendOf hh d t)) :
+    Inv2 m tr s' := by
+  have hsl : SlotsOk s'.lookups := by
+    obtain ⟨a, b, c⟩ := h.slots; exact ⟨by rw [hcnt]; exact a, by rw [hord]; exact b, by rw [hord]; exact c⟩
+  have hpos : ∀ i : Nat, ∀ x, (live s'.lookups)[i]? = some x → ∃ y, (live s.lookups)[i]? = some y ∧
+      SameRow y x := by
+    intro i x hx
+    rw [live_getElem? _ hsl] at hx
+    split at hx
+    · rename_i hi
+      unfold rowAt at hx
+      rw [hord] at hx
+      cases ho : s.lookups.order.val[i]? with
+      | none => rw [ho] at hx; cases hx
+      | some o =>
+        rw [ho] at hx
+        have hoL : o.val < L.val := h.slots.2.2 o (List.mem_of_getElem? ho)
+        have hx' := (List.getElem?_eq_some_iff.mp hx).2
+        refine ⟨s.lookups.rows.val[o.val]'(by rw [s.lookups.rows.property]; exact hoL), ?_, ?_⟩
+        · rw [live_getElem? _ h.slots, ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hcnt]; exact hi))]
+          unfold rowAt; rw [ho]; exact List.getElem?_eq_getElem _
+        · rw [← hx']; exact hrows o.val hoL
+    · cases hx
+  have hpos' : ∀ i : Nat, ∀ y, (live s.lookups)[i]? = some y → ∃ x, (live s'.lookups)[i]? = some x ∧
+      SameRow y x := by
+    intro i y hy
+    have hlen : (live s'.lookups).length = (live s.lookups).length := by
+      rw [live_length _ hsl, live_length _ h.slots, hcnt]
+    have hi : i < (live s'.lookups).length := by
+      rw [hlen]; exact (List.getElem?_eq_some_iff.mp hy).1
+    obtain ⟨y', hy', hr⟩ := hpos i _ (List.getElem?_eq_getElem hi)
+    rw [hy] at hy'; cases hy'
+    exact ⟨_, List.getElem?_eq_getElem hi, hr⟩
+  have hto : ∀ x ∈ live s'.lookups, ∃ y ∈ live s.lookups, SameRow y x := by
+    intro x hx
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hx
+    obtain ⟨y, hy, hr⟩ := hpos i x hi
+    exact ⟨y, List.mem_of_getElem? hy, hr⟩
+  have hfrom : ∀ y ∈ live s.lookups, ∃ x ∈ live s'.lookups, SameRow y x := by
+    intro y hy
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hy
+    obtain ⟨x, hx, hr⟩ := hpos' i y hi
+    exact ⟨x, List.mem_of_getElem? hx, hr⟩
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_⟩
+  · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
+        (live s.lookups).map (fun a => a.request.handle) := by
+      apply List.ext_getElem?
+      intro i
+      rw [List.getElem?_map, List.getElem?_map]
+      cases hx : (live s'.lookups)[i]? with
+      | none =>
+        cases hy : (live s.lookups)[i]? with
+        | none => rfl
+        | some y =>
+          obtain ⟨x, hx', -⟩ := hpos' i y hy
+          rw [hx] at hx'; cases hx'
+      | some x =>
+        obtain ⟨y, hy, hr⟩ := hpos i x hx
+        rw [hy]; simp [hr.1]
+    have := h.handles
+    rw [← List.pairwise_map (f := fun a : Pending S A => a.request.handle)] at this ⊢
+    rwa [hmap]
+  · intro x hx
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    rw [hr.1]; exact h.begun y hy
+  · intro x hx
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    rw [hr.1]; exact h.servers y hy
+  · intro ys hys hh route id q opt hm
+    obtain ⟨xs, hxs, hin, -⟩ := hq ys hys
+    obtain ⟨y, hy, hyh, hyq, hyr⟩ := h.queries xs hxs hh route id q opt (hin _ hm rfl)
+    obtain ⟨x, hx, hr⟩ := hfrom y hy
+    refine ⟨x, hx, by rw [hr.1]; exact hyh, by rw [hyq]; unfold questionOf; rw [hr.1, hr.2.1],
+      fun loc rem he => ?_⟩
+    obtain ⟨j, hj, hjc, hje⟩ := hyr loc rem he
+    exact ⟨j, hj, by rw [hr.1]; exact hjc, by rw [hr.1]; exact hje⟩
+  · intro ys hys hh d
+    obtain ⟨xs, hxs, -, hf⟩ := hq ys hys
+    have := h.backoff xs hxs hh d
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf]; exact this
+  · intro ys hys x hx j hj hjc t0 ht0
+    obtain ⟨xs, hxs, -, hf⟩ := hq ys hys
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    unfold recordOfServer at ht0
+    rw [hnow, hf, hr.1] at ht0
+    rw [hr.1] at hjc
+    have := h.armed xs hxs y hy j hj hjc t0 (by unfold recordOfServer; exact ht0)
+    rw [hr.2.2]; exact this
+
 end DnsResolverLog
