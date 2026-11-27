@@ -2711,10 +2711,12 @@ private theorem unsent_run_of_emit_run {c : _root_.Link.Calls.Config}
         · exact ht_pre e h1
         · rw [List.mem_singleton] at h2; subst h2; rw [hte']; exact ht_e0
 
-private theorem nd_ready_len_zero_with_due (s : ArrayLink) (d now : U64)
+private theorem nd_ready_len_zero_of_nd (s next : ArrayLink) (now : U64)
+    (same : next.nd = s.nd)
     (hown : s.nd.own_len.val ≤ 4)
     (hzero : discovery.Link.nd_ready_len Mem s now = ok 0#usize) :
-    discovery.Link.nd_ready_len Mem { s with due := d } now = ok 0#usize := by
+    discovery.Link.nd_ready_len Mem next now = ok 0#usize := by
+  have nextOwn : next.nd.own_len.val ≤ 4 := by rw [same]; exact hown
   obtain ⟨len1, dad1, ns1, src1, rs1, hdad1, hns1, hsrc1, hrs1, hrl1, -, -, -, -, -, hiff1⟩ :=
     LinkLayerNdWire.nd_ready_len_spec s now hown
   rw [hzero, ok.injEq] at hrl1; subst hrl1
@@ -2726,37 +2728,45 @@ private theorem nd_ready_len_zero_with_due (s : ArrayLink) (d now : U64)
   obtain ⟨rs1', hrs1', hrs1_iff⟩ := LinkLayerNdWire.ready_rs_spec s now
   rw [hrs1, ok.injEq] at hrs1'; subst hrs1'
   obtain ⟨len2, dad2, ns2, src2, rs2, hdad2, hns2, hsrc2, hrs2, hrl2, -, -, -, -, -, hiff2⟩ :=
-    LinkLayerNdWire.nd_ready_len_spec { s with due := d } now hown
-  obtain ⟨dad2', hdad2', hdad2_le, hdad2_lt, -⟩ := LinkLayerNdWire.ready_dad_spec { s with due := d } now hown
+    LinkLayerNdWire.nd_ready_len_spec next now nextOwn
+  obtain ⟨dad2', hdad2', hdad2_le, hdad2_lt, -⟩ := LinkLayerNdWire.ready_dad_spec next now nextOwn
   rw [hdad2, ok.injEq] at hdad2'; subst hdad2'
-  have hdad2_eq : dad2.val = s.nd.own_len.val := by
+  have hdad2_eq : dad2.val = next.nd.own_len.val := by
     by_contra hne
-    have hlt : dad2.val < s.nd.own_len.val := by change dad2.val ≤ s.nd.own_len.val at hdad2_le; omega
+    have hlt : dad2.val < next.nd.own_len.val := by omega
     obtain ⟨o, ho, hst, hsent, hlast⟩ := hdad2_lt hlt
-    exact hdad1_all dad2.val (by rw [hdad1_eq]; exact hlt) o ho ⟨hst, hsent, hlast⟩
-  obtain ⟨ns2', src2', hsrc2', hns2', hns2_le, hns2_lt, -⟩ := LinkLayerNdWire.ready_ns_spec { s with due := d } now hown
+    have inside : dad2.val < dad1.val := by rw [hdad1_eq, ← same]; exact hlt
+    apply hdad1_all dad2.val inside o (by rwa [same] at ho)
+    exact ⟨hst, by rwa [same] at hsent, by rwa [same] at hlast⟩
+  obtain ⟨ns2', src2', hsrc2', hns2', hns2_le, hns2_lt, -⟩ := LinkLayerNdWire.ready_ns_spec next now nextOwn
   rw [hsrc2, ok.injEq] at hsrc2'; subst hsrc2'; rw [hns2, ok.injEq] at hns2'; subst hns2'
   have hsrc_eq : src2 = src1 := by
-    change nd.Nd.assigned_source Mem s.nd = ok src2 at hsrc2
-    rw [hsrc1, ok.injEq] at hsrc2; exact hsrc2.symm
+    rw [same, hsrc1, ok.injEq] at hsrc2; exact hsrc2.symm
   have hns2_eq : ns2.val = 8 := by
     by_contra hne
     have hlt : ns2.val < 8 := by change ns2.val ≤ 8 at hns2_le; omega
     obtain ⟨hsnz, n, hn, hpred⟩ := hns2_lt hlt
     rcases hns1_all hns1_eq with hs0 | hnone
     · exact hsnz (hsrc_eq.trans hs0)
-    · exact hnone ns2.val hlt n hn hpred
-  obtain ⟨rs2', hrs2', hrs2_iff⟩ := LinkLayerNdWire.ready_rs_spec { s with due := d } now
+    · apply hnone ns2.val hlt n (by rwa [same] at hn)
+      simpa only [LinkLayerNdWire.nsReadyPred, same] using hpred
+  obtain ⟨rs2', hrs2', hrs2_iff⟩ := LinkLayerNdWire.ready_rs_spec next now
   rw [hrs2, ok.injEq] at hrs2'; subst hrs2'
   have hrs2_f : rs2 = false := by
     cases h : rs2 with
     | false => rfl
     | true =>
       have hp := hrs2_iff.mp h
-      have ht := hrs1_iff.mpr hp
+      have ht := hrs1_iff.mpr (by simpa only [LinkLayerNdWire.rsReadyPred, same] using hp)
       rw [hrs1_f] at ht; cases ht
   have hlen2_0 : len2.val = 0 := hiff2.mpr ⟨hdad2_eq, hns2_eq, hrs2_f⟩
   rw [hrl2]; congr 1; exact UScalar.eq_of_val_eq hlen2_0
+
+private theorem nd_ready_len_zero_with_due (s : ArrayLink) (d now : U64)
+    (hown : s.nd.own_len.val ≤ 4)
+    (hzero : discovery.Link.nd_ready_len Mem s now = ok 0#usize) :
+    discovery.Link.nd_ready_len Mem { s with due := d } now = ok 0#usize :=
+  nd_ready_len_zero_of_nd s { s with due := d } now rfl hown hzero
 
 private theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     (hhdr : ∃ r s o target, out_nd.header = .NeighborAdvertisement r s o target)
@@ -7504,6 +7514,74 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
         (fun e he => Or.inr (by rw [htu e he, hmax_s3])) inv_u hsol_u
         (by rw [hclk_u, hmax_s3]) (by rw [hmax_s3]; exact hcl_u)
     exact ⟨s_u, es_all', hun, hrel'', hat', hon'⟩
+
+private theorem arp_output_at {c : _root_.Link.Calls.Config}
+    {emission : ArrayLink} {state : _root_.Link.Calls.State} (valid : StateInv c emission state)
+    (now : U64) (heldClock : now.val ≤ emission.now.val)
+    (ready : discovery.Link.ready_owed_offset Mem emission = ok emission.owed_len)
+    (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
+    (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission)) :
+    (∀ out, linkLayer.emit emission now out = Link.write_request Mem emission out) ∧
+    (∀ (refusal : fictionet_interface_datagrams.SendRefusal) (scratch : Slice U8) back,
+      core.array.Array.index_mut
+        (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
+        (Array.repeat 96#usize 0#u8) { «end» := MIN_FRAME } = ok (scratch, back) →
+      linkLayer.unsent emission now refusal =
+        (do let (next, _) ← linkLayer.emit emission now scratch; ok next)) := by
+  have noAdvance : Link.advance Mem emission now = ok emission := by
+    rw [advance_spec, ite_eq_right (by intro h; exact (Nat.not_lt_of_ge heldClock) h)]
+  obtain ⟨length, dad, ns, _, rs, dadRead, nsRead, _, rsRead, lengthRead, -, -, -, -, -, readyIff⟩ :=
+    LinkLayerNdWire.nd_ready_len_spec emission emission.now valid.own_len_le
+  rw [noNd, ok.injEq] at lengthRead
+  subst length
+  obtain ⟨noDad, noNs, noRs⟩ := readyIff.mp rfl
+  have dadNone : ¬ dad < emission.nd.own_len := by
+    intro h
+    have below : dad.val < emission.nd.own_len.val := h
+    omega
+  have ndNoOutput (out : Slice U8) :
+      discovery.Link.write_nd_ready Mem emission emission.now out = ok (false, emission, out) := by
+    unfold discovery.Link.write_nd_ready
+    rw [dadRead, Std.bind_ok, ite_eq_right dadNone, nsRead, Std.bind_ok]
+    have cacheCount : nd.Nd.cache_len Mem emission.nd = ok 8#usize := by
+      unfold nd.Nd.cache_len
+      simp only [mem_cache_ref, array_as_ref_eq, Std.bind_ok]
+      congr 1
+      exact UScalar.eq_of_val_eq (by simp [Slice.len, Slice.length, Array.val_to_slice, emission.nd.cache.property])
+    have nsNone : ¬ ns < 8#usize := by
+      intro h
+      have below : ns.val < 8 := h
+      omega
+    rw [cacheCount, Std.bind_ok, ite_eq_right nsNone, rsRead, Std.bind_ok, noRs]
+    rfl
+  constructor
+  · intro out
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem emission now out = _
+    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+    rw [noAdvance, Std.bind_ok, ready, Std.bind_ok, ite_eq_left rfl, ndNoOutput, Std.bind_ok]
+    rfl
+  · intro refusal scratch back scratchRead
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem emission now refusal = _
+    unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
+    rw [noAdvance, Std.bind_ok, ready, Std.bind_ok, ite_eq_left rfl, dadRead, Std.bind_ok, ite_eq_right dadNone]
+    unfold Link.drop_unsent
+    rw [ite_eq_left rfl, noNd, Std.bind_ok, ite_eq_right (by decide : ¬ 0#usize > 0#usize),
+      recheck, Std.bind_ok]
+    have fits : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
+      have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
+        simp [Slice.len, Slice.length, Array.val_to_slice, Array.repeat_val]
+      have frameSize : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
+      change MIN_FRAME.val ≤ _
+      rw [size, frameSize]
+      decide
+    simp only [uncurry_apply_pair, core.option.Option.is_some, Option.isSome_some,
+      ↓reduceIte, lift, Std.bind_ok, ite_eq_left fits]
+    rw [scratchRead, Std.bind_ok]
+    simp only [uncurry_apply_pair]
+    have clock := emit_eq_at_now emission now heldClock scratch
+    change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem emission emission.now scratch =
+      Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem emission now scratch at clock
+    rw [clock]
 
 /-- `MeetsRfc.prepare` for `ArrayLink` (including `emit`, `unsent`, `deferred`, unconditional `OnTime (t+1) t`,
 `¬ Due`, and quiescence `Finished`). -/
