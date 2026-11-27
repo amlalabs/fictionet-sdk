@@ -164,6 +164,35 @@ theorem earliestRetry_after_idle_receive (a : Agreed) (tr : List (Entry Message)
 
 #print axioms earliestRetry_after_idle_receive
 
+/-- A receive that leaves the send window open and has no wire flight
+keeps the pending lower handoff, its original retry clock and its count. -/
+theorem deferred_retry_after_open_window_receive (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (origin : DeferredSend)
+    (waiting : deferredRtoOrigin a tr = some origin)
+    (before : earliestOutstanding a (proj tr) = none)
+    (after : earliestOutstanding a (proj (tr ++ [.received x m])) = none)
+    (openBefore : zeroWindowRegime a (proj tr) = false)
+    (openAfter : zeroWindowRegime a (proj (tr ++ [.received x m])) = false) :
+    let history := tr ++ [.received x m]
+    deferredRtoOrigin a history = some origin ∧
+    earliestRtoPosition a history = some origin.seq ∧
+    ordinaryRtoStallSince a history origin.seq = some origin.time ∧
+    retransmissionTimeouts a history origin.seq = retransmissionTimeouts a tr origin.seq := by
+  dsimp only
+  have retains : deferredRtoOrigin a (tr ++ [.received x m]) = some origin := by
+    unfold deferredRtoOrigin at waiting ⊢
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      waiting]
+    dsimp only
+    simp [before, openBefore, openAfter]
+  have position : earliestRtoPosition a (tr ++ [.received x m]) = some origin.seq := by
+    simp [earliestRtoPosition, after, retains]
+  refine ⟨retains, position, ?_, ?_⟩
+  · simp [ordinaryRtoStallSince, retains]
+  · simp [retransmissionTimeouts_snoc_received, position, openBefore, openAfter]
+
+#print axioms deferred_retry_after_open_window_receive
+
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t : Nat) (count : U8)
@@ -179,6 +208,31 @@ theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
   rw [hone]
   simp only [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
   omega
+
+/-- A selected timeout on the retained first handoff counts even with no
+physical flight. The open window selects the ordinary clock on both sides. -/
+theorem deferred_retry_count_after_expiry {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (t : Nat)
+    (window : row.send.window ≠ 0#u64) (openWindow : zeroWindowRegime a (proj tr) = false)
+    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) =
+      some row.retrans.una_since.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
+    (rtoExpiryCount row).val = min (retransmissionTimeouts a (tr ++ [.timerExpired t])
+      (UInt32.ofNat row.send.una.val)) U8.max := by
+  have actual : rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
+    apply rtoExpiryCount_of_eligible
+    · simpa [window] using finite
+    · intro answered
+      exact window answered.2.1
+  have qualified : rtoCounts a tr (UInt32.ofNat row.send.una.val) = true := by
+    simp [rtoCounts, rtoStallSince, openWindow, clock]
+  rw [actual]
+  exact due_retransmission_count a tr _ t _ position qualified count
+
+#print axioms deferred_retry_count_after_expiry
 
 /-- Saturation does not change whether the native count has reached R1. -/
 theorem reached_r1_of_native_count (a : Agreed) (tr : List (Entry Message))
