@@ -121,3 +121,6 @@ package engineDns where
 -- The responder's runs as rfc/dns sees them, and the whole-run statement
 -- (Dns.Run.ResponderRunOkOver) from per-call contracts.
 @[default_target] lean_lib DnsResponderRun
+-- The UDP and TCP call contracts from one answer contract (udp_reply, serve's
+-- framing loop).
+@[default_target] lean_lib DnsResponderLift
