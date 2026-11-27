@@ -1008,6 +1008,131 @@ theorem referral_parts {m M : Dns.Message} {N G E : List Dns.RR} {on : Dns.Name}
 
 end Rows
 
+/-! ## The zone a referral comes from -/
+
+section Cut
+
+open DnsResponderRun DnsResponderLookupFrame
+
+/-- `ds_zone`'s loop returns `best`, or an outer zone whose cut the name is
+at (`cut_of` finds a cut whose owner `at_cut` says is the name). -/
+theorem ds_zone_loop_cases (MI : responder.Memory M Z R B O S X)
+    (s : responder.Server M Z R B O S X) (best : Usize) (a : Usize) (stage : Slice U8) (cls : U16)
+    (outer z : Usize) (fuel : Nat) (hbound : s.zones_len.val ≤ outer.val + fuel)
+    (h : responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len
+      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.arenas.stage s.arenas.sections s.scratch best a stage cls outer = ok z) :
+    z = best ∨ ∃ c, responder.store.Server.cut_of MI s z stage a = ok (some c) ∧
+      responder.resolve.Server.at_cut MI s c a = ok true := by
+  induction fuel generalizing outer with
+  | zero =>
+    have hstop : ¬ outer < s.zones_len := by simp only [UScalar.lt_equiv]; omega
+    rw [responder.resolve.Server.ds_zone_loop.eq_1] at h
+    simp only [hstop, ↓reduceIte, ok.injEq] at h
+    exact Or.inl h.symm
+  | succ fuel ih =>
+    rw [responder.resolve.Server.ds_zone_loop.eq_1] at h
+    by_cases hlt : outer < s.zones_len
+    · have hlt' : outer.val < s.zones_len.val := by simpa only [UScalar.lt_equiv] using hlt
+      let loop := responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len
+        s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+        s.arenas.stage s.arenas.sections s.scratch best a stage cls
+      obtain ⟨next, hn, hnext⟩ := DnsResponderStore.next_ok loop outer
+        (DnsResponderStore.records_room hlt')
+      have hcontinue : (do let i ← outer + 1#usize; loop i) = ok z → z = best ∨
+          ∃ c, responder.store.Server.cut_of MI s z stage a = ok (some c) ∧
+            responder.resolve.Server.at_cut MI s c a = ok true := by
+        rw [hnext]
+        exact ih next (by omega)
+      simp only [hlt, ↓reduceIte] at h
+      split at h
+      · obtain ⟨zone, -, h⟩ := bind_eq_ok h
+        split at h
+        · obtain ⟨cut, hcut, h⟩ := bind_eq_ok h
+          cases cut with
+          | none => exact hcontinue h
+          | some i =>
+            obtain ⟨owns, hown, h⟩ := bind_eq_ok h
+            split at h
+            · rename_i hb
+              rw [ok.injEq] at h
+              subst h
+              rw [hb] at hown
+              exact Or.inr ⟨i, hcut, hown⟩
+            · exact hcontinue h
+        · exact hcontinue h
+      · exact hcontinue h
+    · simp only [hlt, ↓reduceIte, ok.injEq] at h
+      exact Or.inl h.symm
+
+/-- `ds_zone` returns `best`, or, for a DS query, a zone whose cut the name
+is at (RFC 4035 3.1.4.1: the parent side of the cut holds the DS RRset). -/
+theorem ds_zone_cases (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (best : Usize) (qtype : U16) (a z : Usize) (h : responder.resolve.Server.ds_zone MI s best qtype a = ok z) :
+    z = best ∨ (qtype = responder.store.DS ∧ ∃ st c,
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+      responder.store.Server.cut_of MI s z st a = ok (some c) ∧
+      responder.resolve.Server.at_cut MI s c a = ok true) := by
+  unfold responder.resolve.Server.ds_zone at h
+  split at h
+  · rw [ok.injEq] at h; exact Or.inl h.symm
+  · rename_i hq
+    obtain ⟨stage, hst, h⟩ := bind_eq_ok h
+    obtain ⟨zone, -, h⟩ := bind_eq_ok h
+    obtain ⟨octets, -, h⟩ := bind_eq_ok h
+    obtain ⟨same, -, h⟩ := bind_eq_ok h
+    split at h
+    · rcases ds_zone_loop_cases MI s best a stage zone.class 0#usize z s.zones_len.val (by omega) h with
+        e | ⟨c, hc, hac⟩
+      · exact Or.inl e
+      · exact Or.inr ⟨UScalar.eq_of_val_eq (by simpa using hq), stage, c, hst, hc, hac⟩
+    · rw [ok.injEq] at h; exact Or.inl h.symm
+
+/-- A referral (`OneName.referral`: a cut found, not a DS query at it) comes
+from the closest zone `best_zone` found: `ds_zone` moves a DS query only to
+a zone whose cut the name is at, which `one_name` answers with `node`. -/
+theorem referral_best (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (best z cut : Usize) (qtype : U16) (a : Usize) (st : Slice U8) (b : Bool)
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
+    (hds : responder.resolve.Server.ds_zone MI s best qtype a = ok z)
+    (hcut : responder.store.Server.cut_of MI s z st a = ok (some cut))
+    (hat : responder.resolve.Server.at_cut MI s cut a = ok b)
+    (hnot : ¬ (qtype = responder.store.DS ∧ b = true)) : z = best := by
+  rcases ds_zone_cases MI s best qtype a z hds with e | ⟨hq, st', c, hst', hc, hac⟩
+  · exact e
+  · rw [hst, ok.injEq] at hst'; subst hst'
+    rw [hcut, ok.injEq, Option.some.injEq] at hc; subst hc
+    rw [hat, ok.injEq] at hac
+    exact absurd ⟨hq, hac⟩ hnot
+
+/-- RFC 1034 4.3.2 step 3b, RFC 2181 6: the name a referral is for is in no
+zone held of its class. The closest zone (`best_zone`) has a cut above it
+(`cut_of` finds one), so it does not contain the name; a zone that did would
+be the closest (`DnsResponderLookupNegative.best_of_contains`, with the
+store's nesting, `DnsResponderStore.StoreGood.zonesNested`). -/
+theorem referral_uncontained (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize) (n : Dns.Name)
+    (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (cls : U16) (best : Usize) (hbz : responder.store.Server.best_zone MI s x a cls = ok (some best))
+    (hb : best.val < s.zones_len.val) {o : Usize}
+    (hcut : responder.store.Server.cut_of MI s best x a = ok (some o)) :
+    ∀ p (hp : p < (zoneRows MI s).length), ((zoneRows MI s)[p]'hp).class = cls →
+      ¬ (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains n := by
+  intro p hp hcls hc
+  have hnest : DnsResponderLookupNegative.ZonesNested (dataOf MI s).zones :=
+    DnsResponderStore.StoreGood.zonesNested MI hg
+  obtain ⟨b, hb', hbv⟩ := DnsResponderLookupNegative.best_of_contains MI hlaw hg hnest x a n rest hv hx cls p hp
+    hcls hc
+  rw [hbz, ok.injEq, Option.some.injEq] at hb'
+  subst hb'
+  subst hbv
+  have := DnsResponderLookupNegative.cut_none_of_contains MI hlaw hg best hb x a n rest hv hx hp hc hcut
+  cases this
+
+end Cut
+
 end DnsResponderLookupReferral
 
 #print axioms DnsResponderLookupReferral.referral_auth
@@ -1025,3 +1150,6 @@ end DnsResponderLookupReferral
 #print axioms DnsResponderLookupReferral.referral_loop_ref
 #print axioms DnsResponderLookupReferral.referral_ref
 #print axioms DnsResponderLookupReferral.referral_parts
+#print axioms DnsResponderLookupReferral.ds_zone_cases
+#print axioms DnsResponderLookupReferral.referral_best
+#print axioms DnsResponderLookupReferral.referral_uncontained
