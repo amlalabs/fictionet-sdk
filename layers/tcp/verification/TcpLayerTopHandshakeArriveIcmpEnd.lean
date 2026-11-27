@@ -5015,10 +5015,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                     (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
                                 · exact Nat.le_trans
                                     (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
-                            have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
-                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
-                                (slotRecordId at_ row) row1 next := by
-                              exact ?_
                             have selectedLive : row.state ≠ .Closed := by
                               intro closed
                               rw [closed] at hft
@@ -5036,6 +5032,80 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rw [reductionProto]
                               exact TcpLayerTopDataGeneralGoSyns.syns_snoc_quiet _ _
                                 ⟨rfl, fun _ impossible => (emptyOptionNotSome impossible).elim⟩
+                            let pathEvent : Event := .pathMtuReduced t
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                            have pathQuiet : TcpProtoSpec.Progress.Quiet pathEvent := ⟨rfl, rfl⟩
+                            have establishedRead : established next.agreed next.proto =
+                                established incPath.agreed incPath.proto := by
+                              change established incPath.agreed (incAfterCongestion reported current).proto = _
+                              rw [reductionProto]
+                              unfold established
+                              rw [TcpProtoSpec.Progress.peerSyn_quiet pathQuiet,
+                                TcpProtoSpec.Progress.sndState_quiet pathQuiet]
+                            have settledRead : crossingOptionsSettled next.proto =
+                                crossingOptionsSettled incPath.proto := by
+                              unfold crossingOptionsSettled
+                              rw [nextSyns.1, nextSyns.2.1]
+                              have ackRead : crossingAckSeen next.proto = crossingAckSeen incPath.proto := by
+                                change crossingAckSeen (incAfterCongestion reported current).proto = _
+                                rw [reductionProto]
+                                exact TcpProtoSpec.Progress.crossingAckSeen_quiet pathQuiet _
+                              rw [ackRead]
+                            have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds
+                                (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                (slotRecordId at_ row) row1 next := by
+                              intro four notSynSent
+                              have stateRead : row1.state = row.state := by rw [rowShape]
+                              rw [stateRead] at four notSynSent
+                              obtain ⟨oldMss, rcvShift, sndShift, stamps, paws, settled⟩ :=
+                                matchedPath.agreed_sync four notSynSent
+                              obtain ⟨_, nativeAgreement, nativeShape⟩ := show
+                                row1.reports = row.reports ∧ row1.agreed = reduced.agreed ∧
+                                PathMtuWrite row reduced reported.val
+                                  (TcpLayerTopRowPathNative.rowIpHeader row)
+                                  (TcpLayerTopRowPath.rowOptions row) from by
+                                obtain ⟨_, reports, _, _, _, _, same, _⟩ := nativeEffect
+                                exact ⟨reports, same, written⟩
+                              obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, shape⟩ := nativeShape
+                              have sendBound : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
+                                rw [nativeAgreement, shape]
+                                exact smaller
+                              have exactMss : sendMss.val ≤ row.agreed.send_mss.val := by
+                                rw [rowShape] at sendBound
+                                exact sendBound
+                              simp only [TcpLayerTopFrame.Fld.holds] at *
+                              rw [rowShape]
+                              refine ⟨Nat.le_trans exactMss oldMss, rcvShift, sndShift, stamps, paws, ?_⟩
+                              rw [establishedRead, nextSyns.2.2, settledRead]
+                              exact settled
+                            let observers : List TcpLayerTopFrame.Obs :=
+                              [.names, .obl, .pathRoom, .bytesSent]
+                            have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
+                                observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
+                                  ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
+                              simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
+                              rcases member with rfl | rfl | rfl | rfl
+                              · intro nameRead old
+                                exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
+                              · exact fun _ => nextPending
+                              · exact fun _ => nextRoom
+                              · intro clock
+                                change bytesSent (incAfterCongestion reported current).proto clock =
+                                  bytesSent incPath.proto clock
+                                rw [reductionProto]
+                                exact TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _ clock
+                            have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                (slotRecordId at_ row) row1 next := by
+                              refine TcpLayerTopFrame.rowMatchesInc_step matchedPath
+                                [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
+                                observers observerFrame [] (by simp) false (by simp) ?_
+                              intro field required
+                              by_cases isAgreement : field = .agreed_sync
+                              · subst field
+                                exact agreement
+                              · exact ?_
                             have rowChecks : TcpLayerTopFrameHostRows.ChangedRows mem laws config key
                                 final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 at_ row1 next := by
