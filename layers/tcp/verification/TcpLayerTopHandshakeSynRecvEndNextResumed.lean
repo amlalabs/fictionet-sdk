@@ -168,6 +168,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hRecoveryPoint := hRead (rtoRecoveryPoint prev.agreed) (fun tr t c _ => rtoRecoveryPoint_snoc_user _ tr t c)
   have hReduced := hRead (reducedThisWindow prev.agreed)
     (fun tr t c hc => reducedThisWindow_snoc_user _ tr t c (ne_close_of_isStatusOrSetting hc))
+  have hLro := hRead (lastReductionOffset prev.agreed)
+    (fun tr t c _ => TcpLayerTopInv.lro_snoc_user _ tr t c)
   have hLive := hRead (fun tr => connectionLive prev.agreed tr prev.start.isReopened)
     (fun tr t c hc => connectionLive_snoc_status_or_setting _ tr _ t c hc)
   have hClosed := hRead (·.any Entry.closeCall) any_closeCall_snoc_status_or_setting
@@ -374,7 +376,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     · rcases h with h | h
       · exact Nat.le_of_lt h
       · exact h
-    · obtain ⟨off, h1, h2⟩ := (s66.1 (by
+    · rw [hLro, hSentNew]
+      obtain ⟨off, h1, h2⟩ := (s66.1 (by
         rcases h with h | h
         · exact Nat.le_of_lt h
         · exact h)).2
