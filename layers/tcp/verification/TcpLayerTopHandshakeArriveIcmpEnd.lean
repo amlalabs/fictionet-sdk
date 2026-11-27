@@ -5267,17 +5267,129 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 (l ++ reductionCalls reported current) := by
                               rw [logSplit]
                               exact TcpLayerTopFrameHostDue.notBefore_after step pathRows.1 pathNotBefore beforeChecks
+                            have clockSlot (i : Usize) (c : conn.Conn Bf Rn) :
+                                SlotSome mem sClock i c ↔ SlotSome mem s i c := by
+                              unfold SlotSome
+                              rw [clockRows]
+                            have newSlot := TcpLayerTopFrameHost.slot_at step
+                            have recordRead := TcpLayerTopFrameHost.recordId_eq step
+                            have finalAdvice : final.advice_owed = s.advice_owed := by
+                              unfold final
+                              split <;> rfl
+                            have finalReportsOff : final.reports_owed = false → s.reports_owed = false := by
+                              unfold final
+                              split
+                              · intro impossible
+                                cases impossible
+                              · exact id
+                            have postQueue : HostQueueInv mem laws final (l ++ reductionCalls reported current) := by
+                              refine
+                                { owed_match := ?_
+                                  deferred_rows_sync := ?_
+                                  deferred_row_logged := ?_
+                                  deferred_owed_imp := by rw [deferredMask, owedLen]; exact hRel.host_queue.deferred_owed_imp
+                                  deferred_mask_bits := by rw [deferredMask]; exact hRel.host_queue.deferred_mask_bits
+                                  deferred_at_far := by rw [deferredMask, deferredAt]; exact hRel.host_queue.deferred_at_far
+                                  reports_owed_sound := ?_
+                                  advice_owed_sound := ?_
+                                  pending_reports_match := ?_ }
+                              · obtain ⟨pending, logRead, lengthRead, ringRead, distinct, aborts, resetBack⟩ :=
+                                  hRel.host_queue.owed_match
+                                refine ⟨pending, owedLog.trans logRead, by rw [owedLen]; exact lengthRead,
+                                  ?_, distinct, ?_, ?_⟩
+                                · rw [owedRead, owedLen, owedStart]
+                                  exact ringRead
+                                · intro id entry inQueue
+                                  obtain ⟨j, c, ends, sequence, tos, hop, stamp, value, echo, slot, idRead,
+                                    resetRead, matches⟩ := aborts id entry inQueue
+                                  rcases TcpLayerTopFrameHost.slot_before step j c ((clockSlot j c).mpr slot) with
+                                    ⟨jRead, cRead⟩ | ⟨_, other⟩
+                                  · subst j
+                                    rw [cRead] at idRead resetRead
+                                    exact ⟨at_, row1, ends, sequence, tos, hop, stamp, value, echo, newSlot,
+                                      recordRead.trans idRead, by rw [rowShape]; exact resetRead, matches⟩
+                                  · exact ⟨j, c, ends, sequence, tos, hop, stamp, value, echo, other,
+                                      idRead, resetRead, matches⟩
+                                · intro j c ends sequence tos hop stamp value echo slot resetRead
+                                  rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                    ⟨jRead, cRead⟩ | ⟨_, old⟩
+                                  · subst j
+                                    rw [cRead, recordRead]
+                                    rw [cRead, rowShape] at resetRead
+                                    exact resetBack at_ row ends sequence tos hop stamp value echo hslot resetRead
+                                  · exact resetBack j c ends sequence tos hop stamp value echo
+                                      ((clockSlot j c).mp old) resetRead
+                              · rintro ⟨j, c, slot, live, deferred⟩
+                                rw [deferredMask]
+                                apply hRel.host_queue.deferred_rows_sync
+                                rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                  ⟨_, cRead⟩ | ⟨_, old⟩
+                                · rw [cRead, rowShape] at live deferred
+                                  exact ⟨at_, row, hslot, live, deferred⟩
+                                · exact ⟨j, c, (clockSlot j c).mp old, live, deferred⟩
+                              · intro j c slot live deferred
+                                rw [deferredAt]
+                                apply List.mem_append_left
+                                rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                  ⟨jRead, cRead⟩ | ⟨_, old⟩
+                                · subst j
+                                  rw [cRead, rowShape] at live deferred
+                                  rw [cRead, recordRead]
+                                  exact hRel.host_queue.deferred_row_logged at_ row hslot live deferred
+                                · exact hRel.host_queue.deferred_row_logged j c ((clockSlot j c).mp old) live deferred
+                              · intro off j c slot
+                                have older := hRel.host_queue.reports_owed_sound (finalReportsOff off)
+                                rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                  ⟨_, cRead⟩ | ⟨_, old⟩
+                                · rw [cRead, rowShape]
+                                  exact older at_ row hslot
+                                · exact older j c ((clockSlot j c).mp old)
+                              · intro off j c slot
+                                rw [finalAdvice] at off
+                                have older := hRel.host_queue.advice_owed_sound off
+                                rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                  ⟨_, cRead⟩ | ⟨_, old⟩
+                                · rw [cRead, rowShape]
+                                  exact older at_ row hslot
+                                · exact older j c ((clockSlot j c).mp old)
+                              · obtain ⟨pending, logRead, distinct, sound, lookup⟩ :=
+                                  hRel.host_queue.pending_reports_match
+                                refine ⟨pending, reportLog.trans logRead, distinct, ?_, ?_⟩
+                                · intro j c slot
+                                  rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                    ⟨_, cRead⟩ | ⟨_, old⟩
+                                  · rw [cRead, rowShape]
+                                    exact sound at_ row hslot
+                                  · exact sound j c ((clockSlot j c).mp old)
+                                · intro id report
+                                  rw [lookup]
+                                  constructor
+                                  · rintro ⟨j, c, slot, idRead, member⟩
+                                    rcases TcpLayerTopFrameHost.slot_before step j c ((clockSlot j c).mpr slot) with
+                                      ⟨jRead, cRead⟩ | ⟨_, other⟩
+                                    · subst j
+                                      rw [cRead] at idRead member
+                                      exact ⟨at_, row1, newSlot, recordRead.trans idRead,
+                                        by rw [rowShape]; exact member⟩
+                                    · exact ⟨j, c, other, idRead, member⟩
+                                  · rintro ⟨j, c, slot, idRead, member⟩
+                                    rcases TcpLayerTopFrameHost.slot_after step j c slot with
+                                      ⟨jRead, cRead⟩ | ⟨_, old⟩
+                                    · subst j
+                                      rw [cRead, recordRead] at idRead
+                                      rw [cRead, rowShape] at member
+                                      exact ⟨at_, row, hslot, idRead, member⟩
+                                    · exact ⟨j, c, (clockSlot j c).mp old, idRead, member⟩
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
                               refine
                                 { kept := postKept
                                   clock_inv := postClock
-                                  host_queue := ?_
+                                  host_queue := postQueue
                                   witness := ⟨csNext, nextReads, postRows, postBefore, ?_⟩
                                   no_wire_close := ?_
                                   open_first := ?_ }
-                              · exact ?_
                               · exact ?_
                               · rw [reductionCallsLog]
                                 refine clockedRel.no_wire_close.append ?_
