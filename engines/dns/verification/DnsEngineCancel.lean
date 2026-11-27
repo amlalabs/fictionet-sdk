@@ -121,7 +121,7 @@ private theorem rowAt_of_order {T : Type} {N : Std.Usize} (s s' : slots.Slots T 
 
 /-- `find_from_loop` from `at_` gives the first position from `at_` on whose
 row has `handle`, or the count: the rows it passes do not have it. -/
-private theorem find_from_loop_handle {S A L : Std.Usize}
+theorem find_from_loop_handle {S A L : Std.Usize}
     (s : slots.Slots (Pending S A) L) (handle : Std.U64)
     (hcnt : s.count.val ≤ L.val) :
     ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = s.count.val → ∀ r,

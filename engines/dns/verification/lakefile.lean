@@ -111,3 +111,5 @@ package engineDns where
 @[default_target] lean_lib DnsResolverLogReply
 -- Inv2 through a tick.
 @[default_target] lean_lib DnsResolverLogTick
+-- Inv2 through the caller's inputs, and the events a call shows.
+@[default_target] lean_lib DnsResolverLogStep
