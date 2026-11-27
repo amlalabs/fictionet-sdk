@@ -1,5 +1,6 @@
 import TcpLayerTopDataTickBurst
 import TcpLayerTopDataProcRecvOk
+import TcpLayerTopDataProcBurstObs
 
 /-! # Pure `TcpProtoSpec` / `HostForm` multi-event `.process` and `.lossDetected` burst theorems (`TcpLayerTopDataProcBurst`)
 
@@ -120,9 +121,14 @@ theorem loss_detected_burst_ok {Secret : Type}
     -- Optional `.congestion t c` step obligations:
     (hcong_ok : ∀ c, optCong = some c →
       (∃ pc, congestionNow tr = some pc ∧
-        c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss ∧
-        (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)) ∧
-      c.smss ≤ sendMssNow net.version a (proj tr))
+        if fastRetransmitLoss a tr t y then
+          c.ssthresh ≤ lossThresholdFor (cubicOn tr)
+            (flightSize a (proj tr) - limitedSent a tr) c.smss ∧ c.cwnd ≤ c.ssthresh + 3 * c.smss
+        else c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss ∧
+          (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)) ∧
+      c.smss ≤ smssCap (cfgOf secret) net a (tr ++ [.lossDetected t y]) ∧
+      (∀ pc, congestionNow (tr ++ [.lossDetected t y]) = some pc →
+        c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord (tr ++ [.lossDetected t y]) = true))
     -- `NoPendingEndpointObligations` Clauses 7 & 9 at `i = tr.length`:
     (hloss1_new : (lossEpisode a tr).1 = none →
       ∃ c, optCong = some c ∧
@@ -157,7 +163,7 @@ theorem loss_detected_burst_ok {Secret : Type}
     | some c =>
       have htr2_eq : tr2 = tr1 ++ [Entry.congestion t c] := by simp [tr2, hc_opt]
       rw [htr2_eq]
-      obtain ⟨⟨pc, hpc, hss_c, hcw_c⟩, hsmss_c⟩ := hcong_ok c hc_opt
+      obtain ⟨⟨pc, hpc, hbound⟩, hsmss_c, hchange_c⟩ := hcong_ok c hc_opt
       have htail1 := burst_tail_obligations (head := Entry.lossDetected t y) (rs := [])
         hnp (fun _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h)
@@ -173,12 +179,12 @@ theorem loss_detected_burst_ok {Secret : Type}
         (fun _ _ h => by cases h)
         (fun t0 c0 hc0 => by
           obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0
-          refine ⟨?_, by rw [hproj1]; exact hsmss_c⟩
+          refine ⟨?_, hsmss_c, hchange_c⟩
           have hcn1 : congestionNow tr1 = some pc := by
             have : congestionNow tr1 = congestionNow tr := by unfold congestionNow; simp [tr1]
             rw [this, hpc]
           rw [hcn1]
-          exact congestionStepOk_of_lossDetected (rs := []) (fun _ h => by cases h) rfl hss_c hcw_c)
+          exact congestionStepOk_of_lossDetected (rs := []) (fun _ h => by cases h) rfl hbound)
         (fun _ _ _ i j s n x m hij hj _ hrx hre _ _ => by
           have hltj : j < tr.length := by
             have hj_le : j < tr.length + 1 := by simpa [tr1] using hj
@@ -355,6 +361,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hact : x.d.action = .process)
+    (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     -- `.received x m` wire/host/endpoint obligations:
@@ -404,8 +412,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     (hcong_ok : ∀ c, optCong = some c →
       let tr3 : List (Entry Message) := tr ++ Entry.received x m ::
         (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
-      CongestionStepOk a tr3 (congestionNow tr3) c ∧
-      c.smss ≤ sendMssNow net.version a (proj tr ++ [Event.received x]) ∧
+      CongestionRecordOk (cfgOf secret) net a tr3 c ∧
       (∀ i j s n x0 m0, i < j → j < tr3.length → tr3[i]? = some (.sent s n) → tr3[j]? = some (.received x0 m0) →
         reactionEnd tr3 j = tr3.length →
         streamSend a (proj (tr3.take i)) s.seg = true →
@@ -459,6 +466,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
     let rs : List (Entry Message) :=
       optEntry optRtt (Entry.rtt x.t) ++
@@ -472,8 +480,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
   -- Step 1: `.received x m`
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
-    endpointTraceUntimed_snoc_received htr hnp hend htime hValid' hlocal hretRoute hno_abort
-      (fun hp _ => hsyn_req hp) hca_rx hloss_rec5_rx
+    endpointTraceUntimed_snoc_received htr hnp htsTw hchallenge hend htime hValid' hlocal hretRoute hno_abort
+      (fun hp _ => (hsyn_req hp).imp id (fun ⟨hr, ht⟩ => ⟨hr, by simp [ht]⟩)) hca_rx hloss_rec5_rx
   have hproj1 : proj tr1 = proj tr ++ [Event.received x] := proj_snoc_received tr x m
   have htime1 : ∀ y ∈ tr1, y.time ≤ x.t := time_le_append_const htime (by simp [Entry.time])
   -- Helper: tail obligations on `tr ++ .received x m :: rs0`
@@ -486,9 +494,9 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         ic.soft = true → ic.seqInFlight a (proj (tr0.take i)) = true →
         reportsOn cfg (tr0.take i) = true → False) ∧
       (∀ i t0, i + 1 = tr0.length → tr0[i]? = some (.timerExpired t0) →
-        ∀ y, earliestOutstanding a (proj (tr0.take i)) = some y →
+        ∀ y, earliestRtoPosition a (tr0.take i) = some y →
         ∀ r2, (thresholds cfg a (tr0.take i) y).2 = some r2 →
-        reached a (tr0.take i) y t0 r2 = true → probesAnswered a (proj (tr0.take i)) = false → False) ∧
+        r2ReachedAtTimeout a (tr0.take i) y t0 r2 = true → probesAnswered a (proj (tr0.take i)) = false → False) ∧
       (∀ i t0, tr0[i]? = some (.user t0 .close) →
         connectionLive a (tr0.take i) reopened = true →
         (phase a (proj (tr0.take i)) = .start ∨ phase a (proj (tr0.take i)) = .synSent) →
@@ -605,8 +613,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       rw [htr4_eq]
       have htail3 := htail_of _ hreact3
       rw [← htr3_eq] at htail3
-      obtain ⟨hcstep, hsmss, hca, hlrec4, hlrec5⟩ := hcong_ok c hc_opt
-      rw [← htr3_eq] at hcstep hca hlrec4 hlrec5
+      obtain ⟨hrecord, hca, hlrec4, hlrec5⟩ := hcong_ok c hc_opt
+      rw [← htr3_eq] at hrecord hca hlrec4 hlrec5
       refine endpointTraceUntimed_snoc_nonWireReact (e := Entry.congestion x.t c)
         (Or.inr (Or.inl ⟨x.t, c, rfl⟩)) htr3 (by simpa [Entry.time] using htime3)
         (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail3.1 i hi).1 x0 m0 h hr),
@@ -617,7 +625,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (fun _ _ h => by cases h)
         (fun t0 c0 hc0 => by
           obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0
-          exact ⟨hcstep, by rw [hproj3]; exact hsmss⟩)
+          exact hrecord)
         (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hca)
         (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec4)
         (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec5)
@@ -745,8 +753,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       x.t, c, by simp [hc_opt]; omega, ?_, hcw_le⟩
     rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
     simp [hc_opt]
-  · intro i s n hilt hi hss hso hocc
-    rcases hrtt_new i s n hilt hi hss hso hocc with hold | ⟨r, hr_opt⟩
+  · intro i s n hilt hi hss hso hocc sampling
+    rcases hrtt_new i s n hilt hi hss hso hocc sampling with hold | ⟨r, hr_opt⟩
     · exact Or.inl hold
     · refine Or.inr ⟨0, x.t, r, by simp [hr_opt], ?_⟩
       simp [hr_opt]
