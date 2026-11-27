@@ -709,7 +709,7 @@ def icmpQuoteDisposition {B E : Type} (row : conn.Conn B E)
       | .Hard, .SynSent | .Hard, .SynReceived => true
       | _, _ => false
     let reports :=
-      match row.reports.enabled with
+      match row.settings.reports with
       | .On =>
         { row.reports with
           icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
@@ -719,7 +719,7 @@ def icmpQuoteDisposition {B E : Type} (row : conn.Conn B E)
      { row with
        changed := true
        reports := reports
-       soft_error := if abort then row.soft_error else some msg })
+       incarnation.soft_error := if abort then row.soft_error else some msg })
 
 /-- An in-flight error that carries no path limit records its disposition and
 queues a report only when reports are enabled. -/
@@ -739,14 +739,12 @@ theorem icmp_quote_handled_without_path_reduction {B E : Type}
   unfold icmp.Conn.icmp_error_with_quote icmpQuoteDisposition
   rw [kind, bind_ok]
   rcases noMtu with rfl | rfl
-  · cases hstate : row.state <;> cases henabled : row.reports.enabled <;>
+  · cases hstate : row.state <;> cases henabled : row.settings.reports <;>
       simp only [hstate, henabled, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-        position, notBelow, notAfter] <;>
-      rw [← hstate, ← henabled]
-  · cases henabled : row.reports.enabled <;>
+        position, notBelow, notAfter]
+  · cases henabled : row.settings.reports <;>
       simp only [henabled, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
         position, notBelow, notAfter]
-    all_goals rw [← henabled]
 
 theorem icmp_quote_keeps_path_update {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -764,7 +762,7 @@ theorem icmp_quote_keeps_path_update {B E : Type}
           reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
         ∃ cwnd : U64,
           cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-            after = { reduced with congestion := { reduced.congestion with cwnd := cwnd } }
+            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
       else after = reduced := by
   have notBelow : ¬ pos < row.send.una := not_lt_of_ge inFlight.1
   have notAfter : ¬ row.send.max ≤ pos := not_le_of_gt inFlight.2
@@ -835,9 +833,9 @@ theorem path_mtu_spec {B E : Type}
          (row.owes = true → ow = true) ∧
          row' = { row with
            owes := ow,
-           agreed := { row.agreed with send_mss := smss },
-           congestion := { row.congestion with mss := cmss },
-           send_cold := { row.send_cold with path_mss := pmss } }) := by
+           incarnation.agreed := { row.agreed with send_mss := smss },
+           incarnation.congestion := { row.congestion with mss := cmss },
+           incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
   unfold icmp.Conn.path_mtu
   have finish_tail : ∀ (room ip opt : U64),
       ip.val ≤ 40 → opt.val ≤ 12 → ip.val + 20 + opt.val < room.val →
@@ -850,20 +848,20 @@ theorem path_mtu_spec {B E : Type}
             then ok raw_mss
             else ok row.send_cold.path_mss
           let mss ← raw_mss - opt
-          let (b, i4) ←
+          let (i4, b) ←
             if mss < row.agreed.send_mss
-            then ok (true, mss)
-            else ok (row.owes, row.agreed.send_mss)
+            then ok (mss, true)
+            else ok (row.agreed.send_mss, row.owes)
           if mss < row.congestion.mss
           then ok { row with
             owes := b,
-            agreed := { row.agreed with send_mss := i4 },
-            congestion := { row.congestion with mss },
-            send_cold := { row.send_cold with path_mss := i3 } }
+            incarnation.agreed := { row.agreed with send_mss := i4 },
+            incarnation.congestion := { row.congestion with mss },
+            incarnation.send_cold := { row.send_cold with path_mss := i3 } }
           else ok { row with
             owes := b,
-            agreed := { row.agreed with send_mss := i4 },
-            send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
+            incarnation.agreed := { row.agreed with send_mss := i4 },
+            incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
         (∃ pmss smss cmss : U64, ∃ ow : Bool,
           smss.val ≤ row.agreed.send_mss.val ∧
           cmss.val ≤ row.congestion.mss.val ∧
@@ -872,9 +870,9 @@ theorem path_mtu_spec {B E : Type}
           (row.owes = true → ow = true) ∧
           row' = { row with
             owes := ow,
-            agreed := { row.agreed with send_mss := smss },
-            congestion := { row.congestion with mss := cmss },
-            send_cold := { row.send_cold with path_mss := pmss } }) := by
+            incarnation.agreed := { row.agreed with send_mss := smss },
+            incarnation.congestion := { row.congestion with mss := cmss },
+            incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
     intro room ip opt hip hopt hgt
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := ip) (by scalar_tac))
     obtain ⟨raw_mss, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := i2) (y := 20#u64) (by scalar_tac))
@@ -886,7 +884,7 @@ theorem path_mtu_spec {B E : Type}
     rw [hpm, bind_ok, hmss, bind_ok]
     let ow : Bool := if mss < row.agreed.send_mss then true else row.owes
     let smss : U64 := if mss < row.agreed.send_mss then mss else row.agreed.send_mss
-    have hbi4 : (if mss < row.agreed.send_mss then ok (true, mss) else ok (row.owes, row.agreed.send_mss)) = ok (ow, smss) := by
+    have hbi4 : (if mss < row.agreed.send_mss then ok (mss, true) else ok (row.agreed.send_mss, row.owes)) = ok (smss, ow) := by
       dsimp only [ow, smss]; split <;> rfl
     rw [hbi4, bind_ok]; simp only [uncurry_apply_pair]
     have hsm_le : smss.val ≤ row.agreed.send_mss.val := by
@@ -924,20 +922,20 @@ theorem path_mtu_spec {B E : Type}
               then ok raw_mss
               else ok row.send_cold.path_mss
             let mss ← raw_mss - opt
-            let (b, i4) ←
+            let (i4, b) ←
               if mss < row.agreed.send_mss
-              then ok (true, mss)
-              else ok (row.owes, row.agreed.send_mss)
+              then ok (mss, true)
+              else ok (row.agreed.send_mss, row.owes)
             if mss < row.congestion.mss
             then ok { row with
               owes := b,
-              agreed := { row.agreed with send_mss := i4 },
-              congestion := { row.congestion with mss },
-              send_cold := { row.send_cold with path_mss := i3 } }
+              incarnation.agreed := { row.agreed with send_mss := i4 },
+              incarnation.congestion := { row.congestion with mss },
+              incarnation.send_cold := { row.send_cold with path_mss := i3 } }
             else ok { row with
               owes := b,
-              agreed := { row.agreed with send_mss := i4 },
-              send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
+              incarnation.agreed := { row.agreed with send_mss := i4 },
+              incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
         (row' = row ∨
          ∃ pmss smss cmss : U64, ∃ ow : Bool,
            smss.val ≤ row.agreed.send_mss.val ∧
@@ -947,9 +945,9 @@ theorem path_mtu_spec {B E : Type}
            (row.owes = true → ow = true) ∧
            row' = { row with
              owes := ow,
-             agreed := { row.agreed with send_mss := smss },
-             congestion := { row.congestion with mss := cmss },
-             send_cold := { row.send_cold with path_mss := pmss } }) := by
+             incarnation.agreed := { row.agreed with send_mss := smss },
+             incarnation.congestion := { row.congestion with mss := cmss },
+             incarnation.send_cold := { row.send_cold with path_mss := pmss } }) := by
     intro reported ip opt hip hopt
     simp only [lift, bind_ok]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := ip) (y := 20#u64) (by scalar_tac))
@@ -965,23 +963,23 @@ theorem path_mtu_spec {B E : Type}
       exact ⟨row', hok, Or.inr hpost⟩
   have hnorm : ∀ (n : fictionet_proto_tcp.segment.Network) (s : conn.Stamps),
       row.ends.network = n → row.agreed.stamps = s →
-      ({ row with ends := { row.ends with network := n }, agreed := { row.agreed with stamps := s } } : conn.Conn B E) = row ∧
+      ({ row with incarnation.ends := { row.ends with network := n }, incarnation.agreed := { row.agreed with stamps := s } } : conn.Conn B E) = row ∧
       (∀ b i4 i3, ({ row with
-          owes := b, ends := { row.ends with network := n },
-          agreed := { row.agreed with send_mss := i4, stamps := s },
-          send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
+          owes := b, incarnation.ends := { row.ends with network := n },
+          incarnation.agreed := { row.agreed with send_mss := i4, stamps := s },
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
         { row with
-          owes := b, agreed := { row.agreed with send_mss := i4 },
-          send_cold := { row.send_cold with path_mss := i3 } }) ∧
+          owes := b, incarnation.agreed := { row.agreed with send_mss := i4 },
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } }) ∧
       (∀ b i4 m i3, ({ row with
-          owes := b, ends := { row.ends with network := n },
-          agreed := { row.agreed with send_mss := i4, stamps := s },
-          congestion := { row.congestion with mss := m },
-          send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
+          owes := b, incarnation.ends := { row.ends with network := n },
+          incarnation.agreed := { row.agreed with send_mss := i4, stamps := s },
+          incarnation.congestion := { row.congestion with mss := m },
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } } : conn.Conn B E) =
         { row with
-          owes := b, agreed := { row.agreed with send_mss := i4 },
-          congestion := { row.congestion with mss := m },
-          send_cold := { row.send_cold with path_mss := i3 } }) := by
+          owes := b, incarnation.agreed := { row.agreed with send_mss := i4 },
+          incarnation.congestion := { row.congestion with mss := m },
+          incarnation.send_cold := { row.send_cold with path_mss := i3 } }) := by
     intro n s hn hs; subst hn; subst hs; exact ⟨rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
   cases hn : row.ends.network with
   | V6 a b =>
@@ -1168,14 +1166,14 @@ theorem icmp_error_with_quote_spec {B E : Type}
                 (row.owes = true → owes = true) ∧
                 reduced = { row with
                   owes := owes,
-                  agreed := { row.agreed with send_mss := smss },
-                  congestion := { row.congestion with mss := cmss },
-                  send_cold := { row.send_cold with path_mss := pmss } }) ∧
+                  incarnation.agreed := { row.agreed with send_mss := smss },
+                  incarnation.congestion := { row.congestion with mss := cmss },
+                  incarnation.send_cold := { row.send_cold with path_mss := pmss } }) ∧
              if reduced.congestion.mss < row.congestion.mss ∧
                  reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
                ∃ cwnd : U64,
                  cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
-                 after = { reduced with congestion := { reduced.congestion with cwnd := cwnd } }
+                 after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
              else after = reduced) := by
   obtain ⟨said, kind, _, _, _⟩ := icmp_reading_spec msg v6
   by_cases quench : said = .Quench
@@ -1303,57 +1301,36 @@ theorem abort_syn_sent_spec {B E : Type}
       row2.keep_alive_owed = conn.KeepAlive.No ∧
       row2.keep_alive_at = seq.FAR ∧
       row2.user_timeout_at = seq.FAR ∧
-      row2.reopen.tw_at_far = false ∧
+      row2.tw_at_far = false ∧
       row2.rtt_config = row.rtt_config ∧
-      row2.send.buffer.storage = row.send.buffer.storage ∧
-      row2.send.buffer.start = 0#usize ∧
-      row2.send.buffer.len = 0#usize ∧
+      row2.send_buffer.storage = row.send_buffer.storage ∧
+      row2.send_buffer.start = 0#usize ∧
+      row2.send_buffer.len = 0#usize ∧
       row2.send.fin = conn.Fin.None ∧
-      row2.recv.buffer.storage = row.recv.buffer.storage ∧
-      row2.recv.buffer.start = 0#usize ∧
-      row2.recv.buffer.len = 0#usize ∧
+      row2.recv_buffer.storage = row.recv_buffer.storage ∧
+      row2.recv_buffer.start = 0#usize ∧
+      row2.recv_buffer.len = 0#usize ∧
       row2.recv.next = row.recv.next ∧
       row2.recv.edge = row.recv.edge ∧
-      row2.recv.early.rows = row.recv.early.rows ∧
-      row2.recv.early.len = 0#usize ∧
+      row2.early.rows = row.early.rows ∧
+      row2.early.len = 0#usize ∧
       row2.sacked = row.sacked ∧
       (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row2.cold_mask = (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
   unfold user.Conn.abort user.Conn.abort_refusal
   simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  have hrow_id : ({ row with state := .SynSent } : conn.Conn B E) = row := by
+  have hrow_id : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
     rw [← hst]
   rw [hrow_id]
-  have hcr : ∃ rs : conn.ReopenState, conn.ReopenState.NONE = ok rs ∧
-      rs.tw_at_far = false ∧
-      arrive.Conn.close_row bR bM eR eM row =
-        ok { row with
-          state := .Closed, owes := false, ack_owed := false, changed := true,
-          keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          send := { row.send with fin := .None },
-          keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-          reopen := rs } := by
-    obtain ⟨rs, hrs, -, htwf, -⟩ := reopenState_none_full_spec
-    refine ⟨rs, hrs, htwf, ?_⟩
-    unfold arrive.Conn.close_row; simp [hrs, hrst, lift, bind_ok]
-  obtain ⟨rs, _, htwf, hcr⟩ := hcr
-  have hcm0_def : ((row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
-      conn.COLD_DEFERRED.val) = 0 := by
-    have h1 : (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
-        (row.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
-    have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
-    rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
-    have hzero : (~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv) = 0#8 := by
-      unfold conn.COLD_DEFERRED conn.COLD_IW; decide
-    rw [hzero, BitVec.and_zero]; rfl
-  rw [hcr, bind_ok]
+  obtain ⟨rs, closed, -, hcr, hclosed, hcm0, -, -, -⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+  rw [hclosed] at hcm0
+  rw [hcr, bind_ok, hclosed, hrst]
   unfold ring.Ring.clear assemble.Runs.clear
   simp only [bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, hrst, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, htwf, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    hcm0_def, rfl⟩
+  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hcm0, rfl⟩
 
 /-! ## `upsertReport` coalescing spec for `.icmp` -/
 
@@ -1471,79 +1448,6 @@ theorem upsertReport_icmp_spec (prs : List (Nat × Report)) (nm : Nat) (v6 : Boo
 
 /-! ## 2-event `HostReads` extension for a live incarnation (`[.icmp, .report]` / `[.icmp, .closed .abort]`) -/
 
-private theorem evOk_congr2 {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
-    {e : HostEv M}
-    (hheld : held cs1 pre = held cs2 pre)
-    (hrec : ∀ n, n ∈ names pre → recordAt cs1 pre n = recordAt cs2 pre n)
-    (hconn : ∀ n x, e = .conn n x → recordAt cs1 pre n = recordAt cs2 pre n) :
-    EvOk cs1 pre e → EvOk cs2 pre e := by
-  intro hev
-  cases e with
-  | conn n x =>
-    have hr := hconn n x rfl
-    rcases x with ⟨xp, xo, xev⟩
-    unfold EvOk at hev ⊢
-    dsimp only at hev ⊢
-    cases xev with
-    | entry ent =>
-      cases ent with
-      | received r m =>
-        cases xp with
-        | none => exact hev
-        | some p =>
-          obtain ⟨w, hdisp, hhold, hlis⟩ := hev
-          refine ⟨w, by rwa [← hheld], ?_, hlis⟩
-          cases w with
-          | tcb q => unfold Holds at hhold ⊢; rwa [← hr]
-          | listen l => unfold Holds at hhold ⊢; rwa [← hr]
-          | closed => exact hhold
-          | ignored => exact hhold
-      | icmp t ie =>
-        obtain ⟨p, hp6, hqp, hhold, hqp'⟩ := hev
-        exact ⟨p, hp6, hqp, by unfold Holds at hhold ⊢; rwa [← hr], hqp'⟩
-      | _ => exact hev
-    | dropped _ _ _ =>
-      cases xp with
-      | none => exact hev
-      | some p => unfold Holds at hev ⊢; rwa [← hr]
-    | reset _ _ _ =>
-      cases xp with
-      | none => exact hev
-      | some p => unfold Holds at hev ⊢; rwa [← hr]
-  | closed t a r =>
-    unfold EvOk at hev ⊢
-    rwa [← hheld]
-  | listen t nm a r =>
-    unfold EvOk at hev ⊢
-    rcases hev with ⟨h1, h2, h3, l, hd, hh, ho⟩
-    refine ⟨h1, h2, h3, l, by rwa [← hheld], ?_, ho⟩
-    unfold Holds at hh ⊢
-    have hmem : nm ∈ names pre := by
-      by_contra hnm
-      have hs0 : subLog nm pre = [] := subLog_eq_nil_of_not_mem_names hnm
-      have haw0 : awaitsAt nm pre = none := by simp [awaitsAt, hs0]
-      unfold recordAt stateOf at hh
-      rw [hs0, haw0] at hh
-      cases hcur : current (cs1 nm) 0 with
-      | none => simp [List.length_nil, hcur] at hh
-      | some p =>
-        rcases p with ⟨c, ll⟩
-        simp only [List.length_nil, hcur] at hh
-        split at hh
-        · simp at hh
-        · split at hh
-          · split at hh
-            · simp at hh
-            · split at hh <;> simp at hh
-          · simp at hh
-    rwa [← hrec nm hmem]
-  | ignored t a =>
-    unfold EvOk at hev ⊢
-    rcases hev with ⟨h1, h2, h3⟩
-    exact ⟨h1, h2, by rwa [← hheld]⟩
-  | discarded _ _ _ _ _ => exact hev
-  | refused _ _ _ _ => exact hev
-
 theorem hostReads_append2_existing_conn {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
@@ -1611,6 +1515,35 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     congr 1
     · apply List.flatMap_congr; intro n _; rw [hrec_pre k hk n]
     · apply List.flatMap_congr; intro n _; rw [hrec_pre k hk n]
+  have hkey_pre (pre : List (HostEv M)) (n : Nat)
+      (hn : n = nm → (subLog n pre).length ≤ totalOwn (init ++ [inc])) :
+      (current (cs' n) (subLog n pre).length).map TcpLayerTopHandshakeHostLog.hardIcmpKey =
+        (current (cs n) (subLog n pre).length).map TcpLayerTopHandshakeHostLog.hardIcmpKey := by
+    by_cases heq : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm, inc']
+      let mid : Inc M := { inc with own := inc.own ++ [x1.ev] }
+      have hb := hn rfl
+      have hm : (subLog nm pre).length ≤ totalOwn (init ++ [mid]) := by
+        simp only [totalOwn_append, totalOwn_cons, totalOwn_nil, mid, List.length_append,
+          List.length_singleton] at hb ⊢
+        omega
+      have h1 := TcpLayerTopHandshakeHostLog.hardIcmpKey_current_snoc_own_extend_le
+        init inc x1.ev hb
+      have h2 := TcpLayerTopHandshakeHostLog.hardIcmpKey_current_snoc_own_extend_le
+        init mid x2.ev hm
+      simpa only [mid, List.append_assoc, List.singleton_append] using h2.trans h1
+    · simp [cs', heq]
+  have hts_pre (pre : List (HostEv M)) (n : Nat)
+      (hn : n = nm → (subLog n pre).length ≤ totalOwn (init ++ [inc])) :
+      tsForNewAt cs' pre n = tsForNewAt cs pre n := by
+    have read (c : Nat → List (Inc M)) :
+        tsForNewAt c pre n =
+          (((current (c n) (subLog n pre).length).map TcpLayerTopHandshakeHostLog.hardIcmpKey).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      cases current (c n) (subLog n pre).length <;> rfl
+    rw [read cs', read cs, hkey_pre pre n hn]
   have hsub2 : subLog nm (log ++ [HostEv.conn nm x1, HostEv.conn nm x2]) = subLog nm log ++ [x1, x2] := by
     rw [TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog]
   have haw1 : awaitsAt nm (log ++ [HostEv.conn nm x1]) = awaitsAt nm log :=
@@ -1756,9 +1689,17 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     by_cases hilt : i < log.length
     · rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (by omega)]
-      exact evOk_congr2 (hheld_pre i (by omega)).symm
+      have bounded (n : Nat) (eq : n = nm) :
+          (subLog n (log.take i)).length ≤ totalOwn (init ++ [inc]) := by
+        subst n
+        rw [← htot]
+        exact subLog_length_take_le nm log i
+      exact TcpLayerTopHandshakeHostLog.evOk_congr (hheld_pre i (by omega)).symm
         (fun n _ => (hrec_pre i (by omega) n).symm)
         (fun n _ _ => (hrec_pre i (by omega) n).symm)
+        (fun n _ => (hts_pre _ n (bounded n)).symm)
+        (fun n _ _ => (hts_pre _ n (bounded n)).symm)
+        (fun n _ _ => (hkey_pre _ n (bounded n)).symm)
         (hev_all i e hi)
     · have hlen : i < log.length + 2 := by
         have := (List.getElem?_eq_some_iff.mp hi).1; simp at this; omega
@@ -1772,7 +1713,15 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
           simpa [List.take_length] using hheld_pre log.length (Nat.le_refl _)
         have hrec_full : ∀ n, recordAt cs' log n = recordAt cs log n := fun n => by
           simpa [List.take_length] using hrec_pre log.length (Nat.le_refl _) n
-        exact evOk_congr2 hheld_full.symm (fun n _ => (hrec_full n).symm) (fun n _ _ => (hrec_full n).symm) hev1
+        have bounded (n : Nat) (eq : n = nm) :
+            (subLog n log).length ≤ totalOwn (init ++ [inc]) := by
+          subst n
+          rw [htot]
+        exact TcpLayerTopHandshakeHostLog.evOk_congr hheld_full.symm
+          (fun n _ => (hrec_full n).symm) (fun n _ _ => (hrec_full n).symm)
+          (fun n _ => (hts_pre _ n (bounded n)).symm)
+          (fun n _ _ => (hts_pre _ n (bounded n)).symm)
+          (fun n _ _ => (hkey_pre _ n (bounded n)).symm) hev1
       · have hi2 : i = log.length + 1 := by omega
         subst hi2
         rw [List.getElem?_append_right (by omega)] at hi
