@@ -390,11 +390,12 @@ theorem synAck_plain_after
   · rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
     exact o_mss
 
-/-- `synAck_plain_after` for a `<SYN,ACK>` with text, no URG, and either no FIN
-or a FIN at or past the window our SYN offered (`finOk`): the FIN is not taken
-(RFC 9293 section 3.10.7.4, eighth check, holds for a FIN in the window), the
-row stays ESTABLISHED. -/
-theorem synAck_plainOut_after
+/-- `synAck_plain_after` for a `<SYN,ACK>` with no URG, and either no FIN
+or a FIN at or past the window our SYN offered (`finOk`), the text nonempty
+or, for a FIN, a receive buffer of size zero (`htext`, so the window is
+zero): the FIN is not taken (RFC 9293 section 3.10.7.4, eighth check, holds
+for a FIN in the window), the row stays ESTABLISHED. -/
+theorem synAck_plainPast_after
     {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawful eR eM)
     {c after : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
@@ -422,7 +423,9 @@ theorem synAck_plainOut_after
     (urgClear : ((seg.flags &&& arrive.URG) != 0#u8) = false)
     (finOk : ((seg.flags &&& arrive.FIN) != 0#u8) = false ∨
       min (lwB.view c.recv_buffer.storage).length 65535 ≤ seg.text.val)
-    (htext : 0 < seg.text.val) (htext65 : seg.text.val < 65535)
+    (htext : 0 < seg.text.val ∨
+      (((seg.flags &&& arrive.FIN) != 0#u8) = true ∧ (lwB.view c.recv_buffer.storage).length = 0))
+    (htext65 : seg.text.val < 65535)
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8) :
     rep = .None ∧
@@ -459,9 +462,11 @@ theorem synAck_plainOut_after
       bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       (by omega) hfit hrun
   have htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true := by
-    have h0 : seg.text > 0#usize := htext
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
-    simp [h0]
+    rcases htext with htx | ⟨finSet, -⟩
+    · have h0 : seg.text > 0#usize := htx
+      simp [h0]
+    · simp [finSet]
   have htextRun : arrive.Conn.arrive_text bR bM eR eM offered seg bytes = ok after := by
     unfold TcpLayerTopHandshakeSynSentEstText.SynAckTextStage at stage
     rw [htextual] at stage
@@ -517,6 +522,13 @@ theorem synAck_plainOut_after
     omega
   have hWC : min (C / 2 ^ s) 65535 * 2 ^ s ≤ C :=
     le_trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.div_mul_le_self _ _)
+  -- Nonempty text, or a window of zero.
+  have htextE : 0 < seg.text.val ∨ offered.recv.edge.val = offered.recv.next.val := by
+    rcases htext with htx | ⟨-, hC0⟩
+    · exact Or.inl htx
+    · right
+      have hle0 : offered.recv.next.val ≤ offered.recv.edge.val := by rw [hnextO]; exact lower
+      omega
   -- The text stage.
   have synFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = true := by
     have h1 := TcpLayerArrive.has_syn seg.flags
@@ -590,7 +602,7 @@ theorem synAck_plainOut_after
             hsCases htext65).2
           exact Nat.le_of_not_lt (fun hlt => (Nat.not_lt.mpr finOut) (hiff.mp hlt))
         obtain ⟨hA, hnextA, hlenA, -, -, -, hnewA, hunackA, haoA, hrtA, -⟩ :=
-          TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finOut lwB o_st
+          TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finPast lwB o_st
             (by rw [o_early]; exact hearly0)
             (by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0)
             (by show offered.incarnation.recv.next.val = _; rw [o_recv]; dsimp only; omega)
@@ -598,7 +610,7 @@ theorem synAck_plainOut_after
             (by rw [hW, hbufO, hrbuf0]; show _ ≤ C - 0; omega)
             (by rw [hnextO]; exact lower)
             (by show offered.incarnation.recv.edge.val < seq.LIMIT.val; rw [hlim]; omega) hout hfit
-            htext htextRun
+            htextE htextRun
         exact ⟨hA, hnextA, hlenA, hnewA, hunackA, haoA, hrtA⟩
   obtain ⟨hA, hnextA, hlenA, hnewA, hunackA, haoA, hrtA⟩ := hnative
   -- The kept FIN marker stays FAR, above the edge.
@@ -658,6 +670,70 @@ theorem synAck_plainOut_after
     exact this
   · rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
     exact o_mss
+
+/-- `synAck_plainPast_after` for nonempty text. -/
+theorem synAck_plainOut_after
+    {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawful eR eM)
+    {c after : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
+    (hst : c.state = .SynSent)
+    (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
+    (hearly0 : c.early.len = 0#usize) (hrbuf0 : c.recv_buffer.len = 0#usize)
+    (hrfin0 : c.recv.fin = false)
+    (far : c.incarnation.recv_cold.early_fin = seq.FAR)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (hbnd : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : ∀ v, arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v → v ≠ 0#u64)
+    (shiftOk : shift.val ≤ 14)
+    (hshiftC : shift.val = tcpShiftFor (lwB.view c.recv_buffer.storage).length)
+    (hfit : seg.at.val + seg.text.val ≤ bytes.length)
+    (hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (rep, after))
+    (urgClear : ((seg.flags &&& arrive.URG) != 0#u8) = false)
+    (finOk : ((seg.flags &&& arrive.FIN) != 0#u8) = false ∨
+      min (lwB.view c.recv_buffer.storage).length 65535 ≤ seg.text.val)
+    (htext : 0 < seg.text.val) (htext65 : seg.text.val < 65535)
+    (hackFar : c.timers.ack = seq.FAR)
+    (hunack : c.recv.unacknowledged = 0#u8) :
+    rep = .None ∧
+      ∃ (offered : conn.Conn Bf Rn) (irs nxt edge ours smss : U64) (cgN : congestion.Congestion)
+        (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
+        SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
+          offered ∧
+        offered.incarnation.recv = { c.incarnation.recv with
+          next := nxt, edge := edge, irs := irs, urgent := nxt } ∧
+        offered.early = c.early ∧ offered.recv_buffer = c.recv_buffer ∧
+        irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
+        nxt.val ≤ edge.val ∧ edge.val - nxt.val ≤ 1073741824 ∧
+        after = { offered with
+          changed := after.changed
+          incarnation.ack_owed := after.ack_owed
+          incarnation.timers := after.timers
+          incarnation.recv := { offered.recv with
+            next := after.recv.next, unacknowledged := after.recv.unacknowledged }
+          recv_buffer := after.recv_buffer } ∧
+        after.timers.retransmit = offered.timers.retransmit ∧
+        after.recv.next.val =
+          nxt.val + min seg.text.val (min (lwB.view c.recv_buffer.storage).length 65535) ∧
+        after.recv_buffer.len.val =
+          min seg.text.val (min (lwB.view c.recv_buffer.storage).length 65535) ∧
+        (∀ j, j < min seg.text.val (min (lwB.view c.recv_buffer.storage).length 65535) →
+          ringByteAt lwB after.recv_buffer j =
+            UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val) ∧
+        after.recv.unacknowledged.val ≤ 1 ∧
+        (after.timers.ack = seq.FAR ∨ 0 < after.recv.unacknowledged.val) ∧
+        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 1460 :=
+  synAck_plainPast_after lwE hst hmax1 hearly0 hrbuf0 hrfin0 far hwf hvalid hbnd ackSet lifted good
+    accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finOk (Or.inl htext) htext65 hackFar
+    hunack
 
 /-- `synAck_plain_run_rowMatchesInc` with the row before the text named and
 `after`'s shape against it (`arrive_text_synAck_plain`): the facts the host
@@ -1487,6 +1563,7 @@ end TcpLayerTopHandshakeSynSentEstTextRun
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_nine
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_plain_run_facts
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_plain_after
+#print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainPast_after
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainOut_after
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_plain_run_rowMatchesInc
 #print axioms TcpLayerTopHandshakeSynSentEstTextRun.synAck_urg_run_rowMatchesInc

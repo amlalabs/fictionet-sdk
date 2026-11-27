@@ -746,11 +746,12 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       exact ⟨rfl, hack4⟩
 
 /-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves for a segment
-with FIN and no URG whose text reaches past RCV.WND (`hout`): the text is
-taken as in `arrive_text_synAck_plain`, the FIN lies outside the window and is
-not taken (RFC 9293 section 3.10.7.4, eighth check, reached only for a FIN in
-the window), an ACK may be owed. -/
-theorem arrive_text_synAck_finOut (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
+with FIN and no URG whose text reaches past RCV.WND (`hout`), the text
+nonempty or the window zero (`htext`): the text is taken as in
+`arrive_text_synAck_plain`, the FIN lies outside the window and is not taken
+(RFC 9293 section 3.10.7.4, eighth check, reached only for a FIN in the
+window), an ACK may be owed (it is for a FIN with no text on a zero window). -/
+theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
     {sg : arrive.Seg} {bytes : Slice U8}
     (hst : c.incarnation.state = .Established) (hearly : c.early.len = 0#usize)
     (hfin0 : c.incarnation.recv.fin = false)
@@ -763,7 +764,8 @@ theorem arrive_text_synAck_finOut (lwB : PoolProofs.Lawful bR bM) {c c' : conn.C
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hout : c.recv.edge.val - c.recv.next.val ≤ sg.text.val)
-    (hfit : sg.at.val + sg.text.val ≤ bytes.length) (htext : 0 < sg.text.val)
+    (hfit : sg.at.val + sg.text.val ≤ bytes.length)
+    (htext : 0 < sg.text.val ∨ c.recv.edge.val = c.recv.next.val)
     (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
     c' = { c with
       changed := c'.changed
@@ -884,7 +886,67 @@ theorem arrive_text_synAck_finOut (lwB : PoolProofs.Lawful bR bM) {c c' : conn.C
       rw [hk0]
       exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨rfl, rfl⟩, id, rfl, rfl⟩
-  · exact absurd htext htx
+  · have htx' : ¬ (sg.text > 0#usize) := htx
+    have hzero : c.recv.edge.val = c.recv.next.val := htext.resolve_left htx
+    simp only [htx', decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
+      uncurry_apply_pair] at h
+    -- No text at RCV.NXT: the FIN is next, but the window is zero.
+    have hcond : (c.incarnation.recv.fin || decide (c.incarnation.recv.next <
+        c.incarnation.recv.edge)) = false := by
+      simp only [hfin0, Bool.false_or, decide_eq_false_iff_not]
+      show ¬ (c.recv.next.val < c.recv.edge.val)
+      omega
+    simp only [Bool.true_and, Bool.and_true, hcond, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+    have hlim0 : ¬ ((({ c with incarnation.ack_owed := true } : conn.Conn B E)).recv.next >=
+        seq.LIMIT) := hnotLim _ hle
+    have hlim0' : ¬ (c.recv.next >= seq.LIMIT) := hnotLim _ hle
+    have hlim0'' : ¬ (c.incarnation.recv.next >= seq.LIMIT) := hnotLim _ hle
+    simp only [hlim0, hlim0', hlim0'', ↓reduceIte] at h
+    obtain rfl := ok_inj h
+    have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+    rw [hk0]
+    exact ⟨rfl, rfl, rfl, hwf, rfl, fun _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
+      Or.inl ⟨rfl, rfl⟩, fun _ => rfl, rfl, rfl⟩
+
+/-- `arrive_text_synAck_finPast` for nonempty text. -/
+theorem arrive_text_synAck_finOut (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.incarnation.state = .Established) (hearly : c.early.len = 0#usize)
+    (hfin0 : c.incarnation.recv.fin = false)
+    (hnext : c.incarnation.recv.next.val = seq.CYCLE.val + sg.seq.val + 1)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true)
+    (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = false)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hout : c.recv.edge.val - c.recv.next.val ≤ sg.text.val)
+    (hfit : sg.at.val + sg.text.val ≤ bytes.length) (htext : 0 < sg.text.val)
+    (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
+    c' = { c with
+      changed := c'.changed
+      incarnation.ack_owed := c'.ack_owed
+      incarnation.timers := c'.timers
+      incarnation.recv := { c.recv with
+        next := c'.recv.next, unacknowledged := c'.recv.unacknowledged }
+      recv_buffer := c'.recv_buffer } ∧
+    c'.recv.next.val = c.recv.next.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
+    c'.recv_buffer.len.val =
+      c.recv_buffer.len.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
+    RingWf lwB c'.recv_buffer ∧
+    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    (∀ k, k < c.recv_buffer.len.val →
+      ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
+    (∀ j, j < min sg.text.val (c.recv.edge.val - c.recv.next.val) →
+      ringByteAt lwB c'.recv_buffer (c.recv_buffer.len.val + j) =
+        UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
+    ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
+      c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
+    (c.ack_owed = true → c'.ack_owed = true) ∧
+    c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.persist = c.timers.persist :=
+  arrive_text_synAck_finPast lwB hst hearly hfin0 hnext hsyn hurg hfin hwf hroom hle hedge hout hfit
+    (Or.inl htext) h
 
 /-- `arrive_text_synAck_urg` for a segment with URG and no text and no FIN:
 only the urgent pointer and its signal move (RFC 9293 section 3.10.7.4, sixth
@@ -1056,6 +1118,7 @@ end TcpLayerTopHandshakeSynSentEstTextNative
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_urg0
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_fin_closeWait
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finIn
+#print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finPast
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_finOut
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.offer_window_fresh
 #print axioms TcpLayerTopHandshakeSynSentEstTextNative.synText_window

@@ -91,6 +91,25 @@ def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     (((sg.flags &&& arrive.FIN) != 0#u8) = false ∨ win ≤ sg.text.val) ∧
     0 < sg.text.val)
 
+/-- `SynSentSynAckTextOutGuard` with the text allowed empty for a FIN on a zero
+window `win` (the FIN is then outside it and not taken). -/
+def SynSentSynAckPastGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
+    (win : Nat) : Prop :=
+  ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
+  ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
+  ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
+  (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
+    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+  (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
+    (core.option.Option.is_some decoded.options.timestamps) = ok v ∧ v ≠ 0#u64) ∧
+  (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    ((sg.flags &&& arrive.URG) != 0#u8) = false ∧
+    (((sg.flags &&& arrive.FIN) != 0#u8) = false ∨ win ≤ sg.text.val) ∧
+    (0 < sg.text.val ∨ (((sg.flags &&& arrive.FIN) != 0#u8) = true ∧ win = 0)))
+
 /-- `SynSentSynAckTextGuard` for a FIN and no URG, the text and the FIN inside
 the window `win` our SYN offered (`text < win`). -/
 def SynSentSynAckFinInGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -212,14 +231,11 @@ private theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
       | exact False.elim h
       | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]; rfl)
 
-/-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
-acknowledges it and carries text, no URG, and no FIN or a FIN at or past the
-window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 section
-3.10.7.3, first, second and fourth checks, then section 3.10.7.4, seventh
-check): the row moves to ESTABLISHED with the text queued and no reply, and
-the record's log takes the processed arrival and its reactions. `facts`,
-`react`, `synw` and `procRow` are the named inputs. -/
-theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
+/-- `arrive_synSent_synAck_textOut` also for a `<SYN,ACK>` with a FIN, no URG
+and no text on a zero window `win` (RFC 9293 section 3.10.7.4, eighth check:
+the FIN is outside the window and not taken, the row stays ESTABLISHED and
+owes an ACK). -/
+theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -234,7 +250,7 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckTextOutGuard mem row decoded bytes
+      SynSentSynAckPastGuard mem row decoded bytes
         (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
@@ -416,9 +432,11 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
   have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
   have hfit : sg.at.val + sg.text.val ≤ bytes.length := by rw [atEq, textEq]; omega
   have textual : TcpLayerTopHandshakeSynSentEstText.Textual sg = true := by
-    have h0 : sg.text > 0#usize := htextPos
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
-    simp [h0]
+    rcases htextPos with htx | ⟨finSet, -⟩
+    · have h0 : sg.text > 0#usize := htx
+      simp [h0]
+    · simp [finSet]
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
       (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
@@ -469,9 +487,12 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
   obtain ⟨-, offered, irs, nxt, edge, ours, smss, cgN, rttN, kact, hf, o_recv, o_early, o_rbuf,
       hirsv, hnxtv, lower, hedgeB, hA, hrtA, hnextA, hlenA, hbytesA, hun1, hackt, haoA, hkf,
       hsmss⟩ :=
-    TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainOut_after (lwB := bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainPast_after (lwB := bufLaw laws) (runsLaw laws)
       (c := c) state maxBound early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted
-      good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk htextPos
+      good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk
+      (htextPos.imp id fun ⟨finSet, win0⟩ => ⟨finSet, by
+        show ((bufLaw laws).view row.recv_buffer.storage).length = 0
+        omega⟩)
       htext65 fx.ack_far fx.unacked_zero
   have hcongA : after.incarnation.congestion = offered.incarnation.congestion := by rw [hA]
   have hrttA : after.incarnation.rtt = offered.incarnation.rtt := by rw [hA]
@@ -791,6 +812,43 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
       repEq advEq rfl rfl count other atRow
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
+
+#print axioms arrive_synSent_synAck_past
+
+/-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
+acknowledges it and carries text, no URG, and no FIN or a FIN at or past the
+window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 section
+3.10.7.3, first, second and fourth checks, then section 3.10.7.4, seventh
+check): the row moves to ESTABLISHED with the text queued and no reply, and
+the record's log takes the processed arrival and its reactions. `facts`,
+`react`, `synw` and `procRow` are the named inputs. -/
+theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckTextOutGuard mem row decoded bytes
+        (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckTextProcRowOk) :
+    ArriveObl mem laws config key s l h now b :=
+  arrive_synSent_synAck_past rel target state sent quiet
+    (fun hb ha hn hd hdec => by
+      obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
+      exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
+        obtain ⟨u, f, t⟩ := g6 sg hsg
+        exact ⟨u, f, Or.inl t⟩⟩)
+    facts react synw procRow
 
 #print axioms arrive_synSent_synAck_textOut
 
