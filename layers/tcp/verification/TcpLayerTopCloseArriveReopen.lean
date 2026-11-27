@@ -1456,21 +1456,23 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
   have hslot := hact.1
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
-  obtain ⟨hrbuf0, hsbuf0, hrcap0, hscap0, hre0, hsk0, -, -, -, -, -, -, -, -, -, h4t0⟩ := hwf0
+  obtain ⟨hrbuf0, hsbuf0, hrcap0, hscap0, hre0, hsk0, _, _, ackDelay, _, keepAlive,
+    timeout, _, _, _, h4t0⟩ := hwf0
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, _, _, _, hgen0⟩ :=
     h4t0 h4t
   have hrf := reopen_facts_of_ok
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) hreop_ok
-  have hrbuf_eq : row2.recv.buffer = row.recv.buffer := by rw [htp02.recv]
-  have hsbuf_eq : row2.send.buffer = row.send.buffer := by rw [htp02.send]
-  have hrearly_eq : row2.recv.early = row.recv.early := by rw [htp02.recv]
+  have hrbuf_eq : row2.recv_buffer = row.recv_buffer := htp02.recv_buffer
+  have hsbuf_eq : row2.send_buffer = row.send_buffer := htp02.send_buffer
+  have hrearly_eq : row2.early = row.early := htp02.early
   have hsacked_eq : row2.sacked = row.sacked := htp02.sacked
+  have settings : c'.settings = row.settings := hrf.settings.trans htp02.settings
   have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl hrf.keep_alive_ms, Or.inl hrf.user_timeout_ms, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hrf.recv_buffer, hrbuf_eq]; exact ringWf_clear hrbuf0
   · rw [hrf.send_buffer, hsbuf_eq]; exact ringWf_clear hsbuf0
   · rw [hrf.recv_buffer, hrbuf_eq]; exact hrcap0
@@ -1481,10 +1483,46 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
     rw [hrf.sacked]
     exact runsInv_clear (runsLaw laws) row2.sacked _ _
   · rw [hrf.recv_early]
-    exact runsInv_clear (runsLaw laws) row2.recv.early _ _
-  · rw [hrf.ack_delay_ms]; decide
-  · rw [hrf.challenge]; unfold conn.ChallengeLimit.DEFAULT; decide
-  · simp [hrf.idle, hrf.keep_alive_ms, hrf.user_timeout_ms]
+    exact runsInv_clear (runsLaw laws) row2.early _ _
+  · change c'.settings.ack_delay_ms.val ≤ 200
+    rwa [settings]
+  · rw [hrf.challenge]
+    simp [conn.ChallengeLimit.DEFAULT]
+  · have same : c'.keep_alive_ms = row.keep_alive_ms := congrArg conn.Settings.keep_alive_ms settings
+    rw [same]
+    exact keepAlive
+  · have same : c'.user_timeout_ms = row.user_timeout_ms := congrArg conn.Settings.user_timeout_ms settings
+    rw [same]
+    exact timeout
+  · change c'.incarnation.idle = .Off ↔
+      c'.settings.keep_alive_ms = seq.FAR ∧ c'.settings.user_timeout_ms = seq.FAR
+    have idleState : c'.incarnation.idle = reopenIdle row2.settings := hrf.idle
+    rw [idleState, hrf.settings]
+    unfold reopenIdle
+    let a := row2.settings.keep_alive_ms
+    let b := row2.settings.user_timeout_ms
+    change (if a &&& b = seq.FAR then conn.Idle.Off else conn.Idle.On) =
+      conn.Idle.Off ↔ a = seq.FAR ∧ b = seq.FAR
+    have farBits : seq.FAR.bv = BitVec.allOnes 64 := by
+      simp [seq.FAR, core.num.U64.MAX]
+      decide
+    by_cases allBits : a &&& b = seq.FAR
+    · simp only [allBits, ↓reduceIte, true_iff]
+      have bits : a.bv &&& b.bv = BitVec.allOnes 64 := (congrArg UScalar.bv allBits).trans farBits
+      have left : a.bv = BitVec.allOnes 64 := by bv_decide
+      have right : b.bv = BitVec.allOnes 64 := by bv_decide
+      exact ⟨UScalar.eq_of_val_eq (congrArg BitVec.toNat (left.trans farBits.symm)),
+        UScalar.eq_of_val_eq (congrArg BitVec.toNat (right.trans farBits.symm))⟩
+    · rw [ite_eq_right allBits]
+      constructor
+      · intro impossible
+        cases impossible
+      · rintro ⟨left, right⟩
+        exfalso
+        apply allBits
+        rw [left, right]
+        apply UScalar.eq_of_val_eq
+        simp only [UScalar.val_and, Nat.and_self]
   · intro h; rw [hrf.state] at h; cases h
   · intro h; rw [hrf.state] at h; cases h
   · intro _
