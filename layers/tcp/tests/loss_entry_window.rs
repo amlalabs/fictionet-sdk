@@ -87,6 +87,10 @@ struct Link {
     a: Host,
     out: Vec<u8>,
     now: u64,
+    /// Milliseconds between a flight and its ACKs in `grow`.
+    rtt: u64,
+    /// Milliseconds before each hand-written ACK arrives.
+    step: u64,
 }
 
 impl Link {
@@ -131,7 +135,13 @@ impl Link {
             row.incarnation.agreed.ecn,
             if ecn { Ecn::On } else { Ecn::Off }
         );
-        Self { a, out, now }
+        Self {
+            a,
+            out,
+            now,
+            rtt: 0,
+            step: 1,
+        }
     }
 
     fn mss(&self) -> u64 {
@@ -174,6 +184,7 @@ impl Link {
             let cwnd = self.a.rows[0].incarnation.congestion.cwnd;
             self.write(cwnd / mss);
             self.drain();
+            self.now += self.rtt;
             let max = self.a.rows[0].incarnation.send.max;
             while self.una() < max {
                 let next = (self.una() + mss).min(max);
@@ -208,7 +219,7 @@ impl Link {
         };
         let n = segment::header_len(&BA, &seg, 0, 0).expect("header");
         assert!(segment::write(&BA, &seg, &[], n, &mut self.out[..n]));
-        self.now += 1;
+        self.now += self.step;
         self.a.take(&BA, &self.out[..n], Syns::Taken, self.now);
     }
 }
@@ -319,5 +330,59 @@ fn cubic_sack_entry_under_ece_keeps_cwnd_within_ssthresh() {
         "cwnd {} above ssthresh {} after entering recovery",
         c.cwnd,
         c.ssthresh
+    );
+}
+
+/// RFC 5681 section 4.3: "the number of segments transmitted in each RTT
+/// MUST be no more than half the number of outstanding segments when the
+/// loss was detected." In a SACK recovery the sender sends a round of
+/// segments in one millisecond. An ACK that covers the first of them but
+/// none sent after it comes less than one RTT after those: the segments
+/// sent from the second one on, up to that ACK and after it, stay within
+/// the budget.
+#[cfg(feature = "cubic")]
+#[test]
+fn an_ack_of_a_rounds_first_segment_does_not_reopen_the_round() {
+    let mut l = Link::open(Algorithm::Cubic, false);
+    let mss = l.mss();
+    l.rtt = 50;
+    l.write(256);
+    l.grow(20);
+    let flight = l.a.rows[0].incarnation.congestion.cwnd / mss;
+    assert_eq!(l.drain(), flight);
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    assert_eq!(max - una, flight * mss);
+    // Segments 4 on arrived: 1 to 3 are lost (RFC 6675 IsLost).
+    let blocks = [(una + 3 * mss, max)];
+    l.now += l.rtt;
+    l.ack(una, &blocks, false);
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(row.congestion.recovery, Recovery::Fast);
+    let budget = row.send_cold.ep_seg_budget;
+    assert!(budget >= 2);
+    // One round, all in this millisecond: the repair of segment 1, then
+    // what the next duplicate ACK, in the same millisecond, lets out.
+    let mut round = l.drain();
+    l.step = 0;
+    for _ in 0..32 {
+        l.ack(una, &blocks, false);
+        round += l.drain();
+    }
+    l.step = 1;
+    let row = &l.a.rows[0].incarnation;
+    assert_eq!(round, budget, "the round is the whole budget");
+    assert!(row.congestion.cwnd > row.congestion.ssthresh.min(budget * mss));
+    // The repair of segment 1, the round's first, is acknowledged a
+    // millisecond later; nothing sent after it is.
+    l.ack(una + mss, &blocks, false);
+    let more = l.drain();
+    // The round's second segment went in the same millisecond as the
+    // first, and nothing sent from it on is acknowledged: it, what followed
+    // it in the round and what went after the ACK are in one RTT.
+    assert!(
+        round - 1 + more <= budget,
+        "{} segments in the round of the second one, budget {budget}",
+        round - 1 + more
     );
 }
