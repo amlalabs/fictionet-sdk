@@ -4,7 +4,7 @@ import TcpLayerTopDataProcText
 import TcpLayerTopDataProcRfc
 import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopCloseArriveAckSyncSpec
-import TcpLayerTopDataGeneralClassify
+import TcpLayerTopDataGeneralClassifyRun
 import TcpLayerTopDataGeneralPredictedSpec
 
 /-! # The text stage of an accepted segment on a row before the peer's FIN (`TcpLayerTopDataGeneralGoTextOpen`)
@@ -672,6 +672,139 @@ theorem advancing_ack_without_text {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj same
   exact ⟨una, noReply, finalState.trans state, finalRecv.trans recv, finalRing.trans buffer,
     finalEarly.trans early, finalMarker.trans marker⟩
+
+/-- The actual advancing-ACK continuation keeps its pending FIN when
+in-order text leaves the established receive phase open. -/
+theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (established : c.state = .Established)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
+      ok (reply, final))
+    (noRst : (Flags.ofNat sg.flags.val).rst = false)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
+    (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck))
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (fresh : c.recv.fin = false)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length) (remains : final.state = .Established) :
+    afterAck.send.una = ack ∧ reply = .None ∧
+    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    final.recv.next.val < c.recv_cold.early_fin.val ∧
+    ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
+      held.2 = c.recv_cold.early_fin.val := by
+  obtain ⟨una, noReply, input, output, state, recv, buffer, early, marker, mask, textRun, stateAfter,
+    finalRecv, _, finalEarly, finalMarker, _⟩ :=
+    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+      go liftAck advancing sent
+  have keptInput : TcpLayerArrive.KeptFin input := by
+    change input.recv.next.val ≤ input.recv_cold.early_fin.val ∧
+      input.recv_cold.early_fin.val < input.recv.edge.val
+    rw [recv, marker]
+    exact kept
+  have backedInput : ∃ held ∈ boardOf (lwE.view input.early.rows) input.early.len,
+      held.2 = input.recv_cold.early_fin.val := by
+    rw [early, marker]
+    exact backed
+  obtain ⟨pending, held, preserved⟩ :=
+    TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
+      state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
+      (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
+      (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
+      (by rw [recv]; exact newText) noFin noUrg fit textRun (stateAfter.symm.trans remains)
+  obtain ⟨below, stillBacked⟩ := preserved backedInput
+  refine ⟨una, noReply, by rw [finalRecv]; exact pending, finalMarker.trans (held.trans marker), ?_, ?_⟩
+  · rw [finalRecv, ← marker]
+    exact below
+  · rw [finalEarly, ← marker]
+    exact stillBacked
+
+#print axioms advancing_ack_keeps_fin_after_inorder_text
+
+/-- An established row with a backed FIN selects its advancing ACK from
+the options actually read by the row arrival. In-order text that stops short
+keeps the marker and its backing run in the selected row. -/
+theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (key : Std.Array U8 32#usize)
+    {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
+    {net : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (established : c.state = .Established)
+    (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
+    (endpoints : ends_of net sourcePort destPort = ok ends)
+    (run : arrive_row_with iR iM eR eM original key decoded sg bytes net
+      sourcePort destPort ce now = ok (reply, final))
+    (noRst : (Flags.ofNat sg.flags.val).rst = false)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
+    (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (fresh : c.recv.fin = false)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length) (remains : final.state = .Established) :
+    ∃ sacks sackLen marked afterAck,
+      arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked =
+        ok (reply, final) ∧
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
+      afterAck.send.una = ack ∧ reply = .None ∧
+      (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
+      final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+      final.recv.next.val < c.recv_cold.early_fin.val ∧
+      ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
+        held.2 = c.recv_cold.early_fin.val := by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
+    decoded sg bytes net sourcePort destPort ce now ends ready (Or.inr (Or.inl established))
+    endpoints] at run
+  obtain ⟨sacks, sackLen, marked, afterAck, general, go, _, _, _, ceForward, ceBack⟩ :=
+    TcpLayerTopDataGeneralClassifyRun.arrive_open_options_advancing_ack_with_backed_fin
+      lwB lwE env established backed liftAck advancing sent run
+  obtain ⟨una, quiet, active, marker, below, held⟩ := advancing_ack_keeps_fin_after_inorder_text
+    lwB lwE env established general noRst stamp checks noSyn hasAck go liftAck advancing sent
+    ring runs kept edge backed fresh lifted textLifted inOrder newText noFin noUrg fit remains
+  exact ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, ceForward, ceBack,
+    active, marker, below, held⟩
+
+#print axioms arrive_row_advancing_ack_keeps_pending_fin
 
 #print axioms advancing_ack_text_stage
 #print axioms advancing_ack_without_text
