@@ -1524,6 +1524,83 @@ theorem validTraceUntimed_append_icmp_path_reduction {Secret M : Type}
     · exact events pe member
     · exact next
 
+private theorem pathLimit_le_initial (cfg : LocalConfig) (p : List Event) :
+    pathLimit cfg p ≤ cfg.initialPathLimit := by
+  unfold pathLimit
+  generalize cfg.initialPathLimit = initial
+  suffices bound : ∀ (xs : List Event) (acc : Nat), acc ≤ initial →
+      List.foldl (fun limit e => match e with
+        | .pathMtuReduced _ n => min limit n
+        | .pathMtuConfirmed _ n => min initial n
+        | _ => limit) acc xs ≤ initial from bound p initial (le_refl _)
+  intro xs
+  induction xs with
+  | nil => exact fun _ h => h
+  | cons e tail ih =>
+    intro acc h
+    rw [List.foldl_cons]
+    apply ih
+    cases e <;> dsimp only
+    all_goals first | exact h | exact (Nat.min_le_left _ _).trans h | exact Nat.min_le_left _ _
+
+/-- An explicit native MTU reduction extends the full endpoint trace. -/
+theorem icmp_reading_explicit_reduction_trace {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)}
+    {reopened : Bool} (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
+    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (time : ∀ entry ∈ tr, entry.time ≤ t)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg v6 = ok (.TooBig mtu))
+    (version : v6 = (tcpErroredOf e).ipv6)
+    (network : net.version = if v6 then .v6 else .v4)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight a (proj tr) = true)
+    (floor : (if v6 then 1280 else 68) ≤ mtu.val)
+    (decrease : mtu.val - (if v6 then 40 else 20) <
+      pathLimit ((cfgOf secret).pathVersion net.version) (proj tr))
+    (live : ended (proj tr) = false)
+    (reset : awaitingRstClose (proj tr) = false)
+    (abort : pendingAbort a (proj tr) = false)
+    (fin : lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false)
+    (tw : timeWait a (proj tr) = true → t < twAnchor a (proj tr) + 2 * mslMs) :
+    let limit := mtu.val - (if v6 then 40 else 20)
+    let after := tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t limit)]
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a after reopened ∧
+      NoPendingEndpointObligations cfg a after reopened := by
+  dsimp only
+  have valid := before.2.2.2.2.1
+  have maxLimit := (pathLimit_le_initial ((cfgOf secret).pathVersion net.version) (proj tr)).trans
+    valid.2.2.2.2.2.1
+  have minLimit : fixedHeaderLen ≤ mtu.val - (if v6 then 40 else 20) := by
+    cases v6 <;> simp only [Bool.false_eq_true, ↓reduceIte, fixedHeaderLen] at floor ⊢ <;> omega
+  have next := pathMtuReduced_eventOk net (cfgOf secret) a (proj tr) t
+    (mtu.val - (if v6 then 40 else 20))
+    (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid) live reset abort fin tw
+    ⟨minLimit, (Nat.le_of_lt decrease).trans maxLimit⟩
+  have wire := validTraceUntimed_append_icmp_path_reduction t
+    (mtu.val - (if v6 then 40 else 20)) (tcpErroredOf e) valid
+    (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj time) next
+  have path := icmpPathMtuOk_append_explicit_reading before.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
+    t e msg v6 mtu message bounds reading version protocol flight floor (by rwa [← network])
+  have soft : (tcpErroredOf e).soft = false := by
+    obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
+    have checkedEq : checked = msg := TcpLayerScoreboard.ok_inj (checkedRun.symm.trans message)
+    subst checked
+    obtain ⟨nativeType, nativeCode⟩ := checkedTags ⟨by have := bounds.1; omega, bounds.2⟩
+    obtain ⟨said, native, _, _, isMtu⟩ := icmp_reading_spec msg v6
+    have kind := isMtu mtu (TcpLayerScoreboard.ok_inj (native.symm.trans reading))
+    unfold IcmpError.soft
+    rw [← version, ← nativeType, ← nativeCode]
+    rcases kind with ⟨rfl, kind⟩ | ⟨rfl, kind, code⟩
+    · simp [kind]
+    · simp [kind, code]
+  exact endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction cfgOf secret net tolPpm cfg a tr
+    reopened t _ (tcpErroredOf e) before pending time soft wire path
+
 /-- The native reading separates MTU feedback from other ICMP errors. -/
 theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
