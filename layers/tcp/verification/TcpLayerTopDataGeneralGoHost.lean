@@ -757,7 +757,7 @@ private theorem advancing_ack_send_readback {B E : Type}
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨actual, step, result, selected, actualLift, outside, inside, _, _, _, _, window, _, _, karn⟩ :=
+  obtain ⟨actual, step, result, selected, actualLift, outside, inside, _, _, _, _, window, _, _, karn, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       iR iM eR eM lwB lwE c seg sack sackLen env.state env.cold env.send_buf env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
@@ -1230,7 +1230,7 @@ theorem go_slice_rto_range {B E : Type}
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _, observations⟩ :=
+  obtain ⟨ack, step, actual, selected, _, outside, inside, _, _, _, _, _, same, _, observations, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
