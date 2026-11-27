@@ -139,7 +139,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       reportsOn cfg (tr.take i) = true →
       ∃ t', e = .report t' (.icmp ic.ipv6 ic.type ic.code))
     (hr2_tail : ∀ i t, i + 1 = tr.length → tr[i]? = some (.timerExpired t) →
-      ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+      ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
       r2ReachedAtTimeout a (tr.take i) y t r2 = true →
       probesAnswered a (proj (tr.take i)) = false → False)
@@ -233,7 +233,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           ic.ipv6 = ipv6 ∧ ic.type = typ ∧ ic.code = code ∧
           ic.sourceQuench = false ∧ ic.seqInFlight a (proj (tr.take j)) = true
       | .excessiveRetransmission =>
-        ∃ y, outstanding (sndState a (proj tr)) y = true ∧
+        ∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧
           reached a tr y t (thresholds cfg a tr y).1 = true ∧
           probesAnswered a (proj tr) = false
       | .userTimeout =>
