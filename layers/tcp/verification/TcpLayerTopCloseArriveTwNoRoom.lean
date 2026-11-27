@@ -16,8 +16,9 @@ and the reset (`CallsEv.connRstOwe`).
 `rowMatchesInc_noRoom`: the restored row matches the record's log after both,
 through the frame (`TcpLayerTopFrame.rowMatchesInc_frame`): the arrival is of
 class `RxQuiet`, the reset of class `TxQuiet`, and the restore changes only the
-two (empty) buffers' starts, the heard and keep-alive start times, the R1
-advice, the ECN timer hold and the unanswered probes (`restoreParts`).
+two empty byte buffers' starts, the receive run discard boundary, the heard and
+keep-alive start times, the R1 advice, the ECN timer hold and the unanswered
+probes (`restoreParts`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -37,7 +38,8 @@ namespace TcpLayerTopCloseArriveTwNoRoom
 buffers, the heard and keep-alive start times, the R1 advice, and the ECN timer
 hold and the unanswered probes the tick before the arrival may lower. -/
 def restoreParts : List Part :=
-  [.sendBuffer, .recvBuffer, .lastHeard, .keepAliveFrom, .retransState, .ecnState, .probesUnanswered]
+  [.sendBuffer, .recvBuffer, .recvEarly, .lastHeard, .keepAliveFrom, .retransState,
+    .ecnState, .probesUnanswered]
 
 private theorem getElem?_snoc2_lt {α : Type} {l : List α} {a b : α} {k : Nat} (hk : k < l.length) :
     (l ++ [a] ++ [b])[k]? = l[k]? := by
@@ -411,7 +413,7 @@ theorem rowMatchesInc_noRoom
     (hsame : ∀ p, p ∉ restoreParts → p.Same row c)
     (hsb : row.send_buffer.len = 0#usize) (hsbc : c.send_buffer.len = 0#usize)
     (hrb : row.recv_buffer.len = 0#usize) (hrbc : c.recv_buffer.len = 0#usize)
-    (hearly : row.early.len = 0#usize)
+    (hearly : row.early.len = 0#usize) (hearlyc : c.early.len = 0#usize)
     (hlh : row.last_heard.val ≤ c.last_heard.val)
     (hkf : row.keep_alive_from.val ≤ c.keep_alive_from.val)
     (hack0 : row.ack_owed = false)
@@ -466,6 +468,12 @@ theorem rowMatchesInc_noRoom
   have hecnq := TcpLayerTopHandshakeSynRecvRstObs.ecn_observers_snoc_quiet (a := inc.agreed)
     (p := inc.proto ++ [Event.received x]) (x := tx) (hq := hqr)
   have hunamax : row.send.una = row.send.max := hm.tw_una_max hst
+  have hboard : TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len =
+      TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len := by
+    simp [TcpLayerSackInv.boardOf, hearly, hearlyc]
+  have hfin : keptPeerFin c = keptPeerFin row := by
+    unfold keptPeerFin
+    rw [same .recvFin, same .recvColdFin, same .recvNext, same .recvEdge]
   refine TcpLayerTopFrame.rowMatchesInc_frame hm (fun _ => hb) restoreParts hsame keptL hlog ?_
   frame_rest
   case listen_sync =>
@@ -511,10 +519,22 @@ theorem rowMatchesInc_noRoom
     · rw [same .recvNext, same .recvFin, same .recvIrs]; exact e2
     · rw [(same .recvColdUrgent).1, (same .recvColdUrgent).2, same .recvFin, same .recvIrs]; exact e3
     · rw [hrbc] at hk; exact absurd hk (Nat.not_lt_zero _)
+  case rcv_sync =>
+    dsimp only [Fld.holds]
+    rw [same .state, same .recvNext, same .recvFin, same .recvEdge, hboard, hfin]
+    exact lf .rcv_sync (by decide)
   case recv_early_bytes =>
     intro _ _ r hr
-    rw [same .recvEarly, hearly] at hr
+    rw [hearlyc] at hr
     simp [TcpLayerSackInv.boardOf] at hr
+  case early_above_next =>
+    intro _ r hr
+    rw [hearlyc] at hr
+    simp [TcpLayerSackInv.boardOf] at hr
+  case kept_fin_backed =>
+    dsimp only [Fld.holds]
+    rw [same .state, hboard, hfin, same .recvColdFin]
+    exact lf .kept_fin_backed (by decide)
   case alive_sync =>
     intro _
     have h0 := lf .alive_sync (by decide) hft
@@ -651,7 +671,7 @@ theorem restore_same {B E : Type}
     (rto : row.timers.retransmit = seq.FAR) (now : row.now.val ≤ now1.val)
     (kao0 : row.keep_alive_owed = conn.KeepAlive.No) :
     ∀ p, p ∉ restoreParts → p.Same row (restoredRow tentative live.incarnation mask) := by
-  obtain ⟨owed0, ack0, -, -, early0, -⟩ := canReopen_facts can
+  obtain ⟨owed0, ack0, -, -, -, -⟩ := canReopen_facts can
   have settings : tentative.settings = row.settings := facts.settings.trans pres.settings
   have ackOwed : live.ack_owed = false := by
     have h := pres.ack_inactive.mpr ⟨owed0, ack0⟩
@@ -664,7 +684,7 @@ theorem restore_same {B E : Type}
   have eSettings : c.settings = row.settings := settings
   intro p hp
   cases p
-  case sendBuffer | recvBuffer | lastHeard | keepAliveFrom | retransState | ecnState | probesUnanswered =>
+  case sendBuffer | recvBuffer | recvEarly | lastHeard | keepAliveFrom | retransState | ecnState | probesUnanswered =>
     exact absurd (by simp [restoreParts]) hp
   case state => show conn.State.TimeWait = row.state; exact state.symm
   case ends => exact pres.ends
@@ -693,13 +713,6 @@ theorem restore_same {B E : Type}
   case recvFin => show c.recv.fin = row.recv.fin; rw [eRecv]
   case recvUrgent => show c.recv.urgent = row.recv.urgent; rw [eRecv]
   case recvUnack => show c.recv.unacknowledged = row.recv.unacknowledged; rw [eRecv]
-  case recvEarly =>
-    show { tentative.early with len := 0#usize } = row.early
-    rw [facts.recv_early, pres.early]
-    cases hE : row.early
-    rw [hE] at early0
-    simp only at early0
-    rw [early0]
   case recvColdUrgent => exact ⟨by rw [eRecvCold], by rw [eRecvCold]⟩
   case recvColdTs => show c.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at; rw [eRecvCold]
   case recvColdFin => show c.recv_cold.early_fin = row.recv_cold.early_fin; rw [eRecvCold]
@@ -783,8 +796,8 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   recv_buffer : c.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize }
   send_len : row.send_buffer.len = 0#usize
   recv_len : row.recv_buffer.len = 0#usize
-  early : c.early = row.early
-  sacked : c.sacked = row.sacked
+  early : c.early = { row.early with len := 0#usize, dropped := 0#u64 }
+  sacked : c.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   r2 : c.retrans.r2_syn_ms = row.retrans.r2_syn_ms
   una_since : c.retrans.una_since = row.retrans.una_since
   probe_since : c.retrans.probe_since = row.retrans.probe_since
@@ -833,7 +846,7 @@ theorem restoreRow_of {B E : Type}
     (now : row.now.val ≤ now1.val)
     (kao0 : row.keep_alive_owed = conn.KeepAlive.No) :
     RestoreRow row (restoredRow tentative live.incarnation mask) := by
-  obtain ⟨owed0, ack0, recv0, send0, early0, sacked0⟩ := canReopen_facts can
+  obtain ⟨owed0, ack0, recv0, send0, -, -⟩ := canReopen_facts can
   have hNONE : conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.idle = seq.FAR := by
     unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -903,18 +916,12 @@ theorem restoreRow_of {B E : Type}
     rw [facts.send_buffer, pres.send_buffer]
   · show { tentative.recv_buffer with start := 0#usize, len := 0#usize } = _
     rw [facts.recv_buffer, pres.recv_buffer]
-  · show { tentative.early with len := 0#usize } = row.early
+  · show { tentative.early with len := 0#usize, dropped := 0#u64 } =
+      { row.early with len := 0#usize, dropped := 0#u64 }
     rw [facts.recv_early, pres.early]
-    cases hE : row.early
-    rw [hE] at early0
-    simp only at early0
-    rw [early0]
-  · show { tentative.sacked with len := 0#usize } = row.sacked
+  · show { tentative.sacked with len := 0#usize, dropped := 0#u64 } =
+      { row.sacked with len := 0#usize, dropped := 0#u64 }
     rw [facts.sacked, pres.sacked]
-    cases hS : row.sacked
-    rw [hS] at sacked0
-    simp only at sacked0
-    rw [sacked0]
   · show (if live.incarnation.challenge.count > tentative.settings.challenge_limit
         then tentative.settings.challenge_limit else live.incarnation.challenge.count).val ≤
       tentative.settings.challenge_limit.val
@@ -1021,7 +1028,8 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
     (sbuf : c.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize })
     (rbuf : c.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize })
     (hsb0 : row.send_buffer.len = 0#usize) (hrb0 : row.recv_buffer.len = 0#usize)
-    (eEarly : c.early = row.early) (eSacked : c.sacked = row.sacked)
+    (eEarly : c.early = { row.early with len := 0#usize, dropped := 0#u64 })
+    (eSacked : c.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 })
     (r2 : c.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
     (unaSince : c.retrans.una_since = row.retrans.una_since)
     (probeSince : c.retrans.probe_since = row.retrans.probe_since)
@@ -1079,7 +1087,7 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       closed_inc_ended := fun hno =>
         (hno ⟨at_, _, TcpLayerTopFrameHost.slot_at H, clive, rfl, hmatchc⟩).elim
       reopen_saved_sync := fun _ h => by rw [fromTw] at h; cases h }
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, hft0⟩ := hwf
+  obtain ⟨a1, a2, a3, a4, a5, a6, -, -, a9, a10, a11, a12, a13, -, -, hft0⟩ := hwf
   refine ⟨?_, ?_, by rw [crbs]; exact a3, by rw [csbs]; exact a4, by rw [eEarly]; exact a5,
     by rw [eSacked]; exact a6, ?_, ?_, by rw [show c.ack_delay_ms = row.ack_delay_ms from
       congrArg conn.Settings.ack_delay_ms eSettings]; exact a9, chal,
@@ -1094,9 +1102,11 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
     fun h => absurd cst (by rw [h]; intro h'; cases h'), fun _ => ?_⟩
   · rw [rbuf]; exact ringWf_reset _ _ a1
   · rw [sbuf]; exact ringWf_reset _ _ a2
-  · unfold TcpLayerSackInv.SackBoardInv at a7 ⊢
-    rw [eSacked, show c.incarnation.send = row.incarnation.send from eSend]; exact a7
-  · rw [eEarly, eRecv, crbs, crbl]; exact a8
+  · unfold TcpLayerSackInv.SackBoardInv
+    rw [eSacked]
+    exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl
+  · rw [eEarly]
+    exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
   · obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
       f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, -, -, -, hg⟩ := hft0 hft
     refine ⟨by rw [eSend]; exact f1, by rw [eSend]; exact f2, by rw [eSend]; exact f3,
