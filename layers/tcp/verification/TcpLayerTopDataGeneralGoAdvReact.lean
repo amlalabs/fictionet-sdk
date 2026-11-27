@@ -1593,6 +1593,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopCloseArriveUnaSpec.AdvanceUnaTimers c final ack
       ((match c.agreed.ecn with | .Off => false | .On => true) &&
         ((sg.flags &&& arrive.ECE) != 0#u8)) ∧
+    (final.timers.retransmit ≠ seq.FAR →
+      ∃ armed, armed ≤ final.now.val ∧
+        min (armed + max 1000 final.rtt.rto.val) seq.FAR.val ≤ final.timers.retransmit.val) ∧
     final.reopen.from_tw = false ∧
     (final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR) ∧
     Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1681,7 +1684,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact selected
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
-  obtain ⟨retransmit, _, _, _, finalSend, _, _, rtt, _, retrans, outstandingSince, reopen,
+  obtain ⟨retransmit, _, _, _, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
     _, _, _, _, sendCold, ackView, _, _, rowSettings, _, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
@@ -1793,7 +1796,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro impossible
     rw [finalState] at impossible
     cases impossible
-  obtain ⟨_, _, _, _, finalMax, _, _, _, _, _, observation⟩ :=
+  obtain ⟨_, afterNow, _, _, finalMax, _, _, _, _, _, observation⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback
       (bufLaw laws) (runsLaw laws) env establishedRow selectedAck liftAck advancing ackView
   have observed : TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1815,17 +1818,45 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded nativeFlight
       afterAck establishedRow synAcked advancing sent liftAck selectedAck
+  have finalRto : TcpLayerTopCloseSpec.connRtoU64 final = TcpLayerTopCloseSpec.connRtoU64 afterAck := by
+    unfold TcpLayerTopCloseSpec.connRtoU64
+    rw [rtt]
   have finalTimers : TcpLayerTopCloseArriveUnaSpec.AdvanceUnaTimers c final ack
       ((match c.agreed.ecn with | .Off => false | .On => true) && ((sg.flags &&& arrive.ECE) != 0#u8)) := by
-    have rto : TcpLayerTopCloseSpec.connRtoU64 final = TcpLayerTopCloseSpec.connRtoU64 afterAck := by
-      unfold TcpLayerTopCloseSpec.connRtoU64
-      rw [rtt]
     unfold TcpLayerTopCloseArriveUnaSpec.AdvanceUnaTimers
     rw [show final.incarnation.retrans = afterAck.incarnation.retrans from retrans,
       show final.incarnation.outstanding_since = afterAck.incarnation.outstanding_since from outstandingSince,
       show final.incarnation.timers.retransmit = afterAck.incarnation.timers.retransmit from retransmit,
-      show final.incarnation.send_cold = afterAck.incarnation.send_cold from sendCold, rto]
+      show final.incarnation.send_cold = afterAck.incarnation.send_cold from sendCold, finalRto]
     exact ackTimers
+  have rtoFloor : final.timers.retransmit ≠ seq.FAR →
+      ∃ armed, armed ≤ final.now.val ∧
+        min (armed + max 1000 final.rtt.rto.val) seq.FAR.val ≤ final.timers.retransmit.val := by
+    intro finite
+    have deadline : (core.num.U64.saturating_add final.now
+        (TcpLayerTopCloseSpec.connRtoU64 final)).val ≤ final.timers.retransmit.val := by
+      rcases finalTimers.2.2.2.1 with off | running | ⟨full, noEcho, hold, _⟩
+      · exact (finite off).elim
+      · rw [tailNow, afterNow]
+        exact running
+      · rw [tailNow, finalRto, retransmit]
+        exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_full_held_deadline _ _ _ _
+          (bufLaw laws) (runsLaw laws) c sg sacks sackLen ack ⟨by omega, sent⟩
+          env.cold env.send_buf env.sacked env.iss_lo
+          (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
+          env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
+          env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded nativeFlight
+          afterAck establishedRow synAcked advancing full liftAck selectedAck (Or.inl ⟨noEcho, hold⟩)
+    refine ⟨final.now.val, le_rfl, ?_⟩
+    rw [core.num.U64.saturating_add_val_eq,
+      TcpLayerTopDataGeneralGo.connRtoU64_val_far] at deadline
+    have far : seq.FAR.val = 18446744073709551615 := by
+      simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+    have uintMax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
+      simp [U64.max, U64.numBits]
+    rw [uintMax, far] at deadline
+    rw [far, max_eq_right rtoRange.1]
+    omega
   have finalProbe : final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR := by
     rw [finalSend, retrans]
     exact probe
@@ -1846,7 +1877,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [matched.2.1, matched.2.2.1, equal] at outstanding
     simp at outstanding
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
-    stateFacts, observed, rtoRange, finalTimers, by rw [reopen]; exact leftTimeWait, finalProbe,
+    stateFacts, observed, rtoRange, finalTimers, rtoFloor, by rw [reopen]; exact leftTimeWait, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, ?_, out⟩

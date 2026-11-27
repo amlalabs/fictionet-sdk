@@ -1886,7 +1886,9 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
-        (row.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧ c.incarnation.timers.retransmit ≠ seq.FAR) ∨
+        (row.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
+          c.incarnation.timers.retransmit ≠ seq.FAR ∧
+          (core.num.U64.saturating_add row.now (connRtoU64 row)).val ≤ row.incarnation.timers.retransmit.val) ∨
         row.incarnation.timers.retransmit = core.num.U64.saturating_add row.now (connRtoU64 row)) := by
   obtain ⟨row, facts, _, tail, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
@@ -1896,7 +1898,7 @@ theorem advance_una_inner_full_ack_timer (lwB : PoolProofs.Lawful iR iM) (lwE : 
     intro zero
     have hrx := hcms.2 (by simp only [coldRx, hold, Bool.or_true, Bool.true_or])
     exact hrx (congrArg UScalar.val zero)
-  exact (tail full cold hold).imp_left (fun ⟨same, finite, _⟩ => ⟨same, finite⟩)
+  exact tail full cold hold
 
 /-- A full advancing ECE ACK with the hold active retains a timer at
 least as late as its actual post-sample timeout allocation. -/
@@ -1919,15 +1921,11 @@ theorem advance_una_inner_full_ack_ece_deadline (lwB : PoolProofs.Lawful iR iM) 
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps true = ok row ∧
       (ack = c.incarnation.send.max → c.incarnation.ecn.timer_hold = true →
         (core.num.U64.saturating_add row.now (connRtoU64 row)).val ≤ row.incarnation.timers.retransmit.val) := by
-  obtain ⟨row, facts, _, tail, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps true
+  obtain ⟨row, run, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE c ack stamps true
     hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  refine ⟨row, facts.1, ?_⟩
+  refine ⟨row, run, ?_⟩
   intro full hold
-  have cold : (c.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
-    intro zero
-    have rx := hcms.2 (by simp only [coldRx, hold, Bool.or_true, Bool.true_or])
-    exact rx (congrArg UScalar.val zero)
-  have result := tail full cold hold
+  have result := timer full hold
   rcases result with ⟨_, _, bound⟩ | allocated
   · exact bound
   · rw [allocated]

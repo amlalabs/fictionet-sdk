@@ -382,7 +382,8 @@ private theorem ack_stage_spec
       self3.keep_alive_at = c.keep_alive_at ∧ self3.user_timeout_at = c.user_timeout_at ∧
       self3.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     (¬ c.send.una.val < ack.val → AckDuplicateOutcome self2 self3 seg ack ece_on) ∧
-    (c.send.una.val < ack.val → ack = c.send.max → ece_on = true → self3.ecn.timer_hold = true →
+    (c.send.una.val < ack.val → ack = c.send.max →
+      (self2.ecn.timer_hold = true ∨ self3.ecn.timer_hold = true) →
       (core.num.U64.saturating_add self3.now (connRtoU64 self3)).val ≤ self3.timers.retransmit.val) := by
   intro c0 self1 self2
   by_cases hadv : c.send.una.val < ack.val
@@ -422,16 +423,17 @@ private theorem ack_stage_spec
           · exact Or.inl h
           · simp only [conn.Conn.timers, h]; exact h2_wake), h_win, h_wl1, h_wl2,
       fun _ => ⟨h_blen, h_bbytes⟩, fun h => absurd hadv h, fun h => absurd hadv h, fun h => absurd hadv h, ?_⟩
-    intro _ full ece hold
-    obtain ⟨actual, actualRun, bound⟩ := advance_una_inner_full_ack_ece_deadline iR iM eR eM lwB lwE
-      self2 ack seg.stamps hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
+    intro _ full hold
+    obtain ⟨actual, actualRun, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE
+      self2 ack seg.stamps ece_on hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
       hwf2 hvalid hbound hacked_u
-    have runTrue : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps true = ok s3 := by
-      simpa only [ece] using hs3_run
-    have equal := TcpLayerArrive.ok_inj (actualRun.symm.trans runTrue)
-    subst actual
-    apply bound full
-    exact (congrArg conn.EcnState.timer_hold h_ecn3).symm.trans hold
+    obtain rfl := TcpLayerArrive.ok_inj (actualRun.symm.trans hs3_run)
+    have held : self2.ecn.timer_hold = true :=
+      hold.elim id (fun after => (congrArg conn.EcnState.timer_hold h_ecn3).symm.trans after)
+    rcases timer full held with
+      ⟨_, _, deadline⟩ | allocated
+    · exact deadline
+    · rw [allocated]
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = false := by
       simp only [self2, self1, c0, Bool.and_eq_false_iff, decide_eq_false_iff_not]
       exact Or.inl hadv
@@ -767,8 +769,9 @@ private theorem accept_ack_sync_detail_spec
         c.send.una.val < ack.val → AckAdvancingKarn c c' ack ∧
           AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) ∧
       (c.state = .Established → c.send.una.val < ack.val → ack = c.send.max →
-        ((match c.agreed.ecn with | .Off => false | .On => true) &&
-          ((seg.flags &&& arrive.ECE) != 0#u8)) = true → c'.ecn.timer_hold = true →
+        ((((match c.agreed.ecn with | .Off => false | .On => true) &&
+          ((seg.flags &&& arrive.ECE) != 0#u8)) = false ∧ c.ecn.timer_hold = true) ∨
+          c'.ecn.timer_hold = true) →
         (core.num.U64.saturating_add c'.now (connRtoU64 c')).val ≤ c'.timers.retransmit.val) ∧
       (c.state = .Established → c.send.una.val < ack.val →
         AckAdvancingTimers c c' ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
@@ -1304,15 +1307,19 @@ private theorem accept_ack_sync_detail_spec
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])]
       exact ⟨(advanceStage adv).2.1, (advanceStage adv).2.2 data⟩
-    have fullEceDeadline (established : c.state = .Established)
+    have fullHeldDeadline (established : c.state = .Established)
         (adv : c.send.una.val < ack.val) (full : ack = c.send.max)
-        (ece : ece_on = true) (hold : c'.ecn.timer_hold = true) :
+        (hold : (ece_on = false ∧ c.ecn.timer_hold = true) ∨ c'.ecn.timer_hold = true) :
         (core.num.U64.saturating_add c'.now (connRtoU64 c')).val ≤ c'.timers.retransmit.val := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])] at hold ⊢
       change (core.num.U64.saturating_add self3.now (connRtoU64 self3)).val ≤ tm6.retransmit.val
       rw [h6_rt]
-      exact h3_deadline adv full ece hold
+      apply h3_deadline adv full
+      rcases hold with ⟨noEcho, before⟩ | after
+      · obtain ⟨_, sameEcn⟩ := h2_off noEcho
+        exact Or.inl ((congrArg conn.EcnState.timer_hold sameEcn).trans before)
+      · exact Or.inr after
     have advancingTimers (established : c.state = .Established)
         (adv : c.send.una.val < ack.val) : AckAdvancingTimers c c' ack ece_on := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
@@ -1417,8 +1424,8 @@ private theorem accept_ack_sync_detail_spec
       ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩,
       sameAck, (fun hn1 hnc hnl hnadv =>
         ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
-          duplicateAfter hn1 hnc hnl hnadv⟩), advancingObservation, fullEceDeadline, advancingTimers, establishedPersist⟩
-    all_goals clear armedFinal advancingObservation advanceStage fullEceDeadline h3_deadline advancingTimers
+          duplicateAfter hn1 hnc hnl hnadv⟩), advancingObservation, fullHeldDeadline, advancingTimers, establishedPersist⟩
+    all_goals clear armedFinal advancingObservation advanceStage fullHeldDeadline h3_deadline advancingTimers
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -1713,9 +1720,9 @@ theorem accept_ack_after_syn_spec
       rw [advanced]
       nofun
 
-/-- The actual accepted full ECE ACK retains the post-sample deadline
+/-- A full advancing ACK with an active hold retains the post-sample deadline
 comparison through window bookkeeping and the final row transition. -/
-theorem arrive_ack_with_full_ece_deadline
+theorem arrive_ack_with_full_held_deadline
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
@@ -1737,9 +1744,9 @@ theorem arrive_ack_with_full_ece_deadline
     (advancing : c.send.una.val < ack.val) (full : ack = c.send.max)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result))
-    (ece : ((match c.agreed.ecn with | .Off => false | .On => true) &&
-      ((seg.flags &&& arrive.ECE) != 0#u8)) = true)
-    (hold : result.ecn.timer_hold = true) :
+    (hold : ((((match c.agreed.ecn with | .Off => false | .On => true) &&
+      ((seg.flags &&& arrive.ECE) != 0#u8)) = false) ∧ c.ecn.timer_hold = true) ∨
+      result.ecn.timer_hold = true) :
     (core.num.U64.saturating_add result.now (connRtoU64 result)).val ≤ result.timers.retransmit.val := by
   obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
   have inside : ((ack < low) || (ack > c.send.max)) = false := by
@@ -1764,7 +1771,40 @@ theorem arrive_ack_with_full_ece_deadline
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  exact deadline established advancing full ece hold
+  exact deadline established advancing full hold
+
+
+#print axioms arrive_ack_with_full_held_deadline
+
+theorem arrive_ack_with_full_ece_deadline
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (result : conn.Conn B E) (established : c.state = .Established)
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (advancing : c.send.una.val < ack.val) (full : ack = c.send.max)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result))
+    (_ece : ((match c.agreed.ecn with | .Off => false | .On => true) &&
+      ((seg.flags &&& arrive.ECE) != 0#u8)) = true)
+    (hold : result.ecn.timer_hold = true) :
+    (core.num.U64.saturating_add result.now (connRtoU64 result)).val ≤ result.timers.retransmit.val :=
+  arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c seg sack sack_len ack hir
+    hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+    hvalid hbound hflight_usize result established synAcked advancing full lifted run (Or.inr hold)
 
 #print axioms arrive_ack_with_full_ece_deadline
 
