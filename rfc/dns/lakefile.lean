@@ -45,3 +45,4 @@ package dnsSpec where
 
 @[default_target] lean_lib DnsResponderWitnesses
 @[default_target] lean_lib DnsClientWitnesses
+@[default_target] lean_lib DnsBackoffWitnesses
