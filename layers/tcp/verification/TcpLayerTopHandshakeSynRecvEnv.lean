@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvClassifyEnv
-import TcpLayerTopDataGeneralEnvTrace
+import TcpLayerTopDataGeneralEnvTraceSyn
+import TcpLayerTopDataProcRecvOk
 
 /-! # The SYN-RECEIVED classifier's facts from the invariant (`TcpLayerTopHandshakeSynRecvEnv`)
 
@@ -178,43 +179,27 @@ theorem synRecvEnv_of_slot
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
-      open_wf :=
-        { open_state := trivial
-          wf_tx := htx_wf
-          wf_rx := hrx_wf
-          sack_inv := hsack
-          sack_sync := by
-            have h := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcold
-            exact h
-          early_inv := hearly
-          send_cycle := hiss_lo
-          send_iss_una := hiss_una
-          send_una_nxt := huna_nxt
-          send_nxt_max := hnxt_max
-          send_max_lim := hmax_lim
-          send_span := hflight
-          send_win := hwin
-          send_max_win := hmaxw
-          send_shift := hsh
-          recv_shift := hrsh
-          recv_cycle := hirs_lo
-          recv_irs_nxt := hirs_nxt
-          recv_nxt_edge := hnxt_edge
-          recv_win := hW_le
-          recv_nxt_lim := by
-            show row.recv.next.val < seq.LIMIT.val
-            have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-            omega
-          rtt_cfg := hrtt_v
-          rtt_b := hrtt_b
-          cong_wf := hcong
-          tx_cache := htxc }
+      send_cycle := hiss_lo
+      send_iss_una := hiss_una
+      send_una_nxt := huna_nxt
+      send_nxt_max := hnxt_max
+      send_max_lim := hmax_lim
+      send_span := hflight
+      send_max_win := hmaxw
+      send_shift := hsh
+      recv_cycle := hirs_lo
+      recv_irs_nxt := hirs_nxt
+      recv_nxt_lim := hnxt_edge.trans_lt (Nat.lt_of_lt_of_le hedge_lim (Nat.sub_le _ _))
+      recv_win := hW_le
       cold := hcold
       challenge_le := hchal
       una_iss := huna
       fin := hfin
-      reopen_saved := fun hftw =>
-        (hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw).2.1
+      reopen_saved := fun hftw => by
+        obtain ⟨_, _, sv, _, _, saved, _, _⟩ :=
+          hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw
+        rw [show row.reopen.saved = some sv from saved]
+        rfl
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr
