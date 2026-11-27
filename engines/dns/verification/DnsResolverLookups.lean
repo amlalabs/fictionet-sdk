@@ -194,4 +194,121 @@ theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
     exact call_K inst (st n) (st (n + 1)) (call n) (ans n) hi hk (le_refl _) hL
       (hnt n (by omega)) (hdr n (by omega)) (hcalls n (by omega))
 
+/-! ## The clauses -/
+
+/-- Every event a call shows carries the clock before the call. -/
+theorem events_time {B : Type} {L S A C Q P X R : Usize} (s s' : Dns L S A C Q P X) (c : Call S B R)
+    (a : Returned) : ∀ e ∈ eventsOf2 s c a s', ∀ t, e.time? = some t → t = s.now.val := by
+  intro e he t ht
+  unfold eventsOf2 at he
+  split at he
+  · split at he
+    · simp at he; subst he; simp [LEv.time?] at ht
+    · cases he
+  · simp at he; subst he; simp [LEv.time?] at ht; omega
+  · split at he
+    · simp at he; subst he; simp [LEv.time?] at ht; omega
+    · cases he
+  · cases he
+
+/-- A call shows at most one event. -/
+theorem events_pairwise {B : Type} {L S A C Q P X R : Usize} (s s' : Dns L S A C Q P X)
+    (c : Call S B R) (a : Returned) (Rel : LEv S → LEv S → Prop) :
+    (eventsOf2 s c a s').Pairwise Rel := by
+  unfold eventsOf2
+  split
+  · split
+    · exact List.pairwise_singleton _ _
+    · exact List.Pairwise.nil
+  · exact List.pairwise_singleton _ _
+  · split
+    · exact List.pairwise_singleton _ _
+    · exact List.Pairwise.nil
+  · exact List.Pairwise.nil
+
+/-- A live row keeps `RowOk`. -/
+theorem live_rowOk {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+    {s : Dns L S A C Q P X} (hi : Inv cfg d s) (hsl : SlotsOk s.lookups) (p : Pending S A)
+    (hp : p ∈ live s.lookups) : RowOk cfg p := by
+  unfold live at hp
+  rw [List.mem_filterMap] at hp
+  obtain ⟨o, ho, hrow⟩ := hp
+  have hoL : o.val < L.val := hsl.2.2 o (List.mem_of_mem_take ho)
+  have := hi.rows o.val hoL
+  rw [List.getElem?_eq_getElem (by rw [s.lookups.rows.property]; exact hoL)] at hrow
+  cases hrow
+  exact this
+
+/-- RFC 1035 4.2.1 and 7.2, RFC 1123 6.1.3.3 (5), the clock and the question
+per handle, over every run: see the module comment. -/
+theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
+    (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
+    (hst : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))
+    (hnt : ∀ i < n, ∀ at_ r msg, call i ≠ .take at_ r msg)
+    (hdr : ∀ i < n, ((∃ e, call i = .step (.Tick e)) ∨ (∃ r msg, call i = .reply r msg)) →
+      Drained (st i)) :
+    (∀ k ≤ n, ∀ h d, BOk cfg.udp_minimum.val
+      ((lifeOf (logOf st call ans k) h).filterMap (bevOf h d))) ∧
+    (logOf st call ans n).Pairwise
+      (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) ∧
+    (∀ k < n, ∀ h route id q opt, call k = .step .Drain →
+      ans k = .stepped (some (.Query h route id q opt)) →
+      ∃ req, lastBegin (logOf st call ans k) h = some req ∧ q = req.question) := by
+  have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf st call ans k) (st k) := fun k hk =>
+    prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
+      (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))
+  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_⟩
+  · obtain ⟨hi2, xs, hxs⟩ := hK k hk
+    have := hi2.backoff xs hxs h d
+    unfold recordOfServer at this
+    exact BOk.prefix this
+  · -- the clock never goes back
+    have : ∀ k ≤ n, (logOf st call ans k).Pairwise
+        (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) := by
+      intro k
+      induction k with
+      | zero => intro _; simp [logOf]
+      | succ k ih =>
+        intro hk
+        rw [logOf_succ, List.pairwise_append]
+        refine ⟨ih (by omega), events_pairwise _ _ _ _ _, fun a ha b hb ta tb hta htb => ?_⟩
+        have h1 := (hK k (by omega)).1.clock a ha ta hta
+        have h2 := events_time _ _ _ _ b hb tb htb
+        omega
+    exact this n (le_refl _)
+  · -- the question of a drained query
+    obtain ⟨hi2, -⟩ := hK k (by omega)
+    have hinv := run_inv inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
+    have hcall := hcalls k hk
+    rw [hc, ha] at hcall
+    have hd : Dns.step (st k) .Drain = ok (some (.Query h route id q opt), st (k + 1)) := hcall
+    obtain ⟨xs, hxs⟩ := (hK k (by omega)).2
+    unfold Dns.step at hd
+    ok_simp hd
+    obtain ⟨o, q', hpop, hd⟩ := hd
+    obtain ⟨q'', hpop', -⟩ := QueueProofs.pop_spec _ xs hxs
+    rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
+    obtain ⟨rfl, -⟩ := hpop'
+    cases xs with
+    | nil => simp at hd
+    | cons x rest =>
+      simp only [List.head?_cons] at hd
+      obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
+      rw [ok_eq_ok, Prod.mk.injEq] at hd
+      obtain ⟨hd, -⟩ := hd
+      simp only [Option.some.injEq] at hd
+      subst hd
+      have hx : x = .Query h route id q opt := by
+        cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
+      subst hx
+      obtain ⟨p, hp, hph, hpq, -⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
+      refine ⟨p.request, by rw [← hph]; exact hi2.begun p hp, ?_⟩
+      have hrow := live_rowOk hinv hi2.slots p hp
+      rw [hpq]
+      unfold questionOf
+      rw [hrow.1]
+
+#print axioms resolver_lookups_meet_rfc
+
 end DnsResolverLog
