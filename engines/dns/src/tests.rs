@@ -906,11 +906,11 @@ fn a_tcp_open_goes_from_a_source_of_the_servers_family() {
     }
 }
 
-/// With no source of the server's family nothing can be sent: the lookup
-/// fails as exhausted (`resourceFailure`) over UDP and over TCP, with a
-/// draw held or not.
+/// With no source of the server's family nothing can be sent: the server
+/// is skipped like a removed one, so the lookup has no server left and
+/// fails, over UDP and over TCP, with a draw held or not.
 #[test]
-fn no_source_of_the_servers_family_exhausts_the_lookup() {
+fn no_source_of_the_servers_family_leaves_no_server() {
     for tcp_first in [false, true] {
         for draw in [false, true] {
             let mut engine = two_sources(endpoint(1, 50000), endpoint(2, 50000));
@@ -923,7 +923,7 @@ fn no_source_of_the_servers_family_exhausts_the_lookup() {
                 drain(&mut engine).as_slice(),
                 [Output::Failed {
                     handle: 1,
-                    why: Failure::Exhausted
+                    why: Failure::NoServers
                 }]
             ));
             assert_eq!(engine.lookups(), 0);
@@ -2142,4 +2142,89 @@ fn a_cancel_keeps_an_earlier_lookups_result() {
             why: Failure::Timeout
         }]
     ));
+}
+
+/// Board ruling (a): a server with no source address of its family is
+/// not a next server; it is skipped in the round like a removed one.
+/// Servers A (IPv4) and B (IPv6) on an IPv4-only host: the lookup retries
+/// A until A's retry limit instead of failing after one transmission, and
+/// fails only when no server can be sent to.
+#[test]
+fn a_server_this_host_cannot_reach_is_skipped_in_the_round() {
+    let mut engine = roomy();
+    let mut mixed = request(1, 1_000_000);
+    mixed.servers = [endpoint(53, 53), endpoint6(54, 53)];
+    engine.step(Input::Lookup(mixed));
+    let mut elapsed = 0;
+    for id in 0..4u16 {
+        engine.step(Input::Entropy {
+            id: 70 + id,
+            port: 40000 + id,
+        });
+        engine.step(Input::Tick {
+            elapsed_ms: elapsed,
+        });
+        assert_eq!(one_query_to(&mut engine).0, 0);
+        elapsed = 7500;
+    }
+    engine.step(Input::Entropy {
+        id: 80,
+        port: 40010,
+    });
+    engine.step(Input::Tick {
+        elapsed_ms: elapsed,
+    });
+    assert_eq!(engine.lookups(), 0);
+    assert!(matches!(
+        engine.step(Input::Drain),
+        Some(Output::Failed {
+            handle: 1,
+            why: Failure::NoServers
+        })
+    ));
+    assert!(engine.step(Input::Drain).is_none());
+}
+
+/// Board ruling (b): BADVERS to a query without OPT is a server fault
+/// (RFC 1035 section 7.2): that server is removed like for any other
+/// error RCODE and the lookup goes on to the next server; only a lookup
+/// that requires EDNS fails for it.
+#[test]
+fn badvers_to_a_query_without_opt_removes_the_server() {
+    let mut engine = roomy();
+    let mut classic = request(1, 100_000);
+    classic.edns = EdnsMode::Off;
+    engine.step(Input::Lookup(classic));
+    engine.step(Input::Entropy {
+        id: 70,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(one_query_to(&mut engine), (0, None));
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    let mut local = config().sources[0];
+    local.port = 40000;
+    let route = Route::Udp {
+        local,
+        remote: request(1, 0).servers[0],
+    };
+    // BADVERS: header RCODE 0 with an OPT row whose extended RCODE is 1.
+    let mut badvers = reply(70, 0x80, 1, 0);
+    badvers.records[0] = message::Record {
+        kind: 41,
+        ttl: 1 << 24,
+        ..message::Record::ZERO
+    };
+    badvers.additionals = 1;
+    assert_eq!(badvers.full_rcode(), 16);
+    let at = engine.reply_lookup(&route, &badvers);
+    assert_eq!(at, 0);
+    assert_eq!(engine.take_reply(at, &route, &badvers), Taken::Again);
+    assert_eq!(engine.lookups(), 1);
+    engine.step(Input::Entropy {
+        id: 71,
+        port: 40001,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(one_query_to(&mut engine), (1, None));
 }

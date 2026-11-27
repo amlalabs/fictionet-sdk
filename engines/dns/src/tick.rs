@@ -7,7 +7,7 @@
 
 use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken, QueryOf};
 use crate::{
-    Address, Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup,
+    Address, Attempt, Config, Dns, Endpoint, Failure, Lookup, Open, Pending, Queued, Route, lookup,
 };
 
 impl<
@@ -499,6 +499,24 @@ impl<const P: usize, const X: usize> Config<P, X> {
             source += 1;
         }
         found
+    }
+
+    /// The servers of `request` this host cannot reach, a bit per server:
+    /// those with no source address of their family (`source_for`). A
+    /// lookup skips them like removed servers.
+    pub(crate) fn unreachable<const S: usize>(&self, request: &Lookup<S>) -> u64 {
+        let count = lookup::server_count(request);
+        let mut mask = 0;
+        let mut server = 0;
+        while server < count {
+            if (server < S) & (server < 64) {
+                if self.source_for(&request.servers[server]) >= self.source_count {
+                    mask |= 1 << server;
+                }
+            }
+            server += 1;
+        }
+        mask
     }
 
     /// The first source address of `remote`'s family (`SameFamily`), or

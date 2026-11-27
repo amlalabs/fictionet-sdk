@@ -129,9 +129,11 @@ pub enum HeaderAction {
     Truncated,
     /// Truncated over UDP: the lookup moves to TCP.
     Tcp,
-    /// BADVERS, or the extension refused or missing where it is needed.
+    /// BADVERS to a query with OPT, or the extension refused or missing
+    /// where it is needed.
     EdnsFailure,
-    /// An RCODE other than NOERROR and NXDOMAIN.
+    /// An RCODE other than NOERROR and NXDOMAIN (BADVERS to a query without
+    /// OPT among them, RFC 1035 section 7.2).
     ServerFault,
     /// NOERROR or NXDOMAIN: the answer section decides.
     Answer,
@@ -178,7 +180,7 @@ pub(crate) fn classify_header<B: Octets, const R: usize, const S: usize, const A
         return truncation(route);
     }
     let rcode = msg.full_rcode();
-    if rcode == 16 {
+    if (rcode == 16) & p.edns {
         return HeaderAction::EdnsFailure;
     }
     if edns_refused(p, msg, rcode) {

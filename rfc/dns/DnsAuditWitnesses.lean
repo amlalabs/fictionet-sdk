@@ -1251,7 +1251,9 @@ theorem n7_neg_one_shot_and_fast_retry :
   constructor
   · intro h
     have hex := (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by decide) rfl).2
-    exact softError_none (by decide) (by decide) rfl rfl rfl
+    exact softError_none (by decide) (by decide) rfl
+      (Or.inr ⟨server, by simp [Liveness.finish, Liveness.deadPrefix],
+        replyAt_none_of (by simp [Liveness.finish, Liveness.deadPrefix])⟩) rfl rfl
       (fun t c src dst b hm => by simp [Liveness.finish, Liveness.deadPrefix] at hm) hex
   · intro h
     have hbo := h.2.2.2.2.2.1 server2 0 1000 1001 (by decide) (by decide)
@@ -1268,7 +1270,7 @@ theorem n7_neg_one_shot_and_fast_retry :
 def lRef : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40000) server (b q7),
       .received 1000 .udp server (client 40000) (b rRef)],
-    some 1, some .dataNotFound, 1000, ([], []), ([], []), 0, [], none, 0, false⟩
+    some 1, some .dataNotFound, 1000, ([], []), ([], []), 0, [server, server2], none, 0, false⟩
 
 /-- N8 positive: an unresolved referral maps to `.temporaryFailure`, while a
 real NODATA (NOERROR, empty answer, SOA in authority) maps to `.dataNotFound`. -/
@@ -1402,7 +1404,7 @@ def l5FreshFlood : Lookup :=
       .sent 23500 .udp (client 40003) server2 (b (q9Id 12)),
       .sent 53500 .udp (client 40003) server2 (b (q9Id 13)),
       .sent 113500 .udp (client 40003) server2 (b (q9Id 14))],
-    none, some .temporaryFailure, 120000, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
+    none, some .temporaryFailure, 120000, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 
 /-- N13 positive: staying silent when a TCP session is closed/unavailable
 satisfies `ServedOk`. -/

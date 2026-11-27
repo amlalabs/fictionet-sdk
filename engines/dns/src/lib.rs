@@ -945,12 +945,14 @@ impl<
     fn begin(&mut self, request: &Lookup<S>) {
         let slot = self.lookups.free();
         if slot < L {
+            let unreachable = self.config.unreachable(request);
             lookup::begin(
                 &mut self.lookups.rows[slot],
                 request,
                 self.now,
                 self.config.work_limit,
                 self.config.udp_receive,
+                unreachable,
             );
             self.lookups.take_free();
             self.client_credits += 2 * self.config.work_limit as u64 + 1;

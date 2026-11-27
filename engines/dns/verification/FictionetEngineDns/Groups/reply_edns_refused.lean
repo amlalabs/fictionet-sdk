@@ -62,7 +62,7 @@ def reply.classify_header
   then reply.truncation route
   else
     let rcode ← message.Message.full_rcode messageOctetsInst msg
-    if rcode = 16#u16
+    if (rcode = 16#u16) && p.edns
     then ok reply.HeaderAction.EdnsFailure
     else
       let b1 ← reply.edns_refused messageOctetsInst p msg rcode

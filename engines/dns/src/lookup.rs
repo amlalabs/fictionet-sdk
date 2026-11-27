@@ -89,13 +89,16 @@ fn servers_valid<const S: usize>(servers: &[Endpoint; S], count: usize) -> bool 
 
 /// `beginLookup`, in the row's own place: a fresh clock and work context.
 /// The transmission, round and send tables are empty by their counts;
-/// only the per-server send counts and send times are cleared.
+/// only the per-server send counts and send times are cleared. The
+/// servers in `unreachable` (a bit per server: this host has no source
+/// address of its family) start removed, so no round waits for them.
 pub fn begin<const S: usize, const A: usize>(
     row: &mut Pending<S, A>,
     request: &Lookup<S>,
     now: u64,
     work_limit: u32,
     udp_receive: u16,
+    unreachable: u64,
 ) {
     let edns = match request.edns {
         EdnsMode::Off => false,
@@ -105,7 +108,7 @@ pub fn begin<const S: usize, const A: usize>(
     row.request = *request;
     row.current = request.question.name;
     row.attempt_count = 0;
-    row.removed = 0;
+    row.removed = unreachable;
     row.round_count = 0;
     row.sent_count = 0;
     row.udp_sends = [0; S];
