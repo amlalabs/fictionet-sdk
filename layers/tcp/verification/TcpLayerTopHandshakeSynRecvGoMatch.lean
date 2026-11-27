@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvGoFields
 import TcpLayerTopCloseArriveClosingGoMatch
 import TcpLayerTopDataGeneralGoProcAlive
+import TcpLayerTopHandshakeSynRecvGoTimers
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -975,5 +976,513 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
 #print axioms synRecv_go_recv_fields
 
 end Recv
+
+
+/-! ## The match of the processed row -/
+
+section Named
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- The fields of `RowMatchesInc` of the processed SYN-RECEIVED row that are
+still named: those whose ESTABLISHED lemmas are being generalised to the open
+data states, and the congestion and ECN fields. -/
+structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  ack_allowance_sync : Fld.ack_allowance_sync.holds lwB lwE l nm row inc
+  ack_timer_unacked : Fld.ack_timer_unacked.holds lwB lwE l nm row inc
+  early_above_next : Fld.early_above_next.holds lwB lwE l nm row inc
+  kept_fin_backed : Fld.kept_fin_backed.holds lwB lwE l nm row inc
+  rx_urgent_sync : Fld.rx_urgent_sync.holds lwB lwE l nm row inc
+  rx_urgent_floor : Fld.rx_urgent_floor.holds lwB lwE l nm row inc
+  urgent_sync : Fld.urgent_sync.holds lwB lwE l nm row inc
+  ts_sync : Fld.ts_sync.holds lwB lwE l nm row inc
+  owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
+  alive_sync : Fld.alive_sync.holds lwB lwE l nm row inc
+  no_pending_obl : Fld.no_pending_obl.holds lwB lwE l nm row inc
+  written_eq : Fld.written_eq.holds lwB lwE l nm row inc
+  send_buf_bytes : Fld.send_buf_bytes.holds lwB lwE l nm row inc
+  sent_before : Fld.sent_before.holds lwB lwE l nm row inc
+  karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
+  retrans_sync : Fld.retrans_sync.holds lwB lwE l nm row inc
+  rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
+  retrans_timer_ge_lastSend : Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm row inc
+  last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
+  cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
+  ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
+
+end Named
+
+section Match
+
+variable {B E : Type}
+
+open TcpLayerTopFrame (Part rowMatchesInc_step)
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- Every row part: the processed SYN-RECEIVED row is checked field by field. -/
+def synRecvGoChanged : List Part :=
+  [.state, .ends, .bound, .now, .opened, .reopenFromTw, .agreed, .offerTs, .ecnEnabled, .ecnState,
+    .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .sendWl, .sendMaxWindow, .sendFin,
+    .sendBuffer, .recvNext, .recvEdge, .recvIrs, .recvFin, .recvBuffer, .recvEarly, .recvUrgent,
+    .recvUnack, .recvColdUrgent, .recvColdTs, .recvColdFin, .sendColdTs, .sendColdLoss,
+    .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .nagle, .ccAlgorithm,
+    .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
+    .congestion, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
+    .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead]
+
+/-- **`RowMatchesInc` of the processed SYN-RECEIVED row** against the record's
+new last log `procInc inc (.received x m :: es)`, for any call log `l ++ r`,
+by `TcpLayerTopFrame.rowMatchesInc_step`: `snd_sync` (`synRecv_go_snd_sync`),
+the log-observer fields (`synRecv_go_log_fields`), the receive-side fields
+(`synRecv_go_recv_fields`), `settings_reads` (`synRecv_go_settings_reads`),
+and the fields `SynRecvGoOpenFields` names. `hph`, `hui` and `hfin0` are the
+old row's `SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the settled send
+shift; `hsettled` the settled crossing options; the receive premises are
+`open_tail_shape`'s. -/
+theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {nm : Nat} {l r : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hph : phase inc.agreed inc.proto = .synReceived)
+    (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
+    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : rxVerd c seg = .accept)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    -- the record's new last log
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hxseg : x.seg = seg)
+    (hdata : ∀ i, i < sg.text.val →
+      seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hrwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    -- the fields still named
+    (named : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
+      (procInc inc (.received x m :: es))) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
+  have hst : c.state = .SynReceived := state
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+    hnoKept hbytes hgo hrun
+  have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
+  have hsnd := synRecv_go_snd_sync (l' := l ++ r) (nm' := nm) state wf hm hui hshift hlo hwnd hruns
+    hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
+  have hest1 := synRecv_go_established k hph hui hsynx hes hsnd
+  have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact hacc hsynx
+    (by rw [hxseg]; exact hfin) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
+    hsnd hsettled
+  obtain ⟨-, hrcv, hbuf, hearly⟩ := synRecv_go_recv_fields (l' := l ++ r) (nm' := nm) state wf hm hph
+    hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata
+    hact hacc hnxt hrwnd hq hes hest1
+  have hsr := synRecv_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) k hm hes
+  have hacked : c'.send.iss.val < c'.send.una.val ∧ c'.send.una.val ≤ c'.send.max.val := by
+    have := k.una_gt; have := congrArg UScalar.val k.iss; have := congrArg UScalar.val hui
+    exact ⟨by omega, k.una_le⟩
+  refine rowMatchesInc_step hm synRecvGoChanged
+    (fun p hp => (hp (by cases p <;> decide)).elim) ⟨rfl, rfl⟩
+    [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
+    true (fun _ => hacked) ?_
+  intro f _
+  cases f with
+  | in_names => exact logf.in_names
+  | not_ended => exact logf.not_ended
+  | not_awaiting_rst => exact logf.not_awaiting_rst
+  | not_pending_abort => exact logf.not_pending_abort
+  | no_abort_call => exact logf.no_abort_call
+  | no_owed_rst => exact logf.no_owed_rst
+  | no_pending_obl => exact named.no_pending_obl
+  | sent_le_now => exact logf.sent_le_now
+  | pair_eq => exact logf.pair_eq
+  | phase_eq => exact logf.phase_eq
+  | listening_eq => exact logf.listening_eq
+  | listen_sync => exact logf.listen_sync
+  | syn_sent_syns => exact logf.syn_sent_syns
+  | syn_recv_passive => exact logf.syn_recv_passive
+  | syn_recv_reopened => exact logf.syn_recv_reopened
+  | syn_recv_not_resumed => exact logf.syn_recv_not_resumed
+  | syn_recv_listen_carried => exact logf.syn_recv_listen_carried
+  | agreed_scaling_sync => exact logf.agreed_scaling_sync
+  | live_sync => exact logf.live_sync
+  | state_sync => exact logf.state_sync
+  | fin_called_iff => exact logf.fin_called_iff
+  | fin_in_closing => exact logf.fin_in_closing
+  | fin_sent_iff => exact logf.fin_sent_iff
+  | snd_sync => exact hsnd
+  | unsent_syn_no_syns => exact logf.unsent_syn_no_syns
+  | rcv_sync => exact hrcv
+  | rx_ack_window_sync => exact logf.rx_ack_window_sync
+  | rx_urgent_sync => exact named.rx_urgent_sync
+  | agreed_sync => exact logf.agreed_sync
+  | our_syns_ws => exact logf.our_syns_ws
+  | ts_sync => exact named.ts_sync
+  | settings_sync => exact logf.settings_sync
+  | cong_sync => exact named.cong_sync
+  | ecn_sync => exact named.ecn_sync
+  | owed_sync => exact named.owed_sync
+  | receive_mss_ok => exact logf.receive_mss_ok
+  | path_room => exact logf.path_room
+  | syn_unacked_no_text => exact logf.syn_unacked_no_text
+  | syn_ack_peer_sync => exact logf.syn_ack_peer_sync
+  | ecn_setup_syn_ack => exact logf.ecn_setup_syn_ack
+  | urgent_sync => exact named.urgent_sync
+  | alive_sync => exact named.alive_sync
+  | ack_allowance_sync => exact named.ack_allowance_sync
+  | ack_timer_unacked => exact named.ack_timer_unacked
+  | syn_probe_unanswered => exact logf.syn_probe_unanswered
+  | tw_una_max => exact logf.tw_una_max
+  | tw_retransmit_clear => exact logf.tw_retransmit_clear
+  | settings_reads => exact hsr
+  | retrans_sync => exact named.retrans_sync
+  | rto_sync => exact named.rto_sync
+  | retrans_timer_ge_lastSend => exact named.retrans_timer_ge_lastSend
+  | last_send_rto => exact named.last_send_rto
+  | karn_sync => exact named.karn_sync
+  | sent_before => exact named.sent_before
+  | written_eq => exact named.written_eq
+  | send_buf_bytes => exact named.send_buf_bytes
+  | recv_buf_bytes => exact hbuf
+  | recv_early_bytes => exact hearly
+  | early_above_next => exact named.early_above_next
+  | kept_fin_backed => exact named.kept_fin_backed
+  | rx_urgent_floor => exact named.rx_urgent_floor
+  | crossing_offers => exact logf.crossing_offers
+
+#print axioms synRecv_go_rowMatchesInc
+
+end Match
+
+/-! ## `ProcRowOk` of the processed row -/
+
+section Proc
+
+variable {M B E Rw Ow : Type}
+
+/-- The clauses of `ProcRowOk` of the processed SYN-RECEIVED row that are
+still named, each stated as `ProcRowOk` states it (`slot_wf` given the row's
+match, as `TcpLayerTopDataGeneralGoHost.go_slice_slot_wf` gives it on
+ESTABLISHED). -/
+structure SynRecvGoRowNamed (mem : memory.Memory M B E Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (s' : Tcp M B E Rw Ow) (l' : List (CallsEv Msg))
+    (at_ : Usize) (row' : conn.Conn B E) (inc' : Inc Msg) : Prop where
+  cold_mask_sound : ColdMaskSound row'
+  send_max_le_buf : HasFourTuple row'.state →
+    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
+      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
+  slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' →
+    RingWf (bufLaw laws) row'.recv_buffer ∧
+      RingWf (bufLaw laws) row'.send_buffer ∧
+      config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
+      config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
+      config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
+      config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
+      TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
+      TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
+        (min row'.recv.edge.val
+          (row'.recv.next.val +
+            (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
+      row'.ack_delay_ms.val ≤ 200 ∧
+      row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
+      (row'.keep_alive_ms = seq.FAR ∨
+        (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
+      (row'.user_timeout_ms = seq.FAR ∨
+        (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
+      (row'.idle = conn.Idle.Off ↔
+        (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)) ∧
+      (row'.state = .Closed →
+        row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
+        row'.timers.wake = seq.FAR ∧
+        (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+      (row'.state = .Listen →
+        row'.timers.wake = seq.FAR ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
+        row'.generation.val > 0) ∧
+      (HasFourTuple row'.state →
+        seq.CYCLE.val ≤ row'.send.iss.val ∧
+        row'.send.iss.val ≤ row'.send.una.val ∧
+        row'.send.una.val ≤ row'.send.next.val ∧
+        row'.send.next.val ≤ row'.send.max.val ∧
+        row'.send.max.val < seq.LIMIT.val ∧
+        row'.send.max.val - row'.send.una.val ≤ 1073741826 ∧
+        row'.send.window.val ≤ 1073741824 ∧
+        row'.send.max_window.val ≤ 1073725440 ∧
+        row'.agreed.send_shift.val ≤ 14 ∧
+        row'.agreed.receive_shift.val ≤ 14 ∧
+        seq.CYCLE.val ≤ row'.recv.irs.val ∧
+        row'.recv.irs.val ≤ row'.recv.next.val ∧
+        row'.recv.next.val ≤ row'.recv.edge.val ∧
+        row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
+        row'.recv.edge.val - row'.recv.next.val ≤ 65535 * 2 ^ row'.agreed.receive_shift.val ∧
+        row'.recv.edge.val < seq.LIMIT.val - 1 ∧
+        (RttProofs.config row'.rtt_config).Valid ∧
+        (RttProofs.tcp row'.rtt).Bounded ∧
+        1000 ≤ row'.rtt.rto.val ∧ row'.rtt.rto.val ≤ 60000 ∧
+        row'.keep_alive_from.val ≤ row'.now.val ∧
+        row'.retrans.una_since.val ≤ row'.now.val ∧
+        row'.outstanding_since.val ≤ row'.now.val ∧
+        row'.last_heard.val ≤ row'.now.val ∧
+        TxChecksumAndMtuOk row' ∧
+        CongestionWf row'.congestion row'.cc.cubic ∧
+        (∀ at' : U64, row'.send.fin = conn.Fin.Sent at' →
+          (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
+          (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
+        row'.recv.edge.val - row'.recv.next.val ≤
+          ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
+        (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val) ∧
+        RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
+          row'.generation.val > 0)
+  owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
+    RowReadyOrDeferred row'
+  ack_deadline_armed : ∀ idx rx, inc'.proto[idx]? = some (.received rx) →
+    TcpProtoSpec.needsAck inc'.agreed (inc'.proto.take idx) rx = true →
+    (∀ k tx, idx < k → inc'.proto[k]? = some (.sent tx) →
+      TcpProtoSpec.acksRx inc'.agreed (inc'.proto.take idx) rx tx = false) →
+    row'.state ≠ .Closed ∧ row'.state ≠ .Listen ∧ row'.state ≠ .SynSent ∧
+    ((row'.ack_owed = true ∧ row'.owes = true) ∨
+     (row'.ack_owed = true ∧ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+       (AckDeferredBelow l' (slotRecordId at_ row') rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s'.clock.val)) ∨
+     (row'.timers.ack ≠ seq.FAR ∧ row'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
+  unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
+    row'.send.una.val < row'.send.max.val ∧
+    (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+  zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
+    0 < row'.send_buffer.len.val →
+    (row'.send.una = row'.send.next →
+      RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
+    (row'.send.una.val < row'.send.next.val →
+      RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
+  fin_queued_progress : row'.send.fin = conn.Fin.Queued →
+    RowReadyOrDeferred row' ∨
+    row'.send.una.val < row'.send.max.val ∨
+    row'.timers.persist ≠ seq.FAR ∨
+    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+  fin_queued_ready : row'.send.fin = conn.Fin.Queued →
+    row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
+    RowReadyOrDeferred row'
+  unsent_progress : HasFourTuple row'.state →
+    row'.state ≠ .SynSent →
+    0 < row'.send_buffer.len.val →
+    row'.send.una = row'.send.max →
+    RowReadyOrDeferred row' ∨
+    row'.timers.persist ≠ seq.FAR ∨
+    seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
+  pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened →
+    row'.reports.pending = true ∧ s'.reports_owed = true
+
+open TcpLayerTopDataGeneralProcRow (ProcRowOk)
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- **`ProcRowOk` of the processed SYN-RECEIVED row** against the call log
+`l ++ procEv .. :: rest` and the record's new last log: the row's match
+(`synRecv_go_rowMatchesInc`), the row clauses
+(`TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses`), the timer clauses
+(`TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses`, with the RTT
+configuration from `old_cfg`, `NotBeforeInv.rtt_min_floor`), `gen_mono`
+(`TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_gen_mono`), `time_wait_exact`
+(the row is ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2), and the clauses
+`SynRecvGoRowNamed` names. The old row `c` (the slot's row with its clock
+step) meets the clauses given as `old_*`, against the host clock `clk`, at
+most the new one. -/
+theorem synRecv_go_procRowOk
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {l rest : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg} {s' : Tcp M B E Rw Ow} {clk : U64}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l (slotRecordId at_ c) c)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hph : phase inc.agreed inc.proto = .synReceived)
+    (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
+    (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    -- the old row's clauses
+    (old_gen : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l) →
+      g.val ≤ c.generation.val)
+    (old_reset : c.reset = conn.Reset.None)
+    (old_close : c.reports.close = conn.CloseReport.None)
+    (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val)
+    (old_r2 : c.retrans.r2_syn_ms = 180000#u64)
+    (old_ts : let net := match c.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+      c.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat c.ends.local_port.val)
+          (UInt16.ofNat c.ends.remote_port.val)) % 4294967296)
+    (old_rs : c.agreed.receive_shift.val =
+        (match c.state, c.agreed.scaling with
+         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+         | _, .On => tcpShiftFor config.receive_bytes.val
+         | _, .Off => 0))
+    (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
+      c.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 })
+    (old_persist_floor : c.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c.timers.persist.val)
+    (old_persist_wake : PersistWake clk c)
+    (old_tw_only : c.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = false)
+    (old_idle : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val ∧
+      (c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No) ∧
+      (c.idle = conn.Idle.Off →
+        c.keep_alive_at = seq.FAR ∧ c.user_timeout_at = seq.FAR ∧
+        c.keep_alive_owed = conn.KeepAlive.No))
+    (old_wake : c.timers.wake.val =
+      min c.timers.retransmit.val
+        (min c.timers.ack.val (min c.timers.time_wait.val
+          (min c.timers.persist.val c.timers.idle.val))))
+    (old_kam : c.keep_alive_ms = seq.FAR ∨
+      (1 ≤ c.keep_alive_ms.val ∧ c.keep_alive_ms.val ≤ seq.FAR.val / 4))
+    (old_utm : c.user_timeout_ms = seq.FAR ∨
+      (1 ≤ c.user_timeout_ms.val ∧ c.user_timeout_ms.val ≤ seq.FAR.val / 4))
+    (old_iff : c.idle = conn.Idle.Off ↔ (c.keep_alive_ms = seq.FAR ∧ c.user_timeout_ms = seq.FAR))
+    (old_kaf : c.keep_alive_from.val ≤ c.now.val)
+    (old_us : c.retrans.una_since.val ≤ c.now.val)
+    (old_os : c.outstanding_since.val ≤ c.now.val)
+    (old_lh : c.last_heard.val ≤ c.now.val)
+    (old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val)
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : rxVerd c seg = .accept)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    -- the record's new last log and the call log after it
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hxseg : x.seg = seg)
+    (hdata : ∀ i, i < sg.text.val →
+      seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hrwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hrest : toHostLog rest =
+      es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
+    (hclk : clk.val ≤ s'.clock.val)
+    -- the fields and clauses still named
+    (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
+      (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
+      (procInc inc (.received x m :: es)))
+    (named : SynRecvGoRowNamed mem laws config s'
+      (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
+      (procInc inc (.received x m :: es))) :
+    ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
+      (procInc inc (.received x m :: es)) := by
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+    hnoKept hbytes hgo hrun
+  have hid : slotRecordId at_ c' = slotRecordId at_ c := by
+    unfold slotRecordId
+    rw [k.generation]
+  have hrm : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
+      (procInc inc (.received x m :: es)) := by
+    rw [hid] at fields ⊢
+    exact synRecv_go_rowMatchesInc state wf hm hph hui hfin0 hshift hsettled hlo hwnd hruns hroom
+      hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
+      hrwnd hq hes fields
+  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
+    r_syn_due, r_reset_owes⟩ :=
+    TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
+      old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
+      hfin hverd hrfin hnoKept hbytes hgo hrun
+  obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
+    -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
+      old_persist_floor old_persist_wake old_tw_only old_idle old_wake old_kam old_utm old_iff
+      old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd
+      hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
+  have hntw : c'.state ≠ .TimeWait := by
+    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  exact
+    { gen_mono := TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_gen_mono old_gen k.generation hrest
+      cold_mask_sound := named.cold_mask_sound
+      live_no_reset := r_reset
+      live_no_close_report := r_close
+      est_fin_none := r_estfin
+      rx_shift_eq := r_shift
+      retrans_limits_wf := r_r2
+      syn_una_iss_sync := r_syn
+      ts_offset_sync := r_ts
+      receive_shift_sync := r_rs
+      pre_sync_clean := r_pre
+      send_max_le_buf := named.send_max_le_buf
+      slot_wf := named.slot_wf hrm
+      rto_floor := t_rto
+      persist_floor := t_persist
+      persist_at_una := t_wake_p
+      time_wait_exact := fun h => absurd h hntw
+      time_wait_only := t_tw
+      user_timeout_valid := t_utv
+      idle_positive_and_eligible := t_idle_pos
+      idle_deadlines_exact := t_idle_exact
+      rtt_min_floor := r_cfg
+      timers_wake_eq := t_wake
+      owed_conn_replies := named.owed_conn_replies
+      active_open_syn_due := r_syn_due
+      ack_deadline_armed := named.ack_deadline_armed
+      unacked_rto_armed := named.unacked_rto_armed
+      zwp_armed := named.zwp_armed
+      fin_queued_progress := named.fin_queued_progress
+      fin_queued_ready := named.fin_queued_ready
+      unsent_progress := named.unsent_progress
+      pending_reset_tracked := r_reset_owes
+      pending_report_pullable := named.pending_report_pullable
+      from_tw_clear := t_from_tw }
+
+#print axioms synRecv_go_procRowOk
+
+end Proc
 
 end TcpLayerTopHandshakeSynRecvGoMatch
