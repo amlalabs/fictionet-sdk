@@ -443,6 +443,72 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
       exact htr'.2.2.2.2.1)
   exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq (fun h => Or.inl (hnext h)) hok hre
 
+/-- A successful first handoff records its retry origin in the actual selected
+host incarnation. The endpoint projection stays unchanged. -/
+theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
+    {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
+    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs)
+    (named : nm ∈ names L) (last : cs nm = pre ++ [c])
+    (t : Nat) (position : UInt32) (syn : Bool)
+    (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (logged : ∀ e ∈ entries c.log, e.time ≤ t)
+    (live : ended c.proto = false)
+    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (empty : earliestOutstanding c.agreed c.proto = none)
+    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none) :
+    let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+    let after := extendMany c [.entry entry]
+    HostReads cfgOf secret tolPpm cfg
+      (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
+      (csAppend cs nm pre c [.entry entry]) ∧
+    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
+    after.proto = c.proto := by
+  dsimp only
+  have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)
+  obtain ⟨net, network, own, valid⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
+  obtain ⟨trace, pending⟩ :=
+    TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
+      cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
+      t position syn valid done logged empty fresh
+  let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+  have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
+    rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  have projected : (extendMany c [.entry entry]).proto = c.proto := by
+    change proj (entries (extendMany c [.entry entry]).log) = proj (entries c.log)
+    rw [history]
+    exact proj_snoc_lowerDeferred _ _ _ _
+  have validAfter : (extendMany c [.entry entry]).Ok cfgOf secret tolPpm cfg := by
+    refine ⟨net, network, ?_, ?_⟩
+    · intro e h
+      change e ∈ c.own ++ [.entry entry] at h
+      rcases List.mem_append.1 h with earlier | new
+      · exact own e earlier
+      · rw [List.mem_singleton] at new
+        subst e
+        trivial
+    · change EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
+        (entries (extendMany c [.entry entry]).log) c.start.isReopened
+      rwa [history]
+  refine ⟨?_, ?_, projected⟩
+  · have neverEnded : ended (extendMany c ([entry].map Ev.entry)).toConn.proto = true →
+        nextStart (extendMany c ([entry].map Ev.entry)).toConn = .fresh := by
+      intro endedAfter
+      change ended (extendMany c [.entry entry]).proto = true at endedAfter
+      rw [projected, live] at endedAfter
+      cases endedAfter
+    exact hostReads_append_tick_reopens reads named last rfl [entry] before
+      (by intro e h; rw [List.mem_singleton] at h; subst e; rfl)
+      (by intro e h; rw [List.mem_singleton] at h; subst e; trivial)
+      (by
+        intro old h
+        rw [List.mem_singleton] at h
+        change Entry.wire (.closed old .toListenTimeout) = Entry.lowerDeferred t position syn at h
+        cases h)
+      neverEnded validAfter
+  · change NoPendingEndpointObligations cfg c.agreed
+      (entries (extendMany c [.entry entry]).log) c.start.isReopened
+    rwa [history]
+
 end Step
 
 end TcpLayerTopTimersTickReads
