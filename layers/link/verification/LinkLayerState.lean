@@ -466,6 +466,53 @@ theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
     fictionet_layer_link.Link.fail_due_arp Mem s t = ok s :=
   fail_due_arp_stalled s t (Or.inr (fun n member due => by rw [empty n member] at due; cases due.1))
 
+/-- A neighbour slot with a live resolution or cooldown cannot be reused. -/
+theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row : Neighbour)
+    (entry : s.neighbours.val[index.val]? = some row) :
+    ∃ free, fictionet_layer_link.Link.free Mem s index now = ok free ∧
+      (free = true ↔ row.kept ≠ .Unresolved ∧ row.until.val ≤ now.val ∧
+        (match row.asked with
+          | .Never => True
+          | .At asked => asked.val + RETRY_MS.val ≤ now.val)) := by
+  obtain ⟨bound, rowValue⟩ := List.getElem?_eq_some_iff.mp entry
+  have sliceBound : index.val < s.neighbours.to_slice.length := by
+    simpa [Slice.length, Array.val_to_slice] using bound
+  obtain ⟨item, read, itemValue⟩ :=
+    LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice index sliceBound)
+  have suchRow : item = row := by
+    exact (by simpa only [Array.val_to_slice] using itemValue : item = _).trans rowValue
+  rw [suchRow] at read
+  have within : ¬ (index ≥ Slice.len s.neighbours.to_slice) := by
+    have length : (Slice.len s.neighbours.to_slice).val = s.neighbours.to_slice.length := rfl
+    scalar_tac
+  let isSpaced := match row.asked with
+    | .Never => true
+    | .At asked => decide (asked.val + RETRY_MS.val ≤ now.val)
+  have elapsed : spaced row.asked now = ok isSpaced := by
+    unfold spaced
+    exact when_elapsed_spec _ _ _
+  have held : fictionet_layer_link.Link.held Mem s index now =
+      ok (match row.kept with
+        | .Resolved => decide (now.val < row.until.val)
+        | _ => false) := by
+    unfold fictionet_layer_link.Link.held
+    rw [mem_nb_ref, Std.bind_ok, ite_eq_right within, read, Std.bind_ok]
+    cases row.kept <;> simp [Bind.bind, Std.bind_ok]
+  unfold fictionet_layer_link.Link.free
+  rw [held, Std.bind_ok]
+  cases kept : row.kept with
+  | Unresolved => exact ⟨false, by simp [mem_nb_ref, read, kept], by simp⟩
+  | Empty =>
+    by_cases past : row.until.val ≤ now.val
+    · refine ⟨isSpaced, by simp [mem_nb_ref, read, kept, elapsed, past], ?_⟩
+      cases when : row.asked <;> simp [isSpaced, when, past]
+    · exact ⟨false, by simp [mem_nb_ref, read, kept, past], by simp [past]⟩
+  | Resolved =>
+    by_cases past : row.until.val ≤ now.val
+    · refine ⟨isSpaced, by simp [mem_nb_ref, read, kept, elapsed, show ¬ now.val < row.until.val by omega], ?_⟩
+      cases when : row.asked <;> simp [isSpaced, when, past]
+    · exact ⟨false, by simp [show now.val < row.until.val by omega], by simp [past]⟩
+
 private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
       ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
