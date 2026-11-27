@@ -17,19 +17,19 @@ SYN-RECEIVED row whose timers are not due at the stepped clock meets
   and reads the arrival (`SynRecvFront`);
 * `take_spec`: when the reset ring is full and the row would owe a reset, the
   segment is not taken (`synRecv_arm_untaken`);
-* otherwise the row runs `arrive_open_with`, which is
-  `arrive_open_general_with` (`arrive_open_with_synReceived_spec`), the
-  classifier reads the run (`classify_synReceived`). Ordinary outcomes use
-  `synRecv_of_outcome`, while a native crossing timestamp write has its own
-  continuation.
+* otherwise the row runs `arrive_open_with`, which on a row not awaiting a
+  crossing SYN,ACK is `arrive_open_general_with`
+  (`arrive_open_with_synReceived_spec`), the classifier reads the run
+  (`classify_synReceived`) and `synRecv_of_outcome` takes the outcome. A
+  crossing mark needs an awaited crossing, so it does not happen here.
 
 Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: the classifier's row facts
-the invariant does not carry (`hsent`, `hco`), `hnc` for ordinary outcomes,
-`hproc` for the process arm, and `hcrossing` for the record update after the
-crossing write. The selected row and decoder give the native receive
+the invariant does not carry (`hsent`, `hco`), `hnc` (an actively opened row
+not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK: its log's
+`peerSyns` holds one) and `hproc` for the process arm. The selected row and decoder give the native receive
 result. The saved incarnation supplies the path MTU bounds for TIME-WAIT
 restoration.
 
@@ -54,11 +54,6 @@ namespace TcpLayerTopHandshakeSynRecvDispatch
 
 open TcpLayerArrive (ok_inj)
 
-private theorem crossingSynAck_false_of_not_syn_ack (p : List Event) (x : Rx)
-    (noSynAck : x.seg.isSynAck = false) : crossingSynAck p x = false := by
-  unfold crossingSynAck
-  split <;> simp [noSynAck]
-
 theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -77,6 +72,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
+    (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
     (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
@@ -112,48 +108,17 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    -- An ordinary outcome in the active-open case uses this trace fact.
+    -- An actively opened row not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK.
     (hnc : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false →
-      ∀ {eff : U64} {sg : arrive.Seg} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      ¬ CrossingTimestampOutcome { row with now := eff } next sg
-        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
-        y.seg.isSynAck = true →
-        crossingSynAck inc.proto y = false)
+      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     (hchallenge : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
-    (hcrossing : ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
-      {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
-      {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-      {rs : ReceiveState} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded
-        (TcpLayerTopDataGeneralGoHost.takeSeg hdec) at_ row eff s0 s2 back2 sg ends →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      cs (slotRecordId at_ row) = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ wr : Bool,
-      (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) → Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-      ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
-      SegRel sg (TcpLayerTopDataGeneralGoHost.takeSeg hdec) →
-      arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-          ok (reply, next) →
-      CrossingTimestampOutcome { row with now := eff } next sg
-        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
-        ok (.Done, { ({ s2 with rows := back2 (some next) } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := next.reports.pending || s2.reports_owed }) →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -223,7 +188,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := eff } decoded sg bytes ends ce eff hsr1
+        { row with now := eff } decoded sg bytes ends ce eff hsr1 inactive
     have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
@@ -244,33 +209,22 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     have ordinary : ¬ CrossingTimestampOutcome { row with now := eff } c' sg
         (arrOf srcA dstA segIn seg).arrival reply →
         ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
-      intro quiet y hy
+      intro _ y _
       cases passive : passiveOpen inc.proto with
       | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
       | false =>
-        cases flags : y.seg.isSynAck
-        · exact crossingSynAck_false_of_not_syn_ack inc.proto y flags
-        · exact hnc inc hm passive quiet y hy flags
+        rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns, hnc inc hm passive]
+        simp
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc ordinary hgen with
+      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent ordinary hgen with
       ⟨classified, quiet⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
         hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
         wr hrw hU env hseg (ordinary quiet) hopen hce' hgen classified hproc (hchallenge inc hm)
-    · have notListen : c'.state ≠ .Listen := by
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := crossing.written
-        intro listened
-        rw [wrote] at listened
-        change row.state = .Listen at listened
-        rw [hsr] at listened
-        cases listened
-      have took := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hU
-        (by simpa only [crossing.reply_none] using hopen) notListen
-      exact hcrossing F hR hRows hNB hDue hcs_nm hm wr hrw hU env hseg hopen crossing
-        (htake_arr _ _ took)
+    · exact (inactive crossing.awaited).elim
 
 #print axioms synRecv_dispatch
 

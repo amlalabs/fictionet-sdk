@@ -728,7 +728,8 @@ theorem agreedOk_snoc_tw_nonSyn {v : IpVersion} {rShift : Nat} {p : List Event} 
     AgreedOk v rShift (p ++ [.received x]) a := by
   have hncsa : crossingSynAck p x = false := by
     have hns0 : x.seg.header.flags.syn = false := hns
-    unfold crossingSynAck Segment.isSynAck
+    apply crossingSynAck_false_of_tests
+    unfold crossingSynAckTests Segment.isSynAck
     cases (txs p).find? (·.seg.isInitialSyn) <;>
       cases (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) <;> simp [hns0]
   have hps := peerSyn_snoc_tw (p := p) (Or.inl hns)

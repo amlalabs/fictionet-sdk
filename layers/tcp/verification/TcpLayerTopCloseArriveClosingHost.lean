@@ -760,7 +760,6 @@ theorem closing_timeWait_action {B E : Type}
     (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg arv.segment)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (hce : ce = true → arv.ce = true)
     (hcl : row.state = .Closing) (htw : final.state = .TimeWait)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
@@ -773,7 +772,7 @@ theorem closing_timeWait_action {B E : Type}
     ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb key) a p
       (TcpLayerTopDataGeneralRx.openRx row row.now.val bts arv .process ceHon q samp) := by
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
-    rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hnc hce hrun
+    rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hce hrun
   cases outcome with
   | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hthrottle =>
     have hstate : final.state = row.state := by

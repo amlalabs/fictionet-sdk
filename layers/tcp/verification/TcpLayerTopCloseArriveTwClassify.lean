@@ -98,7 +98,8 @@ theorem peerSyns_snoc_tw_settled {p : List Event} {x : Rx}
         simp [hbf]
   have hncsa_of_no_cr : crossingSyns p = false → crossingSynAck p x = false := by
     intro hcr
-    unfold crossingSynAck
+    apply crossingSynAck_false_of_tests
+    unfold crossingSynAckTests
     cases hf1 : (txs p).find? (·.seg.isInitialSyn) with
     | none => rfl
     | some _ =>
@@ -123,7 +124,8 @@ theorem peerSyns_snoc_tw_settled {p : List Event} {x : Rx}
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hco
     rcases hco with hcas | ⟨_, hsa_any⟩
     · have hncsa : crossingSynAck p x = false := by
-        unfold crossingSynAck
+        apply crossingSynAck_false_of_tests
+        unfold crossingSynAckTests
         cases (txs p).find? (·.seg.isInitialSyn) <;>
           cases (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
           simp [hcas]

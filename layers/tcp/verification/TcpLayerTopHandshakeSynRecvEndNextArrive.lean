@@ -184,7 +184,8 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
 
 theorem crossingSynAck_false_of_passiveOpen (p : List Event) (x : Rx)
     (hp : passiveOpen p = true) : crossingSynAck p x = false := by
-  unfold crossingSynAck
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
   have hnone : (txs p).find? (·.seg.isInitialSyn) = none := by
     rw [List.find?_eq_none]
     intro t ht hinit

@@ -251,91 +251,6 @@ theorem crossingSyns_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) 
   unfold crossingSyns
   rw [ourSyns_protoRel h, rxs_any_initialSyn_protoRel h]
 
-theorem crossingAckSeen_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
-    crossingAckSeen p₁ = crossingAckSeen p₂ := by
-  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, -, -, har, ha1, ha2, -, -⟩
-  · rfl
-  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
-    unfold crossingAckSeen
-    have htx : txs (.received y₁ :: tail) = txs (.received y₂ :: tail) := rfl
-    rw [htx]
-    cases (txs (.received y₂ :: tail)).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      simp only [rxs, List.filterMap_cons, Event.rx?, List.any_cons, hseg, ha1, ha2]
-
-theorem crossingSynAck_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) (r : Rx) :
-    crossingSynAck p₁ r = crossingSynAck p₂ r := by
-  unfold crossingSynAck
-  rw [txs_protoRel h, crossingAckSeen_protoRel h]
-  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, -, -, har, ha1, ha2, -, -⟩
-  · rfl
-  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
-    cases (txs (.received y₂ :: tail)).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      simp only [rxs, List.filterMap_cons, Event.rx?, List.find?_cons, hseg, ha1, ha2]
-      cases y₂.seg.isInitialSyn <;> simp [hseg]
-
-theorem peerSyns_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
-    peerSyns p₁ = peerSyns p₂ := by
-  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩
-  · rfl
-  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
-    unfold peerSyns
-    have hsyn_opt : ((rxs (.received y₁ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) =
-        ((rxs (.received y₂ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) := by
-      simp only [rxs, List.filterMap_cons, Event.rx?, List.find?_cons, hseg, ha1, ha2]
-      split <;> simp [hseg]
-    let f : List Event × Event → Option Segment := fun pe =>
-      match pe.2 with
-      | .received r =>
-        if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg else none
-      | _ => none
-    have hsynAck : (withPrefix (.received y₁ :: tail)).findSome? f =
-        (withPrefix (.received y₂ :: tail)).findSome? f := by
-      have hgen : ∀ (a₁ a₂ xs : List Event), ProtoRel a₁ a₂ →
-          (withPrefixAux a₁ xs).findSome? f = (withPrefixAux a₂ xs).findSome? f := by
-        intro a₁ a₂ xs
-        induction xs generalizing a₁ a₂ with
-        | nil => intro _; rfl
-        | cons x rest ih =>
-          intro hpr
-          simp only [withPrefixAux, List.findSome?_cons]
-          have hstep := ih (a₁ ++ [x]) (a₂ ++ [x]) (hpr.append [x])
-          cases x with
-          | received r =>
-            dsimp only [f]
-            rw [crossingSynAck_protoRel hpr r]
-            by_cases hc : (r.seg.isSynAck && (r.d.action == .process || crossingSynAck a₂ r)) = true
-            · simp [hc]
-            · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-              exact hstep
-          | _ => exact hstep
-      unfold withPrefix
-      simp only [withPrefixAux, List.findSome?_cons]
-      dsimp only [f]
-      simp only [hseg, ha1, ha2, beq_self_eq_true, Bool.true_or, Bool.and_true]
-      by_cases hsa : y₂.seg.isSynAck = true
-      · simp [hsa]
-      · simp only [hsa, ↓reduceIte]
-        exact hgen [.received y₁] [.received y₂] tail
-          (Or.inr ⟨y₁, y₂, [], rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩)
-    change [((rxs (.received y₁ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg),
-        (withPrefix (.received y₁ :: tail)).findSome? f].filterMap id =
-      [((rxs (.received y₂ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg),
-        (withPrefix (.received y₂ :: tail)).findSome? f].filterMap id
-    rw [hsyn_opt, hsynAck]
-
-theorem windowScaleSeen_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
-    windowScaleSeen p₁ = windowScaleSeen p₂ := by
-  unfold windowScaleSeen
-  rw [ourSyns_protoRel h, peerSyns_protoRel h]
-
-theorem ourFinSeq_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
-    ourFinSeq p₁ = ourFinSeq p₂ := by
-  unfold ourFinSeq; rw [txs_protoRel h]
-
 /-! ## `sndState` core independence from `Agreed` and `ProtoRel` -/
 
 /-- The four `SndState` fields that do not depend on `Agreed`. -/
@@ -396,6 +311,125 @@ theorem sndState_core_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : Prot
     simp only [withPrefixAux, List.foldl_cons, sndStep, SndState.init, Option.isSome_none,
       Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     exact hgen SndState.init SndState.init [.received y₁] [.received y₂] tail ⟨rfl, rfl, rfl, rfl⟩
+
+theorem crossingAckSeen_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
+    crossingAckSeen p₁ = crossingAckSeen p₂ := by
+  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, -, -, har, ha1, ha2, -, -⟩
+  · rfl
+  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
+    unfold crossingAckSeen
+    have htx : txs (.received y₁ :: tail) = txs (.received y₂ :: tail) := rfl
+    rw [htx]
+    cases (txs (.received y₂ :: tail)).find? (·.seg.isInitialSyn) with
+    | none => rfl
+    | some ours =>
+      simp only [rxs, List.filterMap_cons, Event.rx?, List.any_cons, hseg, ha1, ha2]
+
+theorem crossingSynAckTests_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) (r : Rx) :
+    crossingSynAckTests p₁ r = crossingSynAckTests p₂ r := by
+  have hfin : ourFinSeq p₁ = ourFinSeq p₂ := by unfold ourFinSeq; rw [txs_protoRel h]
+  have hsa : ourSynAcked p₁ = ourSynAcked p₂ := by
+    let a : Agreed := { sendMss := 0, rcvShift := 0, sndShift := 0, tsOk := false }
+    rw [ourSynAcked_eq a, ourSynAcked_eq a]
+    exact (sndState_core_eq a a h).2.2.2
+  unfold crossingSynAckTests
+  rw [txs_protoRel h, crossingAckSeen_protoRel h, hfin, hsa]
+  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, -, -, har, ha1, ha2, -, -⟩
+  · rfl
+  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
+    cases (txs (.received y₂ :: tail)).find? (·.seg.isInitialSyn) with
+    | none => rfl
+    | some ours =>
+      simp only [rxs, List.filterMap_cons, Event.rx?, List.find?_cons, hseg, ha1, ha2]
+      cases y₂.seg.isInitialSyn <;> simp [hseg]
+
+theorem handshakeSynAck_any_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
+    (withPrefix p₁).any handshakeSynAckTest = (withPrefix p₂).any handshakeSynAckTest := by
+  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩
+  · rfl
+  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
+    have hgen : ∀ (a₁ a₂ xs : List Event), ProtoRel a₁ a₂ →
+        (withPrefixAux a₁ xs).any handshakeSynAckTest =
+          (withPrefixAux a₂ xs).any handshakeSynAckTest := by
+      intro a₁ a₂ xs
+      induction xs generalizing a₁ a₂ with
+      | nil => intro _; rfl
+      | cons x rest ih =>
+        intro hpr
+        simp only [withPrefixAux, List.any_cons]
+        rw [ih (a₁ ++ [x]) (a₂ ++ [x]) (hpr.append [x])]
+        cases x with
+        | received r => simp only [handshakeSynAckTest, crossingSynAckTests_protoRel hpr r]
+        | _ => rfl
+    unfold withPrefix
+    simp only [withPrefixAux, List.any_cons, List.nil_append]
+    rw [hgen [.received y₁] [.received y₂] tail
+      (Or.inr ⟨y₁, y₂, [], rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩)]
+    simp only [handshakeSynAckTest, hseg, ha1, ha2, beq_self_eq_true, Bool.true_or, Bool.and_true]
+
+theorem crossingSynAck_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) (r : Rx) :
+    crossingSynAck p₁ r = crossingSynAck p₂ r := by
+  unfold crossingSynAck
+  rw [crossingSynAckTests_protoRel h r, handshakeSynAck_any_protoRel h]
+
+theorem peerSyns_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
+    peerSyns p₁ = peerSyns p₂ := by
+  rcases h with rfl | ⟨y₁, y₂, tail, rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩
+  · rfl
+  · have hseg : y₁.seg = y₂.seg := by unfold Rx.seg; rw [har]
+    unfold peerSyns
+    have hsyn_opt : ((rxs (.received y₁ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) =
+        ((rxs (.received y₂ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) := by
+      simp only [rxs, List.filterMap_cons, Event.rx?, List.find?_cons, hseg, ha1, ha2]
+      split <;> simp [hseg]
+    let f : List Event × Event → Option Segment := fun pe =>
+      match pe.2 with
+      | .received r =>
+        if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg else none
+      | _ => none
+    have hsynAck : (withPrefix (.received y₁ :: tail)).findSome? f =
+        (withPrefix (.received y₂ :: tail)).findSome? f := by
+      have hgen : ∀ (a₁ a₂ xs : List Event), ProtoRel a₁ a₂ →
+          (withPrefixAux a₁ xs).findSome? f = (withPrefixAux a₂ xs).findSome? f := by
+        intro a₁ a₂ xs
+        induction xs generalizing a₁ a₂ with
+        | nil => intro _; rfl
+        | cons x rest ih =>
+          intro hpr
+          simp only [withPrefixAux, List.findSome?_cons]
+          have hstep := ih (a₁ ++ [x]) (a₂ ++ [x]) (hpr.append [x])
+          cases x with
+          | received r =>
+            dsimp only [f]
+            rw [crossingSynAck_protoRel hpr r]
+            by_cases hc : (r.seg.isSynAck && (r.d.action == .process || crossingSynAck a₂ r)) = true
+            · simp [hc]
+            · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+              exact hstep
+          | _ => exact hstep
+      unfold withPrefix
+      simp only [withPrefixAux, List.findSome?_cons]
+      dsimp only [f]
+      simp only [hseg, ha1, ha2, beq_self_eq_true, Bool.true_or, Bool.and_true]
+      by_cases hsa : y₂.seg.isSynAck = true
+      · simp [hsa]
+      · simp only [hsa, ↓reduceIte]
+        exact hgen [.received y₁] [.received y₂] tail
+          (Or.inr ⟨y₁, y₂, [], rfl, rfl, h1, h2, har, ha1, ha2, hq, hf, hsyn⟩)
+    change [((rxs (.received y₁ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg),
+        (withPrefix (.received y₁ :: tail)).findSome? f].filterMap id =
+      [((rxs (.received y₂ :: tail)).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg),
+        (withPrefix (.received y₂ :: tail)).findSome? f].filterMap id
+    rw [hsyn_opt, hsynAck]
+
+theorem windowScaleSeen_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
+    windowScaleSeen p₁ = windowScaleSeen p₂ := by
+  unfold windowScaleSeen
+  rw [ourSyns_protoRel h, peerSyns_protoRel h]
+
+theorem ourFinSeq_protoRel {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
+    ourFinSeq p₁ = ourFinSeq p₂ := by
+  unfold ourFinSeq; rw [txs_protoRel h]
 
 theorem established_eq (a₁ a₂ : Agreed) {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) :
     established a₁ p₁ = established a₂ p₂ := by

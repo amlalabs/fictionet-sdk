@@ -2816,7 +2816,8 @@ theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
     obtain ⟨⟨⟨_, ack⟩, _⟩, _⟩ := flags.2
     rwa [hxs, hfl_s]
   have noCross : crossingSynAck inc.proto x = false := by
-    unfold crossingSynAck
+    apply crossingSynAck_false_of_tests
+    unfold crossingSynAckTests
     have noSynAck : x.seg.isSynAck = false := by simp [Segment.isSynAck, xNoAck]
     split <;> simp [noSynAck]
   rw [hnet_pair] at recordNetwork

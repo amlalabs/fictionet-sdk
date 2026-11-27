@@ -383,8 +383,8 @@ ticks the row; the shared classifier reads the native run on the ticked row
   run facts read off the actual run.
 
 Named inputs: `CloseGoStep`; `CrossingOffers` only for a row with SND.UNA =
-ISS (`offers`; with SND.UNA past ISS the log is established); no crossing
-SYN,ACK for a SYN (`crossing`); the challenge-ACK reads (`challenge`); and,
+ISS (`offers`; with SND.UNA past ISS the log is established); the
+challenge-ACK reads (`challenge`); and,
 on LAST-ACK, the endpoint log of the ACK of our FIN (`log`, the input of
 `lastAck_fin_acked`). -/
 theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
@@ -401,9 +401,6 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -565,11 +562,8 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
       (arv.segment.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup)) = false := by
     change (discardsSyn arv || (segSpec.header.flags.syn && _)) = false
     rw [hdis_f, hsyn_lg]; rfl
-  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false := by
-    intro x _
-    cases hs : x.seg.header.flags.syn with
-    | true => exact crossing L _ inc hmatch x hs
-    | false => exact crossingSynAck_false_of_no_syn inc.proto x hs
+  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false :=
+    fun x _ => crossingSynAck_false_of_synchronized inc.agreed inc.proto x env.phase
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
@@ -643,7 +637,7 @@ theorem close_arrival_quiet {M Bf Rn Rw Ow : Type}
     rw [hrow, hroute]; exact hrun
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr rfl hrecv hdisc hnc hce' hrun
+    arv hsr rfl hrecv hdisc hce' hrun
   have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes key).clock L now1 := by
     rw [hL]; exact hnow1_t
   cases outcome with
@@ -1022,9 +1016,6 @@ theorem closing_arrival_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -1033,7 +1024,7 @@ theorem closing_arrival_quiet {M Bf Rn Rw Ow : Type}
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key s l h now b :=
-  close_arrival_quiet now b rel selected (.inl state) quiet go offers crossing challenge
+  close_arrival_quiet now b rel selected (.inl state) quiet go offers challenge
     (fun hla => absurd (state.symm.trans hla) (by intro h0; cases h0))
 
 #print axioms closing_arrival_quiet

@@ -638,7 +638,8 @@ private theorem peerSyns_snoc_reopen (p : List Event) (r : Rx) (hreop : r.d.acti
     | some _ => rfl
     | none => simp [hreop]
   have hcsa : crossingSynAck p r = false := by
-    unfold crossingSynAck
+    apply crossingSynAck_false_of_tests
+    unfold crossingSynAckTests
     cases (txs p).find? (·.seg.isInitialSyn) <;> cases (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
       simp [hreop]
   have hsynAck : (withPrefix (p ++ [.received r])).findSome? (fun pe =>

@@ -2232,6 +2232,83 @@ on the active side). IRS, RCV.NXT, TS.Recent and SendMSS start from it
 def peerSyn (tr : List Event) : Option Rx :=
   (rxs tr).find? fun r => r.seg.isSyn && r.d.action == .process
 
+/-- The send variables: ISS, SND.NXT, SND.UNA, SND.WND with SND.WL1 and
+SND.WL2 (once set), and MAX.SND.WND (§3.3.1, §3.10.7.4). -/
+structure SndState where
+  iss : Option UInt32
+  nxt : UInt32
+  una : UInt32
+  /-- Once a processed ACK covers our SYN, establishment remains true
+  across later sequence cycles (RFC 9293 §3.10.7.3–§3.10.7.4; RFC 7323 §5). -/
+  synAcked : Bool := false
+  /-- (SND.WL1, SND.WL2, SND.WND in octets). -/
+  wnd : Option (UInt32 × UInt32 × Nat)
+  /-- The effective send width: octets from SND.UNA to the right edge of the
+  last adopted window, 0 once SND.UNA reaches or passes that edge. A window
+  update sets it to SND.WND; an ACK that moves SND.UNA without updating the
+  window takes the octets acknowledged off it, saturating at 0, so the edge
+  stays where the peer put it however far SND.UNA moves (§3.8.6, MUST-34). -/
+  effWnd : Nat := 0
+  maxWnd : Nat
+deriving DecidableEq, Repr
+
+def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, maxWnd := 0 }
+
+/- RFC 9293 §3.8.4, verbatim:
+
+  To confirm that an idle connection is still active, these
+  implementations send a probe segment designed to elicit a response
+  from the TCP peer.  Such a segment generally contains SEG.SEQ =
+  SND.NXT-1 and may or may not contain one garbage octet of data.  If
+-/
+
+/-- RFC 9293 §3.8.4: a keep-alive probes the preceding sequence position
+    with zero or one garbage octet (never SYN, FIN, RST, or URG). It cannot
+    extend or rewrite the stream. Idle scheduling is `KeepAliveOk`
+    (`TcpProtoSpec.Endpoint`). -/
+def keepAliveForm (st : SndState) (s : Segment) : Bool :=
+  st.synAcked && st.una == st.nxt && s.header.flags.ack &&
+    !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst && !s.header.flags.urg &&
+    s.header.seq == st.nxt - 1 && decide (s.data.length ≤ 1)
+
+/-- The sequence number a FIN occupies: the last of the segment. -/
+def finSeqOf (s : Segment) : UInt32 := s.header.seq + UInt32.ofNat (s.segLen - 1)
+
+/-- The sequence number of this side's FIN, once sent. -/
+def ourFinSeq (tr : List Event) : Option UInt32 :=
+  ((txs tr).find? fun t => t.seg.header.flags.fin && !t.seg.header.flags.rst).map (finSeqOf ·.seg)
+
+/-- One log entry's effect on the part of the send variables that does not
+read the agreement: ISS, SND.NXT, SND.UNA and the latch that our SYN was
+acknowledged. These fields of `sndStep` change exactly so
+(`ourSynAcked_eq`); the send window, which `sndStep` scales by the agreed
+shift, is left alone. -/
+def synAckStep (st : SndState) (pe : List Event × Event) : SndState :=
+  match pe.2 with
+  | .sent t =>
+    if t.seg.header.flags.rst || keepAliveForm st t.seg then st
+    else
+      let e := t.seg.header.seq + UInt32.ofNat t.seg.segLen
+      match st.iss with
+      | none =>
+        if t.seg.isSyn then { st with iss := some t.seg.header.seq, nxt := e, una := t.seg.header.seq }
+        else st
+      | some _ => { st with nxt := if lt32 st.nxt e then e else st.nxt }
+  | .received r =>
+    if r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome then
+      let ak := r.seg.header.ack
+      let advances := lt32 st.una ak && le32 ak st.nxt
+      { st with
+        una := if advances then ak else st.una
+        synAcked := st.synAcked || (st.iss == some st.una && advances) }
+    else st
+  | _ => st
+
+/-- A processed ACK has acknowledged our SYN: `(sndState a tr).synAcked`
+for every agreement `a` (`ourSynAcked_eq`). -/
+def ourSynAcked (tr : List Event) : Bool :=
+  ((withPrefix tr).foldl synAckStep SndState.init).synAcked
+
 /-- A processed ACK has completed this side of a simultaneous open
 (RFC 9293 §3.10.7.4). Once this happens, later SYNACKs cannot negotiate a
 previously absent timestamp option (RFC 7323 §3.2). -/
@@ -2249,8 +2326,13 @@ def crossingAckSeen (p : List Event) : Bool :=
 Its SYN repeats the peer ISN, so normal TCP may answer the duplicate with
 an ACK; it still supplies the handshake timestamp. The ACK must cover
 our actually sent SYN, without acknowledging unsent SYN data, and no
-PAWS rejection or completed handshake may be bypassed. -/
-def crossingSynAck (p : List Event) (x : Rx) : Bool :=
+PAWS rejection or completed handshake may be bypassed. It exists only while
+this side is in SYN-RECEIVED: no FIN sent and our SYN not yet acknowledged.
+In a synchronized state a SYN is answered with an ACK and changes nothing
+(RFC 9293 §3.10.7.4 fourth check, RFC 5961 §4.2;
+`crossingSynAck_false_of_synchronized`). These are its tests; `crossingSynAck`
+adds that it is the first one. -/
+def crossingSynAckTests (p : List Event) (x : Rx) : Bool :=
   match (txs p).find? (·.seg.isInitialSyn),
       (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
   | some ours, some theirs =>
@@ -2262,8 +2344,33 @@ def crossingSynAck (p : List Event) (x : Rx) : Bool :=
     le32 x.seg.header.ack (ours.seg.header.seq + UInt32.ofNat len) &&
     !crossingAckSeen p &&
     x.d.verdict != .rejectSendAck && x.d.verdict != .dropMissingTs &&
-    (x.d.action == .process || x.d.action == .replyAck)
+    (x.d.action == .process || x.d.action == .replyAck) &&
+    (ourFinSeq p).isNone && !ourSynAcked p
   | _, _ => false
+
+/-- A received <SYN,ACK> that counts as the peer's handshake <SYN,ACK>:
+processed, or meeting the crossing tests at its own prefix. -/
+def handshakeSynAckTest (pe : List Event × Event) : Bool :=
+  match pe.2 with
+  | .received r => r.seg.isSynAck && (r.d.action == .process || crossingSynAckTests pe.1 r)
+  | _ => false
+
+/-- A crossing SYN,ACK: the crossing tests, and it is the first one. No
+<SYN,ACK> of the peer has counted yet (`peerSyns p` holds none,
+`crossingSynAck_eq_peerSyns`). A retransmitted copy of the crossing
+SYN,ACK repeats a SYN already received: it is a duplicate SYN, answered by
+the fourth check (RFC 9293 §3.10.7.4) and negotiating nothing. -/
+def crossingSynAck (p : List Event) (x : Rx) : Bool :=
+  crossingSynAckTests p x && !(withPrefix p).any handshakeSynAckTest
+
+theorem crossingSynAck_false_of_tests {p : List Event} {x : Rx}
+    (h : crossingSynAckTests p x = false) : crossingSynAck p x = false := by
+  unfold crossingSynAck; rw [h]; rfl
+
+theorem crossingSynAckTests_of {p : List Event} {x : Rx}
+    (h : crossingSynAck p x = true) : crossingSynAckTests p x = true := by
+  unfold crossingSynAck at h
+  exact ((Bool.and_eq_true _ _).mp h).1
 
 /-- The peer's handshake SYN segments (RFC 7323 §2.3, §3.2).
 A recognized crossed SYNACK can supply timestamp negotiation even when
@@ -3090,44 +3197,6 @@ def lastRcvNxtSent (tr : List Event) : Option UInt32 :=
   ((txs tr).filter fun t => t.seg.header.flags.ack && !t.seg.header.flags.rst).getLast?.map
     (·.seg.header.ack)
 
-/-- The send variables: ISS, SND.NXT, SND.UNA, SND.WND with SND.WL1 and
-SND.WL2 (once set), and MAX.SND.WND (§3.3.1, §3.10.7.4). -/
-structure SndState where
-  iss : Option UInt32
-  nxt : UInt32
-  una : UInt32
-  /-- Once a processed ACK covers our SYN, establishment remains true
-  across later sequence cycles (RFC 9293 §3.10.7.3–§3.10.7.4; RFC 7323 §5). -/
-  synAcked : Bool := false
-  /-- (SND.WL1, SND.WL2, SND.WND in octets). -/
-  wnd : Option (UInt32 × UInt32 × Nat)
-  /-- The effective send width: octets from SND.UNA to the right edge of the
-  last adopted window, 0 once SND.UNA reaches or passes that edge. A window
-  update sets it to SND.WND; an ACK that moves SND.UNA without updating the
-  window takes the octets acknowledged off it, saturating at 0, so the edge
-  stays where the peer put it however far SND.UNA moves (§3.8.6, MUST-34). -/
-  effWnd : Nat := 0
-  maxWnd : Nat
-deriving DecidableEq, Repr
-
-def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, maxWnd := 0 }
-
-/- RFC 9293 §3.8.4, verbatim:
-
-  To confirm that an idle connection is still active, these
-  implementations send a probe segment designed to elicit a response
-  from the TCP peer.  Such a segment generally contains SEG.SEQ =
-  SND.NXT-1 and may or may not contain one garbage octet of data.  If
--/
-
-/-- RFC 9293 §3.8.4: a keep-alive probes the preceding sequence position
-    with zero or one garbage octet (never SYN, FIN, RST, or URG). It cannot
-    extend or rewrite the stream. Idle scheduling is `KeepAliveOk`
-    (`TcpProtoSpec.Endpoint`). -/
-def keepAliveForm (st : SndState) (s : Segment) : Bool :=
-  st.synAcked && st.una == st.nxt && s.header.flags.ack &&
-    !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst && !s.header.flags.urg &&
-    s.header.seq == st.nxt - 1 && decide (s.data.length ≤ 1)
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -3402,12 +3471,6 @@ deriving DecidableEq, Repr
   CLOSED -  represents no connection state at all.
 -/
 
-/-- The sequence number a FIN occupies: the last of the segment. -/
-def finSeqOf (s : Segment) : UInt32 := s.header.seq + UInt32.ofNat (s.segLen - 1)
-
-/-- The sequence number of this side's FIN, once sent. -/
-def ourFinSeq (tr : List Event) : Option UInt32 :=
-  ((txs tr).find? fun t => t.seg.header.flags.fin && !t.seg.header.flags.rst).map (finSeqOf ·.seg)
 
 /- RFC 9293 §3.10.4, verbatim:
 
@@ -3423,6 +3486,89 @@ def phase (a : Agreed) (tr : List Event) : Phase :=
   else if (peerSyn tr).isSome then .synReceived
   else if (ourSyns tr).isEmpty then .start
   else .synSent
+
+/-- `synAckStep` moves ISS, SND.NXT, SND.UNA and the acknowledged-SYN latch
+as `sndStep` does. -/
+theorem synAckStep_agrees (a : Agreed) (st st' : SndState) (pe : List Event × Event)
+    (h1 : st.iss = st'.iss) (h2 : st.nxt = st'.nxt) (h3 : st.una = st'.una)
+    (h4 : st.synAcked = st'.synAcked) :
+    (synAckStep st pe).iss = (sndStep a st' pe).iss ∧
+      (synAckStep st pe).nxt = (sndStep a st' pe).nxt ∧
+      (synAckStep st pe).una = (sndStep a st' pe).una ∧
+      (synAckStep st pe).synAcked = (sndStep a st' pe).synAcked := by
+  have hk : ∀ seg, keepAliveForm st seg = keepAliveForm st' seg := by
+    intro seg; unfold keepAliveForm; rw [h2, h3, h4]
+  obtain ⟨pre, e⟩ := pe
+  cases e with
+  | sent t =>
+    simp only [synAckStep, sndStep, hk]
+    by_cases hc : (t.seg.header.flags.rst || keepAliveForm st' t.seg) = true
+    · simp only [hc, ↓reduceIte]; exact ⟨h1, h2, h3, h4⟩
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      rw [h1]
+      cases hi : st'.iss with
+      | none =>
+        by_cases hs : t.seg.isSyn = true
+        · simp [hs, h4]
+        · simp [hs, h1, h2, h3, h4]
+      | some _ => simp [h2, h3, h4]
+  | received r =>
+    simp only [synAckStep, sndStep]
+    rw [h1, h2, h3, h4]
+    by_cases c1 : (r.d.action == .process && r.seg.header.flags.ack && st'.iss.isSome) = true
+    · simp only [c1, ↓reduceIte]; simp
+    · simp only [c1, Bool.false_eq_true, ↓reduceIte]
+      split <;> exact ⟨h1, h2, h3, h4⟩
+  | _ => exact ⟨h1, h2, h3, h4⟩
+
+/-- `ourSynAcked` is the acknowledged-SYN latch of `sndState`, whatever the
+agreement. -/
+theorem ourSynAcked_eq (a : Agreed) (tr : List Event) :
+    ourSynAcked tr = (sndState a tr).synAcked := by
+  unfold ourSynAcked sndState
+  have hgen : ∀ (l : List (List Event × Event)) (st st' : SndState),
+      st.iss = st'.iss → st.nxt = st'.nxt → st.una = st'.una → st.synAcked = st'.synAcked →
+      (l.foldl synAckStep st).synAcked = (l.foldl (sndStep a) st').synAcked := by
+    intro l
+    induction l with
+    | nil => intro st st' _ _ _ h4; exact h4
+    | cons pe rest ih =>
+      intro st st' h1 h2 h3 h4
+      obtain ⟨g1, g2, g3, g4⟩ := synAckStep_agrees a st st' pe h1 h2 h3 h4
+      exact ih _ _ g1 g2 g3 g4
+  exact hgen _ _ _ rfl rfl rfl rfl
+
+/-- A crossing SYN,ACK is a SYN-RECEIVED notion: on a synchronized log no
+SYN,ACK crosses (RFC 9293 §3.10.7.4 fourth check, RFC 5961 §4.2). -/
+theorem crossingSynAck_false_of_synchronized (a : Agreed) (p : List Event) (x : Rx)
+    (h : phase a p = .synchronized) : crossingSynAck p x = false := by
+  have hcase : established a p = true ∨ (ourFinSeq p).isSome = true := by
+    unfold phase at h
+    split at h
+    · rename_i hc
+      simp only [Bool.or_eq_true, Bool.and_eq_true] at hc
+      rcases hc with he | ⟨_, hf⟩
+      · exact Or.inl he
+      · exact Or.inr hf
+    · exfalso
+      split at h
+      · cases h
+      · split at h <;> cases h
+  have hg : ((ourFinSeq p).isNone && !ourSynAcked p) = false := by
+    rcases hcase with he | hf
+    · unfold established at he
+      simp only [Bool.and_eq_true] at he
+      rw [ourSynAcked_eq a, he.2]; simp
+    · cases hq : ourFinSeq p with
+      | none => rw [hq] at hf; cases hf
+      | some _ => rfl
+  unfold crossingSynAck crossingSynAckTests
+  split
+  · cases hA : (ourFinSeq p).isNone <;> cases hB : ourSynAcked p <;> simp_all
+  · rfl
+
+#print axioms ourSynAcked_eq
+#print axioms crossingSynAck_false_of_synchronized
 
 /-- The states §3.10.7.4 covers ("Other States"). -/
 def synced (a : Agreed) (tr : List Event) : Bool :=

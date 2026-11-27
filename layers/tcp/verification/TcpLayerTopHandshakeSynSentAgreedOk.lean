@@ -48,7 +48,8 @@ theorem peerSyn_snoc_syn {p : List Event} {x : Rx} (hp : NoProc p)
 /-- Before any processed segment, no received segment is a crossed SYNACK. -/
 private theorem crossingSynAck_noProc {p : List Event} (hp : NoProc p) (r : Rx) :
     crossingSynAck p r = false := by
-  unfold crossingSynAck
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
   rw [find_process_none hp (fun r => r.seg.isInitialSyn)]
   cases (txs p).find? (·.seg.isInitialSyn) <;> rfl
 

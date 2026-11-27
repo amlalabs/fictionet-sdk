@@ -46,13 +46,13 @@ def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState)
     incarnation.retrans.first_handoff := .None
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize }
-    early := { c.early with len := 0#usize }
+    early := { c.early with len := 0#usize, dropped := 0#u64 }
     incarnation.keep_alive_at := seq.FAR
     incarnation.user_timeout_at := seq.FAR
     incarnation.tw_at_far := false
     reports := { c.reports with close := .Refused, pending := true }
     reopen := rs
-    sacked := { c.sacked with len := 0#usize } }
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
 
 end TcpLayerTopHandshakeSynRecvClassifyEnv
 
@@ -90,89 +90,76 @@ private theorem opened_self (c : conn.Conn B E) (hst : c.state = .SynReceived) (
     ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := o } : conn.Conn B E) = c := by
   rw [← hst, ← ho]
 
-/-- `arrive_open_syn` on a `SYN-RECEIVED` row. `pos` is SEG.SEQ lifted near
-RCV.NXT. -/
+/-- The challenge-path crossing mark on a SYN-RECEIVED row: the row
+unchanged, or marked `Arrived` when the segment carries an ACK, the challenge
+ACK is due, the crossing is awaited, SEG.SEQ is the peer's ISN and SEG.ACK
+covers our SYN (`crossing_syn_ack_challenged`). -/
+theorem crossing_challenged_run (c : conn.Conn B E) (sg : arrive.Seg)
+    (hI : c.incarnation.send.iss.val < 2 ^ 62) :
+    ∃ c0, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
+      (c0 = c ∨ ((TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true ∧
+        conn.Conn.challenge_ack_due iR iM eR eM c = ok true ∧
+        c.incarnation.state = .SynReceived ∧ c.incarnation.send_cold.crossing = .Awaited ∧
+        seq.wire c.incarnation.recv.irs = ok sg.seq ∧
+        ∃ ack, seq.lift_seq c.incarnation.send.iss sg.ack = ok ack ∧
+          c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max ∧
+          c0 = { c with incarnation.send_cold := { c.incarnation.send_cold with crossing := .Arrived } })) := by
+  obtain ⟨due, hdue, eq⟩ := TcpLayerArrive.crossing_challenged_eq iR iM eR eM c sg
+  rw [eq]
+  cases hack : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack <;> cases due
+  all_goals simp only [Bool.false_and, Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
+  · exact ⟨c, rfl, Or.inl rfl⟩
+  · exact ⟨c, rfl, Or.inl rfl⟩
+  · exact ⟨c, rfl, Or.inl rfl⟩
+  · obtain ⟨out, run, cases⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM c sg hI
+    refine ⟨out, run, ?_⟩
+    rcases cases with same | ⟨st, aw, peer, ack, lifted, lo, hi, shape⟩
+    · exact Or.inl same
+    · exact Or.inr ⟨trivial, hdue, st, aw, peer, ack, lifted, lo, hi, shape⟩
+
+/-- `arrive_open_syn` on a `SYN-RECEIVED` row (RFC 9293 section 3.10.7.4,
+fourth check): a row reopened from TIME-WAIT goes back to it, a passive one
+back to LISTEN; an active row takes the challenge-path crossing mark, then the
+rate-limited challenge ACK (RFC 5961 sections 4.2, 7). -/
 theorem arrive_open_syn_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
-    (hst : c.state = .SynReceived) (hR2 : c.recv.next.val < 2 ^ 62) :
-    ∃ pos : U64, seq.lift_seq c.recv.next sg.seq = ok pos ∧
-      (c.reopen.from_tw = true → c.reopen.saved.isSome = true →
-        (c.recv.next.val ≤ pos.val →
-          ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' ∧
-            arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (true, c')) ∧
-        (pos.val < c.recv.next.val →
-          arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (false, c))) ∧
-      (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.opened = .Passive →
-        (c.recv.next.val ≤ pos.val →
-          ∃ rs : conn.ReopenState,
-            arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (true, listenRow c rs) ∧
-            rs.from_tw = false ∧ rs.saved = none) ∧
-        (pos.val < c.recv.next.val →
-          arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (false, c))) ∧
-      (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.opened = .Active →
-        ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
-          arrive.Conn.arrive_open_syn iR iM eR eM c sg =
-            ok (true, if c1.ack_owed then { c1 with owes := true } else c1)) := by
-  obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next sg.seq hR2)
-  have hrun : arrive.Conn.arrive_open_syn iR iM eR eM c sg =
-      (if c.reopen.from_tw && c.reopen.saved.isSome then
-        if pos ≥ c.recv.next then do
-          let self1 ← arrive.Conn.restore_time_wait iR iM eR eM c
-          ok (true, self1)
-        else ok (false, c)
-      else do
-        let (o, b1) ← match c.opened with
-          | conn.Opened.Active => ok (conn.Opened.Active, false)
-          | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-        if b1 then
-          if pos ≥ c.recv.next then do
-            let self1 ← arrive.Conn.listen_again iR iM eR eM
-              { c with incarnation.state := conn.State.SynReceived, incarnation.opened := o }
-            ok (true, self1)
-          else ok (false, { c with incarnation.state := conn.State.SynReceived, incarnation.opened := o })
-        else do
-          let self1 ← conn.Conn.owe_challenge_ack iR iM eR eM
-            { c with incarnation.state := conn.State.SynReceived, incarnation.opened := o }
-          if self1.ack_owed then ok (true, { self1 with owes := true })
-          else ok (true, self1)) := by
-    unfold arrive.Conn.arrive_open_syn
-    rw [hpos, bind_ok]
-    simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst,
-      TcpLayerTier1.reopen_has_saved_eq]
-    rfl
-  refine ⟨pos, hpos, fun hft hact => ⟨fun hle => ?_, fun hlt => ?_⟩,
-    fun hn hop => ⟨fun hle => ?_, fun hlt => ?_⟩, fun hn hop => ?_⟩
+    (hst : c.state = .SynReceived) :
+    (c.reopen.from_tw = true → c.reopen.saved.isSome = true →
+      ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' ∧
+        arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok c') ∧
+    (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.opened = .Passive →
+      ∃ rs : conn.ReopenState,
+        arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (listenRow c rs) ∧
+        rs.from_tw = false ∧ rs.saved = none) ∧
+    (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) → c.opened = .Active →
+      ∀ c0, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 →
+      ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
+        arrive.Conn.arrive_open_syn iR iM eR eM c sg =
+          ok (if c1.ack_owed then { c1 with owes := true } else c1)) := by
+  refine ⟨fun hft hact => ?_, fun hn hop => ?_, fun hn hop c0 hc0 => ?_⟩
   · obtain ⟨saved, present⟩ := Option.isSome_iff_exists.mp hact
     obtain ⟨_, hrtw, _⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c saved present
     refine ⟨_, hrtw, ?_⟩
-    rw [hrun]
-    have hge : pos ≥ c.recv.next := hle
-    simp only [hft, hact, Bool.and_self, ↓reduceIte, hge, hrtw, bind_ok]
-  · rw [hrun]
-    have hge : ¬ (pos ≥ c.recv.next) := fun h => by have : c.recv.next.val ≤ pos.val := h; omega
-    simp only [hft, hact, Bool.and_self, ↓reduceIte, hge]
+    unfold arrive.Conn.arrive_open_syn
+    simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst,
+      TcpLayerTier1.reopen_has_saved_eq, hft, hact, Bool.and_self, hrtw]
   · obtain ⟨rs, hla, hft, hsa⟩ := listen_again_row_spec iR iM eR eM c
     refine ⟨rs, ?_, hft, hsa⟩
     have hb : (c.reopen.from_tw && c.reopen.saved.isSome) = false :=
       Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
-    have hge : pos ≥ c.recv.next := hle
-    rw [hrun]
-    simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair, hge,
-      opened_self c hst _ hop, hla]
+    unfold arrive.Conn.arrive_open_syn
+    simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst,
+      TcpLayerTier1.reopen_has_saved_eq, hb, Bool.false_eq_true, hop, opened_self c hst _ hop, hla]
   · have hb : (c.reopen.from_tw && c.reopen.saved.isSome) = false :=
       Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
-    have hge : ¬ (pos ≥ c.recv.next) := fun h => by have : c.recv.next.val ≤ pos.val := h; omega
-    rw [hrun]
-    simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair, hge,
-      opened_self c hst _ hop]
-  · have hb : (c.reopen.from_tw && c.reopen.saved.isSome) = false :=
-      Bool.eq_false_iff.mpr fun h => hn ((Bool.and_eq_true _ _).mp h)
-    obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
+    obtain ⟨c1, hc1, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c0
     refine ⟨c1, hc1, ?_⟩
-    rw [hrun]
-    simp only [hb, Bool.false_eq_true, ↓reduceIte, hop, bind_ok, uncurry_apply_pair,
-      opened_self c hst _ hop, hc1]
-    cases c1.ack_owed <;> rfl
+    unfold arrive.Conn.arrive_open_syn
+    simp only [hst, bind_ok, uncurry_apply_pair, ↓reduceIte, state_self c hst,
+      TcpLayerTier1.reopen_has_saved_eq, hb, Bool.false_eq_true, hop, opened_self c hst _ hop,
+      hc0, hc1]
+    show _ = ok (if c1.incarnation.ack_owed = true then _ else c1)
+    cases c1.incarnation.ack_owed <;> rfl
 
 /-- The successful native reset selects the saved connection, LISTEN, or
 the flushed active row, with the mask from that actual branch. -/
@@ -232,8 +219,8 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       let drained := { initial with
         send_buffer := { initial.send_buffer with start := 0#usize, len := 0#usize }
         recv_buffer := { initial.recv_buffer with start := 0#usize, len := 0#usize }
-        early := { initial.early with len := 0#usize }
-        sacked := { initial.sacked with len := 0#usize } }
+        early := { initial.early with len := 0#usize, dropped := 0#u64 }
+        sacked := { initial.sacked with len := 0#usize, dropped := 0#u64 } }
       obtain ⟨mask, refresh, md, hs⟩ :=
         TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM drained
       change Std.bind (conn.Conn.refresh_cold_mask iR iM eR eM drained)
@@ -253,5 +240,9 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
 `accept_ack` call on an advancing ACK. -/
 abbrev arrive_ack_with_syn_recv_spec :=
   @TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
+
+#print axioms crossing_challenged_run
+#print axioms arrive_open_syn_syn_recv_spec
+#print axioms reset_syn_recv_spec
 
 end TcpLayerTopHandshakeSynRecvClassifyAck

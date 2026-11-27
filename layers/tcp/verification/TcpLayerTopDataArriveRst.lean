@@ -36,7 +36,8 @@ open TcpLayerArrive (ok_inj le32_nat lt32_nat ofNat32)
 theorem crossingSynAck_false_of_reset (p : List Event) (x : Rx)
     (hrst : x.d.action = .reset) :
     crossingSynAck p x = false := by
-  unfold crossingSynAck
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
   cases (txs p).find? (·.seg.isInitialSyn) with
   | none => rfl
   | some _ =>
