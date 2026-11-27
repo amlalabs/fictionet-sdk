@@ -13,7 +13,7 @@ public import FictionetEngineDns.Groups.slots_Slots_find_from_loop
 public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.tick_Config_source_for_loop
-public import FictionetEngineDns.Groups.tick_Dns_udp_route_loop
+public import FictionetEngineDns.Groups.lookup_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -109,23 +109,29 @@ def tick.Dns.service_udp
   Result (Bool × (Dns L S A C Q P X))
   := do
   let p ← Array.index_usize self.lookups.rows slot
-  let b ← tick.has_route p self.config all_in
-  if b
-  then
-    match self.draw with
-    | none => ok (false, self)
-    | some p1 =>
-      let (id, port) := p1
-      let o ← tick.Dns.udp_route self slot all_in id port
-      match o with
-      | none => ok (false, { self with draw := none })
-      | some p2 =>
-        let (server, route) := p2
-        let delay ← tick.Dns.route_delay self route
-        let self1 ← tick.Dns.send self slot server route id delay all_in
-        ok (false, self1)
-  else
+  let o ← tick.udp_wait p self.config all_in
+  match o with
+  | none =>
     let self1 ← tick.Dns.finish self «at» Failure.Exhausted
     ok (true, self1)
+  | some time =>
+    if time > self.now
+    then
+      let (p1, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
+      let a := index_mut_back { p1 with next := time }
+      ok (false, { self with lookups := { self.lookups with rows := a } })
+    else
+      match self.draw with
+      | none => ok (false, self)
+      | some p1 =>
+        let (id, port) := p1
+        let o1 ← tick.Dns.udp_route self slot all_in id port
+        match o1 with
+        | none => ok (false, { self with draw := none })
+        | some p2 =>
+          let (server, route) := p2
+          let delay ← tick.Dns.route_delay self route
+          let self1 ← tick.Dns.send self slot server route id delay all_in
+          ok (false, self1)
 
 end fictionet_engine_dns

@@ -39,14 +39,14 @@ def tick.open_choice_loop
   Std.Usize} (l : Lookup S) (n : names.Name) (a : Array Attempt A)
   (i : Std.Usize) (i1 : Std.U64) (a1 : Array Std.U8 S) (i2 : Std.Usize)
   (a2 : Array Sent A) (i3 : Std.Usize) (a3 : Array Std.U32 S)
-  (a4 : Array Std.U32 S) (i4 : Std.U64) (i5 : Std.U32) (b : Bool) (b1 : Bool)
-  (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8) (i7 : Std.U32) (i8 : Std.U64)
-  (i9 : Std.U32) (i10 : Std.U16) (i11 : Std.U32) (i12 : Std.U32)
-  (retry : Std.U32) (i13 : Std.U64) (i14 : Std.U64) (a5 : Array Endpoint P)
-  (i15 : Std.Usize) (a6 : Array Std.U16 X) (i16 : Std.Usize)
-  (a7 : Array Address P) (i17 : Std.Usize) (opening : Array Open C)
-  (opening_count : Std.Usize) (all_in : Bool) (retry1 : Std.U32)
-  (count : Std.Usize) (server : Std.Usize) :
+  (a4 : Array Std.U32 S) (i4 : Std.U64) (a5 : Array Std.U64 S) (i5 : Std.U32)
+  (b : Bool) (b1 : Bool) (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8)
+  (i7 : Std.U32) (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U16) (i11 : Std.U32)
+  (i12 : Std.U32) (retry : Std.U32) (i13 : Std.U64) (i14 : Std.U64)
+  (a6 : Array Endpoint P) (i15 : Std.Usize) (a7 : Array Std.U16 X)
+  (i16 : Std.Usize) (a8 : Array Address P) (i17 : Std.Usize)
+  (opening : Array Open C) (opening_count : Std.Usize) (all_in : Bool)
+  (retry1 : Std.U32) (count : Std.Usize) (server : Std.Usize) :
   Result tick.OpenChoice
   := do
   if server < count
@@ -68,6 +68,7 @@ def tick.open_choice_loop
             udp_sends := a3,
             tcp_sends := a4,
             next := i4,
+            server_next := a5,
             remaining := i5,
             tcp := b,
             edns := b1,
@@ -97,38 +98,38 @@ def tick.open_choice_loop
                 retry_limit := retry,
                 tcp_wait := i13,
                 server_idle := i14,
-                sources := a5,
+                sources := a6,
                 source_count := i15,
-                excluded := a6,
+                excluded := a7,
                 excluded_count := i16,
-                unicast := a7,
+                unicast := a8,
                 unicast_count := i17
               } remote wanted
           if source < P
           then
             if source < i15
             then
-              let «local» ← Array.index_usize a5 source
+              let «local» ← Array.index_usize a6 source
               ok (tick.OpenChoice.Open «local» remote)
             else
               let server1 ← server + 1#usize
-              tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6
-                b2 o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17
+              tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1
+                i6 b2 o i7 i8 i9 i10 i11 i12 retry i13 i14 a6 i15 a7 i16 a8 i17
                 opening opening_count all_in retry1 count server1
           else
             let server1 ← server + 1#usize
-            tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2
-              o i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
-              opening_count all_in retry1 count server1
+            tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6
+              b2 o i7 i8 i9 i10 i11 i12 retry i13 i14 a6 i15 a7 i16 a8 i17
+              opening opening_count all_in retry1 count server1
       else
         let server1 ← server + 1#usize
-        tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
-          i7 i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
+        tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6 b2
+          o i7 i8 i9 i10 i11 i12 retry i13 i14 a6 i15 a7 i16 a8 i17 opening
           opening_count all_in retry1 count server1
     else
       let server1 ← server + 1#usize
-      tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o i7
-        i8 i9 i10 i11 i12 retry i13 i14 a5 i15 a6 i16 a7 i17 opening
+      tick.open_choice_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6 b2 o
+        i7 i8 i9 i10 i11 i12 retry i13 i14 a6 i15 a7 i16 a8 i17 opening
         opening_count all_in retry1 count server1
   else ok tick.OpenChoice.Nothing
 partial_fixpoint
@@ -145,9 +146,9 @@ def tick.open_choice
   tick.open_choice_loop pending.request pending.current pending.attempts
     pending.attempt_count pending.removed pending.round pending.round_count
     pending.sent pending.sent_count pending.udp_sends pending.tcp_sends
-    pending.next pending.remaining pending.tcp pending.edns pending.udp_size
-    pending.middle_size_tried pending.preferred config.work_limit
-    config.max_retained config.max_lookups config.udp_receive
+    pending.next pending.server_next pending.remaining pending.tcp pending.edns
+    pending.udp_size pending.middle_size_tried pending.preferred
+    config.work_limit config.max_retained config.max_lookups config.udp_receive
     config.udp_minimum config.no_history config.retry_limit config.tcp_wait
     config.server_idle config.sources config.source_count config.excluded
     config.excluded_count config.unicast config.unicast_count opening

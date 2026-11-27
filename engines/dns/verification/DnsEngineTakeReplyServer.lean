@@ -313,7 +313,7 @@ theorem take_reply_unfold {B : Type} {L S A C Q P X R : Std.Usize}
           let s ← tick.Dns.finish self at_ Failure.Truncated
           ok (reply.Taken.Ended, s)
       | .Tcp => reply.Dns.again_over_tcp self at_ slot k
-      | .EdnsFailure => reply.Dns.again_classic self at_ slot
+      | .EdnsFailure => reply.Dns.again_classic self at_ slot k
       | .ServerFault => do
           let i ← message.Message.id octInst msg
           let s ← retry.Dns.server_fault self at_ slot k route i
@@ -343,16 +343,57 @@ theorem again_over_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P 
   simp only [hidx, bind_ok, bind_tc_ok, DnsEngineTakeReplyServer.server_count_spec, hn,
     ↓reduceIte]
 
+/-- Writing a row back as it is leaves the rows as they are. -/
+theorem set_same {S A L : Std.Usize} (rows : Aeneas.Std.Array (Pending S A) L) (slot : Std.Usize)
+    (p : Pending S A) (hrow : rows.val[slot.val]? = some p) :
+    Aeneas.Std.Array.set rows slot p = rows := by
+  apply Aeneas.Std.Array.ext
+  have hlt := (List.getElem?_eq_some_iff.mp hrow).1
+  have hp := (List.getElem?_eq_some_iff.mp hrow).2
+  simp only [Aeneas.Std.Array.set_val_eq]
+  rw [← hp]
+  exact List.set_getElem_self hlt
+
+/-- `replied` for server `k` of the row `p` in slot `slot`: the row's
+`server_next` at `k` becomes the clock when `k` is below `S`, and nothing
+else changes. -/
+theorem replied_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+    (slot k : Std.Usize) (p : Pending S A) (hrow : self.lookups.rows.val[slot.val]? = some p) :
+    ∃ sn, reply.Dns.replied self slot k = ok { self with
+        lookups := { self.lookups with
+          rows := Aeneas.Std.Array.set self.lookups.rows slot { p with server_next := sn } } } ∧
+      (k.val < S.val → sn.val = p.server_next.val.set k.val self.now) ∧
+      (¬ k.val < S.val → sn = p.server_next) := by
+  unfold reply.Dns.replied
+  by_cases hk : k < S
+  · have hkv : k.val < S.val := by scalar_tac
+    obtain ⟨hsl, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
+    have hmut : Array.index_mut_usize self.lookups.rows slot =
+        ok (p, Aeneas.Std.Array.set self.lookups.rows slot) := by
+      unfold Array.index_mut_usize
+      simp only [hidx, bind_ok, bind_tc_ok]
+    obtain ⟨sn, hsn, hsnv⟩ := ok_of_spec
+      (Array.update_spec p.server_next k self.now (by scalar_tac))
+    refine ⟨sn, ?_, fun _ => by rw [hsnv]; simp [Aeneas.Std.Array.set], fun h => absurd hkv h⟩
+    simp only [hk, ↓reduceIte, hmut, hsn, bind_ok, bind_tc_ok, Aeneas.Std.uncurry_apply_pair]
+  · refine ⟨p.server_next, ?_, fun h => absurd h (by scalar_tac), fun _ => rfl⟩
+    simp only [hk, ↓reduceIte]
+    have : ({ p with server_next := p.server_next } : Pending S A) = p := rfl
+    rw [this, set_same _ slot p hrow]
+
 /-- `again_classic`: `retryClassic` when the lookup sent OPT and may go on
-without it; otherwise the lookup ends (`EdnsUnavailable`). -/
+without it, and the server `k` that replied may be asked at once
+(`replied`); otherwise the lookup ends (`EdnsUnavailable`). -/
 theorem again_classic_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
-    (at_ slot : Std.Usize) (p : Pending S A)
+    (at_ slot k : Std.Usize) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) :
     (p.edns = true → p.request.edns = .Optional →
-      reply.Dns.again_classic self at_ slot =
-        (do let s ← retry.Dns.retry_classic self slot; ok (reply.Taken.Again, s))) ∧
+      reply.Dns.again_classic self at_ slot k =
+        (do let s ← retry.Dns.retry_classic self slot
+            let s2 ← reply.Dns.replied s slot k
+            ok (reply.Taken.Again, s2))) ∧
     (¬ (p.edns = true ∧ p.request.edns = .Optional) →
-      reply.Dns.again_classic self at_ slot =
+      reply.Dns.again_classic self at_ slot k =
         (do let s ← tick.Dns.finish self at_ Failure.EdnsUnavailable; ok (reply.Taken.Ended, s))) := by
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
   unfold reply.Dns.again_classic
@@ -368,7 +409,7 @@ theorem server_fault_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
     (hat : at_.val < self.lookups.count.val) (hcnt : self.lookups.count.val ≤ L.val)
-    (hac : p.attempt_count.val ≤ A.val) (hk : k.val < 64) (hrc : p.round_count.val ≤ S.val)
+    (hk : k.val < 64) (hrc : p.round_count.val ≤ S.val)
     (hout : QueueProofs.Holds self.output xs)
     (hcred : 2 * p.remaining.val + 1 ≤ self.client_credits.val) :
     ((∃ j, j < (if p.request.server_count < S then p.request.server_count else S).val ∧
@@ -406,7 +447,7 @@ theorem server_fault_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     simp only [hrm', bind_ok, bind_tc_ok, hc, ↓reduceIte, hca, s1, p1,
       DnsEngineTakeReplyRetry.set_set]
   · obtain ⟨self', hfin, -, -, -, -, -, -, hc', -⟩ := DnsEngineTakeReplyRetry.finish_spec self at_
-      slot Failure.NoServers p xs hslot hrow hat hcnt hac hout hcred
+      slot Failure.NoServers p xs hslot hrow hat hcnt hout hcred
     refine ⟨self', ?_, hc'⟩
     have hne : ¬ (self'.lookups.count = self.lookups.count) := by
       intro h; have := congrArg UScalar.val h; omega

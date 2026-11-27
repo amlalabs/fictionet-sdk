@@ -6,6 +6,7 @@ public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.Dns_room
 public import FictionetEngineDns.Groups.lookup_lose
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -45,7 +46,8 @@ def Dns.abort_connection
   Result (Dns L S A C Q P X)
   := do
   let b ← Dns.has_connection self key
-  if b
+  let b1 ← Dns.room self
+  if b && b1
   then
     let self1 ← Dns.lose_connection self key
     Dns.enqueue self1 (Queued.Close key)

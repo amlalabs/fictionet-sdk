@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
-public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.message_Octets
@@ -19,6 +17,8 @@ public import FictionetEngineDns.Groups.reply_Taken
 public import FictionetEngineDns.Groups.reply_connection_remote_loop
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.retry_Dns_remove_server
+public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
+public import FictionetEngineDns.Groups.reply_Dns_replied
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,58 +36,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::restart]:
-    Source: 'engines/dns/src/retry.rs' -/
-def retry.Dns.restart
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) :
-  Result (Dns L S A C Q P X)
-  := do
-  let self1 ← tick.Dns.clear_queries self slot
-  let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
-  let a :=
-    index_mut_back { row with attempt_count := 0#usize, next := self1.now }
-  ok { self1 with lookups := { self1.lookups with rows := a } }
-
-/-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retry_classic]:
-    Source: 'engines/dns/src/retry.rs' -/
-def retry.Dns.retry_classic
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) :
-  Result (Dns L S A C Q P X)
-  := do
-  let self1 ← retry.Dns.restart self slot
-  let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
-  let a :=
-    index_mut_back
-      { row with round_count := 0#usize, edns := false, preferred := none }
-  retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } }
-    slot
-
-/-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::again_classic]:
-    Source: 'engines/dns/src/reply.rs' -/
-def reply.Dns.again_classic
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  («at» : Std.Usize) (slot : Std.Usize) :
-  Result (reply.Taken × (Dns L S A C Q P X))
-  := do
-  let p ← Array.index_usize self.lookups.rows slot
-  let b ←
-    match p.request.edns with
-    | EdnsMode.Off => ok false
-    | EdnsMode.Optional => ok true
-    | EdnsMode.Required => ok false
-  if p.edns && b
-  then
-    let self1 ← retry.Dns.retry_classic self slot
-    ok (reply.Taken.Again, self1)
-  else
-    let self1 ← tick.Dns.finish self «at» Failure.EdnsUnavailable
-    ok (reply.Taken.Ended, self1)
-
 /-- [fictionet_engine_dns::retry::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::retry_tcp]:
     Source: 'engines/dns/src/retry.rs' -/
 def retry.Dns.retry_tcp
@@ -149,7 +97,7 @@ def reply.Dns.take_reply
       | reply.HeaderAction.Tcp =>
         reply.Dns.again_over_tcp self «at» slot server
       | reply.HeaderAction.EdnsFailure =>
-        reply.Dns.again_classic self «at» slot
+        reply.Dns.again_classic self «at» slot server
       | reply.HeaderAction.ServerFault =>
         let i ← message.Message.id messageOctetsInst msg
         let self1 ← retry.Dns.server_fault self «at» slot server route i

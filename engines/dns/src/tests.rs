@@ -1532,7 +1532,7 @@ fn a_failed_server_leaves_the_lookup_until_none_is_left() {
 }
 
 #[test]
-fn an_answered_transmission_leaves_the_lookup_and_its_queued_query_stays() {
+fn an_answered_transmission_leaves_the_lookup_and_its_query_stays_while_it_lives() {
     let mut engine = two_sends();
     let slot = sent_once(&mut engine);
     let sent = engine.lookups.rows[slot].attempts[0];
@@ -1542,34 +1542,19 @@ fn an_answered_transmission_leaves_the_lookup_and_its_queued_query_stays() {
     engine.consume_attempt(slot, sent.route, sent.id);
     assert_eq!(engine.lookups.rows[slot].attempt_count, 0);
     assert_eq!(engine.queued(), 1);
-    // The lookup fails; its query no longer names a transmission of it,
-    // so it stays queued (`clearQueries`) and still asks its question.
+    // The lookup fails; its query leaves the queue with it, although it no
+    // longer names a transmission of it.
     engine.remove_server(0, slot, 0);
     engine.remove_server(0, slot, 1);
     assert_eq!(engine.lookups(), 0);
-    let asked = request(1, 100_000).question;
     match drain(&mut engine).as_slice() {
         [
-            Output::Query {
-                route,
-                id,
-                question,
-                ..
-            },
             Output::Failed {
                 handle: 1,
                 why: Failure::NoServers,
             },
-        ] => {
-            assert!(route.same(&sent.route));
-            assert_eq!(*id, sent.id);
-            assert_eq!(question.name.bytes(), asked.name.bytes());
-            assert_eq!(
-                (question.qtype, question.qclass),
-                (asked.qtype, asked.qclass)
-            );
-        }
-        _ => panic!("expected the orphaned query, then noServers"),
+        ] => {}
+        _ => panic!("expected noServers alone"),
     }
 }
 
@@ -1723,19 +1708,18 @@ fn a_server_fault_consumes_the_reply_only_while_the_lookup_lives() {
     assert_eq!(row.removed, 1);
     assert_eq!(row.attempt_count, 0);
     assert_eq!(engine.queued(), 1);
-    // The last live server faults: the lookup fails, and the query of its
-    // remaining transmissions (none now) is not cleared.
+    // The last live server faults: the lookup fails, and its query leaves
+    // the queue with it.
     engine.server_fault(0, slot, 1, sent.route, sent.id);
     assert_eq!(engine.lookups(), 0);
     match drain(&mut engine).as_slice() {
         [
-            Output::Query { id, .. },
             Output::Failed {
                 handle: 1,
                 why: Failure::NoServers,
             },
-        ] => assert_eq!(*id, sent.id),
-        _ => panic!("expected the orphaned query, then noServers"),
+        ] => {}
+        _ => panic!("expected noServers alone"),
     }
     // A fault from the only live server while the query is still queued:
     // the lookup fails and its queued query leaves with it.
@@ -1958,5 +1942,204 @@ fn a_flat_name_is_below_its_ancestors_only() {
         0,
         name(&[b"com"]).bytes(),
         0
+    ));
+}
+
+/// An engine with room for a lookup of five units of work.
+type Roomy = Dns<8, 2, 8, 16, 16, 2, 2>;
+
+fn roomy() -> Roomy {
+    Roomy::new(Config {
+        work_limit: 5,
+        max_retained: 16,
+        ..config()
+    })
+    .expect("valid config")
+}
+
+/// Drains `engine` and returns the server index of the one query queued,
+/// with the size its OPT offered.
+fn one_query_to(engine: &mut Roomy) -> (usize, Option<u16>) {
+    let mut out = std::vec::Vec::new();
+    while let Some(o) = engine.step(Input::Drain) {
+        out.push(o);
+    }
+    match out.as_slice() {
+        [Output::Query { route, opt, .. }] => match route {
+            Route::Udp { remote, .. } => {
+                let request = request(1, 0);
+                let server = (0..2)
+                    .find(|&s| remote.same(&request.servers[s]))
+                    .expect("one of the servers");
+                (server, *opt)
+            }
+            Route::Tcp { .. } => panic!("UDP"),
+        },
+        _ => panic!("one query"),
+    }
+}
+
+/// RFC 1035 section 7.2: each server keeps its own retransmission
+/// interval. Server 0 fails 10 ms after server 1 was queried; the lookup
+/// moves on to server 1 only when server 1's own wait has passed.
+#[test]
+fn a_failed_server_does_not_hurry_the_next_servers_retransmission() {
+    let mut engine = roomy();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 70,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(one_query_to(&mut engine).0, 0);
+    engine.step(Input::Entropy {
+        id: 71,
+        port: 40001,
+    });
+    engine.step(Input::Tick { elapsed_ms: 7500 });
+    assert_eq!(one_query_to(&mut engine).0, 1);
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    let slot = engine.lookups.slot(0);
+    engine.remove_server(0, slot, 0);
+    engine.step(Input::Entropy {
+        id: 72,
+        port: 40002,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    // Server 1 was queried 10 ms ago and has not answered: nothing goes.
+    assert_eq!(engine.queued(), 0);
+    assert_eq!(engine.wake(), Some(15000));
+    engine.step(Input::Tick {
+        elapsed_ms: 15000 - 7510,
+    });
+    assert_eq!(one_query_to(&mut engine).0, 1);
+}
+
+/// RFC 6891 section 6.2.2 with RFC 1035 section 7.2: after server 1
+/// answers FORMERR, the lookup asks again without OPT at once, but only
+/// the server that answered: server 0 was queried 10 ms earlier and keeps
+/// its own wait.
+#[test]
+fn a_classic_retry_goes_at_once_only_to_the_server_that_answered() {
+    let mut engine = roomy();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    let mut local = config().sources[0];
+    for (id, port, elapsed, server) in [
+        (70, 40000, 0, 0),
+        (71, 40001, 7500, 1),
+        (72, 40002, 7500, 0),
+    ] {
+        engine.step(Input::Entropy { id, port });
+        engine.step(Input::Tick {
+            elapsed_ms: elapsed,
+        });
+        let (to, opt) = one_query_to(&mut engine);
+        assert_eq!(to, server);
+        assert_eq!(opt, Some(1232));
+    }
+    engine.step(Input::Tick { elapsed_ms: 10 });
+    // Server 1's FORMERR, without OPT, to its query with ID 71.
+    local.port = 40001;
+    let route = Route::Udp {
+        local,
+        remote: request(1, 0).servers[1],
+    };
+    let mut formerr = reply(71, 0x80, 1, 0);
+    formerr.octets.0[3] = 1;
+    let at = engine.reply_lookup(&route, &formerr);
+    assert_eq!(at, 0);
+    assert_eq!(engine.take_reply(at, &route, &formerr), Taken::Again);
+    engine.step(Input::Entropy {
+        id: 73,
+        port: 40003,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(one_query_to(&mut engine), (1, None));
+}
+
+/// A lookup's result is never dropped: closes that would fill the queue
+/// wait (an abort is refused), so the lookup's failure still fits, and
+/// no new lookup is taken while its result would not fit.
+#[test]
+fn a_lookups_result_always_fits_the_queue() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    engine.step(Input::Lookup(request(1, 1000)));
+    for key in 0..8u64 {
+        let connection = Connection {
+            key,
+            local: endpoint(1, 40000),
+            remote: endpoint(60 + key as u8, 53),
+            client: true,
+            activity: 0,
+        };
+        engine.step(Input::Established(connection));
+        engine.step(Input::AbortConnection { key });
+    }
+    // Seven closes fill the queue beside the lookup's reserved result.
+    assert_eq!(engine.queued(), 7);
+    assert!(engine.has_connection(7));
+    assert!(matches!(
+        engine.step(Input::Lookup(request(2, 1000))),
+        Some(Output::Failed {
+            handle: 2,
+            why: Failure::Busy
+        })
+    ));
+    engine.step(Input::Tick { elapsed_ms: 1000 });
+    let out = drain(&mut engine);
+    assert_eq!(out.len(), 8);
+    assert!(matches!(
+        out.last(),
+        Some(Output::Failed {
+            handle: 1,
+            why: Failure::Timeout
+        })
+    ));
+}
+
+/// A lookup that ends takes its still-queued queries with it, so none
+/// goes out under a later lookup with the same handle.
+#[test]
+fn an_ended_lookups_queries_never_go_out_under_a_later_lookup() {
+    let mut engine = two_sends();
+    let slot = sent_once(&mut engine);
+    let sent = engine.lookups.rows[slot].attempts[0];
+    // The reply came before the drain: the transmission leaves the lookup.
+    engine.consume_attempt(slot, sent.route, sent.id);
+    engine.remove_server(0, slot, 0);
+    engine.remove_server(0, slot, 1);
+    assert_eq!(engine.lookups(), 0);
+    let mut again = request(1, 100_000);
+    again.question.qtype = 28;
+    engine.step(Input::Lookup(again));
+    assert_eq!(engine.lookups(), 1);
+    match drain(&mut engine).as_slice() {
+        [
+            Output::Failed {
+                handle: 1,
+                why: Failure::NoServers,
+            },
+        ] => {}
+        _ => panic!("expected noServers alone"),
+    }
+}
+
+/// A cancel of a lookup takes back its own queries, never the result an
+/// earlier lookup with the same handle left queued.
+#[test]
+fn a_cancel_keeps_an_earlier_lookups_result() {
+    let mut engine = two_sends();
+    engine.step(Input::Lookup(request(1, 100)));
+    engine.step(Input::Tick { elapsed_ms: 100 });
+    assert_eq!(engine.lookups(), 0);
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Cancel { handle: 1 });
+    assert_eq!(engine.lookups(), 0);
+    assert!(matches!(
+        drain(&mut engine).as_slice(),
+        [Output::Failed {
+            handle: 1,
+            why: Failure::Timeout
+        }]
     ));
 }

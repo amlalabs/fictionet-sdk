@@ -43,6 +43,7 @@ def lookup.begin
     | EdnsMode.Required => ok (EdnsMode.Required, true)
   let a := Array.repeat S 0#u32
   let a1 := Array.repeat S 0#u32
+  let a2 := Array.repeat S 0#u64
   ok
     {
       row
@@ -56,6 +57,7 @@ def lookup.begin
         udp_sends := a,
         tcp_sends := a1,
         next := now,
+        server_next := a2,
         remaining := work_limit,
         tcp := request.tcp_first,
         edns,

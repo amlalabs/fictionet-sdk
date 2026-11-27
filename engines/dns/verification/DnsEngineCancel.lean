@@ -9,11 +9,14 @@ engine, for every engine state whose lookup list fits its table:
 
 * every lookup with that handle leaves the lookup list, and the others stay
   in their order (`live`);
-* every queued output of that handle, its queries and its result, leaves the
-  output queue, and the others stay in their order.
+* when a live lookup had that handle, its queued queries leave the output
+  queue and every other output stays, in order (an earlier lookup's result
+  with the same handle is never taken); when none had it, every queued
+  output of that handle (the result its ended lookup left) leaves the queue
+  and the others stay in order.
 
-No lookup is left to send for that handle and nothing of it is queued, so
-nothing more is sent or reported for it. -/
+No lookup is left to send for that handle and none of its queries is queued,
+so nothing more is sent for it. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -324,7 +327,8 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
       (at_.val < s.count.val → ∃ p, rowAt s at_.val = some p ∧ p.request.handle = handle) →
       ∀ res, lookup.remove_handle_loop s handle credits at_ = ok res →
         live ({ rows := res.1, order := res.2.1, count := res.2.2.1 } :
-          slots.Slots (Pending S A) L) = (live s).filter (keeps handle) := by
+          slots.Slots (Pending S A) L) = (live s).filter (keeps handle) ∧
+        credits.val ≤ res.2.2.2.val ∧ (at_.val < s.count.val → credits.val < res.2.2.2.val) := by
   intro n
   induction n with
   | zero =>
@@ -335,6 +339,7 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
     subst hres
     have hall := live_all_keep s handle (fun i hi p hp => hpre i (by omega) p hp)
     rw [List.filter_eq_self.mpr hall]
+    exact ⟨rfl, le_refl _, fun h => by omega⟩
   | succ n ih =>
     intro s credits at_ hn hcnt hat hpre hmatch res hres
     by_cases hlt : at_ < s.count
@@ -344,6 +349,30 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
       simp only [hlt, ↓reduceIte] at hres
       obtain ⟨slot, hslot, hres⟩ := bind_eq_ok hres
       obtain ⟨credits1, hcred, hres⟩ := bind_eq_ok hres
+      -- The removed row's slot is a row of the table, and adds its credits.
+      have hcred1 : credits.val < credits1.val := by
+        have hltL : at_ < L := by scalar_tac
+        have hol : at_.val < s.order.val.length := by rw [s.order.property]; scalar_tac
+        unfold slots.Slots.slot at hslot
+        simp only [hltL, ↓reduceIte, index_ok s.order at_ hol, bind_ok, ok.injEq] at hslot
+        subst hslot
+        have hrl : (s.order.val[at_.val]'hol).val < s.rows.val.length := by
+          have h' : s.rows.val[(s.order.val[at_.val]'hol).val]? = some p := by
+            unfold rowAt at hrow
+            simpa [List.getElem?_eq_getElem hol] using hrow
+          exact (List.getElem?_eq_some_iff.mp h').1
+        have hsl : (UScalar.cast .Usize (s.order.val[at_.val]'hol) : Std.Usize) < L := by
+          rw [s.rows.property] at hrl; scalar_tac
+        simp only [hsl, ↓reduceIte] at hcred
+        obtain ⟨p', -, hcred⟩ := bind_eq_ok hcred
+        obtain ⟨i, -, hcred⟩ := bind_eq_ok hcred
+        obtain ⟨i1, -, hcred⟩ := bind_eq_ok hcred
+        obtain ⟨i2, hi2, hcred⟩ := bind_eq_ok hcred
+        have hi2v : i2.val = i1.val + 1 := by
+          have := UScalar.add_equiv i1 1#u64
+          rw [hi2] at this; simp at this; omega
+        have := UScalar.add_equiv credits i2
+        rw [hcred] at this; simp at this; omega
       obtain ⟨s1, hrem, hres⟩ := bind_eq_ok hres
       obtain ⟨at1, hfind, hres⟩ := bind_eq_ok hres
       obtain ⟨s1', hrem', hrows, hcount, htake, -⟩ :=
@@ -367,7 +396,9 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
         by_cases hia : i < at_.val
         · rw [hsame i hia] at hq; exact hpre i hia q hq
         · exact hr3 i (by omega) hi q hq
-      rw [ih s1' credits1 at1 (by omega) hc1 hr2 hpre1 hr4 res hres]
+      obtain ⟨hih, hle, -⟩ := ih s1' credits1 at1 (by omega) hc1 hr2 hpre1 hr4 res hres
+      refine ⟨?_, by omega, fun _ => by omega⟩
+      rw [hih]
       -- Removing the row with `handle` at `at_` leaves the kept rows.
       unfold live
       rw [htake, hrows]
@@ -384,6 +415,7 @@ private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
       subst hres
       have hall := live_all_keep s handle (fun i hi p hp => hpre i (by scalar_tac) p hp)
       rw [List.filter_eq_self.mpr hall]
+      exact ⟨rfl, le_refl _, fun h => by scalar_tac⟩
 
 /-- `drop_where_loop` visits the unvisited items `xs` in order and keeps,
 after the items it kept, those `pred` does not pick. -/
@@ -431,49 +463,134 @@ theorem drop_where_loop_spec {T K : Type} {N : Std.Usize}
         simp only [hpos, ↓reduceIte, hpop, bind_ok]
         simp [htest x, hp, hpush, hleft1, hloop]
 
+/-- Whether a queued output is a query of lookup `handle`. -/
+def queryOf (q : Queued) (handle : Std.U64) : Bool :=
+  match q with
+  | .Query h _ _ _ _ => decide (h = handle)
+  | .Failed _ _ => false
+  | .Connect _ _ => false
+  | .Close _ => false
+
+/-- `drop_where`: the queue without the outputs `pred` picks, the others in
+order. -/
+theorem drop_where_spec {T K : Type} {N : Std.Usize} (TestInst : table.Test K T) (test : K)
+    (pred : T → Bool) (htest : ∀ x, TestInst.test test x = ok (pred x))
+    (q : fictionet_core.queue.Queue T N) (xs : List T) (hq : QueueProofs.Holds q xs) :
+    ∃ q', table.drop_where TestInst q test = ok q' ∧
+      QueueProofs.Holds q' (xs.filter fun x => !pred x) := by
+  obtain ⟨q', hq', hh'⟩ := drop_where_loop_spec TestInst test pred htest
+    xs.length q.len q xs [] hq.1 rfl (by simpa using hq)
+  refine ⟨q', ?_, by simpa using hh'⟩
+  simpa [table.drop_where, fictionet_core.queue.Queue.impl.len] using hq'
+
+theorem queryOf_test (handle : Std.U64) (x : Queued) :
+    table.Test.test table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued handle x =
+      ok (queryOf x handle) := by
+  unfold table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
+    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test queryOf
+  cases x <;> rfl
+
+/-- A position of the list below the count holds a live row. -/
+private theorem rowAt_live {T : Type} {N : Std.Usize} (s : slots.Slots T N) (i : Nat)
+    (hi : i < s.count.val) (p : T) (h : rowAt s i = some p) : p ∈ live s := by
+  unfold live
+  rw [List.mem_filterMap]
+  unfold rowAt at h
+  cases ho : s.order.val[i]? with
+  | none => rw [ho] at h; cases h
+  | some o =>
+    rw [ho] at h
+    refine ⟨o, ?_, h⟩
+    rw [List.mem_iff_getElem?]
+    exact ⟨i, by rw [List.getElem?_take]; simp [hi, ho]⟩
+
 /-- `Input::Cancel` (`Dns.cancel`): every lookup with `handle` leaves the
-lookup list and the other lookups keep their order; every queued output of
-`handle` (its queries and its result) leaves the output queue and the other
-outputs keep their order. So no lookup is left to send for `handle`, and
-nothing of it is still queued. -/
+lookup list and the other lookups keep their order. When a live lookup had
+`handle`, its queued queries leave the output queue and every other output
+(an earlier lookup's result with the same handle too) stays, in order; when
+none had it, every queued output of `handle` (the result its ended lookup
+left) leaves the queue and the others stay in order. So no lookup is left to
+send for `handle` and none of its queries is still queued, and a live
+lookup's cancel never takes an earlier lookup's result. -/
 theorem cancel_retracts {L S A C Q P X : Std.Usize}
     (self self' : Dns L S A C Q P X) (handle : Std.U64) (outXs : List Queued)
     (hOut : QueueProofs.Holds self.output outXs)
     (hlcnt : self.lookups.count.val ≤ L.val)
     (hcancel : Dns.cancel self handle = ok self') :
     live self'.lookups = (live self.lookups).filter (keeps handle) ∧
-    QueueProofs.Holds self'.output (outXs.filter fun q => !ownedBy q handle) := by
+    ((∃ p ∈ live self.lookups, p.request.handle = handle) →
+      QueueProofs.Holds self'.output (outXs.filter fun q => !queryOf q handle)) ∧
+    ((∀ p ∈ live self.lookups, p.request.handle ≠ handle) →
+      QueueProofs.Holds self'.output (outXs.filter fun q => !ownedBy q handle)) := by
   unfold Dns.cancel lookup.remove_handle at hcancel
   obtain ⟨⟨credits, s⟩, hrh, hcancel⟩ := bind_eq_ok hcancel
   obtain ⟨at0, hfind, hloop⟩ := bind_eq_ok hrh
   obtain ⟨res, hres, hmk⟩ := bind_eq_ok hloop
-  obtain ⟨cc, hcc, hcancel⟩ := bind_eq_ok hcancel
-  obtain ⟨q, hdrop, hcancel⟩ := bind_eq_ok hcancel
-  rw [ok.injEq] at hcancel
-  subst hcancel
   obtain ⟨_, hr2, hr3, hr4⟩ := find_from_loop_handle self.lookups handle hlcnt
     self.lookups.count.val 0#usize (by simp) at0 hfind
-  have hlive := remove_handle_loop_spec handle self.lookups.count.val self.lookups 0#u64 at0
-    (le_refl _) hlcnt hr2 (fun i hi p hp => hr3 i (by simp) hi p hp) hr4 res hres
+  obtain ⟨hlive, -, hpos⟩ := remove_handle_loop_spec handle self.lookups.count.val self.lookups
+    0#u64 at0 (le_refl _) hlcnt hr2 (fun i hi p hp => hr3 i (by simp) hi p hp) hr4 res hres
   obtain ⟨rows, order, count, cr⟩ := res
   have hmk' : (ok (cr, ({ rows := rows, order := order, count := count } :
       slots.Slots (Pending S A) L)) : Result _) = ok (credits, s) := hmk
   simp only [ok.injEq, Prod.mk.injEq] at hmk'
-  obtain ⟨-, hs⟩ := hmk'
+  obtain ⟨hcr, hs⟩ := hmk'
   subst hs
-  refine ⟨hlive, ?_⟩
-  have hdrop' : table.drop_where_loop table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
-      self.output handle self.output.len = ok q := by
-    simpa [table.drop_where, fictionet_core.queue.Queue.impl.len] using hdrop
-  obtain ⟨q', hq', hh'⟩ := drop_where_loop_spec table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
-    handle (fun x => ownedBy x handle)
-    (fun x => by
+  subst hcr
+  -- A live lookup had `handle` exactly when the credits are positive.
+  have hiff : (∃ p ∈ live self.lookups, p.request.handle = handle) ↔ cr > 0#u64 := by
+    constructor
+    · rintro ⟨p, hp, hph⟩
+      by_cases hat : at0.val < self.lookups.count.val
+      · have := hpos hat; simp at this; scalar_tac
+      · have hall := live_all_keep self.lookups handle
+          (fun i hi q hq => hr3 i (by simp) (by omega) q hq)
+        have := hall p hp
+        simp [keeps, hph] at this
+    · intro hc
+      by_cases hat : at0.val < self.lookups.count.val
+      · obtain ⟨p, hrow, hph⟩ := hr4 hat
+        exact ⟨p, rowAt_live _ _ hat p hrow, hph⟩
+      · have hle : at0.val = self.lookups.count.val := by omega
+        exfalso
+        unfold lookup.remove_handle_loop at hres
+        have hng : ¬ (at0 < self.lookups.count) := by scalar_tac
+        simp only [hng, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hres
+        obtain ⟨-, -, -, h0⟩ := hres
+        rw [← h0] at hc
+        simp at hc
+  have hdrops : ∀ {K : Type} (inst : table.Test K Queued) (test : K) (pred : Queued → Bool),
+      (∀ x, inst.test test x = ok (pred x)) → ∀ q,
+      table.drop_where inst self.output test = ok q →
+      QueueProofs.Holds q (outXs.filter fun x => !pred x) := by
+    intro K inst test pred htest q hdrop
+    have hdrop' : table.drop_where_loop inst self.output test self.output.len = ok q := by
+      simpa [table.drop_where, fictionet_core.queue.Queue.impl.len] using hdrop
+    obtain ⟨q', hq', hh'⟩ := drop_where_loop_spec inst test pred htest
+      outXs.length self.output.len self.output outXs [] hOut.1 rfl (by simpa using hOut)
+    rw [hq', ok.injEq] at hdrop'
+    subst hdrop'
+    simpa using hh'
+  by_cases hc : cr > 0#u64
+  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at hcancel
+    obtain ⟨cc, -, hcancel⟩ := bind_eq_ok hcancel
+    obtain ⟨q, hdrop, hcancel⟩ := bind_eq_ok hcancel
+    rw [ok.injEq] at hcancel
+    subst hcancel
+    refine ⟨hlive, fun _ => hdrops _ handle (fun x => queryOf x handle) (fun x => by
+      unfold table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
+        table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test queryOf
+      cases x <;> rfl) q hdrop, fun hnone => ?_⟩
+    obtain ⟨p, hp, hph⟩ := hiff.mpr hc
+    exact absurd hph (hnone p hp)
+  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at hcancel
+    obtain ⟨q, hdrop, hcancel⟩ := bind_eq_ok hcancel
+    rw [ok.injEq] at hcancel
+    subst hcancel
+    refine ⟨hlive, fun h => absurd (hiff.mp h) hc, fun _ => hdrops _ handle
+      (fun x => ownedBy x handle) (fun x => by
       unfold table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
         table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued.test ownedBy
-      cases x <;> rfl)
-    outXs.length self.output.len self.output outXs [] hOut.1 rfl (by simpa using hOut)
-  rw [hq', ok.injEq] at hdrop'
-  subst hdrop'
-  simpa using hh'
+      cases x <;> rfl) q hdrop⟩
 
 end DnsEngineCancel

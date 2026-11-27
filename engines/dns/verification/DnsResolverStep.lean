@@ -203,7 +203,7 @@ theorem abort_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : Lis
   intro s' h'
   unfold Dns.abort_connection at h'
   ok_simp h'
-  obtain ⟨b, -, h'⟩ := h'
+  obtain ⟨b, -, b1, -, h'⟩ := h'
   split at h'
   · ok_simp h'
     obtain ⟨s1, hs1, h'⟩ := h'
@@ -288,17 +288,39 @@ theorem cancel_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × 
   intro s' h'
   unfold Dns.cancel at h'
   ok_simp h'
-  obtain ⟨credits, sl, hrh, i, -, q, hq, rfl⟩ := h'
+  obtain ⟨credits, sl, hrh, h'⟩ := h'
   unfold lookup.remove_handle at hrh
   ok_simp hrh
   obtain ⟨at_, -, a, a1, i1, c, hl, hmk⟩ := hrh
   simp only [Prod.mk.injEq] at hmk
   obtain ⟨-, rfl⟩ := hmk
   have hrows : a = s.lookups.rows := remove_handle_loop_rows handle s.lookups 0#u64 at_ _ hl
-  exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq, by simp only; rw [hrows]; exact h.rows,
-    h.draw, h.dims⟩
+  split at h'
+  · ok_simp h'
+    obtain ⟨i, -, q, hq, rfl⟩ := h'
+    exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq,
+      by simp only; rw [hrows]; exact h.rows, h.draw, h.dims⟩
+  · ok_simp h'
+    obtain ⟨q, hq, rfl⟩ := h'
+    exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq,
+      by simp only; rw [hrows]; exact h.rows, h.draw, h.dims⟩
 
 /-! ## A reply -/
+
+/-- `replied` writes only a row's `server_next`. -/
+theorem replied_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+    (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
+    Ok (reply.Dns.replied s slot server) (Inv cfg d) := by
+  intro s' h'
+  unfold reply.Dns.replied at h'
+  split at h'
+  · ok_simp h'
+    obtain ⟨p, back, hmut, a, -, rfl⟩ := h'
+    obtain ⟨hs, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+    refine h.row slot _ ?_ rfl rfl rfl rfl
+    exact rowOk_of_same (rowsOk_get h.rows slot hs) ⟨rfl, rfl, rfl⟩
+      (SameCount.refl' rfl rfl rfl rfl rfl)
+  · rw [ok_eq_ok] at h'; subst h'; exact h
 
 theorem restart_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
@@ -460,8 +482,8 @@ theorem take_reply_inv {B : Type} {L S A C Q P X R : Usize} {cfg : Config P X}
         obtain ⟨p1, -, b, -, h'⟩ := h'
         split at h'
         · ok_simp h'
-          obtain ⟨s1, hs1, rfl⟩ := h'
-          exact retry_classic_inv s slot h s1 hs1
+          obtain ⟨s1, hs1, s2, hs2, rfl⟩ := h'
+          exact replied_inv s1 slot server (retry_classic_inv s slot h s1 hs1) s2 hs2
         · ok_simp h'
           obtain ⟨s1, hs1, rfl⟩ := h'
           exact finish_inv s at_ _ h edns_unavailable_ok s1 hs1

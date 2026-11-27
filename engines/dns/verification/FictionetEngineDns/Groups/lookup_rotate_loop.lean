@@ -10,6 +10,7 @@ public import FictionetEngineDns.Groups.names_Name_ROOT
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.lookup_round_place_loop
 public import FictionetEngineDns.Groups.tick_Dns_touch_loop
+public import FictionetEngineDns.Groups.lookup_arm_server
 public import FictionetEngineDns.Groups.lookup_count_send
 public import FictionetEngineDns.Groups.lookup_all_in_round_loop
 @[expose] public section
@@ -126,12 +127,12 @@ def lookup.record
       else ok pending2.middle_size_tried
   let i2 ← attempt.sent + delay
   let i3 ← pending2.remaining - 1#u32
-  ok
+  lookup.arm_server
     {
       pending2
         with
         next := i2, remaining := i3, middle_size_tried := b, preferred := none
-    }
+    } server
 
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::send]:
     Source: 'engines/dns/src/tick.rs' -/
