@@ -426,14 +426,10 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_append_le tr suf (by omega)] at hron
       obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-      have hk2_lt : k2 < j := hsame.1
-      refine ⟨k2, t2, ?_, by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
-      refine ⟨hsame.1, fun l hl1 hl2 => ?_, fun l r0 m0 hl1 hl2 hlget hack hact => ?_⟩
-      · rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.1 l hl1 hl2
-      · rw [getElem?_append_lt (by omega)] at hlget
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.2 l r0 m0 hl1 hl2 hlget hack hact
+      have hk2_lt : k2 < j := hsame.elim (·.1) (·.1)
+      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ suf) y k2 j
+        (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hsame,
+        by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
