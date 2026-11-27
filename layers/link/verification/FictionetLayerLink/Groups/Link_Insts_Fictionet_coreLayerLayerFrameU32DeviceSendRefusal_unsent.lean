@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
-public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_write_request
