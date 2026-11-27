@@ -351,6 +351,132 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
       hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
   exact ⟨hrq, hrs', hpfin, hrcvd⟩
 
+/-- A segment that fills the gap to an already queued FIN consumes the FIN
+once. Its sequence position advances RCV.NXT without adding a stream byte. -/
+theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
+    (rs : ReceiveState) (nxt finish : Nat)
+    (taken : r.taken = true) (noFin : r.seg.header.flags.fin = false)
+    (establishedAfter : established a (p ++ [.received r]) = true)
+    (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
+    (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
+    (ahead : nxt ≤ finish) (span : finish + 1 - nxt < 2147483648)
+    (covered : ∀ q, nxt ≤ q → q < finish →
+      UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p r)
+    (empty : r.d.queued = []) :
+    ReceiveQueueOk a p r ∧
+    receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat (finish + 1), queued := [],
+        fin := some (UInt32.ofNat finish), finDone := true } ∧
+    peerFinSeq a (p ++ [.received r]) = some (UInt32.ofNat finish) ∧
+    rcvdData a (p ++ [.received r]) = rcvdData a p + (finish - nxt) := by
+  have markerQueued : UInt32.ofNat finish ∈ rs.queued := by
+    rcases receiveState_fin_contained a p rs before _ marker with done | held
+    · rw [pending] at done
+      cases done
+    · exact List.contains_iff_mem.mp held
+  let qs := (rs.queued ++ receivePositions a p r).filter
+    (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish))
+  have allBefore : ∀ q, nxt ≤ q → q < finish + 1 → UInt32.ofNat q ∈ qs := by
+    intro q lower upper
+    simp only [qs, List.mem_filter, Bool.and_eq_true, next]
+    refine ⟨?_, le32_ofNat_true lower (by omega), le32_ofNat_true (by omega) (by omega)⟩
+    rw [List.mem_append]
+    by_cases atFin : q = finish
+    · subst q
+      exact Or.inl markerQueued
+    · exact covered q lower (by omega)
+  have stops : UInt32.ofNat (finish + 1) ∉ qs := by
+    intro after
+    have serial := (List.mem_filter.mp after).2
+    have backward : le32 (UInt32.ofNat (finish + 1)) (UInt32.ofNat finish) = false :=
+      le32_ofNat_false (by omega) (by omega)
+    simp only [backward, Bool.and_false] at serial
+    cases serial
+  have consumed := (consumePositions_eq_of_prefix qs nxt (finish + 1) (by omega) span allBefore stops).2
+  rw [← next] at consumed
+  have done : lt32 (UInt32.ofNat finish) (UInt32.ofNat (finish + 1)) = true := by
+    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    have diff := ofNat32_sub_toNat (a := finish) (b := finish + 1) (by omega) (by omega)
+    simp only [TcpProtoSpec.Before.lt32, diff, Nat.add_sub_cancel_left]
+    decide
+  have arrived : receiveArrival a p (some rs) r =
+      some {
+        next := UInt32.ofNat (finish + 1)
+        queued := qs.filter fun y => le32 (UInt32.ofNat (finish + 1)) y
+        fin := some (UInt32.ofNat finish)
+        finDone := true } := by
+    have positions : (rs.queued ++ receivePositions a p r).filter
+        (fun y => le32 rs.next y && le32 y (UInt32.ofNat finish)) = qs := rfl
+    unfold receiveArrival
+    simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
+      pending, noFin, Bool.false_and, marker, positions, establishedAfter, consumed, Option.any_some, done]
+  have after : receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat (finish + 1), queued := [],
+        fin := some (UInt32.ofNat finish), finDone := true } := by
+    unfold receiveState
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change receiveStep a (receiveState a p) (p, .received r) = _
+    rw [before]
+    simp only [receiveStep, arrived, Option.map_some, empty, Bool.true_or, Option.filter_some, ↓reduceIte]
+  refine ⟨?_, after, ?_, ?_⟩
+  · unfold ReceiveQueueOk
+    rw [before, arrived, empty]
+    simp
+  · unfold peerFinSeq
+    rw [after]
+    rfl
+  · unfold rcvdData
+    rw [withPrefix_snoc, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero, before, after]
+    simp only [pending, Bool.not_false, Bool.true_and, ↓reduceIte,
+      next, ofNat32_sub_toNat (show nxt ≤ finish + 1 by omega) (by omega : finish + 1 - nxt < 4294967296)]
+    omega
+
+/-- A retained run ending at the FIN and reached by contiguous new bytes
+provides precisely the prefix needed to take that FIN in the receive log. -/
+theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx)
+    (rs : ReceiveState) (board : Board) (nxt finish edge : Nat)
+    (taken : r.taken = true) (noSyn : r.seg.header.flags.syn = false)
+    (noFin : r.seg.header.flags.fin = false)
+    (peer : (peerSyn p).isSome = true) (establishedAfter : established a (p ++ [.received r]) = true)
+    (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
+    (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
+    (nativeNext : r.d.rcvNxt = UInt32.ofNat nxt) (window : r.d.rcvWnd = edge - nxt)
+    (liftBase : 4294967296 ≤ nxt) (ahead : nxt ≤ finish) (inside : finish < edge)
+    (span : edge - nxt ≤ 1073741824) (length : r.seg.data.length ≤ 1073741824)
+    (inOrder : lifted nxt r.seg.header.seq.toNat ≤ nxt)
+    (valid : ∀ w ∈ sentAcks a p, ∀ y, le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true → inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (bounds : ∀ run ∈ board, nxt ≤ run.1 ∧ run.2 ≤ edge)
+    (held : ∀ y ∈ boardSeqs board, y ∈ rs.queued)
+    (backed : ∃ run ∈ board, run.2 = finish ∧
+      run.1 ≤ min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge)
+    (empty : r.d.queued = []) :
+    ReceiveQueueOk a p r ∧
+    receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat (finish + 1), queued := [],
+        fin := some (UInt32.ofNat finish), finDone := true } ∧
+    peerFinSeq a (p ++ [.received r]) = some (UInt32.ofNat finish) ∧
+    rcvdData a (p ++ [.received r]) = rcvdData a p + (finish - nxt) := by
+  apply receiveState_open_joins_kept_fin a p r rs nxt finish taken noFin establishedAfter
+    before next pending marker ahead (by omega) _ empty
+  obtain ⟨run, member, runEnd, reached⟩ := backed
+  have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn noFin nativeNext window
+    liftBase (by omega) span length valid).2
+  intro q lower upper
+  by_cases contains : run.1 ≤ q
+  · exact Or.inl (held _ ((mem_boardSeqs_iff bounds (by omega) lower (by omega)).mpr
+      ⟨run, member, contains, by omega⟩))
+  · refine Or.inr ((positions _).mpr ⟨q, ?_,
+      Nat.lt_of_lt_of_le (Nat.lt_of_not_ge contains) reached, rfl⟩)
+    rwa [Nat.max_eq_right inOrder]
+
+#print axioms receiveState_open_joins_kept_fin
+#print axioms receiveState_open_joins_backed_fin
+
 private theorem list_lookup_append {α β : Type} [BEq α] (l1 l2 : List (α × β)) (k : α) :
     (l1 ++ l2).lookup k = match l1.lookup k with | some v => some v | none => l2.lookup k := by
   induction l1 with
