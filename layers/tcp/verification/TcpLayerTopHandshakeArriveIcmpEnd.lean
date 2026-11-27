@@ -11,6 +11,7 @@ import TcpLayerTopTimersTickReturnListenLog
 import TcpLayerTopHandshakeIcmpNoMatch
 import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopRowPath
+import TcpLayerTopRowsInvPlusSteps
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -3285,8 +3286,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key s l h) :
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+  have hRel := carried.toRel
   obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
@@ -3943,7 +3945,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (hback_of row).1, (hback_of row).2⟩
                         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl,
                             (hback_of row).1, (hback_of row).2⟩
-                      · -- The selected PMTU route needs the path-limit correspondence.
+                      · obtain ⟨csPath, incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
+                            activePath, pathCong, livePath, atTime, onTime⟩ :=
+                          TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now carried hslot hft
+                            ⟨huna_le, hpos_lt⟩
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
