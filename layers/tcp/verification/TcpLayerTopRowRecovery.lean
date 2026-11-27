@@ -157,11 +157,12 @@ theorem newRenoRecoveryEnd_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : 
     (q : Quiet e) : newRenoRecoveryEnd a (tr ++ [e]) = newRenoRecoveryEnd a tr := by
   unfold newRenoRecoveryEnd
   refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
-  obtain ⟨_, ht, _, _⟩ := q
+  obtain ⟨_, ht, _, hl⟩ := q
   cases e with
   | sent x m => exact absurd rfl (hs x m)
   | received x m => exact absurd rfl (hr x m)
   | timerExpired t => exact absurd rfl (ht t)
+  | lossDetected t y => exact absurd rfl (hl t y)
   | _ => rfl
 
 theorem limitedSent_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
@@ -435,16 +436,58 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 
 /-! ## A received segment -/
 
+theorem proj_snoc_received (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) :
+    proj (tr ++ [.received x m]) = proj tr ++ [.received x] := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+
 /-- An entry an arrival's reaction appends after the received segment: a
 quiet entry or the loss detection of a fast retransmit or SACK entry. -/
 def Reaction (e : Entry Msg) : Prop := Quiet e ∨ ∃ t y, e = .lossDetected t y
 
-theorem newRenoRecoveryEnd_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
-    (r : Reaction e) : newRenoRecoveryEnd a (tr ++ [e]) = newRenoRecoveryEnd a tr := by
+/-- A reaction entry keeps the sending state: it is no protocol event, or a
+`cwndReduced`. -/
+theorem sndState_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : sndState a (proj (tr ++ [e])) = sndState a (proj tr) := by
   rcases r with q | ⟨t, y, rfl⟩
-  · exact newRenoRecoveryEnd_snoc_quiet a tr e q
-  · unfold newRenoRecoveryEnd
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  · exact sndState_snoc_quiet a tr e q
+  · rw [proj_snoc_none tr _ rfl]
+
+/-- NewReno's recovery end over a run of reaction entries: unchanged, or a
+loss detection in the run opened an episode and moved it to SND.NXT. -/
+theorem newRenoRecoveryEnd_append_reaction (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Reaction e) :
+    newRenoRecoveryEnd a (tr ++ es) = newRenoRecoveryEnd a tr ∨
+      ((∃ t y, Entry.lossDetected t y ∈ es) ∧
+        newRenoRecoveryEnd a (tr ++ es) = some (sndState a (proj tr)).nxt) := by
+  induction es generalizing tr with
+  | nil => exact Or.inl (by simp)
+  | cons e es ih =>
+    have qe := q e List.mem_cons_self
+    have hs := sndState_snoc_reaction a tr e qe
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    have hstep : newRenoRecoveryEnd a (tr ++ [e]) = newRenoRecoveryEnd a tr ∨
+        ((∃ t y, e = Entry.lossDetected t y) ∧
+          newRenoRecoveryEnd a (tr ++ [e]) = some (sndState a (proj tr)).nxt) := by
+      rcases qe with qq | ⟨t, y, rfl⟩
+      · exact Or.inl (newRenoRecoveryEnd_snoc_quiet a tr e qq)
+      · have hv : newRenoRecoveryEnd a (tr ++ [.lossDetected t y]) =
+            if (lossEpisode a tr).1.isNone then some (sndState a (proj tr)).nxt
+            else newRenoRecoveryEnd a tr := by
+          unfold newRenoRecoveryEnd
+          rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        by_cases he : (lossEpisode a tr).1.isNone = true
+        · exact Or.inr ⟨⟨t, y, rfl⟩, by rw [hv, ite_eq_left_of_eq_true _ _ (eq_true he)]⟩
+        · exact Or.inl (by rw [hv, ite_eq_right_of_eq_false _ _ (eq_false he)])
+    rcases ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)) with h1 | ⟨⟨t, y, hm⟩, h1⟩
+    · rw [h1]
+      rcases hstep with h2 | ⟨⟨t, y, rfl⟩, h2⟩
+      · exact Or.inl h2
+      · exact Or.inr ⟨⟨t, y, List.mem_cons_self⟩, h2⟩
+    · rw [hs] at h1
+      exact Or.inr ⟨⟨t, y, List.mem_cons_of_mem e hm⟩, h1⟩
 
 theorem append_reaction_of_snoc {β : Type} (f : List (Entry Msg) → β)
     (hsnoc : ∀ tr e, Reaction e → f (tr ++ [e]) = f tr) (tr es : List (Entry Msg))
@@ -502,6 +545,10 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       isDuplicateAck inc.agreed (proj (entries inc.log)) x = true →
       dupAcks inc.agreed (entries inc.log) = 2 →
       row'.congestion.recover.val + 1 = row.send.max.val)
+    (hnxt' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).nxt =
+      UInt32.ofNat row.send.max.val)
+    (loss : (∃ t y, Entry.lossDetected t y ∈ es) →
+      row'.congestion.recover.val + 1 = row.send.max.val)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .received x m :: es)
     (react : ∀ e ∈ es, Reaction e) :
@@ -512,8 +559,7 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
   intro hf e he
   have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
     rw [log]; simp
-  rw [agreed, hlog, append_reaction_of_snoc _ (newRenoRecoveryEnd_snoc_reaction inc.agreed) _ _ react,
-    newRenoRecoveryEnd_snoc_received] at he
+  rw [agreed, hlog] at he
   have hold := h.newreno_sync (four' hf)
   have recLe : ∀ E, E ≤ row.congestion.recover.val + 1 → E ≤ row.send.max.val →
       E ≤ row'.congestion.recover.val + 1 := by
@@ -522,6 +568,13 @@ theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     · rw [r]; exact h1
     · omega
   rw [smax]
+  rcases newRenoRecoveryEnd_append_reaction inc.agreed (entries inc.log ++ [.received x m]) es react
+    with hr | ⟨hl, hr⟩
+  swap
+  · rw [hr, proj_snoc_received, hnxt'] at he
+    cases he
+    exact ⟨row.send.max.val, rfl, una_le, by have := loss hl; omega, Nat.le_refl _⟩
+  rw [hr, newRenoRecoveryEnd_snoc_received] at he
   by_cases hack : acksNew inc.agreed (proj (entries inc.log)) x = true
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hack)] at he
     cases hb : newRenoRecoveryEnd inc.agreed (entries inc.log) with
@@ -664,12 +717,6 @@ theorem limited_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       · omega
       · rw [hep] at hl; cases hl
     · rw [hzero]; exact Nat.zero_le _
-
-theorem proj_snoc_received (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) :
-    proj (tr ++ [.received x m]) = proj tr ++ [.received x] := by
-  unfold proj
-  rw [List.filterMap_append]
-  simp [Entry.event?]
 
 private theorem una_of_earliest {a : Agreed} {p : List Event} {y : UInt32}
     (h : earliestOutstanding a p = some y) : (sndState a p).una = y := by
