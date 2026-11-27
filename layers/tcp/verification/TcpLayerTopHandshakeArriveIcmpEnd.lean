@@ -5087,7 +5087,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 change bytesSent (incAfterCongestion reported current).proto clock =
                                   bytesSent incPath.proto clock
                                 rw [reductionProto]
-                                exact TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _ clock
+                                exact congrFun (TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _) clock
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
@@ -5223,16 +5223,50 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · rw [List.flatMap_append, hRel.kept.above, tookAbove_append, List.nil_append]
                                 simp [tcpHostForm, HostCalls.form, reductionCalls, reductionBatch, reductionTags,
                                   CallsEv.above, HostEv.above, Tagged.above, TcpProtoSpec.Ev.above, tookAbove]
-                              · change List.Forall₂ tcpReading.up (ups _) ((_ ++ _).flatMap CallsEv.up)
+                              · change List.Forall₂ tcpReading.up (ups (h ++ [.below (.Upward (.Error p e))]))
+                                  ((l ++ reductionCalls reported current).flatMap CallsEv.up)
                                 rw [ups_append, List.flatMap_append]
                                 exact forall₂_append hRel.kept.up (by
                                   simp [reductionCalls, reductionBatch, reductionTags, ups, Calls.Ev.asUp,
                                     CallsEv.up, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen])
-                              · change List.Forall₂ tcpReading.down (downs _) ((_ ++ _).flatMap CallsEv.down)
+                              · change List.Forall₂ tcpReading.down (downs (h ++ [.below (.Upward (.Error p e))]))
+                                  ((l ++ reductionCalls reported current).flatMap CallsEv.down)
                                 rw [downs_append, List.flatMap_append]
                                 exact forall₂_append hRel.kept.down (by
                                   simp [reductionCalls, reductionBatch, reductionTags, downs, Calls.Ev.asDown,
                                     CallsEv.down, HostEv.down, Tagged.down, TcpProtoSpec.Ev.down])
+                            have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
+                            have beforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws
+                                final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                at_ row1 next := by
+                              refine
+                                { rto_floor := fun _ => ?_
+                                  persist_floor := fun _ => ?_
+                                  persist_at_una := fun _ => ?_
+                                  time_wait_exact := fun _ => ?_
+                                  time_wait_only := ?_
+                                  user_timeout_valid := ?_
+                                  idle_positive_and_eligible := ?_
+                                  idle_deadlines_exact := ?_
+                                  rtt_min_floor := ?_
+                                  timers_wake_eq := ?_ }
+                              · rw [rowShape]; exact pathNotBefore.rto_floor at_ row incPath oldActive
+                              · rw [rowShape]; exact pathNotBefore.persist_floor at_ row incPath oldActive
+                              · rw [rowShape]
+                                exact (pathNotBefore.persist_at_una at_ row incPath oldActive).clock_mono step.clk_le
+                              · intro waited
+                                rw [rowShape] at waited
+                                exact (livePath waited).elim
+                              · rw [rowShape]; exact pathNotBefore.time_wait_only at_ row selectedPath
+                              · rw [rowShape]; exact pathNotBefore.user_timeout_valid at_ row selectedPath
+                              · rw [rowShape]; exact pathNotBefore.idle_positive_and_eligible at_ row selectedPath
+                              · rw [rowShape]; exact pathNotBefore.idle_deadlines_exact at_ row selectedPath
+                              · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
+                              · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
+                            have postBefore : NotBeforeInv mem laws final csNext
+                                (l ++ reductionCalls reported current) := by
+                              rw [logSplit]
+                              exact TcpLayerTopFrameHostDue.notBefore_after step pathRows.1 pathNotBefore beforeChecks
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
@@ -5240,10 +5274,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 { kept := postKept
                                   clock_inv := postClock
                                   host_queue := ?_
-                                  witness := ⟨csNext, nextReads, postRows, ?_, ?_⟩
+                                  witness := ⟨csNext, nextReads, postRows, postBefore, ?_⟩
                                   no_wire_close := ?_
                                   open_first := ?_ }
-                              · exact ?_
                               · exact ?_
                               · exact ?_
                               · rw [reductionCallsLog]
