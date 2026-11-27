@@ -1106,6 +1106,61 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
   · simp only [↓reduceIte]
     exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, (htg_idem s.rows ⟨rfl, fun _ => rfl⟩).symm⟩
 
+/-- A decoded segment with no matching row uses the general receive path.
+The ACK fast path does not borrow a row in this case. -/
+theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unmatched : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok none) :
+    Tcp.take_with_ce mem s net bytes syns ce now = Tcp.take_general mem s net bytes syns ce now := by
+  cases ce
+  case true => rfl
+  case false =>
+    let effective := if now > s.clock then now else s.clock
+    let clocked : Tcp M Bf Rn Rw Ow := { s with clock := effective }
+    have advance : Tcp.step_clock mem s now = ok (effective, clocked) := by
+      unfold Tcp.step_clock
+      by_cases later : now > s.clock <;> simp [effective, clocked, later]
+    have same : Tcp.step_clock mem clocked effective = ok (effective, clocked) := by
+      unfold Tcp.step_clock
+      simp [clocked]
+    have restart : Tcp.take_general mem s net bytes syns false now =
+        Tcp.take_general mem clocked net bytes syns false effective := by
+      unfold Tcp.take_general
+      simp only [advance, same, bind_ok, uncurry_apply_pair]
+    change Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now
+    rw [restart]
+    unfold Tcp.take
+    rw [advance, bind_ok]
+    simp only [uncurry_apply_pair]
+    obtain ⟨minimum, _, _, _, header⟩ := decode_received_ok_hdr_facts decode
+    have length : Slice.len bytes >= 20#usize := by
+      show (20#usize).val ≤ (Slice.len bytes).val
+      rw [Slice.len_val]
+      simpa using minimum
+    simp only [length, ↓reduceIte]
+    obtain ⟨_, _, _, _, i3, _, _, _, _, _, headerLength,
+      word0, high, source, destination, word1, word2, word3, offset, flags, low, word4,
+      lengthRead, rfl, rfl⟩ := be32_hdr_ports_flags bytes minimum decoded header
+    simp only [word0, high, source, destination, word1, word2, word3, offset, flags, low, word4,
+      lengthRead, lift, bind_ok]
+    let mask : U8 := ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)
+    by_cases predicts : ((((UScalar.cast .Usize i3 = 5#usize) ||
+        (UScalar.cast .Usize i3 = 8#usize)) && (headerLength <= Slice.len bytes)) &&
+        ((decoded.fields.flags &&& mask) = arrive.ACK)) = true
+    · have noneAtClock : Tcp.find_for mem clocked net decoded.fields.source_port
+          decoded.fields.destination_port = ok none := unmatched
+      simp only [mask] at predicts
+      simp only [predicts, ↓reduceIte, noneAtClock, bind_ok]
+    · simp only [mask] at predicts
+      simp only [predicts, Bool.false_eq_true, ↓reduceIte]
+
+#print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_no_match_eq
+
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received
 #print axioms TcpLayerTopCloseArriveUntaken.accepted_syn_transport_unicast
