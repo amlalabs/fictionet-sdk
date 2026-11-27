@@ -2273,6 +2273,91 @@ theorem projected_tag_index_unique {Message : Type} {log : List (Tagged Message)
     rw [increases atB projectB] at steps
     omega
 
+/-- If the final incarnation of each reading owns protocol events, their
+last owned protocol event is one and the same original tag of the record. -/
+theorem recReads_last_protocol_tag {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {beforeC beforeD : List (Inc Message)} {c d : Inc Message}
+    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]))
+    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]))
+    {pe₁ pe₂ : Event} (lastC : (pevs c).getLast? = some pe₁)
+    (lastD : (pevs d).getLast? = some pe₂) :
+    ∃ tag ∈ log, proj (entries [tag.ev]) = [pe₁] ∧ pe₁ = pe₂ ∧ TagOk c.pair tag ∧ TagOk d.pair tag := by
+  have read {xs : List (Inc Message)} {x : Inc Message} {pe : Event}
+      (reads : RecReads cfgOf secret tolPpm cfg log (xs ++ [x])) (last : (pevs x).getLast? = some pe) :
+      ∃ j tag, log[j]? = some tag ∧
+        (proj (entries ((log.take j).map Tagged.ev))).length =
+          (proj (entries (log.map Tagged.ev))).length - 1 ∧
+        proj (entries [tag.ev]) = [pe] ∧ TagOk x.pair tag := by
+    rw [List.getLast?_eq_getElem?] at last
+    obtain ⟨j, tag, source, absolute, event, _, ok⟩ :=
+      recReads_own_protocol_tag (tail := []) reads last
+    have len := (List.getElem?_eq_some_iff.mp last).1
+    have all : (proj (entries (log.map Tagged.ev))).length =
+        (xs.map pevs).flatten.length + (pevs x).length := by
+      rw [reads.2.2.2.2.2.1, proj_entries_flatten, List.map_append, List.flatten_append]
+      simp
+    refine ⟨j, tag, source, ?_, event, ok⟩
+    rw [absolute, all]
+    omega
+  obtain ⟨i, a, readA, indexA, projectA, tagA⟩ := read left lastC
+  obtain ⟨j, b, readB, indexB, projectB, tagB⟩ := read right lastD
+  have index := projected_tag_index_unique readA readB projectA projectB (indexA.trans indexB.symm)
+  subst j
+  rw [readA] at readB
+  obtain rfl := Option.some.inj readB
+  have same : pe₁ = pe₂ := List.cons.inj (projectA.symm.trans projectB) |>.1
+  exact ⟨a, List.mem_of_getElem? readA, projectA, same, tagA, tagB⟩
+
+/-- A tagged send or receive in a valid record is addressed. Wire-only
+placeholders for them are excluded by the endpoint log's shape. -/
+theorem recReads_addressed_segment_tag {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {xs : List (Inc Message)} {tag : Tagged Message}
+    (reads : RecReads cfgOf secret tolPpm cfg log xs) (member : tag ∈ log)
+    {pe : Event} (projected : proj (entries [tag.ev]) = [pe])
+    (segment : (∃ tx, pe = .sent tx) ∨ ∃ rx, pe = .received rx) : tag.ev.addressed = true := by
+  have eventMember := List.mem_map_of_mem (f := Tagged.ev) member
+  rw [reads.2.2.2.2.2.1] at eventMember
+  obtain ⟨own, inOwn, heard⟩ := List.mem_flatten.mp eventMember
+  obtain ⟨c, inRecord, rfl⟩ := List.mem_map.mp inOwn
+  obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 c inRecord
+  cases heardAs : tag.ev with
+  | dropped => rfl
+  | reset => rfl
+  | entry e =>
+    have asEntry : e ∈ entries c.log := by
+      rw [heardAs] at heard
+      obtain ⟨pre, post, eq⟩ := List.append_of_mem heard
+      simp [Conn.log, eq, entries_append, entries]
+    have shape := trace.1 e asEntry
+    rw [heardAs] at projected
+    have eventProjected : e.event? = some pe := by
+      cases projectedEntry : e.event? with
+      | none => simp [entries, proj, projectedEntry] at projected
+      | some event => simpa [entries, proj, projectedEntry] using projected
+    rcases segment with ⟨tx, rfl⟩ | ⟨rx, rfl⟩
+    all_goals
+      cases e <;> simp [Entry.event?, Ev.addressed] at eventProjected ⊢
+      case wire event =>
+        subst event
+        exact False.elim shape
+      case user t call =>
+        cases call <;> simp [Entry.event?] at eventProjected
+
+/-- A final send or receive owned by both readings fixes their current pair. -/
+theorem recReads_last_segment_pair {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {beforeC beforeD : List (Inc Message)} {c d : Inc Message}
+    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]))
+    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]))
+    {pe₁ pe₂ : Event} (lastC : (pevs c).getLast? = some pe₁)
+    (lastD : (pevs d).getLast? = some pe₂)
+    (segment : (∃ tx, pe₁ = .sent tx) ∨ ∃ rx, pe₁ = .received rx) : c.pair = d.pair := by
+  obtain ⟨tag, member, projection, _, tagC, tagD⟩ := recReads_last_protocol_tag left right lastC lastD
+  have addressed := recReads_addressed_segment_tag left member projection segment
+  exact Option.some.inj ((tagC.2.1 addressed).symm.trans (tagD.2.1 addressed))
+
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
 theorem subLog_append {Message : Type} (nm : Nat) (L₁ L₂ : List (HostEv Message)) :
@@ -3003,6 +3088,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms recordAt_no_protocol_eq
 #print axioms recReads_own_protocol_tag
 #print axioms projected_tag_index_unique
+#print axioms recReads_last_segment_pair
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
