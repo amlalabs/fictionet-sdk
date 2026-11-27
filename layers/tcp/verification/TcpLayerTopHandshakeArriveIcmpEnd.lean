@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
+import TcpLayerTopCloseArriveReopenRfc
 import TcpLayerTopHandshakeSynRecvSettle
 import TcpLayerTopTimersTickReturnListenLog
 
@@ -278,6 +279,144 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
     cases hlast
     exact ⟨wake, _, rfl, kept, gen⟩
   · exact False.elim
+
+private theorem passive_open_is_first {M : Type} {nm t : Nat}
+    {bound : Option AddressesRoutes.Address} {tag : Tagged M}
+    (event : tag.ev = .entry (.user t (.openPassive bound))) :
+    ∀ (log : List (HostEv M)),
+      (∀ (i n : Nat) (x : Tagged M), log[i]? = some (HostEv.conn n x) →
+        (∃ ti la, x.ev = .entry (.user ti (.openPassive la))) →
+        ∀ j < i, ∀ (x' : Tagged M), log[j]? ≠ some (HostEv.conn n x')) →
+      ∀ k, (subLog nm log)[k]? = some tag → k = 0 := by
+  intro log
+  induction log with
+  | nil => intro _ k atTag; simp [subLog] at atTag
+  | cons first rest ih =>
+    intro opens k atTag
+    have restOpens : ∀ (i n : Nat) (x : Tagged M), rest[i]? = some (HostEv.conn n x) →
+        (∃ ti la, x.ev = .entry (.user ti (.openPassive la))) →
+        ∀ j < i, ∀ (x' : Tagged M), rest[j]? ≠ some (HostEv.conn n x') := by
+      intro i n x atOpen openCall j earlier x' atPrior
+      exact opens (i + 1) n x atOpen openCall (j + 1) (by omega) x' atPrior
+    cases first with
+    | conn n x =>
+      by_cases same : n = nm
+      · subst n
+        cases k with
+        | zero => rfl
+        | succ k =>
+          have inRest : tag ∈ subLog nm rest := by
+            apply List.mem_iff_getElem?.mpr
+            exact ⟨k, by simpa [subLog] using atTag⟩
+          obtain ⟨i, atOpen⟩ := List.mem_iff_getElem?.mp (mem_conn_of_mem_subLog inRest)
+          exact False.elim (opens (i + 1) nm tag atOpen ⟨t, bound, event⟩ 0
+            (by omega) x rfl)
+      · exact ih restOpens k (by simpa [subLog, same] using atTag)
+    | _ => exact ih restOpens k (by simpa [subLog] using atTag)
+
+private theorem linked_last_passive_case {M : Type} (before : Option (Conn M))
+    (init : List (Inc M)) (older inc : Inc M)
+    (linked : Linked before ((init ++ [older, inc]).map Inc.toConn)) :
+    ∃ beforeOlder, Follows beforeOlder older.toConn inc.toConn := by
+  induction init generalizing before with
+  | nil => exact ⟨before, linked.1⟩
+  | cons first rest ih =>
+    cases rest with
+    | nil => exact ih (some first.toConn) linked.2
+    | cons second rest =>
+      exact ih (some first.toConn) linked.2
+
+/-- A TIME-WAIT reopen has no passive OPEN in its carried settings and SYN or
+in its own events. The record's passive OPEN, if any, is its first host event. -/
+theorem reopened_settings_opened_active {M Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cs : Nat → List (Inc M)} {log : List (HostEv M)} {nm : Nat}
+    {init : List (Inc M)} {older inc : Inc M}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (named : nm ∈ names log) (record : cs nm = init ++ [older, inc])
+    (reopened : inc.start = .reopened) :
+    openedPassively (entries inc.log) = false := by
+  have hrec := reads.1 nm named
+  rw [record] at hrec
+  obtain ⟨_, follows⟩ := linked_last_passive_case none init older inc hrec.2.1
+  have carried : ∃ x y m, older.log.getLast? = some (.entry (.received x m)) ∧
+      inc.carried = reopenCarried older.log y m := by
+    have fields := follows.2.2
+    change inc.toConn.start = .reopened at reopened
+    rw [reopened] at fields
+    exact fields
+  obtain ⟨_, y, m, _, carried⟩ := carried
+  have oldNonempty : 1 ≤ (((init ++ [older]).map (·.own))).flatten.length := by
+    have found : (init ++ [older, inc])[init.length]? = some older := by simp
+    have owns := foldl_own_length_pos_of_ended hrec.1 hrec.2.1 found follows.1
+    rw [show init ++ [older, inc] = (init ++ [older]) ++ [inc] by simp,
+      List.take_append_of_le_length (by simp), List.take_of_length_le (by simp),
+      foldl_own_length_eq, Nat.zero_add] at owns
+    exact owns
+  have noPassive : ∀ t bound, Entry.user t (.openPassive bound) ∉ entries inc.log := by
+    intro t bound member
+    change Entry.user t (.openPassive bound) ∈ entries (inc.carried ++ inc.own) at member
+    rw [TcpLayerTopDataRfc.entries_append, List.mem_append] at member
+    rcases member with fromCarry | fromOwn
+    · rw [carried] at fromCarry
+      rcases TcpLayerTopCloseArriveReopenRfc.reopenCarried_entry _ y m fromCarry with quiet | bad
+      · cases quiet
+      · cases bad
+    · have memOwn : Ev.entry (.user t (.openPassive bound)) ∈ inc.own := by
+        rcases TcpLayerTopTimersTickReads.mem_entries fromOwn with present | ⟨_, _, _, bad⟩
+        · exact present
+        · cases bad
+      obtain ⟨i, atOwn⟩ := List.mem_iff_getElem?.mp memOwn
+      let earlier := (((init ++ [older]).map (·.own))).flatten.length
+      have atLog : ((subLog nm log).map Tagged.ev)[earlier + i]? =
+          some (.entry (.user t (.openPassive bound))) := by
+        rw [hrec.2.2.2.2.2.1, show init ++ [older, inc] = (init ++ [older]) ++ [inc] by simp]
+        rw [List.map_append, List.flatten_append]
+        simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil,
+          List.append_nil]
+        change ((((init ++ [older]).map (·.own))).flatten ++ inc.own)[earlier + i]? = _
+        rw [List.getElem?_append_right (show earlier ≤ earlier + i by omega),
+          show earlier + i - earlier = i by omega]
+        exact atOwn
+      rw [List.getElem?_map] at atLog
+      obtain ⟨x, atTag, event⟩ := Option.map_eq_some_iff.mp atLog
+      have first := passive_open_is_first event log reads.2.2.1.1 _ atTag
+      change 1 ≤ earlier at oldNonempty
+      omega
+  apply Bool.eq_false_iff.mpr
+  intro opened
+  unfold openedPassively at opened
+  have found := beq_iff_eq.mp opened
+  unfold lastCall at found
+  rw [List.head?_eq_getElem?] at found
+  have fromFilter := List.mem_of_getElem? found
+  obtain ⟨e, he, observed⟩ := List.mem_filterMap.mp fromFilter
+  rw [List.mem_reverse] at he
+  cases e with
+  | user t call =>
+    cases call with
+    | openPassive bound => exact noPassive t bound he
+    | _ => cases observed
+  | _ => cases observed
+
+/-- A passive opening row is never a saved TIME-WAIT reopen. -/
+theorem passive_hard_icmp_not_reopened {M B E W O : Type} {mem : memory.Memory M B E W O}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (opened : row.opened = .Passive) :
+    row.reopen.from_tw = false := by
+  apply Bool.eq_false_iff.mpr
+  intro reopening
+  obtain ⟨_, start, _, init, older, _, record, _⟩ := rows.reopen_saved_sync slot row inc active reopening
+  obtain ⟨_, _, _, matched⟩ := active
+  have role := reopened_settings_opened_active reads matched.in_names record start
+  obtain ⟨_, _, _, _, _, _, _, _, _, raw⟩ := matched.settings_sync
+  rw [opened] at raw
+  exact Bool.false_ne_true (role.symm.trans raw)
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
