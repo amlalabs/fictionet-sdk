@@ -296,6 +296,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpTrace
 @[default_target] lean_lib TcpLayerTopHandshakeIcmpSpecs
 @[default_target] lean_lib TcpLayerTopHandshakeArriveIcmp
+@[default_target] lean_lib TcpLayerTopHandshakeIcmpNoMatch
 @[default_target] lean_lib TcpLayerTopHandshakeArriveIcmpEnd
 @[default_target] lean_lib TcpLayerTopHandshakeListenSynTrace
 @[default_target] lean_lib TcpLayerTopHandshakeTickSpecs
