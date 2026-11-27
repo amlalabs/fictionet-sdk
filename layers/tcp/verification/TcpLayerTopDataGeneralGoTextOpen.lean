@@ -87,7 +87,7 @@ theorem text_open_accept {B E : Type}
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
   have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
-  obtain ⟨c', hc', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c sg bytes hstate hfin0
+  obtain ⟨c', hc', hpost, hnoKeptOut⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes hstate hfin0
     hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   rw [hrun] at hc'
   obtain rfl := TcpLayerArrive.ok_inj hc'
@@ -108,7 +108,10 @@ theorem text_open_accept {B E : Type}
   -- The receive state before.
   obtain ⟨rs, hrs, hrn, hrfd, hrfin, hpf, hsa1, hsa2, hqu⟩ := hrcv
   have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
-  have hrfin' : rs.fin = none := hrfin hfin0
+  have noMarker (row : conn.Conn B E) (hno : ¬ TcpLayerArrive.KeptFin row) :
+      keptPeerFin row = none := (keptPeerFin_none_iff row).2
+        (fun ⟨_, lo, hi⟩ => hno ⟨lo, hi⟩)
+  have hrfin' : rs.fin = none := (hrfin hfin0).trans (noMarker c hnoKept)
   obtain ⟨hrcvd, hnxt_rcvd, hsig0, hbytes0⟩ := hbuf
   have hnxt_rcvd' : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by
     rw [hfin0] at hnxt_rcvd; simpa using hnxt_rcvd
@@ -116,7 +119,10 @@ theorem text_open_accept {B E : Type}
   set b1 := boardOf (lwE.view c6.early.rows) c6.early.len with hb1
   have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
   have hb1_win : ∀ seg ∈ b1, c6.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns'.within
-  have hq0 := queued_iff_board lwB lwE c a p rs hrs hqu hearly
+  have hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 := by
+    intro y
+    simpa only [hb0, hrfin', reduceCtorEq, or_false] using
+      queued_iff_board_or_fin lwB lwE c a p rs hrs hrfd' hqu hearly y
   have hcov' : ∀ q, c.recv.next.val ≤ q → q < c6.recv.next.val →
       inBoard b0 q ∨
         (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
@@ -163,12 +169,12 @@ theorem text_open_accept {B E : Type}
   · -- `rcv_sync`
     obtain ⟨hs1, hs2⟩ := sentAcks_advance a p x c.recv.next.val c6.recv.next.val c.recv.edge.val
       hpeer hnxt hn_ge hn_le hspan (fun sa hsa w hw => hsa2 sa hsa w hw)
-    refine ⟨_, hrs', rfl, by simp [hfin6, hfin0], fun _ => rfl, by simp [hpf', hfin6, hfin0],
+    refine ⟨_, hrs', rfl, by simp [hfin6, hfin0], (fun _ => (noMarker c6 hnoKeptOut).symm), by simp [hpf', hfin6, hfin0],
       ?_, ?_, ?_⟩
     · rw [hedge6]; exact hs1
     · rw [hedge6]; exact hs2
     · intro y hy
-      exact exists_of_mem_boardSeqs hy
+      exact Or.inl (exists_of_mem_boardSeqs hy)
   · -- `recv_buf_bytes`
     refine ⟨by rw [hrcvd']; omega, ?_, ?_, ?_⟩
     · rw [hfin6, hfin0, hirs6, hrcvd']; simp only [Bool.false_eq_true, ↓reduceIte, Nat.sub_zero]
