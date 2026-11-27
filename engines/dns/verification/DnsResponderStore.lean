@@ -1703,6 +1703,100 @@ theorem rules_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     · simp at h
     exact hnx rfl
 
+theorem storable_true (k : U16) (h : responder.store.storable k = ok true) :
+    ZoneType k.val ∧ k.val ≠ 6 := by
+  unfold responder.store.storable responder.store.SOA at h
+  split at h
+  · simp at h
+  · rename_i hc
+    simp only [ok.injEq, Bool.or_eq_true, decide_eq_true_eq] at h
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, UScalar.eq_equiv] at hc
+    unfold ZoneType
+    scalar_tac
+
+/-- What `record_ok` accepting says of the record. -/
+structure RecordOkFacts (s : responder.Server M Z R B O S X) (zone : Usize)
+    (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8) (n : Dns.Name) : Prop where
+  valid : Dns.Name.Valid n
+  flat : wireOf owner.val = n.flat
+  kindOk : ZoneType kind.val ∧ kind.val ≠ 6
+  ttlOk : ttl.val < 2 ^ 31
+  inZone : ∀ (hz : zone.val < (DnsResponderRun.zoneRows MI s).length) on,
+    NameAt (octetsOf MI s) s.octets_len.val
+      ((DnsResponderRun.zoneRows MI s)[zone.val]'hz).origin.val
+      ((DnsResponderRun.zoneRows MI s)[zone.val]'hz).origin_len.val on →
+    Dns.Name.AtOrBelow n on
+  notBlocked : ∀ br ∈ blockedRows MI s, ∀ m,
+    NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m → ¬ Dns.Name.AtOrBelow n m
+  rules : RulesOk MI s zone n kind
+  ttls : ∀ (hz : zone.val < (DnsResponderRun.zoneRows MI s).length),
+    ∃ cover, responder.store.covered kind data 0#usize = ok cover ∧
+      ∀ j (hj : j < (recordRows MI s).length) y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+        ((recordRows MI s)[j]'hj).class = ((DnsResponderRun.zoneRows MI s)[zone.val]'hz).class →
+        ((recordRows MI s)[j]'hj).kind = kind → Dns.Name.Equiv y.name n →
+        (∀ oc, responder.store.Server.octets MI s = ok oc →
+          responder.store.covered kind oc ((recordRows MI s)[j]'hj).data = ok cover) →
+        ((recordRows MI s)[j]'hj).ttl = ttl
+
+theorem record_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (zone : Usize)
+    (hz : zone.val < s.zones_len.val) (owner : Slice U8) (kind : U16) (ttl : U32) (data : Slice U8)
+    (h : responder.store.Server.record_ok MI s zone owner kind ttl data = ok (.Ok ())) :
+    ∃ n, RecordOkFacts MI s zone owner kind ttl data n := by
+  unfold responder.store.Server.record_ok at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  cases b
+  · simp at h
+  obtain ⟨n, hv, hx⟩ := names_valid_true owner hb
+  have hy0 : (owner.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
+      n.flat ++ [] := by simpa [wireOf] using hx
+  simp only [↓reduceIte] at h
+  obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+  cases b1
+  · simp at h
+  have hst := storable_true kind hb1
+  split at h
+  · simp at h
+  rename_i hc
+  have httl : ttl.val < 2 ^ 31 := by
+    simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv,
+      not_le] at hc
+    scalar_tac
+  obtain ⟨hzl, hzr⟩ := zone_view MI hlaw hg zone hz
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  obtain ⟨on, hon⟩ := (hg.zoneRowsOk zone.val hzl).origin
+  obtain ⟨bb, hbb, hbbv⟩ := DnsEngineNames.zones_below_rfc owner oc 0#usize _ n on _ _ hv hon.1 hy0
+    (drop_of_nameAt oc hov hon)
+  simp only [hzr, hoc, hbb, bind_ok] at h
+  cases bb
+  · simp at h
+  simp only [↓reduceIte] at h
+  obtain ⟨bl, hbl, hblv⟩ := is_blocked_spec MI hlaw hg owner n hv hx
+  simp only [hbl, bind_ok] at h
+  cases bl
+  swap
+  · simp at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨r, hr, h⟩ := bind_eq_ok h
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  cases r with
+  | Err e =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame] at h
+  | Ok u =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    have hrules := rules_ok_spec MI hlaw hg zone owner kind n hv hx (by cases u; exact hr)
+    refine ⟨n, hv, hx, hst, httl, ?_, hblv rfl, hrules, ?_⟩
+    · intro hz' on' hon'
+      rw [← nameAt_unique hon hon']
+      exact hbbv.mp rfl
+    · intro hz'
+      exact ttl_ok_spec MI hlaw hg _ kind owner ttl data n hv hx h
+
 end Rows
 
 /-! ## `block` -/
