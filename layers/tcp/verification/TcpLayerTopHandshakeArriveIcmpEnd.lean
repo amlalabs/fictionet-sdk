@@ -5409,6 +5409,48 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   awaitsAt (slotRecordId at_ row) (toHostLog (l ++ [.clockTick t]))
                                 rw [toHostLog_append]
                                 exact TcpLayerTopDataGeneralProcEvs.awaitsAt_append_quiet step.quiet
+                            let provedFields : List TcpLayerTopFrame.Fld :=
+                              [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
+                                .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync]
+                            have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
+                                field.holds (bufLaw laws) (runsLaw laws)
+                                  ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                  (slotRecordId at_ row) row1 next := by
+                              simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
+                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                              · exact agreement
+                              · intro state
+                                have four := hft
+                                rw [rowShape] at state
+                                rw [state] at four
+                                exact four.elim
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, nextSyns.1]
+                                exact matchedPath.syn_sent_syns
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, nextSyns.2.1]
+                                exact matchedPath.agreed_scaling_sync
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape]
+                                exact matchedPath.receive_mss_ok
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, nextSyns.2.1]
+                                exact matchedPath.ecn_setup_syn_ack
+                              · simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, establishedRead, nextSyns.2.2, settledRead, nextSyns.1, nextSyns.2.1]
+                                exact matchedPath.crossing_offers
+                              · have stampRead : tsState next.agreed next.proto =
+                                    tsState incPath.agreed incPath.proto := by
+                                  rw [protocolRead, agreementRead]
+                                  unfold tsState
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                have bytesRead : bytesSent next.proto = bytesSent incPath.proto := by
+                                  rw [protocolRead]
+                                  exact TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _
+                                simp only [TcpLayerTopFrame.Fld.holds]
+                                rw [rowShape, stampRead, bytesRead]
+                                exact matchedPath.ts_sync
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
@@ -5416,9 +5458,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
                                 observers observerFrame [] (by simp) false (by simp) ?_
                               intro field required
-                              by_cases isAgreement : field = .agreed_sync
-                              · subst field
-                                exact agreement
+                              by_cases proved : field ∈ provedFields
+                              · exact proveField field proved
                               · exact ?_
                             have rowChecks : TcpLayerTopFrameHostRows.ChangedRows mem laws config key
                                 final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
@@ -5759,10 +5800,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   pending_reset_tracked := fun pending => ?_ }
                               · rw [dueReplies] at pending
                                 exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
-                              · have notSyn := TcpLayerTopTimersTickRecordInputs.not_synSent_of_established
-                                  matchedPath connected
-                                rw [rowShape] at state
-                                exact (notSyn state).elim
+                              · rw [rowShape] at state unsent
+                                exact readyAfter (pathDue.active_open_syn_due at_ row incPath oldActive state unsent)
                               · obtain ⟨seenOld, needsOld, unansweredOld⟩ := dueAck idx rx seen needs unanswered
                                 obtain ⟨notClosed, notListen, notSyn, deadline⟩ :=
                                   pathDue.ack_deadline_armed at_ row incPath idx rx oldActive
