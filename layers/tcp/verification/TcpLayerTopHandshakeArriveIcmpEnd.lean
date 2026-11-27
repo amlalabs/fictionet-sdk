@@ -10,6 +10,7 @@ import TcpLayerTopHandshakeSynRecvBoundLocal
 import TcpLayerTopTimersTickReturnListenLog
 import TcpLayerTopHandshakeIcmpNoMatch
 import TcpLayerTopTimersTickReturnListenSlot
+import TcpLayerTopRowPath
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -3867,6 +3868,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         rw [hends_eq]
                         change b = v6
                         exact hv6_eq_b.symm
+                      have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
+                          TcpLayerTopRowPath.RowPathCong row1 inc := by
+                        split at capped
+                        · obtain ⟨_, _, rfl⟩ := capped
+                          exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
+                            rfl rfl rfl rfl (fun _ => rfl)
+                        · rwa [capped]
                       by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
                           else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
                       · have unchanged := path_mtu_below_floor
