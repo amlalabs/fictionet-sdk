@@ -2120,18 +2120,6 @@ def f3Prefix : List (Entry Unit) :=
 def f3Tr (echo : UInt32) (r : Nat) : List (Entry Unit) :=
   f3Prefix ++ [.received (f3Ack echo) (rMore), .rtt 500 r]
 
-/-- `RttSamplesOk` for a log `f3Tr echo r` whose sample `r` is the decision's
-`500 - echo`, below 2^31: the Timestamps disjunct. -/
-local macro "f3_samples " echo:term : tactic => `(tactic| (
-  intro k t r hk
-  have hlt : k < 8 := (List.getElem?_eq_some_iff.1 hk).1
-  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (dsimp only [f3Tr, f3Prefix] at hk; try cases hk)
-  refine ⟨6, f3Ack $echo, rMore, by omega, rfl, by decide +kernel, by decide +kernel, ?_⟩
-  right
-  exact ⟨by decide +kernel, 500 - $echo, rfl, by decide, by decide⟩))
-
 /-- **2H F3 Positive (echo of a TSval we sent):** in a 1-lost-ACK
 bidirectional trace with Timestamps, the advancing ACK echoes the TSval
 (`300`) of our earlier pure ACK (`f3PureAck` at `t = 300`); the sample
@@ -2141,7 +2129,14 @@ theorem h2_f3_rtt_samples_pure_ack_ts_pos :
     RttmOk exNet exWireConfig agreedTs (proj f3Prefix) (f3Ack 300) ∧
     RttSamplesOk agreedTs (f3Tr 300 200) := by
   refine ⟨by decide +kernel, ?_⟩
-  f3_samples 300
+  intro k t r hk
+  have hlt : k < 8 := (List.getElem?_eq_some_iff.1 hk).1
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [f3Tr, f3Prefix] at hk; try cases hk)
+  refine ⟨6, f3Ack 300, rMore, by omega, rfl, by decide +kernel, by decide +kernel, ?_⟩
+  right
+  exact ⟨by decide +kernel, 500 - 300, rfl, by decide, by decide⟩
 
 /-- **2H F3 Positive (an echo we never sent):** this end sent the TSvals
 `1`, `11`, `200` and `300`, never `495`; an advancing ACK echoing `495` at
@@ -2149,7 +2144,8 @@ theorem h2_f3_rtt_samples_pure_ack_ts_pos :
 `RttSamplesOk`: the measurement is the clock less the echo, whatever the
 echo, while its age is below 2^31. -/
 theorem h2_f3_rtt_samples_unsent_echo_pos :
-    (∀ i s n, f3Prefix[i]? = some (Entry.sent s n) → ∀ v ∈ s.seg.tsValues, v.1 ≠ 495) ∧
+    (∀ (i : Nat) (s : Tx) (n : SendMore), f3Prefix[i]? = some (Entry.sent s n) →
+      ∀ v ∈ s.seg.tsValues, v.1 ≠ 495) ∧
     RttmOk exNet exWireConfig agreedTs (proj f3Prefix) (f3Ack 495) ∧
     RttSamplesOk agreedTs (f3Tr 495 5) := by
   refine ⟨?_, by decide +kernel, ?_⟩
@@ -2159,7 +2155,14 @@ theorem h2_f3_rtt_samples_unsent_echo_pos :
       rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [f3Prefix] at hi; try cases hi) <;>
       decide +kernel
-  · f3_samples 495
+  · intro k t r hk
+    have hlt : k < 8 := (List.getElem?_eq_some_iff.1 hk).1
+    rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [f3Tr, f3Prefix] at hk; try cases hk)
+    refine ⟨6, f3Ack 495, rMore, by omega, rfl, by decide +kernel, by decide +kernel, ?_⟩
+    right
+    exact ⟨by decide +kernel, 500 - 495, rfl, by decide, by decide⟩
 
 /-- **2H F3 Negative (age at or above 2^31):** an advancing ACK echoing
 `501` at `t = 500` (an echo after the clock) has the 32-bit difference
@@ -2583,7 +2586,8 @@ theorem h2_c6_close_wait_receive_after_close :
 #print axioms h2_f1_rtt_per_rtt_no_retx_neg
 #print axioms h2_f1_rtt_per_rtt_ts_neg
 #print axioms h2_f3_rtt_samples_pure_ack_ts_pos
-#print axioms h2_f3_rtt_samples_bogus_neg
+#print axioms h2_f3_rtt_samples_unsent_echo_pos
+#print axioms h2_f3_rtt_samples_old_echo_neg
 #print axioms h2_f5_post_repair_idle_restart_pos
 #print axioms h2_f5_post_repair_big_jump_neg
 #print axioms h2_f7_retrans_backed_una_pos
