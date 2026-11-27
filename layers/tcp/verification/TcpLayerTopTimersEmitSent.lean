@@ -455,12 +455,8 @@ def sentColdTail
     if b2 && («end» > plan.seq)
     then
       do
-      let first ←
-        if (sc.ep_seg_sent = 0#u64) || (now != sc.ep_last_at)
-        then ok plan.seq
-        else ok sc.ep_first_seq
       let count ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-      ok { sc with ep_seg_sent := count, ep_last_seq := plan.seq, ep_first_seq := first, ep_last_at := now }
+      ok { sc with ep_seg_sent := count, ep_last_seq := plan.seq, ep_last_at := now }
     else ok sc
   let b3 ←
     match r with
@@ -786,16 +782,11 @@ private theorem sent_cold_tail_spec {B E : Type}
     then { timed with
       ep_seg_sent := core.num.U64.saturating_add timed.ep_seg_sent 1#u64,
       ep_last_seq := plan.seq,
-      ep_first_seq := if (timed.ep_seg_sent = 0#u64) || (now != timed.ep_last_at)
-        then plan.seq else timed.ep_first_seq,
       ep_last_at := now }
     else timed
   apply bind_exists_of_ok sc (by
     by_cases hc : (rec2Fast && decide (endSeq > plan.seq)) = true
     · rw [ite_eq_left hc]; dsimp only [sc]; rw [ite_eq_left hc]
-      by_cases hf : ((decide (timed.ep_seg_sent = 0#u64) || (now != timed.ep_last_at)) = true)
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
     · rw [ite_eq_right hc]; dsimp only [sc]; rw [ite_eq_right hc])
   have hr2_sc : row2.incarnation.send_cold = row.incarnation.send_cold := by
     rw [hrow2_def]
