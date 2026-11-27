@@ -1145,4 +1145,130 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   simp only [hrz] at hi hem
   simp [hb, hrow, hput, hi, hem]
 
+/-! ## `finish` -/
+
+/-- What `finish` wrote: a reply of `len` octets at the front of `out'` that
+is the encoding of `m`. -/
+def Wrote (len : Std.Usize) (out' : Slice Std.U8) (m : Dns.Message) : Prop :=
+  len.val = (Dns.Encode.message m).length ∧
+  (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take len.val = Dns.Encode.message m
+
+/-- The three replies `finish` may send, for the channel size `room`: the
+full reply when it fits; else the reply without the other additional
+addresses when that fits; else the header with TC set, the question and OPT
+(RFC 1035 4.2.1, RFC 2181 9, RFC 6891 7). -/
+def SentOneOf (room : Nat) (len : Std.Usize) (out' : Slice Std.U8) (full part mini : Dns.Message) : Prop :=
+  ((Dns.Encode.message full).length ≤ room ∧ Wrote len out' full) ∨
+  (room < (Dns.Encode.message full).length ∧ (Dns.Encode.message part).length ≤ room ∧
+    Wrote len out' part) ∨
+  (room < (Dns.Encode.message full).length ∧ room < (Dns.Encode.message part).length ∧
+    (Dns.Encode.message mini).length ≤ room ∧ Wrote len out' mini)
+
+/-- The part of `finish` after OPT is in place, from a staged reply. -/
+theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport)
+    (qs : List Dns.Question) (an ns : List Dns.RR) (oo : Option Dns.Opt) (glue extra : List Dns.RR)
+    (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
+      MI.coreconvertAsMutSelf_SectionsSliceRecordInst)
+    (hs : Staged MI s rp qs an ns oo (glue ++ extra))
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hgl : glue.length = rp.glue.val) (hex : extra.length = rp.extra.val)
+    (hfits : Dns.Wire.MessageFits (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra)))
+    (hsend : Dns.SenderRules (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra)))
+    (hrules : Dns.ResponseRRSetRules (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra)))
+    (hbound : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra))).length + 16 ≤
+      Usize.max)
+    (hmini : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])).length ≤ 512)
+    (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ room : Std.Usize, responder.write.limit on Q s.config.udp_payload = ok room ∧
+      ∃ h rc v1, responder.write.Server.head_size MI s rp = ok h ∧
+        responder.write.Reply.records rp = ok rc ∧
+        responder.write.Server.section_size MI s rp 0#usize rc = ok v1 ∧
+        ∃ full : Std.Usize, h + v1 = ok full ∧
+        ∃ len s' out', (if full ≤ room then responder.write.Server.emit MI s Q rp false rc out
+          else do
+            let required ← rc - rp.extra
+            let i2 ← responder.write.Server.section_size MI s rp 0#usize required
+            let part ← h + i2
+            if part ≤ room then responder.write.Server.emit MI s Q rp false required out
+            else responder.write.Server.emit_truncated MI s Q rp out) = ok (.Reply len, s', out') ∧
+        DnsResponderBare.Frame MI s s' ∧ out'.length = out.length ∧
+        SentOneOf room.val len out'
+          (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra))
+          (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo glue)
+          (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo []) := by
+  have hid : Q.id.val < 2 ^ 16 := by scalar_tac
+  set H := Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++ Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))
+    with hH
+  have hHt : Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++ Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true)) =
+      { H with tc := true } := header_tc _ _ _ _ hid
+  have hHtc : H = { H with tc := H.tc } := by cases H; rfl
+  obtain ⟨hFp, hSp, -, -⟩ := DnsResponderTrunc.sub_rules (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))
+    H H qs an ns an ns oo (glue ++ extra) glue hHtc (List.Sublist.refl _) (List.Sublist.refl _)
+    (List.prefix_append _ _) hfits hsend hrules
+  obtain ⟨hFm, hSm, -, -⟩ := DnsResponderTrunc.sub_rules (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))
+    H { H with tc := true } qs an ns [] [] oo (glue ++ extra) [] rfl (List.nil_sublist _)
+    (List.nil_sublist _) List.nil_prefix hfits hsend hrules
+  obtain ⟨room, hroom, hroomv⟩ := DnsResponderError.limit_ge on Q s.config.udp_payload
+  have hroomle : room.val ≤ 65535 := by
+    obtain ⟨l, hl, hlv⟩ := DnsResponderNames.limit_rfc on Q s.config.udp_payload
+    rw [hroom, ok.injEq] at hl
+    subst hl
+    rw [hlv]
+    have hudp : Dns.udpMaxPayload = 65527 := by unfold Dns.udpMaxPayload; norm_num
+    have htcp : Dns.tcpMessageLimit = 65535 := by unfold Dns.tcpMessageLimit; norm_num
+    cases on <;> cases Q.opt <;> simp [hudp, htcp]
+  obtain ⟨h, rc, v1, req, v2, hh, hrc, hv1, hfull, hreq, hv2, hpart, hrcv, hreqv⟩ :=
+    tail_sizes MI s rp H qs an ns oo glue extra hs hgl hex hbound
+  obtain ⟨full, hfl, hflv⟩ := ok_of_spec (UScalar.add_spec (x := h) (y := v1) (by
+    rw [UScalar.max_USize_eq]; omega))
+  have hflv' : full.val = (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
+    rw [hflv]; simpa using hfull
+  have hlenle : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length ≤
+      (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
+    rw [message_length, message_length]; simp only [List.flatMap_append, List.length_append]; omega
+  refine ⟨room, hroom, h, rc, v1, hh, hrc, hv1, full, hfl, ?_⟩
+  by_cases hfit : full ≤ room
+  · have hfit' : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length ≤ room.val := by
+      rw [← hflv']; scalar_tac
+    obtain ⟨n, sc', out', hem, hn, htake, hol⟩ := emit_staged MI s Q rp qs an ns oo (glue ++ extra)
+      (glue ++ extra) rc hs (List.prefix_refl _) (by rw [hrcv]; simp only [List.length_append]; omega)
+      ⟨hfits, hsend⟩ out
+      (by have := hfit'; rw [hH] at this; omega) hout'
+    refine ⟨n, _, out', by simp only [hfit, ↓reduceIte]; exact hem, ⟨_, _, sc', by rfl,
+      fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩, hol, Or.inl ⟨hfit', hn, htake⟩⟩
+  · have hbig : room.val < (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
+      rw [← hflv']; scalar_tac
+    obtain ⟨part, hp, hpv⟩ := ok_of_spec (UScalar.add_spec (x := h) (y := v2) (by
+      rw [UScalar.max_USize_eq]; omega))
+    have hpv' : part.val = (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length := by
+      rw [hpv]; simpa using hpart
+    by_cases hpfit : part ≤ room
+    · have hpfit' : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length ≤ room.val := by
+        rw [← hpv']; scalar_tac
+      obtain ⟨n, sc', out', hem, hn, htake, hol⟩ := emit_staged MI s Q rp qs an ns oo (glue ++ extra)
+        glue req hs (List.prefix_append _ _) (by rw [hreqv]; omega) ⟨hFp, hSp⟩ out
+        (by have := hpfit'; rw [hH] at this; omega) hout'
+      refine ⟨n, _, out', ?_, ⟨_, _, sc', by rfl, fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩,
+        hol, Or.inr (Or.inl ⟨hbig, hpfit', hn, htake⟩)⟩
+      simp only [hfit, ↓reduceIte, hreq, bind_ok, hv2, hp, hpfit]
+      exact hem
+    · have hpbig : room.val < (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length := by
+        rw [← hpv']; scalar_tac
+      obtain ⟨n, t, sc', out', hem, hfr, hn, htake, hol⟩ := emit_trunc MI s Q rp qs an ns oo (glue ++ extra)
+        hlaw hs hrows1 (by rw [hHt]; exact ⟨hFm, hSm⟩) out (by omega) hout'
+      refine ⟨n, _, out', ?_, ⟨_, t, sc', by rfl, fun st h => ⟨st, h, rfl⟩, hfr⟩, hol,
+        Or.inr (Or.inr ⟨hbig, hpbig, by omega, hn, htake⟩)⟩
+      simp only [hfit, ↓reduceIte, hreq, bind_ok, hv2, hp, hpfit]
+      exact hem
+
 end DnsResponderFinish
