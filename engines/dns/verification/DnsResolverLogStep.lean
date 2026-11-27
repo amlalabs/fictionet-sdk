@@ -682,6 +682,7 @@ theorem established_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold Dns.established at h'
   ok_simp h'
+  obtain ⟨b, -, h'⟩ := h'
   obtain ⟨i, a, -, h'⟩ := h'
   refine remove_opening_K _ _ _ ?_ s' h'
   exact h.same rfl rfl rfl
