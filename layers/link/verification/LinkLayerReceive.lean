@@ -1861,6 +1861,19 @@ theorem bind_eq_ok_iff {α β : Type} {x : Result α} {f : α → Result β} {y 
   | vis _ _ => simp [Std.bind] at h
   | div => simp [Std.bind] at h
 
+/-- Updating the native directed broadcast table establishes agreement with the new station configuration. -/
+theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Station.Config)
+    (broadcasts : Std.Array U32 5#usize)
+    (run : fictionet_layer_link.Link.set_ipv4_broadcasts Mem s broadcasts = ok next) :
+    ArpBroadcastsAgree next { cfg with ipv4Broadcasts := broadcasts.val.map bytes4 } := by
+  unfold fictionet_layer_link.Link.set_ipv4_broadcasts at run
+  obtain ⟨_, -, run⟩ := bind_eq_ok_iff run
+  obtain ⟨_, -, run⟩ := bind_eq_ok_iff run
+  have frame := Result.ok_injective run
+  apply arpBroadcastsAgree_of_read
+  unfold readArpBroadcasts
+  rw [← frame]
+
 theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   simp only [ok.injEq] at h; exact h
 

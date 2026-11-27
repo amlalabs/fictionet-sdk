@@ -180,6 +180,84 @@ theorem bytes4_inj {a b : U32} (h : bytes4 a = bytes4 b) : a = b := by
   rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h2
   exact UScalar.eq_of_val_eq h2
 
+/-- Reading the native broadcast array as the station's directed broadcast configuration. -/
+def readArpBroadcasts (s : ArrayLink) : List _root_.Link.Bytes :=
+  s.ipv4_broadcasts.val.map bytes4
+
+/-- Agreement on entries the native link can treat as directed broadcasts. -/
+def ArpBroadcastsAgree (s : ArrayLink) (cfg : _root_.Link.Station.Config) : Prop :=
+  ∀ address : U32, (address &&& 3#u32) = 3#u32 →
+    (bytes4 address ∈ cfg.ipv4Broadcasts ↔ address ∈ s.ipv4_broadcasts.val)
+
+theorem arpBroadcastsAgree_of_read (s : ArrayLink) (cfg : _root_.Link.Station.Config)
+    (settings : cfg.ipv4Broadcasts = readArpBroadcasts s) : ArpBroadcastsAgree s cfg := by
+  intro address _
+  rw [settings]
+  unfold readArpBroadcasts
+  constructor
+  · intro present
+    obtain ⟨other, member, value⟩ := List.mem_map.mp present
+    rwa [bytes4_inj value] at member
+  · intro member
+    exact List.mem_map.mpr ⟨address, member, rfl⟩
+
+/-- The station and native link classify the same IPv4 ARP groups when they read the same interface broadcasts. -/
+theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Config)
+    (configured : ArpBroadcastsAgree s cfg) (address : U32) :
+    fictionet_layer_link.Link.arp_group4 Mem s address = ok (cfg.ipv4ArpGroup (bytes4 address)) := by
+  obtain ⟨result, native, reflects⟩ :=
+    LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s address)
+  rw [native]
+  have octets : bytes4 address =
+      [_root_.Link.ofWire (Wire.byte (address.val / 256 ^ 3)),
+       _root_.Link.ofWire (Wire.byte (address.val / 256 ^ 2)),
+       _root_.Link.ofWire (Wire.byte (address.val / 256)),
+       _root_.Link.ofWire (Wire.byte address.val)] := by
+    simp [bytes4, Wire.beBytes]
+  have bounded : address.val < 2 ^ 32 := by
+    have bound := address.hBounds
+    simpa [UScalarTy.numBits] using bound
+  have high : (_root_.Link.ofWire (Wire.byte (address.val / 256 ^ 3))).toNat / 16 =
+      address.val / 2 ^ 28 := by
+    rw [LinkStationSend.ofWire_toNat, Wire.byte_val, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have mask : (address &&& 3#u32).val = address.val % 4 := by
+    rw [UScalar.val_and, show (3#u32).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  have low : (_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 ↔
+      (address &&& 3#u32) = 3#u32 := by
+    rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
+    constructor
+    · intro last
+      apply UScalar.eq_of_val_eq
+      rw [mask]
+      change address.val % 4 = 3
+      omega
+    · intro nativeLow
+      have value := congrArg UScalar.val nativeLow
+      rw [mask] at value
+      change address.val % 4 = 3 at value
+      omega
+  have limited : bytes4 address = [255, 255, 255, 255] ↔ address = core.num.U32.MAX := by
+    rw [← show bytes4 core.num.U32.MAX = [255, 255, 255, 255] by decide]
+    exact ⟨bytes4_inj, congrArg bytes4⟩
+  have directed :
+      ((_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 ∧
+        bytes4 address ∈ cfg.ipv4Broadcasts) ↔
+      ((address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val) := by
+    rw [low]
+    exact ⟨fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mp listed⟩,
+      fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mpr listed⟩⟩
+  have reflectsCfg : cfg.ipv4ArpGroup (bytes4 address) = true ↔
+      address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
+        (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val := by
+    rw [octets] at limited directed ⊢
+    simp only [_root_.Link.Station.Config.ipv4ArpGroup, Bool.or_eq_true, Bool.and_eq_true,
+      beq_iff_eq, List.contains_iff_mem, limited, high, directed]
+    tauto
+  have boolExt (a b : Bool) (agrees : a = true ↔ b = true) : a = b := by
+    cases a <;> cases b <;> simp_all
+  rw [boolExt _ _ (reflects.trans reflectsCfg.symm)]
+
 theorem bytes16_inj {a b : U128} (h : bytes16 a = bytes16 b) : a = b := by
   have h1 : Wire.beBytes 16 a.val = Wire.beBytes 16 b.val := by
     have := congrArg (List.map _root_.Link.toWire) h
@@ -764,6 +842,17 @@ theorem failed4_read_at (s : ArrayLink) (now : U64) (target : U32) :
     rw [mem_nb_ref, Std.bind_ok]
     exact read
   · simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
+
+/-- A next hop in cooldown does not open a new ARP resolution round. -/
+theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
+    (cooling : ∃ row ∈ s.neighbours.val,
+      row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) :
+    fictionet_layer_link.Link.resolve4 Mem s now target = ok s := by
+  obtain ⟨group, groupRead, _⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s target)
+  obtain ⟨failed, read, reflects⟩ := failed4_read_at s now target
+  unfold fictionet_layer_link.Link.resolve4
+  rw [groupRead, Std.bind_ok]
+  cases group <;> simp [read, reflects.mpr cooling, Std.bind_ok]
 
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
@@ -1542,6 +1631,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   station_active : c.station.recog.active = _root_.Link.Eth.isGroup
   station_promisc : c.station.recog.promiscuous = false
   station_timeout : c.station.timeout = s.keep_ms.val
+  station_broadcasts : ArpBroadcastsAgree s c.station
   keep_ms_eq : s.keep_ms = KEEP_MS
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
@@ -2018,6 +2108,15 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               station_active := rfl
               station_promisc := rfl
               station_timeout := rfl
+              station_broadcasts := by
+                intro target mask
+                change bytes4 target ∈ ([] : List _root_.Link.Bytes) ↔
+                  target ∈ (Std.Array.repeat 5#usize 0#u32).val
+                simp only [List.not_mem_nil, false_iff]
+                intro member
+                have zero : target = 0#u32 := by simpa [Std.Array.repeat] using member
+                rw [zero] at mask
+                exact (by decide : (0#u32 &&& 3#u32) ≠ 3#u32) mask
               keep_ms_eq := rfl
               transmits_eq := by simp [linkCfg, nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               dad_one := by simp [nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
@@ -2276,6 +2375,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       station_active := inv.station_active
       station_promisc := inv.station_promisc
       station_timeout := inv.station_timeout
+      station_broadcasts := inv.station_broadcasts
       keep_ms_eq := inv.keep_ms_eq
       transmits_eq := inv.transmits_eq
       dad_one := inv.dad_one
