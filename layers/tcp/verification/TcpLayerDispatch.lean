@@ -576,9 +576,7 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
   obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hs3
-  unfold arrive.Conn.offer_window at hs4
-  iterate 6 (obtain ⟨_, _, hs4⟩ := bind_ok_inv hs4)
-  obtain rfl := ok_inj hs4
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM _ _ hs4
   have ha_mss : a.send_mss = s2.agreed.send_mss := by
     split at ha <;> obtain rfl := ok_inj ha <;> rfl
   have hfar : seq.FAR.val = 18446744073709551615 := by
@@ -745,14 +743,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         have hr3_st : r3.state = .SynReceived := by
           obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
           rfl
-        unfold arrive.Conn.offer_window at hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-        rw [← ok_inj hr4]
+        obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ hr4
         exact hr3_st
       exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs⟩⟩
   · intro hr ha hs
