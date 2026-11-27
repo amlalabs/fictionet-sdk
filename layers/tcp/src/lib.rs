@@ -2648,6 +2648,8 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
+/// The timestamp offset (`send_cold.ts_offset`) is already seated when the
+/// row acquires its four-tuple (`open_active`, `listen`, or TIME-WAIT reopen).
 #[cold]
 #[inline(never)]
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
@@ -2663,7 +2665,6 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
     }
     row.seat_iss(iss);
-    row.incarnation.send_cold.ts_offset = ts_offset(key, &row.incarnation.ends);
 }
 
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds

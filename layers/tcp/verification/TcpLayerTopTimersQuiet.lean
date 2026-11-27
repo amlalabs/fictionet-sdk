@@ -2422,17 +2422,14 @@ private theorem offerTail_none_quiet
           unfold seat_syn_iss at hrow_p
           obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
           obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-          obtain ⟨r_seat, hr_seat, hrow_p⟩ := bind_ok_inv hrow_p
+          unfold user.Conn.seat_iss at hrow_p
+          simp only [lift, bind_ok] at hrow_p
           obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-          obtain rfl := ok_inj hrow_p
-          unfold user.Conn.seat_iss at hr_seat
-          simp only [lift, bind_ok] at hr_seat
-          obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat
-          split at hr_seat
-          · obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat
-            obtain rfl := ok_inj hr_seat
+          split at hrow_p
+          · obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
+            obtain rfl := ok_inj hrow_p
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
-          · obtain rfl := ok_inj hr_seat
+          · obtain rfl := ok_inj hrow_p
             exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
       obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
       cases p with
@@ -2980,15 +2977,12 @@ private theorem offerTail_none_preserves_deferred
           · unfold seat_syn_iss at hrow_p
             obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
             obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-            obtain ⟨r_seat, hr_seat, hrow_p⟩ := bind_ok_inv hrow_p
+            unfold user.Conn.seat_iss at hrow_p
+            simp only [lift, bind_ok] at hrow_p
             obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-            obtain rfl := ok_inj hrow_p
-            unfold user.Conn.seat_iss at hr_seat
-            simp only [lift, bind_ok] at hr_seat
-            obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat
-            split at hr_seat
-            · obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat; obtain rfl := ok_inj hr_seat; rfl
-            · obtain rfl := ok_inj hr_seat; rfl
+            split at hrow_p
+            · obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p; obtain rfl := ok_inj hrow_p; rfl
+            · obtain rfl := ok_inj hrow_p; rfl
           · obtain rfl := ok_inj hrow_p; rfl
         obtain ⟨p, _, hplan⟩ := bind_ok_inv hplan
         cases p with

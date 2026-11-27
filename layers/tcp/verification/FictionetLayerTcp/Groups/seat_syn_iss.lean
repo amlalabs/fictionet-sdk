@@ -15,7 +15,6 @@ public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
-public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_window_field
@@ -64,22 +63,8 @@ def seat_syn_iss
         let i1 ← seq.wire row.reopen.prev_max
         ok (core.num.U32.wrapping_add i1 1#u32)
     else ok iss
-  let row1 ←
-    user.Conn.seat_iss coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst row iss1
-  let i ← ts_offset key row1.incarnation.ends
-  ok
-    {
-      row1
-        with
-        incarnation :=
-          {
-            row1.incarnation
-              with
-              send_cold := { row1.incarnation.send_cold with ts_offset := i }
-          }
-    }
+  user.Conn.seat_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row iss1
 
 /-- [fictionet_layer_tcp::plan_row]:
     Source: 'layers/tcp/src/lib.rs' -/

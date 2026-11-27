@@ -2528,20 +2528,15 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           omega
         rw [hdiff]; decide
   have hrow1_iss : UInt32.ofNat row1.send.iss.val = UInt32.ofNat iss1.val := by
-    obtain ⟨row_s, hrow_s, hts⟩ := bind_ok_inv hrow1
-    obtain ⟨_, -, hts⟩ := bind_ok_inv hts
-    have hrow1_eq := ok_inj hts
-    have hiss_eq : row1.send.iss = row_s.send.iss := by rw [← hrow1_eq]
-    rw [hiss_eq]
-    unfold user.Conn.seat_iss at hrow_s
-    simp only [lift, bind_ok] at hrow_s
-    obtain ⟨st, hst, hrow_s⟩ := bind_ok_inv hrow_s
-    have hrow_s_iss : row_s.send.iss = st := by
-      split at hrow_s
-      · obtain ⟨_, _, hrow_s⟩ := bind_ok_inv hrow_s
-        rw [← ok_inj hrow_s]
-      · rw [← ok_inj hrow_s]
-    rw [hrow_s_iss]
+    unfold user.Conn.seat_iss at hrow1
+    simp only [lift, bind_ok] at hrow1
+    obtain ⟨st, hst, hrow1⟩ := bind_ok_inv hrow1
+    have hrow1_s_iss : row1.send.iss = st := by
+      split at hrow1
+      · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+        rw [← ok_inj hrow1]
+      · rw [← ok_inj hrow1]
+    rw [hrow1_s_iss]
     have hst_v := add_ok_val hst
     have hcy : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
     have hfr : (core.convert.num.FromU64U32.from iss1).val = iss1.val :=

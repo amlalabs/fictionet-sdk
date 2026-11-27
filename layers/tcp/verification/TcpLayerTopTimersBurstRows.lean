@@ -317,32 +317,29 @@ theorem plan_row_burst_and_mss {B E : Type}
       unfold seat_syn_iss at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨row_s, hseat, hrow1⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hseat
-      simp only [lift, bind_ok] at hseat
-      obtain ⟨start, _, hseat⟩ := bind_ok_inv hseat
-      have hseat_f : row_s.incarnation.state = row.incarnation.state ∧ row_s.reopen = row.reopen ∧
-          row_s.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
-          row_s.incarnation.probe_answered = row.incarnation.probe_answered ∧ row_s.incarnation.cold_mask = row.incarnation.cold_mask ∧
-          row_s.incarnation.timers = row.incarnation.timers ∧ row_s.reset = row.reset ∧
-          row_s.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row_s = rowMssBudget row := by
-        split at hseat
-        · obtain ⟨_, _, hseat⟩ := bind_ok_inv hseat
-          obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨tso, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain rfl := ok_inj hrow1
+      unfold user.Conn.seat_iss at hrow1
+      simp only [lift, bind_ok] at hrow1
+      obtain ⟨start, _, hrow1⟩ := bind_ok_inv hrow1
+      have hseat_f : row1.incarnation.state = row.incarnation.state ∧ row1.reopen = row.reopen ∧
+          row1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
+          row1.incarnation.probe_answered = row.incarnation.probe_answered ∧ row1.incarnation.cold_mask = row.incarnation.cold_mask ∧
+          row1.incarnation.timers = row.incarnation.timers ∧ row1.reset = row.reset ∧
+          row1.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row1 = rowMssBudget row := by
+        split at hrow1
+        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+          obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨state, reopen, far, probe, cold, timers, reset, seated, mss⟩ := hseat_f
-      have hpa_eq : probeAnsBit { row_s with incarnation.send_cold.ts_offset := tso } = probeAnsBit row := by
+      have hpa_eq : probeAnsBit row1 = probeAnsBit row := by
         unfold probeAnsBit
         rw [reopen, probe]
-      have htc_eq : tickingCount clk { row_s with incarnation.send_cold.ts_offset := tso } = tickingCount clk row := by
+      have htc_eq : tickingCount clk row1 = tickingCount clk row := by
         unfold tickingCount
         rw [cold, state, far, timers]
-      have hrst_eq : resetBit { row_s with incarnation.send_cold.ts_offset := tso } = resetBit row := by
+      have hrst_eq : resetBit row1 = resetBit row := by
         unfold resetBit
         rw [reset]
-      have hsyn2 : synUnsentBit { row_s with incarnation.send_cold.ts_offset := tso } = 0 := by
+      have hsyn2 : synUnsentBit row1 = 0 := by
         unfold synUnsentBit
         simp [seated]
       exact ⟨Or.inr ⟨hpa_eq, Or.inr ⟨htc_eq, Or.inr ⟨hrst_eq,
