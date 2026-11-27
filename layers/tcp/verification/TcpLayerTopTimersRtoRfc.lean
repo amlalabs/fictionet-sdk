@@ -412,6 +412,30 @@ theorem deferred_syn_due_trace_count {B E : Type} (row : conn.Conn B E)
   rw [nativeCount]
   exact due_retransmission_count a tr _ t _ position qualified count
 
+/-- The native count checked by the SYN R2 selector is a lower bound on the
+number of qualifying expiries in the history through this tick. This also
+covers an already emitted SYN. -/
+theorem syn_r2_count_at_selected_expiry {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (t : Nat)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
+      some row.incarnation.retrans.una_since.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
+    (selected : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val) :
+    4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired t]) (UInt32.ofNat row.incarnation.send.una.val) := by
+  have exactCount := deferred_syn_due_trace_count row a tr t syn unacknowledged finite
+    position clock count
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have reached : 3 < (rtoExpiryCount row).val := threshold ▸ selected
+  rw [exactCount] at reached
+  exact Nat.le_trans (Nat.succ_le_of_lt reached) (Nat.min_le_left _ _)
+
+#print axioms syn_r2_count_at_selected_expiry
+
 /-- The expiry reaches the SYN R2 threshold exactly at the native counted
 deadline, including while the first handoff is still deferred. -/
 theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
