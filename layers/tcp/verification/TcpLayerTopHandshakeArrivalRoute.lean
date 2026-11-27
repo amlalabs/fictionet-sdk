@@ -239,6 +239,21 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
       (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem host slot row → row.state = .Listen →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+        row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
+    (listenerZeroRoom : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem host slot row → row.state = .Listen →
+      (Flags.ofNat decoded.fields.flags.val).rst = false →
+      (Flags.ofNat decoded.fields.flags.val).ack = false →
+      (Flags.ofNat decoded.fields.flags.val).syn = true →
+      ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded →
+      host.owed_len.val < ((owedLaw laws).view host.owed).length →
+      ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
@@ -297,8 +312,18 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true
-      · exact TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn_decoded now proto dg
-          rel addresses network datagram synsRead decode ignored find selected state unicast pure.1 pure.2.1 pure.2.2
+      · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded
+        · exact TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn_decoded now proto dg
+            rel addresses network datagram synsRead decode ignored find selected state
+            unicast pure.1 pure.2.1 pure.2.2 usable
+        · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
+          · exact listenerZeroRoom sy slot row synsRead ignored find selected state
+              pure.1 pure.2.1 pure.2.2 usable room
+          · have full := Nat.le_antisymm cap (Nat.le_of_not_gt room)
+            exact arrive_phase_one_listener_zero_mss_full now proto dg src dst net bytes decoded sy ce
+              input slot row rel prepare network decode synsRead ignored find selected state full usable
+              pure.1 pure.2.1 pure.2.2 (listenerTimestamp slot row selected state)
+              inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
       · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
             seg.header.flags.syn = false := by
           rw [flags]
@@ -413,6 +438,32 @@ def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
     SlotSome mem host slot row → row.state = state →
     ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))
 
+/-- The remaining listener continuation routes an actual decoded,
+selected SYN whose effective MSS is zero, with room for its reset. -/
+def ListenerZeroMssWithRoom {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Array U8 32#usize)
+    (host : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (events : List LayerEv) (now : U64) : Prop :=
+  ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy → syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem host slot row → row.state = .Listen →
+    (Flags.ofNat decoded.fields.flags.val).rst = false →
+    (Flags.ofNat decoded.fields.flags.val).ack = false →
+    (Flags.ofNat decoded.fields.flags.val).syn = true →
+    ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded →
+    host.owed_len.val < ((owedLaw laws).view host.owed).length →
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg))
+
 /-- Dispatch the Phase 1 arrival obligation across all public input
 constructors, with a continuation for each connected handshake state. -/
 theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
@@ -425,6 +476,11 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
       (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem host slot row → row.state = .Listen →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+        row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
+    (listenerZeroRoom : ListenerZeroMssWithRoom mem laws config key host log events now)
     (synSent : ConnectedHandshakeArrival mem laws config key host log events now .SynSent)
     (synReceived : ConnectedHandshakeArrival mem laws config key host log events now .SynReceived) :
     ArriveObl mem laws config key host log events now input := by
@@ -438,7 +494,8 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast
       exact arrive_phase_one_transport_decoded now protocol datagram src dst net bytes decoded
-        rel phase addresses network data decode unicast recover prepare
+        rel phase addresses network data decode unicast recover prepare listenerTimestamp
+        (listenerZeroRoom protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
         (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
         (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
 
