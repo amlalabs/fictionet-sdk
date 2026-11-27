@@ -172,9 +172,7 @@ theorem served_header_only (p : Dns.Run.Responder) (hopq : p.opq = true)
       ¬ Dns.Run.TransferRefusal m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) →
       ¬ Dns.Run.ServerFailure (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) →
       ∀ z ∈ p.zones,
-        Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) ∧
-        Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) ∧
-        Dns.NegativeSoaTtl z.1 z.2.2 m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo))) :
+        Dns.Run.ServedZoneRules p.zones m (headerOnly Q.id.val (flagWord Q.flags.val rcode) (addsOf oo)) z) :
     AnswerServes p on (wireOf query.val) (.Reply len) out' := by
   have hdw : Dns.decodeWith p.opq (wireOf query.val) = .ok m := by rw [hopq]; exact hd
   obtain ⟨h12w, hhdr⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
@@ -482,14 +480,15 @@ theorem answer_count_finish (MI : responder.Memory M Z R B O S X)
 /-- The zone rules hold for any error reply with no answer whose RCODE is
 none of NOERROR, NXDOMAIN, YXDOMAIN, to a query none of whose questions is in
 the zone's class, when the zone itself is structured (`ZoneStructure`). -/
-theorem zone_rules_error (z : Dns.Zone) (cls : Fin (2 ^ 16)) (conf : List Dns.RR) (q r : Dns.Message)
+theorem zone_rules_error {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)}
+    (z : Dns.Zone) (cls : Fin (2 ^ 16)) (conf : List Dns.RR) (q r : Dns.Message)
     (hzs : Dns.ZoneStructure z cls conf)
     (h0 : r.rcode ≠ Dns.Rcode.noError) (h3 : r.rcode ≠ Dns.Rcode.nxDomain)
     (h6 : r.rcode ≠ Dns.Rcode.yxDomain)
     (hcls : ∀ qn ∈ q.question, qn.qclass ≠ cls) :
-    Dns.ZoneAnswerComplete z cls conf q r ∧ Dns.ZoneWildcardRules z cls conf q r ∧
-      Dns.NegativeSoaTtl z conf q r := by
-  refine ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    Dns.Run.ServedZoneRules zones q r (z, cls, conf) := by
+  refine Dns.Run.servedZoneRules_of ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    (Dns.Run.dsAtCutRules_of_class fun qn hqn _ => hcls qn hqn)
   · rintro (h | h | h) <;> contradiction
   · intro qn hqn hc; exact absurd hc (hcls qn hqn)
   · rintro (h | h) <;> contradiction

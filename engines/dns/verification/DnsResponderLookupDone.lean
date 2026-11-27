@@ -187,9 +187,7 @@ structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) : Pro
   aa : Dns.AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) M
   rrsets : Dns.AnswerRRSetsComplete p.held m M
   addrs : Dns.AdditionalAddresses p.held M
-  zones : ∀ z ∈ p.zones,
-    Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m M ∧ Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m M ∧
-      Dns.NegativeSoaTtl z.1 z.2.2 m M
+  zones : ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones m M z
   extraNotGlue : ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m M r
   extraSep : ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r
   auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r

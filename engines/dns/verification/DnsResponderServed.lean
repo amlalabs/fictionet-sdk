@@ -120,9 +120,7 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
     (hzone : q.header.opcode.val = Dns.Opcode.query → ¬ Dns.StandardQuestionOverflow q →
       (∀ o, q.opt? = some o → o.version.val = 0) →
       ¬ Dns.Run.TransferRefusal q r → ¬ Dns.Run.ServerFailure r →
-      ∀ z ∈ p.zones,
-        Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 q r ∧ Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 q r ∧
-        Dns.NegativeSoaTtl z.1 z.2.2 q r) :
+      ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones q r z) :
     Dns.Run.ServedOk p ⟨on, src, dst, b, some (rs, rd, rb), false⟩ := by
   have hrecs : r.records = [] := by
     simp [Dns.Message.records, han, hns, har]
