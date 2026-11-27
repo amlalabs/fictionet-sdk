@@ -363,6 +363,35 @@ theorem tick_ecn_deferred_not_due
   exact ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send, retrans, tail⟩
 
 
+/-- Releasing ECN pacing before the retained deadline keeps the ordinary
+retry history, estimator, retransmit cursor, and report flags. -/
+theorem tick_ecn_pacing_only_fields
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row)
+    (clock : now = clk) (release : TickEcnRelease row now)
+    (pending : row.retrans.first_handoff = .Deferred)
+    (notDue : ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val))
+    (run : output.Conn.tick bR bM eR eM row now = ok after) :
+    after.state = row.state ∧ after.send = row.send ∧ after.retrans = row.retrans ∧
+    after.rtt = row.rtt ∧ after.karn = row.karn ∧ after.resend = row.resend ∧
+    after.send_cold = row.send_cold ∧ after.reports = row.reports ∧
+    after.ecn = { row.ecn with timer_hold := false } ∧
+    after.timers.retransmit.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val := by
+  obtain ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send,
+    retrans, _, _, _, tail⟩ :=
+    tick_ecn_deferred_not_due bR bM eR eM inv clock release pending notDue run
+  obtain ⟨state, _, _, _, _, reports, _, _, _, _, _, ecn, _, _, _, _, _, _, _, rtt, _⟩ :=
+    idleKept_fields kept
+  obtain ⟨_, _, _, sendCold, _, karn, resend, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more kept
+  rw [tail]
+  exact ⟨state, send, retrans, rtt, karn, resend, sendCold, reports,
+    congrArg (fun state : conn.EcnState => { state with timer_hold := false }) ecn, exactAt⟩
+
+
 end
 
 #print axioms ended_of_nextStart_listen
@@ -371,5 +400,6 @@ end
 #print axioms tick_ecn_shape
 #print axioms tick_ecn_deferred_due
 #print axioms tick_ecn_deferred_not_due
+#print axioms tick_ecn_pacing_only_fields
 
 end TcpLayerTopTimersTickEcnShape
