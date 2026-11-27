@@ -468,9 +468,9 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
   intro hft
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, _, e9, e10⟩ := hrm.ecn_sync hft
   exact ⟨e1, e2, e3, e4, e5, e6, e7, (fun _ hth => by cases hth),
-    fun hntw i x m hi ha hece hecn hred c hc hcwnd hno => by
+    (fun hntw i x m hi ha hece hecn hred c hc hcwnd hno => by
       have h := (e9 hntw i x m hi ha hece hecn hred c hc hcwnd hno).1
-      rw [hhold_f] at h; cases h, e10⟩
+      rw [hhold_f] at h; cases h), e10⟩
 
 #print axioms rmi_owes_true
 #print axioms rmi_now_bump

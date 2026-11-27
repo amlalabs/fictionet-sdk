@@ -762,7 +762,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         exact ⟨al1, al2, fun active => (active hstay.state).elim⟩
   case ecn =>
     intro _
-    obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, -⟩ := hrmi.ecn_sync h4t
+    obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, -, he10⟩ := hrmi.ecn_sync h4t
     have hreq : ecnRequired (inc.proto ++ [.received x]) = ecnRequired inc.proto := by
       unfold ecnRequired
       rw [TcpLayerTopDataRfcRx.txs_snoc_received, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
@@ -774,7 +774,10 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       by rw [cwrPending_snoc_received]; exact he5,
       fun hc hect => by rw [cwrPending_snoc_received]; rw [ectEver_snoc_received] at hect; exact he6 hc hect,
       fun hlt => by rw [reducedThisWindow_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact he7 hlt,
-      fun h => absurd hstay.state h, fun h => absurd hstay.state h⟩
+      fun h => absurd hstay.state h, fun h => absurd hstay.state h,
+      TcpLayerTopInv.reductionWindow_keep he10 (lastReductionOffset_snoc_received _ _ _ _)
+        (sentNew_snoc_received _ _ _ _) (ackedStreamOffset_snoc_tw hiss_some huna_nxt_p hnsyn_i)
+        rfl rfl rfl⟩
     rw [eceOn_snoc_received]
     rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩
     · simp [hh]

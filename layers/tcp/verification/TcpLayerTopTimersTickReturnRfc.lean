@@ -70,7 +70,7 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm r
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
         (now.val : Rat) := by
   intro i x m hi ha hece hecn hred c hc hcwnd hno_te
-  obtain ⟨_, hle⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.2 hnot_tw i x m hi ha hece hecn
+  obtain ⟨_, hle⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
     hred c hc hcwnd hno_te
   have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by exact_mod_cast hret
   exact le_trans hle hrn

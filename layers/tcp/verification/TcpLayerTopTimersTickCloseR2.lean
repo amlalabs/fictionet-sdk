@@ -375,7 +375,7 @@ theorem tick_row_r2_rel_with_timing
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
             (now.val : Rat) := by
         intro i x m hi ha hece hecn hred c hc hcwnd hno_te
-        obtain ⟨_, hle⟩ := (hrmi.ecn_sync hft).2.2.2.2.2.2.2.2 hnot_tw i x m hi ha hece hecn
+        obtain ⟨_, hle⟩ := (hrmi.ecn_sync hft).2.2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
           hred c hc hcwnd hno_te
         have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by
           exact_mod_cast hret.1

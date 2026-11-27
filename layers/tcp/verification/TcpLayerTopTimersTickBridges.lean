@@ -1740,12 +1740,12 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
   have hurg' : urgentEndOffset (entries inc'.log) = urgentEndOffset (entries inc.log) := by
     unfold urgentEndOffset
     rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hlast : lastReductionOffset inc'.agreed (entries inc'.log) =
+      some (sentNew inc'.agreed (entries inc.log)) := by
+    unfold lastReductionOffset
+    rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have hred_true : reducedThisWindow inc'.agreed (entries inc'.log) = true := by
     unfold reducedThisWindow
-    have hlast : lastReductionOffset inc'.agreed (entries inc'.log) =
-        some (sentNew inc'.agreed (entries inc.log)) := by
-      unfold lastReductionOffset
-      rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [hlast, hsn']; simp
     exact Or.inr (Nat.le_refl _)
   have heo_none : ∀ hft : HasFourTuple row.state, earliestOutstanding inc.agreed inc.proto = none := by
@@ -1862,10 +1862,11 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [huna_eq] at hy1
         omega
       ecn_sync := fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _⟩ := hrm.ecn_sync hft
+        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hrm.ecn_sync hft
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
-          (fun _ => hred_true), (fun _ h => by cases h), ?_⟩
+          (fun _ => hred_true), (fun _ h => by cases h), ?_,
+          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

@@ -215,10 +215,17 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
   case ecn_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
-    obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9⟩ := hm.ecn_sync hft
+    obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9, he10⟩ := hm.ecn_sync hft
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2]
-    refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_⟩
+    refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_,
+      TcpLayerTopInv.reductionWindow_keep he10
+        ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
+          (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
+          (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
+        rfl rfl rfl⟩
     intro hntw' i x0 m0 hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < (entries inc.log).length :=
       lt_of_snoc2 hi
