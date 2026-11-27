@@ -235,7 +235,7 @@ kept. -/
 theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps false = ok d)
-    (hreno : x.cc.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
+    (hreno : x.settings.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
     (hprev : x.send_cold.prev_loss_end = 0#u64) :
     ∃ bytes cg, congestion.open_ack x.congestion bytes x.send.una x.send.max = ok cg ∧
       d.congestion = cg ∧ ColdKeep x d ∧ d.ecn = x.ecn := by
@@ -249,7 +249,7 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have hy1 : CcKeep x y ∧ y.cc = x.cc ∧ y.send.max = x.send.max := by
+  have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max := by
     split at hy
     · unfold arrive.Conn.left_handshake_edge at hy
       simp only [lift, bind_ok] at hy
@@ -271,8 +271,7 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       obtain ⟨⟨r1, b⟩, hr, hx1⟩ := bind_ok_inv hx1
       have hrec2 : x2.congestion.recovery = x.congestion.recovery := by
         rw [hk2.1, hy1.1.1]
-      have hb : b = false ∧ r1 = x.congestion.recovery := by
-        rw [← hrec2]
+      have hb : b = false ∧ r1 = x2.congestion.recovery := by
         revert hr
         cases hk : x2.congestion.recovery <;> intro hr
         · exact ⟨(Prod.mk.inj (ok_inj hr)).2.symm, (Prod.mk.inj (ok_inj hr)).1.symm⟩
@@ -283,46 +282,54 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       obtain ⟨cg, hcg, hx1⟩ := bind_ok_inv hx1
       rw [← ok_inj hx1]
       refine ⟨cg, ?_, rfl, ColdKeep.of_eq ?_, hk2.2.2.trans hy1.1.2.2⟩
-      · rw [hk2.1, hs2, hy1.1.1, hy1.2.2] at hcg
+      · change congestion.open_ack x2.congestion acked x.send.una x2.send.max = ok cg at hcg
+        rw [hk2.1, hs2, hy1.1.1, hy1.2.2] at hcg
         exact hcg
       · show x2.send_cold = x.send_cold
         rw [hk2.2.1, hy1.1.2.1]
   obtain ⟨cg, hcg, hc1, hk1, he1⟩ := h1
   refine ⟨acked, cg, hcg, ?_⟩
-  -- the timers and flags after the congestion step keep the congestion and cold send state
-  have hfin : CcKeep x1 d := by
+  let frame := fun row : conn.Conn B E =>
+    row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn
+  have retime {before after : conn.Conn B E} {at_ : U64}
+      (run : conn.Conn.set_retransmit iR iM eR eM before at_ = ok after)
+      (prior : frame before) : frame after := by
+    have timer := set_retransmit_cc run
+    exact ⟨timer.1.trans prior.1, prior.2.1.trans (ColdKeep.of_eq timer.2.1),
+      timer.2.2.trans prior.2.2⟩
+  have hfin : frame d := by
     split at h
     · split at h
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]
-        have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
+      · obtain ⟨after, timer, done⟩ := bind_ok_inv h
+        rw [← ok_inj done]
+        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       · split at h
-        · split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-              rw [← ok_inj h]
-              have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
-            · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          rw [← ok_inj h]
-          have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
+        · obtain ⟨_, _, h⟩ := bind_ok_inv h
+          split at h
+          · obtain ⟨after, timer, done⟩ := bind_ok_inv h
+            rw [← ok_inj done]
+            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+          · rw [← ok_inj h]
+            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        · obtain ⟨after, timer, done⟩ := bind_ok_inv h
+          rw [← ok_inj done]
+          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have h2 : CcKeep x1 x2 := by
-        split at hx2
-        · have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
-        · split at hx2
-          · split at hx2
-            · have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
-            · split at hx2
-              · have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
-              · rw [← ok_inj hx2]; exact ⟨rfl, rfl, rfl⟩
-          · have k := set_retransmit_cc hx2; exact ⟨k.1, k.2.1, k.2.2⟩
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact h2)
-  refine ⟨hfin.1.trans hc1, ColdKeep.trans hk1 (ColdKeep.of_eq hfin.2.1), hfin.2.2.trans he1⟩
+      obtain ⟨after, timer, done⟩ := bind_ok_inv h
+      have timed : frame after := by
+        split at timer
+        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        · split at timer
+          · split at timer
+            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            · split at timer
+              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+              · rw [← ok_inj timer]
+                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      obtain ⟨_, _, done⟩ := bind_ok_inv done
+      split at done <;> (rw [← ok_inj done]; exact timed)
+  exact ⟨hfin.1.trans hc1, hk1.trans hfin.2.1, hfin.2.2.trans he1⟩
 
 #print axioms advance_una_inner_open
 
