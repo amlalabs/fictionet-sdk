@@ -993,7 +993,7 @@ theorem changedDue_restore
     (hunamax : row.send.una = row.send.max) :
     ChangedDue mem laws s' cs' (l ++ evs) at_ c inc2 where
   owed_conn_replies := fun _ _ => Or.inl owes
-  active_open_syn_due := fun _ _ _ => Or.inl owes
+  active_open_syn_due := fun _ _ _ => Or.inl (Or.inl owes)
   ack_deadline_armed := fun idx rx hact hidx hneeds hno_ack => by
     have hlive : row.state ≠ .Closed := by rw [hst]; intro h; cases h
     obtain ⟨hidx0, hneeds0, hno0⟩ := hack idx rx hidx hneeds hno_ack

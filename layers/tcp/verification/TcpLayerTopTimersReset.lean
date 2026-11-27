@@ -509,7 +509,9 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩
   exact
     { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_back i row inc ha)
-      active_open_syn_due := fun i row inc ha => hdue.active_open_syn_due i row inc (hact_back i row inc ha)
+      active_open_syn_due := fun i row inc ha hss hnx =>
+        (hdue.active_open_syn_due i row inc (hact_back i row inc ha) hss hnx).imp id
+          (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)
       ack_deadline_armed := fun i row inc idx rx ha hrx hneed hnot => by
         obtain ⟨h1, h2, h3, hr⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_back i row inc ha) hrx hneed hnot
         refine ⟨h1, h2, h3, ?_⟩
@@ -523,7 +525,7 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hfar => by omega))⟩
       zwp_armed := fun i row inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hfar => by omega)),
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => by omega))),
                fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hfar => by omega))⟩
       fin_queued_progress := fun i row inc ha hfin =>
         (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
@@ -1459,8 +1461,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       active_open_syn_due := fun j r' inc ha hst hnx => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.active_open_syn_due j r0 inc ha0 hst hnx
-        · exact hready_defer armed
+        · exact (hdue.active_open_syn_due j r0 inc ha0 hst hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hf => by show seq.FAR.val ≤ s1.clock.val + _; rw [hs1_clk]; omega)⟩)
+        · exact Or.inl (hready_defer armed)
       ack_deadline_armed := fun j r' inc idx rx ha hrx hneed hnot => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         obtain ⟨h1, h2, h3, hr⟩ := hdue.ack_deadline_armed j r0 inc idx rx ha0 hrx hneed hnot
@@ -1511,6 +1514,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
+              (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
               seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
@@ -1518,7 +1522,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r0 inc bb ha0 hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hf => by omega)),
+          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hf => by omega))),
                  fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
       fin_queued_progress := fun j r' inc ha hfin => by
@@ -2312,7 +2316,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.timers_wake_eq j r0 hs0 }
   have hdue' : DueInv mem laws s' cs (l ++ [ev]) :=
     { owed_conn_replies := fun j r' inc ha => hdue.owed_conn_replies j r' inc (hact_back j r' inc ha)
-      active_open_syn_due := fun j r' inc ha => hdue.active_open_syn_due j r' inc (hact_back j r' inc ha)
+      active_open_syn_due := fun j r' inc ha hss hnx =>
+        (hdue.active_open_syn_due j r' inc (hact_back j r' inc ha) hss hnx).imp id
+          (fun h => ⟨h.1, h.2.imp id (fun hf => by show seq.FAR.val ≤ s2.clock.val + _; rw [h2_clk, hs1_clk]; omega)⟩)
       ack_deadline_armed := fun j r' inc idx rx ha hrx hneed hnot => by
         obtain ⟨h1, h2, h3, hr⟩ := hdue.ack_deadline_armed j r' inc idx rx (hact_back j r' inc ha) hrx hneed hnot
         refine ⟨h1, h2, h3, ?_⟩
@@ -2332,12 +2338,13 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r' inc bb (hact_back j r' inc ha) hpw hlen
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
+              (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
               seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
               seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
         rw [h2_clk, hs1_clk]
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hf => by omega)),
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hf => by omega))),
                fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
       fin_queued_progress := fun j r' inc ha hfin =>
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id

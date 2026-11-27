@@ -3036,9 +3036,12 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at hne; exact hdue.owed_conn_replies at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hdue.owed_conn_replies j rj c0 ha0 hne
       active_open_syn_due := fun j rj c0 ha hss hnx => by
+        rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hdue.active_open_syn_due at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hss hnx
-        · exact hdue.active_open_syn_due j rj c0 ha0 hss hnx
+        · exact (hdue.active_open_syn_due at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hss hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))⟩)
+        · exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))⟩)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hidx hna hno
@@ -3069,10 +3072,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
@@ -4078,9 +4081,12 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · rw [hinc'_proto] at hne; exact hdue.owed_conn_replies at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
         · exact hdue.owed_conn_replies j rj c0 ha0 hne
       active_open_syn_due := fun j rj c0 ha hss hnx => by
+        rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact hdue.active_open_syn_due at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hss hnx
-        · exact hdue.active_open_syn_due j rj c0 ha0 hss hnx
+        · exact (hdue.active_open_syn_due at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hss hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))⟩)
+        · exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))⟩)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hidx hna hno
@@ -4111,10 +4117,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
@@ -5161,7 +5167,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact absurd hss hnot_ss
-        · exact hdue.active_open_syn_due j rj c0 ha0 hss hnx
+        · rw [hf_clk]
+          exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
+            (fun h => ⟨h.1, h.2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))⟩)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hidx hna hno
@@ -5192,10 +5200,10 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
                  fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

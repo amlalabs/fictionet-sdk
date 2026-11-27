@@ -333,8 +333,9 @@ theorem close_due (H : CloseStep mem laws config key s s' cs l now at_ row row2 
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     exact hDue.owed_conn_replies i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 how
-  · intro i r0 inc0 hact_i hss
-    exact hDue.active_open_syn_due i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hss
+  · intro i r0 inc0 hact_i hss hnx
+    exact (hDue.active_open_syn_due i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hss hnx).imp id
+      (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)
   · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
     obtain ⟨h1, h2, h3, hdisj⟩ := hDue.ack_deadline_armed i r0 inc0 idx rx
       (close_active H hRows i r0 inc0 hact_i).2 hidx hneeds hno_ack
@@ -355,10 +356,11 @@ theorem close_due (H : CloseStep mem laws config key s s' cs l now at_ row row2 
   · intro i r0 inc0 b0 hact_i hpw hbuf
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (close_active H hRows i r0 inc0 hact_i).2 hpw hbuf
     refine ⟨fun heq => ?_, fun hlt => ?_⟩
-    · rcases hz1 heq with hrd | hp | hsat
+    · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (by omega))
+      · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+      · exact Or.inr (Or.inr (Or.inr (by omega)))
     · rcases hz2 hlt with hrd | hrt | hsat
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)

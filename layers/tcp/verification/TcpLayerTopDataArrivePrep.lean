@@ -1180,7 +1180,8 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
   have hDue' : DueInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { owed_conn_replies := fun i row inc hact => hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact)
-      active_open_syn_due := fun i row inc hact => hDue.active_open_syn_due i row inc ((hact_iff _ _ _).mp hact)
+      active_open_syn_due := fun i row inc hact hss hnx =>
+        (hDue.active_open_syn_due i row inc ((hact_iff _ _ _).mp hact) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hsClk_val]; omega)⟩)
       ack_deadline_armed := fun i row inc idx rx hact hi hna hun => by
         obtain ⟨h1, h2, h3, h4⟩ := hDue.ack_deadline_armed i row inc idx rx ((hact_iff _ _ _).mp hact) hi hna hun
         refine ⟨h1, h2, h3, ?_⟩
@@ -1198,10 +1199,11 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
       zwp_armed := fun i row inc b hact hpw hpos => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ((hact_iff _ _ _).mp hact) hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases h1 heq with h | h | h
+        · rcases h1 heq with h | h | hrt_zwp | h
           · exact Or.inl h
           · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hsClk_val]; omega)))
         · rcases h2 hlt with h | h | h
           · exact Or.inl h
           · exact Or.inr (Or.inl h)

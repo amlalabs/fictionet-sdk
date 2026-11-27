@@ -18,10 +18,6 @@ Bridges `TcpTopRel` / `RowsInv` / `NotBeforeInv` / `DueInv` (and `TickRecordInpu
      proves `ackedStreamOffset inc.agreed inc.proto = 0` whenever `HasFourTuple`
      and `row.send.max = row.send.iss`, deriving `row.send_cold.urgent_active = true`
      from `0 < off`.
-   * `offerRow_deniedClean_synSent_of_not_owes`: closes `row.send.next ≠ row.send.iss`
-     for non-owed `SynSent` rows via `DueInv.active_open_syn_due`.
-   * `offerRow_deniedClean_zwp_of_not_owes`: closes the finite-RTO ZWP bound
-     when `row.owes = false` and `peerAckWindow = some (b, 0)` via `DueInv.zwp_armed`.
 3. **Minimal `OfferRowResidual`**: isolates ONLY the invariant gaps not carried by
    `DueInv` / `RowsInv`, and composes into `offerRowInputs_of_residual`,
    `offer_row_records_of_inputs`, and `prepare_records_of_offers_of_inputs`
@@ -184,68 +180,6 @@ theorem offerRow_seatClean_urgent_active_of_pos {inc : Inc Msg} {row : conn.Conn
   rw [ackedStreamOffset_eq_zero_of_ourSyns_nil inc.agreed inc.proto hNoSyns]
   exact hPos
 
-/-- Discharge `row.send.next ≠ row.send.iss` for non-owed `SynSent` rows when
-not `COLD_DEFERRED`, via `DueInv.active_open_syn_due`. -/
-theorem offerRow_deniedClean_synSent_of_not_owes
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l)
-    (due : DueInv mem laws s cs l)
-    (slot : SlotSome mem s i row)
-    (synSent : row.state = .SynSent)
-    (notOwes : row.owes = false)
-    (noDef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) :
-    row.send.next ≠ row.send.iss := by
-  intro nextEq
-  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
-  have four : HasFourTuple row.state := by rw [synSent]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, latest, matched, _⟩ := bounds four
-  have active : ActiveRowInc mem laws s cs l i row inc :=
-    ⟨slot, by rw [synSent]; exact conn.State.noConfusion, latest, matched⟩
-  rcases due.active_open_syn_due i row inc active synSent nextEq with owes | def_
-  · rw [notOwes] at owes; cases owes
-  · exact def_ noDef
-
-/-- Discharge `DeniedNoAckClean`'s persist bound when `row.owes = false`,
-`COLD_DEFERRED = 0`, `row.timers.persist = seq.FAR`, and `peerAckWindow = some (b, 0)`
-via `DueInv.zwp_armed`. -/
-theorem offerRow_deniedClean_zwp_of_not_owes
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l)
-    (due : DueInv mem laws s cs l)
-    (slot : SlotSome mem s i row)
-    (four : HasFourTuple row.state)
-    (notOwes : row.owes = false)
-    (noDef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (unaNext : row.send.una = row.send.next)
-    (buffered : 0 < row.send_buffer.len.val)
-    (zwpPeer : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      ∃ b, peerAckWindow inc.agreed inc.proto = some (b, 0))
-    (persistFar : row.timers.persist = seq.FAR) :
-    seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val := by
-  have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    inc, latest, matched, _⟩ := bounds four
-  have notClosed : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
-  have active : ActiveRowInc mem laws s cs l i row inc := ⟨slot, notClosed, latest, matched⟩
-  obtain ⟨b, hb⟩ := zwpPeer inc latest
-  obtain ⟨persistArm, _⟩ := due.zwp_armed i row inc b active hb buffered
-  rcases persistArm unaNext with readyOrDef | finite | sat
-  · rcases readyOrDef with owes | def_
-    · rw [notOwes] at owes; cases owes
-    · exact (def_ noDef).elim
-  · exact (finite persistFar).elim
-  · have clkLe := s_clock_le_effNow now (s := s)
-    exact Nat.le_trans sat (Nat.add_le_add_right clkLe _)
-
 /-- Minimal row-invariant residual isolating ONLY the clauses of `OfferRowInputs`
 not already entailed by `RowsInv` + `NotBeforeInv` + `DueInv` (and `TcpTopRel`):
 1. `rto_gap`: the flight-timer bound when `row.owes = true` (where `DueInv.unacked_rto_armed`
@@ -255,9 +189,7 @@ not already entailed by `RowsInv` + `NotBeforeInv` + `DueInv` (and `TcpTopRel`):
    `urgent_active = true` via `offerRow_seatClean_urgent_active_of_pos` whenever
    `ourSyns inc.proto = []`), `seq.LIMIT.val + off ≤ U64.max`, and the vacuous
    off-trace case where `ourSyns inc.proto ≠ []`.
-4. `denied_syn_next`: `row.send.next ≠ row.send.iss` on `denied` when `row.owes = true`
-   or `row.state ≠ .SynSent`.
-5. `denied_zwp_persist`: the `seq.FAR ≤ clk + max 1000 rto` ZWP saturation bound on `denied`. -/
+4. `denied_syn_next`: `row.send.next ≠ row.send.iss` on `denied` outside SYN-SENT. -/
 structure OfferRowResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop where
   rto_gap : (row.owes = true ∨ ¬ HasFourTuple row.state) →
     row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
@@ -275,16 +207,8 @@ structure OfferRowResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : 
     row.send.una.val < row.send.max.val →
     ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = .Yes) →
     conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val →
-    (row.owes = true ∨ row.state ≠ .SynSent) →
+    row.state ≠ .SynSent →
     row.send.next ≠ row.send.iss
-  denied_zwp_persist : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
-    row.send.una.val < row.send.max.val →
-    ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = .Yes) →
-    conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val →
-    row.send.una = row.send.next → 0 < row.send_buffer.len.val →
-    ((row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val) ∨
-      row.timers.persist = seq.FAR) →
-    seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
 
 /-- Assemble `OfferRowInputs row (effNow s now)` from `TcpTopRel`, `SlotSome`,
 and the minimal `OfferRowResidual`, discharging every provable obligation from
@@ -315,15 +239,7 @@ theorem offerRowInputs_of_residual
           · exact offerRow_seatClean_urgent_active_of_pos hnil hPos hActive
           · exact hActive.mpr (hExtra hnil)
         exact ⟨hUrgTrue, hLim⟩
-      deniedClean := fun noDef unaLtMax notEx overR1 => by
-        refine ⟨?_, residual.denied_zwp_persist noDef unaLtMax notEx overR1⟩
-        by_cases hcond : row.owes = true ∨ row.state ≠ .SynSent
-        · exact residual.denied_syn_next noDef unaLtMax notEx overR1 hcond
-        · have hnot : ¬ row.owes = true ∧ row.state = .SynSent := by
-            exact ⟨fun ho => hcond (Or.inl ho),
-              by_contra fun hns => hcond (Or.inr hns)⟩
-          exact offerRow_deniedClean_synSent_of_not_owes mem rel rows notBefore due slot
-            hnot.2 (Bool.eq_false_iff.mpr hnot.1) noDef }
+      deniedClean := residual.denied_syn_next }
 
 /-- Single-slot `Tcp.offer` discharge driven by `TickRecordInputs`,
 `TickDeferredReceipt`, `IdleRestartReceipt`, and `OfferRowResidual` via
@@ -408,8 +324,6 @@ end Bridges
 #print axioms ackedStreamOffset_eq_zero_of_ourSyns_nil
 #print axioms offerRow_seatClean_acked_zero
 #print axioms offerRow_seatClean_urgent_active_of_pos
-#print axioms offerRow_deniedClean_synSent_of_not_owes
-#print axioms offerRow_deniedClean_zwp_of_not_owes
 #print axioms offerRowInputs_of_residual
 #print axioms offer_row_records_of_inputs
 #print axioms prepare_records_of_offers_of_inputs

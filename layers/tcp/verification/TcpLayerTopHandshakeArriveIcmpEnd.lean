@@ -2714,7 +2714,9 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne
       fin_queued_ready := fun j rj c0 ha h1 h2 h3 =>
         hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3
-      active_open_syn_due := fun j rj c0 ha hss hnx => hdue.active_open_syn_due j rj c0 (hact_other j rj c0 ha).2 hss hnx
+      active_open_syn_due := fun j rj c0 ha hss hnx => by
+        rw [hf_clk]
+        exact (hdue.active_open_syn_due j rj c0 (hact_other j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by omega)⟩)
       ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
         obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx (hact_other j rj c0 ha).2 hidx hna hno
         refine ⟨a1, a2, a3, ?_⟩
@@ -2729,7 +2731,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_other j rj c0 ha).2 hpw hlen
-        exact ⟨fun hu => (h1 hu).imp id (fun h => h.imp id (fun hfar => by omega)),
+        exact ⟨fun hu => (h1 hu).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => by omega))),
                fun hu => (h2 hu).imp id (fun h => h.imp id (fun hfar => by omega))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

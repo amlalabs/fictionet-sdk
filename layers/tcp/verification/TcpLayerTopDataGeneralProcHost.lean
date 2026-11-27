@@ -731,7 +731,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     · intro i r0 inc0 hact_i hss_i hnx
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.active_open_syn_due hss_i hnx
-      · exact hDue.active_open_syn_due i r0 inc0 hact0 hss_i hnx
+      · exact (hDue.active_open_syn_due i r0 inc0 hact0 hss_i hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
     · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.ack_deadline_armed idx rx hidx hneeds hno_ack
@@ -758,10 +758,11 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       · subst i; subst r0; subst inc0; exact hok.zwp_armed b0 hpw hbuf
       · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases hz1 heq with hrd | hp | hsat
+        · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hp)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hrt)
