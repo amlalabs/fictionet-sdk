@@ -94,6 +94,7 @@ package layerTcp where
 -- RowsInv with the row records carried next to RowMatchesInc (RowsInvPlus, TcpTopInvPlus).
 @[default_target] lean_lib TcpLayerTopRowsInvPlus
 @[default_target] lean_lib TcpLayerTopChallengeCount
+@[default_target] lean_lib TcpLayerTopRowReads
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
