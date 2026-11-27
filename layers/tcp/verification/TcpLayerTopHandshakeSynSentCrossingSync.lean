@@ -178,13 +178,14 @@ theorem sameStall_snoc_crossing {M : Type} (a : Agreed) (tr : List (Entry M)) (x
       rw [hackf] at hack
       cases hack
 
-/-- The crossing `<SYN>` carries no FIN: no peer FIN is in the log
+/-- The crossing `<SYN>` leaves no FIN taken: no peer FIN is in the log
 (`crossing_fieldKept`'s `hclose`, first disjunct). -/
-theorem crossing_hclose {a' : Agreed} {p : List Event} {x : Rx} (hnp : NoProc p)
-    (htaken : x.taken = true) (hlen : x.seg.segLen = 1) :
+theorem crossing_hclose {a' : Agreed} {p : List Event} {x : Rx}
+    (hrcv : receiveState a' (p ++ [.received x]) =
+      some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false }) :
     peerFinSeq a' (p ++ [.received x]) = none := by
   unfold peerFinSeq
-  rw [TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare hnp htaken hlen]
+  rw [hrcv]
   rfl
 
 /-! ## Fields -/
