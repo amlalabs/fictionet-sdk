@@ -174,55 +174,44 @@ theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     hpo, h5961, true_and, and_self]
   exact hact
 
-/-- A SYN in the window on a passively opened SYN-RECEIVED connection: back
-to LISTEN. -/
+/-- A SYN that reaches the fourth check on a passively opened SYN-RECEIVED
+connection returns it to LISTEN. -/
 theorem sr_syn_listen (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived) (hpo : passiveOpen p = true)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (hin : synInWindow a p x = true) (hact : act = .toListen) :
+    (hact : act = .toListen) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and,
-    hpo, hin, Bool.true_eq_false, false_and, and_false, true_and, and_self]
+    hpo, Bool.true_eq_false, false_and, and_false, true_and, and_self, true_or]
   exact hact
 
 /-- No <ACK>, past the SYN check: dropped. -/
 theorem sr_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
-    (hph : phase a p = .synReceived)
     (hrst : x.seg.header.flags.rst = false)
-    (hsyn : x.seg.header.flags.syn = false ∨ (passiveOpen p = true ∧ synInWindow a p x = false))
+    (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = false) (hact : act = .dropSilent) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  rcases hsyn with hs | ⟨hpo, hin⟩
-  · simp only [hrst, hs, hack, Bool.false_eq_true, ↓reduceIte, false_and]
-    exact hact
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and, hpo,
-      hin, hack, Bool.true_eq_false, false_and, and_false]
-    exact hact
+  simpa only [hrst, hsyn, hack, Bool.false_eq_true, ↓reduceIte, false_and] using hact
 
 /-- An <ACK> past the SYN check: SYN-RECEIVED's fifth check. -/
 theorem sr_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived)
     (hrst : x.seg.header.flags.rst = false)
-    (hsyn : x.seg.header.flags.syn = false ∨ (passiveOpen p = true ∧ synInWindow a p x = false))
+    (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hact : act = ackAction true true (sndState a p).una (sndState a p).nxt
       (sndState a p).maxWnd x.seg.header.ack) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
-  rcases hsyn with hs | ⟨hpo, hin⟩
-  · simp only [hrst, hs, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
-      sr_beq]
-    rw [hact]
-    rfl
-  · simp only [hrst, Bool.false_eq_true, ↓reduceIte, hph, sr_beq, Bool.true_and, hpo,
-      hin, hack, Bool.true_eq_false, false_and, and_false]
-    rw [hact]
-    rfl
+  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and, hph,
+    sr_beq]
+  rw [hact]
+  rfl
 
 /-! ## The fifth check on lifted positions -/
 

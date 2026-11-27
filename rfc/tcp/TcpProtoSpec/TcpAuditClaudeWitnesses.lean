@@ -1680,7 +1680,81 @@ theorem c1_fresh_syn_not_live :
     (mem_prefixes_last [Entry.received f1Syn rMore] (Entry.user 2 (.send [65] false true)))
   exact absurd h2 (by decide +kernel)
 
+/-! ## A crossing SYN,ACK exists only in SYN-RECEIVED
+
+RFC 9293 §3.10.7.4 fourth check and RFC 5961 §4.2: a SYN in a synchronized
+state is answered with an ACK and negotiates nothing. A CLOSE in SYN-RECEIVED
+sends our FIN and enters FIN-WAIT-1 (§3.10.4) while our SYN is still
+unacknowledged, so `crossingSynAck` also needs no FIN of ours sent.
+ISS = 1000, IRS = 5000. -/
+
+/-- Simultaneous open up to SYN-RECEIVED: our <SYN>, the peer's <SYN>, our
+<SYN,ACK>. -/
+def crossSynRcvd : List Event :=
+  [.sent (mkTx 1 1000 0 fSyn), .received (mkRx 2 5000 0 fSyn 0),
+   .sent (mkTx 3 1000 5001 fSynAck)]
+
+/-- The peer's crossing <SEQ=IRS><ACK=ISS+1><CTL=SYN,ACK>, answered with an
+ACK. -/
+def crossSynAck : Rx := mkRx 6 5000 1001 fSynAck 5002 (action := .replyAck)
+
+/-- CLOSE in SYN-RECEIVED (our <SEQ=ISS+1><CTL=FIN,ACK>, FIN-WAIT-1), then
+the peer's <SEQ=IRS+1><ACK=ISS><CTL=FIN,ACK>: CLOSING with SND.UNA = ISS. -/
+def crossClosing : List Event :=
+  crossSynRcvd ++
+    [.sent (mkTx 4 1001 5001 fAckFin), .received (mkRx 5 5001 1000 fAckFin 5001)]
+
+/-- **Positive:** in SYN-RECEIVED the peer's SYN,ACK that acknowledges our
+SYN is a crossing SYN,ACK. -/
+theorem crossing_synAck_synRcvd_pos : crossingSynAck crossSynRcvd crossSynAck = true := by
+  decide +kernel
+
+/-- **Negative:** the same SYN,ACK after CLOSE in SYN-RECEIVED and the peer's
+FIN (CLOSING, our SYN still unacknowledged, SND.UNA = ISS) is not a crossing
+SYN,ACK: our FIN has been sent. -/
+theorem crossing_synAck_closing_neg :
+    crossingSynAck crossClosing crossSynAck = false ∧
+      ourFinSeq crossClosing = some 1001 ∧ ourSynAcked crossClosing = false ∧
+      crossingAckSeen crossClosing = false := by
+  decide +kernel
+
+/-! ## Only the first crossing SYN,ACK counts
+
+RFC 9293 §3.10.7.4 fourth check: a retransmitted copy of the peer's crossing
+<SYN,ACK> repeats a SYN already received. It is a duplicate SYN, answered
+with an ACK, and negotiates nothing. Simultaneous open (§3.5 figure 7) up to
+SYN-RECEIVED, then the peer's <SEQ=IRS><ACK=ISS+1><CTL=SYN,ACK> twice. -/
+
+/-- The first copy has been received and answered with an ACK. -/
+def crossFirstCopy : List Event := crossSynRcvd ++ [.received crossSynAck]
+
+/-- The retransmitted copy: the same segment, later, also answered with an
+ACK. -/
+def crossSynAckAgain : Rx := mkRx 7 5000 1001 fSynAck 5002 (action := .replyAck)
+
+/-- **Positive:** the first copy is the crossing SYN,ACK, and `peerSyns`
+then holds it. -/
+theorem crossing_synAck_first_pos :
+    crossingSynAck crossSynRcvd crossSynAck = true ∧
+      (peerSyns crossSynRcvd).any (·.isSynAck) = false ∧
+      (peerSyns crossFirstCopy).any (·.isSynAck) = true := by
+  decide +kernel
+
+/-- **Negative:** the retransmitted copy is not a crossing SYN,ACK. It meets
+every other crossing test (no FIN sent, our SYN unacknowledged, no crossing
+ACK processed), so only the first-only condition excludes it. -/
+theorem crossing_synAck_retransmit_neg :
+    crossingSynAck crossFirstCopy crossSynAckAgain = false ∧
+      crossingSynAckTests crossFirstCopy crossSynAckAgain = true ∧
+      ourFinSeq crossFirstCopy = none ∧ ourSynAcked crossFirstCopy = false ∧
+      crossingAckSeen crossFirstCopy = false := by
+  decide +kernel
+
 #print axioms not_validOutgoing_of_not_sendRules
+#print axioms crossing_synAck_synRcvd_pos
+#print axioms crossing_synAck_closing_neg
+#print axioms crossing_synAck_first_pos
+#print axioms crossing_synAck_retransmit_neg
 #print axioms f1_syn_ok
 #print axioms f1_state
 #print axioms f1_fin_allowed

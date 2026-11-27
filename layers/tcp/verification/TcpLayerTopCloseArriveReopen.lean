@@ -959,7 +959,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
   have notProcess : action ≠ .process := by
     rcases outcome with ⟨_, rfl | ⟨_, rfl⟩⟩ | ⟨_, _, _, rfl⟩ <;> decide
   have hnot_hs : isHandshakeSyn inc.proto x_reop = false := by
-    unfold isHandshakeSyn crossingSynAck
+    unfold isHandshakeSyn crossingSynAck crossingSynAckTests
     simp only [x_reop, Rx.seg, dgArrival, d, dPre, Segment.isSynAck, hack, Bool.and_false,
       Bool.false_and, Bool.or_false, beq_eq_false_iff_ne.mpr notProcess]
     split <;> simp

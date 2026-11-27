@@ -192,7 +192,8 @@ theorem crossingSynAck_false_of_peerSyn_none {p : List Event} (hps : peerSyn p =
     apply hps r hr
     simp only [Segment.isInitialSyn, Bool.and_eq_true] at hsyn
     simp [Segment.isSyn, hsyn.1.1, hsyn.2]
-  unfold crossingSynAck
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
   rw [hnone]
   split <;> simp_all
 

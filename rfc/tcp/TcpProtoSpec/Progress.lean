@@ -38,6 +38,82 @@ theorem withPrefix_append (tr : List Event) (e : Event) :
     withPrefix (tr ++ [e]) = withPrefix tr ++ [(tr, e)] := by
   simp [withPrefix, ZeroWindow.withPrefixAux_append]
 
+/-! ## The first crossing SYN,ACK -/
+
+/-- The entry `peerSyns` reads as the peer's handshake <SYN,ACK>. -/
+private def peerSynAckOf (pe : List Event × Event) : Option Segment :=
+  match pe.2 with
+  | .received r =>
+    if r.seg.isSynAck && (r.d.action == .process || crossingSynAck pe.1 r) then some r.seg else none
+  | _ => none
+
+/-- Counting a prefix's handshake <SYN,ACK> by `crossingSynAck` (as
+`peerSyns` does) or by its tests alone gives the same answer: the earliest
+one that meets the tests has no earlier one before it. -/
+private theorem any_crossing_eq_any_tests (p : List Event) :
+    (withPrefix p).any (fun pe => (peerSynAckOf pe).isSome) =
+      (withPrefix p).any handshakeSynAckTest := by
+  induction p using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton q e ih =>
+    rw [withPrefix_append, List.any_append, List.any_append, ih]
+    simp only [List.any_cons, List.any_nil, Bool.or_false]
+    cases hA : (withPrefix q).any handshakeSynAckTest with
+    | true => rfl
+    | false =>
+      cases e with
+      | received r =>
+        simp only [Bool.false_or, peerSynAckOf, handshakeSynAckTest, crossingSynAck, hA,
+          Bool.not_false, Bool.and_true]
+        split <;> simp_all
+      | _ => rfl
+
+private theorem findSome_peerSynAckOf (l : List (List Event × Event)) :
+    (l.findSome? peerSynAckOf).toList.any (·.isSynAck) =
+      l.any (fun pe => (peerSynAckOf pe).isSome) := by
+  induction l with
+  | nil => rfl
+  | cons pe rest ih =>
+    simp only [List.findSome?_cons, List.any_cons]
+    cases hc : peerSynAckOf pe with
+    | none => simpa using ih
+    | some sg =>
+      have hsa : sg.isSynAck = true := by
+        rcases pe with ⟨q, e⟩
+        cases e <;> simp only [peerSynAckOf, reduceCtorEq] at hc
+        split at hc
+        · rename_i hcond
+          simp only [Option.some.injEq] at hc
+          subst hc
+          exact ((Bool.and_eq_true _ _).mp hcond).1
+        · cases hc
+      simp [hsa]
+
+/-- `crossingSynAck` is its tests and that `peerSyns p` holds no <SYN,ACK>
+yet: only the first crossing SYN,ACK counts. -/
+theorem crossingSynAck_eq_peerSyns (p : List Event) (x : Rx) :
+    crossingSynAck p x = (crossingSynAckTests p x && !(peerSyns p).any (·.isSynAck)) := by
+  have hpeer : (peerSyns p).any (·.isSynAck) = (withPrefix p).any handshakeSynAckTest := by
+    rw [← any_crossing_eq_any_tests, ← findSome_peerSynAckOf]
+    have hs : (((rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map
+        (·.seg)).toList.any (·.isSynAck) = false := by
+      cases hf : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
+      | none => rfl
+      | some r =>
+        have h := List.find?_some hf
+        simp only [Bool.and_eq_true, Segment.isInitialSyn, Bool.not_eq_true'] at h
+        simp [Segment.isSynAck, h.1.2]
+    change ([((rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg),
+      (withPrefix p).findSome? peerSynAckOf].filterMap id).any (·.isSynAck) = _
+    revert hs
+    cases ((rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process)).map (·.seg) <;>
+      cases (withPrefix p).findSome? peerSynAckOf <;> intro hs <;> simp_all
+  unfold crossingSynAck
+  rw [hpeer]
+
+#print axioms crossingSynAck_eq_peerSyns
+
+
 section
 variable {e : Event} (he : Quiet e) (tr : List Event)
 include he

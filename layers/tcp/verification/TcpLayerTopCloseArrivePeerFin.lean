@@ -1055,7 +1055,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     rw [hrow, hroute]; exact hrun
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr rfl hrecv hdisc hnc hce' hrun
+    arv hsr rfl hrecv hdisc hce' hrun
   have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes key).clock L now1 := by
     rw [hL]; exact hnow1_t
   cases outcome with

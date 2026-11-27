@@ -8,20 +8,23 @@ import TcpLayerTopDataArrivePrep
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynReceived`,
 unfolded, so this module does not import `ArrivalRoute`.
 
-The arrival splits three ways on the selected row:
+The arrival splits four ways on the selected row:
 
 * its <SYN,ACK> is not yet sent (`SND.MAX = ISS`): the `unsent` route;
 * a timer is due at the stepped clock: the `due` route;
+* it awaits the first SYN,ACK crossing its SYN (`Crossing::Awaited`, a
+  simultaneous open): the `awaited` route, where `arrive_open_with` may mark
+  and take that SYN,ACK;
 * otherwise `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch`, whose
   datagram and reading premises are read here from the datagram
-  (`arrive_transport_setup`, the reading's own metadata) and whose `hsent` and
-  `hwake` are the two cases above.
+  (`arrive_transport_setup`, the reading's own metadata) and whose `hsent`,
+  `inactive` and `hwake` are the three cases above.
 
 The reading's CE bit equals `ce_of`'s (`ipVersion`: the datagram's version
-nibble names its network). What stays named: the two routes, and
+nibble names its network). What stays named: the three routes, and
 `synRecv_dispatch`'s open premises `hco`, `hnc`,
-`hproc`, `hchallenge`, `hcrossing`, stated here once per selected row or
-arrival instead of once per call.
+`hproc`, `hchallenge`, stated here once per selected row instead of once per
+call.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -31,7 +34,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopHandshakeSynRecvDispatchProc
-open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 
 set_option autoImplicit false
@@ -90,6 +92,8 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (awaited : SynRecvRoute mem laws config key s l h now
+      (fun row => row.incarnation.send_cold.crossing = .Awaited))
     -- `synRecv_dispatch`'s open premises.
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
@@ -98,20 +102,10 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hnc : ∀ (srcA dstA : fictionet_core.addresses.Address) (segIn : TcpProtoSpec.SegmentIn)
-      (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-      (decoded : fictionet_proto_tcp.segment.Decoded)
-      (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-      (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
-      ∀ inc : Inc Msg,
+    (hnc : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
+      row.incarnation.send_cold.crossing ≠ .Awaited → ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false →
-      ∀ {eff : U64} {sg : arrive.Seg} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      ¬ CrossingTimestampOutcome { row with now := eff } next sg
-        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
-        y.seg.isSynAck = true →
-        crossingSynAck inc.proto y = false)
+      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     (hchallenge : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → ∀ inc : Inc Msg,
@@ -119,38 +113,7 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
-    (hcrossing : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (srcA dstA : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (syns : Syns) (ce : Bool) (segIn : TcpProtoSpec.SegmentIn)
-      (decoded : fictionet_proto_tcp.segment.Decoded)
-      (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-      (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
-      ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
-      {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
-      {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-      {rs : ReceiveState} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded
-        (TcpLayerTopDataGeneralGoHost.takeSeg hdec) at_ row eff s0 s2 back2 sg ends →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      cs (slotRecordId at_ row) = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ wr : Bool,
-      (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) → Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-      ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
-      SegRel sg (TcpLayerTopDataGeneralGoHost.takeSeg hdec) →
-      arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-          ok (reply, next) →
-      CrossingTimestampOutcome { row with now := eff } next sg
-        (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
-        ok (.Done, { ({ s2 with rows := back2 (some next) } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := next.reports.pending || s2.reports_owed }) →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -175,6 +138,9 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
   by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state wake
+  by_cases pending : row.incarnation.send_cold.crossing = .Awaited
+  · exact awaited proto dg src dst net bytes decoded sy slot row addresses network datagram decode
+      unicast syns ignore find selected state pending
   -- The reading of the datagram.
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -212,14 +178,13 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
     rw [ceInput]
     exact (TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead))
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch now proto dg src dst net bytes sy ce
-    input decoded slot row rel network decode syns ignore find selected state wake inputBytes
+    input decoded slot row rel network decode syns ignore find selected state pending wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute prepare sent
     (hco slot row selected state)
-    (hnc src dst input net bytes decoded decode slot row selected state)
+    (hnc slot row selected state pending)
     hproc
     (hchallenge slot row selected state)
-    (hcrossing proto dg src dst net bytes sy ce input decoded decode slot row selected state)
 
 #print axioms connected_synRecv_of_routes
 

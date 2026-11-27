@@ -190,12 +190,13 @@ theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
     RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := by unfold synced; rw [env.phase]
+  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false :=
+    fun x _ => crossingSynAck_false_of_synchronized a p x env.phase
   refine recvOk_open_with_throttle net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
     (env.in_window _) env.wnd_bound ?_ hdisc ?_ hact

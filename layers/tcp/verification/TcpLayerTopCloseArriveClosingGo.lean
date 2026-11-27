@@ -399,7 +399,8 @@ theorem crossingSynAck_false_of_no_syn (p : List Event) (x : Rx)
     (hsyn : x.seg.header.flags.syn = false) : crossingSynAck p x = false := by
   have noSynAck : x.seg.isSynAck = false := by
     unfold Segment.isSynAck; rw [hsyn]; simp
-  unfold crossingSynAck
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
   split <;> simp [noSynAck]
 
 #print axioms crossingSynAck_false_of_no_syn
@@ -531,8 +532,9 @@ reads the native run on the ticked row (`classify_general_with`):
   for LAST-ACK the close of `lastAck_fin_acked`) are the given arms.
 
 Named inputs: `CloseGoStep` (the Go machinery for these states),
-`CrossingOffers` (`offers`), no crossing SYN,ACK for a SYN (`crossing`), and
-the challenge-ACK reads of the row's record (`challenge`). -/
+`CrossingOffers` (`offers`) and the challenge-ACK reads of the row's record
+(`challenge`). A SYN,ACK crosses nothing on these synchronized rows
+(`crossingSynAck_false_of_synchronized`). -/
 theorem close_quiet {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -547,9 +549,6 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -694,11 +693,8 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
       (arv.segment.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup)) = false := by
     change (discardsSyn arv || (segSpec.header.flags.syn && _)) = false
     rw [hdis_f, hsyn_lg]; rfl
-  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false := by
-    intro x _
-    cases hs : x.seg.header.flags.syn with
-    | true => exact crossing L _ inc hmatch x hs
-    | false => exact crossingSynAck_false_of_no_syn inc.proto x hs
+  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false :=
+    fun x _ => crossingSynAck_false_of_synchronized inc.agreed inc.proto x env.phase
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
@@ -772,7 +768,7 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
     rw [hrow, hroute]; exact hrun
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr rfl hrecv hdisc hnc hce' hrun
+    arv hsr rfl hrecv hdisc hce' hrun
   have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes key).clock L now1 := by
     rw [hL]; exact hnow1_t
   cases outcome with
@@ -1005,9 +1001,6 @@ theorem closing_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -1025,7 +1018,7 @@ theorem closing_quiet {M Bf Rn Rw Ow : Type}
         CloseAck mem row decoded sg (dgCeBit dg) (arrivalClock s now) step c2 → step ≠ .Go →
         ArriveObl mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b :=
-  close_quiet now b rel selected (.inl state) quiet go offers crossing challenge returns reset nonGo
+  close_quiet now b rel selected (.inl state) quiet go offers challenge returns reset nonGo
 
 #print axioms closing_quiet
 
@@ -1044,9 +1037,6 @@ theorem lastAck_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -1064,7 +1054,7 @@ theorem lastAck_quiet {M Bf Rn Rw Ow : Type}
         CloseAck mem row decoded sg (dgCeBit dg) (arrivalClock s now) step c2 → step ≠ .Go →
         ArriveObl mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b :=
-  close_quiet now b rel selected (.inr state) quiet go offers crossing challenge returns reset nonGo
+  close_quiet now b rel selected (.inr state) quiet go offers challenge returns reset nonGo
 
 #print axioms lastAck_quiet
 

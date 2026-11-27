@@ -55,7 +55,6 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr' : (Flags.ofNat sg.flags.val).rst = false)
@@ -141,7 +140,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
       (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
         (fun _ => by simp))
       (by simp) (fun _ => ⟨by simp, rfl⟩) (by simp)
-    refine recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc
+    refine recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc
       .replyAck false false (by decide) (fun hh => by cases hh) ?_
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
@@ -158,7 +157,6 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (_hce : ce = true → arv.ce = true)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
@@ -182,7 +180,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     fun act ceHon q samp => env.eff_wnd _ (hd_nxt act ceHon q samp) (hd_wnd act ceHon q samp)
   have hunproc := fun act ceHon throttled (hne : act ≠ .process)
       (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon throttled hne hce1 hact
+    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc act ceHon throttled hne hce1 hact
   have hr' := notReset
   have hm' := notMissing
   have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
@@ -262,7 +260,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
         have hpost : PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
         by_cases hack : (Flags.ofNat sg.flags.val).ack = true
-        · exact classify_checked_ack rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc
+        · exact classify_checked_ack rb key net lwB lwE env t bts arv hseg ht hrecv hdisc
             h hr' hunsent hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
         · -- No <ACK>: the native check returns before processing ECN.
           have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
@@ -317,7 +315,6 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (hce : ce = true → arv.ce = true)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
@@ -339,7 +336,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     fun act ceHon q samp => env.eff_wnd _ (hd_nxt act ceHon q samp) (hd_wnd act ceHon q samp)
   have hunproc := fun act ceHon throttled (hne : act ≠ .process)
       (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc hnc act ceHon throttled hne hce1 hact
+    recvOk_unprocessed rb key net env t bts arv hrecv ht hdisc act ceHon throttled hne hce1 hact
   by_cases hr : (Flags.ofNat sg.flags.val).rst = true
   · -- An <RST>.
     have hrs : arv.segment.header.flags.rst = true := by rw [hfl]; exact hr
@@ -413,7 +410,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         (fun hh => by cases hh) (by simp)
       exact hunproc .dropSilent false false (by decide) (fun hh => by cases hh)
         (actionOk_missing rb key a p _ env.phase env.time_wait hv rfl)
-    · exact classify_checked rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc hce h
+    · exact classify_checked rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hce h
         hr' (Bool.eq_false_iff.mpr hm)
 
 /-- The ACK check on an established row proceeds to receive processing
