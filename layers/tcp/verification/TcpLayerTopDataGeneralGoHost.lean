@@ -727,7 +727,7 @@ theorem go_slice_ack_view {B E : Type}
 #print axioms go_slice_ack_view
 
 open TcpLayerTopDataGeneralGoAckBuf in
-private theorem advancing_ack_send_readback {B E : Type}
+theorem advancing_ack_send_readback {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
