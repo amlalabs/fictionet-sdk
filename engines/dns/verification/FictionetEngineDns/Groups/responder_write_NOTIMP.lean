@@ -106,9 +106,16 @@ def responder.resolve.Server.answer
             ok (q.opt, i3 = 0#u32)
         if q.qdcount != 1#u16
         then
+          let rcode ←
+            if q.qdcount = 0#u16
+            then
+              if version_ok
+              then ok responder.write.FORMERR
+              else ok responder.write.BADVERS
+            else ok responder.write.FORMERR
           let r ← responder.write.Reply.empty opt
           responder.write.Server.finish MemoryInst self { q with opt := o }
-            { r with rcode := responder.write.FORMERR } on out
+            { r with rcode } on out
         else
           match q.first with
           | none => ok (responder.Outcome.Dropped, self, out)
