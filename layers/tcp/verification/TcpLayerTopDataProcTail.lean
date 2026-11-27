@@ -132,7 +132,7 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
     (hhead_no_icmp : ∀ t ic, head ≠ .icmp t ic)
     (hhead_no_user : ∀ t c, head ≠ .user t c)
     (hhead_no_r2 : ∀ t, head = .timerExpired t →
-      ∀ y, earliestOutstanding a (proj tr) = some y →
+      ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 →
       r2ReachedAtTimeout a tr y t r2 = true → probesAnswered a (proj tr) = false → False)
     (hhead_no_ut : ∀ t, head = .timerExpired t → userTimeoutExpiredAt a tr t = false) :
@@ -144,7 +144,7 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
       ic.soft = true → ic.seqInFlight a (proj (tr1.take i)) = true →
       reportsOn cfg (tr1.take i) = true → False) ∧
     (∀ i t0, i + 1 = tr1.length → tr1[i]? = some (.timerExpired t0) →
-      ∀ y, earliestOutstanding a (proj (tr1.take i)) = some y →
+      ∀ y, earliestRtoPosition a (tr1.take i) = some y →
       ∀ r2, (thresholds cfg a (tr1.take i) y).2 = some r2 →
       r2ReachedAtTimeout a (tr1.take i) y t0 r2 = true → probesAnswered a (proj (tr1.take i)) = false → False) ∧
     (∀ i t0, tr1[i]? = some (.user t0 .close) →

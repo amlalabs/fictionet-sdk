@@ -312,7 +312,7 @@ private theorem snoc_timerExpired_r2Now {M : Type} (cfg : EndpointConfig) (tr : 
   rw [Settings.read_append]
   rfl
 
-private theorem snoc_timerExpired_thresholds {M : Type} (cfg : EndpointConfig) (a : Agreed)
+theorem snoc_timerExpired_thresholds {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32) :
     thresholds cfg a (tr ++ [Entry.timerExpired t]) y = thresholds cfg a tr y := by
   unfold thresholds
