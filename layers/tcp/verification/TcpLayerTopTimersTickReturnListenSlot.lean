@@ -39,9 +39,9 @@ theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
   simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The slot facts of the row back in LISTEN.** -/
-theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
-    {rs : conn.ReopenState} {d : Inc Msg}
+    {rs : conn.ReopenState} {d : Inc Msg} (mask : U8)
     (h0 : SlotInv laws config key cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
     (hrs : rs.from_tw = false ∧ rs.saved = none)
@@ -58,17 +58,21 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hnow : X.now.val ≤ clk'.val)
     (hro : ro' = false → X.reports.pending = false)
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
-    (hcold : ColdMaskSound (listenRow X rs))
+    (hcold : ColdMaskSound { listenRow X rs with incarnation.cold_mask := mask })
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d) :
-    SlotInv laws config key cs' l' clk' ro' ao' i (listenRow X rs) := by
-  have hid : slotRecordId i (listenRow X rs) = slotRecordId i row := by
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d) :
+    SlotInv laws config key cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
+  let listener := { listenRow X rs with incarnation.cold_mask := mask }
+  change SlotInv laws config key cs' l' clk' ro' ao' i listener
+  change ColdMaskSound listener at hcold
+  change RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener d at hm
+  have hid : slotRecordId i listener = slotRecordId i row := by
     unfold slotRecordId
-    rw [show (listenRow X rs).generation = row.generation from hgen]
+    rw [show listener.generation = row.generation from hgen]
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hlive : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
-  have hnft : ¬ HasFourTuple (listenRow X rs).state := id
-  have hstL : (listenRow X rs).state = .Listen := rfl
+  have hnft : ¬ HasFourTuple listener.state := id
+  have hstL : listener.state = .Listen := rfl
   obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, _, a11, a12, a13, _, _, hF⟩ := h0.slot_wf
   have hwfF := hF hft
@@ -76,13 +80,13 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen0⟩ := hwfF
-  have hact : ∀ inc, ActiveAt laws cs' l' i (listenRow X rs) inc → inc = d := by
+  have hact : ∀ inc, ActiveAt laws cs' l' i listener inc → inc = d := by
     intro inc ha
     have h2 := ha.2.1
     rw [hid, hlast] at h2
     exact (Option.some.inj h2).symm
   have hproto : d.proto = [] := (hm.listen_sync hstL).2.2.1
-  have hreset' : (listenRow X rs).reset = conn.Reset.None := by
+  have hreset' : listener.reset = conn.Reset.None := by
     show X.reset = conn.Reset.None
     rw [hreset]; exact h0.live_no_reset hlive
   refine
@@ -118,13 +122,13 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
       time_wait_only := fun _ => ⟨httw, rfl⟩
       user_timeout_valid := fun h => absurd rfl h
       idle_positive_and_eligible := fun h => absurd hti h
-      idle_deadlines_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl,
+      idle_deadlines_exact := ⟨by simp [listener, listenRow, conn.Timers.NONE], fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl⟩,
-        fun _ => ⟨by simp [keepAliveDeadline, listenRow], by simp [userTimeoutDeadline, listenRow]⟩⟩
+        fun _ => ⟨by simp [keepAliveDeadline, listener, listenRow], by simp [userTimeoutDeadline, listener, listenRow]⟩⟩
       rtt_min_floor := by
         show 1000 ≤ X.rtt_config.minimum.val ∧ X.rtt_config = _
         rw [hrtt]; exact h0.rtt_min_floor
-      timers_wake_eq := by simp [listenRow, conn.Timers.NONE]
+      timers_wake_eq := by simp [listener, listenRow, conn.Timers.NONE]
       owed_conn_replies := fun inc ha h => by
         obtain rfl := hact inc ha
         rw [hproto] at h
@@ -151,7 +155,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
         exact absurd hm.no_pending_obl h }
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, runsInv_empty _ _ _ _, ?_, ?_, ?_, ?_, ?_,
     (fun h => by cases h), fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
-      by rw [show (listenRow X rs).generation = row.generation from hgen]; exact hgen0⟩,
+      by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩,
     fun h => absurd h hnft⟩
   · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
     rw [hrecvBuf]; exact ringWf_clear _ _ a1
@@ -177,6 +181,40 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     rw [hut]; exact a12
   · show X.idle = conn.Idle.Off ↔ (X.keep_alive_ms = seq.FAR ∧ X.user_timeout_ms = seq.FAR)
     rw [hidle, hka, hut]; exact a13
+
+theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
+    {rs : conn.ReopenState} {d : Inc Msg}
+    (h0 : SlotInv laws config key cs l clk ro ao i row)
+    (hst : row.state = .SynReceived)
+    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hgen : X.generation = row.generation)
+    (hreset : X.reset = row.reset)
+    (hclose : X.reports.close = row.reports.close)
+    (hrecv : X.recv = row.recv) (hsend : X.send = row.send)
+    (hrecvBuf : X.recv_buffer = row.recv_buffer) (hsendBuf : X.send_buffer = row.send_buffer)
+    (hearly : X.early = row.early) (hsacked : X.sacked = row.sacked)
+    (hretrans : X.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
+    (hackd : X.ack_delay_ms = row.ack_delay_ms)
+    (hka : X.keep_alive_ms = row.keep_alive_ms) (hut : X.user_timeout_ms = row.user_timeout_ms)
+    (hidle : X.idle = row.idle) (hrtt : X.rtt_config = row.rtt_config)
+    (hnow : X.now.val ≤ clk'.val)
+    (hro : ro' = false → X.reports.pending = false)
+    (hao : ao' = false → X.retrans.negative_advice_owed = false)
+    (hcold : ColdMaskSound (listenRow X rs))
+    (hlast : (cs' (slotRecordId i row)).getLast? = some d)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d) :
+    SlotInv laws config key cs' l' clk' ro' ao' i (listenRow X rs) := by
+  have same : ({ listenRow X rs with incarnation.cold_mask := (listenRow X rs).cold_mask } :
+      conn.Conn Bf Rn) = listenRow X rs := by
+    generalize listenRow X rs = row'
+    cases row'
+    rfl
+  have updated := slotInv_listenRow_with_mask (listenRow X rs).cold_mask h0 hst hrs hgen hreset hclose
+    hrecv hsend hrecvBuf hsendBuf hearly hsacked hretrans hackd hka hut hidle hrtt hnow hro hao
+    (same.symm ▸ hcold) hlast (same.symm ▸ hm)
+  rwa [same] at updated
+
 
 end
 
