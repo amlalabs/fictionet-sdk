@@ -595,10 +595,26 @@ theorem crossing_agreed_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
   rw [not_established_crossing hs hnp hact hackf hinit] at hest
   cases hest
 
+/-- `crossing_offers` for the SYN-RECEIVED row of a crossing `<SYN>`: our SYNs are the
+SYN-SENT row's (`syn_sent_syns`), and with timestamps on both SYNs offered them
+(`TcpLayerTopHandshakeSynSentCrossingOffers.crossingOffers_snoc_crossingSyn`). -/
+theorem crossing_crossing_offers (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
+    (hinit : x.seg.isInitialSyn = true) (hact : x.d.action = .process)
+    (hstamps : row'.agreed.stamps = .On →
+      TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true) :
+    Fld.crossing_offers.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
+  intro _
+  exact TcpLayerTopHandshakeSynSentCrossingOffers.crossingOffers_snoc_crossingSyn row row' a'
+    inc.proto x (fun s hs => ⟨(hm.syn_sent_syns hst s hs).1, (hm.syn_sent_syns hst s hs).2.1⟩)
+    (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp) hinit hact hstamps
+
 /-- The fields `crossingNeeds` lists, for the SYN-RECEIVED row of a bare
 crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
-`retrans_sync` named. -/
+`retrans_sync` named, and with timestamps agreed our SYN-SENT offer and the
+crossing `<SYN>`'s TSopt (`hstamps`, for `crossing_offers`). -/
 theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat}
     (hm : RowMatchesInc lwB lwE l nm row inc)
@@ -651,7 +667,9 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hEcn : Fld.ecn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
     (hAlive : Fld.alive_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
     (hKarn : Fld.karn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
-    (hRetrans : Fld.retrans_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m)) :
+    (hRetrans : Fld.retrans_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m))
+    (hstamps : row'.agreed.stamps = .On →
+      TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentCrossingRowOk.crossingNeeds,
       f.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsent : row.send.iss.val < row.send.max.val := by omega
@@ -678,7 +696,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -724,6 +742,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_early_above_next hearly
   · exact crossing_kept_fin_backed hkf
   · exact crossing_rx_urgent_floor hup0 (by omega)
+  · exact crossing_crossing_offers hm hst hnp hinit hact hstamps
 
 end
 
@@ -762,4 +781,5 @@ end TcpLayerTopHandshakeSynSentCrossingFields
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_rcv_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_scaling_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sync
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_crossing_offers
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest
