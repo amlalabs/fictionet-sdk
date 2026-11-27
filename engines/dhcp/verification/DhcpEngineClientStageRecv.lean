@@ -68,6 +68,33 @@ theorem step_waiting_other (s : Dhcp.ClientState) (msg : Dhcp.Message) (now : Na
   .discard s msg false now (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
     ⟨hp, fun ⟨_, h⟩ => by rcases h with h | h; exact ht.1 h; exact ht.2 h⟩)))))
 
+/-- A lease a DHCPACK gives whose expiry is still ahead has its times in
+order: only a lease of zero seconds takes its expiry for T1 and T2
+(`Dhcp.LeaseTimers`), and that lease has ended at its start. -/
+theorem timesOk_of_live {sentAt now : Nat} {ack : Dhcp.Message} {l : Dhcp.Lease}
+    (h : Dhcp.LeaseFrom sentAt ack l) (hle : sentAt ≤ now)
+    (hlive : Dhcp.ltT (some now) l.expiry = true) : Dhcp.LeaseTimesOk l.t1 l.t2 l.expiry := by
+  obtain ⟨-, -, -, hexp, ⟨d, hd, -, -, hord⟩, -⟩ := h
+  rcases hord with hok | ⟨hno, -, -⟩
+  · exact hok
+  · exfalso
+    rw [hd] at hexp
+    cases d with
+    | infinity =>
+      apply hno
+      rw [hexp]
+      exact Or.inr ⟨rfl, rfl, rfl⟩
+    | seconds n =>
+      rw [hexp] at hlive hno
+      by_cases hn : n = 0
+      · subst hn
+        simp only [Dhcp.ltT, decide_eq_true_eq] at hlive
+        omega
+      · apply hno
+        left
+        simp only [Dhcp.defaultTimer, Dhcp.ltT, decide_eq_true_eq]
+        omega
+
 /-! ## The stage -/
 
 section Recv
@@ -125,6 +152,79 @@ theorem input_prefix (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
     simp only [stateOf, valsOf, hinv.values, Result.match.ok]
   rw [hcid]
   rfl
+
+/-- A message of a server type (DHCPOFFER, DHCPACK, DHCPNAK) of the
+outstanding transaction that names this client matches the client's state. -/
+theorem matches_of (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received B)
+    (hb : Built asRef m) (hx : m.reading.header.xid = c.xid)
+    (hsrv : fromServer m.reading.kind = true)
+    (hid : match (msgOf asRef m).opts 61 with
+        | some id => (stateOf asRef inst c g).clientId = some id
+        | none => (msgOf asRef m).htype = (stateOf asRef inst c g).htype ∧
+            (msgOf asRef m).hwAddr = (stateOf asRef inst c g).hw) :
+    (stateOf asRef inst c g).matches (msgOf asRef m) := by
+  obtain ⟨-, -, -, -, hmx, -, hop⟩ := built_facts asRef hb
+  exact ⟨hop hsrv, by rw [hmx, hx]; rfl, hid⟩
+
+/-- A message of another transaction does not match. -/
+theorem unmatched_xid (c : Client B M V D W S OFFERS OUT) (g : Ghost) (m : Received B)
+    (hb : Built asRef m) (hx : m.reading.header.xid ≠ c.xid) :
+    ¬ (stateOf asRef inst c g).matches (msgOf asRef m) := by
+  obtain ⟨-, -, -, -, hmx, -, -⟩ := built_facts asRef hb
+  rintro ⟨-, h, -⟩
+  rw [hmx] at h
+  exact hx (DhcpEngineClient.ofU32_inj h)
+
+/-- `Client.ack_for` in the phases with an outstanding request: whether the
+DHCPACK's address is the one `Dhcp.ClientState.requested` names. -/
+theorem ack_for_iff (c X : Client B M V D W S OFFERS OUT) (g : Ghost) (yiaddr : U32) (b : Bool)
+    (hsh : Shape asRef c)
+    (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨
+      c.phase = .Rebinding)
+    (hph : X.phase = c.phase) (hch : X.chosen = c.chosen) (hre : X.remembered = c.remembered)
+    (hle : X.lease = c.lease)
+    (h : Client.ack_for asRef cl inst X yiaddr = ok b) :
+    b = true ↔ (stateOf asRef inst c g).requested = some (ofU32 yiaddr) := by
+  unfold Client.ack_for at h
+  rw [hph] at h
+  rcases hp with hp | hp | hp | hp <;> rw [hp] at h <;>
+    simp only [Dhcp.ClientState.requested, stateOf, hp, phaseOf, usesLease, Bool.false_eq_true,
+      ↓reduceIte]
+  · rw [hch] at h
+    obtain ⟨o, ho⟩ : ∃ o, c.chosen = some o := by
+      have := hsh.requesting_chosen hp
+      cases hc : c.chosen with
+      | none => rw [hc] at this; cases this
+      | some o => exact ⟨o, rfl⟩
+    rw [ho] at h
+    have hy := ((hsh.chosen_ok o ho).1).2.2.1
+    simp only [Result.ok.injEq] at h
+    subst h
+    simp only [ho, Option.map_some, Option.some.injEq, hy, DhcpEngineClient.ofU32_eq_iff,
+      decide_eq_true_eq]
+  · rw [hre] at h
+    obtain ⟨l, hl⟩ : ∃ l, c.remembered = some l := by
+      have := hsh.rebooting_remembered hp
+      cases hc : c.remembered with
+      | none => rw [hc] at this; cases this
+      | some l => exact ⟨l, rfl⟩
+    rw [hl] at h
+    simp only [Result.ok.injEq] at h
+    subst h
+    simp only [hl, Option.map_some, Option.some.injEq, DhcpEngineClient.leaseOf,
+      DhcpEngineClient.ofU32_eq_iff, decide_eq_true_eq]
+  all_goals
+    rw [hle] at h
+    obtain ⟨l, hl⟩ : ∃ l, c.lease = some l := by
+      have := hsh.renewing_lease (by simp [hp])
+      cases hc : c.lease with
+      | none => rw [hc] at this; cases this
+      | some l => exact ⟨l, rfl⟩
+    rw [hl] at h
+    simp only [Result.ok.injEq] at h
+    subst h
+    simp only [hl, Option.map_some, Option.some.injEq, DhcpEngineClient.leaseOf,
+      DhcpEngineClient.ofU32_eq_iff, decide_eq_true_eq]
 
 end Recv
 
