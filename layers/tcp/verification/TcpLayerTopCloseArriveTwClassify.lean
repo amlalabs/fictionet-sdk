@@ -1345,8 +1345,8 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   cold_sound : ColdMaskSound c'
   send_buf : c'.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize }
   recv_buf : c'.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize }
-  recv_early : c'.early = { row.early with len := 0#usize }
-  sacked : c'.sacked = { row.sacked with len := 0#usize }
+  recv_early : c'.early = { row.early with len := 0#usize, dropped := 0#u64 }
+  sacked : c'.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   recv_next : c'.recv.next = row.recv.next
   recv_edge : c'.recv.edge = row.recv.edge
   ack_delay_ms : c'.ack_delay_ms = row.ack_delay_ms
