@@ -2071,6 +2071,232 @@ theorem join_early_held_established_frame (lwB : PoolProofs.Lawful iR iM)
     obtain rfl := TcpLayerArrive.ok_inj joined
     exact ⟨Or.inl state, rfl, rfl, rfl, assembled⟩
 
+/-- In-order text with a queued FIN preserves
+the ESTABLISHED RTO and cold mask, including when reassembly consumes the FIN. -/
+theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64)
+    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (ringWf : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val ≤ seq.LIMIT.val)
+    (inOrder : position.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - position.val < seg.text.val)
+    (fit : seg.at.val + seg.text.val ≤ bytes.length) :
+    ∃ whole final, arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (whole, final) ∧
+      (final.state = .Established ∨ final.state = .CloseWait) ∧
+      final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧
+      final.rtt = c.rtt ∧ ColdMaskSound final ∧
+      final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge := by
+  have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
+  have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
+  obtain ⟨diff, difference, differenceVal⟩ := sub_ok c.recv.next position inOrder
+  let skipped := UScalar.cast .Usize diff
+  have skippedValue : skipped.val = c.recv.next.val - position.val := by
+    dsimp only [skipped]
+    rw [UScalar.cast_val_eq, differenceVal]
+    apply Nat.mod_eq_of_lt
+    exact Nat.lt_trans newText (by simpa using seg.text.hBounds)
+  obtain ⟨offered, offerRun, offerValue⟩ := sub_ok seg.text skipped (by omega)
+  have offeredLen : offered.val = seg.text.val - (c.recv.next.val - position.val) := by
+    rw [offerValue, skippedValue]
+  obtain ⟨window, windowRun, windowValue⟩ := receive_window_total iR iM eR eM c
+  change window.val = c.recv.edge.val - c.recv.next.val at windowValue
+  obtain ⟨limited, limitRun, limitValue⟩ := seq_min64_total (UScalar.cast .U64 offered) window
+  obtain ⟨space, spaceRun, spaceValue⟩ := conn_room_total iR iM eR eM lwB c ringWf
+  obtain ⟨roomLimited, roomRun, roomValue⟩ := seq_min64_total limited space
+  rw [cast_u64_usize, offeredLen, windowValue] at limitValue
+  rw [limitValue, spaceValue] at roomValue
+  let count := UScalar.cast .Usize roomLimited
+  have countValue : count.val = roomLimited.val := by
+    dsimp only [count]
+    rw [UScalar.cast_val_eq]
+    apply Nat.mod_eq_of_lt
+    have capacity := slice_len_lt_usize_bits (lwB.view c.recv_buffer.storage)
+    omega
+  have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
+  have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
+  have maxBytes := usize_max_ge_slice_len bytes
+  obtain ⟨from_, fromRun, fromValue⟩ := add_ok seg.at skipped (by omega)
+  by_cases earlyEmpty : c.early.len = 0#usize
+  · obtain ⟨to_, toRun, toValue⟩ := add_ok from_ count (by omega)
+    obtain ⟨text, sliceRun, _, sliceLen⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := from_, «end» := to_ } bytes
+        (by change from_.val ≤ to_.val; omega)
+        (by change to_.val ≤ bytes.length; omega))
+    have len : text.len = count := UScalar.eq_of_val_eq (by rw [Slice.len_val]; dsimp only at sliceLen; omega)
+    obtain ⟨buffer, writeRun, _⟩ :=
+      ring_write_total_spec iR iM lwB c.recv_buffer text ringWf (by dsimp only at sliceLen; omega)
+    rw [len] at writeRun
+    have wide : (UScalar.cast .U64 count).val = count.val := cast_u64_usize count
+    obtain ⟨next, nextRun, nextVal⟩ := add_ok c.recv.next (UScalar.cast .U64 count) (by
+      have limit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      rw [u64_max_eq, wide]
+      omega)
+    let changed : conn.Conn B E := { c with
+      incarnation.recv.next := next, recv_buffer := buffer, changed := true }
+    obtain ⟨owed, timers, textRun, timer, _⟩ := text_taken_total_spec iR iM eR eM changed
+    let final : conn.Conn B E := { changed with
+      incarnation.ack_owed := owed, incarnation.timers := timers,
+      incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
+    refine ⟨decide (count = offered), final, ?_, Or.inl state, timer, rfl, rfl, sound, ?_, rfl⟩
+    swap
+    · change next.val ≤ c.recv.edge.val
+      omega
+    dsimp only [skipped] at notSkipped offerRun fromRun
+    dsimp only [count] at toRun writeRun nextRun
+    unfold arrive.Conn.take_text
+    simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
+      windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, earlyEmpty,
+      toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
+      writeRun, nextRun, uncurry_apply_pair, changed, textRun, final, count]
+  · obtain ⟨finRoom, finRoomRun, finRoomValue⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM c
+    change finRoom.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
+      c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at finRoomValue
+    rw [ite_eq_left_of_eq_true _ _ (eq_true finAhead)] at finRoomValue
+    obtain ⟨cappedWide, capRun, capValue⟩ := seq_min64_total (UScalar.cast .U64 count) finRoom
+    rw [cast_u64_usize, countValue, roomValue, finRoomValue] at capValue
+    let capped := UScalar.cast .Usize cappedWide
+    have cappedValue : capped.val = cappedWide.val := by
+      dsimp only [capped]
+      rw [UScalar.cast_val_eq]
+      apply Nat.mod_eq_of_lt
+      have capacity := slice_len_lt_usize_bits (lwB.view c.recv_buffer.storage)
+      omega
+    obtain ⟨to_, toRun, toValue⟩ := add_ok from_ capped (by omega)
+    obtain ⟨text, sliceRun, _, sliceLen⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := from_, «end» := to_ } bytes
+        (by change from_.val ≤ to_.val; omega)
+        (by change to_.val ≤ bytes.length; omega))
+    dsimp only at sliceLen
+    obtain ⟨written, writeRun, writtenStorage, writtenLen, writtenCapacity, writtenWf, _⟩ :=
+      write_uncovered_total_spec iR iM eR eM lwB lwE c c.recv.next text ringWf runs.len_le
+        (Nat.le_refl _) (by omega) (by omega)
+    obtain ⟨extended, extendRun, extendStorage, _, extendLen, extendWf⟩ :=
+      ring_extend_total_spec iR iM lwB written capped writtenWf (by rw [writtenCapacity, writtenLen]; omega)
+    have wide : (UScalar.cast .U64 capped).val = capped.val := cast_u64_usize capped
+    obtain ⟨newNext, newNextRun, newNextValue⟩ := add_ok c.recv.next (UScalar.cast .U64 capped) (by
+      have limitVal : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+      rw [u64_max_eq, wide]
+      omega)
+    let writtenRow : conn.Conn B E := { c with incarnation.recv.next := newNext, recv_buffer := extended }
+    have newRuns : TcpLayerSackInv.RunsInv lwE writtenRow.early c.recv.next.val
+        (min writtenRow.recv.edge.val
+          (writtenRow.recv.next.val +
+            ((lwB.view writtenRow.recv_buffer.storage).length - writtenRow.recv_buffer.len.val))) := by
+      change TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+        (min c.recv.edge.val (newNext.val + ((lwB.view extended.storage).length - extended.len.val)))
+      rw [show newNext.val + ((lwB.view extended.storage).length - extended.len.val) =
+          c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) by
+        rw [extendStorage, writtenCapacity, extendLen, writtenLen, newNextValue, wide]
+        omega]
+      exact runs
+    have lo : c.recv.next.val ≤ writtenRow.recv.next.val := by
+      change c.recv.next.val ≤ newNext.val
+      omega
+    have wnd : writtenRow.recv.next.val ≤ writtenRow.recv.edge.val := by
+      change newNext.val ≤ c.recv.edge.val
+      omega
+    obtain ⟨finFlag, hadFin, _⟩ :=
+      TcpLayerAcceptable.ok_of_spec (TcpLayerArrive.has_spec seg.flags arrive.FIN)
+    let finHere : Bool := (finFlag && capped = offered) && newNext < c.recv.edge
+    have selected : ∃ row,
+        (if finHere then ok writtenRow else arrive.Conn.join_early_held iR iM eR eM writtenRow) = ok row ∧
+          (row.state = .Established ∨ row.state = .CloseWait) ∧
+          row.timers.retransmit = c.timers.retransmit ∧ row.now = c.now ∧
+          row.rtt = c.rtt ∧ ColdMaskSound row ∧
+          row.recv.next.val ≤ c.recv.edge.val ∧ row.recv.edge = c.recv.edge := by
+      by_cases here : finHere = true
+      · exact ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl⟩
+      · obtain ⟨beforeFin, joined, jun, savedEdge, _, _, _, _, _, _, upper, _, branch⟩ :=
+          join_early_held_readback iR iM eR eM lwB lwE writtenRow c.recv.next.val
+            sound extendWf newRuns lo wnd edge
+        obtain ⟨joinedState, joinedTimer, joinedClock, joinedRtt, joinedSound⟩ :=
+          join_early_held_established_frame iR iM eR eM lwB lwE
+            (c := writtenRow) c.recv.next.val state sound extendWf newRuns lo wnd edge jun
+        refine ⟨joined, (ite_eq_right here).trans jun, joinedState, joinedTimer, joinedClock,
+          joinedRtt, joinedSound, ?_⟩
+        rcases branch with ⟨⟨_, inside⟩, finRun, next⟩ | ⟨_, rfl⟩
+        · have insideBound : beforeFin.recv.next.val < c.recv.edge.val := inside
+          rw [next]
+          refine ⟨?_, (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM beforeFin joined finRun).2.trans savedEdge⟩
+          split <;> omega
+        · exact ⟨upper, savedEdge⟩
+    obtain ⟨row, selectedRun, selectedState, selectedTimer, selectedClock, selectedRtt, selectedSound,
+      selectedBound, selectedEdge⟩ := selected
+    let changed : conn.Conn B E := { row with changed := true }
+    obtain ⟨owed, timers, textRun, sameTimer, _⟩ := text_taken_total_spec iR iM eR eM changed
+    let final : conn.Conn B E := { changed with
+      incarnation.ack_owed := owed, incarnation.timers := timers,
+      incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
+    refine ⟨decide (capped = offered), final, ?_, selectedState,
+      sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge⟩
+    dsimp only [count] at capRun
+    dsimp only [skipped] at notSkipped offerRun fromRun
+    dsimp only [capped] at toRun wide newNextRun
+    dsimp only [finHere, writtenRow] at selectedRun
+    unfold arrive.Conn.take_text
+    simp only [notAhead, ↓reduceIte, difference, bind_ok, lift, notSkipped,
+      windowRun, offerRun, limitRun, spaceRun, roomRun, fromRun, earlyEmpty, finRoomRun, capRun,
+      toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
+      writeRun, extendRun, newNextRun, hadFin, selectedRun, uncurry_apply_pair, changed, textRun, final, capped]
+
+#print axioms take_text_inorder_kept_established_frame
+
+/-- On an ESTABLISHED row the native text take preserves its RTO and cold
+mask and can enter CLOSE-WAIT when reassembly takes an already queued FIN. -/
+theorem take_text_established_frame (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64)
+    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (ringWf : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val ≤ seq.LIMIT.val)
+    (fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (skip : c.recv.next.val - position.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ whole final, arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (whole, final) ∧
+      (final.state = .Established ∨ final.state = .CloseWait) ∧
+      final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧
+      final.rtt = c.rtt ∧ ColdMaskSound final ∧
+      final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge := by
+  by_cases kept : TcpLayerArrive.KeptFin c
+  · by_cases ahead : position > c.recv.next
+    · obtain ⟨mask, buffer, early, cold, held, _, _, _, _, _, _, _, _, newSound, _⟩ :=
+        hold_early_total_spec iR iM eR eM lwB lwE c seg.at seg.text bytes position
+          sound ringWf runs window edge ahead fit
+      let row : conn.Conn B E := { c with
+        incarnation.ack_owed := true, incarnation.cold_mask := mask,
+        recv_buffer := buffer, early := early, incarnation.recv_cold := cold }
+      exact ⟨false, row,
+        by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, held, bind_ok, row],
+        Or.inl state, rfl, rfl, rfl, newSound, window, rfl⟩
+    · have inOrder : position.val ≤ c.recv.next.val := Nat.le_of_not_gt ahead
+      by_cases fresh : c.recv.next.val - position.val < seg.text.val
+      · exact take_text_inorder_kept_established_frame iR iM eR eM lwB lwE
+          c seg bytes position state sound ringWf runs kept edge inOrder fresh fit
+      · obtain ⟨diff, diffRun, diffValue⟩ := sub_ok c.recv.next position inOrder
+        let skipped := UScalar.cast .Usize diff
+        have skippedValue : skipped.val = diff.val := by
+          dsimp only [skipped]
+          rw [UScalar.cast_val_eq]
+          exact Nat.mod_eq_of_lt (by rwa [diffValue])
+        have exhausted : skipped ≥ seg.text := by
+          change seg.text.val ≤ skipped.val
+          omega
+        exact ⟨decide (skipped = seg.text), { c with incarnation.ack_owed := true },
+          by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, diffRun, bind_ok, lift, exhausted, skipped],
+          Or.inl state, rfl, rfl, rfl, sound, window, rfl⟩
+  · obtain ⟨whole, _, _, _, _, _, _, _, _, _, run, _, bound, _, _, _, _, _, _, _,
+      newSound, timer, _⟩ :=
+      take_text_total_spec iR iM eR eM lwB lwE c seg bytes position
+        sound ringWf runs window edge fit skip kept
+    exact ⟨whole, _, run, Or.inl state, timer, rfl, rfl, newSound, bound, rfl⟩
+
+#print axioms take_text_established_frame
+
 #print axioms arrive_fin_established_frame
 #print axioms join_early_held_established_frame
 
