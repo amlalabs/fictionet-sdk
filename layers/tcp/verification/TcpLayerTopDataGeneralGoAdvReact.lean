@@ -1530,6 +1530,19 @@ structure EstablishedIdleFacts {B E : Type} (row : conn.Conn B E) : Prop where
     (min row.timers.ack.val (min row.timers.time_wait.val
       (min row.timers.persist.val row.timers.idle.val)))
 
+/-- Receive and sender observations that depend on the processed reaction. -/
+structure PendingFinObservers {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
+  timestamps : Fld.ts_sync.holds lwB lwE l nm row inc
+  settings : Fld.settings_sync.holds lwB lwE l nm row inc
+  congestion : Fld.cong_sync.holds lwB lwE l nm row inc
+  ecn : Fld.ecn_sync.holds lwB lwE l nm row inc
+  owed : Fld.owed_sync.holds lwB lwE l nm row inc
+  alive : Fld.alive_sync.holds lwB lwE l nm row inc
+
 private theorem karn_cleared_by_loss_reaction {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1648,6 +1661,14 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    let sampleMatchesNative : Prop := (∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+        fun sample => sample.acknowledged_at.val - sample.sent_at.val)
+    let karnClearEvidence : Prop := (final.agreed.stamps = .Off → final.karn.active = false → c.karn.active = true →
+        c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32),
+          es[j]? = some (.lossDetected t position))
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) x m optRtt none optCong emitCwndRed →
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -1739,11 +1760,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
     Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
-    ((∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
-        fun sample => sample.acknowledged_at.val - sample.sent_at.val) →
+    (sampleMatchesNative →
       (∀ e ∈ rs, e.isRtt = false) →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
@@ -1752,15 +1769,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp final.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) ∧
-    ((∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
-        fun sample => sample.acknowledged_at.val - sample.sent_at.val) →
-      (final.agreed.stamps = .Off → final.karn.active = false → c.karn.active = true →
-        c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32),
-          es[j]? = some (.lossDetected t position)) →
+    (sampleMatchesNative →
+      karnClearEvidence →
       Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
+    (PendingFinObservers (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' →
+      sampleMatchesNative → (∀ e ∈ rs, e.isRtt = false) →
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+      karnClearEvidence →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
     (s.clock.val ≤ s'.clock.val →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' →
       ProcRowOk mem laws config key s' l' at_ final inc' ∧
@@ -1769,7 +1786,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (ProcRowOk mem laws config key s' l' at_ final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
-  intro queue x es rest inc' l' receiveReactions trace
+  intro queue x es rest inc' l' sampleMatchesNative karnClearEvidence receiveReactions trace
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have slotWf := rows.slot_wf at_ c slot
   obtain ⟨-, -, -, -, -, -, -, -, sendShift, receiveShift, irsLower, irsNext, _, recvSpan, scaledSpan,
@@ -2440,14 +2457,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact beforeNow.trans clockMono
   have oldEntryTime := TcpLayerTopRecoverable.entries_time_le_of_hostReads
     hostReads timeBound rowMatch.in_names inc member
-  have karnSync
-      (sampleMatches : ∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-        optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
-          fun sample => sample.acknowledged_at.val - sample.sent_at.val)
-      (explained : final.agreed.stamps = .Off → final.karn.active = false → c.karn.active = true →
-        c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32), es[j]? = some (.lossDetected t position)) :
+  have karnSync (sampleMatches : sampleMatchesNative) (explained : karnClearEvidence) :
       Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
     by_cases cleared : final.agreed.stamps = .Off ∧ final.karn.active = false ∧ c.karn.active = true
     · obtain ⟨noStamps, noMarker, oldMarker⟩ := cleared
@@ -2484,6 +2494,128 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         · rfl
         · exact (cleared ⟨off, inactive, old⟩).elim
       · exact reacts
+  have rttSync (sampleMatches : sampleMatchesNative) (noMoreSamples : ∀ e ∈ rs, e.isRtt = false)
+      (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
+      Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+      Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+      Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp final.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+    obtain ⟨tv, timestamp, _⟩ :=
+      TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c
+    let suffix := tailEs x.t optCong emitCwndRed rs
+    have split : es = optEntry optRtt (Entry.rtt x.t) ++ suffix := by
+      change burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
+      rw [burstEs_append]
+      simp [optEntry, suffix]
+    have suffixReacts : ∀ e ∈ suffix, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+      intro e found
+      apply reacts e
+      rw [split]
+      exact List.mem_append_right _ found
+    have suffixNoRtt : ∀ e ∈ suffix, e.isRtt = false := by
+      simpa only [optEntry, List.nil_append] using
+        tail_noRtt x.t none optCong emitCwndRed rs noMoreSamples
+    rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split]
+    have estimate := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync
+      (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m) (t := x.t)
+      rowMatch connected establishedHistory establishedAfter suffixReacts suffixNoRtt observed timestamp
+      (sampleMatches tv timestamp) (notBefore.rtt_min_floor at_ c slot).2 contained
+    have newUna := newSends.2.1
+    have newNxt := newSends.2.2.1
+    rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split] at newUna newNxt
+    rw [finalUna] at newUna
+    rw [finalMax] at newNxt
+    have oldIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [oldSends.1]; rfl
+    have span : c.send.max.val - c.send.una.val < 4294967296 :=
+      Nat.lt_of_le_of_lt env.flight_le (by decide)
+    refine ⟨estimate.1, ?_, ?_, estimate.2⟩
+    · refine TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
+        establishedHistory establishedAfter suffixReacts suffixNoRtt
+        (rowMatch.last_send_rto connected establishedHistory) ?_
+      exact TcpLayerTopDataGeneralGoAdvRow.outstanding_shrinks
+        oldIss oldSends.2.1 oldSends.2.2 newUna newNxt advancing.le sent span
+    · refine TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_timer (now := c.now)
+        establishedHistory establishedAfter suffixReacts suffixNoRtt oldEntryTime (estimate.1 four).1 ?_ ?_
+      · intro _ unacknowledged t0 r0 last
+        rw [finalUna] at last
+        rw [finalUna, finalMax] at unacknowledged
+        exact rowMatch.last_send_rto connected establishedHistory _ t0 r0
+          (TcpLayerTopDataGeneralGoAdvRow.outstanding_of_nat _ _ _ _ oldIss oldSends.2.1
+            oldSends.2.2 advancing.le unacknowledged span) last
+      · rcases finalTimers.2.2.2.1 with off | deadline | ⟨allAcked, _, _, _⟩
+        · exact Or.inl off
+        · exact Or.inr (Or.inl deadline)
+        · exact Or.inr (Or.inr (finalUna.trans (allAcked.trans finalMax.symm)))
+  have matchRow (other : PendingFinObservers (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc')
+      (sampleMatches : sampleMatchesNative) (noMoreSamples : ∀ e ∈ rs, e.isRtt = false)
+      (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
+      (explained : karnClearEvidence) :
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    obtain ⟨rto, lastSendRto, retransmitFloor, _⟩ := rttSync sampleMatches noMoreSamples contained
+    have synCompleted : final.send.una ≠ final.send.iss := fun equal =>
+      stateFacts.syn_acked.ne (congrArg UScalar.val equal.symm)
+    apply TcpLayerTopFrame.rowMatchesInc_ofFields
+    intro field
+    cases field with
+    | in_names => exact named
+    | not_ended => exact notEnded
+    | not_awaiting_rst => exact notAwaitingRst
+    | not_pending_abort => exact notPendingAbort
+    | no_abort_call => exact noAbort
+    | no_owed_rst => exact noOwedRst
+    | no_pending_obl => exact clear
+    | sent_le_now => exact sentNow
+    | pair_eq => exact pair
+    | phase_eq => exact phaseSync
+    | listening_eq => exact listening
+    | listen_sync | syn_sent_syns | syn_recv_passive | syn_recv_reopened | syn_recv_not_resumed
+    | syn_recv_listen_carried | fin_in_closing | syn_unacked_no_text | syn_ack_peer_sync | tw_una_max =>
+      simp [Fld.holds, finalState]
+    | agreed_scaling_sync => exact scalingSync
+    | live_sync => exact live
+    | state_sync => exact stateSync
+    | fin_called_iff => exact finCalled
+    | fin_sent_iff => exact finSent
+    | snd_sync => exact sndSync
+    | unsent_syn_no_syns => exact fun _ same => (enough.ne same.symm).elim
+    | rcv_sync => exact fun _ _ => sync
+    | rx_ack_window_sync => exact ackWindowSync
+    | rx_urgent_sync => exact fun _ _ _ => urgent
+    | agreed_sync => exact agreedSync
+    | our_syns_ws => exact synWindows
+    | ts_sync => exact other.timestamps
+    | settings_sync => exact other.settings
+    | cong_sync => exact other.congestion
+    | ecn_sync => exact other.ecn
+    | owed_sync => exact other.owed
+    | receive_mss_ok => exact receiveMss
+    | path_room => exact pathRoom
+    | ecn_setup_syn_ack => exact fun _ _ same => (synCompleted same).elim
+    | urgent_sync => exact urgentSync
+    | alive_sync => exact other.alive
+    | ack_allowance_sync => exact allowance
+    | ack_timer_unacked => exact unacked
+    | syn_probe_unanswered => exact fun _ same => (synCompleted same).elim
+    | tw_retransmit_clear => exact timeWaitClear
+    | settings_reads => exact settingsReads
+    | retrans_sync => exact retransSync
+    | rto_sync => exact rto
+    | retrans_timer_ge_lastSend => exact retransmitFloor
+    | last_send_rto => exact lastSendRto
+    | karn_sync => exact karnSync sampleMatches explained
+    | sent_before => exact sentBefore
+    | written_eq => exact written
+    | send_buf_bytes => exact sendBuffer
+    | recv_buf_bytes => exact fun _ _ => buffer
+    | recv_early_bytes => exact fun _ _ => early
+    | early_above_next => exact earlyAbove
+    | kept_fin_backed => exact keptBacked
+    | rx_urgent_floor => exact fun _ _ _ => urgentFloor
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
     ⟨sacks, sackLen, afterAck, selectedAck, ackView, sendCold, tailAgreed,
       tailHasAckWindow, tailLastAckWindow⟩,
@@ -2496,58 +2628,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     listening, finCalled, finSent, sentNow, receiveMss, synWindows, scalingSync, agreedSync, pathRoom,
     earlyAbove, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
-    clear, ?_, karnSync, fun progress matched =>
+    clear, rttSync, karnSync, matchRow, fun progress matched =>
       let row := processedRow progress matched
       ⟨row, out row⟩, out⟩
-  intro sampleMatches noMoreSamples contained
-  obtain ⟨tv, timestamp, _⟩ :=
-    TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  let suffix := tailEs x.t optCong emitCwndRed rs
-  have split : es = optEntry optRtt (Entry.rtt x.t) ++ suffix := by
-    change burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
-    rw [burstEs_append]
-    simp [optEntry, suffix]
-  have suffixReacts : ∀ e ∈ suffix, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
-    intro e found
-    apply reacts e
-    rw [split]
-    exact List.mem_append_right _ found
-  have suffixNoRtt : ∀ e ∈ suffix, e.isRtt = false := by
-    simpa only [optEntry, List.nil_append] using
-      tail_noRtt x.t none optCong emitCwndRed rs noMoreSamples
-  rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split]
-  have estimate := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync
-    (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m) (t := x.t)
-    rowMatch connected establishedHistory establishedAfter suffixReacts suffixNoRtt observed timestamp
-    (sampleMatches tv timestamp) (notBefore.rtt_min_floor at_ c slot).2 contained
-  have newUna := newSends.2.1
-  have newNxt := newSends.2.2.1
-  rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split] at newUna newNxt
-  rw [finalUna] at newUna
-  rw [finalMax] at newNxt
-  have oldIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [oldSends.1]; rfl
-  have span : c.send.max.val - c.send.una.val < 4294967296 :=
-    Nat.lt_of_le_of_lt env.flight_le (by decide)
-  refine ⟨estimate.1, ?_, ?_, estimate.2⟩
-  · refine TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
-      establishedHistory establishedAfter suffixReacts suffixNoRtt
-      (rowMatch.last_send_rto connected establishedHistory) ?_
-    exact TcpLayerTopDataGeneralGoAdvRow.outstanding_shrinks
-      oldIss oldSends.2.1 oldSends.2.2 newUna newNxt advancing.le sent span
-  · refine TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_timer (now := c.now)
-      establishedHistory establishedAfter suffixReacts suffixNoRtt oldEntryTime (estimate.1 four).1 ?_ ?_
-    · intro _ unacknowledged t0 r0 last
-      rw [finalUna] at last
-      rw [finalUna, finalMax] at unacknowledged
-      exact rowMatch.last_send_rto connected establishedHistory _ t0 r0
-        (TcpLayerTopDataGeneralGoAdvRow.outstanding_of_nat _ _ _ _ oldIss oldSends.2.1
-          oldSends.2.2 advancing.le unacknowledged span) last
-    · rcases finalTimers.2.2.2.1 with off | deadline | ⟨allAcked, _, _, _⟩
-      · exact Or.inl off
-      · exact Or.inr (Or.inl deadline)
-      · exact Or.inr (Or.inr (finalUna.trans (allAcked.trans finalMax.symm)))
 
 #print axioms goStep_adv_pending_fin
 
