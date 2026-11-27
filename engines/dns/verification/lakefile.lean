@@ -181,3 +181,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupReferral
 -- Wildcard and negative answers of the zone lookup against ZoneWildcardRules and NegativeSoaTtl.
 @[default_target] lean_lib DnsResponderLookupNegative
+-- The sender rules of a complete answer, from what its RRs carry.
+@[default_target] lean_lib DnsResponderLookupSend
