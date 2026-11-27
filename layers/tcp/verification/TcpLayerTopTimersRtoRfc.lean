@@ -1129,6 +1129,42 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       · have positive : row.send.window.val ≠ 0 := fun eq => noWindow (UScalar.eq_of_val_eq eq)
         simp [positive, noWindow, hrs.1]
 
+/-- Below the native counted R2 limit, the waiting first SYN records a
+timer expiry on its retained handoff clock. No wire transmission has started
+the physical user timeout or the ECN reaction clock. -/
+theorem deferred_syn_backoff_cond {B E : Type} (row : conn.Conn B E)
+    (cfg : EndpointConfig) (net : Network) (a : Agreed) (tr : List (Entry Message)) (now : U64)
+    (syn : row.send.una = row.send.iss)
+    (noSyn : ourSyns (proj tr) = [])
+    (noFlight : earliestOutstanding a (proj tr) = none)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (origin : deferredRtoOrigin a tr =
+      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, true, none⟩)
+    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max)
+    (belowR2 : ¬ (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.una_since.val + 180000 ≤ now.val))
+    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
+    TimerAuxCond net cfg a tr now.val .timerExpired := by
+  let pos := UInt32.ofNat row.send.una.val
+  have oldest : earliestRtoPosition a tr = some pos := by
+    simp [earliestRtoPosition, noFlight, origin, pos]
+  obtain ⟨threshold, decision⟩ :=
+    deferred_syn_r2_readback row cfg a tr now syn unacknowledged origin oldest finite count r1 r2
+  refine ⟨by simp [userTimeoutExpiredAt, noFlight], ?_, ?_⟩
+  · intro y selected limit thresholdRead reached
+    have same := Option.some.inj (selected.symm.trans oldest)
+    subst y
+    rw [threshold] at thresholdRead
+    obtain rfl := Option.some.inj thresholdRead
+    rw [decision] at reached
+    exact (belowR2 (of_decide_eq_true reached)).elim
+  · intro i x m _ _ _ _ marked
+    rw [no_ecn_mark_before_first_syn tr noSyn i] at marked
+    cases marked
+
+#print axioms deferred_syn_backoff_cond
+
 /-- A counted expiry can close the waiting first SYN before any wire
 transmission. The handshake minimum has no physical first send to check. -/
 theorem deferred_syn_close_cond {B E : Type} (row : conn.Conn B E)
