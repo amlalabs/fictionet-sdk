@@ -68,7 +68,8 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hinc_mem : inc ∈ cs nm := by rw [H.cs_nm]; simp
   have hrec_nm := hR.1 nm H.match0.in_names
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (names_after H nm0).mp hnm0
@@ -78,7 +79,7 @@ theorem rowsInv_after {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hinc0 with hp | rfl
       · exact hRows.reopen_no_syn_data _ hnm_l inc0 (by rw [H.cs_nm]; exact List.mem_append_left _ hp)
           y m0 hcar
-      · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 (by rw [← H.carried_eq]; exact hcar)
+      · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 (by rw [← H.start_eq, ← H.carried_eq]; exact hcar)
     · rw [H.cs'_other nm0 heq] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
   have listenClean : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ cs' nm0,

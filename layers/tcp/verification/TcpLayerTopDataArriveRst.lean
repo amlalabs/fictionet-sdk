@@ -1058,7 +1058,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         exact carried }
   -- 6. `RowsInv`:
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ [ev1, ev2])), ∀ inc0 ∈ cs2 nm0,
-      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (hnames_eq nm0).mp hnm0

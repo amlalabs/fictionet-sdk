@@ -2539,7 +2539,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       simp only [cs', hne_id, ↓reduceIte] at hlast
       exact Or.inr ⟨hji, hsj, hne, hlast, hrm_other_back _ _ _ hne_id hrm0⟩
   have hreopen_clean : ∀ n ∈ names (toHostLog (l ++ [ev])), ∀ c0 ∈ cs' n,
-      ∀ y m, c0.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (c0.start = .reopened ∧
+        c0.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro n hn c0 hc0 y m hcar
     rw [hnames_iff] at hn

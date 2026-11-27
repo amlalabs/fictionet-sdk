@@ -248,7 +248,8 @@ theorem closed_inc_ended_timed_of_rowsInv {M Bf Rn Rw Ow : Type}
     (hclock : ClockInv mem laws config.receive_bytes key s l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hreop_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-      ∀ y m, inc.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (inc.start = .reopened ∧
+        inc.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)

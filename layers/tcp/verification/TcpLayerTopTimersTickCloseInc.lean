@@ -85,7 +85,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) ∧
     ClosedIncOk config key (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
-      (∀ y m, (extendMany inc (E.map Ev.entry)).carried.getLast? = some (.entry (.received y m)) →
+      (∀ y m, ((extendMany inc (E.map Ev.entry)).start = .reopened ∧
+        (extendMany inc (E.map Ev.entry)).carried.getLast? = some (.entry (.received y m))) →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
     (TcpProtoSpec.nextStart (extendMany inc (E.map Ev.entry)).toConn = .listen →
       TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix

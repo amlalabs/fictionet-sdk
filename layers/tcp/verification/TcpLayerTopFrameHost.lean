@@ -338,7 +338,8 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   send_max_le_buf : HasFourTuple row'.state →
     row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
-  reopen_no_syn_data : ∀ y m, inc2.carried.getLast? = some (.entry (.received y m)) →
+  reopen_no_syn_data : ∀ y m, (inc2.start = .reopened ∧
+    inc2.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
   listen_start_clean : TcpProtoSpec.nextStart inc2.toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix inc2.agreed inc2.log)) = []
@@ -485,7 +486,8 @@ theorem rowsInv_after
     (P : ChangedPairs mem s' at_ row') :
     RowsInv mem laws config key s' cs' (l ++ evs) := by
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (names_after H nm0).mp hnm0
@@ -656,7 +658,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       send_max_le_buf := hRows.send_max_le_buf at_ row H.slot
       reopen_no_syn_data := fun y m0 hcar =>
         hRows.reopen_no_syn_data _ H.match0.in_names inc (inc_mem H) y m0
-          (by rw [← H.carried_eq]; exact hcar)
+          (by rw [← H.start_eq, ← H.carried_eq]; exact hcar)
       listen_start_clean := fun next => (nextStart_ne_listen _ hmatch'.not_ended next).elim
       all_syns_ws := hsyns
       slot_wf := ?_
