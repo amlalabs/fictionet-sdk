@@ -2181,6 +2181,31 @@ theorem request_header_upward_length_le {c : _root_.Link.Calls.Config}
     rw [finish.2, fields]
     exact (arp_failure_scan_finished trace).1
 
+/-- Preparing an ARP request preserves the reservations of waiting resolutions. -/
+theorem request_header_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
+    {s final : ArrayLink} {q : _root_.Link.Calls.State} {output}
+    (inv : StateInv c s q)
+    (run : fictionet_layer_link.Link.request_header Mem s = ok (output, final))
+    (cap : ResolutionCapacity s) : ResolutionCapacity final := by
+  unfold fictionet_layer_link.Link.request_header at run
+  by_cases early : s.now < s.arp_due
+  · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact cap
+  · rw [ite_eq_right early] at run
+    obtain ⟨scanned, _, scanRun, trace⟩ :=
+      fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
+    obtain ⟨_, _, _, _, scannedInv, frame, _⟩ := arp_failure_scan_runs trace inv rfl
+    have clock : scanned.now = s.now := congrArg (·.now) frame
+    rw [scanRun, Std.bind_ok, ← clock] at run
+    change requestHeaderAfterScan scanned = ok (output, final) at run
+    obtain ⟨_, _, finish, fields, _, _, _⟩ := request_header_after_scan_spec scannedInv
+    rw [run, ok.injEq, Prod.mk.injEq] at finish
+    rw [finish.2, fields]
+    exact (trace.preserves_capacity cap).frame rfl rfl (le_refl _)
+
+#print axioms request_header_preserves_resolution_capacity
+
 /-- Rechecking an offered ARP frame at the same clock cannot queue a second
 failure scan or change the frame selection. -/
 theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : ArrayLink}
