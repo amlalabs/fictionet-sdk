@@ -548,6 +548,18 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
 
 #print axioms go_slice_ack_view_with_retransmit
 
+/-- Idle settings, clocks and the wake candidate from the accepted ACK. -/
+structure AckIdleFrame {B E : Type} (c row : conn.Conn B E) : Prop where
+  idle : row.idle = c.idle
+  keep_alive_ms : row.keep_alive_ms = c.keep_alive_ms
+  user_timeout_ms : row.user_timeout_ms = c.user_timeout_ms
+  last_heard : row.last_heard = c.last_heard
+  keep_alive_from : row.keep_alive_from = c.keep_alive_from
+  keep_alive_owed : row.keep_alive_owed = c.keep_alive_owed
+  wake : (row.timers.wake.val = min row.timers.retransmit.val
+    (min row.timers.ack.val (min row.timers.time_wait.val
+      (min row.timers.persist.val row.timers.idle.val)))) ∨ row.timers = c.timers
+
 /-- Persist and TIME-WAIT deadlines read from the actual accepted ACK and its receive frame. -/
 theorem go_ack_persist_wake {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -564,7 +576,7 @@ theorem go_ack_persist_wake {B E : Type}
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
+    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧ AckIdleFrame c c2 := by
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, _, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -585,12 +597,23 @@ theorem go_ack_persist_wake {B E : Type}
     by_contra wrong
     have impossible := (outside (by omega)).1
     cases impossible
-  obtain ⟨_, _, _, _, configAck, _, _, _, _, _, una, _, next, _, _, now, _, agreed, _⟩ := inside range
+  obtain ⟨-, -, -, -, configAck, -, -, -, -, -, una, -, next, -, -, now, -, agreed, -, -, -, idle,
+    -, -, -, -, -, -, -, -, -, keepAlive, timeout, heard, keepClock, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, afterFin⟩ := inside range
   have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
   have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
-  obtain ⟨timeWaitAck, farAck, _⟩ := timeWait notClosing notLast
+  obtain ⟨timeWaitAck, farAck, wake⟩ := timeWait notClosing notLast
+  have keepOwed : c2.keep_alive_owed = c.keep_alive_owed := by
+    have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro impossible; cases impossible
+    obtain ⟨noFin, fin⟩ := afterFin
+    by_cases finAcked : (match c.send.fin with
+        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+        | _ => false) = true
+    · exact ((fin finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.2.2
+    · exact (noFin (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.2
   refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
-    farTail.trans farAck, state, rowNow.trans now, config.trans configAck⟩
+    farTail.trans farAck, state, rowNow.trans now, config.trans configAck,
+    ⟨idle, keepAlive, timeout, heard, keepClock, keepOwed, wake⟩⟩
   intro finite
   have kept : c2.timers.persist = c.timers.persist :=
     persist.resolve_right (fun far => finite (persistTail.trans far))
@@ -652,7 +675,9 @@ theorem go_slice_persist_wake {B E : Type}
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have state : c'.state = .Established := (congrArg (fun fields =>
     fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view).trans afterState
-  exact go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
+  obtain ⟨persist, cursor, timeWait, farFlag, established, now, config, _⟩ :=
+    go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
+  exact ⟨persist, cursor, timeWait, farFlag, established, now, config⟩
 
 #print axioms go_slice_persist_wake
 
