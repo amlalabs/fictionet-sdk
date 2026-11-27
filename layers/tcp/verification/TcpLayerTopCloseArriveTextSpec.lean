@@ -2542,6 +2542,55 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       toRun, core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, sliceRun,
       writeRun, extendRun, newNextRun, hadFin, selectedRun, uncurry_apply_pair, changed, textRun, final, capped]
 
+/-- When in-order text leaves the established receive phase open, the
+native arrival retains its earlier FIN marker. -/
+theorem arrive_text_inorder_keeps_pending_fin
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {position textPos : U64}
+    (state : c.state = .Established) (sound : ColdMaskSound c)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (edge : c.recv.edge.val < seq.LIMIT.val)
+    (lifted : seq.lift_seq c.recv.next seg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = ok textPos)
+    (inOrder : textPos.val ≤ c.recv.next.val)
+    (hasText : c.recv.next.val - textPos.val < seg.text.val)
+    (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
+    (fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
+    (stillOpen : final.state = .Established) :
+    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin := by
+  obtain ⟨whole, taken, takeRun, _, _, _, _, _, next, _, pending⟩ :=
+    take_text_inorder_kept_established_frame iR iM eR eM lwB lwE c seg bytes textPos
+      state sound ring runs kept edge.le inOrder hasText fit
+  obtain ⟨window, readWindow, width⟩ := receive_window_total iR iM eR eM c
+  change window.val = c.recv.edge.val - c.recv.next.val at width
+  have openWindow : window > 0#u64 := by
+    change 0 < window.val
+    rw [width]
+    exact Nat.sub_pos_of_lt (kept.1.trans_lt kept.2)
+  have nonempty : seg.text > 0#usize := by change 0 < seg.text.val; omega
+  have noReset : ¬ taken.recv.next ≥ seq.LIMIT := Nat.not_le_of_gt (next.trans_lt edge)
+  have noBit : ((0#u8) != 0#u8) = false := by decide
+  have same : ({ c with incarnation.state := .Established } : conn.Conn B E) = c := by
+    change c.incarnation.state = .Established at state
+    rw [← state]
+  have executed : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok taken := by
+    unfold arrive.Conn.arrive_text
+    rw [show c.incarnation.state = .Established from state]
+    simp only [bind_ok, uncurry_apply_pair, lifted, arrive_has_spec, lift, textLifted, same,
+      noUrg, noFin, noBit, Bool.false_and, Bool.false_eq_true, ↓reduceIte, nonempty, decide_true,
+      Bool.true_and, readWindow, openWindow, takeRun, noReset]
+  rw [run] at executed
+  obtain rfl := TcpLayerArrive.ok_inj executed
+  exact pending fresh stillOpen
+
+#print axioms arrive_text_inorder_keeps_pending_fin
+
 #print axioms take_text_inorder_kept_established_frame
 
 /-- On an ESTABLISHED row the native text take preserves its RTO and cold
