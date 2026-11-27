@@ -71,6 +71,11 @@ fn host(bytes: usize, seed: u32) -> Host {
     .expect("arenas fit")
 }
 
+/// RFC 5681 section 3.1 equation 4.
+fn loss_threshold(flight: u64, mss: u64) -> u64 {
+    (flight / 2).max(2 * mss)
+}
+
 fn text_of(p: &[u8]) -> usize {
     p.len() - usize::from(p[12] >> 4) * 4
 }
@@ -206,6 +211,70 @@ impl Link {
         self.now += 1;
         self.a.take(&BA, &self.out[..n], Syns::Taken, self.now);
     }
+}
+
+/// A fast recovery that ended exactly at its recovery point leaves
+/// SND.UNA = `recover` + 1, so the next third duplicate ACK does not cover
+/// more than `recover` and fast retransmit does not start (RFC 6582
+/// section 3.2 step 1). The Limited Transmit segments sent on the first
+/// two duplicates are still outstanding when SACK then marks SND.UNA lost:
+/// ssthresh is set from the FlightSize without them.
+#[test]
+fn limited_transmit_is_left_out_of_ssthresh_after_a_refused_third_duplicate() {
+    let mut l = Link::open(Algorithm::Reno, false);
+    let mss = l.mss();
+
+    // A first loss episode over a flight that all fits in cwnd.
+    l.grow(10);
+    let initial = l.a.rows[0].incarnation.congestion.cwnd / mss;
+    assert!(initial >= 8, "initial window of {initial} segments");
+    l.write(initial);
+    assert_eq!(l.drain(), initial);
+    let una = l.una();
+    let max = l.a.rows[0].incarnation.send.max;
+    for k in 2..=4 {
+        l.ack(una, &[(una + mss, una + k * mss)], false);
+    }
+    assert_eq!(l.a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
+    assert_eq!(l.a.rows[0].incarnation.congestion.recover, max - 1);
+    assert!(l.drain() > 0, "the repair of SND.UNA");
+    // The ACK of the whole flight, which ends the episode exactly at the
+    // recovery point.
+    l.ack(max, &[], false);
+    let row = &l.a.rows[0];
+    assert_eq!(row.incarnation.congestion.recovery, Recovery::None);
+    assert_eq!(
+        row.incarnation.send.una,
+        row.incarnation.congestion.recover + 1
+    );
+    assert_eq!(row.incarnation.send_cold.limited_sent, 0);
+
+    // A second flight of cwnd, and two Limited Transmit segments past it.
+    l.write(64);
+    l.drain();
+    let una = l.una();
+    let cwnd = l.a.rows[0].incarnation.congestion.cwnd;
+    assert!(l.flight() >= cwnd);
+    l.ack(una, &[(una + mss, una + 2 * mss)], false);
+    assert_eq!(l.drain(), 1);
+    l.ack(una, &[(una + mss, una + 3 * mss)], false);
+    assert_eq!(l.drain(), 1);
+    let row = &l.a.rows[0];
+    let limited = row.incarnation.send_cold.limited_sent;
+    assert_eq!(limited, 2 * mss);
+    assert_eq!(row.incarnation.congestion.duplicate_acks, 2);
+    let flight = l.flight();
+    // RFC 5681 equation 4 without and with the Limited Transmit data.
+    let expected = loss_threshold(flight - limited, mss);
+    assert_ne!(expected, loss_threshold(flight, mss));
+
+    // The third duplicate: three segments SACKed above SND.UNA.
+    l.ack(una, &[(una + mss, una + 4 * mss)], false);
+    let c = l.a.rows[0].incarnation.congestion;
+    assert_eq!(c.duplicate_acks, 3);
+    assert_eq!(c.recovery, Recovery::Fast);
+    assert_eq!(c.ssthresh, expected);
+    assert!(c.cwnd <= c.ssthresh);
 }
 
 /// CUBIC, an ACK with ECN-Echo and SACK that marks SND.UNA lost inside the
