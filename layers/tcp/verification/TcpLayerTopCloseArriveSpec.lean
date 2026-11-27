@@ -1179,6 +1179,33 @@ theorem accept_syn_no_early_fin (c d : conn.Conn B E) (mss : Option U16)
     d.incarnation.recv_cold.early_fin = seq.FAR :=
   (reopen_accept_syn_settings iR iM eR eM c d mss scale sack seg ends now run).2
 
+/-- A successful active OPEN starts with no queued receive FIN. -/
+theorem open_active_no_early_fin (c d : conn.Conn B E) (ends : conn.Ends) (now : U64)
+    (run : user.Conn.open_active iR iM eR eM c ends now = ok (.Ok (), d)) :
+    d.incarnation.recv_cold.early_fin = seq.FAR := by
+  unfold user.Conn.open_active at run
+  obtain ⟨refusal, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  cases refusal with
+  | some e => cases TcpLayerArrive.ok_inj run
+  | none =>
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨started, hstarted, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain ⟨masked, hmasked, run⟩ := TcpLayerArrive.bind_ok_inv run
+    obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked hmasked
+    change started.incarnation.recv_cold.early_fin = seq.FAR
+    exact start_sending_no_early_fin iR iM eR eM _ started hstarted
+
+#print axioms open_active_no_early_fin
 #print axioms start_sending_no_early_fin
 #print axioms accept_syn_no_early_fin
 
