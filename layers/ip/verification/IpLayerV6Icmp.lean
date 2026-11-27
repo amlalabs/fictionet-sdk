@@ -198,6 +198,38 @@ theorem v6_message_of_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d
 
 private theorem usize_le_max (u : Usize) : u.val ≤ Usize.max := by scalar_tac
 
+theorem deliveredQuotedProtocol6_of_upper {q : Bytes} {pr up : Nat}
+    (long : 40 ≤ q.length) (version : v6Version q = 6)
+    (raw : chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up)) :
+    deliveredQuotedProtocol6 q =
+      if quotedTransportEligible q pr (40 + up) then some pr else none := by
+  have shift := chainUpperAt_shift (v6NextHeader q) 0 40 (q.drop 40)
+  unfold deliveredQuotedProtocol6
+  rw [v6_if_f (by push Not; exact ⟨long, version⟩)]
+  have upper : chainUpperAt (v6NextHeader q) 40 (q.drop 40) = some (pr, 40 + up) := by
+    simpa [raw, Nat.add_comm] using shift
+  rw [upper]
+  cases eligible : quotedTransportEligible q pr (40 + up) <;> simp [Option.filter, eligible]
+
+private theorem invokingProtocol_of_delivered6 {q : Bytes} {pr : Nat}
+    (delivered : deliveredQuotedProtocol6 q = some pr) : invokingProtocol q = some pr := by
+  by_cases bad : q.length < 40 ∨ v6Version q ≠ 6
+  · simp [deliveredQuotedProtocol6, bad] at delivered
+  · unfold invokingProtocol
+    rw [v6_if_f bad, chainUpper_of_chainUpperAt (q.drop 40) (v6NextHeader q) 0]
+    cases raw : chainUpperAt (v6NextHeader q) 0 (q.drop 40) with
+    | none =>
+      have shift := chainUpperAt_shift (v6NextHeader q) 0 40 (q.drop 40)
+      have empty : chainUpperAt (v6NextHeader q) 40 (q.drop 40) = none := by simpa [raw] using shift
+      simp [deliveredQuotedProtocol6, bad, empty] at delivered
+    | some pair =>
+      rcases pair with ⟨protocol, upper⟩
+      have eq := deliveredQuotedProtocol6_of_upper (by omega) (by tauto) raw
+      rw [eq] at delivered
+      split at delivered
+      · exact delivered
+      · cases delivered
+
 theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (fragments : Bool) (d : Slice U8)
     (h40 : 40 ≤ d.length) (hv6 : v6Version (wire d.val) = 6)
@@ -212,17 +244,17 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     ∃ ou, v6.quoted h at_ fragments d = ok ou ∧
       match ou with
       | none =>
-        (invokingProtocol q = none ∧
-          ¬ (40 ≤ q.length ∧ v6Version q = 6 ∧ ∃ pr up, chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up))) ∨
+        (invokingProtocol q = none ∧ deliveredQuotedProtocol6 q = none) ∨
         (∃ pr up, 40 ≤ q.length ∧ v6Version q = 6 ∧
           chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up) ∧
           invokingProtocol q = some pr ∧
-          (pr = 58 ∨ pr = 50 ∨ pr = 51))
+          ((pr = 58 ∨ pr = 50 ∨ pr = 51) ∨ quotedTransportEligible q pr (40 + up) = false))
       | some u =>
         ∃ pr up, 40 ≤ q.length ∧ v6Version q = 6 ∧
           chainUpperAt (v6NextHeader q) 0 (q.drop 40) = some (pr, up) ∧
           invokingProtocol q = some pr ∧
           pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧
+          quotedTransportEligible q pr (40 + up) = true ∧
           ReadUp6 u (.upward (.error pr (error6 (wire d.val) at_.val (some (destination6 (wire d.val))) q pr up hadFrag))) := by
   let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
   let q := m.drop 8
@@ -236,7 +268,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
   · have hlt_v : h.end.val - at_.val < 8 := by rw [← hdiff_val]; scalar_tac
     have hq_len : q.length = 0 := by simp [q, hm_len]; omega
     refine ⟨none, ?_, Or.inl ⟨by unfold invokingProtocol; rw [v6_if_t (Or.inl (by change q.length < 40; omega))],
-      fun h => by change 40 ≤ q.length ∧ _ at h; omega⟩⟩
+      by unfold deliveredQuotedProtocol6; rw [v6_if_t (Or.inl (by change q.length < 40; omega))]⟩⟩
     unfold v6.quoted; exact v6_step_bind hdiff_ok (by rw [v6_if_t hlt])
   · have hge_v : 8 ≤ h.end.val - at_.val := by rw [← hdiff_val]; scalar_tac
     have hadd8 : at_.val + 8 ≤ Usize.max := Nat.le_trans (by omega) (usize_le_max h.end)
@@ -262,7 +294,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
         · exact Or.inl h1
         · exact Or.inr h2.2
       refine ⟨none, ?_, Or.inl ⟨by unfold invokingProtocol; rw [v6_if_t hbad],
-        fun ⟨h1, h2, _⟩ => by rcases hbad with hb | hb <;> [exact absurd h1 (by change ¬ 40 ≤ q.length; omega); exact hb h2]⟩⟩
+        by unfold deliveredQuotedProtocol6; rw [v6_if_t hbad]⟩⟩
       unfold v6.quoted
       exact v6_step_bind hdiff_ok (by rw [v6_if_f hlt]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok rfl)))
     | some orig =>
@@ -291,7 +323,8 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
         have hinv_n : invokingProtocol q = none := by
           unfold invokingProtocol
           rw [v6_if_f (by push Not; exact ⟨hq40, hqv6⟩), chainUpper_of_chainUpperAt (q.drop 40) (v6NextHeader q) 0, hcu0]; rfl
-        refine ⟨none, ?_, Or.inl ⟨hinv_n, fun ⟨_, _, pr, up, hcu'⟩ => by rw [hcu0] at hcu'; cases hcu'⟩⟩
+        refine ⟨none, ?_, Or.inl ⟨hinv_n,
+          by unfold deliveredQuotedProtocol6; rw [v6_if_f (by push Not; exact ⟨hq40, hqv6⟩), hshift, hcu0]; rfl⟩⟩
         unfold v6.quoted
         exact v6_step_bind hdiff_ok (by rw [v6_if_f hlt]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok rfl))))
       | some pr_up =>
@@ -318,7 +351,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
             · exact Or.inl rfl
             · exact Or.inr (Or.inl rfl)
             · exact Or.inr (Or.inr rfl)
-          refine ⟨none, ?_, Or.inr ⟨pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, hpr_in⟩⟩
+          refine ⟨none, ?_, Or.inr ⟨pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, Or.inl hpr_in⟩⟩
           unfold v6.quoted
           exact v6_step_bind hdiff_ok (by
             rw [v6_if_f hlt]
@@ -401,7 +434,12 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
                   hop_limit := dfix.hop_limit
                   fragment_header := hadFrag
                   specific := .Destination })
-            have hq_eq : v6.quoted h at_ fragments d = ok (some u) := by
+            have hquote :
+                v6.quoted h at_ fragments d =
+                  (if pr_u = fictionet_proto_ip.ip.protocol.TCP then do
+                    let left ← qsl.len - up_u
+                    if left < 8#usize then ok none else ok (some u)
+                   else ok (some u)) := by
               unfold v6.quoted
               simp only [core.slice.index.Slice.index]
               rw [hdiff_ok, bind_ok, v6_if_f hlt, hat8, bind_ok, hqsl_ok, bind_ok, hfix_ok, bind_ok]; dsimp only
@@ -416,50 +454,75 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
                   let frag_hdr1 ← v6.has_fragment_header dfix.next_header s
                   ok (dfix, frag_hdr1)) = ok (dfix, hadFrag) from hfrag_step, bind_ok]
               simp only [hpkt_ok, lift, bind_ok, hi4_ok]; rfl
-            have hpkt_w : wire pkt.val = (wire d.val).take (limit6 (wire d.val)) := by
-              rw [hpkt_v, hlim]; unfold List.slice; rw [List.drop_zero, Nat.sub_zero, wire_take]
-            have h40_lim : 40 ≤ limit6 (wire d.val) := by omega
-            have hb0_w' : byteAt (wire pkt.val) 0 / 16 = 6 := by
-              rw [hpkt_w]; unfold byteAt
-              rw [List.getElem?_take_of_lt (by omega)]
-              exact hv6
-            have hsrc_w' : source6 (wire pkt.val) = source6 (wire d.val) := by
-              rw [hpkt_w]; unfold source6 slice
-              rw [List.drop_take, List.take_take]
-              congr 1; omega
-            have hdst_w' : destination6 (wire pkt.val) = destination6 (wire d.val) := by
-              rw [hpkt_w]; unfold destination6 slice
-              rw [List.drop_take, List.take_take]
-              congr 1; omega
-            have hhdr_w' : slice (wire pkt.val) 0 at_.val = (wire d.val).take at_.val := by
-              rw [hpkt_w]; unfold slice
-              rw [List.drop_zero, List.take_take]
-              congr 1; omega
-            have hbytes_w' : slice (wire pkt.val) at_.val (h.end.val - at_.val) = m := by
-              rw [hpkt_w]; unfold m slice
-              rw [List.drop_take, List.take_take, hlim]
-              congr 1; omega
-            have hoh_w' : slice (wire pkt.val) (at_.val + 8) (i4.val - (at_.val + 8)) =
-                q.take (40 + (up_u.val - 40)) := by
-              rw [hpkt_w, hi4_v, hat8_val]
-              unfold q m slice
-              rw [List.drop_take, List.drop_take, List.drop_drop, List.take_take, List.take_take]
-              congr 1; omega
-            have hqd_w' : slice (wire pkt.val) i4.val (h.end.val - i4.val) =
-                q.drop (40 + (up_u.val - 40)) := by
-              rw [hpkt_w, hi4_v, hat8_val]
-              unfold q m slice
-              rw [List.drop_take, List.drop_take, List.drop_take, List.drop_drop, List.drop_drop,
-                List.take_take, hlim]
-              congr 1
-              · omega
-              · congr 1; omega
-            refine ⟨some u, hq_eq, pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, hne_pr.1, hne_pr.2.1, hne_pr.2.2, rfl, ?_⟩
-            unfold ReadError6 error6 control6
-            dsimp only [u]
-            rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
-            exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
-              rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            let eligible := quotedTransportEligible q pr_u.val (40 + (up_u.val - 40))
+            have hq_eq : v6.quoted h at_ fragments d = ok (if eligible then some u else none) := by
+              rw [hquote]
+              have tcp : fictionet_proto_ip.ip.protocol.TCP = 6#u8 := by unfold fictionet_proto_ip.ip.protocol.TCP; rfl
+              by_cases isTcp : pr_u = fictionet_proto_ip.ip.protocol.TCP
+              · have tcpVal : pr_u.val = 6 := by rw [isTcp, tcp]; rfl
+                obtain ⟨left, leftRun, leftVal⟩ := ok_of_spec
+                  (UScalar.sub_spec (x := qsl.len) (y := up_u) (by exact hup_le_q))
+                have leftLen : left.val = q.length - up_u.val := by rw [leftVal.1, ← hqlen_eq]; rfl
+                rw [v6_if_t isTcp, leftRun, bind_ok]
+                by_cases short : left < 8#usize
+                · have size : left.val < 8 := short
+                  have tooShort : ¬ 40 + (up_u.val - 40) + 8 ≤ q.length := by omega
+                  simp [short, eligible, quotedTransportEligible, tcpVal, tooShort]
+                · have size : ¬ left.val < 8 := short
+                  have enough : 40 + (up_u.val - 40) + 8 ≤ q.length := by omega
+                  simp [short, eligible, quotedTransportEligible, tcpVal, enough]
+              · have notTcp : pr_u.val ≠ 6 := by
+                  intro equal
+                  exact isTcp (by rw [tcp]; exact UScalar.eq_of_val_eq equal)
+                simp [isTcp, eligible, quotedTransportEligible, notTcp]
+            by_cases qualified : eligible = true
+            · have hpkt_w : wire pkt.val = (wire d.val).take (limit6 (wire d.val)) := by
+                rw [hpkt_v, hlim]; unfold List.slice; rw [List.drop_zero, Nat.sub_zero, wire_take]
+              have h40_lim : 40 ≤ limit6 (wire d.val) := by omega
+              have hb0_w' : byteAt (wire pkt.val) 0 / 16 = 6 := by
+                rw [hpkt_w]; unfold byteAt
+                rw [List.getElem?_take_of_lt (by omega)]
+                exact hv6
+              have hsrc_w' : source6 (wire pkt.val) = source6 (wire d.val) := by
+                rw [hpkt_w]; unfold source6 slice
+                rw [List.drop_take, List.take_take]
+                congr 1; omega
+              have hdst_w' : destination6 (wire pkt.val) = destination6 (wire d.val) := by
+                rw [hpkt_w]; unfold destination6 slice
+                rw [List.drop_take, List.take_take]
+                congr 1; omega
+              have hhdr_w' : slice (wire pkt.val) 0 at_.val = (wire d.val).take at_.val := by
+                rw [hpkt_w]; unfold slice
+                rw [List.drop_zero, List.take_take]
+                congr 1; omega
+              have hbytes_w' : slice (wire pkt.val) at_.val (h.end.val - at_.val) = m := by
+                rw [hpkt_w]; unfold m slice
+                rw [List.drop_take, List.take_take, hlim]
+                congr 1; omega
+              have hoh_w' : slice (wire pkt.val) (at_.val + 8) (i4.val - (at_.val + 8)) =
+                  q.take (40 + (up_u.val - 40)) := by
+                rw [hpkt_w, hi4_v, hat8_val]
+                unfold q m slice
+                rw [List.drop_take, List.drop_take, List.drop_drop, List.take_take, List.take_take]
+                congr 1; omega
+              have hqd_w' : slice (wire pkt.val) i4.val (h.end.val - i4.val) =
+                  q.drop (40 + (up_u.val - 40)) := by
+                rw [hpkt_w, hi4_v, hat8_val]
+                unfold q m slice
+                rw [List.drop_take, List.drop_take, List.drop_take, List.drop_drop, List.drop_drop,
+                  List.take_take, hlim]
+                congr 1
+                · omega
+                · congr 1; omega
+              refine ⟨some u, by rw [hq_eq, v6_if_t qualified], pr_u.val, up_u.val - 40, hq40, hqv6,
+                hcu0, hinv_s, hne_pr.1, hne_pr.2.1, hne_pr.2.2, qualified, rfl, ?_⟩
+              unfold ReadError6 error6 control6
+              dsimp only [u]
+              rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
+              exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            · exact ⟨none, by rw [hq_eq, v6_if_f qualified], Or.inr
+                ⟨pr_u.val, up_u.val - 40, hq40, hqv6, hcu0, hinv_s, Or.inr (Bool.eq_false_iff.mpr qualified)⟩⟩
 
 /-! ## Pure IPv6 Echo Reply wire witness (arbitrary payload up to 4 GiB) -/
 
@@ -844,7 +907,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ h', v6.echo mem s.host h at_ req p = ok h' ∧
       HostSameCore s.host h' ∧ h'.limit = s.host.limit ∧
       ((∃ act owe,
-          Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+          Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag ∧
           ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes) ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) ∨
@@ -898,7 +961,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rcases hs01 with h0 | h1
       · exact Or.inl (by rw [h0]; rfl)
       · exact Or.inr (by rw [h1]; rfl)
-    have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+    have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire p.val) at_.val .discard [] q.sent6Frag q.paths hadFrag := by
       refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
         fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -968,14 +1031,13 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hroom_v : room.val = r6.val - 8 := by
       simp only [room]; rw [CodecMeaning.usize_sat_sub_val, hr6_usz]; rfl
     have hr6_lo : 536 ≤ r6.val := by
-      have hb := (sendLimit6_bounds (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hinv.paths
-        (k := ⟨true, natBytes 16 h.destination.val, natBytes 16 h.source.val, 0⟩) rfl).1
-      have := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+      have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+      have hb := fitsCurrentLink6 (q := q) (k := ⟨true, natBytes 16 h.destination.val,
+        natBytes 16 h.source.val, 0⟩) rfl hinv.paths (n := 576) (by omega)
+        hinv.pmax.2.2.2.1 hinv.pmax.2.2.2.2
       omega
     have hroom_le : room.val + 48 ≤ c.mtu.val := by
-      have := Nat.min_le_left c.mtu.val
-        (q.paths.sendLimit (hostOf c e4 e6 g4 g6) ⟨true, natBytes 16 h.destination.val, natBytes 16 h.source.val, 0⟩)
-      have := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+      have cap := hinv.pmax.2.2.2.2
       omega
     obtain ⟨h', owe, hsend_ok, hcore', hlim_eq, howes', hcnt', hsz', hpost⟩ :=
       v6_send_spec_3 mem c e4 e6 g4 g6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk he6_ne
@@ -992,12 +1054,16 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     -- The reply limit `Answer6` uses: the least of the link MTU and the reply path's PMTU.
     have hreply_lim : ∀ out : Bytes, 40 ≤ out.length → v6Src out = h.destination.val →
         v6Dst out = h.source.val → trafficClass6 out = 0 →
-        min (hostOf c e4 e6 g4 g6).mtu6 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 out)) =
+        min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 out)) =
           r6.val + 40 := by
       intro out h40o hso hdo htco
       have hkey : Whole.key6 out = ⟨true, natBytes 16 h.destination.val, natBytes 16 h.source.val, 0⟩ := by
         unfold Whole.key6; rw [source6_eq out h40o, destination6_eq out h40o, hso, hdo, htco]
-      rw [hkey, hostOf_mtu6, hr6v]
+      rw [hkey, hr6v]
+      apply (Nat.min_eq_right ?_).symm
+      have cap := hinv.pmax.2.2.2.2
+      have ceiling := (hostOf_mtu4_ge_576 hinv.cfgOk).2
+      omega
     have hsrc_nm : v6IsMulticast src6.toNat = false := by
       have hns := haddr.2.2.1
       rw [source6_eq (wire p.val) (by simpa [wire_length] using h40), ← hsrc,
@@ -1056,7 +1122,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         obtain ⟨out_w, pk_w, off_w, hlen_w, _, hsrc_w, hdst_w, htc_w, henc_w, _, _, _, hps_w, hpd_w, hpt_w, hi_w⟩ :=
           v6_build_echo_reply_witness c.hop_limit h.source h.destination req data hpay_u hpay_32
         have hrf := hmk_reply_for out_w pk_w off_w hsrc_w hdst_w (henc_w _) hps_w hpd_w hpt_w hi_w
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
             ⟨Or.inr ⟨rfl, rfl, Or.inr ⟨rfl, ?_⟩⟩, rfl⟩⟩,
@@ -1079,10 +1145,10 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hkey_w]
           have hfh := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths (natBytes 16 h.destination.val) h.source 0
           rw [hnh_n] at hfh; exact hfh
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
-            ⟨Or.inr ⟨rfl, rfl, Or.inl hnfh⟩, rfl⟩⟩,
+            ⟨Or.inr ⟨rfl, rfl, Or.inl (by simpa only [Whole.firstHop_cfg6] using hnfh)⟩, rfl⟩⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
           unfold Icmp6AllowedAction Icmp6MessageAction
           simp only [show icmp6NdNoFragmentType (icmpType (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val))) = false from hnd_f,
@@ -1100,12 +1166,12 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         pk, henc_all, _, _, _, hpsrc, hpdst, _, hptail, hi_enc⟩ := hpost
       have hrf := hmk_reply_for f.bytes pk 40 hfsrc_f hfdst_f (henc_all _) hpsrc hpdst hptail hi_enc
       have hcar : Carries6Reply (hostOf c e4 e6 g4 g6)
-          (min (hostOf c e4 e6 g4 g6).mtu6 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes)))
+          (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))
           f.bytes [f] none := by
         left
         refine ⟨rfl, f, rfl, rfl, ?_, by rw [hftos, hftc_f]⟩
         rw [hreply_lim f.bytes (by omega) hfsrc_f hfdst_f hftc_f]; omega
-      have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+      have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire p.val) at_.val (.reply f.bytes) [f] q.sent6Frag q.paths hadFrag := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
           ⟨Or.inl ⟨none, hcar, by simp, (fun h => by cases h)⟩, rfl⟩⟩,
@@ -1148,6 +1214,25 @@ theorem icmp6Meaning_ne_none_of_no_error (src dst : BitVec 128) (m : Bytes)
   · rw [v6_if_t hlt] at hn; cases hn
   · rw [v6_if_f hlt] at hn; cases hn
 
+private theorem discardPaths6_of_quote {cfg : HostConfig} {st next : HostPaths}
+    {now : Nat} {sent : List (List UInt8 × List UInt8)} {message : Icmp6Message}
+    (observation : match message with
+      | .packetTooBig mtu q =>
+          (invokingProtocol q = none → next = st) ∧
+          ∀ pr, invokingProtocol q = some pr → ∀ seen,
+            TooBigReceived6 cfg st now (Whole.key6 q) mtu.toNat seen next
+      | _ => next = st) :
+    discardPaths6 cfg st now sent false message next := by
+  cases message
+  case packetTooBig mtu q =>
+    cases raw : invokingProtocol q with
+    | none =>
+      simpa [discardPaths6, raw] using observation.1 raw
+    | some pr =>
+      simpa [discardPaths6, raw] using
+        observation.2 pr raw (decide ((source6 q, destination6 q) ∈ sent))
+  all_goals exact observation
+
 theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -1165,7 +1250,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ h' paths', v6.echo_whole mem s.host now h at_ d = ok h' ∧
       HostSameCore s.host { h' with pmtu6 := s.host.pmtu6 } ∧ h'.limit = s.host.limit ∧
       ((∃ act owe,
-          Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+          Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val act owe q.sent6Frag paths' true ∧
           (match act with
            | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true
@@ -1193,7 +1278,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases om with
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
-    have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+    have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire d.val) at_.val .discard [] q.sent6Frag q.paths true :=
       ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     exact ⟨s.host, q.paths, hdisp, hostSameCore_refl s.host, rfl, Or.inl ⟨.discard, [], hans, trivial, by cases q; simpa using hinv⟩⟩
@@ -1223,7 +1308,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmp6Meaning m = some x →
         (∀ m0 q0, x = .packetTooBig m0 q0 → ipv6MinMtu ≤ m0.toNat) →
         (∀ m0 q0, x = .packetTooBig m0 q0 → q0 = m.drop 8) →
-        (∀ act, (match invokingProtocol (m.drop 8) with
+        (∀ act, (match deliveredQuotedProtocol6 (m.drop 8) with
             | some pr => act = .toUpperLayer pr x
             | none => act = .discard) →
           Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
@@ -1233,14 +1318,14 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          | .packetTooBig mtu' q0 =>
              (invokingProtocol q0 = none → paths1 = q.paths) ∧
              ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-               TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
+               TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
          | _ => paths1 = q.paths) →
         IpInv mem c e4 e6 g4 g6 { s with host := h1 } { q with paths := paths1 } →
         v6.echo_whole mem s.host now h at_ d = ok h1 →
         ∃ h' paths', v6.echo_whole mem s.host now h at_ d = ok h' ∧
           HostSameCore s.host { h' with pmtu6 := s.host.pmtu6 } ∧ h'.limit = s.host.limit ∧
           ((∃ act owe,
-              Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+              Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
                 (wire d.val) at_.val act owe q.sent6Frag paths' true ∧
               (match act with
                | .toUpperLayer _ _ => RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true
@@ -1253,28 +1338,24 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hrec_or_ptb with hrec | ⟨m0, q0, hm0, hlt0⟩
         · exact hrec
         · rw [hx, Option.some.injEq] at hm0; exact absurd hlt0 (Nat.not_lt.mpr (hptb_ge m0 q0 hm0))
-      cases hinvp : invokingProtocol (m.drop 8) with
+      cases selected : deliveredQuotedProtocol6 (m.drop 8) with
       | none =>
-        have hp1 : paths1 = q.paths := by
-          cases x with
-          | packetTooBig _ q0 =>
-            have hq0 : q0 = m.drop 8 := hxq _ _ rfl
-            subst hq0; exact htb1.1 hinvp
-          | _ => exact htb1
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val .discard [] q.sent6Frag paths1 true :=
-          ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [hinvp]), rfl, rfl, hp1⟩,
+          ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [selected]), rfl, rfl,
+              discardPaths6_of_quote htb1⟩,
            fun ⟨e, he⟩ => absurd he (hno_err e)⟩
         exact ⟨h1, paths1, hok, hcore1, hlim1, Or.inl ⟨.discard, [], hans, trivial, by simpa using hinv1⟩⟩
       | some pr =>
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have raw := invokingProtocol_of_delivered6 selected
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 true := by
-          refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [hinvp]), ?_⟩,
+          refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]), ?_⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           cases x with
           | packetTooBig _ q0 =>
             have hq0 : q0 = m.drop 8 := hxq _ _ rfl
-            subst hq0; exact ⟨rfl, rfl, htb1.2 pr hinvp _⟩
+            subst hq0; exact ⟨rfl, rfl, htb1.2 pr raw _⟩
           | _ => exact ⟨rfl, rfl, htb1⟩
         exact ⟨h1, paths1, hok, hcore1, hlim1, Or.inl ⟨.toUpperLayer pr x, [], hans, hrec, by simpa using hinv1⟩⟩
     cases msg with
@@ -1306,7 +1387,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · rw [v6_if_t hlt] at hm'; cases hm'
             · rw [v6_if_f hlt] at hm'; cases hm'
           rw [ht128]; decide
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val .discard [] q.sent6Frag q.paths true := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -1368,7 +1449,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       by_cases hlt1280 : mtu.val < 1280
       · have hlt_bv : (BitVec.ofNat 32 mtu.val).toNat < ipv6MinMtu := by
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]; exact hlt1280
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val .discard [] q.sent6Frag q.paths true := by
           refine ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, ?_, rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
@@ -1417,7 +1498,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · rw [v6_if_t hlt] at hm'; cases hm'
           · rw [v6_if_f hlt] at hm'; cases hm'
         rw [ht129]; decide
-      have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+      have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire d.val) at_.val (.toIcmpUser (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8)))
           [] q.sent6Frag q.paths true := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
@@ -1442,7 +1523,7 @@ theorem v6_echo_whole_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             exact ha)
           (hostSameCore_refl s.host) rfl rfl (by cases q; exact hinv) hdisp
       · rw [v6_if_f hkv] at hmean
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire d.val) at_.val .discard [] q.sent6Frag q.paths true := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -1587,7 +1668,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases om with
   | none =>
     obtain ⟨err, herr⟩ := hom_spec
-    have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+    have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire p.val) at_.val .discard [] q.sent6Frag q.paths :=
       ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -1599,7 +1680,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hquoted_branch : ∀ (x : Icmp6Message) (post : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb)),
         icmp6Meaning m = some x →
         errorQuote6 x = some (m.drop 8) →
-        (∀ act, (match invokingProtocol (m.drop 8) with
+        (∀ act, (match deliveredQuotedProtocol6 (m.drop 8) with
             | some pr => act = .toUpperLayer pr x
             | none => act = .discard) →
           Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
@@ -1610,7 +1691,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
              | .packetTooBig mtu' q0 =>
                  (invokingProtocol q0 = none → paths1 = q.paths) ∧
                  ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-                   TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
+                   TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat sent paths1
              | _ => paths1 = q.paths) ∧
             IpInv mem c e4 e6 g4 g6 { s with host := h1 } { q with paths := paths1 }) →
         v6.icmp mem s.host now false p =
@@ -1628,17 +1709,10 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨h1, paths1, hpost_ok, hcore1, hlim1, htb1, hinv1⟩ := hpost
       -- The PMTU records after the message: the same unless it is a Packet Too Big
       -- whose quote has an upper layer (RFC 8201 4).
-      have hkeep1 : invokingProtocol (m.drop 8) = none → paths1 = q.paths := by
-        intro hn
-        cases x with
-        | packetTooBig _ q0 =>
-          have hq0 : q0 = m.drop 8 := by simpa [errorQuote6] using hxq
-          subst hq0; exact htb1.1 hn
-        | _ => exact htb1
       have hans_tb : ∀ pr, invokingProtocol (m.drop 8) = some pr →
           (match x with
            | .packetTooBig mtu' q0 =>
-               TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths now.val (Whole.key6 q0) mtu'.toNat
+               TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu'.toNat
                  (decide ((source6 q0, destination6 q0) ∈ q.sent6)) paths1
            | _ => paths1 = q.paths) := by
         intro pr hpr
@@ -1651,33 +1725,49 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       rw [hou_ok, bind_ok, hpost_ok, bind_ok] at hbody_eq
       cases ou with
       | none =>
-        rcases hou_spec with ⟨hinv_n, _⟩ | ⟨pr, up, hq40, hqv6, hcu0, hinv_s, hpr_in⟩
-        · have hp1 := hkeep1 hinv_n
-          have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        cases selected : deliveredQuotedProtocol6 (m.drop 8) with
+        | none =>
+          have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
               (wire p.val) at_.val .discard [] q.sent6Frag paths1 :=
-            ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [hinv_n]), rfl, rfl, hp1⟩,
-             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
+            ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact .discard (by rw [selected]), rfl, rfl,
+              discardPaths6_of_quote (message := x) (next := paths1) (st := q.paths)
+                (by cases x <;> exact htb1)⟩,
+              fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
               (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) { q with paths := paths1 } :=
             ⟨rfl, at_.val, paths1, q.sent6Frag, hacc, hans, by cases q; simp⟩
           exact ⟨.Done, h1, .none, .discard, [], { q with paths := paths1 }, hbody_eq, hstep, rfl, hinv1, hcore1,
             hlim1⟩
-        · -- `invokingProtocol (m.drop 8) = some pr` with `pr ∈ {58, 50, 51}` -> `upper6 pr = false` -> `RecvIcmp6 ... .none`!
+        | some pr =>
+          have raw := invokingProtocol_of_delivered6 selected
+          have unsupported : pr = 58 ∨ pr = 50 ∨ pr = 51 := by
+            rcases hou_spec with ⟨_, none⟩ | ⟨parsed, upper, long, version, atUpper, protocol, excluded⟩
+            · rw [selected] at none
+              cases none
+            · rcases excluded with unsupported | short
+              · have equal : parsed = pr := Option.some.inj (protocol.symm.trans raw)
+                exact equal ▸ unsupported
+              · have undelivered := deliveredQuotedProtocol6_of_upper long version atUpper
+                simp only [short, Bool.false_eq_true, ↓reduceIte] at undelivered
+                rw [selected] at undelivered
+                cases undelivered
           have hrec_none : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire p.val) .none := by
-            rintro ⟨pos', q_, pr', up', hp', _, hup6', heq', _, _, hcu'⟩
-            have := hacc_uniq pos' hp'; subst this
-            rw [hmsg_eq, hxq, Option.some.injEq] at heq'; subst heq'
-            rw [hcu0, Option.some.injEq, Prod.mk.injEq] at hcu'
-            obtain ⟨rfl, _⟩ := hcu'
-            rcases hpr_in with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at hup6'
-          have htb := hans_tb pr hinv_s
-          have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+            rintro ⟨position, quote, transport, upper, accepted, _, registered, hit, long, version, atUpper, eligible⟩
+            have exactPos := hacc_uniq position accepted
+            subst position
+            rw [hmsg_eq, hxq, Option.some.injEq] at hit
+            subst quote
+            have read := deliveredQuotedProtocol6_of_upper long version atUpper
+            rw [selected, v6_if_t eligible] at read
+            have equal : pr = transport := Option.some.inj read
+            subst transport
+            rcases unsupported with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at registered
+          have htb := hans_tb pr raw
+          have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
               (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 := by
-            refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [hinv_s]), ?_⟩,
+            refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]), ?_⟩,
               fun ⟨e, he⟩ => absurd he (hno_err e)⟩
-            cases x with
-            | packetTooBig _ _ => exact ⟨rfl, rfl, htb⟩
-            | _ => exact ⟨rfl, rfl, htb⟩
+            cases x <;> exact ⟨rfl, rfl, htb⟩
           have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
               (.icmp6 now.val (wire p.val) (link != .Unicast) .none (.toUpperLayer pr x) [])
               { q with paths := paths1 } :=
@@ -1685,7 +1775,9 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨.Done, h1, .none, .toUpperLayer pr x, [], { q with paths := paths1 }, hbody_eq, hstep, rfl, hinv1,
             hcore1, hlim1⟩
       | some u =>
-        obtain ⟨pr, up, hq40, hqv6, hcu0, hinv_s, hne58, hne50, hne51, hread⟩ := hou_spec
+        obtain ⟨pr, up, hq40, hqv6, hcu0, hinv_s, hne58, hne50, hne51, qualified, hread⟩ := hou_spec
+        have selected : deliveredQuotedProtocol6 (m.drop 8) = some pr := by
+          rw [deliveredQuotedProtocol6_of_upper hq40 hqv6 hcu0, v6_if_t qualified]
         have hup6 : (hostOf c e4 e6 g4 g6).upper6 pr = true := by
           simp [hostOf, RfcFormIpReading.ipHostOf, hne58, hne50, hne51]
         have hvalid_icmp : ∀ spec, ValidIcmp (control6 (wire p.val) at_.val spec) := by
@@ -1725,11 +1817,11 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         have hrec : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire p.val)
             (.error pr (error6 (wire p.val) at_.val (some (destination6 (wire p.val))) (m.drop 8) pr up)) :=
           ⟨at_.val, hacc, hvalid_icmp, hup6, m.drop 8, up, by rw [hmsg_eq]; exact hxq, hq40, hqv6, hcu0,
-            some (destination6 (wire p.val)), rfl, rfl⟩
+            qualified, some (destination6 (wire p.val)), rfl, rfl⟩
         have htb := hans_tb pr hinv_s
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.toUpperLayer pr x) [] q.sent6Frag paths1 := by
-          refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [hinv_s]), ?_⟩,
+          refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact (.toUpperLayer pr x) (by rw [selected]), ?_⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           cases x with
           | packetTooBig _ _ => exact ⟨rfl, rfl, htb⟩
@@ -1794,7 +1886,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           omega
         have hlt_bv : (BitVec.ofNat 32 mtu.val).toNat < ipv6MinMtu := by
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt mtu)]; exact hlt_v
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
           refine ⟨fun _ => ⟨_, true, hmean, fun _ => ⟨_, _, rfl, Or.inl hlt_bv⟩, ?_, rfl, rfl, rfl⟩,
             fun ⟨e, he⟩ => absurd he (hno_err e)⟩
@@ -1860,7 +1952,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · rw [v6_if_t hlt] at hm'; cases hm'
           · rw [v6_if_f hlt] at hm'; cases hm'
         rw [ht129]; decide
-      have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+      have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire p.val) at_.val (.toIcmpUser (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8)))
           [] q.sent6Frag q.paths := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
@@ -1892,7 +1984,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · rw [hdisp, v6_if_t hk]; simp only [bind_ok]
       · have hkv : ¬ k.val < 128 := by scalar_tac
         rw [v6_if_f hkv] at hmean
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -1932,7 +2024,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             · rw [v6_if_t hlt] at hm'; cases hm'
             · rw [v6_if_f hlt] at hm'; cases hm'
           rw [ht128]; decide
-        have hans : Answer6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val .discard [] q.sent6Frag q.paths := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
             fun ⟨er, her⟩ => absurd her (hno_err er)⟩
