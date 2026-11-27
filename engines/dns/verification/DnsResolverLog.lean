@@ -31,7 +31,7 @@ set_option linter.unusedTactic false
 inductive LEv (S : Usize) where
   | begin (request : Lookup S)
   | out (time : U64) (o : Output)
-  | reply (handle : U64) (time : U64) (src : Dns.Endpoint)
+  | reply (handle : U64) (time : U64) (src : Option Dns.Endpoint)
 
 /-- An event's time, if it has one. -/
 def LEv.time? {S : Usize} : LEv S → Option Nat
@@ -63,7 +63,7 @@ inductive BEv where
 /-- An event of the lookup `h` for server `d`. -/
 def bevOf {S : Usize} (h : U64) (d : Dns.Endpoint) : LEv S → Option BEv
   | .out t (.Query h' (.Udp _ rem) _ _ _) => if h' = h ∧ epOf rem = d then some (.send t.val) else none
-  | .reply h' _ src => if h' = h ∧ src = d then some .reply else none
+  | .reply h' _ src => if h' = h ∧ src = some d then some .reply else none
   | _ => none
 
 /-- A queued UDP query of the lookup `h` to server `d`, as sent at `now`. -/
