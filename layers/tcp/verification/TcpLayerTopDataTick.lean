@@ -374,8 +374,9 @@ private theorem clear_limited_transmit_spec {B E : Type}
 
 /-- Every branch of `retransmit_timeout` apart from SYN-RECEIVED. When nothing
 is outstanding (`send.max = send.una`) the timer only backs off: the send
-cursor, the resend mark and the SACK table stay as they were. -/
-private theorem retransmit_timeout_core {B E : Type}
+cursor, the resend mark and the SACK table stay as they were. Otherwise the
+SACK table is emptied. -/
+theorem output_retransmit_timeout_guarded_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (_lwE : PoolProofs.Lawful eR eM)
@@ -394,6 +395,7 @@ private theorem retransmit_timeout_core {B E : Type}
       c'.early.rows = c.early.rows ∧
       c'.sacked.rows = c.sacked.rows ∧
       (c.incarnation.send.max ≠ c.incarnation.send.una → c'.sacked.len = 0#usize) ∧
+      (c'.sacked.len = 0#usize ∨ c'.sacked = c.sacked) ∧
       (RttProofs.config c'.incarnation.rtt_config).Valid ∧
       (RttProofs.tcp c'.incarnation.rtt).Bounded ∧
       c'.generation = c.generation ∧
@@ -428,7 +430,8 @@ private theorem retransmit_timeout_core {B E : Type}
          (c.reports.pending = true → c'.reports.pending = true) ∧
          c'.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
          (c'.incarnation.congestion.recover = c.incarnation.congestion.recover ∨
-           c'.incarnation.congestion.recover.val = c.incarnation.send.max.val - 1) ∧
+           (c.incarnation.send.max ≠ c.incarnation.send.una ∧
+             c'.incarnation.congestion.recover.val = c.incarnation.send.max.val - 1)) ∧
          (c'.incarnation.congestion.cwnd = c.incarnation.congestion.mss ∨
            c'.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd) ∧
          (0 < c.incarnation.congestion.mss.val → 0 < c.incarnation.congestion.cwnd.val →
@@ -438,7 +441,9 @@ private theorem retransmit_timeout_core {B E : Type}
          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
          c'.incarnation.timers.idle = c.incarnation.timers.idle ∧
          (c.incarnation.send.max ≠ c.incarnation.send.una →
-           c'.incarnation.send.next = c.incarnation.send.una))) := by
+           c'.incarnation.send.next = c.incarnation.send.una) ∧
+         (c.incarnation.send.max = c.incarnation.send.una →
+           c'.incarnation.send.next = c.incarnation.send.next))) := by
   unfold output.Conn.retransmit_timeout
   obtain ⟨m0, sc0, hcl, hm0⟩ := clear_limited_transmit_spec bR bM eR eM c
   rw [hcl, bind_ok]
@@ -507,7 +512,7 @@ private theorem retransmit_timeout_core {B E : Type}
     rintro c' ⟨hc'eq, -, -⟩
     exact ⟨by rw [hc'eq]; exact hrtx_wf, by rw [hc'eq]; exact hrrx_wf,
       by rw [hc'eq]; exact hrtx_st, by rw [hc'eq]; exact hrrx_st,
-      by rw [hc'eq], by rw [hc'eq], fun _ => by rw [hc'eq],
+      by rw [hc'eq], by rw [hc'eq], fun _ => by rw [hc'eq], Or.inl (by rw [hc'eq]),
       by rw [hc'eq]; exact hrtt_cfg, by rw [hc'eq]; exact hrtt_b,
       by rw [hc'eq], by rw [hc'eq], by rw [hc'eq],
       Or.inl ⟨by rw [hc'eq], by rw [hc'eq], by rw [hc'eq]⟩⟩
@@ -525,10 +530,10 @@ private theorem retransmit_timeout_core {B E : Type}
       refine bind_exists_cont (rto_ms_ok bR bM eR eM _) ?_
       intro rto
       refine bind_ok_cont rfl ?_
-      refine ⟨_, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h, hrtt_cfg, ht_rtt_b,
+      refine ⟨_, rfl, hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun h => absurd hmu h, Or.inr rfl, hrtt_cfg, ht_rtt_b,
         rfl, rfl, rfl, Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fun h => absurd hmu h, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inl rfl,
-        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, rfl, fun h => absurd hmu h⟩⟩
+        Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl, rfl, rfl, fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
       rename_i hmu
       refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize }) ?_
@@ -549,7 +554,8 @@ private theorem retransmit_timeout_core {B E : Type}
           x.1 = c.incarnation.agreed ∧
           x.2.1.mss = c.incarnation.congestion.mss ∧
           (x.2.1.recover = c.incarnation.congestion.recover ∨
-            x.2.1.recover.val = c.incarnation.send.max.val - 1) ∧
+            (c.incarnation.send.max ≠ c.incarnation.send.una ∧
+              x.2.1.recover.val = c.incarnation.send.max.val - 1)) ∧
           (x.2.1.cwnd = c.incarnation.congestion.mss ∨ x.2.1.cwnd = c.incarnation.congestion.cwnd) ∧
           (0 < c.incarnation.congestion.mss.val → 0 < c.incarnation.congestion.cwnd.val →
             0 < c.incarnation.congestion.ssthresh.val →
@@ -559,7 +565,7 @@ private theorem retransmit_timeout_core {B E : Type}
         · obtain ⟨recover, hrecover, hrecover_val⟩ :=
             ok_of_spec (sub0_spec c.incarnation.send.max 1#u64)
           refine bind_ok_cont hrecover ?_
-          exact ⟨_, rfl, rfl, rfl, Or.inr hrecover_val, Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl⟩
+          exact ⟨_, rfl, rfl, rfl, Or.inr ⟨hmu, hrecover_val⟩, Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, rfl⟩
         · refine bind_cont (P := fun p : conn.Ecn × Bool => p.1 = c.incarnation.agreed.ecn) ?_ ?_
           · cases c.incarnation.agreed.ecn <;> exact ⟨_, rfl, rfl⟩
           rintro ⟨e, b5⟩ he
@@ -576,7 +582,7 @@ private theorem retransmit_timeout_core {B E : Type}
                 fl c.incarnation.send.max (c.incarnation.send.una < sc0.timer_resent_end) hmss
             simp only [hcg, bind_ok, uncurry_apply_pair]
             refine ⟨_, rfl, ?_⟩
-            exact ⟨rfl, hm, Or.inr hrec, Or.inl hcw,
+            exact ⟨rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
               fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩, rfl⟩
           · obtain ⟨cg, cb1, hcg, hm, hcw, -, -, hrec, -, hss_pos⟩ :=
               congestion_cubic_timeout_spec
@@ -585,7 +591,7 @@ private theorem retransmit_timeout_core {B E : Type}
                 (c.incarnation.send.una < sc0.timer_resent_end) hmss
             simp only [hcg, bind_ok, uncurry_apply_pair]
             refine ⟨_, rfl, ?_⟩
-            exact ⟨rfl, hm, Or.inr hrec, Or.inl hcw,
+            exact ⟨rfl, hm, Or.inr ⟨hmu, hrec⟩, Or.inl hcw,
               fun hm_pos _ hss => ⟨by rw [hcw]; exact hm_pos, hss_pos hm_pos hss⟩, rfl⟩
       rintro ⟨a, cg, b4, i4, cc1, s2⟩ ⟨ha_eq, hcg_mss, hcg_rec, hcg_cw, hcg_pos, hs2⟩
       dsimp only at ha_eq hcg_mss hcg_rec hcg_cw hcg_pos hs2
@@ -619,7 +625,7 @@ private theorem retransmit_timeout_core {B E : Type}
       refine bind_ok_cont rfl ?_
       refine ⟨_, rfl, by rw [hs2eq]; exact hwf_tx, by rw [hs2eq]; exact hwf_rx,
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], fun _ => by rw [hs2eq],
-        by rw [hs2eq]; exact hrtt_cfg, ht_rtt_b,
+        Or.inl (by rw [hs2eq]), by rw [hs2eq]; exact hrtt_cfg, ht_rtt_b,
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], Or.inr ?_⟩
       exact ⟨by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
@@ -627,7 +633,8 @@ private theorem retransmit_timeout_core {B E : Type}
         by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq], by rw [hs2eq],
         by rw [hs2eq], hdef2.trans hdef_i, fun hp => by rw [hs2eq]; exact hr1_pend hp,
         by rw [hs2eq]; exact hcg_mss, by rw [hs2eq]; exact hcg_rec, by rw [hs2eq]; exact hcg_cw,
-        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, ht1i, fun _ => rfl⟩
+        fun h1 h2 h3 => by rw [hs2eq]; exact hcg_pos h1 h2 h3, ht1a, ht1tw, ht1i, fun _ => rfl,
+        fun h => absurd h hmu⟩
 
 theorem output_retransmit_timeout_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -693,14 +700,14 @@ theorem output_retransmit_timeout_spec {B E : Type}
          c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
          c'.incarnation.timers.idle = c.incarnation.timers.idle ∧
          c'.incarnation.send.next = c.incarnation.send.una)) := by
-  obtain ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack, hcfg, hb, hgen, hends, hnow, hdisj⟩ :=
-    retransmit_timeout_core lwB lwE c now hne_synr hwf_tx hwf_rx hmss hrtt_cfg hrtt_b
+  obtain ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack, -, hcfg, hb, hgen, hends, hnow, hdisj⟩ :=
+    output_retransmit_timeout_guarded_spec lwB lwE c now hne_synr hwf_tx hwf_rx hmss hrtt_cfg hrtt_b
   refine ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack hflight, hcfg, hb, hgen, hends, hnow, ?_⟩
   rcases hdisj with ⟨hcl, hpend, -⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,
     h16, h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33⟩
   · exact Or.inl ⟨hcl, hpend⟩
   · exact Or.inr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16 hflight,
-      h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33 hflight⟩
+      h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27.imp_right (fun h => h.2), h28, h29, h30, h31, h32, h33.1 hflight⟩
 
 private theorem conn_time_wait_due_ok {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -855,12 +862,12 @@ theorem output_tick_spec {B E : Type}
                   hdef2.trans (by rw [hc1eq]),
                   fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
                   by rw [hc2eq]; exact hc1_tw⟩⟩
-            · refine exists_ok_of (retransmit_timeout_core lwB lwE c1 now
+            · refine exists_ok_of (output_retransmit_timeout_guarded_spec lwB lwE c1 now
                 (by rw [hc1eq]; exact hne_synr)
                 (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)
                 (by rw [hc1eq]; exact hmss) (by rw [hc1eq]; exact hrtt_cfg)
                 (by rw [hc1eq]; exact hrtt_b)) ?_
-              rintro c2 ⟨htx2, hrx2, htxst, hrxst, hest, hsst, -, hrtt_c2, hrtt_b2,
+              rintro c2 ⟨htx2, hrx2, htxst, hrxst, hest, hsst, -, -, hrtt_c2, hrtt_b2,
                 hgen2, hends2, hnow2, hdisj⟩
               refine ⟨htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
                 by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
@@ -947,6 +954,7 @@ theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
 #print axioms congestion_cubic_timeout_spec
 #print axioms alive_keep_alive_due_spec
 #print axioms alive_idle_due_spec
+#print axioms output_retransmit_timeout_guarded_spec
 #print axioms output_retransmit_timeout_spec
 #print axioms output_tick_spec
 #print axioms row_would_owe_reset_open_data_spec
