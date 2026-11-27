@@ -1923,6 +1923,112 @@ private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.
           · subst j; subst r; exact hdue.pending_report_pullable at_ row inc hab
           · exact hdue.pending_report_pullable j r inc hab }
 
+/-- A selected listener can take a segment without a reply. The only row
+change in this case is the clock read by the actual arrival. -/
+theorem observe_listener_ignored_segment
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {arr : HostForm.Arriving}
+    (related : TcpTopRel mem laws config key s l h)
+    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
+      (tcpHostForm config.receive_bytes key).Recoverable log
+        ((tcpHostForm config.receive_bytes key).latest log))
+    (atClock : s.clock = clock)
+    (selected : SlotSome mem s index row) (listens : row.state = .Listen)
+    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows index = ok (some row, back))
+    (networkEq : network_of src dst = ok (some net))
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index))
+    (pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
+    (localAddress : arr.s.ip.localAddress = arr.destination)
+    (accepted : arr.Accepted)
+    (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
+    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore)
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment arr.source arr.destination arr.s)) :
+    let form := tcpHostForm config.receive_bytes key
+    let final := { s with
+      rows := back (some { row with now := clock })
+      reports_owed := row.reports.pending || s.reports_owed }
+    ∃ es, TcpTopRel mem laws config key final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+  let form := tcpHostForm config.receive_bytes key
+  let recordName := slotRecordId index row
+  let awaits : Lookup.Awaits AddressesRoutes.Address :=
+    ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
+  let he : HostEv Msg := .listen (form.clock l clock) recordName arr none
+  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  have formClock : form.clock l clock = clock.val := by
+    unfold form Rfc.clock
+    rw [← related.clock_inv.clock_eq, atClock, Nat.max_self]
+  have prefixTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ form.clock l clock := by
+    rw [formClock, ← atClock]
+    exact related.clock_inv.host_time_le
+  have oldRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows index = ok (some row) := by
+    obtain ⟨_, _, _, read⟩ := selected
+    exact read
+  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
+    (xs := [.below (.Upward (.Transport proto dg))])
+    clock clock he related recover effective prefixTime (fun _ _ bad => by unfold he at bad; cases bad)
+    rfl rfl
+    (fun cs reads rows => by
+      obtain ⟨count, counted, _⟩ := rows.count_ok
+      obtain ⟨found, read, present, _⟩ := find_for_spec laws.rows s count counted net
+        decoded.fields.source_port decoded.fields.destination_port
+      rw [find] at read
+      obtain rfl := (Result.ok_injective read).symm
+      obtain ⟨observed, slot, matching⟩ := present index rfl
+      obtain ⟨_, _, _, readRow⟩ := slot
+      rw [oldRead] at readRow
+      obtain rfl := Option.some.inj (Result.ok_injective readRow)
+      have listener : MatchesPeerListen row net decoded.fields.destination_port ∧
+          ∀ j other, SlotSome mem s j other →
+            ¬ MatchesPeerConn other net decoded.fields.source_port decoded.fields.destination_port := by
+        rcases matching with active | listening
+        · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, listens] at active)
+        · exact listening
+      have takes : awaits.takes arr.pair := by
+        rw [pair]
+        exact ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mp listener.1).2
+      have free : arr.pair ∉ (held cs (toHostLog l)).tcbs := by
+        intro heldTuple
+        obtain ⟨j, other, slot, four, paired⟩ :=
+          (mem_held_tcbs_iff reads rows arr.pair).mp heldTuple
+        rw [pair] at paired
+        exact listener.2 j other slot
+          ((matchesPeerConn_iff_endsToPair other src dst net _ _ networkEq).mpr ⟨four, paired⟩)
+      have listed : awaits ∈ (held cs (toHostLog l)).listening :=
+        (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
+      exact ⟨localAddress, accepted, trivial, awaits, ⟨eligible, free, listed, takes⟩,
+        congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _⟩)
+    (fun _ _ _ bad => by unfold he at bad; cases bad)
+    (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, below])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove])
+    (by simp [he, CallsEv.up, HostEv.up, ups])
+    (by simp [he, CallsEv.down, HostEv.down, downs])
+  have sameClock : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow) = s := by rw [← atClock]
+  rw [sameClock] at after
+  have reports : (row.reports.pending || s.reports_owed) = s.reports_owed := by
+    cases hostReports : s.reports_owed
+    · rw [related.host_queue.reports_owed_sound hostReports index row selected]
+      rfl
+    · exact Bool.or_true _
+  obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows index row back mutate { row with now := clock }
+  have kept := replace_listen_row_now_rel (s := s) (s_b := s)
+    (s_a := { s with
+      rows := back (some { row with now := clock })
+      reports_owed := row.reports.pending || s.reports_owed })
+    index clock row listens rfl rfl rfl rfl rfl reports rfl rfl rfl atClock atClock sameCount rfl
+    (fun j other => by rw [reads j, ite_eq_right other]) (by rw [reads index, ite_eq_left rfl]) oldRead after
+  rw [formClock] at instant timing
+  exact ⟨[.host he], kept, instant, timing⟩
+
+#print axioms observe_listener_ignored_segment
+
 theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
