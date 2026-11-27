@@ -262,7 +262,7 @@ private theorem for_us6_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 d s k ⦃ b =>
+        host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.acquiring4 host.pmtu4 d s k ⦃ b =>
         b = (((s.val.take host.v6_len.val).drop k.val).any
               (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
                 (natBytes 16 d.val == solicitedOf c.address)) ||

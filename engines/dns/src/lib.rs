@@ -429,10 +429,10 @@ pub enum Output {
 /// One output in the queue. A query holds its own question, as the spec's
 /// queued message does: a reply can answer a transmission while its query
 /// is still queued (`consumeAttempt`), and that query then stays queued
-/// after its lookup finishes or its slot is reused (`clearQueries` drops by
-/// route and ID, `table`'s `Test<Queued>` for `Pending`). It names the
-/// lookup that sent it, `handle`, so the caller can tell whose it is and a
-/// cancelled lookup's queries can be taken back (`OwnedBy`).
+/// while its lookup goes on. It names the lookup that sent it, `handle`,
+/// so the caller can tell whose it is, and a lookup that ends or is
+/// cancelled takes its queued queries back (`QueryOf`): none goes out
+/// under a later lookup with the same handle.
 pub(crate) enum Queued {
     Query {
         handle: u64,
@@ -544,6 +544,11 @@ pub struct Pending<const S: usize, const A: usize> {
     pub udp_sends: [u32; S],
     pub tcp_sends: [u32; S],
     pub next: u64,
+    /// RFC 1035 section 7.2: for each server, the time from which a UDP
+    /// query may go to it again: its last UDP query's send time plus that
+    /// query's retry wait, or the time of a reply from it, whichever came
+    /// last.
+    pub server_next: [u64; S],
     pub remaining: u32,
     pub tcp: bool,
     pub edns: bool,
@@ -816,10 +821,22 @@ impl<
         self.retained() < self.config.max_retained
     }
 
-    /// `LookupRoom`: fewer than `max_lookups` lookups, and the credits a
-    /// new lookup reserves are free.
+    /// Whether one more output fits the queue beside the result of every
+    /// live lookup: a lookup's result (`Failed`) is never dropped, so each
+    /// live lookup holds a place for it, and every other output waits
+    /// while the queue has no place left.
+    pub fn room(&self) -> bool {
+        self.lookups.count < Q - self.output.len()
+    }
+
+    /// `LookupRoom`: fewer than `max_lookups` lookups, the credits a new
+    /// lookup reserves are free, and the queue has a place for its result
+    /// and one more output.
     pub fn lookup_room(&self) -> bool {
         if self.lookups.count as u64 >= self.config.max_lookups as u64 {
+            return false;
+        }
+        if self.lookups.count + 1 >= Q - self.output.len() {
             return false;
         }
         let reserve = 2 * self.config.work_limit as u64 + 1;
@@ -838,8 +855,9 @@ impl<
         }
     }
 
-    /// `enqueue`: a full queue cannot happen while credit is reserved, and
-    /// then the output is dropped.
+    /// `enqueue`: every caller has checked the place it takes (`room`, or
+    /// the place a finishing lookup held for its result), so the queue is
+    /// never full here.
     fn enqueue(&mut self, output: Queued) {
         let _ = self.output.push(output);
     }
@@ -858,9 +876,11 @@ impl<
         table::any(&self.connections, self.connection_count, &table::KeyIs(key))
     }
 
-    /// `Transition.abortConnection`: close a live connection.
+    /// `Transition.abortConnection`: close a live connection. With no
+    /// place in the queue for the close the abort is refused, with no
+    /// effect: the driver drains the queue and asks again.
     fn abort_connection(&mut self, key: u64) {
-        if self.has_connection(key) {
+        if self.has_connection(key) & self.room() {
             self.lose_connection(key);
             self.enqueue(Queued::Close { key });
         }
@@ -925,12 +945,14 @@ impl<
     fn begin(&mut self, request: &Lookup<S>) {
         let slot = self.lookups.free();
         if slot < L {
+            let unreachable = self.config.unreachable(request);
             lookup::begin(
                 &mut self.lookups.rows[slot],
                 request,
                 self.now,
                 self.config.work_limit,
                 self.config.udp_receive,
+                unreachable,
             );
             self.lookups.take_free();
             self.client_credits += 2 * self.config.work_limit as u64 + 1;
@@ -964,15 +986,21 @@ impl<
         self.spend(slot);
     }
 
-    /// `Input::Cancel`: every lookup with handle `handle` leaves the list
-    /// with its credits, and every queued output of that handle (its
-    /// queries and its result) leaves the queue, so nothing more is sent
-    /// or reported for it. `lookup` keeps handles distinct, so at most one
-    /// lookup leaves.
+    /// `Input::Cancel`: the lookup with handle `handle` leaves the list
+    /// with its credits and its queued queries leave the queue, so nothing
+    /// more is sent or reported for it. With no live lookup of that handle
+    /// the result its ended lookup left queued leaves the queue instead. A
+    /// live lookup's cancel never takes the result an earlier lookup with
+    /// the same handle left queued. `lookup` keeps handles distinct, so at
+    /// most one lookup leaves.
     fn cancel(&mut self, handle: u64) {
         let credits = lookup::remove_handle(&mut self.lookups, handle);
-        self.client_credits -= credits;
-        table::drop_where(&mut self.output, &table::OwnedBy(handle));
+        if credits > 0 {
+            self.client_credits -= credits;
+            table::drop_where(&mut self.output, &table::QueryOf(handle));
+        } else {
+            table::drop_where(&mut self.output, &table::OwnedBy(handle));
+        }
     }
 
     /// Whether an outstanding lookup has handle `handle`.

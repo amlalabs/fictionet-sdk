@@ -35,5 +35,6 @@ def Datagram.specific_destination
     ok (some a)
   | Specific.Own4 a => ok (some (fictionet_core.addresses.Address.V4 a))
   | Specific.Unknown => ok none
+  | Specific.Acquiring => ok none
 
 end fictionet_interface_datagrams

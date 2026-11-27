@@ -159,14 +159,14 @@ theorem v4_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     let host1 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with limit4 := lim4' }
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q :=
       { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
+        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
         groups4 := hinv.groups4, groups6 := hinv.groups6,
         last4 := hinv.last4, last4Redir := hinv.last4Redir,
         last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
         owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
         owedOk := hinv.owedOk, limit := hinv.limit, limit4 := htok4',
         limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
+        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
     have hrep_lim : v4.report mem s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
         if allowed then do
           let i1 ← h.header_len + 8#usize
@@ -426,9 +426,10 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     by_cases hac_not : ac = .Not
     · exact ⟨none, by unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]; simp [hac_not],
         Or.inl (fun hacc => hne_not.mpr hacc.2.2.1 hac_not)⟩
+    have hac_acq : ac ≠ .Acquiring := by
+      rw [hac_eq]; split_ifs <;> cases cast <;> nofun
     have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := hne_not.mp hac_not
     have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := ⟨hwf, hwh, haddr, hclean⟩
-    have hmatch_f := match_cast_not ac hac_not
     have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
     by_cases hp1 : h.protocol = 1#u8
     · have hp1v : v4Protocol (wire unit.val) = 1 := by rw [← hpr, hp1]; rfl
@@ -455,6 +456,7 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]
         cases hcc : ac with
         | Not => exact absurd hcc hac_not
+        | Acquiring => exact absurd hcc hac_acq
         | Ours | Broadcast | Multicast =>
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hicmp_n, hp1, bne_self_eq_false, hmsg_op, hcsum_op]
       by_cases hbad : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
@@ -543,12 +545,13 @@ theorem v4_held_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
       obtain ⟨dg, hdg, hdg_pkt, hdg_link, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
         datagram_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h ac cast pkt
-          (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hac_not haddr hours hbc
+          (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hac_not hac_acq haddr hours hbc
       have hheld_ok : v4.held mem host cast unit = ok (some (.Upward (.Transport h.protocol dg))) := by
         unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]
         have hp1_ne : (h.protocol != 1#u8) = true := bne_iff_ne.mpr hp1
         cases hcc : ac with
         | Not => exact absurd hcc hac_not
+        | Acquiring => exact absurd hcc hac_acq
         | Ours | Broadcast | Multicast =>
           rw [hcc] at hdg
           simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hicmp_n, hp1_ne, hpkt_op, hdg]

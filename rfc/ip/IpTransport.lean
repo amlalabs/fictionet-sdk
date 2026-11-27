@@ -299,6 +299,39 @@ def Recv4 (cfg : HostConfig) (p : List UInt8) (link : LinkCast) (u : Upward)
   | .error .. => False
   | .none => ¬ (Accepted4 cfg p link timestamps ∧ v4Protocol p ≠ 1 ∧ cfg.upper4 (v4Protocol p) = true)
 
+/-- A whole UDP datagram the link delivered to this interface while it is
+acquiring an IPv4 address, before the offered address belongs to the host. -/
+def AcceptedAcquiring4 (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)
+    (link : LinkCast) (timestamps : Bool) : Prop :=
+  let addresses : Ipv4HostConfig := {
+    ownAddress := fun a => cfg.local4 (natBytes 4 a.toNat) = true
+    directedBroadcast := fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true
+    memberOf := fun a => cfg.groups4 (natBytes 4 a.toNat) = true }
+  WellFormed4 p ∧ Clean4 p timestamps ∧
+    ∃ d, ipv4Meaning p false timestamps = some d ∧
+      Ipv4AcquiringTakes addresses acquiring (decide (link = .unicast)) d
+
+/-- The host delivers an acquisition datagram only to UDP. It has no local
+specific destination yet and cannot receive an ICMP error in reply. -/
+def Recv4WithAcquiring (cfg : HostConfig) (acquiring : Bool) (p : List UInt8)
+    (link : LinkCast) (u : Upward) (timestamps : Bool) : Prop :=
+  let acquisition := AcceptedAcquiring4 cfg acquiring p link timestamps ∧ cfg.upper4 17 = true
+  match u with
+  | .transport protocol d => Recv4 cfg p link u timestamps ∨
+      (acquisition ∧ protocol = 17 ∧ ∃ interfaces,
+        InterfaceAddresses cfg false interfaces ∧
+          d = { received4 cfg p link none interfaces with replyAllowed := false })
+  | .none => Recv4 cfg p link u timestamps ∧ ¬ acquisition
+  | .error .. => False
+
+theorem recv4WithAcquiring_disabled (cfg : HostConfig) (p : List UInt8)
+    (link : LinkCast) (u : Upward) (timestamps : Bool) :
+    Recv4WithAcquiring cfg false p link u timestamps ↔ Recv4 cfg p link u timestamps := by
+  have disabled : ¬ AcceptedAcquiring4 cfg false p link timestamps := by
+    rintro ⟨_, _, d, _, allowed⟩
+    exact Bool.false_ne_true allowed.1
+  cases u <;> simp [Recv4WithAcquiring, Recv4, disabled]
+
 /-! ## IPv6 -/
 
 /-- The end of the packet: the IPv6 header and its payload (RFC 8200 3,

@@ -10,7 +10,7 @@ public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_remove_loop
-public import FictionetEngineDns.Groups.Dns_enqueue
+public import FictionetEngineDns.Groups.Dns_room
 public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired

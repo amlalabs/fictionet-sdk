@@ -377,8 +377,9 @@ theorem client_message_should_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
-/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom`, `Dhcp.LeaseTimesOk`,
-and `Dhcp.LeaseTimesShould 0`, or rejects iff a mandatory lease precondition fails. -/
+/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom` (the server's T1
+and T2 when in order, else the defaults, RFC 2131 §4.4.5) and `Dhcp.LeaseTimesShould 0`,
+or rejects exactly when no lease satisfies `Dhcp.LeaseFrom`. -/
 theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
@@ -389,22 +390,24 @@ theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
       match r with
       | some t =>
         Dhcp.LeaseFrom self.request_at.val ack (specTimesLease yiaddr t) ∧
-        Dhcp.LeaseTimesOk (t.t1.map UScalar.val) (t.t2.map UScalar.val)
-          (t.expires.map UScalar.val) ∧
         Dhcp.LeaseTimesShould 0 self.request_at.val ack (specTimesLease yiaddr t)
-      | none =>
-        ¬ (ack.durationOpt 51 ≠ none ∧ ack.serverId ≠ none ∧
-          Dhcp.usableAddress ack.yiaddr (ack.addrOpt 1) = true ∧
-          Dhcp.ServerTimesMust ack) := by
+      | none => ¬ ∃ l, Dhcp.LeaseFrom self.request_at.val ack l := by
   obtain ⟨r, hr, hpost⟩ :=
     DhcpEngineValues.times_spec asRef cl inst self yiaddr facts ack hreq hyi hfacts
   refine ⟨r, hr, ?_⟩
   cases r with
-  | none => exact hpost
-  | some t => exact ⟨hpost.1, hpost.2.1, hpost.2.2.1⟩
+  | none =>
+    rintro ⟨l, hl⟩
+    obtain ⟨-, hsid, hus, hexp, -, hhost⟩ := hl
+    apply hpost
+    refine ⟨fun h => ?_, ⟨l.server, hsid, hhost⟩, hus⟩
+    rw [h] at hexp
+    exact hexp
+  | some t => exact ⟨hpost.1, hpost.2.1⟩
 
-/-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk`, and achieves
-`Dhcp.LeaseTimesShould` within the quarter-margin radius. -/
+/-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk` of a lease whose
+timers are in order, and achieves `Dhcp.LeaseTimesShould` within the quarter-margin
+radius. -/
 theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
@@ -412,6 +415,8 @@ theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hfacts : specFactsMatch facts ack)
     (hfrom : Dhcp.LeaseFrom sentAt ack (specTimesLease yiaddr times))
+    (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
+      (times.expires.map UScalar.val))
     (hshould0 : Dhcp.LeaseTimesShould 0 sentAt ack (specTimesLease yiaddr times)) :
     let radius := match times.t1, times.t2, times.expires with
       | some a, some b, some c => min (b.val - a.val) (c.val - b.val) / 4
@@ -422,7 +427,7 @@ theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (fuzzed.expires.map UScalar.val) ∧
       Dhcp.LeaseTimesShould radius sentAt ack (specTimesLease yiaddr fuzzed) :=
   DhcpEngineValues.fuzz_lease_spec asRef cl inst entInst self entropy yiaddr facts times
-    sentAt ack hbounded hfacts hfrom hshould0
+    sentAt ack hbounded hfacts hfrom hok hshould0
 
 /-- `Client.schedule_retry` obeys RFC 2131 §4.1 `Dhcp.BackoffShould`. -/
 theorem client_backoff_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
@@ -563,7 +568,6 @@ theorem client_fire_renew_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hsrv : l.server ≠ BROADCAST)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (hnotexp : Dhcp.ltT (some self.now.val) (l.expires.map UScalar.val) = true)
-    (hnott2 : Dhcp.ltT (some self.now.val) (l.t2.map UScalar.val) = true)
     (ht1 : l.t1 = some t1) (hdue : t1.val ≤ self.now.val)
     (ht2b : ∀ t, l.t2 = some t → t.val ≤ self.now.val + 2 ^ 61)
     (hexpb : ∀ t, l.expires = some t → t.val ≤ self.now.val + 2 ^ 61)
@@ -588,7 +592,7 @@ theorem client_fire_renew_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (self.config.known_server.map (fun x => u32Of x))
         (specSendDest send) :=
   DhcpEngineClient.fire_renew_spec asRef cl inst EInst self entropy l t1 xs
-    hq hroom hp hl hc vals hknown hsrv hn he hnotexp hnott2 ht1 hdue ht2b hexpb w hw s href
+    hq hroom hp hl hc vals hknown hsrv hn he hnotexp ht1 hdue ht2b hexpb w hw s href
 
 /-- `Client.fire` in `Renewing` at T2 transitions to `Rebinding`, broadcasts a rebind
 request, preserves `clientRefines`, and satisfies `Dhcp.ClientStep` (`.timeT2`),
@@ -725,10 +729,12 @@ theorem client_probe_in_use_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hOUT : 6 ≤ OUT.val) (hlen : xs.length + 6 ≤ OUT.val)
     (vals : Slice U8)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
-    (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val + 1 ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hcand : self.candidate = some cand)
-    (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
+    (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
+    (x : U64) (hb : ∀ ei : U64, ei.val = self.entropy_index.val + 1 →
+      EInst.bounded entropy ei 9000#u64 = ok x)
     (s : Dhcp.ClientState) (ack : Dhcp.Message)
     (href : clientRefines inst self s)
     (hsp : s.phase = .requesting ∨ s.phase = .rebooting)
@@ -757,9 +763,12 @@ theorem client_probe_in_use_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (specSendMsg self.config vals.val send) ∧
       Dhcp.ClientDestOk (.decline ack.yiaddr (u32Of cand.server))
         (self.config.known_server.map (fun x => u32Of x))
-        (specSendDest send) :=
+        (specSendDest send) ∧
+      (send.xid = w ∨
+        (self.config.transaction_identifiers = .Sequential ∧
+          ∃ prev, self.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)) :=
   DhcpEngineClient.probe_in_use_spec asRef cl inst EInst self entropy cand xs
-    hq hOUT hlen vals hknown hn he htries hcand x hb s ack href hsp hsm hmt hleaseOf hsrv
+    hq hOUT hlen vals hknown hn he htries hcand w hw x hb s ack href hsp hsm hmt hleaseOf hsrv
 
 /-- `Client.command` with `Command.Release` sends `DHCPRELEASE` to the server, drops the
 lease, emits `StopAddress`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
@@ -777,6 +786,7 @@ theorem client_command_release_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
     (hl : self.lease = some l)
+    (w : U32) (hw : EInst.word entropy self.entropy_index = ok w)
     (s : Dhcp.ClientState) (href : clientRefines inst self s)
     (hsp : s.phase = .bound ∨ s.phase = .renewing ∨ s.phase = .rebinding) :
     ∃ self' send q' s',
@@ -798,9 +808,12 @@ theorem client_command_release_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (specSendMsg self.config vals.val send) ∧
       Dhcp.ClientDestOk (.release (specLease l).addr (specLease l).server)
         (self.config.known_server.map (fun x => u32Of x))
-        (specSendDest send) :=
+        (specSendDest send) ∧
+      (send.xid = w ∨
+        (self.config.transaction_identifiers = .Sequential ∧
+          ∃ prev, self.last_xid = some prev ∧ send.xid = U32.wrapping_add prev 1#u32)) :=
   DhcpEngineClient.command_release_spec asRef cl inst EInst self entropy l xs
-    hq hOUT hlen vals hknown hsrv hn he htries hl s href hsp
+    hq hOUT hlen vals hknown hsrv hn he htries hl w hw s href hsp
 
 /-- `Client.command` with `Command.Inform addr` on a valid `Dhcp.hostAddress` transitions
 `Stopped` to `Informing`, sends `DHCPINFORM`, preserves `clientRefines`, and satisfies

@@ -24,7 +24,7 @@ namespace IpLayerV6
 
 open scoped Classical
 
-/-- All fields of `Host` other than `icmp` and `limit` are unchanged. -/
+/-- IPv6 ICMP leaves the shared host configuration and path state unchanged. -/
 def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
   h2.config = h1.config ∧ h2.v4 = h1.v4 ∧ h2.v4_len = h1.v4_len ∧
@@ -35,20 +35,21 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.redirect4_set = h1.redirect4_set ∧ h2.redirect4_src = h1.redirect4_src ∧
   h2.redirect4_dst = h1.redirect4_dst ∧ h2.redirect4_tos = h1.redirect4_tos ∧
   h2.redirect4_gw = h1.redirect4_gw ∧
-  h2.link_mtu6 = h1.link_mtu6 ∧
+  h2.pmtu4 = h1.pmtu4 ∧
   h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
   h2.payload_max = h1.payload_max ∧ h2.now = h1.now ∧ h2.limit4 = h1.limit4 ∧
-  h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧ h2.icmp.count = h1.icmp.count
+  h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧
+  h2.acquiring4 = h1.acquiring4 ∧ h2.icmp.count = h1.icmp.count
 
 theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (hcnt : icmp'.count = h.icmp.count) :
     HostSameCore h { h with icmp := icmp' } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt⟩
 
 theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
@@ -73,16 +74,16 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hlimNow : h'.limit.last.val ≤ h'.now.val)
     (hq_held : q'.held = q.held := by rfl)
     (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl)
-    (hq_link : q'.linkMtu6 = q.linkMtu6 := by rfl) :
+    (hq_pmtu4 : q'.pmtu4 = q.pmtu4 := by rfl)
+    (hq_acquiring4 : q'.acquiring4 = q.acquiring4 := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
-  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, _, hpm, _⟩
+  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, hpm4, h18, h19, h20, h21, h22, _, hpm, hacquiring4, _⟩
   exact
     { memLaws := hinv.memLaws
       cfgEq := h1.trans hinv.cfgEq
       cfgOk := hinv.cfgOk
       pmax := by rw [h20]; exact hinv.pmax
-      linkMtu := ⟨by rw [h17]; exact hinv.linkMtu.1, hq_link.trans hinv.linkMtu.2⟩
       addr4 := by rw [h2, h3]; exact hinv.addr4
       addr6 := by rw [h4, h5]; exact hinv.addr6
       groups4 := by rw [h6, h7]; exact hinv.groups4
@@ -107,7 +108,9 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       sound := fun k r hm => hinv.sound k r (by rw [← hq_reasm]; exact hm)
       v4Live := fun s0 d0 p0 i0 r hm => hinv.v4Live s0 d0 p0 i0 r (by rw [← hq_reasm]; exact hm)
       defaults := ⟨hinv.defaults.1, by rw [h18]; exact hinv.defaults.2.1, by rw [h19]; exact hinv.defaults.2.2⟩
-      pmtu := by rw [hq_paths, hpm]; exact hinv.pmtu }
+      pmtu := by rw [hq_paths, hpm]; exact hinv.pmtu
+      pmtu4 := by rw [hq_pmtu4, hpm4]; exact hinv.pmtu4
+      acquiring4 := by rw [hq_acquiring4, hacquiring4]; exact hinv.acquiring4 }
 
 /-- `icmp.Limit.take` sets `last'` to either `now` or `lim.last`, so `last'.val ≤ max lim.last.val now.val`. -/
 theorem limit_take_last_le (lim lim' : icmp.Limit) (now : U64) (b : Bool)

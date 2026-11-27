@@ -35,6 +35,8 @@ def specific
     | fictionet_interface_datagrams.Specific.Own4 _ => ok (d.specific, false)
     | fictionet_interface_datagrams.Specific.Unknown =>
       ok (fictionet_interface_datagrams.Specific.Unknown, false)
+    | fictionet_interface_datagrams.Specific.Acquiring =>
+      ok (fictionet_interface_datagrams.Specific.Acquiring, false)
   if b
   then ok (some destination)
   else
@@ -50,6 +52,7 @@ def specific
         | fictionet_interface_datagrams.Specific.Own4 a =>
           ok (some (fictionet_core.addresses.Address.V4 a))
         | fictionet_interface_datagrams.Specific.Unknown => ok none
+        | fictionet_interface_datagrams.Specific.Acquiring => ok none
       else ok (some destination)
     | fictionet_core.addresses.Address.V6 _ => ok (some destination)
 

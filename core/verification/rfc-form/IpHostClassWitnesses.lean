@@ -144,7 +144,8 @@ theorem r4_1_positive_drop_when_every_slot_in_use :
     Step testCfg testCh { qIcmp4a with slots := 1 } (.recv4 frag4a .unicast .none)
       { qIcmp4a with slots := 1 } := by
   refine ⟨?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_⟩), rfl⟩
-  · unfold Recv4
+  · apply (recv4WithAcquiring_disabled testCfg frag4a .unicast .none testCh.timestampOption).mpr
+    unfold Recv4
     rintro ⟨⟨_, hw, _⟩, _⟩
     exact frag4a_input.2.2.2 hw
   · rintro ⟨_, ⟨_, hw, _⟩⟩
@@ -651,7 +652,7 @@ theorem rB_ecn : ReassemblyEcn (rB 0).fragments 3 := by
   decide +kernel
 
 theorem initState_initial : initState.Initial :=
-  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide⟩
+  ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by decide, by decide, rfl, rfl⟩
 
 /-- A host with a free slot opens one for the last fragment, at any time. -/
 theorem frag4b_opens (now : Nat) (q0 : State) (hheld : q0.held = none) (hre : q0.reasm = []) :

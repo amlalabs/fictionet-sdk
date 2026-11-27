@@ -33,7 +33,8 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
           host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
           host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
           host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.link_mtu6 dst src s4 k = ok from_ ∧
+          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6
+          host.link_mtu6 host.acquiring4 host.pmtu4 dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧
         (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
           ∀ e ∈ (s4.val.take host.v4_len.val).drop k.val,
@@ -82,7 +83,8 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
               redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
               redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
               groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-              groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6, link_mtu6 := host.link_mtu6 }
+              groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6,
+              link_mtu6 := host.link_mtu6, acquiring4 := host.acquiring4, pmtu4 := host.pmtu4 }
             c1.address src 0#u8 = ok nh := hnh
         rw [hnh', bind_ok, hnh_eq]; rfl
       | none =>
@@ -102,7 +104,8 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
                 redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
                 redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
                 groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-                groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6, link_mtu6 := host.link_mtu6 }
+                groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6,
+                link_mtu6 := host.link_mtu6, acquiring4 := host.acquiring4, pmtu4 := host.pmtu4 }
               c1.address src 0#u8 = ok nh := hnh
           rw [hnh', bind_ok, hnh_eq]
           simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hrec]
@@ -427,6 +430,9 @@ theorem v4_timed_out_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [hne0, Bool.and_true] at hmay
           cases hac_c : ac with
           | Ours => simp [isOurs, hac_c] at hmay
+          | Acquiring =>
+            exfalso; rw [hac_c] at hac_eq; revert hac_eq
+            split_ifs <;> intro h <;> cases h
           | Broadcast =>
             obtain ⟨_, hbi, _⟩ := hbc.mp hac_c
             rcases hbi with h1 | h2 | ⟨e, he, hp, hd⟩

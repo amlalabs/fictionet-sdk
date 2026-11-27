@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.AddressReport
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_add6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase

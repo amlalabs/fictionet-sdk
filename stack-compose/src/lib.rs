@@ -48,6 +48,7 @@
 //!     type Payload = Vec<u8>;
 //!     type Rows = Vec<Socket<Vec<Meta>, Vec<u8>>>;
 //!     type Addresses = fictionet_layer_udp::Addresses;
+//!     const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 //! }
 //!
 //! fn lower(_: Chain<Link<Arrays>, Ip<Packets>>) {}

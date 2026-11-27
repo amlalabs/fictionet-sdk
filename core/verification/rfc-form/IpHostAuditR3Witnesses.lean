@@ -1010,7 +1010,9 @@ theorem r3_c4_positive_frag_icmp4_echo_reply :
         ⟨source4 icmp4Frag0, destination4 icmp4Frag0, v4Protocol icmp4Frag0,
           v4Identification icmp4Frag0, rfl⟩,
         hfin, hlim, hreasm, hecn, rfl, rfl, hproto, hacc, hrecvIcmp,
-        initPaths, [], hAns, List.Forall₂.nil, by simp [qIcmp4abHeld, qIcmp4ab, initState]⟩
+        initPaths, [], hAns, List.Forall₂.nil, ?_⟩
+      have hk : icmpType (payload4 fullIcmp4Echo) ≠ 3 := by decide +kernel
+      simp [qIcmp4abHeld, qIcmp4ab, initState, Pmtu4Cache.observeIcmp, hk]
 
 /-- 16-byte ICMPv6 Echo Request (type 128, code 0, id 1, seq 1, 8-byte data). -/
 def icmp6EchoReqMsg : List UInt8 :=
@@ -2126,7 +2128,9 @@ theorem r3_c6_positive_reduced_pmtu_echo_reply_and_out :
         intro h; simp only [Icmp4HasError, dReq, h0] at h; omega
     refine ⟨hreqProto, hreqAcc, hrecvIcmp, pmtu576Paths, [], ⟨fun _ => ?_, fun h => absurd hiacc h⟩,
       List.Forall₂.nil,
-      by simp only [pmtu576State, initState, List.nil_append]⟩
+      by
+        have hk : icmpType (payload4 echoReq600) ≠ 3 := by rw [hreqPayload]; decide +kernel
+        simp [pmtu576State, initState, Pmtu4Cache.observeIcmp, hk]⟩
     refine ⟨dReq, hreqMean, ⟨fun _ => ?_, fun ⟨e, he⟩ => absurd he (hnoErrReq e)⟩⟩
     refine ⟨.echo 0#8 1#16 1#16 (List.replicate 572 0), some hostIp4,
       hreqIcmpMean, by rw [hdstReq]; exact specDest_hostIp4,
@@ -2837,7 +2841,7 @@ theorem r3_m2_positive_recv4_ts_false :
   have hdst : destination4 tsOverflowDatagram4 = hostIp4 := by
     unfold tsOverflowDatagram4 hostIp4; decide +kernel
   refine ⟨rfl, received4 testCfg tsOverflowDatagram4 .unicast (some hostIp4) [hostIp4],
-    ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
+    Or.inl ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
       by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
     (fun h => by omega),
     (fun h => absurd hacc.2.1 h.2.2.2),
@@ -2852,7 +2856,7 @@ theorem r3_m2_negative_recv4_ts_false_drop_rejected :
     unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
       ChecksumVerifies testCfg testCh tsOverflowDatagram4 hostIp4 dirBcast4
     decide +kernel
-  exact hrecv ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
+  exact hrecv.1 ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
     by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
 
 /-! ## R3-m4: `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
@@ -2946,8 +2950,9 @@ theorem hole_positive_frag4_held_and_releaseHeld :
     by decide +kernel, by simp [r4ab, r4a, hm, hf, hzero4a]⟩,
     Or.inr ⟨⟨16, zero4of testCfg frag4a .unicast, hfin⟩,
     by simp [q4abInit, q4aInit, hkeq]⟩⟩,
-    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, by simp [q4abInit], hfin,
+    ⟨rfl, r4ab, 16, zero4of testCfg frag4a .unicast, initPaths, initState.pmtu4, by simp [q4abInit], hfin,
       by simp [HeldReleased, Host.key4, q4abInit, initState],
+      by constructor <;> decide +kernel,
       by simp [q4abInit, initState]⟩, rfl⟩
 
 /-- Negative witness (a) (`releaseHeld` without upper release): `.releaseHeld t k`
@@ -2992,6 +2997,39 @@ theorem hole_negative_releaseHeld_wrong_key_rejected :
 #print axioms hole_positive_frag4_held_and_releaseHeld
 #print axioms hole_negative_releaseHeld_without_upper_release_rejected
 #print axioms hole_negative_releaseHeld_wrong_key_rejected
+
+/-- A Fragmentation Needed report quoting a local UDP datagram to the peer.
+The report lowers the observed IPv4 MTU from 1500 to 1200. -/
+private def fragNeededForPeer : List UInt8 :=
+  let quote := withChecksum
+    ([0x45, 0, 0x05, 0x78, 0, 0, 0x40, 0, 64, 17, 0, 0] ++ hostIp4 ++ peerIp4) 10
+  let message := withChecksum ([3, 4, 0, 0, 0, 0, 0x04, 0xb0] ++ quote) 2
+  withChecksum
+    ([0x45, 0, 0, 48, 0, 0, 0, 0, 64, 1, 0, 0] ++ peerIp4 ++ hostIp4) 10 ++ message
+
+private def ip4SizeQuery : PathKey := ⟨false, hostIp4, peerIp4, 0⟩
+
+private def observedFragNeeded : State :=
+  { initState with pmtu4 := initState.pmtu4.observeIcmp testCfg fragNeededForPeer .unicast }
+
+theorem ipv4_query_answers_the_learned_path_size :
+    Step testCfg testCh observedFragNeeded (.maxSizes ip4SizeQuery 1480 1180) observedFragNeeded :=
+  ⟨by unfold MaxSizesWithPmtu4 MaxSizes4; decide +kernel, rfl⟩
+
+theorem ipv4_query_rejects_the_stale_link_size :
+    ¬ ∃ q', Step testCfg testCh observedFragNeeded (.maxSizes ip4SizeQuery 1480 1480) q' := by
+  rintro ⟨q', h, _⟩
+  exact (by unfold MaxSizesWithPmtu4 MaxSizes4; decide +kernel : ¬ MaxSizesWithPmtu4 testCfg observedFragNeeded.paths
+    observedFragNeeded.pmtu4 ip4SizeQuery 1480 1480) h
+
+theorem ipv4_query_checks_the_destination_tag_in_a_shared_slot :
+    let k : PathKey := ⟨false, hostIp4, [192, 0, 2, 62], 0⟩
+    Step testCfg testCh observedFragNeeded (.maxSizes k 1480 1480) observedFragNeeded :=
+  ⟨by unfold MaxSizesWithPmtu4 MaxSizes4; decide +kernel, rfl⟩
+
+#print axioms ipv4_query_answers_the_learned_path_size
+#print axioms ipv4_query_rejects_the_stale_link_size
+#print axioms ipv4_query_checks_the_destination_tag_in_a_shared_slot
 
 #print axioms r3_c1_positive_frag4_first
 #print axioms r3_c1_positive_frag6_first
