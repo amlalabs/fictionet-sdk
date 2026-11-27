@@ -3290,4 +3290,177 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [hgm']
           split <;> rfl
 
+/-- The recorded current-round attempts cover the native counter and end at
+the time stored in the row. An observed previous cooldown predates that attempt. -/
+def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
+  let target := bytes4 row.address
+  let since : Nat := ((q.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
+  let attempts := (q.arp.asked.filter fun (entry : _root_.Link.Bytes × Nat) => decide (entry.1 = target ∧ since ≤ entry.2)).map Prod.snd
+  ∃ last : U64, row.asked = .At last ∧ attempts.getLast? = some last.val ∧
+    row.sent.val ≤ attempts.length ∧
+    (∀ expiry, (target, expiry) ∈ q.failed4 → expiry ≤ last.val)
+
+private theorem arpFailure_elapsed {row : Neighbour} {now when : U64}
+    (due : ArpFailureDue row now) (last : row.asked = .At when) : when.val + 1000 ≤ now.val := by
+  have spacedAt := due.2.2
+  rw [last] at spacedAt
+  unfold spaced at spacedAt
+  rw [when_elapsed_spec] at spacedAt
+  have waited : when.val + RETRY_MS.val ≤ now.val :=
+    of_decide_eq_true (Result.ok_injective spacedAt)
+  have duration : RETRY_MS.val = 1000 := by unfold RETRY_MS; rfl
+  simpa only [duration] using waited
+
+private theorem arpFailure_unicast {a : U32}
+    (ordinary : a ≠ core.num.U32.MAX ∧ a.val / 2 ^ 28 ≠ 14) :
+    bytes4 a ≠ [255, 255, 255, 255] ∧ _root_.Link.byteAt (bytes4 a) 0 / 16 ≠ 14 := by
+  refine ⟨?_, ?_⟩
+  · intro bytes
+    apply ordinary.1
+    apply bytes4_inj
+    rw [bytes]
+    decide
+  · rw [bytes4, byteAt_map]
+    change (Wire.byte (a.val / 256 ^ 3)).val / 16 ≠ 14
+    have bound : a.val < 2 ^ 32 := by
+      have h := a.hBounds
+      simpa [UScalarTy.numBits] using h
+    rw [Wire.byte_val, Nat.mod_eq_of_lt (by omega)]
+    have high : a.val / 256 ^ 3 / 16 = a.val / 2 ^ 28 := by omega
+    rw [high]
+    exact ordinary.2
+
+/-- One real failure scan update appends the IPv4 notice, cools exactly the
+selected slot, and advances the RFC failure record for the same next hop. -/
+theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {now : U64} {index : Nat} {before after : ArrayLink} {row : Neighbour}
+    (inv : StateInv c before q) (run : ArpFailureUpdate now index before after row)
+    (clock : before.now = now) (wanted : row.want = .Yes)
+    (history : ArpFailureAttemptHistory q row)
+    (table : ¬ ∃ ea ∈ q.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address) :
+    let target := bytes4 row.address
+    let cooldown := min (2 ^ 64 - 1) (q.arp.clock + 3000)
+    let q' : _root_.Link.Calls.State := { q with
+      failed4 := (target, cooldown) :: q.failed4.filter (fun entry => entry.1 != target)
+      nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target] } }
+    _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' ∧
+      StateInv c after q' ∧
+      (∃ cooled, after.neighbours.val[index]? = some cooled ∧ cooled.address = row.address ∧
+        cooled.kept = .Empty ∧ cooled.want = .No ∧ cooled.until.val = cooldown) ∧
+      (∀ j, j ≠ index → after.neighbours.val[j]? = before.neighbours.val[j]?) := by
+  intro target cooldown q'
+  let cooled : Neighbour :=
+    { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+  have inside := (List.getElem?_eq_some_iff.mp run.entry).1
+  have slot : after.neighbours.val[index]? = some cooled := by
+    rw [run.neighbours, List.getElem?_set_self inside]
+  have other j (different : j ≠ index) : after.neighbours.val[j]? = before.neighbours.val[j]? := by
+    rw [run.neighbours, List.getElem?_set_ne (Ne.symm different)]
+  have keptAt (j : Nat) (n : Neighbour) (read : after.neighbours.val[j]? = some n) (kept : n.kept ≠ .Empty) :
+      before.neighbours.val[j]? = some n := by
+    by_cases same : j = index
+    · subst j
+      rw [slot] at read
+      have eq := Option.some.inj read
+      subst n
+      exact (kept rfl).elim
+    · exact (other j same).symm.trans read
+  have oldMember (n : Neighbour) (member : n ∈ after.neighbours.val) (live : n.kept ≠ .Empty) :
+      n ∈ before.neighbours.val := by
+    obtain ⟨j, hj, found⟩ := List.getElem_of_mem member
+    exact List.mem_of_getElem? (keptAt j n ((List.getElem?_eq_some_iff).2 ⟨hj, found⟩) live)
+  have newMember (n : Neighbour) (member : n ∈ before.neighbours.val) (different : n ≠ row) :
+      n ∈ after.neighbours.val := by
+    obtain ⟨j, hj, found⟩ := List.getElem_of_mem member
+    have read : before.neighbours.val[j]? = some n := List.getElem?_eq_some_iff.mpr ⟨hj, found⟩
+    have neIndex : j ≠ index := by
+      intro same
+      subst j
+      exact different (Option.some.inj (read.symm.trans run.entry))
+    exact List.mem_of_getElem? ((other j neIndex).trans read)
+  have clockEq : q.arp.clock = now.val := inv.clock_eq.trans (congrArg UScalar.val clock)
+  have queued : q'.nd.owedUp =
+      (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 16).map readOwedUp := by
+    dsimp only [q']
+    rw [run.queue, List.map_append, ← inv.owed_up_eq]
+    rfl
+  have length : q.nd.owedUp.length = before.owed_up_len.val := by
+    rw [inv.owed_up_eq]
+    simp [ringElems]
+  obtain ⟨last, asked, latest, count, previous⟩ := history
+  have elapsed := arpFailure_elapsed run.due asked
+  have attempts : q.ArpRetriesExhausted target := by
+    refine ⟨?_, last.val, latest, ?_⟩
+    · have three : row.sent.val = 3 := by rw [run.due.2.1, ARP_ATTEMPTS]; rfl
+      simpa only [target, three] using count
+    · rwa [clockEq]
+  have noCooldown : ¬ q.ArpCoolingDown target := by
+    rintro ⟨expiry, found, live⟩
+    have prior := previous expiry found
+    omega
+  obtain ⟨notBroadcast, notMulticast⟩ := arpFailure_unicast
+    (inv.nb_want_unicast row (List.mem_of_getElem? run.entry) run.due.1 wanted)
+  have event : _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' := by
+    refine ⟨inv.bareIp_false, bytes4_length _, notBroadcast, notMulticast, noCooldown, attempts, table, ?_, rfl⟩
+    rw [inv.maxOwedUp_eq, length]
+    simp [Nat.not_le_of_lt run.room]
+  have bound : after.owed_up_len.val ≤ 16 := by rw [run.length]; have := run.room; omega
+  have start : after.owed_up_start = before.owed_up_start := by
+    conv_lhs => rw [run.fields]
+  have preserved : StateInv c after q' := by
+    rw [run.fields]
+    refine { inv with
+      nb_nodup := ?_
+      nb_resolved_in_table := ?_
+      table_in_nb := ?_
+      asked_bound := ?_
+      nb_asked_le := ?_
+      arp_due_bound := ?_
+      nb_want_unicast := ?_
+      owed_up_len_le := bound
+      owed_up_eq := by rw [← start]; exact queued }
+    · intro i j hi hj different n m nRead mRead nKept mKept
+      exact inv.nb_nodup i j hi hj different n m
+        (keptAt i n nRead nKept) (keptAt j m mRead mKept) nKept mKept
+    · intro n mem resolved live
+      have keeps : n.kept ≠ .Empty := by rw [resolved]; intro same; cases same
+      exact inv.nb_resolved_in_table n (oldMember n mem keeps) resolved live
+    · intro entry mem live
+      rcases inv.table_in_nb entry mem live with ⟨n, hn, resolved, eq, bounded, untilEq⟩ | withheld
+      · have different : n ≠ row := by
+          intro same
+          rw [same, run.due.1] at resolved
+          cases resolved
+        exact Or.inl ⟨n, newMember n hn different, resolved, eq, bounded, untilEq⟩
+      · exact Or.inr withheld
+    · intro old mem
+      rcases inv.asked_bound old mem with ⟨n, hn, kept, addr, a, hasked, htime⟩ | expired
+      · by_cases same : n = row
+        · subst n
+          right
+          rw [asked] at hasked
+          have eq : last = a := When.At.inj hasked
+          subst a
+          change old.2 + 1000 ≤ before.now.val
+          rw [clock]
+          omega
+        · exact Or.inl ⟨n, newMember n hn same, kept, addr, a, hasked, htime⟩
+      · exact Or.inr expired
+    · intro n mem askedAt readTime
+      rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at mem) with old | rfl
+      · exact inv.nb_asked_le n old askedAt readTime
+      · exact inv.nb_asked_le row (List.mem_of_getElem? run.entry) askedAt readTime
+    · intro nonempty n mem unresolved want
+      have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+      exact inv.arp_due_bound nonempty n (oldMember n mem keeps) unresolved want
+    · intro n mem unresolved want
+      have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+      exact inv.nb_want_unicast n (oldMember n mem keeps) unresolved want
+  refine ⟨event, preserved, ⟨cooled, slot, rfl, rfl, rfl, ?_⟩, other⟩
+  change (core.num.U64.saturating_add now UNREACHABLE_MS).val = cooldown
+  have duration : UNREACHABLE_MS.val = 3000 := by unfold UNREACHABLE_MS; rfl
+  simp only [u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
+
+#print axioms arpFailureUpdate_step
+
 end LinkLayerReceive
