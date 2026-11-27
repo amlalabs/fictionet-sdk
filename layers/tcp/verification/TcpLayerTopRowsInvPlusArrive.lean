@@ -4,7 +4,8 @@ import TcpLayerTopHandshakeArriveBase
 /-! # Carried arrivals
 
 The arrivals that keep the row table and their relation's witness: the path
-probe notice, the decoded group arrival and the segment that does not decode.
+probe notice, the decoded group arrival, the segment that does not decode and the
+ICMP error that matches no connection.
 Each `_records` form is the arrival's obligation at a named witness
 (`ArriveOblRecords`), from the step's `_with` form; each `_plus` form is the
 obligation over the carried relation (`ArriveOblPlus`).
@@ -161,6 +162,32 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     arrive_transport_group_records now eff proto dg src dst net bytes input seg H.toRel effVal
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due
 
+/-! ## An ICMP error that matches no connection -/
+
+theorem arrive_icmp_unmatched_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (hRel : TcpTopRel mem laws config key s l h)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
+    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff })
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) :=
+  arriveOblRecords_of_rowsKept
+    (arrive_icmp_unmatched_with now p e hRel icmp hrep hreads hrows hnb hdue)
+
+theorem arrive_icmp_unmatched_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
+    (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) :=
+  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    arrive_icmp_unmatched_records now p e H.toRel icmp hrep reads rows notBefore due
+
 end
 
 #print axioms arrive_probe_due_records
@@ -169,5 +196,7 @@ end
 #print axioms arrive_transport_discarded_same_plus
 #print axioms arrive_transport_group_records
 #print axioms arrive_transport_group_plus
+#print axioms arrive_icmp_unmatched_records
+#print axioms arrive_icmp_unmatched_plus
 
 end TcpLayerTopRowsInvPlusArrive
