@@ -16,8 +16,8 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.bound_to
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.octet
 public import FictionetLayerUdp.Groups.quoted_source_loop
 public import FictionetLayerUdp.Groups.quoted_destination_loop

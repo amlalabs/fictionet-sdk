@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.BootstrapRefusal
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -72,14 +72,9 @@ def Udp.permit_bootstrap
   Result ((core.result.Result Unit BootstrapRefusal) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let b ← memoryMemoryInst.BOOTSTRAP
-  let b1 ←
-    match b with
-    | Bootstrap.Off => ok true
-    | Bootstrap.Acquiring => ok false
-  if b1
-  then ok (core.result.Result.Err BootstrapRefusal.NotHere, self)
-  else
+  let b ← BootstrapMode.acquiring memoryMemoryInst self.bootstrap
+  if b
+  then
     let o ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
         self.rows «at»
@@ -89,9 +84,9 @@ def Udp.permit_bootstrap
       if s.port = 0#u16
       then ok (core.result.Result.Err BootstrapRefusal.NotBound, self)
       else
-        let b2 := core.option.Option.is_some s.address
-        let b3 := core.option.Option.is_some s.remote
-        if b2 || b3
+        let b1 := core.option.Option.is_some s.address
+        let b2 := core.option.Option.is_some s.remote
+        if b1 || b2
         then ok (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
         else
           let count ←
@@ -101,5 +96,6 @@ def Udp.permit_bootstrap
             Udp.permit_bootstrap_loop memoryMemoryInst self.rows «at» 
               s.port count 0#usize
           ok (r, { self with rows := t })
+  else ok (core.result.Result.Err BootstrapRefusal.NotHere, self)
 
 end fictionet_layer_udp

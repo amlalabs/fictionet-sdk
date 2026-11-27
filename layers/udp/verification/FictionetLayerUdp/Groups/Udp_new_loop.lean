@@ -6,8 +6,8 @@ public import FictionetLayerUdp.Groups.Queue_clear
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.Socket_close
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Layout
 public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
@@ -123,6 +123,7 @@ def Udp.new
                 memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
                   arenas.addresses
               let i ← source4_of host.source4 a1
+              let bm ← BootstrapMode.configured memoryMemoryInst
               ok (some
                 {
                   rows,
@@ -137,7 +138,8 @@ def Udp.new
                   send_error_at := 0#usize,
                   ephemeral_seed := host.ephemeral_seed,
                   ephemeral_binds := 0#u32,
-                  deferred_at := core.num.U64.MAX
+                  deferred_at := core.num.U64.MAX,
+                  bootstrap := bm
                 })
             else ok none
 

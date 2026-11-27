@@ -13,8 +13,8 @@ public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.Socket_copied
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_query
 public import FictionetLayerUdp.Groups.Udp_choose_source

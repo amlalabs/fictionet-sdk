@@ -9,8 +9,8 @@ public import FictionetLayerUdp.Groups.EPHEMERAL_MAX
 public import FictionetLayerUdp.Groups.EPHEMERAL_COUNT
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.bound_to
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -9,8 +9,8 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Socket
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_deferred_chosen
@@ -82,15 +82,20 @@ def Udp.unsendable
     | none => ok (self, false, false, false)
     | some m =>
       do
-      let b ← unspecified_source memoryMemoryInst m
-      if b
-      then
-        let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
-        ok (self, false, false, fits1)
-      else
-        let b1 ← Udp.held_source memoryMemoryInst self m
-        let b2 ← Udp.awaits_source memoryMemoryInst self m
-        ok (self, b1, b2, false)
+      let b ← unspecified_source memoryMemoryInst m self.bootstrap
+      let (b1, b2, b3) ←
+        if b
+        then
+          do
+          let fits1 ←
+            fits_family m.remote m.len self.size4_max self.size6_max
+          ok (false, false, fits1)
+        else
+          do
+          let b4 ← Udp.held_source memoryMemoryInst self m
+          let b5 ← Udp.awaits_source memoryMemoryInst self m
+          ok (b4, b5, false)
+      ok (self, b1, b2, b3)
   if waits
   then
     let self2 ←

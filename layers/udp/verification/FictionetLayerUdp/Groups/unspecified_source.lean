@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetLayerUdp.Groups.Bootstrap
+public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.memory_Memory
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +26,8 @@ namespace fictionet_layer_udp
 def unspecified_source
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (m : Meta) :
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (m : Meta)
+  (mode : BootstrapMode M) :
   Result Bool
   := do
   let b ←
@@ -38,11 +39,7 @@ def unspecified_source
       | SourceCheck.Unspecified => ok true
     | Entry.Datagram _ _ _ => ok false
   if b
-  then
-    let b1 ← memoryMemoryInst.BOOTSTRAP
-    match b1 with
-    | Bootstrap.Off => ok false
-    | Bootstrap.Acquiring => ok true
+  then BootstrapMode.acquiring memoryMemoryInst mode
   else ok false
 
 end fictionet_layer_udp
