@@ -1970,6 +1970,48 @@ theorem hard_icmp_close_spec {B E : Type}
 
 #print axioms hard_icmp_close_spec
 
+/-- The native aborted SYN-SENT row with its buffers cleared. -/
+def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
+    (reopen : conn.ReopenState) : conn.Conn B E :=
+  { row with
+    incarnation.state := .Closed
+    owes := false
+    incarnation.ack_owed := false
+    changed := true
+    incarnation.keep_alive_owed := .No
+    incarnation.cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
+    incarnation.timers := conn.Timers.NONE
+    incarnation.send := { row.send with fin := .None }
+    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
+    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize }
+    early := { row.early with len := 0#usize }
+    incarnation.keep_alive_at := seq.FAR
+    incarnation.user_timeout_at := seq.FAR
+    incarnation.tw_at_far := false
+    reopen := reopen }
+
+/-- Read the complete row written by a native SYN-SENT abort. -/
+theorem abort_syn_sent_exact {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (hst : row.state = .SynSent) (hrst : row.reset = .None) :
+    ∃ rs : conn.ReopenState, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧
+      user.Conn.abort bR bM eR eM row = ok (.Ok (), synSentAbortedRow row rs) ∧
+      ((synSentAbortedRow row rs).cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  unfold user.Conn.abort user.Conn.abort_refusal
+  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+  have unchanged : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
+    rw [← hst]
+  rw [unchanged]
+  obtain ⟨rs, closed, empty, run, shape, noDeferred, _, fromTw, _⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+  refine ⟨rs, empty, fromTw, ?_, ?_⟩
+  · rw [run, bind_ok, shape, hrst]
+    unfold ring.Ring.clear assemble.Runs.clear
+    simp only [bind_ok, synSentAbortedRow, hrst]
+  · rw [shape] at noDeferred
+    exact noDeferred
+
 theorem abort_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2010,20 +2052,12 @@ theorem abort_syn_sent_spec {B E : Type}
       row2.sacked = row.sacked ∧
       (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row2.cold_mask = (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
-  unfold user.Conn.abort user.Conn.abort_refusal
-  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  have hrow_id : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
-    rw [← hst]
-  rw [hrow_id]
-  obtain ⟨rs, closed, -, hcr, hclosed, hcm0, -, -, -⟩ :=
-    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
-  rw [hclosed] at hcm0
-  rw [hcr, bind_ok, hclosed, hrst]
-  unfold ring.Ring.clear assemble.Runs.clear
-  simp only [bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  obtain ⟨rs, _, _, run, noDeferred⟩ := abort_syn_sent_exact bR bM eR eM row hst hrst
+  exact ⟨synSentAbortedRow row rs, run, rfl, rfl, rfl, hrst, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    hcm0, rfl⟩
+    noDeferred, rfl⟩
+
+#print axioms abort_syn_sent_exact
 
 /-! ## `upsertReport` coalescing spec for `.icmp` -/
 
