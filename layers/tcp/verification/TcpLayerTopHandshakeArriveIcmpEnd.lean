@@ -13,6 +13,8 @@ import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopDataProcTail
+import TcpLayerTopRouteFree
+import TcpLayerTopTimersTickRecordInputs
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -3265,7 +3267,8 @@ private theorem selected_too_big_native_effect {B E : Type}
     after.agreed = reduced.agreed ∧ after.send_cold = reduced.send_cold ∧
     after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) ∧
     after.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
-    after.congestion.ssthresh = row.congestion.ssthresh := by
+    after.congestion.ssthresh = row.congestion.ssthresh ∧
+    after.congestion.mss.val ≤ row.congestion.mss.val := by
   obtain ⟨computed, run, observed⟩ := path_mtu_exact_spec bR bM eR eM row mtu total ihl
   have same := ok_inj (run.symm.trans path)
   subst computed
@@ -3273,13 +3276,14 @@ private theorem selected_too_big_native_effect {B E : Type}
       reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
       (row.owes = true → reduced.owes = true) ∧
       reduced.congestion.cwnd = row.congestion.cwnd ∧
-      reduced.congestion.ssthresh = row.congestion.ssthresh := by
+      reduced.congestion.ssthresh = row.congestion.ssthresh ∧
+      reduced.congestion.mss.val ≤ row.congestion.mss.val := by
     rcases observed with rfl | ⟨_, _, write⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, rfl, rfl⟩
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, keepOwed, shape⟩ := write
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, rfl, rfl, Nat.le_refl _⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, mssBound, _, _, keepOwed, shape⟩ := write
       rw [shape]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed, rfl, rfl⟩
-  obtain ⟨reports, state, ends, send, soft, owes, window, threshold⟩ := stable
+      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed, rfl, rfl, mssBound⟩
+  obtain ⟨reports, state, ends, send, soft, owes, window, threshold, mssBound⟩ := stable
   refine ⟨observed, ?_⟩
   split at capped
   · rename_i adjusted
@@ -3295,10 +3299,10 @@ private theorem selected_too_big_native_effect {B E : Type}
           Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_of_lt smaller))
         _ = row.congestion.cwnd.val := by
           rw [Nat.mul_comm, Nat.mul_div_cancel_left _ positive, window]
-    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold⟩
+    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold, mssBound⟩
   · subst after
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
-      by rw [window], threshold⟩
+      by rw [window], threshold, mssBound⟩
 
 private theorem congestion_record_after_path_reduction {M : Type}
     (cfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry M))
@@ -3340,6 +3344,94 @@ private theorem congestion_record_after_path_reduction {M : Type}
     have same := Option.some.inj (known.symm.trans previousAt)
     subst old
     exact Or.inl smss
+
+private theorem path_reduction_congestion_trace {Secret M : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (reopened : Bool) (t limit : Nat) (ie : IcmpError M)
+    (previous current : CongestionVars)
+    (before : congestionNow tr = some previous)
+    (window : current.cwnd ≤ previous.cwnd)
+    (time : ∀ entry ∈ tr, entry.time ≤ t)
+    (record : CongestionRecordOk (cfgOf secret) net a
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) current)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened)
+    (pending : NoPendingEndpointObligations cfg a
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened ∧
+    NoPendingEndpointObligations cfg a
+      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened := by
+  let path : List (Entry M) := tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]
+  have pathLength : path.length = tr.length + 2 := by simp [path]
+  have afterIcmp : path = (tr ++ [.icmp t ie]) ++ [.wire (.pathMtuReduced t limit)] := by
+    simp [path, List.append_assoc]
+  have lastWire : path[tr.length + 1]? = some (.wire (.pathMtuReduced t limit)) := by
+    rw [afterIcmp, List.getElem?_append_right (by simp)]
+    simp
+  have earlierBurst (j : Nat) (x : Rx) (m : RecvMore)
+      (received : path[j]? = some (.received x m)) : reactionEnd path j < path.length := by
+    have index := (List.getElem?_eq_some_iff.mp received).1
+    have earlier : j < tr.length + 1 := by
+      by_contra late
+      have same : j = tr.length + 1 := by omega
+      rw [same, lastWire] at received
+      cases received
+    have stop := TcpLayerTopDataRfcReactTrace.reactionEnd_le_of_nonReaction earlier lastWire rfl
+    omega
+  have prior : congestionNow path = some previous := by
+    rw [afterIcmp, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+      (fun _ _ h => by cases h)]
+    exact (TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong tr (.icmp t ie)
+      (fun _ _ h => by cases h)).trans before
+  refine ⟨?_, TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction pending rfl⟩
+  rcases pending with ⟨reset, close, _, report, closeCall, r2, _, _, _, _, userTo, _⟩
+  apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
+    (e := .congestion t current)
+  · exact Or.inr (Or.inl ⟨t, current, rfl⟩)
+  · exact trace
+  · intro entry member
+    change entry ∈ path at member
+    rcases List.mem_append.mp member with member | member
+    · exact time entry member
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> exact Nat.le_refl _
+  · intro i last
+    exact ⟨fun x m found action => False.elim (by have := reset i x m found action; omega),
+      fun time cause found finished => False.elim (by have := close i time cause found finished; omega)⟩
+  · intro i time ic last found soft flight enabled
+    have := report i time ic found soft flight enabled
+    omega
+  · intro i time last found y earliest retries bound reached unanswered
+    have := r2 i time found y earliest retries bound reached unanswered
+    omega
+  · exact closeCall
+  · exact userTo
+  · intro i time last found _
+    have pathClosed : path[i]? = some (.wire (.closed time .timeout)) := found
+    change i + 1 = path.length at last
+    have tailIndex : i = tr.length + 1 := by omega
+    rw [tailIndex, lastWire] at pathClosed
+    cases pathClosed
+  · intro time sample impossible
+    cases impossible
+  · intro time vars same
+    cases same
+    exact record
+  · intro time vars same i j seg more rx info _ _ _ found endAt _ _
+    exact False.elim (Nat.ne_of_lt (earlierBurst j rx info found) endAt)
+  · intro time vars same i x m _ _ _ _ _ _ old known
+    cases same
+    have eq := Option.some.inj (known.symm.trans prior)
+    subst old
+    exact Nat.le_trans window (Nat.le_add_right _ _)
+  · intro time vars same i j seg more rx info _ _ _ k _ _ _ _ _ x m found endAt _ _
+    exact False.elim (Nat.ne_of_lt (earlierBurst j x m found) endAt)
+  · intro time ipv6 kind code impossible
+    cases impossible
+  · intro time kind impossible
+    cases impossible
 
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3936,15 +4028,16 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
                             rfl rfl rfl rfl (fun _ => rfl)
                         · rwa [capped]
-                      have controlBounds (complete : 8 ≤ (tcpErroredOf e).control.bytes.length) :
+                      have originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length := by
+                        rw [← horig_read]
+                        simpa only [tcpOcts, List.length_map] using Nat.le_trans (by decide : 4 ≤ 20) hqe_len
+                      have quoteBounds : e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
+                        by_contra invalid
+                        rw [hq_val, ite_eq_right invalid] at hq_ge8
+                        simp at hq_ge8
+                      have controlBounds :
                           e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
-                        have bounds := hbs_bounds hbs_ge2
-                        have span : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
-                          ⟨by omega, bounds.2⟩
-                        rw [← hbs_read] at complete
-                        simp only [tcpOcts, List.length_map, hbs_shape, ite_eq_left span,
-                          List.slice, List.length_take, List.length_drop] at complete
-                        exact ⟨by omega, bounds.2⟩
+                        exact ⟨(horig_full hqe_len).1.trans quoteBounds.1, quoteBounds.2⟩
                       by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
                           else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
                       · have unchanged := path_mtu_below_floor
@@ -3966,33 +4059,31 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           · simp [IcmpError.soft, hv6, ← hkind_eq, ← hcode_eq, kind, code]
                         have noFeedback : ∀ a pre limit, (tcpErroredOf e).pathMtuFeedback a pre limit = none := by
                           intro a pre limit
-                          by_cases long : 8 ≤ (tcpErroredOf e).control.bytes.length
-                          · have native := icmp_reading_mtu_wire e msg v6 mtu hmsg (controlBounds long) hreading
-                            cases family : v6
-                            · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
-                                simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
-                              have wire : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := by
-                                simpa only [family, Bool.false_eq_true, ↓reduceIte] using native.symm
-                              apply icmpPathMtuFeedback_ipv4_explicit_none _ _ _ _ family
-                              · rw [wire]
-                                intro value
-                                exact rejected.1 (UScalar.eq_of_val_eq value)
-                              · left
-                                rw [wire]
-                                have belowNative := rejected.2
-                                change mtu.val < icmp.MTU_MIN_V4.val at belowNative
-                                rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at belowNative
-                                exact belowNative
-                            · have rejected : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
-                              have wire : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := by
-                                simpa only [family, ↓reduceIte] using native.symm
-                              apply icmpPathMtuFeedback_ipv6_none _ _ _ _ family
-                              left
+                          have native := icmp_reading_mtu_wire e msg v6 mtu hmsg controlBounds hreading
+                          cases family : v6
+                          · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
+                              simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
+                            have wire : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := by
+                              simpa only [family, Bool.false_eq_true, ↓reduceIte] using native.symm
+                            apply icmpPathMtuFeedback_ipv4_explicit_none _ _ _ _ family
+                            · rw [wire]
+                              intro value
+                              exact rejected.1 (UScalar.eq_of_val_eq value)
+                            · left
                               rw [wire]
-                              change mtu.val < icmp.MTU_MIN_V6.val at rejected
-                              rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
-                              exact rejected
-                          · simp [IcmpError.pathMtuFeedback, long, guard, Option.bind]
+                              have belowNative := rejected.2
+                              change mtu.val < icmp.MTU_MIN_V4.val at belowNative
+                              rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at belowNative
+                              exact belowNative
+                          · have rejected : mtu < icmp.MTU_MIN_V6 := by simpa only [family, ↓reduceIte] using below
+                            have wire : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := by
+                              simpa only [family, ↓reduceIte] using native.symm
+                            apply icmpPathMtuFeedback_ipv6_none _ _ _ _ family
+                            left
+                            rw [wire]
+                            change mtu.val < icmp.MTU_MIN_V6.val at rejected
+                            rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at rejected
+                            exact rejected
                         refine arrive_icmp_matched_quiet now eff p e at_ row msg v6 row.changed row.soft_error
                           hRel heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
                           (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_
@@ -4076,29 +4167,139 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         let pathCap := TcpLayerTopRowPath.cfgPath config.receive_bytes key
                           (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen
                         have explicitTrace
-                            (complete : 8 ≤ (tcpErroredOf e).control.bytes.length)
                             (nonzero : mtu ≠ 0#u32)
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap) :=
                           TcpLayerTopRowPathNative.explicit_reduction_trace_of_path_cut
                             config.receive_bytes key matchedPath pathCong hft livePath networkRead
                             t e msg v6 mtu qtl qihl nonzero path cut trace noPending traceTime
-                            hmsg (controlBounds complete) hreading rfl networkFamily hproto6 flight
+                            hmsg controlBounds hreading rfl networkFamily hproto6 flight
                             matchedPath.not_ended matchedPath.not_awaiting_rst matchedPath.not_pending_abort
                             lastAckLive timeWaitLive
                         have legacyTrace
-                            (complete : 8 ≤ (tcpErroredOf e).control.bytes.length)
                             (ipv4 : v6 = false) (zero : mtu = 0#u32)
-                            (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap) :=
                           TcpLayerTopRowPathNative.legacy_reduction_trace_of_path_update
                             config.receive_bytes key matchedPath pathCong hft livePath networkRead
                             (selectedIPv4 ipv4) t e msg qtl qihl (by simpa only [zero] using path)
-                            (Or.inr cut) trace noPending traceTime hmsg (controlBounds complete)
-                            (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight header
+                            (Or.inr cut) trace noPending traceTime hmsg controlBounds
+                            (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight originalComplete
                             (legacyQuote ipv4).1 matchedPath.not_ended matchedPath.not_awaiting_rst
                             matchedPath.not_pending_abort lastAckLive timeWaitLive
+                        have congestionAfterReduction (reported : U32)
+                            (written : PathMtuWrite row reduced reported.val
+                              (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
+                            (establishedRow : established incPath.agreed incPath.proto = true) :
+                            ∃ current, CongestionRecordOk (tcpLocalConfigOf config.receive_bytes key)
+                              net incPath.agreed
+                              (entries incPath.log ++ [.icmp t (tcpErroredOf e),
+                                .wire (.pathMtuReduced t
+                                  (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))]) current ∧
+                              current.cwnd = row1.congestion.cwnd.val ∧
+                              current.ssthresh = row1.congestion.ssthresh.val ∧
+                              current.smss = row1.congestion.mss.val := by
+                          obtain ⟨⟨previous, seen, oldWindow, oldThreshold, oldMss⟩, _⟩ :=
+                            matchedPath.cong_sync hft establishedRow
+                          obtain ⟨_, _, _, _, _, _, _, _, sameMss, _, window, threshold, mss⟩ := nativeEffect
+                          have routes := TcpLayerTopRouteFree.routeFree_of_kept
+                            clockedRel.kept.below clockedRel.kept.above pathReads
+                            matchedPath.in_names incPath recorded
+                          have notSynSent := TcpLayerTopTimersTickRecordInputs.not_synSent_of_established
+                            matchedPath establishedRow
+                          have cap := TcpLayerTopRowPathNative.RowPathCong.cap_after_write
+                            matchedPath pathCong routes hft livePath notSynSent establishedRow
+                            config.receive_bytes key net networkRead written t (tcpErroredOf e)
+                          let current : CongestionVars :=
+                            { previous with
+                              cwnd := row1.congestion.cwnd.val,
+                              ssthresh := row1.congestion.ssthresh.val,
+                              smss := row1.congestion.mss.val }
+                          refine ⟨current, ?_, rfl, rfl, rfl⟩
+                          exact congestion_record_after_path_reduction
+                            (tcpLocalConfigOf config.receive_bytes key) net incPath.agreed
+                            (entries incPath.log) t
+                            (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) (tcpErroredOf e)
+                            previous current seen
+                            (by simpa only [current, oldWindow] using window)
+                            (by simpa only [current, oldThreshold, threshold] using
+                              Nat.le_refl row.congestion.ssthresh.val)
+                            (by simpa only [current, sameMss] using cap)
+                            (by simpa only [current, oldMss] using mss)
+                        let reductionLog (reported : U32) :=
+                          entries incPath.log ++ [.icmp t (tcpErroredOf e),
+                            .wire (.pathMtuReduced t
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))]
+                        have reducingTrace
+                            (cut : min reduced.send_cold.path_mss.val pathCap <
+                              min row.send_cold.path_mss.val pathCap) :
+                            ∃ reported : U32,
+                              PathMtuWrite row reduced reported.val
+                                (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
+                              EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                                tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened ∧
+                              NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
+                                (reductionLog reported) incPath.start.isReopened := by
+                          have ipHeader : TcpLayerTopRowPathNative.rowIpHeader row = if v6 then 40 else 20 := by
+                            cases network : row.ends.network with
+                            | V4 _ _ =>
+                              have family : v6 = false := by
+                                simpa only [network, quotedNetworkIpv6] using selectedFamily.symm
+                              simp [TcpLayerTopRowPathNative.rowIpHeader, TcpLayerTopRowPath.rowIpVersion,
+                                network, family]
+                            | V6 _ _ =>
+                              have family : v6 = true := by
+                                simpa only [network, quotedNetworkIpv6] using selectedFamily.symm
+                              simp [TcpLayerTopRowPathNative.rowIpHeader, TcpLayerTopRowPath.rowIpVersion,
+                                network, family]
+                          by_cases zero : mtu = 0#u32
+                          · have ipv4 : v6 = false := by
+                              cases family : v6
+                              · rfl
+                              · exfalso
+                                apply below
+                                simp only [family, ↓reduceIte, zero]
+                                unfold icmp.MTU_MIN_V6
+                                decide
+                            have header : TcpLayerTopRowPathNative.rowIpHeader row = 20 := by
+                              simpa only [ipv4, Bool.false_eq_true, ↓reduceIte] using ipHeader
+                            obtain ⟨reported, _, written, nextTrace, nextPending⟩ :=
+                              legacyTrace ipv4 zero cut
+                            exact ⟨reported, by simpa only [header] using written,
+                              by simpa only [reductionLog, header] using nextTrace,
+                              by simpa only [reductionLog, header] using nextPending⟩
+                          · obtain ⟨written, nextTrace, nextPending⟩ := explicitTrace zero cut
+                            exact ⟨mtu, written, by simpa only [reductionLog, ipHeader] using nextTrace,
+                              by simpa only [reductionLog, ipHeader] using nextPending⟩
+                        have traceAfterReduction (reported : U32)
+                            (written : PathMtuWrite row reduced reported.val
+                              (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
+                            (establishedRow : established incPath.agreed incPath.proto = true)
+                            (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                              tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened)
+                            (pathPending : NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
+                              (reductionLog reported) incPath.start.isReopened) :
+                            ∃ current : CongestionVars,
+                              current.cwnd = row1.congestion.cwnd.val ∧
+                              current.ssthresh = row1.congestion.ssthresh.val ∧
+                              current.smss = row1.congestion.mss.val ∧
+                              EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                                tcpEndpointConfig incPath.agreed
+                                (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened ∧
+                              NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
+                                (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened := by
+                          obtain ⟨current, conformance, cwnd, ssthresh, smss⟩ :=
+                            congestionAfterReduction reported written establishedRow
+                          obtain ⟨⟨previous, seen, oldWindow, _, _⟩, _⟩ :=
+                            matchedPath.cong_sync hft establishedRow
+                          obtain ⟨_, _, _, _, _, _, _, _, _, _, window, _, _⟩ := nativeEffect
+                          exact ⟨current, cwnd, ssthresh, smss,
+                            path_reduction_congestion_trace (tcpLocalConfigOf config.receive_bytes) key net
+                              0 tcpEndpointConfig incPath.agreed (entries incPath.log)
+                              incPath.start.isReopened t (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                              (tcpErroredOf e) previous current seen
+                              (by simpa only [cwnd, oldWindow] using window)
+                              traceTime conformance pathTrace pathPending⟩
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
