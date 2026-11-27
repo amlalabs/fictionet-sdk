@@ -104,6 +104,11 @@ def MaxSizesWithPmtu4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache
   MaxSizes4 { cfg with mtu4 := cache.limit (paths.sendLimit cfg k) (addr4 k.destination),
                        discover4 := false } paths k false mmsR mmsS
 
+/-- Send admission uses the observed IPv4 PMTU when the host does not probe. -/
+def sendLimit4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache) (req : Send) : Nat :=
+  let limit := paths.sendLimit cfg (sendKey req)
+  if cfg.discover4 then limit else cache.limit limit (addr4 req.destination)
+
 /-- A verified Fragmentation Needed quote can update the path to the
 quoted destination. Other ICMP messages leave the transport size cache alone. -/
 def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig)
@@ -774,7 +779,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .send4 now clockMs req r frames u, q' =>
       r ≠ .localError ∧
-        ∃ paths, Ipv4Send cfg q.paths now clockMs req r paths ∧ HandsLink4 cfg r frames ∧
+        ∃ paths, Ipv4SendAtLimit cfg q.paths now clockMs req (sendLimit4 cfg q.paths q.pmtu4 req) r paths ∧
+          HandsLink4 cfg r frames ∧
           SendResultUp4 cfg q.paths clockMs req r u ∧
           let added := match r with
             | .sent _ (d0 :: _) => [(now, d0)]
