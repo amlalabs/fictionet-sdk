@@ -1111,10 +1111,10 @@ theorem runs_reached_total_spec (lwE : PoolProofs.Lawful eR eM) (r : assemble.Ru
       have hap := hok.apart (j + gone.val) (by omega)
       have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
       rw [he1, he2]; simpa [hidx] using hap
-  have hinv' : TcpLayerSackInv.RunsInv lwE { rows := back s1, len := left } end_.val hi := by
+  have hinv' : TcpLayerSackInv.RunsInv lwE { r with rows := back s1, len := left } end_.val hi := by
     apply TcpLayerSackInv.sliceRunsOk_to_runsInv
     simpa [hs1_view] using hsok'
-  refine ⟨end_, { rows := back s1, len := left }, ?_, hend_ge, hend_hi, by dsimp only; omega, hinv', by dsimp only; rw [hs1_view]; exact hs1len⟩
+  refine ⟨end_, { r with rows := back s1, len := left }, ?_, hend_ge, hend_hi, by dsimp only; omega, hinv', by dsimp only; rw [hs1_view]; exact hs1len⟩
   simp only [hmut, bind_ok, uncurry_apply_pair, hloop, hrem_ok]
 
 /-- Read the row after joining the held text, before any stored FIN is taken. -/
@@ -3345,7 +3345,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           change next1.val = s2.recv.next.val + 1 at hnxt1v
           have hnext1_le : next1.val ≤ s2.recv.edge.val := by omega
           have hcms_zero_early : ∀ (x : conn.Conn B E),
-              x.early = { s2.early with len := 0#usize } →
+              x.early = { s2.early with len := 0#usize, dropped := 0#u64 } →
               (lwE.view x.early.rows).length = (lwE.view c.early.rows).length ∧
               TcpLayerSackInv.RunsInv lwE x.early x.recv.next.val
                 (min x.recv.edge.val (x.recv.next.val + ((lwB.view x.recv_buffer.storage).length - x.recv_buffer.len.val))) := by
@@ -3358,7 +3358,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
               (x.state = .CloseWait ∨ x.state = .Closing ∨ x.state = .TimeWait) →
               x.tos = s2.tos → x.hop_limit = s2.hop_limit → x.ecn = s2.ecn →
               x.agreed = s2.agreed → x.send_cold = s2.send_cold → x.congestion = s2.congestion →
-              x.send = s2.send → x.early = { s2.early with len := 0#usize } →
+              x.send = s2.send → x.early = { s2.early with len := 0#usize, dropped := 0#u64 } →
               x.settings.algorithm = s2.settings.algorithm →
               x.sacked = s2.sacked → x.reopen.from_tw = s2.reopen.from_tw →
               x.retrans = s2.retrans → x.recv_cold = s2.recv_cold → x.cold_mask = cm3 →
@@ -3383,7 +3383,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             have hs3_fields : s3.state = .CloseWait ∧ ColdMaskSound s3 ∧
                 (s3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                 s3.recv = { s2.recv with next := next1, fin := true } ∧
-                s3.early = { s2.early with len := 0#usize } ∧
+                s3.early = { s2.early with len := 0#usize, dropped := 0#u64 } ∧
                 s3.recv_buffer = s2.recv_buffer ∧ s3.send_buffer = s2.send_buffer ∧ s3.sacked = s2.sacked := by
               cases hid : s2.idle with
               | Off =>
@@ -3409,7 +3409,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             have hs3_fields : s3.state ≠ .Closed ∧ s3.state ≠ .SynReceived ∧ ColdMaskSound s3 ∧
                 (s3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                 s3.recv = { s2.recv with next := next1, fin := true } ∧
-                s3.early = { s2.early with len := 0#usize } ∧
+                s3.early = { s2.early with len := 0#usize, dropped := 0#u64 } ∧
                 s3.recv_buffer = s2.recv_buffer ∧ s3.send_buffer = s2.send_buffer ∧ s3.sacked = s2.sacked := by
               cases hfin : s2.send.fin with
               | None | Queued =>
