@@ -1250,40 +1250,55 @@ theorem reopenCarried_transport {M : Type}
     (old : List (Ev M)) (y : Rx) (m : RecvMore) (p : RtoProfile) (a : Agreed) :
     let tr := entries (reopenCarried old y m)
     sendStream tr = [] ∧ urgentEndOffset tr = none ∧
-      rtoAfter p a tr = { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } := by
+      rtoAfter p a tr = { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } ∧
+      receivedStream tr = [] ∧ sentNew a tr = 0 := by
   let seed : RtoState := { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false }
   let urgent : Option Nat → List (Entry M) × Entry M → Option Nat := fun acc pe =>
     match pe.2 with
     | .user _ (.send d true _) => some (written pe.1 + d.length)
     | _ => acc
+  let sent : List (Entry M) × Entry M → Nat := fun pe => match pe.2 with
+    | .sent x _ => newOctets a (proj pe.1) x.seg
+    | _ => 0
   change sendStream (entries (reopenCarried old y m)) = [] ∧
     (prefixes (entries (reopenCarried old y m))).foldl urgent none = none ∧
-    (prefixes (entries (reopenCarried old y m))).foldl (rtoStep p a) seed = seed
+    (prefixes (entries (reopenCarried old y m))).foldl (rtoStep p a) seed = seed ∧
+    receivedStream (entries (reopenCarried old y m)) = [] ∧
+    ((prefixes (entries (reopenCarried old y m))).map sent).sum = 0
   have neutral (pre : List (Entry M)) (e : Entry M)
       (quiet : e.setting = true ∨ e = .received y m) :
-      sendStream [e] = [] ∧ urgent none (pre, e) = none ∧ rtoStep p a seed (pre, e) = seed := by
+      sendStream [e] = [] ∧ urgent none (pre, e) = none ∧ rtoStep p a seed (pre, e) = seed ∧
+      receivedStream [e] = [] ∧ sent (pre, e) = 0 := by
     rcases quiet with hs | rfl
     · cases e with
-      | user _ call => cases call <;> first | exact ⟨rfl, rfl, rfl⟩ | cases hs
+      | user _ call => cases call <;> first | exact ⟨rfl, rfl, rfl, rfl, rfl⟩ | cases hs
       | _ => cases hs
-    · exact ⟨rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have collect (es : List (Entry M)) (quiet : ∀ e ∈ es, e.setting = true ∨ e = .received y m) :
       ∀ pre, sendStream es = [] ∧ (prefixesAux pre es).foldl urgent none = none ∧
-        (prefixesAux pre es).foldl (rtoStep p a) seed = seed := by
+        (prefixesAux pre es).foldl (rtoStep p a) seed = seed ∧
+        receivedStream es = [] ∧ ((prefixesAux pre es).map sent).sum = 0 := by
     induction es with
-    | nil => intro _; exact ⟨rfl, rfl, rfl⟩
+    | nil => intro _; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     | cons e es ih =>
       intro pre
       have previous := ih (fun e he => quiet e (List.mem_cons_of_mem _ he)) (pre ++ [e])
       have current := neutral pre e (quiet e List.mem_cons_self)
-      refine ⟨?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · have joined : sendStream ([e] ++ es) = sendStream [e] ++ sendStream es := by
           unfold sendStream
           rw [List.filterMap_append, List.flatten_append]
         change sendStream ([e] ++ es) = []
         simp only [joined, current.1, previous.1, List.nil_append]
       · simp only [prefixesAux, List.foldl_cons, current.2.1, previous.2.1]
-      · simp only [prefixesAux, List.foldl_cons, current.2.2, previous.2.2]
+      · simp only [prefixesAux, List.foldl_cons, current.2.2.1, previous.2.2.1]
+      · have joined : receivedStream ([e] ++ es) = receivedStream [e] ++ receivedStream es := by
+          unfold receivedStream
+          rw [List.filterMap_append, List.flatten_append]
+        change receivedStream ([e] ++ es) = []
+        simp only [joined, current.2.2.2.1, previous.2.2.2.1, List.nil_append]
+      · simp only [prefixesAux, List.map_cons, List.sum_cons, current.2.2.2.2,
+          previous.2.2.2.2, Nat.zero_add]
   exact collect _ (fun _ => reopenCarried_entry old y m) []
 
 /-- The actual carried log preserves old setting times and adds the accepted SYN. -/
