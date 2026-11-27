@@ -263,7 +263,8 @@ theorem auth_node (hlaw : DnsResponderArena.MemoryLawful MI)
   by_cases hsel : DnsResponderLookupAuth.SelFrom MI s z rp.qtype m 0
   · exact absurd (DnsResponderLookupAuth.node_sel MI hlaw (hW.head MI).toInv z at_ len m hW.named.1
       hW.named.2.2 hsel hnode L hb) hne
-  · have hneg := DnsResponderLookupAbsentDone.node_soa MI hlaw hW.ainv.good z at_ len m hW.named.1 hW.named.2.2
+  · have hneg := DnsResponderLookupAbsentDone.node_soa MI hlaw hW.ainv.good (rp := { rp with aa := first || rp.aa })
+      z at_ len m hW.named.1 hW.named.2.2
       (fun j hj y hy hjz hs he => hsel ⟨j, hj, Nat.zero_le _, y, hy, hjz, hs, he⟩) hnode
     exact authEnd_neg MI hlaw hW hzl hzc (negCall_of MI (hW.head MI) hneg) (Or.inr ⟨rfl, hE hsel⟩) L hb
 
@@ -647,7 +648,7 @@ theorem auth_walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     (hf : DnsResponderLookupNegative.Follows MI ask s rp at_ len first s' rp') :
     ∀ V A m, WalkInv MI config held Zs q qn V A m first s rp at_ len → Kinds Zs qn A → (first = true → A = []) →
       ∀ L, Built MI s' rp' L → L.ns ≠ [] →
-        ∃ V' A' m' first' (s0 : responder.Server M Z R B O S X) (rp0 : responder.write.Reply) (at0 len0 : Usize),
+        ∃ (V' : List Dns.Name) (A' : List Dns.RR) (m' : Dns.Name) (first' : Bool) (s0 : responder.Server M Z R B O S X) (rp0 : responder.write.Reply) (at0 len0 : Usize),
           WalkInv MI config held Zs q qn V' A' m' first' s0 rp0 at0 len0 ∧ Kinds Zs qn A' ∧
           (first' = true → A' = []) ∧ L.an = A' ∧ AuthEnd Zs qn m' rp' L := by
   induction hf with
@@ -692,7 +693,8 @@ theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
       (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
     ⟨I0, rfl, hrc0, hn0, hkind, hclass, fun _ => ⟨rfl, eqv_refl _⟩, fun h => (by cases h), fun v hv => (by cases hv),
       fun x hx => (by cases hx), fun x hx => (by cases hx), fun _ _ x hx => (by cases hx),
-      fun _ _ => Dns.AnswerName.question q.qname (eqv_refl _), fun v hv => (by cases hv), fun h => by cases h⟩
+      fun _ _ => Dns.AnswerName.question q.qname (eqv_refl _), fun v hv => (by cases hv), (fun h => by cases h),
+      DnsResponderLookupChain.followedChain_nil q⟩
   obtain ⟨V', A', m', first', s0, rp0, at0, len0, hW', hK', hA0', hLA, hcl, hend⟩ :=
     auth_walk MI hlaw hq1 ask hF [] [] q.qname hW (fun x hx => by cases hx) (fun _ => rfl) L hb hne
   have hnt : rp1.rcode = responder.write.NOERROR → End (dataOf MI (staged0 s t)).zones q m' →
