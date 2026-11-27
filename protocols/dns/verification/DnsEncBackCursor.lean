@@ -434,17 +434,20 @@ ends inside the octets, at or after the end it was given. -/
 theorem name_loop_end (bytes : Slice U8) (ch : dns_message.Chains) (i : Usize) :
     ∀ (c : dns_message.Cursor) (end0 : Usize),
       Ok (dns_message.Pieces.name_loop c bytes ch i end0) (fun r =>
-        end0.val ≤ c.at.val → end0.val ≤ bytes.val.length → ∀ x, r.1 = .Ok (some x) →
-          ∃ e' : Usize, x = .Bytes ⟨i, e'⟩ ∧ end0.val ≤ e'.val ∧ e'.val ≤ bytes.val.length) := by
+        r.1 ≠ .Ok none ∧
+        (end0.val ≤ c.at.val → end0.val ≤ bytes.val.length → ∀ x, r.1 = .Ok (some x) →
+          ∃ e' : Usize, x = .Bytes ⟨i, e'⟩ ∧ end0.val ≤ e'.val ∧ e'.val ≤ bytes.val.length)) := by
   apply dns_message.Pieces.name_loop.fixpoint_induct bytes ch i
     (motive := fun f => ∀ c end0, Ok (f c end0) (fun r =>
-        end0.val ≤ c.at.val → end0.val ≤ bytes.val.length → ∀ x, r.1 = .Ok (some x) →
-          ∃ e' : Usize, x = .Bytes ⟨i, e'⟩ ∧ end0.val ≤ e'.val ∧ e'.val ≤ bytes.val.length))
+        r.1 ≠ .Ok none ∧
+        (end0.val ≤ c.at.val → end0.val ≤ bytes.val.length → ∀ x, r.1 = .Ok (some x) →
+          ∃ e' : Usize, x = .Bytes ⟨i, e'⟩ ∧ end0.val ≤ e'.val ∧ e'.val ≤ bytes.val.length)))
   · exact Ok.admissible2 _
-  · intro f ih c end0 r h hle hlen x hx
+  · intro f ih c end0 r h
     dsimp only at h
     split at h
     · rw [ok.injEq] at h; subst h
+      refine ⟨by simp, fun hle hlen x hx => ?_⟩
       simp only [core.result.Result.Ok.injEq, Option.some.injEq] at hx
       exact ⟨end0, hx.symm, le_refl _, hlen⟩
     · rename_i hd
@@ -464,7 +467,7 @@ theorem name_loop_end (bytes : Slice U8) (ch : dns_message.Chains) (i : Usize) :
           obtain ⟨r1, hr1, h⟩ := DnsNameRun.bind_ok_inv h
           rw [ok.injEq] at h; subst h
           obtain ⟨e, rfl⟩ := residual_err _ _ hr1
-          simp at hx
+          exact ⟨by simp, fun _ _ x hx => by simp at hx⟩
         | Ok val =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
           subst hcf
@@ -472,12 +475,15 @@ theorem name_loop_end (bytes : Slice U8) (ch : dns_message.Chains) (i : Usize) :
           | none =>
             have h' : (ok (core.result.Result.Err dns_message.Error.Name, c1) : Result _) = ok r := h
             rw [ok.injEq] at h'; subst h'
-            simp at hx
+            exact ⟨by simp, fun _ _ x hx => by simp at hx⟩
           | some span =>
             obtain ⟨hlt2, -, -, hss, hse, -, hsl, -, hat1, -⟩ := literal_inv c bytes span c1 hn
-            obtain ⟨e', h1, h2, h3⟩ := ih c1 span.end r h (by rw [hat1]) (by omega) x hx
+            obtain ⟨hne, hpost⟩ := ih c1 span.end r h
+            refine ⟨hne, fun hle hlen x hx => ?_⟩
+            obtain ⟨e', h1, h2, h3⟩ := hpost (by rw [hat1]) (by omega) x hx
             exact ⟨e', h1, by omega, h3⟩
       · rw [ok.injEq] at h; subst h
+        refine ⟨by simp, fun hle hlen x hx => ?_⟩
         simp only [core.result.Result.Ok.injEq, Option.some.injEq] at hx
         exact ⟨end0, hx.symm, le_refl _, hlen⟩
 
@@ -528,7 +534,7 @@ theorem name_piece_start (P : dns_message.Pieces) (bytes : Slice U8) (ch : dns_m
         · cases he
       obtain ⟨c0, hl0, hc0⟩ := hlit
       obtain ⟨hlt2, -, h64, hss, hse, -, hsl, -, hat1, -⟩ := literal_inv c0 bytes first c hl0
-      obtain ⟨e', h1, h2, h3⟩ := name_loop_end bytes ch first.start c first.end _ hl
+      obtain ⟨e', h1, h2, h3⟩ := (name_loop_end bytes ch first.start c first.end _ hl).2
         (by rw [hat1]) hsl x rfl
       have hssv : first.start.val = c0.at.val := by rw [hss]
       refine ⟨first.start, e', h1, by omega, h3, by rw [hss]; exact hlt2, by simp only [hss]; exact h64, ?_⟩

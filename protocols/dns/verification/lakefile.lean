@@ -160,3 +160,6 @@ package protoDns where
 
 -- The encoder's name cursor read backwards.
 @[default_target] lean_lib DnsEncBackCursor
+
+-- A one-record message the encoder accepts and writes back over its RDATA.
+@[default_target] lean_lib DnsEncOne
