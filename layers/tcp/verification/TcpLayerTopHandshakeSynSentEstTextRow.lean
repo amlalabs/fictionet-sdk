@@ -709,7 +709,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -750,6 +750,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_early_above_next (by rw [hearlyA, hearly]; exact hearly0)
   · exact synAck_kept_fin_backed hkf
   · exact synAck_text_rx_urgent_floor hrs hupv (by rw [hirsA]; omega) hsigA
+  · exact synAck_crossing_offers hest
 
 end
 
@@ -1072,7 +1073,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1115,6 +1116,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_early_above_next hearlyM
   · exact synAck_kept_fin_backed (keptPeerFin_of_fin hfinM)
   · exact synAck_fin_rx_urgent_floor hfinM
+  · exact synAck_crossing_offers hest
 
 end
 
