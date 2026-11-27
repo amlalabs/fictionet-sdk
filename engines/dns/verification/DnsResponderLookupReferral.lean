@@ -1,4 +1,5 @@
 import DnsResponderLookupExact
+import DnsResponderLookupDone
 
 /-! # Referrals, DS at a cut and names outside every zone
 
@@ -224,6 +225,186 @@ theorem follow_outside (MI : responder.Memory M Z R B O S X) (s : responder.Serv
   obtain ⟨rfl, rfl, rfl⟩ := h
   refine ⟨rfl, ?_, st, bl, hst, hbl, ?_⟩ <;> cases bl <;> simp at h2 <;> simp [← h2]
 
+/-! ## The reply for a name outside every zone held -/
+
+open DnsResponderFinish DnsResponderError in
+/-- `DnsResponderEchoed.echo_rules` for a reply whose OPT record, if any, may
+carry the Blocked extended error (RFC 8914 2, 4.16: INFO-CODE 15, no
+EXTRA-TEXT): the question and nothing else fit, meet the sender rules and
+the RRSet rules. -/
+theorem echo_rules_ede (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo : Option Dns.Opt)
+    (hoo : ∀ o, oo = some o → (o.options = [] ∨ o.options = [edeBlocked]) ∧ o.z.val = 0) (hz : H.z.val < 4) (hqr : H.qr = true)
+    (hrc : (DnsResponderTrunc.reply H [q] [] [] oo []).rcode ≤ Dns.Rcode.yxDomain ∨
+      ((DnsResponderTrunc.reply H [q] [] [] oo []).rcode = Dns.Rcode.badVers ∧ oo.isSome = true)) :
+    Dns.Wire.MessageFits (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
+    Dns.SenderRules (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
+    Dns.ResponseRRSetRules (DnsResponderTrunc.reply H [q] [] [] oo []) := by
+  have hrecs : (DnsResponderTrunc.reply H [q] [] [] oo []).records = [] := by
+    rw [DnsResponderTrunc.reply_records]; rfl
+  have hadd : (DnsResponderTrunc.reply H [q] [] [] oo []).additionalRRs = [] := by
+    rw [DnsResponderTrunc.reply_additionalRRs]
+  have hopt := DnsResponderTrunc.reply_opt H [q] [] [] oo []
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx; simp [DnsResponderTrunc.reply] at hx; subst hx; exact hv
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro a ha
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at ha
+    | some o =>
+      simp [DnsResponderTrunc.reply, addsOf] at ha
+      subst ha
+      rcases (hoo o rfl).1 with h | h <;>
+        simp [Dns.Wire.AddFits, Dns.Wire.OptFits, h, edeBlocked, Dns.Encode.option]
+  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.optCount]
+  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.CountsFit]
+  · exact hz
+  · rcases hrc with h | ⟨h1, h2⟩
+    · left; simp only [DnsResponderTrunc.reply, hqr, Dns.Rcode.baseLimit, ↓reduceIte] at h ⊢; exact h
+    · right; right
+      refine ⟨hqr, h1, ?_⟩
+      rw [hopt]; exact h2
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr x hx
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at hr
+    | some o => simp [DnsResponderTrunc.reply, addsOf] at hr; subst hr; cases hx
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; rw [hadd] at hr; cases hr
+  · intro o ho
+    rw [hopt] at ho
+    obtain ⟨h1, h2⟩ := hoo o ho
+    refine ⟨h2, ?_⟩
+    rcases h1 with h | h <;> simp [h, edeBlocked]
+  · intro pre x post h ht
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at h
+    | some o =>
+      simp only [DnsResponderTrunc.reply, addsOf, List.map_nil, List.append_nil] at h
+      cases pre with
+      | nil =>
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        rfl
+      | cons p ps => simp at h
+  · intro _; simp [DnsResponderTrunc.reply]
+  · intro a ha; rw [hrecs] at ha; cases ha
+  · rw [hrecs]; exact List.Pairwise.nil
+  · intro a ha; simp [DnsResponderTrunc.reply] at ha
+  · intro a ha; simp [DnsResponderTrunc.reply] at ha
+  · intro r hr; rw [hadd] at hr; cases hr
+
+
+open DnsResponderRun DnsResponderLookupBuilt DnsResponderLookupDone DnsResponderFinish DnsResponderError in
+/-- `ContentOk` for the reply `outside` completes (RFC 1034 4.3.2 step 2 with
+no zone held for the name and no recursion offered; RFC 8914 4.16 for a
+blocked name): the reply echoing the question `q` (`echoReply`, no RRs), with
+RCODE REFUSED, or NXDOMAIN and the Blocked flag, meets `ContentOk` for the
+zones and RRs a store holds when no zone row of the question's class is at
+or above its name (the "none" half of `DnsResponderLookupExact.BestSoFar`). -/
+theorem outside_content (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s)
+    {m : Dns.Message} {q : Dns.Question} (hq : m.question = [q]) (hv : q.qname.Valid)
+    (hcl : ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val)) (Q : responder.read.Query)
+    (asked : responder.read.Asked) (hac : asked.class.val = q.qclass.val) (b : Bool) (len : Usize)
+    (bl : Bool)
+    (hnone : ∀ j (hj : j < (zoneRows MI s).length), j < (zoneRows MI s).length →
+      ((zoneRows MI s)[j]).class = asked.class →
+      ¬ Dns.Name.AtOrBelow q.qname (DnsResponderLookupExact.originOf MI s j hj))
+    (payload : Std.U16) (addresses) :
+    ContentOk ((respOf config addresses).withData (dataOf MI s)) m
+      (fullOf payload Q (if bl then
+          { DnsResponderEchoed.echoReply b responder.write.NOERROR len asked with
+            rcode := responder.write.NXDOMAIN, blocked := true }
+        else { DnsResponderEchoed.echoReply b responder.write.NOERROR len asked with
+            rcode := responder.write.REFUSED }) q Secs.empty) Secs.empty := by
+  -- the reply, its RCODE (NXDOMAIN 3 or REFUSED 5) and AA (clear)
+  generalize hrp : (if bl then
+      { DnsResponderEchoed.echoReply b responder.write.NOERROR len asked with
+        rcode := responder.write.NXDOMAIN, blocked := true }
+    else { DnsResponderEchoed.echoReply b responder.write.NOERROR len asked with
+        rcode := responder.write.REFUSED }) = rp
+  have hrc6 : rp.rcode.val ≤ 6 := by
+    subst hrp
+    cases bl
+    · simp only [Bool.false_eq_true, ↓reduceIte]; unfold responder.write.REFUSED; simp
+    · simp only [↓reduceIte]; unfold responder.write.NXDOMAIN; simp
+  have hraa : rp.aa = false := by subst hrp; cases bl <;> rfl
+  have hqcl : rp.qclass = asked.class := by subst hrp; cases bl <;> rfl
+  have hid : Q.id.val < 2 ^ 16 := by scalar_tac
+  obtain ⟨-, a2, -, a4, -, -, -, a8, -⟩ := header_of Q.id.val (flagsAT Q.flags.val rp.rcode.val rp.aa false)
+    hid (flagsAT_lt _ _ _ _)
+  have hz : (hdrOf Q rp).z.val < 4 := by simp only [hdrOf]; rw [a8, fa_z]; omega
+  have hqr : (hdrOf Q rp).qr = true := by simp only [hdrOf]; rw [a2, fa_qr]; rfl
+  have haa : (hdrOf Q rp).aa = false := by simp only [hdrOf]; rw [a4, fa_aa, hraa]; rfl
+  have hfull : fullOf payload Q rp q Secs.empty =
+      DnsResponderTrunc.reply (hdrOf Q rp) [q] [] [] (optFor payload Q rp) [] := rfl
+  have hoo : ∀ o, optFor payload Q rp = some o → (o.options = [] ∨ o.options = [edeBlocked]) ∧ o.z.val = 0 := by
+    intro o ho
+    unfold optFor at ho
+    split at ho
+    · cases ho
+      simp only [optOf]
+      split
+      · exact ⟨Or.inr rfl, rfl⟩
+      · exact ⟨Or.inl rfl, rfl⟩
+    · cases ho
+  have hrcv := full_rcode payload Q rp q Secs.empty hid hrc6
+  rw [hfull] at hrcv
+  obtain ⟨hfits, hsend, hrules⟩ := echo_rules_ede (hdrOf Q rp) q hv (optFor payload Q rp) hoo hz hqr
+    (Or.inl (by rw [hrcv]; exact hrc6))
+  have hans : (fullOf payload Q rp q Secs.empty).answer = [] := by rw [hfull]; rfl
+  have hauth : (fullOf payload Q rp q Secs.empty).authority = [] := by rw [hfull]; rfl
+  have hany : q.qclass.val ≠ Dns.RRClass.any := by
+    have : Dns.RRClass.any = 255 := rfl
+    omega
+  refine ⟨by rw [hfull]; exact hfits, by rw [hfull]; exact hsend, by rw [hfull]; exact hrules, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_⟩
+  · intro h
+    rw [full_header, haa] at h
+    cases h
+  · refine ⟨?_, ?_⟩
+    · intro a ha; rw [hans] at ha; cases ha
+    · intro _ _ _ a ha; rw [hans] at ha; cases ha
+  · intro r hr; rw [hans, hauth] at hr; cases hr
+  · exact outside_zones MI hg hq hany hans asked.class hac hnone
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+
+open DnsResponderRun in
+/-- No zone row of the class is at or above the name when `best_zone` finds
+none (`DnsResponderLookupExact.best_zone_full`). -/
+theorem none_of_best_zone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize) (cls : U16) (n : Dns.Name)
+    (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (h : responder.store.Server.best_zone MI s x a cls = ok none) :
+    ∀ j (hj : j < (zoneRows MI s).length), j < (zoneRows MI s).length →
+      ((zoneRows MI s)[j]).class = cls →
+      ¬ Dns.Name.AtOrBelow n (DnsResponderLookupExact.originOf MI s j hj) := by
+  obtain ⟨bl, -, h2⟩ := DnsResponderLookupExact.best_zone_full MI hlaw (hg.toW MI none) x a cls n rest hv hx h
+  exact h2 rfl
+
+/-- `Server::outside` keeps the server and sets REFUSED, or NXDOMAIN and the
+Blocked flag when `is_blocked` holds for the name. -/
+theorem outside_eq (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (at_ : Usize) {s1 : responder.Server M Z R B O S X}
+    {rp1 : responder.write.Reply} (h : responder.resolve.Server.outside MI s rp at_ = ok (s1, rp1)) :
+    s1 = s ∧ ∃ st bl, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+      responder.store.Server.is_blocked MI s st at_ = ok bl ∧
+      rp1 = if bl then { rp with rcode := responder.write.NXDOMAIN, blocked := true }
+        else { rp with rcode := responder.write.REFUSED } := by
+  unfold responder.resolve.Server.outside at h
+  obtain ⟨st, hst, h⟩ := DnsResponderLookupFrame.bind_eq_ok h
+  obtain ⟨bl, hbl, h⟩ := DnsResponderLookupFrame.bind_eq_ok h
+  refine ⟨?_, st, bl, hst, hbl, ?_⟩ <;> cases bl <;> simp at h <;> simp [← h]
+
 end DnsResponderLookupReferral
 
 #print axioms DnsResponderLookupReferral.referral_auth
@@ -231,3 +412,7 @@ end DnsResponderLookupReferral
 #print axioms DnsResponderLookupReferral.outside_zone_rules
 #print axioms DnsResponderLookupReferral.outside_zones
 #print axioms DnsResponderLookupReferral.follow_outside
+#print axioms DnsResponderLookupReferral.echo_rules_ede
+#print axioms DnsResponderLookupReferral.outside_content
+#print axioms DnsResponderLookupReferral.none_of_best_zone
+#print axioms DnsResponderLookupReferral.outside_eq
