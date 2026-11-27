@@ -4412,9 +4412,8 @@ def linkMtuAfter (configured : Nat) (current : Option Nat)
 
 /-- The configuration with the IPv6 link MTU `m` IP uses now (`none`: the
 configured one). -/
-def HostConfig.withLinkMtu6 (cfg : HostConfig) : Option Nat → HostConfig
-  | none => cfg
-  | some m => { cfg with mtu6 := m }
+def HostConfig.withLinkMtu6 (cfg : HostConfig) (m : Option Nat) : HostConfig :=
+  { cfg with mtu6 := m.getD cfg.mtu6 }
 
 /-! ## Port Unreachable for a datagram a transport hands back (RFC 1122 4.1.3.1)
 
