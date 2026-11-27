@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeTrace
 import TcpSegment
+import TcpLayerTopTimersRtoSpecs
 
 /-! # Phase 1 (`Handshake`): `Listen + SYN → SynReceived` trace, `HostReads`, and `accept_syn_full_spec`
 
@@ -2698,7 +2699,66 @@ theorem accept_syn_zero_of_header {B E : Type}
   change finalAgreement.send_mss = 0#u64
   split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact noMss
 
+/-- A rejected MSS on an ordinary passive SYN returns the provisional
+connection to the listener and uses the segment's native reset reply. -/
+theorem listen_zero_mss_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row accepted : conn.Conn B E) (key : Array U8 32#usize)
+    (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (offset : U32) (reply : arrive.Reply)
+    (rst : (seg.flags &&& arrive.RST) = 0#u8)
+    (ack : (seg.flags &&& arrive.ACK) = 0#u8)
+    (syn : (seg.flags &&& arrive.SYN) != 0#u8)
+    (timestampOffset : ts_offset key ends = ok offset)
+    (acceptedRun : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok accepted)
+    (state : accepted.incarnation.state = .SynReceived)
+    (passive : accepted.incarnation.opened = .Passive)
+    (ordinary : accepted.reopen.from_tw = false)
+    (zero : accepted.agreed.send_mss = 0#u64)
+    (replyRun : arrive.reset_for seg = ok reply) :
+    ∃ final : conn.Conn B E,
+      listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) ∧
+      final.incarnation.state = .Listen ∧ final.settings = accepted.settings ∧
+      final.now = accepted.now ∧ final.generation = accepted.generation ∧
+      final.bound = accepted.bound ∧ final.reports = accepted.reports ∧
+      final.incarnation.ends = accepted.incarnation.ends ∧ final.changed = true ∧
+      final.incarnation.timers.wake = seq.FAR ∧ ColdMaskSound final ∧
+      final.reopen.from_tw = false ∧ final.reopen.saved = none := by
+  let stamped : conn.Conn B E :=
+    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+  have stampedState : stamped.incarnation.state = .SynReceived := state
+  have stampedPassive : stamped.incarnation.opened = .Passive := passive
+  have sameState : ({ stamped with incarnation.state := .SynReceived, incarnation.opened := .Passive } : conn.Conn B E) = stamped := by
+    rw [← stampedState, ← stampedPassive]
+  have stampedOrdinary : stamped.reopen.from_tw = false := ordinary
+  obtain ⟨rs, listener, _, returned, shape, _, wake, ordinaryAfter, noSaved⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM stamped
+  obtain ⟨mask, refreshed, _⟩ :=
+    TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM listener
+  let final : conn.Conn B E := { listener with incarnation.cold_mask := mask, changed := true }
+  have runReset : arrive.Conn.reset bR bM eR eM stamped = ok final := by
+    unfold arrive.Conn.reset
+    simp only [stampedState, TcpLayerTier1.reopen_has_saved_eq, stampedOrdinary,
+      bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      stampedPassive, sameState]
+    rw [returned, bind_ok, refreshed, bind_ok]
+  have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
+    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 rst ack syn,
+      timestampOffset, bind_ok, acceptedRun, bind_ok]
+    simp only [zero, ↓reduceIte]
+    change (do let updated ← arrive.Conn.reset bR bM eR eM stamped
+               let response ← arrive.reset_for seg
+               ok (response, updated)) = ok (reply, final)
+    rw [runReset, bind_ok, replyRun, bind_ok]
+  have sound := refresh_cold_mask_sound bR bM eR eM listener mask refreshed
+  refine ⟨final, native, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, wake, sound, ?_, ?_⟩ <;>
+    dsimp only [final]
+  all_goals rw [shape]
+  all_goals first | exact ordinaryAfter | exact noSaved
+
 #print axioms accept_syn_with_estimator_spec
 #print axioms accept_syn_zero_of_header
+#print axioms listen_zero_mss_readback
 
 end TcpLayerTopHandshakeListenSynTrace
