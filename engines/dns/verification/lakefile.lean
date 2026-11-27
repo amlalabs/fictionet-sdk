@@ -192,3 +192,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupSets
 @[default_target] lean_lib DnsResponderLookupMisc
 @[default_target] lean_lib DnsResponderLookupChain
+-- The absent-name rules (wildcards, NXDOMAIN) of a complete answer, on the full reply.
+@[default_target] lean_lib DnsResponderLookupAbsentDone
