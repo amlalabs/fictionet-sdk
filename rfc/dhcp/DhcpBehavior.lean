@@ -1981,10 +1981,11 @@ structure ClientState where
   /-- 'xid' of the request now outstanding. -/
   xid : UInt32
   /-- The local time the lease will count from: recorded at the DHCPDISCOVER
-  and kept through SELECTING and REQUESTING (§4.4.1 "The client records its
-  own local time for later use in computing the lease expiration"), at the
-  INIT-REBOOT DHCPREQUEST (§4.4.2), and at the DHCPREQUEST of RENEWING and
-  REBINDING (§4.4.5). -/
+  for the discovery exchange (§4.4.1 "The client records its own local time
+  for later use in computing the lease expiration"), then at the DHCPREQUEST
+  of SELECTING, the request the DHCPACK answers (§4.4.1 "the time at which
+  the original request was sent"), at the INIT-REBOOT DHCPREQUEST (§4.4.2),
+  and at the DHCPREQUEST of RENEWING and REBINDING (§4.4.5). -/
   sentAt : Nat
   /-- Table 5: the beginning of the current DHCP initialization or renewal
   process, used by the elapsed 'secs' field. -/
@@ -2336,8 +2337,7 @@ RFC 2131 4.1:
   host) MAY use any of its network addresses in outgoing DHCP messages.
 -/
 /-- The lease a DHCPACK gives for the outstanding DHCPREQUEST, timed from
-`sentAt` (`LeaseFrom`): the DHCPDISCOVER's recorded time after SELECTING,
-the DHCPREQUEST's otherwise. §3.1 step 4: "The 'yiaddr' field in the
+`sentAt` (`LeaseFrom`), the time the DHCPREQUEST was sent. §3.1 step 4: "The 'yiaddr' field in the
 DHCPACK messages is filled in with the selected network address", so a
 DHCPACK for another address does not answer the request. Its 'server
 identifier' may be any address of the server: "A server with multiple
@@ -2698,16 +2698,18 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.recv m u now) s []
   /-- SELECTING: pick an offer carrying a server identifier and broadcast
   the DHCPREQUEST, go to REQUESTING (§3.1 step 3, §4.4.1). The lease counts
-  from the time the client recorded at the DHCPDISCOVER (`sentAt`, set by
-  `discover`), as §4.4.1 says: "The client records its own local time for
-  later use in computing the lease expiration", and "The client records the
-  lease expiration time as the sum of the time at which the original
-  request was sent and the duration of the lease from the DHCPACK message".
-  The DHCPREQUEST does not move it. -/
+  from this DHCPREQUEST (`sentAt := now`): §4.4.1 describes the DHCPREQUEST
+  just before "The client records the lease expiration time as the sum of
+  the time at which the original request was sent and the duration of the
+  lease from the DHCPACK message", and §4.4.2 and §4.4.5 time the lease from
+  the DHCPREQUEST ("the sum of the time at which the client sent the
+  DHCPREQUEST message and the duration of the lease in the DHCPACK
+  message"). The DHCPDISCOVER's time stays the discovery exchange's
+  (`processStartedAt`, `discoverSecs`). -/
   | select (s : ClientState) (o : Message) (now : Nat) (budget : Nat) (m : Message) :
       s.phase = .selecting → o ∈ s.offers → selectableOffer o →
       ClientStep s (.select o now)
-        { s with phase := .requesting, chosen := some o, xid := m.xid,
+        { s with phase := .requesting, chosen := some o, xid := m.xid, sentAt := now,
                  unicastLeft := budget, lastDst := s.discoverDst,
                  broadcastTried := s.discoverDst == limitedBroadcast }
         [(.requestSelecting o s.discoverSecs s.discoverDst false, m)]

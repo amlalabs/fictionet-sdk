@@ -1710,5 +1710,60 @@ theorem lease_from_broadcast_server_neg : ∀ l, ¬ LeaseFrom 0 bcastAck l := by
 #print axioms lease_from_host_pos
 #print axioms lease_from_broadcast_server_neg
 
+/-! ## The lease counts from the selected DHCPREQUEST (RFC 2131 §4.4.1)
+
+§4.4.1: the client sends the DHCPREQUEST of SELECTING, and "The client
+records the lease expiration time as the sum of the time at which the
+original request was sent and the duration of the lease from the DHCPACK
+message"; §4.4.5 times a renewal's lease from "the time at which the client
+sent the DHCPREQUEST message". Here the DHCPDISCOVER goes at 0 ms and the
+selection at 200 ms. -/
+
+/-- REQUESTING after the selection at 200 ms. -/
+private def selLate : ClientState :=
+  { s2 with phase := .requesting, chosen := some offer, xid := request.xid, sentAt := 200,
+            unicastLeft := 0, lastDst := s2.discoverDst,
+            broadcastTried := s2.discoverDst == limitedBroadcast }
+
+/-- The one-hour lease of the DHCPACK, counted from the DHCPREQUEST at 200 ms. -/
+private def leaseLate : Lease :=
+  { lease with t1 := some 1800200, t2 := some 3150200, expiry := some 3600200 }
+
+/-- Positive: the selection at 200 ms records 200 ms, and the DHCPACK's lease
+counts from it. -/
+theorem select_records_request_time_pos :
+    ClientStep s2 (.select offer 200) selLate
+        [(.requestSelecting offer s2.discoverSecs s2.discoverDst false, request)] ∧
+      selLate.LeaseOf ack leaseLate := by
+  refine ⟨ClientStep.select s2 offer 200 0 request rfl (by simp [s2]) offer_selectable, ?_⟩
+  have h51 : ack.durationOpt 51 = some (.seconds 3600) := by decide +kernel
+  have h58 : ack.durationOpt 58 = none := by decide +kernel
+  have h59 : ack.durationOpt 59 = none := by decide +kernel
+  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
+    leaseTimers_of_ordered h51 h58 h59 (fun h => by cases h) (Or.inl ⟨rfl, rfl⟩),
+    by decide +kernel⟩, rfl⟩
+  rw [h51]; rfl
+
+/-- A selection records its own time as the time the lease counts from. -/
+private theorem select_sentAt {s s' : ClientState} {o : Message} {now : Nat}
+    {out : List (ClientSend × Message)} (h : ClientStep s (.select o now) s' out) :
+    s'.sentAt = now := by
+  cases h; rfl
+
+/-- Negative: after the selection at 200 ms, the lease counted from the
+DHCPDISCOVER at 0 ms is not the DHCPACK's. -/
+theorem select_discover_anchored_neg :
+    ∀ s', ClientStep s2 (.select offer 200) s'
+        [(.requestSelecting offer s2.discoverSecs s2.discoverDst false, request)] →
+      ¬ s'.LeaseOf ack lease := by
+  intro s' h hl
+  have h51 : ack.durationOpt 51 = some (.seconds 3600) := by decide +kernel
+  have h4 := hl.1.2.2.2.1
+  rw [h51, select_sentAt h] at h4
+  simp [lease] at h4
+
+#print axioms select_records_request_time_pos
+#print axioms select_discover_anchored_neg
+
 end SpecTests
 end Dhcp

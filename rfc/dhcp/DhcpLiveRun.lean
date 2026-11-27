@@ -71,8 +71,8 @@ def discoverOut : List (ClientSend × Message × Bytes × Dest) :=
 /-- The infinite run. -/
 def W : Nat → ClientRunStep
   | 0 => { s := s0, e := .boot none 0, s' := s1, out := discoverOut }
-  | 1 => { s := s1, e := .recv offer false 100, s' := s2, out := [] }
-  | 2 => { s := s2, e := .select offer 200, s' := s3,
+  | 1 => { s := s1, e := .recv offer false 0, s' := s2, out := [] }
+  | 2 => { s := s2, e := .select offer 0, s' := s3,
            out := [(.requestSelecting offer s2.discoverSecs s2.discoverDst false, request,
              requestBytes, bcastDest)] }
   | 3 => { s := s3, e := .recv ack false 300, s' := s4, out := [] }
@@ -283,7 +283,7 @@ theorem W_xid (k : Nat) (last : Option UInt32) : XidMust id (src.xid k) last (W 
 
 theorem ctx_W_small : clientRetryContext ((List.range 1).map W) = some (0, 0, 0) ∧
     clientRetryContext ((List.range 2).map W) = some (0, 0, 0) ∧
-    clientRetryContext ((List.range 3).map W) = some (2, 0, 200) ∧
+    clientRetryContext ((List.range 3).map W) = some (2, 0, 0) ∧
     clientRetryContext ((List.range 4).map W) = none ∧
     clientRetryContext ((List.range 5).map W) = none ∧
     clientRetryContext ((List.range 6).map W) = none ∧

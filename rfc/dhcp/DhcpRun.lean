@@ -69,7 +69,7 @@ def ack : Message :=
     op := .bootReply, yiaddr := 0xC000020A,
     opts := collect [(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16])] }
 
-/-- The lease the client records: from the DHCPDISCOVER at time 0, one hour,
+/-- The lease the client records: from the DHCPREQUEST at time 0, one hour,
 T1 and T2 at the §4.4.5 defaults. -/
 def lease : Lease :=
   { addr := 0xC000020A, server := 0xC0000201, t1 := some 1800000, t2 := some 3150000,
@@ -95,13 +95,13 @@ def s4 : ClientState :=
     noReuse := if s3.phase = .requesting then s3.noReuse.filter (· ≠ lease.addr)
                else s3.noReuse }
 
-/-- The run: start at 0 ms, the offer at 100 ms, the selection at 200 ms, the
-DHCPACK at 300 ms. -/
+/-- The run: start, offer and selection at 0 ms (the lease counts from the
+selection's DHCPREQUEST, §4.4.1), the DHCPACK at 300 ms. -/
 def run : List ClientRunStep := [
   { s := s0, e := .boot none 0, s' := s1,
     out := [(.discover limitedBroadcast, discoverMessage, discover, bcastDest)] },
-  { s := s1, e := .recv offer false 100, s' := s2, out := [] },
-  { s := s2, e := .select offer 200, s' := s3,
+  { s := s1, e := .recv offer false 0, s' := s2, out := [] },
+  { s := s2, e := .select offer 0, s' := s3,
     out := [(.requestSelecting offer s2.discoverSecs s2.discoverDst false, request, requestBytes,
       bcastDest)] },
   { s := s3, e := .recv ack false 300, s' := s4, out := [] }]
@@ -170,15 +170,15 @@ theorem step0 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s0 (.boot none 0) s1
     · unfold DatagramSizeOk; decide +kernel
     · intro; rfl
 
-theorem step1 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s1 (.recv offer false 100) s2 [] :=
-  ⟨ClientStep.collect s1 offer false 100 rfl offer_matches offer_selectable, ⟨rfl, rfl⟩,
+theorem step1 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s1 (.recv offer false 0) s2 [] :=
+  ⟨ClientStep.collect s1 offer false 0 rfl offer_matches offer_selectable, ⟨rfl, rfl⟩,
     fun _ _ hu => (by simp [ClientState.usesAddress, s1] at hu),
     ⟨fun _ _ hp => (by cases hp), fun _ _ hp => (by cases hp)⟩, fun _ hx => by cases hx⟩
 
-theorem step2 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s2 (.select offer 200) s3
+theorem step2 : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none s2 (.select offer 0) s3
     [(.requestSelecting offer s2.discoverSecs s2.discoverDst false, request, requestBytes,
       bcastDest)] := by
-  refine ⟨ClientStep.select s2 offer 200 0 request rfl (by simp [s2]) offer_selectable,
+  refine ⟨ClientStep.select s2 offer 0 0 request rfl (by simp [s2]) offer_selectable,
     ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · intro l x hu; simp [ClientState.usesAddress, s2, s1] at hu
   · exact ⟨fun _ _ hp => (by cases hp), fun _ _ hp => (by cases hp)⟩
@@ -344,7 +344,7 @@ is outstanding after the start and remains so while collecting offers in
 SELECTING, and the DHCPREQUEST is outstanding after the selection. -/
 theorem ctx1 : clientRetryContext (run.take 1) = some (0, 0, 0) := by decide +kernel
 theorem ctx2 : clientRetryContext (run.take 2) = some (0, 0, 0) := by decide +kernel
-theorem ctx3 : clientRetryContext (run.take 3) = some (2, 0, 200) := by decide +kernel
+theorem ctx3 : clientRetryContext (run.take 3) = some (2, 0, 0) := by decide +kernel
 
 /-- The run meets every client rule. -/
 theorem dora_run_ok : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none src pol id run := by
@@ -405,21 +405,21 @@ theorem dora_run_ok : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none src pol id run := by
     · unfold ClientRetryDeadlineMust
       rw [ctx1]
       intro _
-      refine ⟨(show (100 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
+      refine ⟨(show (0 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
         fun h => ?_⟩
-      exact absurd (show 0 + 4000 ≤ 100 from h) (by decide)
+      exact absurd (show 0 + 4000 ≤ 0 from h) (by decide)
     · unfold ClientRetryDeadlineMust
       rw [ctx2]
       intro _
-      refine ⟨(show (200 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
+      refine ⟨(show (0 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
         fun h => ?_⟩
-      exact absurd (show 0 + 4000 ≤ 200 from h) (by decide)
+      exact absurd (show 0 + 4000 ≤ 0 from h) (by decide)
     · unfold ClientRetryDeadlineMust
       rw [ctx3]
       intro _
-      refine ⟨(show (300 : Nat) ≤ 200 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
+      refine ⟨(show (300 : Nat) ≤ 0 + 4000 by decide), fun h => (by cases h), fun h => (by cases h),
         fun h => ?_⟩
-      exact absurd (show 200 + 4000 ≤ 300 from h) (by decide)
+      exact absurd (show 0 + 4000 ≤ 300 from h) (by decide)
     · exact absurd hi' (by omega)
 
 
