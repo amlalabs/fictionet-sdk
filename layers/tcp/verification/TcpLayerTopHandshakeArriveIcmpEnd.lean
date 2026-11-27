@@ -5334,7 +5334,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with rfl | rfl | rfl <;>
                                 refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
-                                intros <;> contradiction
+                                intros <;> simp only [pathEvent, Entry.wire.injEq, reduceCtorEq, not_false_eq_true]
                             have agreementRead : next.agreed = incPath.agreed := rfl
                             have protocolRead : next.proto = incPath.proto ++ [pathEvent] :=
                               reductionProto reported current
