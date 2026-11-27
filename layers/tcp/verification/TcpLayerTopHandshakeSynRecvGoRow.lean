@@ -1,0 +1,315 @@
+import TcpLayerTopHandshakeSynRecvGoTail
+
+/-! # Row clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoRow`)
+
+RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE: "If SND.UNA <
+SEG.ACK =< SND.NXT, then enter ESTABLISHED state and continue processing";
+section 3.10.4: a CLOSE in SYN-RECEIVED queued a FIN, and the row enters
+FIN-WAIT-1 instead. The native run: `arrive_ack_with` on the SYN-RECEIVED row
+is `accept_ack` on the row `synAckedRow` makes
+(`TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage`), and the
+receive tail runs on its result (`TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape`).
+
+`synRecv_go_row_clauses`: the processed row `c'` is ESTABLISHED, FIN-WAIT-1 or
+FIN-WAIT-2 with SND.UNA = SEG.ACK past ISS, and meets these clauses of
+`ProcRowOk`, each stated as `ProcRowOk` states it, from the old row's
+clauses (`RowsInv` and `NotBeforeInv` at the slot, read on the row with its
+clock step) and the fields the ACK check and the tail keep: `live_no_reset`,
+`live_no_close_report`, `est_fin_none` (ESTABLISHED only without a queued
+FIN, `synAckedRow_established_fin_none`), `rx_shift_eq`, `retrans_limits_wf`,
+`syn_una_iss_sync`, `ts_offset_sync`, `receive_shift_sync`, `pre_sync_clean`,
+`rtt_min_floor`, `active_open_syn_due` and `pending_reset_tracked`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
+open TcpLayerTopDataProcText (ArriveTextOpenPost TakeTextBytesPost)
+open TcpLayerSackInv (boardOf RunsInv)
+open TcpLayerTopDataRunsMem (inBoard)
+open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopHandshakeSynRecvGoRow
+
+private theorem bool_split {P : Prop} {b : Bool} (hT : b = true → P) (hF : b = false → P) : P := by
+  cases b
+  · exact hF rfl
+  · exact hT rfl
+
+/-- **The row clauses of the processed SYN-RECEIVED row** (see the module
+comment). The old row `c` (the slot's row with its clock step) meets the
+clauses given as `old_*`; the receive premises are `open_tail_shape`'s. -/
+theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {c c2 c' : conn.Conn B E}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (unaIss : c.send.una = c.send.iss)
+    -- the old row's clauses
+    (old_reset : c.reset = conn.Reset.None)
+    (old_close : c.reports.close = conn.CloseReport.None)
+    (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val)
+    (old_r2 : c.retrans.r2_syn_ms = 180000#u64)
+    (old_ts : let net := match c.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+      c.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat c.ends.local_port.val)
+          (UInt16.ofNat c.ends.remote_port.val)) % 4294967296)
+    (old_rs : c.agreed.receive_shift.val =
+        (match c.state, c.agreed.scaling with
+         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+         | _, .On => tcpShiftFor config.receive_bytes.val
+         | _, .Off => 0))
+    (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
+      c.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 })
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : rxVerd c seg = .accept)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
+    reply = .None ∧
+    (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∧
+    c'.send.iss = c.send.iss ∧ c.send.una.val < c'.send.una.val ∧
+    -- RowsInv, at the slot
+    (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
+    (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
+    (c'.state = .Established → c'.send.fin = .None) ∧
+    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val ∧
+    c'.retrans.r2_syn_ms = 180000#u64 ∧
+    (HasFourTuple c'.state →
+      ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
+      (c'.send.una = c'.send.iss →
+        c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
+          c'.state = .Closing)) ∧
+    (HasFourTuple c'.state →
+      let net := match c'.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+      c'.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
+          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296) ∧
+    (HasFourTuple c'.state →
+      c'.agreed.receive_shift.val =
+        (match c'.state, c'.agreed.scaling with
+         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+         | _, .On => tcpShiftFor config.receive_bytes.val
+         | _, .Off => 0)) ∧
+    ((c'.state = .Closed →
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .Listen →
+        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
+        c'.recv_buffer.len = 0#usize ∧
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .SynSent →
+        c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
+        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
+        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        c'.early.len = 0#usize)) ∧
+    -- NotBeforeInv, at the slot
+    (1000 ≤ c'.rtt_config.minimum.val ∧
+      c'.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 }) ∧
+    -- DueInv, at the slot
+    (c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c') ∧
+    (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
+  have hst : c.state = .SynReceived := state
+  have connected : HasFourTuple c.state := by rw [hst]; trivial
+  have wf0 := wf
+  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+  obtain ⟨recvRing, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
+    nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
+    hConnected connected
+  have edge : c.recv.edge.val < seq.LIMIT.val := by omega
+  have recvLimit := nxtEdge.trans_lt edge
+  have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  -- The ACK check: an advancing ACK, through `synAckedRow`.
+  obtain ⟨ack, -, hout, hle, hadv⟩ :=
+    TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      c sg sack sack_len state (by rw [limit] at unaLimit; exact unaLimit)
+      (by rw [limit] at recvLimit; exact recvLimit) shift
+  have hin1 : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val := by
+    by_contra h
+    have := hout (Or.inl (by omega))
+    rw [hgo] at this
+    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have hin2 : ack.val ≤ c.incarnation.send.max.val := by
+    by_contra h
+    have := hout (Or.inr (by omega))
+    rw [hgo] at this
+    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  have advancing : c.incarnation.send.una.val < ack.val := by
+    by_contra h
+    have := hle hin1 hin2 (by omega)
+    rw [hgo] at this
+    cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
+  obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv hin1 hin2 advancing
+  rw [hacc] at hgo
+  -- `accept_ack` on the opened row.
+  let opened := synAckedRow c w mw wl1 ack cm
+  have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack cm
+  have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
+    apply span.trans_lt
+    simp only [UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
+  have inRange : opened.send.una.val - opened.send.max_window.val ≤ ack.val ∧
+      ack.val ≤ opened.send.max.val :=
+    ⟨le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hin2⟩
+  obtain ⟨step', next', run', core, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_sync_retransmit_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange
+      (by rcases openedState with e | f
+          · exact Or.inl e
+          · exact Or.inr (Or.inl f))
+      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
+  obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
+  obtain ⟨-, -, -, -, hcfg2, -, -, -, -, hiss2, huna2, -, -, -, hrecv2, -, hends2, hagr2,
+    -, -, -, -, -, -, -, -, -, -, -, -, hreset2, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, hr2s2, -, -, -, -, -, -, htso2, -, -, -, -, afterAck⟩ := core
+  dsimp only at afterAck
+  -- `c2` is `next'`: its state, FIN and reports.
+  have h2 : (c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧
+      (c2.state = .Established → opened.state = .Established) ∧
+      c2.send.fin = opened.send.fin ∧ c2.reports = opened.reports := by
+    rw [sameNext]
+    cases done : (match opened.send.fin with
+        | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)
+        | _ => false) with
+    | false =>
+      obtain ⟨-, hs, -, -, hrep, hfin2, -⟩ := afterAck.1 done
+      refine ⟨?_, fun hE => ?_, hfin2, hrep⟩
+      · rw [hs]
+        rcases openedState with e | f
+        · exact Or.inl e
+        · exact Or.inr (Or.inl f)
+      · rw [hs] at hE; exact hE
+    | true =>
+      rcases openedState with established | waiting
+      · obtain ⟨-, hs, -, -, hrep, hfin2, -⟩ := (afterAck.2 done).2.2.2 (by rw [established]; nofun)
+          (by rw [established]; nofun) (by rw [established]; nofun)
+        exact ⟨by rw [hs]; exact Or.inl established, fun _ => established, hfin2, hrep⟩
+      · obtain ⟨-, hs, -, -, -, hrep, hfin2, -⟩ := (afterAck.2 done).1 waiting
+        refine ⟨by rw [hs]; exact Or.inr (Or.inr rfl), fun hE => ?_, hfin2, hrep⟩
+        rw [hs] at hE; cases hE
+  have k2 : c2.reset = c.reset ∧ c2.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+      c2.send_cold.ts_offset = c.send_cold.ts_offset ∧ c2.ends = c.ends ∧ c2.agreed = c.agreed ∧
+      c2.rtt_config = c.rtt_config ∧ c2.send.iss = c.send.iss ∧ c2.send.una = ack ∧
+      c2.recv = c.recv := by
+    rw [sameNext]
+    refine ⟨hreset2, hr2s2, htso2, hends2, hagr2, hcfg2, hiss2, ?_, hrecv2⟩
+    rw [huna2]
+    simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
+  -- The receive tail.
+  obtain ⟨hreply, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post, -,
+    hc'⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      hlo recvLimit hwnd recvRing hruns hroom nxtEdge
+      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
+      (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2
+  obtain ⟨hc5s, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
+      (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
+      (fun _ => hc5a) hc5b
+  have post' := post
+  dsimp only [ArriveTextOpenPost] at post'
+  obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'
+  dsimp only [TakeTextBytesPost] at take
+  obtain ⟨-, -, hlen6, -⟩ := take
+  -- What the processed row keeps.
+  have k' : c'.state = c2.state ∧ c'.reset = c2.reset ∧ c'.send = c2.send ∧
+      c'.retrans = c2.retrans ∧ c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧
+      c'.agreed = c2.agreed ∧ c'.rtt_config = c2.rtt_config := by
+    rw [hc', shape6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hclose' : c'.reports.close = c2.reports.close := by
+    have e5 : c5.reports = c2.reports := by rw [hc5s]
+    have e6 : c6.reports.close = c5.reports.close :=
+      bool_split (fun h => congrArg (fun r => r.close) (hnT h).1)
+        (fun h => congrArg (fun r => r.close) (hnF h))
+    rw [hc']; exact e6.trans (congrArg (fun r => r.close) e5)
+  have hbuf' : ((bufLaw laws).view c'.recv_buffer.storage).length =
+      ((bufLaw laws).view c.recv_buffer.storage).length := by
+    have e : c'.recv_buffer = c6.recv_buffer := by rw [hc']
+    rw [e, hlen6, h5buf]
+  have hst' : c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 := by
+    rw [k'.1]; exact h2.1
+  have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.1
+  have huna' : c'.send.una = ack := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.1
+  have hlt : c.send.una.val < c'.send.una.val := by rw [huna']; exact advancing
+  refine ⟨hreply, hst', hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, ?_, ?_, fun _ => ?_,
+    fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => ?_, fun h => ?_⟩
+  · rw [k'.2.1, k2.1]; exact old_reset
+  · rw [hclose', h2.2.2.2]; exact old_close
+  · -- ESTABLISHED only from an opened ESTABLISHED row, which has no FIN queued
+    rw [k'.2.2.1, h2.2.2.1]
+    exact TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_established_fin_none c w mw wl1 ack cm
+      (h2.2.1 (k'.1.symm.trans h))
+  · rw [hbuf']; exact old_shift
+  · rw [k'.2.2.2.1, k2.2.1]; exact old_r2
+  · -- SND.UNA is past ISS
+    refine ⟨fun h => ?_, fun h => ?_⟩
+    · exfalso
+      rcases hst' with h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+    · exfalso
+      have hv := congrArg UScalar.val h
+      rw [hiss', ← unaIss] at hv
+      omega
+  · have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
+      rw [k'.2.2.2.2.1]; exact k2.2.2.1
+    have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans k2.2.2.2.1
+    simp only [ets, eends]
+    exact old_ts
+  · have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+    rw [eagr]
+    revert old_rs
+    rw [hst]
+    rcases hst' with h | h | h <;> rw [h] <;> cases c.agreed.scaling <;> exact id
+  · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
+      rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+  · rw [k'.2.2.2.2.2.2.2, k2.2.2.2.2.2.1]; exact old_cfg
+  · exfalso
+    rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+  · exfalso
+    apply h
+    rw [k'.2.1, k2.1]; exact old_reset
+
+#print axioms synRecv_go_row_clauses
+
+end TcpLayerTopHandshakeSynRecvGoRow
