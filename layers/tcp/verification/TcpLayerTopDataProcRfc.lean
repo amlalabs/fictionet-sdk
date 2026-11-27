@@ -522,6 +522,34 @@ theorem receiveState_open_keeps_pending_fin (a : Agreed) (p : List Event) (r : R
 
 #print axioms receiveState_open_keeps_pending_fin
 
+/-- A receive with no new positions and the same receive state preserves
+the delivered stream and all held octets. -/
+theorem receiveBytes_unchanged_without_positions (a : Agreed) (p : List Event) (r : Rx)
+    (rs : ReceiveState) (prior : receiveState a p = some rs)
+    (after : receiveState a (p ++ [.received r]) = some rs)
+    (nothing : receivePositions a p r = []) :
+    recvOctets a (p ++ [.received r]) = recvOctets a p ∧
+    acceptedBytes a (p ++ [.received r]) = acceptedBytes a p := by
+  have noAdvance : (rs.next - rs.next).toNat = 0 := by
+    change (rs.next.toBitVec - rs.next.toBitVec).toNat = 0
+    simp
+  constructor
+  · unfold recvOctets
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change recvOctetStep a (recvOctets a p) (p, .received r) = recvOctets a p
+    simp only [recvOctetStep, after, prior, Option.getD_some, nothing, List.filterMap_nil,
+      ite_self, noAdvance, List.range_zero, List.append_nil]
+    cases bytes : recvOctets a p with
+    | mk held stream =>
+      simp only [RecvOctets.mk.injEq, and_true]
+      exact List.filter_eq_self.mpr fun h member =>
+        recvOctets_held_subset_queued a p rs prior h (by rwa [bytes])
+  · unfold acceptedBytes
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [after, prior, nothing, noAdvance]
+
+#print axioms receiveBytes_unchanged_without_positions
+
 /-- A segment that fills the gap to an already queued FIN consumes the FIN
 once. Its sequence position advances RCV.NXT without adding a stream byte. -/
 theorem receiveState_open_joins_kept_fin (a : Agreed) (p : List Event) (r : Rx)
