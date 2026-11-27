@@ -788,6 +788,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro h; cases h
   have hrecv5 : c5.recv = c.recv := hk.1
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbuf5, _⟩ := hk
   have hsig5 : c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := hk.2.1
   have hreports5 : c5.reports = c.reports := hk.2.2.2.2.2.2.2.2.1
   have hfloor := hm.rx_urgent_floor hft hnss hrfin
@@ -802,7 +803,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have hu := TcpLayerTopDataGeneralGoTextUrg.text_urgent_open lwB lwE hpost hseg hurgp hact
     (by rw [env.phase]; intro h; cases h) hest_after hfin
     (by rw [hrecv5]; exact hnxt) hnext
-    (by rw [hrecv5]; exact hbuf.1)
+    (by rw [hbuf5]; exact hbuf.1)
     (by unfold RxUrgentAt; rw [hrecv5, hsig5]; exact hm.rx_urgent_sync hft hnss hrfin)
     (by rw [hrecv5]; exact hfloor.1)
     (by rw [hsig5]; exact hfloor.2)
@@ -919,6 +920,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
@@ -939,7 +941,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
         receiveSettings c5 = receiveSettings c) ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp;
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
         RcvSyncAt (runsLaw laws) c6 inc.agreed (inc.proto ++ [.received x]) ∧
         RecvBufAt (bufLaw laws) c6 inc.agreed (inc.proto ++ [.received x])
@@ -959,7 +961,7 @@ theorem goStep_slice_recv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   obtain ⟨c5, c6, h6, hk, hwindow, hx, -, hcl, hncl⟩ :=
     go_slice_recv config.receive_bytes key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
-      hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hrfin hfin hverd
+      hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hrfin hnoKept hfin hverd
       hbytes hdata samp hsamp
   exact ⟨c5, c6, h6, hk, hwindow, hx, hcl, hncl⟩
 
