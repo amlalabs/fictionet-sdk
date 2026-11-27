@@ -1926,6 +1926,89 @@ theorem recReads_proto_align {Secret Message : Type}
       · rw [hcar1, hcar2]; exact ProtoRel.refl []
       · rw [hcar1]; rfl)
 
+/-- An active OPEN with an explicit local address names the whole pair even
+when its event has no pair tag. -/
+theorem activeOpen_pair {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {c : Inc Message} {x : Tagged Message} {t : Nat} {localAddress : HostForm.Address}
+    {localPort : UInt16} {remote : Lookup.Socket HostForm.Address}
+    {b : Bool} {route : Option (List Nat)}
+    (correct : c.Ok cfgOf secret tolPpm cfg) (member : x.ev ∈ c.own)
+    (tag : TagOk c.pair x) (call : x.ev = .entry (.user t (.openActive (some localAddress) b route)))
+    (opens : x.opens = some (.active localPort remote)) :
+    c.pair = ⟨⟨localAddress, localPort⟩, remote⟩ := by
+  obtain ⟨net, networkRead, _, trace⟩ := correct
+  have openOk : OpenOk net (entries c.log) :=
+    trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have event : Entry.user t (.openActive (some localAddress) b route) ∈ entries c.log := by
+    rw [call] at member
+    obtain ⟨pre, post, eq⟩ := List.append_of_mem member
+    simp [Conn.log, eq, entries_append, entries]
+  obtain ⟨i, atEvent⟩ := List.mem_iff_getElem?.mp event
+  have localNet := ((openOk.1 i t _ atEvent).1 localAddress (Or.inl ⟨b, route, rfl⟩)).1
+  have localPair : net.localAddress = c.pair.localSocket.address := by
+    unfold HostForm.network at networkRead
+    cases hl : c.pair.localSocket.address <;> cases hr : c.pair.remoteSocket.address <;>
+      simp [hl, hr] at networkRead
+    all_goals subst networkRead; rfl
+  have sockets := tag.2.2.2
+  rw [opens, call] at sockets
+  change c.pair.localSocket.port = localPort ∧ c.pair.remoteSocket = remote at sockets
+  have localSocket : c.pair.localSocket = ⟨localAddress, localPort⟩ := by
+    calc
+      c.pair.localSocket = ⟨c.pair.localSocket.address, c.pair.localSocket.port⟩ := rfl
+      _ = _ := by rw [← localPair, localNet, sockets.1]
+  calc
+    c.pair = ⟨c.pair.localSocket, c.pair.remoteSocket⟩ := rfl
+    _ = _ := by rw [localSocket, sockets.2]
+
+private theorem linked_live_suffix {Message : Type} :
+    ∀ (init tail : List (Inc Message)) (c : Inc Message) (before : Option (Conn Message)),
+      Linked before ((init ++ c :: tail).map Inc.toConn) →
+      ended c.proto = false → tail = []
+  | [], [], _, _, _, _ => rfl
+  | [], d :: tail, c, _, linked, live => by
+      have closed : ended c.proto = true := linked.1.1
+      rw [live] at closed
+      cases closed
+  | a :: init, tail, c, before, linked, live => by
+      cases init with
+      | nil =>
+        exact linked_live_suffix [] tail c (some a.toConn) linked.2 live
+      | cons d init =>
+        exact linked_live_suffix (d :: init) tail c (some a.toConn) linked.2 live
+
+/-- Two readings of the same record history agree on the live final
+protocol log when the first reading has a nonempty final protocol log. -/
+theorem recReads_live_last_proto {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
+    (first : RecReads cfgOf secret tolPpm cfg log xs)
+    (second : RecReads cfgOf secret tolPpm cfg log ys)
+    (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
+    (last : xs.getLast? = some c) (nonempty : c.proto ≠ [])
+    (live : ended c.proto = false) :
+    ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto := by
+  have second' : RecReads cfgOf secret tolPpm cfg (log ++ []) ys := by simpa using second
+  rcases recReads_proto_align first second' cleanReopen cleanListen c (List.mem_of_getLast? last) with
+    empty | ⟨d, tail, suffix, _, align⟩
+  · exact (nonempty empty).elim
+  obtain ⟨p, ext, same, tree, endFacts⟩ := align live
+  have extIn := (endFacts last).1
+  have empty : ext = [] := by
+    cases ext with
+    | nil => rfl
+    | cons e rest => exact (by simpa [entries, proj] using extIn e List.mem_cons_self)
+  have relation : ProtoRel c.proto d.proto := by rwa [tree, empty, List.append_nil]
+  have dLive : ended d.proto = false := (ended_protoRel relation).symm.trans live
+  obtain ⟨init, equation⟩ := suffix
+  have linked := second.2.1
+  rw [← equation] at linked
+  have emptyTail := linked_live_suffix init tail d none linked dLive
+  refine ⟨d, ?_, relation⟩
+  rw [← equation, emptyTail]
+  simp
+
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
 theorem subLog_append {Message : Type} (nm : Nat) (L₁ L₂ : List (HostEv Message)) :
@@ -2650,6 +2733,8 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
           exact Or.inr (Or.inl (by omega))
 
 #print axioms recReads_proto_align
+#print axioms activeOpen_pair
+#print axioms recReads_live_last_proto
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
