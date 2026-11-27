@@ -246,21 +246,21 @@ theorem runs_prune_below_total {E : Type}
       · exact ⟨s1, by simp [hst]⟩
     · exact ⟨s1, by simp [hpos]⟩
   obtain ⟨s2, hs2⟩ := hpb
-  have hok : assemble.Runs.prune_below eR eM r ack = ok { rows := back s2, len := left } := by
+  have hok : assemble.Runs.prune_below eR eM r ack = ok { r with rows := back s2, len := left } := by
     unfold assemble.Runs.prune_below
     simp only [hmut, bind_ok, uncurry_apply_pair, hs2]
-  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lwE r { rows := back s2, len := left }
+  obtain ⟨hinv', hcap'⟩ := TcpLayerSackInv.runs_prune_below_inv lwE r { r with rows := back s2, len := left }
     ack lo hi hinv hok
   rw [Nat.max_eq_right hle] at hinv'
-  exact ⟨{ rows := back s2, len := left }, hok, hinv', hcap'⟩
+  exact ⟨{ r with rows := back s2, len := left }, hok, hinv', hcap'⟩
 
 private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)
     (hok : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi)
-    (hhi : hi ≤ seq.LIMIT.val) (mss : U64) (hmss : mss.val ≤ 65535) :
+    (hhi : hi ≤ seq.LIMIT.val) (mss dropped : U64) (hmss : mss.val ≤ 65535) :
     ∀ fuel (above_bytes above_runs : U64) (i : Usize),
       i.val ≤ fuel → i.val ≤ len.val →
       above_bytes.val ≤ 2 * mss.val → above_runs.val ≤ 2 →
-      ∃ edge : U64, assemble.lost_edge_loop rows mss above_bytes above_runs i = ok edge ∧
+      ∃ edge : U64, assemble.lost_edge_loop rows mss dropped above_bytes above_runs i = ok edge ∧
         edge.val ≤ hi := by
   have h0u : (0#usize).val = 0 := rfl
   have h1u : (1#usize).val = 1 := rfl
@@ -291,8 +291,13 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
       obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec
         (UScalar.add_spec (x := above_bytes) (y := i2) (by rw [u64_max_eq]; omega))
-      obtain ⟨ar1, har1, har1v⟩ := ok_of_spec
-        (UScalar.add_spec (x := above_runs) (y := 1#u64) (by rw [u64_max_eq]; omega))
+      have runCount : ∃ ar1, (if dropped ≤ run.start then above_runs + 1#u64 else ok above_runs) = ok ar1 := by
+        by_cases kept : dropped ≤ run.start
+        · obtain ⟨ar1, added, _⟩ := ok_of_spec
+            (UScalar.add_spec (x := above_runs) (y := 1#u64) (by rw [u64_max_eq]; omega))
+          exact ⟨ar1, by simpa only [kept, ↓reduceIte] using added⟩
+        · exact ⟨above_runs, by simp only [kept, ↓reduceIte]⟩
+      obtain ⟨ar1, har1⟩ := runCount
       simp only [hpos, ↓reduceIte, hi1, bind_ok, hrun, hi2, hab1, har1]
       by_cases h3 : ar1 >= 3#u64
       · exact ⟨run.start, by simp [h3], by omega⟩
@@ -318,7 +323,7 @@ theorem runs_lost_edge_total {E : Type}
   unfold assemble.Runs.lost_edge assemble.lost_edge
   rw [lwE.as_ref, bind_ok]
   exact lost_edge_loop_total (lwE.view r.rows) r.len lo hi
-    (TcpLayerSackInv.runsInv_to_sliceRunsOk hinv) hhi mss hmss r.len.val 0#u64 0#u64 r.len
+    (TcpLayerSackInv.runsInv_to_sliceRunsOk hinv) hhi mss r.dropped hmss r.len.val 0#u64 0#u64 r.len
     (Nat.le_refl _) (Nat.le_refl _) (Nat.zero_le _) (by decide)
 
 /-- Entering SACK recovery leaves the row alone when the native loss test stops. -/
@@ -2308,9 +2313,9 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
     (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next) :
     (next ≠ row ↔ row.congestion.recovery = .None ∧
       row.congestion.recover.val ≤ row.send.una.val - 1 ∧ row.send.una.val < row.send.max.val ∧
-      TcpProtoSpec.SackRecovery.isLost
+      TcpLayerScoreboard.isLostKept
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-        row.congestion.mss.val row.send.una.val = true) ∧
+        row.sacked.dropped.val row.congestion.mss.val row.send.una.val = true) ∧
     (next ≠ row → next.congestion.recovery = .Fast ∧ next.resend = .First) := by
   obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, stops, enters⟩ :=
     enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
@@ -2318,16 +2323,16 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
   have eq := TcpLayerArrive.ok_inj outRun
   subst out
   rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
-  have lost := (TcpLayerScoreboard.lost_edge_rfc (lwE.view row.sacked.rows)
-    row.sacked.len row.congestion.mss edge edgeRun board.apart) row.send.una.val uncovered
+  have lost := (TcpLayerScoreboard.lost_edge_kept (lwE.view row.sacked.rows)
+    row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart) row.send.una.val uncovered
   let stopsHere := row.congestion.recovery ≠ .None ∨
     row.send.una.val - 1 < row.congestion.recover.val ∨
     row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val
   have guard : ¬ stopsHere ↔ row.congestion.recovery = .None ∧
       row.congestion.recover.val ≤ row.send.una.val - 1 ∧ row.send.una.val < row.send.max.val ∧
-      TcpProtoSpec.SackRecovery.isLost
+      TcpLayerScoreboard.isLostKept
         (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
-        row.congestion.mss.val row.send.una.val = true := by
+        row.sacked.dropped.val row.congestion.mss.val row.send.una.val = true := by
     simp only [stopsHere, not_or, not_ne_iff, not_lt, not_le, lost]
   refine ⟨?_, fun changed => ?_⟩
   · constructor
@@ -2370,7 +2375,7 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
   rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
   exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).1,
     (enters allowed).2.1, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
-      row.sacked.len row.congestion.mss edge edgeRun board.apart conditions.2.2.2⟩
+      row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2⟩
 
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
