@@ -1087,9 +1087,10 @@ theorem validTraceUntimed_listen_syn
     ValidTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 a [.received rx] := by
   have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes key).initialPathLimit ∧
-      (tcpLocalConfigOf receiveBytes key).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
+      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx y hy; simp only [List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at hx hy
     rw [hx, hy]
