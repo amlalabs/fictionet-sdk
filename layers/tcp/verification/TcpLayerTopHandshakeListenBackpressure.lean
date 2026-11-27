@@ -142,7 +142,7 @@ theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
       rw [nextRows slot, ite_eq_left rfl]
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have wake := ((rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state).1
-  have twFar := (notBefore.time_wait_only slot row selected (by simp [state])).2
+  have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only slot row selected (by simp [state])).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -163,7 +163,7 @@ theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
     · simp
   have tick : Tcp.tick_row_for_take mem start slot eff = ok (false, next) := by
     rw [tick_row_for_take_quiet_spec mem start slot eff row backward rowMut
-      (by rw [wake]; simp) (by rw [twFar]; simp) (by simp [state])]
+      (by rw [wake]; simp) (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
   have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
     unfold Tcp.step_clock
