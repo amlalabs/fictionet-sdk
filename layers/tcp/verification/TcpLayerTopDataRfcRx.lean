@@ -343,31 +343,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       · have : (tr ++ [e]).length ≤ j := by simp; omega
         rw [List.getElem?_eq_none this] at hj; cases hj
   -- 11. R1Ok
-  · intro i j s1 n1 z n2 y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-    obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m z n2)
-    have hlti : i < tr.length := by omega
-    rw [getElem?_snoc_lt hlti] at hi
-    rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss1
-    rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hreach hpa ⊢
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
-      intro k hk1 hk2 w o hk hssk
-      exact hmid k hk1 hk2 w o (by rw [getElem?_snoc_lt (by omega)]; exact hk)
-        (by rw [take_snoc_of_le (by omega)]; exact hssk)
-    obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j s1 n1 z n2 y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-    have hltk2 : k2 < tr.length := Nat.lt_trans hk2a.1 hltj
-    have hss_snoc : sameStall a (tr ++ [Entry.received x m]) y k2 j := by
-      obtain ⟨hk2j, h1, h2⟩ := hk2a
-      refine ⟨hk2j, fun l hl1 hl2 => ?_, fun l r m' hl1 hl2 hl hack hact => ?_⟩
-      · rw [take_snoc_of_le (by omega), take_snoc_of_le (Nat.le_of_lt hltj)]
-        exact h1 l hl1 hl2
-      · rw [getElem?_snoc_lt (by omega)] at hl
-        rw [take_snoc_of_le (by omega), take_snoc_of_le (by omega)]
-        exact h2 l r m' hl1 hl2 hl hack hact
-    exact ⟨k2, t2, hss_snoc, by rw [take_snoc_of_le (Nat.le_of_lt hltk2)]; exact hk2b,
-      by rw [getElem?_snoc_lt hltk2]; exact hk2⟩
+  · exact r1Ok_snoc_nonSend cfg a tr (.received x m) (rx_ne_sent x m) hR1
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
     · intro j z n hj hss y hocc hout r2 hr2
