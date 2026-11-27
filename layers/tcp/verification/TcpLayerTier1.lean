@@ -2977,11 +2977,46 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         | exact ⟨_, rfl, fun h => Bool.noConfusion h, fun _ => ⟨_, rfl, rfl⟩⟩
   · exact agree_timestamps_negotiation iR iM eR eM c mss window_scale stamps sack_permitted offered_shift c' hagree
 
-/-- The full-ring guard checks the negotiated MSS and the selected row's SYN admission. -/
+/-- Whether the selected row is in SYN-SENT with its SYN still to go. -/
+theorem syn_sent_unsent_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row)) :
+    Tcp.syn_sent_unsent mem tcp at_ =
+      ok (match row.incarnation.state with
+        | .SynSent => decide (row.incarnation.send.max = row.incarnation.send.iss)
+        | _ => false) := by
+  unfold Tcp.syn_sent_unsent
+  rw [selected, bind_ok]
+  cases h : row.incarnation.state <;> simp [h]
+
+/-- A row not in SYN-SENT, or whose SYN has gone, is not held back. -/
+theorem syn_sent_unsent_false {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (going : row.incarnation.state ≠ .SynSent ∨ row.incarnation.send.max ≠ row.incarnation.send.iss) :
+    Tcp.syn_sent_unsent mem tcp at_ = ok false := by
+  rw [syn_sent_unsent_spec mem tcp at_ row selected]
+  rcases going with h | h
+  · cases hs : row.incarnation.state <;> simp_all
+  · cases hs : row.incarnation.state <;> simp [h]
+
+/-- An absent row is not held back. -/
+theorem syn_sent_unsent_none {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow) (at_ : Usize)
+    (absent : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok none) :
+    Tcp.syn_sent_unsent mem tcp at_ = ok false := by
+  unfold Tcp.syn_sent_unsent
+  rw [absent, bind_ok]
+
+/-- The full-ring guard checks the negotiated MSS and the selected row's SYN
+admission, for a row outside SYN-SENT. -/
 theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
-    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row)) :
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (notSynSent : row.incarnation.state ≠ .SynSent) :
     Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
@@ -2991,47 +3026,106 @@ theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
           | .Listen => true
           | .TimeWait => timeWaitSynScope row seg && timeWaitSynFresh row seg
           | _ => false)) := by
-  cases mss with
-  | none => simp [Tcp.listen_syn_would_owe_reset, Option.any]
-  | some m =>
-    unfold Tcp.listen_syn_would_owe_reset
-    simp only [has_syn, bind_ok]
-    cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
-    | false => simp
-    | true =>
-      simp only [↓reduceIte, Bool.true_and]
-      rw [has_rst, bind_ok]
-      cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
-      | true => simp
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
-        have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
-          change (BitVec.setWidth 64 m.bv).toNat = m.val
-          rw [BitVec.toNat_setWidth]
-          exact Nat.mod_eq_of_lt (by scalar_tac)
-        have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-          simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
-        have allowance : m.val + 20 ≤
-            TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
-            m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
-          have zero : m.val = 0 ↔ m = 0#u16 :=
-            ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
-          cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-            simp [TcpProtoSpec.synHdrSize, ← zero]
-          all_goals omega
-        simp only [lift, bind_ok, small, Option.any, allowance]
-        by_cases zero : m = 0#u16
-        · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
-          cases state : row.incarnation.state <;>
-            first | rfl | exact can_reopen_time_wait_rfc _ _ _ _ row seg
-        · simp only [zero, ↓reduceIte, false_or]
-          by_cases fits : m.val ≤ 12
-          · simp only [fits, ↓reduceIte, true_and]
+  unfold Tcp.listen_syn_would_owe_reset
+  simp only [has_syn, bind_ok]
+  cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
+  | false => simp
+  | true =>
+    simp only [↓reduceIte, Bool.true_and]
+    rw [has_rst, bind_ok]
+    cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
+    | true => simp
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
+      cases state : row.incarnation.state
+      case SynSent => exact absurd state notSynSent
+      case TimeWait =>
+        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        cases mss with
+        | none => simp [Option.any]
+        | some m =>
+          have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
+            change (BitVec.setWidth 64 m.bv).toNat = m.val
+            rw [BitVec.toNat_setWidth]
+            exact Nat.mod_eq_of_lt (by scalar_tac)
+          have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
+            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
+          have allowance : m.val + 20 ≤
+              TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
+              m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
+            have zero : m.val = 0 ↔ m = 0#u16 :=
+              ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
             cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-              simp [bind_ok, uncurry_apply_pair]
-            cases state : row.incarnation.state <;>
-              first | rfl | exact can_reopen_time_wait_rfc _ _ _ _ row seg
-          · simp [fits, bind_ok, uncurry_apply_pair]
+              simp [TcpProtoSpec.synHdrSize, ← zero]
+            all_goals omega
+          simp only [lift, bind_ok, small, Option.any, allowance]
+          by_cases zero : m = 0#u16
+          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
+            rw [← state]; exact can_reopen_time_wait_rfc _ _ _ _ row seg
+          · simp only [zero, ↓reduceIte, false_or]
+            by_cases fits : m.val ≤ 12
+            · simp only [fits, ↓reduceIte, true_and]
+              cases row.settings.offer_timestamps <;> cases seg.stamps <;>
+                simp [bind_ok, uncurry_apply_pair]
+              all_goals rw [← state]; exact can_reopen_time_wait_rfc _ _ _ _ row seg
+            · simp [fits, bind_ok, uncurry_apply_pair]
+      all_goals
+        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+        cases mss with
+        | none => simp [Option.any]
+        | some m =>
+          have widened : (core.convert.num.FromU64U16.from m).val = m.val := by
+            change (BitVec.setWidth 64 m.bv).toNat = m.val
+            rw [BitVec.toNat_setWidth]
+            exact Nat.mod_eq_of_lt (by scalar_tac)
+          have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
+            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN]
+          have allowance : m.val + 20 ≤
+              TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
+              m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
+            have zero : m.val = 0 ↔ m = 0#u16 :=
+              ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
+            cases row.settings.offer_timestamps <;> cases seg.stamps <;>
+              simp [TcpProtoSpec.synHdrSize, ← zero]
+            all_goals omega
+          simp only [lift, bind_ok, small, Option.any, allowance]
+          by_cases zero : m = 0#u16
+          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
+          · simp only [zero, ↓reduceIte, false_or]
+            by_cases fits : m.val ≤ 12
+            · simp only [fits, ↓reduceIte, true_and]
+              cases row.settings.offer_timestamps <;> cases seg.stamps <;>
+                simp [bind_ok, uncurry_apply_pair]
+            · simp [fits, bind_ok, uncurry_apply_pair]
+
+/-- In SYN-SENT the full-ring guard is the effective send MSS decision
+`arrive_syn_sent` makes: a SYN without RST owes a reset exactly when it
+leaves an effective send MSS of 0. -/
+theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
+    (synSent : row.incarnation.state = .SynSent) (effective : U64)
+    (sendMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row mss seg.stamps.isSome = ok effective) :
+    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+      ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst && decide (effective = 0#u64)) := by
+  unfold Tcp.listen_syn_would_owe_reset
+  simp only [has_syn, bind_ok]
+  cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
+  | false => simp
+  | true =>
+    simp only [↓reduceIte, Bool.true_and]
+    rw [has_rst, bind_ok]
+    cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
+    | true => simp
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
+      have eta : ({ row with incarnation := { row.incarnation with state := .SynSent } } :
+          conn.Conn Bf Rn) = row := by rw [← synSent]
+      simp only [synSent, bind_ok, uncurry_apply_pair, ↓reduceIte, eta, core.option.Option.is_some, sendMss]
 
 /-- The listener's full-ring guard reads the explicit MSS and the
 timestamp overhead the incoming SYN would negotiate. -/
@@ -3046,7 +3140,7 @@ theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
         mss.any (fun m => decide (m.val + 20 ≤
           TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome)))) := by
   simpa only [listening, Bool.and_true] using
-    opening_syn_would_owe_reset_spec mem tcp at_ row seg mss selected
+    opening_syn_would_owe_reset_spec mem tcp at_ row seg mss selected (by rw [listening]; intro h; cases h)
 
 /-- Compare the exact first MSS and timestamp options from the decoded SYN
 with the timestamp offer read for its listener. -/
@@ -3090,6 +3184,7 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
     (admitted : syn_ignored sg.flags sy net = ok false)
     (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
+    (sent : Tcp.syn_sent_unsent mem stepped slot = ok false)
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
@@ -3106,6 +3201,8 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
   case' some p => cases p
   all_goals
     simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
+    rw [sent, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [readRing, bind_ok]
     have same (actual : Option (U32 × U32)) (read : sg.stamps = actual) :
         ({ sg with stamps := actual } : arrive.Seg) = sg := by rw [← read]
@@ -3116,7 +3213,11 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
 
 
 #print axioms timeWaitSynFresh_eq_honor
+#print axioms syn_sent_unsent_spec
+#print axioms syn_sent_unsent_false
+#print axioms syn_sent_unsent_none
 #print axioms opening_syn_would_owe_reset_spec
+#print axioms syn_sent_syn_would_owe_reset_spec
 #print axioms listen_syn_would_owe_reset_spec
 #print axioms listen_syn_would_owe_reset_decoded
 #print axioms take_general_reset_queue_full

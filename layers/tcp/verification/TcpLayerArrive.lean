@@ -590,7 +590,6 @@ theorem ep_round_ack_result (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.ep_round_ack iR iM eR eM x ack = ok d) :
     ∃ count, d = { x with incarnation.send_cold := { x.incarnation.send_cold with ep_seg_sent := count } } := by
   unfold arrive.Conn.ep_round_ack at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
   exact ep_round_check_result iR iM eR eM x d _ h
 
 theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
@@ -965,10 +964,9 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
     have creditFrame : frame credited := by
       split at creditRun
-      · obtain ⟨hr, hs, hu, hf⟩ :=
-          clear_limited_receive_frame iR iM eR eM _ credited creditRun
-        exact ⟨hr.trans firstFrame.1, hs.trans firstFrame.2.1,
-          by rw [hu]; exact firstFrame.2.2.1, hf.trans firstFrame.2.2.2⟩
+      · unfold conn.Conn.end_limited_credit at creditRun
+        rw [← ok_inj creditRun]
+        exact firstFrame
       · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
         obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun
         obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
@@ -978,15 +976,21 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     obtain ⟨third, thirdRun, h⟩ := bind_ok_inv h
     have thirdFrame : frame third := by
       split at thirdRun
-      · obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
+      · obtain ⟨cleared, clearedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have clearedFrame : frame cleared := by
+          obtain ⟨hr, hs, hu, hf⟩ :=
+            clear_limited_receive_frame iR iM eR eM _ cleared clearedRun
+          exact ⟨hr.trans creditFrame.1, hs.trans creditFrame.2.1,
+            by rw [hu]; exact creditFrame.2.2.1, hf.trans creditFrame.2.2.2⟩
+        obtain ⟨prepared, preparedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have preparedFrame : frame prepared := by
           split at preparedRun
           · rw [← ok_inj preparedRun]
-            exact creditFrame
+            exact clearedFrame
           · obtain ⟨hr, hs, hu⟩ := init_recovery_budget_frame iR iM eR eM _ prepared _ _ _ preparedRun
             have hf := init_recovery_budget_ack_storage iR iM eR eM _ prepared _ _ _ preparedRun
-            exact ⟨hr.trans creditFrame.1, hs.trans creditFrame.2.1,
-              hu.trans creditFrame.2.2.1, hf.trans creditFrame.2.2.2⟩
+            exact ⟨hr.trans clearedFrame.1, hs.trans clearedFrame.2.1,
+              hu.trans clearedFrame.2.2.1, hf.trans clearedFrame.2.2.2⟩
         obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have cappedFrame : frame capped := by
           split at cappedRun
@@ -2128,6 +2132,7 @@ private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨capped, capRun, h⟩ := bind_ok_inv h
           have capStorage : ackReceiveStorage capped = ackReceiveStorage x := by
             unfold arrive.Conn.cap_successive_loss at capRun
@@ -2141,7 +2146,7 @@ private theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece : Bool)
           obtain ⟨limited, limitRun, h⟩ := bind_ok_inv h
           have limitStorage : ackReceiveStorage limited = ackReceiveStorage x := by
             split at limitRun
-            · iterate 2 (obtain ⟨_, _, limitRun⟩ := bind_ok_inv limitRun)
+            · obtain ⟨_, _, limitRun⟩ := bind_ok_inv limitRun
               rw [← ok_inj limitRun]; exact capStorage
             · rw [← ok_inj limitRun]; exact capStorage
           obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
@@ -3462,106 +3467,174 @@ private theorem syn_on_crossing_mask (flags : U8)
     decide
   simpa only [TcpProtoSpec.Flags.ofNat, UScalar.val_and, Nat.testBit_and, mask, Bool.and_true] using bit
 
-/-- The timestamp check leaves rows outside a pending crossing unchanged. -/
-theorem crossing_timestamp_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+/-- The crossing mark leaves rows outside an awaited crossing unchanged. -/
+theorem crossing_arrived_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing_ts_offer = false) :
-    arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok c := by
-  unfold arrive.Conn.crossing_syn_ack_timestamp
+    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
+    arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok c := by
+  unfold arrive.Conn.crossing_syn_ack_arrived
   rcases inactive with state | pending
   · cases hs : c.incarnation.state
     case SynReceived => exact False.elim (state hs)
     all_goals
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       rw [← hs]
-  · cases hs : c.incarnation.state
-    all_goals
-      simp only [pending, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      rw [← hs]
+  · cases hs : c.incarnation.state <;> cases hc : c.incarnation.send_cold.crossing
+    all_goals first
+      | exact absurd hc pending
+      | (simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [← hs, ← hc])
+      | (simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [← hs])
 
-/-- A crossing acknowledgment initializes the negotiated timestamp and its
-MSS allowance while preserving the sequence and acknowledgment fields. -/
-theorem crossing_timestamp_result {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+/-- The first crossed SYN,ACK is marked `Arrived`, nothing else changed. -/
+theorem crossing_arrived_result {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (ack : U64) (value echo : U32) (state : c.incarnation.state = .SynReceived)
-    (pending : c.incarnation.send_cold.crossing_ts_offer = true) (peer : seq.wire c.incarnation.recv.irs = ok sg.seq)
+    (ack : U64) (state : c.incarnation.state = .SynReceived)
+    (pending : c.incarnation.send_cold.crossing = .Awaited) (peer : seq.wire c.incarnation.recv.irs = ok sg.seq)
     (liftedAck : seq.lift_seq c.incarnation.send.iss sg.ack = ok ack)
-    (cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max) (stamps : sg.stamps = some (value, echo)) :
-    ∃ sendMss cwndMss,
-      sendMss.val = c.incarnation.agreed.send_mss.val - arrive.TIMESTAMPS_LEN.val ∧
-      cwndMss.val = c.incarnation.congestion.mss.val - arrive.TIMESTAMPS_LEN.val ∧
-      arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok {
-        c with
-          incarnation.ts_recent := value
-          incarnation.agreed := { c.incarnation.agreed with send_mss := sendMss, stamps := .On }
-          incarnation.congestion := { c.incarnation.congestion with mss := cwndMss }
-          incarnation.karn := { c.incarnation.karn with active := false }
-          incarnation.send_cold := { c.incarnation.send_cold with crossing_ts_offer := false }
-          incarnation.recv_cold := { c.incarnation.recv_cold with ts_recent_at := c.now }
-      } := by
-  obtain ⟨sendMss, send, sendVal⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss arrive.TIMESTAMPS_LEN)
-  obtain ⟨cwndMss, cwnd, cwndVal⟩ := ok_of_spec (sub0_spec c.incarnation.congestion.mss arrive.TIMESTAMPS_LEN)
-  refine ⟨sendMss, cwndMss, sendVal, cwndVal, ?_⟩
+    (cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max) :
+    arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok {
+      c with incarnation.send_cold := { c.incarnation.send_cold with crossing := .Arrived } } := by
   have low : ¬ ack ≤ c.incarnation.send.iss := not_le_of_gt cover.1
   have high : ¬ c.incarnation.send.max < ack := not_lt_of_ge cover.2
-  unfold arrive.Conn.crossing_syn_ack_timestamp
-  simp only [state, pending, peer, liftedAck, low, high, stamps, send, cwnd, bind_ok,
+  unfold arrive.Conn.crossing_syn_ack_arrived
+  simp only [state, pending, peer, liftedAck, low, high, bind_ok,
     uncurry_apply_pair, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
 
-#print axioms crossing_timestamp_inactive
-#print axioms crossing_timestamp_result
-
-/-- The timestamp branch completes, and a write requires the emitted offer,
-the peer's original sequence, and an acknowledgment of sent sequence space. -/
-theorem crossing_timestamp_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+/-- The crossing mark completes; a change requires an awaited crossing, the
+peer's original sequence, and an acknowledgment of sent sequence space. -/
+theorem crossing_arrived_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
     (issBound : c.incarnation.send.iss.val < 2 ^ 62) :
-    ∃ out, arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok out ∧
-      (out = c ∨ c.incarnation.state = .SynReceived ∧ c.incarnation.send_cold.crossing_ts_offer = true ∧
+    ∃ out, arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg = ok out ∧
+      (out = c ∨ c.incarnation.state = .SynReceived ∧ c.incarnation.send_cold.crossing = .Awaited ∧
         seq.wire c.incarnation.recv.irs = ok sg.seq ∧
-        ∃ ack value echo, seq.lift_seq c.incarnation.send.iss sg.ack = ok ack ∧
-          c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max ∧ sg.stamps = some (value, echo)) := by
+        ∃ ack, seq.lift_seq c.incarnation.send.iss sg.ack = ok ack ∧
+          c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max ∧
+          out = { c with incarnation.send_cold := { c.incarnation.send_cold with crossing := .Arrived } }) := by
   by_cases state : c.incarnation.state = .SynReceived
-  · cases pending : c.incarnation.send_cold.crossing_ts_offer
-    · exact ⟨c, crossing_timestamp_inactive iR iM eR eM c sg (Or.inr pending), Or.inl rfl⟩
+  · by_cases pending : c.incarnation.send_cold.crossing = .Awaited
     · obtain ⟨irs, wire, _⟩ := wire_val c.incarnation.recv.irs
       by_cases peer : sg.seq = irs
       · subst irs
         obtain ⟨ack, liftedAck, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.iss sg.ack issBound)
         by_cases low : ack ≤ c.incarnation.send.iss
         · refine ⟨c, ?_, Or.inl rfl⟩
-          simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck, low,
+          unfold arrive.Conn.crossing_syn_ack_arrived
+          simp only [state, pending, wire, liftedAck, low,
             bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-          rw [← state]
+          rw [← state, ← pending]
         · by_cases high : c.incarnation.send.max < ack
           · refine ⟨c, ?_, Or.inl rfl⟩
-            simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck,
+            unfold arrive.Conn.crossing_syn_ack_arrived
+            simp only [state, pending, wire, liftedAck,
               low, high, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-            rw [← state]
-          · cases stamps : sg.stamps with
-            | none =>
-              refine ⟨c, ?_, Or.inl rfl⟩
-              simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, liftedAck,
-                low, high, stamps, bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-              rw [← state]
-            | some timestamps =>
-              obtain ⟨value, echo⟩ := timestamps
-              have cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := ⟨lt_of_not_ge low, le_of_not_gt high⟩
-              obtain ⟨_, _, _, _, wrote⟩ := crossing_timestamp_result iR iM eR eM c sg ack value echo
-                state pending wire liftedAck cover stamps
-              exact ⟨_, wrote, Or.inr ⟨state, rfl, wire, ack, value, echo, liftedAck,
-                cover.1, cover.2, rfl⟩⟩
+            rw [← state, ← pending]
+          · have cover : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max :=
+              ⟨lt_of_not_ge low, le_of_not_gt high⟩
+            exact ⟨_, crossing_arrived_result iR iM eR eM c sg ack state pending wire liftedAck cover,
+              Or.inr ⟨state, pending, wire, ack, liftedAck, cover.1, cover.2, rfl⟩⟩
       · refine ⟨c, ?_, Or.inl rfl⟩
         have different : (sg.seq != irs) = true := bne_iff_ne.mpr peer
-        simp only [arrive.Conn.crossing_syn_ack_timestamp, state, pending, wire, different,
+        unfold arrive.Conn.crossing_syn_ack_arrived
+        simp only [state, pending, wire, different,
           bind_ok, uncurry_apply_pair, ↓reduceIte]
-        rw [← state]
-  · exact ⟨c, crossing_timestamp_inactive iR iM eR eM c sg (Or.inl state), Or.inl rfl⟩
+        rw [← state, ← pending]
+    · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inr pending), Or.inl rfl⟩
+  · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inl state), Or.inl rfl⟩
 
-#print axioms crossing_timestamp_run
+/-- The challenge-path crossing mark reads the ACK bit and the RFC 5961
+limit, then marks as `crossing_syn_ack_arrived` does. -/
+theorem crossing_challenged_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg) :
+    ∃ due, conn.Conn.challenge_ack_due iR iM eR eM c = ok due ∧
+      arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg =
+        if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack && due then
+          arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg
+        else ok c := by
+  obtain ⟨gap, hgap, _⟩ := ok_of_spec (sub0_spec c.now c.incarnation.challenge.window_ms)
+  have due : ∃ due, conn.Conn.challenge_ack_due iR iM eR eM c = ok due := by
+    unfold conn.Conn.challenge_ack_due
+    rw [hgap, bind_ok]
+    split <;> exact ⟨_, by rw [bind_ok]⟩
+  obtain ⟨due, hdue⟩ := due
+  refine ⟨due, hdue, ?_⟩
+  unfold arrive.Conn.crossing_syn_ack_challenged
+  rw [has_ack, bind_ok]
+  cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ack <;> simp [hdue]
+
+/-- Outside an awaited crossing the challenge-path mark changes nothing. -/
+theorem crossing_challenged_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
+    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
+    arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c := by
+  obtain ⟨due, -, eq⟩ := crossing_challenged_eq iR iM eR eM c sg
+  rw [eq, crossing_arrived_inactive iR iM eR eM c sg inactive, ite_self]
+
+/-- Without the `Arrived` mark, taking the crossed SYN,ACK's options changes
+nothing. -/
+theorem crossing_syn_ack_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (stamps : Option (U32 × U32))
+    (windowScale : Option U8) (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
+    arrive.Conn.crossing_syn_ack iR iM eR eM c stamps windowScale = ok c := by
+  unfold arrive.Conn.crossing_syn_ack
+  cases hc : c.incarnation.send_cold.crossing
+  case Arrived => exact absurd hc unmarked
+  all_goals
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    rw [← hc]
+
+/-- Whether the row is in SYN-RECEIVED with its SYN,ACK not yet gone (nothing
+sent, nothing acknowledged). -/
+theorem syn_ack_unsent_spec {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
+    user.Conn.syn_ack_unsent iR iM eR eM c =
+      ok (match c.incarnation.state with
+        | .SynReceived => decide (c.incarnation.send.max = c.incarnation.send.iss) &&
+            decide (c.incarnation.send.una = c.incarnation.send.iss)
+        | _ => false) := by
+  unfold user.Conn.syn_ack_unsent
+  cases h : c.incarnation.state <;> simp [h]
+
+/-- A row outside SYN-RECEIVED, or whose SYN,ACK has gone, is not unsent. -/
+theorem syn_ack_unsent_false {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E)
+    (going : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send.max ≠ c.incarnation.send.iss) :
+    user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
+  rw [syn_ack_unsent_spec iR iM eR eM c]
+  rcases going with h | h
+  · cases hs : c.incarnation.state <;> simp_all
+  · cases hs : c.incarnation.state <;> simp [h]
+
+#print axioms crossing_arrived_inactive
+#print axioms crossing_arrived_result
+#print axioms crossing_arrived_run
+#print axioms crossing_challenged_eq
+#print axioms crossing_challenged_inactive
+#print axioms crossing_syn_ack_inactive
+#print axioms syn_ack_unsent_spec
+#print axioms syn_ack_unsent_false
+
+/-- The SYN,ACK's unscaled window moves only RCV.WND's right edge. -/
+theorem offer_syn_window_result {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
+    (h : arrive.Conn.offer_syn_window iR iM eR eM c = ok c') :
+    ∃ e, c' = { c with incarnation.recv := { c.incarnation.recv with edge := e } } := by
+  unfold arrive.Conn.offer_syn_window at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨e, _, h⟩ := bind_ok_inv h
+  exact ⟨e, (ok_inj h).symm⟩
+
+#print axioms offer_syn_window_result
 
 theorem heard_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -3610,6 +3683,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (hU : 4294967296 ≤ c.incarnation.send.una.val) (hU2 : c.incarnation.send.una.val < 2 ^ 62)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
     (hM : c.incarnation.send.max_window.val < 1073741824)
+    (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
     (h : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -3631,7 +3705,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let challenge : conn.Conn B E := { c with incarnation.ack_owed := true, owes := true }
     let rejected : Result (conn.Conn B E) :=
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-        arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+        arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
     let resetState : conn.State := match c.incarnation.state, c.incarnation.opened with
       | .SynReceived, .Passive =>
@@ -3665,11 +3739,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
-          ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+          ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
+            conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
             c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1)) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
       (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
-      TcpProtoSpec.le32 rcvNxt s.header.seq = true →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
@@ -3751,8 +3825,15 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (by rw [hWv]; exact hW) (by omega) hseqn hLs
   rw [hWv] at hacc
   obtain ⟨pSeq, hpSeq, hpSeqv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sg.seq hB2)
+  have hsentEq : user.Conn.syn_ack_unsent iR iM eR eM c = ok false :=
+    syn_ack_unsent_false iR iM eR eM c (by
+      by_cases hs : c.incarnation.state = .SynReceived
+      · exact Or.inr (hsent hs)
+      · exact Or.inl hs)
   unfold arrive.Conn.arrive_open_general arrive.Conn.arrive_open_general_with at h
   rw [has_rst, bind_ok, ← hrst] at h
+  simp only [hsentEq, bind_ok, Bool.not_false, Bool.and_true, Bool.false_eq_true, not_false_eq_true,
+    decide_true] at h
   -- Unconditional RFC 5961 §3.2 + RFC 9293 §3.4 MUST-66 reset check (runs before PAWS/acceptable).
   have rst_rfc : f.rst = true → reply = .None ∧
       (s.header.seq = rcvNxt → c'.incarnation.state = resetState) ∧
@@ -3886,19 +3967,16 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         else do
           let crossed ←
             if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-              arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+              arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
             else ok challenge
           let self1 ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
           ok (arrive.Reply.None, self1)
-      else do
-        let (self1, syn_handled) ←
-          if f.syn = true then do
-            let (sh, s2) ← arrive.Conn.arrive_open_syn iR iM eR eM c sg
-            ok (s2, sh)
-          else ok (c, false)
-        if syn_handled = true then ok (arrive.Reply.None, self1)
+      else
+        if f.syn = true then do
+          let self1 ← arrive.Conn.arrive_open_syn iR iM eR eM c sg
+          ok (arrive.Reply.None, self1)
         else if f.ack = true then do
-          let (rep, self2) ← arrive.Conn.arrive_ack_with iR iM eR eM self1 sg
+          let (rep, self2) ← arrive.Conn.arrive_ack_with iR iM eR eM c sg
             (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8
           let b6 ← match rep with
             | arrive.Step.Go => ok true
@@ -3974,7 +4052,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             | arrive.Step.Go => ok (arrive.Reply.None, { self2 with owes := b7 })
             | arrive.Step.Drop => ok (arrive.Reply.None, { self2 with owes := b7 })
             | arrive.Step.Reset r => ok (r, { self2 with owes := b7 })
-        else ok (arrive.Reply.None, self1)) = ok (reply, c') := by
+        else ok (arrive.Reply.None, c)) = ok (reply, c') := by
     intro hr hnm
     have hmf : (negotiated && core.option.Option.is_none sg.stamps) = false :=
       Bool.eq_false_iff.mpr (fun ht => hnm (hmiss_iff.mp ht))
@@ -4081,24 +4159,22 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at h0
     exact h0
   have syn_acc : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true →
-      ((c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) ∧
-          TcpProtoSpec.le32 rcvNxt s.header.seq = true) →
+      ((c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
         reply = .None ∧ c'.incarnation.state = resetState) ∧
       (¬ (c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
         reply = .None ∧
-        ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+        ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
+          conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
           c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1) := by
     intro hv hr hnm hs
     obtain ⟨hPf, hinT⟩ := accepted_parts hv
     have h1 := hno_rst hr hnm
     simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, hs] at h1
-    obtain ⟨⟨self1, syn_h⟩, hsyn_call, h1⟩ := bind_ok_inv h1
-    simp only [uncurry_apply_pair] at h1
-    obtain ⟨⟨sh, s2⟩, hsh, hpair⟩ := bind_ok_inv hsyn_call
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hpair)
+    obtain ⟨self1, hsh, h1⟩ := bind_ok_inv h1
+    have e := ok_inj h1; simp only [Prod.mk.injEq] at e
+    obtain ⟨rfl, rfl⟩ := e
     unfold arrive.Conn.arrive_open_syn at hsh
-    rw [hpSeq, bind_ok] at hsh
     simp only [TcpLayerTier1.reopen_has_saved_eq, bind_ok] at hsh
     cases hst : c.incarnation.state
     case SynReceived =>
@@ -4109,21 +4185,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       · simp only [htw, ↓reduceIte] at hsh
         have htw_c : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true := by
           simpa [Bool.and_eq_true] using htw
-        refine ⟨fun ⟨_, _, hle⟩ => ?_, fun hn => absurd ⟨rfl, Or.inr htw_c⟩ hn⟩
-        have hge : pSeq ≥ c.incarnation.recv.next := by
-          have hqlt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-          rw [le32_nat, hseq] at hle
-          simp only [rcvNxt, ofNat32, decide_eq_true_eq, Nat.mod_eq_of_lt hqlt] at hle
-          show c.incarnation.recv.next.val ≤ pSeq.val
-          rw [hpSeqv]; unfold lifted dist
-          split <;> omega
-        rw [ite_eq_left hge] at hsh
-        obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsh)
-        simp only [↓reduceIte] at h1
-        have e := ok_inj h1; simp only [Prod.mk.injEq] at e
-        refine ⟨e.1.symm, ?_⟩
-        rw [← e.2, (TcpLayerTier1.restore_time_wait_fields iR iM eR eM _ _ hd1 htw_c.2).1]
+        refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inr htw_c⟩ hn⟩
+        rw [(TcpLayerTier1.restore_time_wait_fields iR iM eR eM _ _ hsh htw_c.2).1]
         dsimp only [resetState]
         rw [hst, htw_c.1, htw_c.2]
         cases c.incarnation.opened <;> rfl
@@ -4135,14 +4198,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           have hrew : ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := conn.Opened.Active } : conn.Conn B E) = c := by
             rw [← hst, ← hop]
           rw [hrew] at hsh
+          obtain ⟨d0, hd0, hsh⟩ := bind_ok_inv hsh
           obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-          have hsh_pair : sh = true ∧ s2 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
-            split at hsh <;> rename_i ha <;>
-              (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsh); exact ⟨rfl, by simp [ha]⟩)
-          obtain ⟨rfl, rfl⟩ := hsh_pair
-          simp only [↓reduceIte] at h1
-          have e := ok_inj h1; simp only [Prod.mk.injEq] at e
-          refine ⟨fun ⟨_, hp, _⟩ => ?_, fun _ => ⟨e.1.symm, d1, hd1, e.2.symm⟩⟩
+          have hfinal : self1 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
+            split at hsh <;> rename_i ha <;> simp [ha, ← ok_inj hsh]
+          refine ⟨fun ⟨_, hp⟩ => ?_, fun _ => ⟨rfl, d0, d1, hd0, hd1, hfinal⟩⟩
           rcases hp with hpa | htwp
           · cases hpa
           · exact absurd htwp htw_nc
@@ -4150,21 +4210,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           have hrew : ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := conn.Opened.Passive } : conn.Conn B E) = c := by
             rw [← hst, ← hop]
           rw [hrew] at hsh
-          refine ⟨fun ⟨_, _, hle⟩ => ?_, fun hn => absurd ⟨rfl, Or.inl rfl⟩ hn⟩
-          have hge : pSeq ≥ c.incarnation.recv.next := by
-            have hqlt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
-            rw [le32_nat, hseq] at hle
-            simp only [rcvNxt, ofNat32, decide_eq_true_eq, Nat.mod_eq_of_lt hqlt] at hle
-            show c.incarnation.recv.next.val ≤ pSeq.val
-            rw [hpSeqv]; unfold lifted dist
-            split <;> omega
-          rw [ite_eq_left hge] at hsh
-          obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsh)
-          simp only [↓reduceIte] at h1
-          have e := ok_inj h1; simp only [Prod.mk.injEq] at e
-          refine ⟨e.1.symm, ?_⟩
-          rw [← e.2, listen_again_state iR iM eR eM _ _ hd1]
+          refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd ⟨rfl, Or.inl rfl⟩ hn⟩
+          rw [listen_again_state iR iM eR eM _ _ hsh]
           dsimp only [resetState]
           have htw_f : (c.reopen.from_tw && c.reopen.saved.isSome) = false := Bool.eq_false_iff.mpr htw
           rw [hst, hop, htw_f]; rfl
@@ -4172,14 +4219,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hsh
       have hrew : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
       rw [← hst, hrew] at hsh
+      obtain ⟨d0, hd0, hsh⟩ := bind_ok_inv hsh
       obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-      have hsh_pair : sh = true ∧ s2 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
-        split at hsh <;> rename_i ha <;>
-          (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsh); exact ⟨rfl, by simp [ha]⟩)
-      obtain ⟨rfl, rfl⟩ := hsh_pair
-      simp only [↓reduceIte] at h1
-      have e := ok_inj h1; simp only [Prod.mk.injEq] at e
-      exact ⟨fun hn => (by cases hn.1), fun _ => ⟨e.1.symm, d1, hd1, e.2.symm⟩⟩
+      have hfinal : self1 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
+        split at hsh <;> rename_i ha <;> simp [ha, ← ok_inj hsh]
+      exact ⟨fun hn => (by cases hn.1), fun _ => ⟨rfl, d0, d1, hd0, hd1, hfinal⟩⟩
   have ack_off : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c := by
     intro hv hr hnm hs ha
@@ -4391,7 +4435,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     · rw [hfin]; exact he0
     · rw [hfin]; exact he
     · rw [hc'recv, hfin]; exact hn
-  refine ⟨?_, refused, rst_rfc, ?_, fun hv hr hnm hs hst hop hle => ?_, ack_off, ack_sync,
+  refine ⟨?_, refused, rst_rfc, ?_, fun hv hr hnm hs hst hop => ?_, ack_off, ack_sync,
     ack_synrcvd, text_taken, miss_rfc⟩
   · -- RFC 7323 section 3.2: the TSval PAWS reads.
     simp only [TcpProtoSpec.PawsTsInput, tsVal]
@@ -4412,7 +4456,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       rw [hs] at hsy
       exact absurd hsy (by simp)
   · obtain ⟨r1, -⟩ := syn_acc hv hr hnm hs
-    exact r1 ⟨hst, hop, hle⟩
+    exact r1 ⟨hst, hop⟩
 
 /-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
 the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
@@ -4468,6 +4512,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hU : 4294967296 ≤ c.incarnation.send.una.val) (hU2 : c.incarnation.send.una.val < 2 ^ 62)
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.max.val) (hN2 : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + 1073741824)
     (hM : c.incarnation.send.max_window.val < 1073741824)
+    (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
     (h : arrive.Conn.arrive_open iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -4489,7 +4534,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     let challenge : conn.Conn B E := { c with incarnation.ack_owed := true, owes := true }
     let rejected : Result (conn.Conn B E) :=
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-        arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+        arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
     let resetState : conn.State := match c.incarnation.state, c.incarnation.opened with
       | .SynReceived, .Passive =>
@@ -4523,11 +4568,11 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
-          ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+          ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
+            conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
             c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1)) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
       (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
-      TcpProtoSpec.le32 rcvNxt s.header.seq = true →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c) ∧
@@ -4753,7 +4798,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           fun hv _ _ _ => absurd hverdict hv,
           fun hr => absurd hr (by simp [hf_rst]),
           fun _ _ hs _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ hs _ _ _ => absurd hs (by simp [hf_syn]),
+          fun _ _ _ hs _ _ => absurd hs (by simp [hf_syn]),
           fun _ _ _ _ ha => absurd ha (by simp [hf_ack]),
           fun _ _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
           fun _ _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
@@ -4767,7 +4812,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         · simp only [hf_fin, hearly0, Bool.false_eq_true, false_and, ne_eq, not_true_eq_false,
             or_self, ↓reduceIte, Nat.add_zero, max_self]
           rw [hc'n, hy_eq]
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
     · rename_i htext_zero
       have htxt0 : sg.text.val = 0 := by
         have := mt (uscalar_lt_iff 0#usize sg.text).mpr htext_zero
@@ -4806,14 +4851,14 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           fun hv _ _ _ => absurd hverdict hv,
           fun hr => absurd hr (by simp [hf_rst]),
           fun _ _ hs _ => absurd hs (by simp [hf_syn]),
-          fun _ _ _ hs _ _ _ => absurd hs (by simp [hf_syn]),
+          fun _ _ _ hs _ _ => absurd hs (by simp [hf_syn]),
           fun _ _ _ _ ha => absurd ha (by simp [hf_ack]),
           fun _ _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
           fun _ _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
           fun _ _ _ _ _ _ _ _ hsk => by rw [hdl', htxt0] at hsk; omega,
           fun hm _ => absurd hm hnot_miss⟩
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM h
-  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
+  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent h
 
 
 
