@@ -17,9 +17,9 @@ The arrival splits three ways on the selected row:
   (`arrive_transport_setup`, the reading's own metadata) and whose `hsent` and
   `hwake` are the two cases above.
 
-What stays named: the two routes; `ipVersion` (the datagram's IP version
-nibble agrees with its address family, which gives the reading's CE bit
-equal to `ce_of`'s); and `synRecv_dispatch`'s open premises `hco`, `hnc`,
+The reading's CE bit equals `ce_of`'s (`ipVersion`: the datagram's version
+nibble names its network). What stays named: the two routes, and
+`synRecv_dispatch`'s open premises `hco`, `hnc`,
 `hproc`, `hchallenge`, `hcrossing`, stated here once per selected row or
 arrival instead of once per call.
 -/
@@ -61,6 +61,23 @@ def SynRecvRoute {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     SlotSome mem s slot row → row.state = .SynReceived → cond row →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
+/-- The datagram's IP version nibble names the network `network_of` reads off
+its addresses (`dg_addresses_spec`: the native header guard picks the address
+family). -/
+theorem ipVersion (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net)) :
+    ((dg.packet.val.headD 0#u8).val / 16 = 6) ↔
+      (match (generalizing := false) net with | .V6 _ _ => True | .V4 _ _ => False) := by
+  obtain ⟨src0, dst0, net0, addr0, net0Read, _, _, family⟩ :=
+    TcpLayerTopDataArrivePrep.dg_addresses_spec dg
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addr0.symm.trans addresses))
+  obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (net0Read.symm.trans network))
+  rcases family with ⟨v4, a, b, -, -, rfl⟩ | ⟨v6, a, b, -, -, rfl⟩
+  · exact ⟨fun six => absurd six v4, fun no => no.elim⟩
+  · exact ⟨fun _ => trivial, fun _ => v6⟩
+
 /-- The SYN-RECEIVED continuation (see the module comment). -/
 theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -73,13 +90,6 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
-    -- The datagram's IP version agrees with its address family.
-    (ipVersion : ∀ (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network),
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-      network_of src dst = ok (some net) →
-      (((dg.packet.val.headD 0#u8).val / 16 = 6) ↔
-        (match net with | .V6 _ _ => True | .V4 _ _ => False)))
     -- `synRecv_dispatch`'s open premises.
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
