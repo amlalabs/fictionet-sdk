@@ -1022,6 +1022,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTimers
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoFields
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
