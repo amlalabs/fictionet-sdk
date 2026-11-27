@@ -643,21 +643,25 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
           fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
       sent_before := fun _ y h1 h2 => by
         rw [htext_eq] at h1 h2
-        rw [hstay.send_buf, hstay.send_una] at h2
+        rw [hstay.send_buf_len, hstay.send_una] at h2
         rw [hag', hproto', hstay.send_max,
           sentBefore_snoc_tw (UInt32.ofNat y) (by rw [hsnd_iss]; rfl) huna_nxt_p hnsyn_i]
         exact hrmi.sent_before h4t y h1 h2
       written_eq := fun _ => by
-        rw [hag', hent', hstr'.2.2.1, sentNew_snoc_received, htext_eq, hstay.send_buf, hstay.send_max]
+        rw [hag', hent', hstr'.2.2.1, sentNew_snoc_received, htext_eq, hstay.send_buf_len, hstay.send_max]
         exact hrmi.written_eq h4t
       send_buf_bytes := fun _ => by
-        rw [hent', hstr'.1, htext_eq, hstay.send_fin, hstay.send_una, hstay.send_iss, hstay.send_buf]
-        exact hrmi.send_buf_bytes h4t
+        rw [hent', hstr'.1, htext_eq, hstay.send_fin, hstay.send_una, hstay.send_iss, hstay.send_buf_len]
+        obtain ⟨hlen0, hbytes0⟩ := hrmi.send_buf_bytes h4t
+        refine ⟨hlen0, fun k hk => ?_⟩
+        rw [hstay.send_buf_byte (bufLaw laws) k hk]
+        exact hbytes0 k hk
       recv_buf_bytes := fun _ _ => by
         have hrb0 := hrmi.recv_buf_bytes h4t hnsr
-        rw [hag', hent', hproto', hstr'.2.1, hstay.recv, hstay.recv_buffer, hstay.recv_cold_urg, hstay.recv_cold_cons,
+        rw [hag', hent', hproto', hstr'.2.1, hstay.recv, hstay.recv_buf_len, hstay.recv_cold_urg, hstay.recv_cold_cons,
           rcvdData_snoc_tw hrs hdone hq]
         refine ⟨hrb0.1, hrb0.2.1, hrb0.2.2.1, fun k hk => ?_⟩
+        rw [hstay.recv_buf_byte (bufLaw laws) k (.inl hk)]
         obtain ⟨hp0, ha0⟩ := hrb0.2.2.2 k hk
         refine ⟨?_, acceptedBytes_snoc_sub ha0⟩
         unfold peerOctets at hp0 ⊢
@@ -665,7 +669,13 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       recv_early_bytes := fun _ _ r hr p hp1 hp2 => by
         have hre0 := hrmi.recv_early_bytes h4t hnsr
         rw [hstay.early] at hr
-        rw [hstay.recv, hstay.recv_buffer]
+        have hearly : 0 < row.early.len.val :=
+          Nat.pos_of_ne_zero (fun z => by simp [TcpLayerSackInv.boardOf, z] at hr)
+        rw [hstay.recv, hstay.recv_buf_len]
+        intro k b
+        have hb : b = ringByteAt (bufLaw laws) row.recv_buffer k :=
+          hstay.recv_buf_byte (bufLaw laws) k (.inr hearly)
+        rw [hb]
         obtain ⟨hlk, hab⟩ := hre0 r hr p hp1 hp2
         have hmem_q : rs.queued.contains (UInt32.ofNat p) = true :=
           recvOctets_held_lookup_mem_queued hrs hlk
@@ -848,10 +858,10 @@ theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
   have htx_ok' : TxChecksumAndMtuOk c' := by
     unfold TxChecksumAndMtuOk at f25 ⊢
     rw [hstay.ends, hstay.tx_base_sum, hstay.tx_max_len]; exact f25
-  refine ⟨by rw [hstay.recv_buffer]; exact h1, by rw [hstay.send_buf]; exact h2,
-    by rw [hstay.recv_buffer]; exact h3, by rw [hstay.send_buf]; exact h4,
+  refine ⟨hstay.recv_buf_wf (bufLaw laws) h1, hstay.send_buf_wf (bufLaw laws) h2,
+    by rw [hstay.recv_buf_storage]; exact h3, by rw [hstay.send_buf_storage]; exact h4,
     by rw [hstay.early]; exact h5, by rw [hstay.sacked]; exact h6,
-    hsb_inv', by rw [hstay.recv, hstay.recv_buffer, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
+    hsb_inv', by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
     hstay.challenge_le, by rw [hstay.keep_alive_ms]; exact h11,
     by rw [hstay.user_timeout_ms]; exact h12,
     by rw [hstay.idle, hstay.keep_alive_ms, hstay.user_timeout_ms]; exact h13,
@@ -874,8 +884,8 @@ theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
       htx_ok', by rw [hstay.congestion, hstay.cc]; exact f26,
       fun at' hfin => by
         rw [hstay.send_fin] at hfin; unfold textStart
-        rw [hstay.send_una, hstay.send_iss, hstay.send_buf]; exact f27 at' hfin,
-      by rw [hstay.recv, hstay.recv_buffer]; exact f28,
+        rw [hstay.send_una, hstay.send_iss, hstay.send_buf_len]; exact f27 at' hfin,
+      by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len]; exact f28,
       by rw [hstay.retrans, hstay.now]; exact f29.imp_right (fun h => Nat.le_trans h hnow_le),
       _, hlast', hrmi', by rw [hstay.generation]; obtain ⟨_, _, _, hg⟩ := f30; exact hg⟩⟩
 
@@ -1256,7 +1266,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         · exact hRows.est_fin_none j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · rw [hstay.recv_buffer]; exact hRows.rx_shift_eq j row hslot
+        · rw [hstay.recv_buf_storage]; exact hRows.rx_shift_eq j row hslot
         · exact hRows.rx_shift_eq j r' hsl0
       pre_sync_clean := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
@@ -1264,7 +1274,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         · exact hRows.pre_sync_clean j r' hsl0
       send_max_le_buf := fun j r' hsl' hft => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · unfold textStart; rw [hstay.send_max, hstay.send_una, hstay.send_iss, hstay.send_buf, hstay.send_fin]
+        · unfold textStart; rw [hstay.send_max, hstay.send_una, hstay.send_iss, hstay.send_buf_len, hstay.send_fin]
           exact hRows.send_max_le_buf j row hslot h4t
         · exact hRows.send_max_le_buf j r' hsl0 hft
       retrans_limits_wf := fun j r' hsl' => by
@@ -1477,7 +1487,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
           exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
-        · rw [hstay.send_buf] at hbuf
+        · rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
           rw [hbuf0] at hbuf; cases hbuf
         · obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 hact0 hpw hbuf
@@ -1505,7 +1515,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         · exact hDue.fin_queued_ready j r' c0 hact0 hfq
       unsent_progress := fun j r' c0 hact' hft hnss hbuf heq => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
-        · rw [hstay.send_buf] at hbuf
+        · rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
           rw [hbuf0] at hbuf; cases hbuf
         · rcases hDue.unsent_progress j r' c0 hact0 hft hnss hbuf heq with hrd | hp | hsat
