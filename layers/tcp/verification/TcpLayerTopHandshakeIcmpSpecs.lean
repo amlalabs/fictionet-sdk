@@ -1136,6 +1136,47 @@ theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 
       · simp only [hk3, ↓reduceIte]
         exact ⟨.Soft, rfl, (fun _ => by simp [hk4v]), (fun h => by cases h), (fun _ h => by cases h)⟩
 
+/-- The native reading separates MTU feedback from other ICMP errors. -/
+theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
+    (other : ∀ mtu, said ≠ .TooBig mtu) :
+    (v6 = true → msg.kind.val ≠ 2) ∧
+      (v6 = false → ¬ (msg.kind.val = 3 ∧ msg.code.val = 4)) := by
+  constructor
+  · intro ipv6 kind
+    have tag : msg.kind = 2#u8 := UScalar.eq_of_val_eq kind
+    unfold icmp.reading at reading
+    simp only [ipv6, tag, ↓reduceIte] at reading
+    iterate 14
+      obtain ⟨_, _, reading⟩ := TcpLayerArrive.bind_ok_inv reading
+    exact other _ (TcpLayerArrive.ok_inj reading).symm
+  · rintro ipv4 ⟨kind, code⟩
+    have tag : msg.kind = 3#u8 := UScalar.eq_of_val_eq kind
+    have code' : msg.code = 4#u8 := UScalar.eq_of_val_eq code
+    have distinct : (3#u8 : U8) ≠ 4#u8 := by decide
+    unfold icmp.reading at reading
+    simp only [ipv4, tag, code', distinct, Bool.false_eq_true, ↓reduceIte] at reading
+    iterate 6
+      obtain ⟨_, _, reading⟩ := TcpLayerArrive.bind_ok_inv reading
+    exact other _ (TcpLayerArrive.ok_inj reading).symm
+
+theorem icmpPathMtuFeedback_none_of_non_mtu {M : Type} (ie : IcmpError M)
+    (a : Agreed) (pre : List Event) (limit : Nat)
+    (ipv6 : ie.ipv6 = true → ie.type ≠ 2)
+    (ipv4 : ie.ipv6 = false → ¬ (ie.type = 3 ∧ ie.code = 4)) :
+    ie.pathMtuFeedback a pre limit = none := by
+  unfold IcmpError.pathMtuFeedback
+  cases version : ie.ipv6
+  · have notMtu : (ie.type == 3 && ie.code == 4) = false := by
+      apply Bool.eq_false_iff.mpr
+      intro test
+      obtain ⟨kind, code⟩ := (Bool.and_eq_true _ _).mp test
+      exact ipv4 version ⟨beq_iff_eq.mp kind, beq_iff_eq.mp code⟩
+    simp [version, notMtu, guard, Option.bind]
+    split <;> rfl
+  · simp [version, ipv6 version, guard, Option.bind]
+    split <;> rfl
+
 theorem icmp_error_with_quote_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
