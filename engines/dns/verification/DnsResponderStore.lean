@@ -426,6 +426,108 @@ theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) 
     simp [wireOf] at this; simp only [Slice.length] at hfl; rw [← List.length_eq_zero_iff]; omega
   refine ⟨n, ⟨hls, by rw [← flat_length]; simp at hlen; omega⟩, by rw [hpost, hp, List.append_nil]⟩
 
+/-! ## Lawful arenas -/
+
+theorem ref_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
+    (h : DnsResponderArena.Lawful r m) (x : A) : ∃ s, r.as_ref x = ok s := by
+  obtain ⟨s, -, -, hs, -⟩ := h x
+  exact ⟨s, hs⟩
+
+theorem mut_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
+    (h : DnsResponderArena.Lawful r m) {x : A} {s : Slice T} {back : Slice T → A}
+    (hm : m.as_mut x = ok (s, back)) :
+    r.as_ref x = ok s ∧ ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s' := by
+  obtain ⟨s0, back0, hm0, hs0, hb0⟩ := h x
+  rw [hm0, ok.injEq, Prod.mk.injEq] at hm
+  obtain ⟨rfl, rfl⟩ := hm
+  exact ⟨hs0, hb0⟩
+
+/-! ## `names::copy` and `append` -/
+
+theorem copy_loop_spec (x out : Slice U8) (dst : Usize) (hfit : dst.val + x.length ≤ out.length) :
+    ∀ k (i : Usize) (out1 : Slice U8), x.length - i.val ≤ k → i.val ≤ x.length →
+      out1.val = out.val.take dst.val ++ x.val.take i.val ++ out.val.drop (dst.val + i.val) →
+      ∃ out2, responder.names.copy_loop x 0#usize (Slice.len x) out1 dst i = ok out2 ∧
+        out2.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i out1 hk hi h1
+    rw [responder.names.copy_loop]
+    have : ¬ i < Slice.len x := by simp only [UScalar.lt_equiv, Slice.len_val]; omega
+    simp only [this, ↓reduceIte]
+    refine ⟨out1, rfl, ?_⟩
+    rw [h1, show i.val = x.length by omega, show x.val.take x.length = x.val from
+      List.take_of_length_le (le_refl _)]
+  | succ k ih =>
+    intro i out1 hk hi h1
+    rw [responder.names.copy_loop]
+    by_cases hlt : i < Slice.len x
+    swap
+    · simp only [hlt, ↓reduceIte]
+      have hi' : i.val = x.length := by simp only [UScalar.lt_equiv, Slice.len_val] at hlt; omega
+      refine ⟨out1, rfl, ?_⟩
+      rw [h1, hi', show x.val.take x.length = x.val from List.take_of_length_le (le_refl _)]
+    have hil : i.val < x.length := by simpa using hlt
+    simp only [hlt, ↓reduceIte]
+    obtain ⟨a1, ha1, ha1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := i)
+      (by scalar_tac))
+    have ha1' : a1.val = i.val := by simp at ha1v; exact ha1v
+    have hix : a1.val < x.length := by omega
+    obtain ⟨a2, ha2, ha2v⟩ := Library.ok_of_spec (UScalar.add_spec (x := dst) (y := i)
+      (by scalar_tac))
+    have hl1 : out1.length = out.length := by
+      simp only [Slice.length, h1, List.length_append, List.length_take, List.length_drop]
+      simp only [Slice.length] at hfit hil
+      omega
+    have hio : a2.val < out1.length := by rw [hl1]; scalar_tac
+    obtain ⟨u, hu, huv⟩ := Library.ok_of_spec (Slice.update_spec out1 a2 (x.val[a1.val]'hix) hio)
+    obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
+      (by scalar_tac))
+    simp only [ha1, index_ok x a1 hix, ha2, hu, hi4, bind_ok]
+    apply ih i4 u (by scalar_tac) (by scalar_tac)
+    rw [huv, Slice.set_val_eq, h1]
+    have hto : (out.val.take dst.val).length = dst.val := by
+      simp only [List.length_take]; simp only [Slice.length] at hfit; omega
+    have hxi : (x.val.take i.val).length = i.val := by simp only [List.length_take]; simp only [Slice.length] at hil; omega
+    have hout : dst.val + i.val < out.val.length := by simp only [Slice.length] at hfit hil; omega
+    rw [List.drop_eq_getElem_cons hout, List.append_assoc,
+      List.set_append_right _ _ (by omega), hto, List.set_append_right _ _ (by omega), hxi]
+    have ha2' : a2.val - dst.val - i.val = 0 := by scalar_tac
+    rw [ha2', List.set_cons_zero, show i4.val = i.val + 1 by scalar_tac,
+      List.take_succ_eq_append_getElem (by simpa [Slice.length] using hil)]
+    simp only [List.append_assoc, List.singleton_append, ha1', Nat.add_assoc]
+
+/-- `names::copy` of all of `x` dst `dst`: refused when it does not fit, else
+`x` written there and every other octet kept. -/
+theorem copy_spec (x out : Slice U8) (dst : Usize) :
+    ∃ b out', responder.names.copy x 0#usize (Slice.len x) out dst = ok (b, out') ∧
+      (b = true ↔ dst.val + x.length ≤ out.length) ∧
+      (b = true → out'.val = out.val.take dst.val ++ x.val ++ out.val.drop (dst.val + x.length)) ∧
+      (b = false → out' = out) := by
+  unfold responder.names.copy
+  have h0 : ¬ (0#usize : Usize) > Slice.len x := by scalar_tac
+  obtain ⟨d, hd, hdv⟩ := Library.ok_of_spec (UScalar.sub_spec (x := Slice.len x) (y := 0#usize)
+    (by scalar_tac))
+  have h1 : ¬ Slice.len x > d := by scalar_tac
+  simp only [h0, ↓reduceIte, hd, bind_ok, h1]
+  by_cases hto : dst > Slice.len out
+  · simp only [hto, ↓reduceIte]
+    refine ⟨false, out, rfl, by simp; scalar_tac, by simp, fun _ => rfl⟩
+  simp only [hto, ↓reduceIte]
+  obtain ⟨e, he, hev⟩ := Library.ok_of_spec (UScalar.sub_spec (x := Slice.len out) (y := dst)
+    (by scalar_tac))
+  simp only [he, bind_ok]
+  by_cases hbig : Slice.len x > e
+  · simp only [hbig, ↓reduceIte]
+    refine ⟨false, out, rfl, by simp; scalar_tac, by simp, fun _ => rfl⟩
+  simp only [hbig, ↓reduceIte]
+  have hfit : dst.val + x.length ≤ out.length := by scalar_tac
+  obtain ⟨out2, h2, h2v⟩ := copy_loop_spec x out dst hfit (x.length + 1) 0#usize out (by simp)
+    (by simp) (by simp)
+  simp only [h2, bind_ok]
+  exact ⟨true, out2, rfl, by simp [hfit], fun _ => h2v, by simp⟩
+
 /-! ## The constructor -/
 
 /-- `Server::new` establishes the invariant: it checks the sizes, and a new
