@@ -768,6 +768,28 @@ def icmpQuoteDisposition {B E : Type} (row : conn.Conn B E)
        reports := reports
        incarnation.soft_error := if abort then row.soft_error else some msg })
 
+/-- An ordinary handled ICMP error keeps the connection outside an opening hard error. -/
+theorem icmp_quote_disposition_kept {B E : Type} (row : conn.Conn B E)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (said : icmp.Reading)
+    (ordinary : said = .Hard ∨ said = .Soft)
+    (notOpening : ¬ (said = .Hard ∧ (row.state = .SynSent ∨ row.state = .SynReceived))) :
+    icmpQuoteDisposition row msg v6 said =
+      (.Kept, { row with
+        changed := true
+        incarnation.soft_error := some msg
+        reports := (icmpQuoteDisposition row msg v6 said).2.reports }) := by
+  rcases ordinary with rfl | rfl
+  · have noSent : row.state ≠ .SynSent := fun state => notOpening ⟨rfl, Or.inl state⟩
+    have noRecv : row.state ≠ .SynReceived := fun state => notOpening ⟨rfl, Or.inr state⟩
+    unfold icmpQuoteDisposition
+    cases st : row.state
+    case SynSent => exact (noSent st).elim
+    case SynReceived => exact (noRecv st).elim
+    all_goals rfl
+  · rfl
+
+#print axioms icmp_quote_disposition_kept
+
 /-- An in-flight error that carries no path limit records its disposition and
 queues a report only when reports are enabled. -/
 theorem icmp_quote_handled_without_path_reduction {B E : Type}
