@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopDataGeneralRx
-import TcpLayerTopDataTake
+import TcpLayerTopHandshakeArriveBase
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # Phase 1 (`Handshake`): the SYN-RECEIVED arrival as the record's log reads it
 
@@ -33,10 +34,13 @@ namespace TcpLayerTopHandshakeSynRecvArmOtherRx
 /-- The decision's input is the segment the host form read. -/
 theorem input_arrOf {B E : Type} (srcA dstA : fictionet_core.addresses.Address)
     (segIn : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment) (c : conn.Conn B E) (t : Nat)
-    (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
+    (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
+    (source : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA)) :
     (openRx c t segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon q samp).input segIn.ip =
       segIn := by
-  obtain ⟨b, ⟨u, bd, sv, mo, ce, rr⟩, ip⟩ := segIn
+  obtain ⟨b, ⟨u, bd, sv, mo, ce, rr, srcUnspecified⟩, ip⟩ := segIn
+  change srcUnspecified = _ at source
+  subst srcUnspecified
   rfl
 
 /-- The record's pair is the arrival's pair. -/
@@ -95,13 +99,44 @@ theorem synRecv_rx_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   intro x
   have hpair := pair_of_front F hft hm
   refine ⟨F.clock_eq.symm, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hbelow_eq, input_arrOf, hpair]; rfl
+  · rw [hbelow_eq, input_arrOf _ _ _ _ _ _ _ _ _ _ F.source_eq, hpair]; rfl
   · rw [hpair]; exact ⟨rfl, rfl, hloc_eq⟩
   · intro hs
     have : x.arrival.returnRoute = none := hret
     rw [this] at hs; cases hs
   · rw [hpair]; exact (F.dispatch cs hR hRows).1
   · rw [hpair]; exact hnet_pair _ _
+
+/-- The withheld challenge flag is justified by the native result and the
+current challenge window read from the connection history. -/
+theorem challengeArrivalOk_openRx {B E M : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (bytes : Bytes) (arrival : Arrival) (act : RxAction)
+    (ceHon : Bool) (queued : List UInt32) (throttled : Bool)
+    (localConfig : LocalConfig) (endpoint : EndpointConfig) (agreed : Agreed) (trace : List (Entry M))
+    (limit : row.settings.challenge_limit.val = challengeLimitNow endpoint trace)
+    (interval : row.settings.challenge_interval_ms.val = challengeIntervalNow endpoint trace)
+    (count : row.incarnation.challenge.count.val ≤
+      TcpLayerTopDataRfcRx.challengeCountSince localConfig agreed trace row.incarnation.challenge.window_ms.val)
+    (withheld : throttled = true → ∃ challenged,
+      conn.Conn.owe_challenge_ack iR iM eR eM row = ok challenged ∧
+      challenged.incarnation.ack_owed = false) :
+    ChallengeArrivalOk localConfig endpoint agreed trace
+      (openRxWithThrottle row row.now.val bytes arrival act ceHon queued none throttled) := by
+  apply TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok (c := row) rfl limit interval count rfl
+  intro suppressed
+  obtain ⟨challenged, run, noAck⟩ := withheld suppressed
+  obtain ⟨actual, read, sent, challenge, frame, _, _, _, available, _⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM row
+  rw [run] at read
+  obtain rfl := Result.ok_injective read
+  rw [frame] at noAck
+  have notSent : sent = false := by
+    cases sent with
+    | false => rfl
+    | true => cases noAck
+  exact available.symm.trans notSent
 
 /-- `take_general` always finds the send-side marks of a reset it might owe. -/
 theorem resetMarks_exists {B E : Type}
@@ -111,8 +146,8 @@ theorem resetMarks_exists {B E : Type}
     ∃ tos hop, TcpLayerTopHandshakeSynRecvTake.ResetMarks iR iM eR eM c tos hop := by
   by_cases hcl : c.state = .Closed ∨ c.state = .Listen
   · exact ⟨0#u8, none, fun _ => ⟨rfl, rfl⟩, fun h => absurd hcl (by tauto)⟩
-  · obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec iR iM eR eM c 0#u64 0#u64 arrive.RST
-    exact ⟨tos, c.hop_limit, fun h => absurd h hcl, fun _ => ⟨htos, rfl⟩⟩
+  · exact ⟨c.tos &&& 252#u8, c.hop_limit, fun h => absurd h hcl,
+      fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec iR iM eR eM c, rfl⟩⟩
 
 /-- The take when the row answers no reply and does not go back to LISTEN:
 `.Row at_`, the row written back, its report flag noted. -/

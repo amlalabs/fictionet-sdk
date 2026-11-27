@@ -94,11 +94,11 @@ def SynRecvProcArm : Prop :=
       seq.lift_seq row.recv.next sg.seq = ok wl1 ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm) ∧
-      arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         (TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow { row with now := eff } w mw wl1 ack cm)
-        sg sack sack_len = ok (step, c2) ∧
+        sg sack sack_len ack = ok (step, c2) ∧
       (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
         c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None)) →
