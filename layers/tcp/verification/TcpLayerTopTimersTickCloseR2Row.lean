@@ -104,6 +104,27 @@ theorem coldMaskSound_r2_cleared {Bf Rn : Type} {row rowC : conn.Conn Bf Rn}
     · simp only [↓reduceIte]
       exact h.2 (hrx hadv hc)
 
+/-- Clearing Limited Transmit preserves the cold-mask bits used by ordinary
+receive and transmit processing. -/
+theorem coldMaskSound_clearLimitedTransmit {B E : Type} (row : conn.Conn B E)
+    (sound : ColdMaskSound row) :
+    ColdMaskSound (TcpLayerTopTimersTickRto.clearLimitedTransmit row) := by
+  unfold ColdMaskSound TcpLayerTopTimersTickRto.clearLimitedTransmit
+  dsimp only
+  split
+  · refine ⟨fun tx => ?_, fun rx => ?_⟩
+    · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
+        unfold conn.COLD_LIMITED conn.COLD_TX
+        decide
+      rw [UScalar.val_and, Nat.and_assoc, kept]
+      exact sound.1 tx
+    · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
+        unfold conn.COLD_LIMITED conn.COLD_RX
+        decide
+      rw [UScalar.val_and, Nat.and_assoc, kept]
+      exact sound.2 rx
+  · exact sound
+
 /-- An elapsed-time threshold that is reached stays reached for any smaller one. -/
 theorem reached_elapsed_mono {M : Type} (a : Agreed) (tr : List (Entry M)) (y : UInt32)
     (now m m' : Nat) (hle : m' ≤ m)
