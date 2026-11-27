@@ -1318,6 +1318,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'

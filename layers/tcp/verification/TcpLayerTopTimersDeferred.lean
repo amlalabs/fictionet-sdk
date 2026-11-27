@@ -466,7 +466,8 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       clock_inv := ?_
       host_queue := ?_
       witness := ⟨cs, hreads, ?_, ?_, ?_⟩
-      no_wire_close := hRel.no_wire_close }
+      no_wire_close := hRel.no_wire_close
+      open_first := hRel.open_first }
   · -- ClockInv
     exact
       { key_eq := hci.key_eq

@@ -208,6 +208,23 @@ theorem internalConnEvs_no_wire_close {nm t : Nat} {es : List (CallsEv Msg)}
     exact (internalConnEv_no_wire_close (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
 
+theorem internalConnEv_no_active_open {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
+    NoActiveOpen (toHostLog [e]) := by
+  rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
+  · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+      exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
+  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
+  · exact NoActiveOpen.conn (fun _ _ _ _ equal => by cases equal)
+
+theorem internalConnEvs_no_active_open {nm t : Nat} {es : List (CallsEv Msg)}
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoActiveOpen (toHostLog es) := by
+  induction es with
+  | nil => exact NoActiveOpen.nil
+  | cons event rest ih =>
+    rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
+    exact (internalConnEv_no_active_open (events event List.mem_cons_self)).append
+      (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
+
 theorem internalConnEv_iface_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     (tcpHostForm receiveBytes key).below e = [] ∧

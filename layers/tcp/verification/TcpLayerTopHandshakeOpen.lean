@@ -839,7 +839,8 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.pending_report_pullable at_ row inc ha0 hnp
         · exact hdue.pending_report_pullable i r0 inc ha0 hnp }
-  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩, hRel.no_wire_close⟩
+  exact ⟨hRel.kept, hclk', hhq', ⟨cs, hreads, hrows', hnb', hdue'⟩, hRel.no_wire_close,
+  hRel.open_first⟩
 
 /-! ## `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on `Closed` row with `Reset.Owed` -/
 
@@ -1125,6 +1126,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
+        open_first := hthl.symm ▸ hRel.open_first
         clock_inv :=
           { key_eq := hf_key.trans hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -1581,6 +1583,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.nonConn (by intro _ _ equal; simp [he] at equal))
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.append (NoActiveOpen.nonConn (by intro _ _ equal; simp [he] at equal))
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -2280,6 +2285,9 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
         clock_inv :=
           { key_eq := hi_k.trans hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -3324,6 +3332,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.fresh hfresh
         clock_inv :=
           { key_eq := hi_k.trans hRel.clock_inv.key_eq
             non_decreasing := hnd'
