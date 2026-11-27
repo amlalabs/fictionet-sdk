@@ -350,7 +350,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
   | nud t _ _ =>
     obtain ⟨hle, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | resolve t _ =>
-    obtain ⟨hle, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+    obtain ⟨hle, -, -, -, -, -, -, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | send6 t f hop _ _ =>
     obtain ⟨hle, -, -, -, -, -, -, -, _, -, hrest⟩ := hs
     change q.arp.clock ≤ t ∧ q'.arp.clock = t
@@ -847,6 +847,12 @@ theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
   · simp [hnz] at hfn
   · have hbz : (n.address == 0#u128) = false := beq_false_of_ne hnz
     simp only [hbz, Bool.false_eq_true, ↓reduceIte] at hfn
+    have hlive : n.failed = false := by
+      cases hfailed : n.failed with
+      | false => rfl
+      | true =>
+        have hnone := (inv.cache_failed n hn_mem hnz hfailed).2.1
+        simp [hnone, readSolicit] at hfn
     have hcf := inv.cache_fields n hn_mem hnz
     have hcache_n : q.nd.cache (ip6Of n.address) = some (readEntry n.entry) := by
       rw [inv.cache_eq]
@@ -869,7 +875,7 @@ theorem owedNsMatchesCache_of_stateInv {c : _root_.Link.Calls.Config} {s : Array
         exact inv.cache_nodup j i (by omega) (by omega) (by omega) _ _ hgy hgi
           hyz hnz (ip6Of_inj hip)
       rw [hsplit, List.find?_append, hnone]
-      simp [hnz]
+      simp [hnz, hlive]
     cases hwn : n.want_ns with
     | Nothing => rw [hwn] at hfn; cases hfn
     | Multicast =>
