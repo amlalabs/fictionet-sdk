@@ -1,3 +1,4 @@
+import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvRstArm
 import TcpLayerTopCloseHelpers
 import TcpLayerTopDataReclaim
@@ -32,20 +33,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
-
-/-- `tx_tos` of a reset: the row's TOS with the ECN bits cleared. -/
-theorem tx_tos_rst_spec {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok (c.tos &&& 252#u8) := by
-  unfold conn.Conn.tx_tos
-  cases c.agreed.ecn with
-  | Off => simp [bind_ok]
-  | On =>
-    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      unfold arrive.SYN arrive.RST; decide
-    simp [bind_ok, lift, hbit]
 
 /-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
 theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
