@@ -563,28 +563,6 @@ private theorem address_bytes (w : List UInt8) (i : Nat) (x : U32)
     simp [List.getElem?_take, List.getElem?_drop]
   rw [hread, Nat.mod_eq_of_lt (u32_lt x)]
 
-private theorem unicast4_native (dst : U32) :
-    routes.is_unicast4 dst = ok (decide
-      (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)) := by
-  unfold routes.is_unicast4
-  obtain ⟨s, run, val, _⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 24#i32) (by decide) (by decide))
-  obtain ⟨t, run', val', _⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 28#i32) (by decide) (by decide))
-  rw [Nat.shiftRight_eq_div_pow] at val val'
-  rw [run, bind_ok, run', bind_ok]
-  congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
-  have h0 : s = 0#u32 ↔ s.val = 0 :=
-    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-  have h127 : s = 127#u32 ↔ s.val = 127 :=
-    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
-  simp only [Ne, h0, h127]
-  change (s.val ≠ 0 ∧ s.val ≠ 127) ∧ t.val < 14 ↔ _
-  rw [val, val', and_assoc]
-  rfl
-
 /-- Learning from an ICMPv4 report changes exactly the tagged path cache.
 The packet surrounding this message establishes whether the report is used. -/
 theorem fragmentation_needed_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
