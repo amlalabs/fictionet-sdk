@@ -124,3 +124,5 @@ package engineDns where
 -- The UDP and TCP call contracts from one answer contract (udp_reply, serve's
 -- framing loop).
 @[default_target] lean_lib DnsResponderLift
+-- Server::answer against AnswerServes, branch by branch.
+@[default_target] lean_lib DnsResponderAnswer
