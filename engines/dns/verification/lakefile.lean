@@ -90,3 +90,6 @@ package engineDns where
 -- The resolver's whole-run theorem: every run from Dns::new through step and
 -- take_reply is one DnsResolverRun.RunOk allows (resolver_meets_rfc).
 @[default_target] lean_lib DnsResolverTop
+-- RFC 5452 9.1 over every run: every UDP reply the resolver takes up matches
+-- the standard query of a transmission its lookup recorded.
+@[default_target] lean_lib DnsResolverReplies
