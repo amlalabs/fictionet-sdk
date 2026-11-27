@@ -433,42 +433,40 @@ def RowFrame (c d : conn.Conn B E) : Prop :=
   d.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
-  d.send_cold.ep_first_seq = c.send_cold.ep_first_seq ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq
 
 theorem RowFrame.refl (c : conn.Conn B E) : RowFrame c c :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem RowFrame.trans {c d e : conn.Conn B E} (h1 : RowFrame c d) (h2 : RowFrame d e) :
     RowFrame c e := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := h2
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := h2
   exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6,
-    b7.trans a7, b8.trans a8, b9.trans a9⟩
+    b7.trans a7, b8.trans a8⟩
 
 /-- The cold send fields `cong_sync` reads apart from the round's segment
-count: the previous loss window and the episode's flight, budget and round
-segments. -/
+count: the previous loss window, the episode's flight and budget, and the
+round's last segment. -/
 def ColdFrame (c d : conn.Conn B E) : Prop :=
   d.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
   d.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧
   d.send_cold.loss_flight = c.send_cold.loss_flight ∧
   d.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
-  d.send_cold.ep_first_seq = c.send_cold.ep_first_seq ∧
   d.send_cold.ep_last_seq = c.send_cold.ep_last_seq
 
 theorem ColdFrame.trans {c d e : conn.Conn B E} (h1 : ColdFrame c d) (h2 : ColdFrame d e) :
     ColdFrame c e := by
-  obtain ⟨a1, a2, a3, a4, a5, a6⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6⟩
+  obtain ⟨a1, a2, a3, a4, a5⟩ := h1
+  obtain ⟨b1, b2, b3, b4, b5⟩ := h2
+  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩
 
 theorem ColdFrame.of_eq {c d : conn.Conn B E} (h : d.send_cold = c.send_cold) : ColdFrame c d := by
-  unfold ColdFrame; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold ColdFrame; rw [h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem RowFrame.cold {c d : conn.Conn B E} (h : RowFrame c d) : ColdFrame c d := by
-  obtain ⟨-, -, -, h4, h5, h6, h7, h8, h9⟩ := h
-  exact ⟨h4, h5, h6, h7, h8, h9⟩
+  obtain ⟨-, -, -, h4, h5, h6, h7, h8⟩ := h
+  exact ⟨h4, h5, h6, h7, h8⟩
 
 /-- `sack_recovery` changes only cwnd in the congestion state, and only lowers it. -/
 theorem sack_recovery_congestion {x d : conn.Conn B E}
@@ -485,19 +483,19 @@ theorem sack_recovery_congestion {x d : conn.Conn B E}
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         split at h
-        · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           simp only [uncurry_apply_pair] at h
           split at h
-          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [hd.1]
   exact ⟨heq, by rw [hw]; exact Nat.min_le_left _ _, hd.2.1, hd.2.2⟩
 
@@ -559,7 +557,7 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
       d.congestion = { c.congestion with cwnd := d.congestion.cwnd } ∧
       d.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧ d.cc = c.cc ∧ RowFrame c d := by
     subst d
-    refine ⟨fun h => ?_, rfl, le_rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    refine ⟨fun h => ?_, rfl, le_rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     exact (ok_inj (by simpa only [notFast h, Bool.false_eq_true, ↓reduceIte] using roundRun)).symm
   cases hr : rounded.incarnation.congestion.repair
   · rw [hr, bind_ok] at run
@@ -577,7 +575,7 @@ theorem duplicate_window_changed_frame {c d : conn.Conn B E} {window : U16}
         rw [notFast h] at hf
         cases hf
       exact ⟨fun h => (h isFast).elim, hc, hl, hcc,
-        RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfr⟩
+        RowFrame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hfr⟩
 
 private theorem dupQuiet_ece {c0 c' : congestion.Congestion} {i i1 : U64}
     (hq : DupQuiet c0 c') (hi : seq.min64 c'.cwnd c0.cwnd = ok i)
@@ -707,16 +705,15 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
   obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
   have creditFrame : self2.congestion = cE ∧ self2.cc = c.cc ∧ RowFrame c self2 := by
     split at grantRun
-    · unfold conn.Conn.clear_limited_transmit at grantRun
-      simp only [lift, bind_ok] at grantRun
-      split at grantRun <;> rw [← ok_inj grantRun] <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · unfold conn.Conn.end_limited_credit at grantRun
+      rw [← ok_inj grantRun]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
       obtain ⟨_, _, grantRun⟩ := bind_ok_inv grantRun
       obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
       simp only [uncurry_apply_pair] at grantRun
       rw [← ok_inj grantRun]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨resendFirst, hb, h⟩ := bind_ok_inv h
   have hbf : resendFirst = false := by
     cases res with
@@ -857,6 +854,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
   obtain ⟨flight, flightRun, run⟩ := bind_ok_inv run
   obtain ⟨dataFlight, dataRun, run⟩ := bind_ok_inv run
   obtain ⟨⟨cg, cc⟩, startRun, run⟩ := bind_ok_inv run
+  obtain ⟨capped, thresholdRun, run⟩ := bind_ok_inv run
   obtain ⟨self1, capRun, run⟩ := bind_ok_inv run
   obtain ⟨self2, eceRun, run⟩ := bind_ok_inv run
   obtain ⟨self3, clearRun, run⟩ := bind_ok_inv run
@@ -898,14 +896,26 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
       obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj startRun)
       refine ⟨lossMss, ?_⟩
       rw [lossTh]; simp [isCubic, lossThresholdFor, Nat.mul_comm 7]
+  have thresholdFacts : capped.mss = row.congestion.mss ∧ capped.ssthresh.val ≤ cg.ssthresh.val := by
+    cases ece
+    · simp only [Bool.false_eq_true, ↓reduceIte] at thresholdRun
+      obtain rfl := (ok_inj thresholdRun).symm
+      exact ⟨start.1, le_rfl⟩
+    · simp only [↓reduceIte] at thresholdRun
+      obtain ⟨threshold, minRun, thresholdRun⟩ := bind_ok_inv thresholdRun
+      obtain rfl := (ok_inj thresholdRun).symm
+      refine ⟨start.1, ?_⟩
+      change threshold.val ≤ cg.ssthresh.val
+      rw [TcpLayerCongestion.min64_val minRun]
+      exact Nat.min_le_left _ _
   -- the successive-loss cap
   let entered : conn.Conn B E := { row with
-    incarnation.congestion := { cg with cwnd := cg.ssthresh }, incarnation.cc := cc }
+    incarnation.congestion := { capped with cwnd := capped.ssthresh }, incarnation.cc := cc }
   have capFacts : self1.sacked = row.sacked ∧ self1.send = row.send ∧
       self1.settings = row.settings ∧ self1.state = row.state ∧
       self1.congestion =
-        { cg with cwnd := self1.congestion.cwnd, ssthresh := self1.congestion.ssthresh } ∧
-      self1.congestion.ssthresh.val ≤ cg.ssthresh.val ∧
+        { capped with cwnd := self1.congestion.cwnd, ssthresh := self1.congestion.ssthresh } ∧
+      self1.congestion.ssthresh.val ≤ capped.ssthresh.val ∧
       self1.congestion.cwnd.val ≤ self1.congestion.ssthresh.val ∧
       (PrevLossCap row = true →
         self1.congestion.ssthresh.val ≤
@@ -940,7 +950,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
       rw [iRun, bind_ok] at capRun
       obtain ⟨i1, i1Run, capRun⟩ := bind_ok_inv capRun
       have i1Val : i1.val = 2 * row.congestion.mss.val := by
-        have mssEq : entered.incarnation.congestion.mss = row.congestion.mss := start.1
+        have mssEq : entered.incarnation.congestion.mss = row.congestion.mss := thresholdFacts.1
         rw [mssEq] at i1Run
         obtain ⟨v, vRun, vVal⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64)
           (y := row.incarnation.congestion.mss) (by
@@ -960,7 +970,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
         change (match row.settings.algorithm with
           | .Reno => _
           | .Cubic => _) = ok (alg, w) at wRun
-        have mssEq : entered.incarnation.congestion.mss = row.congestion.mss := start.1
+        have mssEq : entered.incarnation.congestion.mss = row.congestion.mss := thresholdFacts.1
         cases algorithm : row.settings.algorithm <;> rw [algorithm] at wRun
         · obtain ⟨q, qRun, wRun⟩ := bind_ok_inv wRun
           obtain ⟨m, mRun, wRun⟩ := bind_ok_inv wRun
@@ -998,7 +1008,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
       have algEq : ({ row.settings with algorithm := alg } : conn.Settings) = row.settings := by
         rw [wFacts.1]
       refine ⟨rfl, rfl, algEq, rfl, rfl, ?_, ?_, fun _ => ⟨?_, ?_⟩⟩
-      · change s2.val ≤ cg.ssthresh.val
+      · change s2.val ≤ capped.ssthresh.val
         rw [s2Val]; exact Nat.min_le_left _ _
       · change s3.val ≤ s2.val
         rw [s3Val]; exact Nat.min_le_left _ _
@@ -1012,7 +1022,7 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
   have eceFacts : self2.sacked = row.sacked ∧ self2.send = row.send ∧
       self2.settings = row.settings ∧ self2.state = row.state ∧
       self2.congestion =
-        { cg with cwnd := self2.congestion.cwnd, ssthresh := self2.congestion.ssthresh } ∧
+        { capped with cwnd := self2.congestion.cwnd, ssthresh := self2.congestion.ssthresh } ∧
       self2.congestion.ssthresh.val ≤ self1.congestion.ssthresh.val ∧
       self2.congestion.cwnd.val ≤ self1.congestion.cwnd.val ∧
       (self2.congestion.cwnd.val ≤ self2.congestion.ssthresh.val ∨
@@ -1022,18 +1032,19 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
       obtain rfl := (ok_inj eceRun).symm
       exact ⟨c1sacked, c1send, c1settings, c1state, c1shape, le_rfl, le_rfl, Or.inl c1cw⟩
     · simp only [↓reduceIte] at eceRun
-      obtain ⟨m1, m1Run, eceRun⟩ := bind_ok_inv eceRun
-      obtain ⟨m2, m2Run, eceRun⟩ := bind_ok_inv eceRun
+      obtain ⟨cwnd, minRun, eceRun⟩ := bind_ok_inv eceRun
       obtain rfl := (ok_inj eceRun).symm
-      have m1Val := TcpLayerCongestion.min64_val m1Run
-      have m2Val := TcpLayerCongestion.min64_val m2Run
-      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, ?_, ?_, Or.inr ?_⟩
+      have cwndVal := TcpLayerCongestion.min64_val minRun
+      refine ⟨c1sacked, c1send, c1settings, c1state, ?_, le_rfl, ?_, Or.inr ?_⟩
       · have c1shape' : self1.incarnation.congestion = _ := c1shape
-        change { self1.incarnation.congestion with cwnd := m1, ssthresh := m2 } = _
+        change { self1.incarnation.congestion with cwnd := cwnd } = _
         rw [c1shape']
-      · change m2.val ≤ _; rw [m2Val]; exact Nat.min_le_left _ _
-      · change m1.val ≤ _; rw [m1Val]; exact Nat.min_le_left _ _
-      · change m1.val ≤ _; rw [m1Val]; exact Nat.min_le_right _ _
+      · change cwnd.val ≤ _
+        rw [cwndVal]
+        exact Nat.min_le_left _ _
+      · change cwnd.val ≤ _
+        rw [cwndVal]
+        exact Nat.min_le_right _ _
   obtain ⟨c2sacked, c2send, c2settings, c2state, c2shape, c2ss, c2cw, c2win⟩ := eceFacts
   -- clearing Limited Transmit keeps the congestion state
   have clearFacts : self3.sacked = self2.sacked ∧ self3.send = self2.send ∧
@@ -1071,11 +1082,11 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece : Bool}
   have cong3 := clearFacts.2.2.2.2
   refine ⟨hr, notReached, flying, ⟨edge, edgeRun, lost⟩, rfl, ?_, ?_, ?_, ?_, fun cap => ?_⟩
   · change self3.congestion.mss = _
-    rw [cong3, c2shape]; exact start.1
+    rw [cong3, c2shape]; exact thresholdFacts.1
   · change rec.val = _; exact recVal
   · change self3.congestion.ssthresh.val ≤ _
     rw [cong3]
-    refine c2ss.trans (c1ss.trans ?_)
+    refine c2ss.trans (c1ss.trans (thresholdFacts.2.trans ?_))
     rw [start.2, dataVal, flightVal]
   · change self3.congestion.cwnd.val ≤ self3.congestion.ssthresh.val ∨
       self3.congestion.cwnd.val ≤ _
@@ -1298,7 +1309,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hboard,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
       have hrow0 : ({ c with
           incarnation.state := conn.State.Established,
@@ -1307,7 +1318,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           { c with incarnation.send := { c.send with max_window := mw } } := by
         rw [← hest']
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked,
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
       rw [hrow0]; exact hcms
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn := by
