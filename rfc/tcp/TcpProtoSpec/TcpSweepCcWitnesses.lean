@@ -374,6 +374,65 @@ theorem rfc5681_3_2_limited_without_sack_accepted : CwndBoundOk ltAgreed (ltLog 
   all_goals dsimp only
   all_goals decide +kernel
 
+private def ordinaryAfterDuplicate : List (Entry Unit) :=
+  [.sent synSack sMore, .received peerPlain rMore, .sent synAckAck sMore,
+    .congestion 11 ltWindow, .user 11 (.send [1, 2, 3, 4] false false), .sent d1 sMore,
+    .received dupPlain rMore, .user 18 (.send [5, 6, 7, 8] false false),
+    .sent { d2 with t := 18 } sMore]
+
+/-- Data queued after a duplicate ACK can use ordinary space in cwnd.
+Only the send using the duplicate allowance contributes to Limited Transmit. -/
+theorem ordinarySendAfterDuplicateIsNotLimited :
+    CwndBoundOk ltAgreed ordinaryAfterDuplicate ∧
+    queued ltAgreed (ordinaryAfterDuplicate.take 6) = 0 ∧
+    dupAcks ltAgreed ordinaryAfterDuplicate.dropLast = 1 ∧
+    flightSize ltAgreed (proj ordinaryAfterDuplicate.dropLast) = 4 ∧
+    congestionNow ordinaryAfterDuplicate.dropLast = some ltWindow ∧
+    limitedSent ltAgreed ordinaryAfterDuplicate = 0 := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
+  intro pe member
+  simp only [ordinaryAfterDuplicate, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals dsimp only
+  all_goals decide +kernel
+
+private def twoLimitedSends : List (Entry Unit) :=
+  ltLog peerPlain dupPlain ++ [.received { dupPlain with t := 19 } rMore,
+    .sent (mkTx 20 1013 5001 fAck (data := [13, 14, 15, 16])) sMore]
+
+/-- Two sends above cwnd can use the two duplicate ACKs. Another send
+would exceed cwnd plus two SMSS while the same ACK count is still in force. -/
+theorem limitedSendAllowanceHasByteLimit :
+    CwndBoundOk ltAgreed twoLimitedSends ∧
+    dupAcks ltAgreed twoLimitedSends = 2 ∧
+    limitedSent ltAgreed twoLimitedSends = 8 ∧
+    ¬ CwndBoundOk ltAgreed (twoLimitedSends ++
+      [.sent (mkTx 21 1017 5001 fAck (data := [17, 18, 19, 20])) sMore]) := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, ?_⟩
+  · intro pe member
+    simp only [twoLimitedSends, ltLog, List.cons_append, List.nil_append,
+      prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals dsimp only
+    all_goals decide +kernel
+  · intro bound
+    let next : Entry Unit := .sent (mkTx 21 1017 5001 fAck (data := [17, 18, 19, 20])) sMore
+    have member : (twoLimitedSends, next) ∈ prefixes (twoLimitedSends ++ [next]) := by
+      simp [twoLimitedSends, ltLog, prefixes, prefixesAux]
+    have last := bound _ member
+    dsimp only [next] at last
+    obtain ⟨c, observed, _, _, octets⟩ := last (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    have known : congestionNow twoLimitedSends = some ltWindow := by decide +kernel
+    rw [known] at observed
+    cases observed
+    have first := octets 0 (by decide)
+    revert first
+    decide +kernel
+
+#print axioms ordinarySendAfterDuplicateIsNotLimited
+#print axioms limitedSendAllowanceHasByteLimit
+
 end LimitedTransmit
 
 /-! ## RFC 5681 §2: SMSS does not rise without a confirmed larger path -/
