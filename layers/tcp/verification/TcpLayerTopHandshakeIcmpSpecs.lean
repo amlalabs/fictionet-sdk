@@ -1995,7 +1995,7 @@ theorem hard_icmp_close_spec {B E : Type}
     let cleared := { closed with
       send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
-      early := { closed.early with len := 0#usize } }
+      early := { closed.early with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
     rw [refresh, bind_ok]
     have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
@@ -2036,7 +2036,7 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.retrans.first_handoff := .None
     send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize }
-    early := { row.early with len := 0#usize }
+    early := { row.early with len := 0#usize, dropped := 0#u64 }
     incarnation.keep_alive_at := seq.FAR
     incarnation.user_timeout_at := seq.FAR
     incarnation.tw_at_far := false
@@ -2064,7 +2064,7 @@ theorem hard_icmp_close_active_exact {B E : Type}
   let cleared := { closed with
     send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
-    early := { closed.early with len := 0#usize } }
+    early := { closed.early with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
   rw [refresh, bind_ok]
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
