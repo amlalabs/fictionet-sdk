@@ -168,7 +168,7 @@ theorem arrive_open_with_sync_general_total_spec
   have noReopen := TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state c seg notTimeWait
   have route := arrive_open_with_reduce_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now noReopen general
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now noReopen general state.not_syn
   dsimp only at route
   rw [route]
   exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text
