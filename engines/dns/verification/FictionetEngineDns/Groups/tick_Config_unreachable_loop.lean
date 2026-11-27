@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
+public import FictionetEngineDns.Groups.tick_fits
 public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.tick_Config_source_for_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,8 +37,9 @@ def tick.Config.unreachable_loop
       if (server < S) && (server < 64#usize)
       then
         do
+        let wanted ← Array.index_usize request.sources server
         let e ← Array.index_usize request.servers server
-        let i ← tick.Config.source_for self e
+        let i ← tick.Config.source_to self e wanted
         let i1 ←
           if i >= self.source_count
           then do

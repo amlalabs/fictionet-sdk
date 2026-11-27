@@ -5,6 +5,7 @@ public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.lookup_sends
 public import FictionetEngineDns.Groups.lookup_server_count
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.retry_Dns_spend
@@ -46,8 +47,15 @@ def retry.Dns.retry_tcp
   := do
   let self1 ← retry.Dns.restart self slot
   let (row, index_mut_back) ← Array.index_mut_usize self1.lookups.rows slot
-  let i ← lift (UScalar.cast .U8 server)
-  let a := index_mut_back { row with tcp := true, preferred := (some i) }
+  let keep ←
+    lookup.eligible { row with tcp := true } server self1.config.retry_limit
+  let o ←
+    if keep
+    then do
+         let i ← lift (UScalar.cast .U8 server)
+         ok (some i)
+    else ok none
+  let a := index_mut_back { row with tcp := true, preferred := o }
   retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } }
     slot
 

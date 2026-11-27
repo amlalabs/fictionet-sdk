@@ -318,6 +318,7 @@ theorem retry_tcp_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   unfold retry.Dns.retry_tcp at h'
   ok_simp h'
   obtain ⟨s1, hs1, row, back, hmut, i, -, h'⟩ := h'
+  obtain ⟨o, -, h'⟩ := h'
   obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 hs1
   have hp1 := hp.congr ho1 hc1
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut

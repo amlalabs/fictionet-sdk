@@ -11,7 +11,7 @@ RFC 1035 7.2: "If a resolver gets a server error or other bizarre response
 from a name server, it should remove it from SLIST, and may wish to schedule
 an immediate transmission to the next candidate server address."
 
-* `removed_spec`: server `j` is removed when bit `j` of the row's mask is set;
+* `DnsEngineRetry.removed_spec`: server `j` is removed when bit `j` of the row's mask is set;
 * `others_live_spec`: whether a server other than `k` is still live;
 * `others_tried_total`, `leave_round_spec`: the round bookkeeping;
 * `remove_server_spec`: with another live server, bit `k` is set, the row is
@@ -37,29 +37,6 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
   obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := b) (by scalar_tac))
   exact ⟨z, hz, by simpa using hzv⟩
 
-/-- Server `j` of row `p` is removed: bit `j` of its mask. -/
-theorem removed_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) :
-    lookup.removed p j = ok (decide (j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1)) := by
-  unfold lookup.removed
-  by_cases hj : j >= 64#usize
-  · have : ¬ (j.val < 64) := by scalar_tac
-    simp [hj, this]
-  · have hjv : j.val < 64 := by scalar_tac
-    obtain ⟨z, hz, hzv, -⟩ := ok_of_spec
-      (UScalar.ShiftRight_spec (x := p.removed) (y := j) (by scalar_tac))
-    have hand : (z &&& 1#u64).val = p.removed.val / 2 ^ j.val % 2 := by
-      rw [UScalar.val_and, show (1#u64).val = 1 from rfl, Nat.and_one_is_mod, hzv,
-        Nat.shiftRight_eq_div_pow]
-    simp only [hj, ↓reduceIte, hz, lift, bind_ok, bind_tc_ok]
-    rcases Nat.mod_two_eq_zero_or_one (p.removed.val / 2 ^ j.val) with h | h
-    · have hne : ¬ (z &&& 1#u64 = 1#u64) := fun he => by
-        have := congrArg UScalar.val he
-        rw [hand, h] at this
-        simp at this
-      simp [hne, h]
-    · have he : z &&& 1#u64 = 1#u64 := UScalar.eq_of_val_eq (by rw [hand, h]; rfl)
-      simp [he, h, hjv]
-
 /-- The live servers among the first `count` of row `p` other than `k`. -/
 theorem others_live_loop_spec {S A : Std.Usize} (p : Pending S A) (k count : Std.Usize) :
     ∀ (n : Nat) (other : Std.Usize), count.val - other.val = n →
@@ -82,7 +59,7 @@ theorem others_live_loop_spec {S A : Std.Usize} (p : Pending S A) (k count : Std
     have hlt : other < count := by scalar_tac
     obtain ⟨o1, ho1, ho1v⟩ := usize_add_ok other 1#usize (by scalar_tac)
     obtain ⟨b, hb, hbiff⟩ := ih o1 (by simp at ho1v; omega)
-    have hrm := removed_spec p other
+    have hrm := DnsEngineRetry.removed_spec p other
     by_cases hk : other = k
     · refine ⟨b, ?_, ?_⟩
       · unfold lookup.others_live_loop
@@ -181,7 +158,7 @@ theorem others_tried_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
       have hlt : other < count := by scalar_tac
       obtain ⟨o1, ho1, ho1v⟩ := usize_add_ok other 1#usize (by scalar_tac)
       obtain ⟨b, hb⟩ := ih o1 (by simp at ho1v; omega)
-      have hrm := removed_spec p other
+      have hrm := DnsEngineRetry.removed_spec p other
       obtain ⟨bi, hbi⟩ := hin other
       by_cases hk : other = k
       · have hne : (other != k) = false := by simp [hk]

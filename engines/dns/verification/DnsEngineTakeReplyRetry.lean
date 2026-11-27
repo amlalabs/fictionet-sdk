@@ -194,7 +194,8 @@ theorem spend_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
                   rows := Aeneas.Std.Array.set self.lookups.rows slot p } }) = _
     simp only [hpos, ↓reduceIte]
 
-/-- `retryTcp`: the lookup asks again over TCP, now, at server `server`. -/
+/-- `retryTcp`: the lookup asks again over TCP, now, at server `server` while
+it is eligible over TCP (`DnsEngineRetry.tcpPref`). -/
 theorem retry_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     (slot server : Std.Usize) (p : Pending S A) (xs : List Queued)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
@@ -208,14 +209,15 @@ theorem retry_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
               rows := Aeneas.Std.Array.set self.lookups.rows slot
                 { p with
                   attempt_count := 0#usize, next := self.now, tcp := true,
-                  preferred := some (UScalar.cast .U8 server), remaining := rem } } } ∧
+                  preferred := DnsEngineRetry.tcpPref p server self.config.retry_limit,
+                  remaining := rem } } } ∧
       QueueProofs.Holds q ys ∧
       (0 < p.remaining.val → rem.val = p.remaining.val - 1 ∧
         cred.val = self.client_credits.val - 2) ∧
       (p.remaining.val = 0 → rem = p.remaining ∧ cred = self.client_credits) := by
   obtain ⟨q, ys, hrs, hq⟩ := restart_spec self slot p xs hrow hac hout
   let p1 : Pending S A := { p with attempt_count := 0#usize, next := self.now }
-  let p2 : Pending S A := { p1 with tcp := true, preferred := some (UScalar.cast .U8 server) }
+  let p2 : Pending S A := { p1 with tcp := true, preferred := DnsEngineRetry.tcpPref p server self.config.retry_limit }
   have hrow1 := set_get self.lookups.rows slot p p1 hrow
   have hrow2 := set_get (Aeneas.Std.Array.set self.lookups.rows slot p1) slot p1 p2 hrow1
   let self2 : Dns L S A C Q P X :=
@@ -225,11 +227,14 @@ theorem retry_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
         rows := Aeneas.Std.Array.set (Aeneas.Std.Array.set self.lookups.rows slot p1) slot p2 } }
   obtain ⟨rem, cred, hsp, h1, h2⟩ := spend_spec self2 slot p2 hrow2 hcred
   refine ⟨q, ys, rem, cred, ?_, hq, h1, h2⟩
-  unfold retry.Dns.retry_tcp
   have hsl : slot.val < L.val := (row_index self.lookups.rows slot p hrow).1
-  simp only [hrs, bind_ok, bind_tc_ok, Array.index_mut_usize, index_set _ slot _ hsl, lift]
+  rw [DnsEngineRetry.retry_tcp_eq self slot server hsl, hrs, bind_ok]
+  have hget : (Aeneas.Std.Array.set self.lookups.rows slot p1).val[slot.val]'(by
+      rw [(Aeneas.Std.Array.set self.lookups.rows slot p1).property]; exact hsl) = p1 := by
+    simp [Aeneas.Std.Array.set_val_eq]
   refine (congrArg (fun s => retry.Dns.spend s slot) ?_).trans (hsp.trans ?_)
-  · rfl
+  · simp [Aeneas.Std.Array.set_val_eq, self2, p2, p1]
+    rfl
   · simp only [self2, p2, p1, set_set]
     try rfl
 

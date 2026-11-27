@@ -354,6 +354,7 @@ theorem retry_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 
   unfold retry.Dns.retry_tcp at h'
   ok_simp h'
   obtain ⟨s1, hs1, row, back, hmut, i, -, h'⟩ := h'
+  obtain ⟨o, -, h'⟩ := h'
   have hi1 := restart_inv s slot h s1 hs1
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine spend_inv _ slot ?_ s' h'
