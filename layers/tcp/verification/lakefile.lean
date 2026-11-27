@@ -215,6 +215,9 @@ package layerTcp where
 -- Phase 3 (close): CLOSING and LAST-ACK arrivals from the selected row (closing, last_ack of CloseArrivalInputs).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingLastAck
 
+-- Phase 3 (close): CLOSING arrivals past the ACK check on the ticked row, and the host step.
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGo
+
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
 
