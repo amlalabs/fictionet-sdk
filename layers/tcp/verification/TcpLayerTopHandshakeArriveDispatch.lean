@@ -1596,7 +1596,7 @@ private theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ 
       UScalar.ofNatCore_val_eq, Nat.zero_testBit] at hv
     rw [ht] at hv; cases hv
 
-private theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)
