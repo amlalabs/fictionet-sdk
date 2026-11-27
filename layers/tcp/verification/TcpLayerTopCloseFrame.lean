@@ -281,22 +281,25 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
     exact ⟨r, x, rfl, hx, hsl0, hst, hlast, hm0⟩
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
-no host reading sees. -/
-theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
+no host reading sees; the witness `cs` reads the grown log. -/
+theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hs : Step mem s s')
     (hl : LogStep config.receive_bytes key l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
-    TcpTopRel mem laws config key s' l' h' := by
+    TcpTopRel mem laws config key s' l' h' ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
+      RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
+      DueInv mem laws s' cs l' := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   refine
-    { kept := hk
-      clock_inv := ?_
-      host_queue := ?_
-      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hl.host.symm ▸ hrel.no_wire_close }
+    ⟨{ kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?w1, ?w2, ?w3, ?w4⟩,
+       no_wire_close := hl.host.symm ▸ hrel.no_wire_close }, ?w1, ?w2, ?w3, ?w4⟩
   · -- ClockInv
     refine
       { key_eq := hs.key.trans hc.key_eq
@@ -611,6 +614,17 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.pending_report_pullable i r inc ha0 hno
       exact ⟨h1, by rw [hs.reports_owed]; exact h2⟩
+
+/-- `TcpTopRel` survives a step that moves only clocks and adds only events
+no host reading sees. -/
+theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
+    (hl : LogStep config.receive_bytes key l l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
+    (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
+    TcpTopRel mem laws config key s' l' h' := by
+  obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
+  exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hk).1
 
 end frame
 

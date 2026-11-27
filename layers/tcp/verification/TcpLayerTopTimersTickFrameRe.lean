@@ -491,6 +491,78 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     cases (hsilent _ member).1
   · exact TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
 
+theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
+    {recordsFit : (Nat → List (Inc Msg)) → Prop}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hup : SlotUpdate mem s s' at_ row')
+    (hro : s.reports_owed = true → s'.reports_owed = true)
+    (hao : s.advice_owed = true → s'.advice_owed = true)
+    (hgen : row'.generation = row.generation)
+    (hends : row'.ends = row.ends)
+    (hbound : row'.bound = row.bound)
+    (hreset : row'.reset = row.reset)
+    (hst_old : row.state = .SynReceived)
+    (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
+    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
+      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
+      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
+    (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
+    (hwire : NoWireClose (toHostLog es))
+    (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
+    (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
+    (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
+    (htime : ∀ e ∈ es, e.time = some s.clock.val)
+    (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
+    (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
+      (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
+      ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
+        ∀ n r, (n, r) ∈ prs' ↔
+          (((n, r) ∈ prs ∧ n ≠ slotRecordId at_ row) ∨
+            (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
+    (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
+    (hnew : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+      ∃ cs' ie cn,
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        (∀ c ∈ cs' (slotRecordId at_ row),
+          c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
+        IncFacts ie ∧ IncFacts cn ∧
+        SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key (l ++ es) (slotRecordId at_ row) ie ∧
+        (row'.state ≠ .Closed →
+          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn) ∧
+        recordsFit cs') :
+    TcpTopRel mem laws config key s' (l ++ es) h ∧
+    ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (s') cs' (l ++ es) ∧
+      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
+      DueInv mem laws (s') cs' (l ++ es) ∧
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ recordsFit cs' := by
+  have before := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
+  obtain ⟨postCs, ie, cn, f1, f2, f3, f4, f5, f6, f7, f8, f9, fitted⟩ := hnew cs hR hRows before
+  have fixed := rel_of_slot_reincarnate_with_records (cs' := postCs) (ie := ie) (cn := cn)
+    hRel hR hRows hnb hdueBefore hslot hup hro hao hgen hends hbound hreset hst_old hst_new
+    hlisten_free hdefer hhost hwire hxopen hxtime hsilent htime howed hprs hpend
+    ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
+  exact ⟨fixed.1, postCs, fixed.2.1, fixed.2.2.1, fixed.2.2.2.1, fixed.2.2.2.2.1,
+    fixed.2.2.2.2.2, fitted⟩
+
 theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
@@ -552,14 +624,19 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       NotBeforeInv mem laws (s') cs' (l ++ es) ∧
       DueInv mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
-  have before := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
-  obtain ⟨postCs, ie, cn, facts⟩ := hnew cs hR hRows before
-  have fixed := rel_of_slot_reincarnate_with_records (cs' := postCs) (ie := ie) (cn := cn)
-    hRel hR hRows hnb hdueBefore hslot hup hro hao hgen hends hbound hreset hst_old hst_new
-    hlisten_free hdefer hhost hwire hxopen hxtime hsilent htime howed hprs hpend facts
-  exact ⟨fixed.1, postCs, fixed.2⟩
+  obtain ⟨rel, postCs, reads, rows, notBefore, due, off, _⟩ :=
+    rel_of_slot_reincarnate_fit (recordsFit := fun _ => True) hRel hR hRows hnb hdueBefore hslot
+      hup hro hao hgen hends hbound hreset hst_old hst_new hlisten_free hdefer hhost hwire hxopen
+      hxtime hsilent htime howed hprs hpend (fun cs0 r0 w0 i0 => by
+        obtain ⟨postCs, ie, cn, facts⟩ := hnew cs0 r0 w0 i0
+        exact ⟨postCs, ie, cn, facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1, facts.2.2.2.2.1,
+          facts.2.2.2.2.2.1, facts.2.2.2.2.2.2.1, facts.2.2.2.2.2.2.2.1, facts.2.2.2.2.2.2.2.2,
+          trivial⟩)
+  exact ⟨rel, postCs, reads, rows, notBefore, due, off⟩
 
 #print axioms rel_of_slot_reincarnate_with_records
+
+#print axioms rel_of_slot_reincarnate_fit
 
 #print axioms rel_of_slot_reincarnate
 

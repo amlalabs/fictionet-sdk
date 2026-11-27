@@ -1,4 +1,5 @@
 import TcpLayerTopCloseHelpers
+import TcpLayerTopRowsInvPlusKit
 
 /-! # Phase 3 (close): full `call_abort` (`HostQ.Abort` in all states)
 
@@ -302,6 +303,10 @@ private theorem call_abort_tw_expired
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
@@ -318,13 +323,12 @@ private theorem call_abort_tw_expired
       (TcpLayerTopCloseSpec.closedRow
         { { r with now := if r.now.val < now1.val then now1 else r.now } with
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } })) :
-    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
   have hle : s.clock.val ≤ now1.val := by omega
   have hne_cl : r.state ≠ conn.State.Closed := by rw [htw_st]; simp
   have hft : HasFourTuple r.state := by simp [HasFourTuple, htw_st]
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
   have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
   set nmId := slotRecordId nm.row r
@@ -913,22 +917,8 @@ private theorem call_abort_tw_expired
       have hnid := hne_nmId j r' hji
       obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
       exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
-  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)),
-             .up (.answer (.Refused .ConnectionDoesNotExist, out))]) := by
-    refine
-      { kept := hkept'
-        clock_inv := hclk'
-        host_queue := hq'
-        witness := ⟨cs', hR2, hrows', ?_, ?_⟩
-        no_wire_close := by
-          rw [hhost_eq]
-          apply hrel.no_wire_close.append
-          apply NoWireClose.taggedList
-          intro tag member _
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with rfl | rfl
-          all_goals (intro equal; cases equal) }
+  have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+    constructor
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -1007,7 +997,30 @@ private theorem call_abort_tw_expired
         pending_report_pullable := fun j r' c hact hnp => by
           obtain ⟨h1, _⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
           exact ⟨h1, rfl⟩ }
-  refine ⟨(.Refused .ConnectionDoesNotExist, out), s', es, hcall, hrel', ?_, ?_⟩
+  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+      (h ++ [.above (.call (.Abort nm, data, out)),
+             .up (.answer (.Refused .ConnectionDoesNotExist, out))]) := by
+    refine
+      { kept := hkept'
+        clock_inv := hclk'
+        host_queue := hq'
+        witness := ⟨cs', hR2, hrows', hnbdue.1, hnbdue.2⟩
+        no_wire_close := by
+          rw [hhost_eq]
+          apply hrel.no_wire_close.append
+          apply NoWireClose.taggedList
+          intro tag member _
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          all_goals (intro equal; cases equal) }
+  have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
+    intro hrec
+    obtain ⟨hcnt1, hrowsI⟩ := hset1
+    exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
+      (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
+      ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+  refine ⟨(.Refused .ConnectionDoesNotExist, out), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> (cases ht0; rfl)
@@ -1103,6 +1116,10 @@ private theorem call_abort_no_sends
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (b : Bool)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
@@ -1133,10 +1150,9 @@ private theorem call_abort_no_sends
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
-    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
   have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
   set nmId := slotRecordId nm.row r
@@ -1680,21 +1696,8 @@ private theorem call_abort_no_sends
       have hnid := hne_nmId j r' hji
       obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
       exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
-  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
-    refine
-      { kept := hkept'
-        clock_inv := hclk'
-        host_queue := hq'
-        witness := ⟨cs', hR2, hrows', ?_, ?_⟩
-        no_wire_close := by
-          rw [hhost_eq]
-          apply hrel.no_wire_close.append
-          apply NoWireClose.taggedList
-          intro tag member _
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with rfl | rfl
-          all_goals (intro equal; cases equal) }
+  have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+    constructor
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -1773,7 +1776,29 @@ private theorem call_abort_no_sends
         pending_report_pullable := fun j r' c hact hnp => by
           obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
           exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
-  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_⟩
+  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+      (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
+    refine
+      { kept := hkept'
+        clock_inv := hclk'
+        host_queue := hq'
+        witness := ⟨cs', hR2, hrows', hnbdue.1, hnbdue.2⟩
+        no_wire_close := by
+          rw [hhost_eq]
+          apply hrel.no_wire_close.append
+          apply NoWireClose.taggedList
+          intro tag member _
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl
+          all_goals (intro equal; cases equal) }
+  have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
+    intro hrec
+    obtain ⟨hcnt1, hrowsI⟩ := hset
+    exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
+      (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
+      ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> (cases ht0; rfl)
@@ -1797,18 +1822,21 @@ private theorem call_abort_no_sends
 state (stale, `Closed`, `Listen`, `SynSent`, `SynReceived`, `Established`,
 `FinWait1`, `FinWait2`, `Closing`, `LastAck`, `TimeWait` active & expired),
 over all valid configs, arenas, memory, and keys. -/
-theorem call_abort
+theorem call_abort_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+    (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) ∧
       r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
   · obtain ⟨r, hrow, hgen, hne_cl⟩ := hlive
     -- Unpack `TcpTopRel`
     have hc := hrel.clock_inv
     have hq := hrel.host_queue
-    obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
     have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
     have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by
       unfold slotRecordId; rw [hgen]
@@ -1844,7 +1872,7 @@ theorem call_abort
     · obtain ⟨hans_ref, hset_tw, hb_tw⟩ := htw_true htw_due
       subst hans_ref hb_tw
       obtain ⟨htw_st, htw_cond⟩ := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff r now1).mp htw_due
-      exact call_abort_tw_expired now nm data out hrel r hrow hgen hnow1 hcall htw_st htw_cond hset_tw
+      exact call_abort_tw_expired now nm data out hrel hreads hrows hnb hdue r hrow hgen hnow1 hcall htw_st htw_cond hset_tw
     have htw_dec : TcpLayerTopCloseSpec.isTimeWaitDue r now1 = false := by
       cases h0 : TcpLayerTopCloseSpec.isTimeWaitDue r now1 <;> simp [h0] at htw_due ⊢
     obtain ⟨res, r1, hc_ab, hset, hb, hok_ans, -⟩ := htw_false htw_dec
@@ -2742,21 +2770,8 @@ theorem call_abort
           have hnid := hne_nmId j r' hji
           obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
           exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody⟩ }
-      have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-          (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
-        refine
-          { kept := hkept'
-            clock_inv := hclk'
-            host_queue := hq'
-            witness := ⟨cs', hR3, hrows', ?_, ?_⟩
-            no_wire_close := by
-              rw [hhost_eq]
-              apply hrel.no_wire_close.append
-              apply NoWireClose.taggedList
-              intro tag member _
-              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-              rcases member with rfl | rfl | rfl
-              all_goals (intro equal; cases equal) }
+      have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+        constructor
         · -- `NotBeforeInv`
           exact {
             rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
@@ -2837,7 +2852,29 @@ theorem call_abort
             pending_report_pullable := fun j r' c hact hnp => by
               obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
               exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
-      refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_⟩
+      have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+          (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
+        refine
+          { kept := hkept'
+            clock_inv := hclk'
+            host_queue := hq'
+            witness := ⟨cs', hR3, hrows', hnbdue.1, hnbdue.2⟩
+            no_wire_close := by
+              rw [hhost_eq]
+              apply hrel.no_wire_close.append
+              apply NoWireClose.taggedList
+              intro tag member _
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+              rcases member with rfl | rfl | rfl
+              all_goals (intro equal; cases equal) }
+      have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+          TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
+        intro hrec
+        obtain ⟨hcnt1, hrowsI⟩ := hset
+        exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
+          (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
+          ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+      refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
       · intro e he t0 ht0
         rw [List.mem_singleton] at he; subst he; cases ht0; rfl
       · exact onTime_of_close_abort_step hc hreads hrows hclk' hq' hR3 hrows'
@@ -2860,18 +2897,38 @@ theorem call_abort
             List.cons_ne_nil _ _, hend3⟩)
             (by simp [es])
     · -- **Case A: `¬ AbortSends r.state`** (`Listen`, `SynSent`, `Closing`, `LastAck`, `TimeWait`)
-      exact call_abort_no_sends now nm data out hrel r r1 now1 t_rows b hrow hgen hne_cl hnow1
+      exact call_abort_no_sends now nm data out hrel hreads hrows hnb hdue r r1 now1 t_rows b hrow hgen hne_cl hnow1
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
         (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
         (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1 habS
   · -- Stale name or `Closed` row
-    exact call_abort_stale now nm data out hrel (fun r hrow hgen => by
+    exact call_abort_stale_records now nm data out hrel hreads hrows hnb hdue (fun r hrow hgen => by
       by_contra hne
       exact hlive ⟨r, hrow, hgen, hne⟩)
+
+/-- **Phase 3, Field 3 (`call_abort`).** -/
+theorem call_abort
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h) :
+    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
+  exact (call_abort_records now nm data out hrel hreads hrows hnb hdue).toCallObl
+
+/-- **`call_abort`, carried** over `TcpTopInvPlus`. -/
+theorem call_abort_plus
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Abort nm, data, out) :=
+  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    call_abort_records now nm data out H.toRel reads rows notBefore due)
 
 end main
 
 end TcpLayerTopCloseAbort
 
 #print axioms TcpLayerTopCloseAbort.call_abort
+#print axioms TcpLayerTopCloseAbort.call_abort_records
+#print axioms TcpLayerTopCloseAbort.call_abort_plus

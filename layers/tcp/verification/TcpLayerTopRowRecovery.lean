@@ -27,6 +27,45 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowRecovery
 
+/-- Karn's algorithm with Timestamps off (RFC 6298 section 3): while the marker times a
+segment, every once-sent stream segment sent before the timed send that still covers an
+outstanding position has an RTT sample, a loss or a retransmission after it. -/
+def KarnBefore {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.agreed.stamps = .Off → row.karn.active = true →
+    ∀ j sk nk, j < (entries inc.log).length → (entries inc.log)[j]? = some (.sent sk nk) →
+      sk.t = row.karn.sent_at.val →
+      sentOnce inc.agreed (entries inc.log) j sk →
+      occupies sk.seg (UInt32.ofNat (row.karn.seq.val - 1)) = true →
+      ∀ i s n, i < j → (entries inc.log)[i]? = some (.sent s n) →
+        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+        sentOnce inc.agreed (entries inc.log) i s →
+        ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
+          occupies s.seg (UInt32.ofNat y) = true →
+          (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
+          (∃ k e, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some e ∧
+            match e with
+            | .lossDetected _ _ | .timerExpired _ => True
+            | .sent z _ => ∃ y', retransmits inc.agreed (proj ((entries inc.log).take k)) z.seg y' = true
+            | _ => False)
+
+/-- The native RTT estimator contains the spec's estimate after the log (RFC 6298 section 2). -/
+def RtoEst {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state →
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate
+
+/-- The time of the log's last segment with text, if any (RFC 5681 section 4.1: "has not
+sent data in an interval exceeding the retransmission timeout"), as `IdleRestartOk` reads
+it. -/
+def lastTextSendAt (tr : List (Entry Msg)) : Option Nat :=
+  ((txs (proj tr)).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t)
+
+/-- The native `last_send` is no earlier than the log's last segment with text: a hand-off of
+a segment with text (emitted, or reported unsent) writes the clock to `last_send`. -/
+def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → ∀ t0, lastTextSendAt (entries inc.log) = some t0 →
+    t0 ≤ row.incarnation.last_send.val
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -49,7 +88,10 @@ namespace TcpLayerTopRowRecovery
   count; with no hand-off pending there is no deferred origin.
 * `syn_resent_timeout`: a SYN-SENT row whose initial SYN was sent more than
   once is in timeout recovery, so the native window after the handshake is
-  one segment (RFC 5681 section 3.1, RFC 6298 section 5.7). -/
+  one segment (RFC 5681 section 3.1, RFC 6298 section 5.7).
+* `karn_before`: `KarnBefore`.
+* `rto_est_sync`: `RtoEst`.
+* `last_send_sync`: `LastSendLe`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -86,6 +128,9 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   syn_resent_timeout : row.state = .SynSent →
     1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
     row.congestion.recovery = .Timeout
+  karn_before : KarnBefore row inc
+  rto_est_sync : RtoEst row inc
+  last_send_sync : LastSendLe row inc
 
 /-! ## Consumer forms -/
 
@@ -175,6 +220,13 @@ theorem sndState_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
   · rw [proj_snoc_cwnd]
     exact TcpProtoSpec.Progress.sndState_quiet
       (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _ a
+
+theorem txs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e) :
+    txs (proj (tr ++ [e])) = txs (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · rw [proj_snoc_none tr e h]
+  · rw [proj_snoc_cwnd]
+    exact TcpProtoSpec.Progress.txs_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _
 
 theorem established_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
     (q : Quiet e) : established a (proj (tr ++ [e])) = established a (proj tr) := by
@@ -464,9 +516,13 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
     (synSent : row'.state = .SynSent → row.state = .SynSent)
-    (recovery : row'.congestion.recovery = row.congestion.recovery) :
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (rtoEst : RtoEst row inc → RtoEst row' inc')
+    (lastSend : LastSendLe row inc → LastSendLe row' inc') :
     RowRecovery row' inc' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -533,11 +589,15 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val)
-    (timeout : row'.congestion.recovery = .Timeout) :
+    (timeout : row'.congestion.recovery = .Timeout)
+    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (rtoEst : RtoEst row inc → RtoEst row' inc')
+    (lastSend : LastSendLe row inc → LastSendLe row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -607,8 +667,10 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (idle : row.send.max.val ≤ row.send.una.val)
     (handoff : row.retrans.first_handoff = .None)
     (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
-    (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1) : RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
+    (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc) :
+    RowRecovery row inc := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1444,13 +1506,17 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (UInt32.ofNat row.send.una.val) syn])
     (synSent : row'.state = .SynSent → row.state = .SynSent)
-    (recovery : row'.congestion.recovery = row.congestion.recovery) :
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (karnBefore : KarnBefore row inc → KarnBefore row' inc')
+    (rtoEst : RtoEst row inc → RtoEst row' inc')
+    (lastSend : LastSendLe row inc → LastSendLe row' inc') :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
+    lastSend h.last_send_sync⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -1547,4 +1613,146 @@ theorem synResentTimeout_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
 #print axioms synResentTimeout_of_timeout
 #print axioms synResentTimeout_of_same
 
+/-! ## `karn_before` and `rto_est_sync` producers -/
+
+/-- The marker idle (cleared at an RTT sample, an RTO, OPEN). -/
+theorem karnBefore_of_inactive {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.karn.active = false) : KarnBefore row inc := fun _ _ act => by
+  rw [h] at act; cases act
+
+/-- Timestamps on: Karn's rule is not used. -/
+theorem karnBefore_of_stamps {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.agreed.stamps ≠ .Off) : KarnBefore row inc := fun _ off => absurd off h
+
+/-- A row without a four-tuple. -/
+theorem karnBefore_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : KarnBefore row inc := fun four => absurd four h
+
+theorem rtoEst_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : RtoEst row inc := fun four => absurd four h
+
+/-- The same estimator against a log whose RTO state is unchanged. -/
+theorem rtoEst_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : RtoEst row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (rtt : row'.rtt = row.rtt)
+    (rto : (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate =
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
+    RtoEst row' inc' := fun f => by
+  rw [rtt, rto]
+  exact old (four f)
+
+/-- Appending an entry that is no send keeps which earlier sends were sent once. -/
+theorem sentOnce_snoc_iff {a : Agreed} {tr : List (Entry Msg)} {e : Entry Msg}
+    (he : ∀ z m, e ≠ .sent z m) {i : Nat} (hi : i < tr.length) {s : Tx} :
+    sentOnce a (tr ++ [e]) i s ↔ sentOnce a tr i s := by
+  constructor
+  · intro h j hj hji z m hzj hss y hocc hout
+    apply h j (by simp only [List.length_append, List.length_singleton]; omega) hji z m (by rwa [List.getElem?_append_left hj])
+      (by rwa [List.take_append_of_le_length (Nat.le_of_lt hj)]) y hocc
+    intro l hl1 hl2
+    have hle : l ≤ tr.length := by omega
+    rw [List.take_append_of_le_length hle]
+    exact hout l hl1 hl2
+  · intro h j hj hji z m hzj hss y hocc hout
+    have hjlt : j < tr.length := by
+      simp only [List.length_append, List.length_singleton] at hj
+      by_contra hge
+      have hjeq : j = tr.length := by omega
+      subst hjeq
+      have last : (tr ++ [e])[tr.length]? = some e := by simp
+      rw [last] at hzj
+      exact he z m (Option.some.inj hzj)
+    rw [List.getElem?_append_left hjlt] at hzj
+    rw [List.take_append_of_le_length (Nat.le_of_lt hjlt)] at hss
+    apply h j hjlt hji z m hzj hss y hocc
+    intro l hl1 hl2
+    have hle : l ≤ tr.length := by omega
+    have h0 := hout l hl1 hl2
+    rwa [List.take_append_of_le_length hle] at h0
+
+/-- Karn's clause over a step that keeps the marker, SND.UNA, SND.MAX and the
+timestamp option, and appends one entry that is no send. -/
+theorem karnBefore_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {e : Entry Msg} (old : KarnBefore row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
+    (he : ∀ z m, e ≠ .sent z m) : KarnBefore row' inc' := by
+  intro f off act j sk nk hj hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
+  rw [stamps] at off
+  rw [karn] at act hskt hocc
+  rw [una] at hy1
+  rw [smax] at hy2
+  rw [log] at hj hjs hso his hss hsoi ⊢
+  rw [agreed] at hso hss hsoi ⊢
+  have hjlt : j < (entries inc.log).length := by
+    simp only [List.length_append, List.length_singleton] at hj
+    by_contra hge
+    have hjeq : j = (entries inc.log).length := by omega
+    subst hjeq
+    have last : (entries inc.log ++ [e])[(entries inc.log).length]? = some e := by simp
+    rw [last] at hjs
+    exact he sk nk (Option.some.inj hjs)
+  have hilt : i < (entries inc.log).length := by omega
+  rw [List.getElem?_append_left hjlt] at hjs
+  rw [List.getElem?_append_left hilt] at his
+  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+  rw [sentOnce_snoc_iff he hjlt] at hso
+  rw [sentOnce_snoc_iff he hilt] at hsoi
+  rcases old (four f) off act j sk nk hjlt hjs hskt hso hocc i s n hij his hss hsoi y hy1 hy2 hyocc
+    with ⟨k, t, r, hik, hk, hkr⟩ | ⟨k, e', hik, hk, hke, hm⟩
+  · left
+    refine ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
+    rw [List.getElem?_append_left hk]
+    exact hkr
+  · right
+    refine ⟨k, e', hik, by simp only [List.length_append, List.length_singleton]; omega, by rw [List.getElem?_append_left hk]; exact hke, ?_⟩
+    have key : (entries inc.log ++ [e]).take k = (entries inc.log).take k :=
+      List.take_append_of_le_length (Nat.le_of_lt hk)
+    rw [key]
+    exact hm
+
+/-! ## `last_send_sync` producers -/
+
+theorem lastSendLe_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : LastSendLe row inc := fun four => absurd four h
+
+/-- A log with no segment with text. -/
+theorem lastSendLe_of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : lastTextSendAt (entries inc.log) = none) : LastSendLe row inc := fun _ t0 ht => by
+  rw [h] at ht; cases ht
+
+/-- The general step: the new log's last segment with text is the old one's, or no later
+than the new `last_send`; `last_send` does not move back. -/
+theorem lastSendLe_of {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : LastSendLe row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (mono : row.incarnation.last_send.val ≤ row'.incarnation.last_send.val)
+    (text : ∀ t0, lastTextSendAt (entries inc'.log) = some t0 →
+      lastTextSendAt (entries inc.log) = some t0 ∨ t0 ≤ row'.incarnation.last_send.val) :
+    LastSendLe row' inc' := fun f t0 ht => by
+  rcases text t0 ht with same | le
+  · exact Nat.le_trans (old (four f) t0 same) mono
+  · exact le
+
+/-- The same `last_send` against a log whose segments with text are kept. -/
+theorem lastSendLe_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : LastSendLe row inc) (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (last : row'.incarnation.last_send = row.incarnation.last_send)
+    (text : lastTextSendAt (entries inc'.log) = lastTextSendAt (entries inc.log)) :
+    LastSendLe row' inc' :=
+  lastSendLe_of old four (by rw [last]) (fun t0 ht => Or.inl (text ▸ ht))
+
+/-- Appending entries with no segment sent keeps the log's last segment with text. -/
+theorem lastTextSendAt_append_quiet (tr es : List (Entry Msg)) (q : ∀ e ∈ es, Quiet e) :
+    lastTextSendAt (tr ++ es) = lastTextSendAt tr := by
+  unfold lastTextSendAt
+  rw [append_quiet_of_snoc (fun tr => txs (proj tr)) txs_snoc_quiet tr es q]
+
+#print axioms lastSendLe_of
+#print axioms karnBefore_snoc
+#print axioms lastSendLe_of_same
+#print axioms karnBefore_of_inactive
+#print axioms karnBefore_of_stamps
+#print axioms rtoEst_of_same
 end TcpLayerTopRowRecovery

@@ -94,7 +94,14 @@ package layerTcp where
 
 -- RowsInv with the row records carried next to RowMatchesInc (RowsInvPlus, TcpTopInvPlus).
 @[default_target] lean_lib TcpLayerTopRowsInvPlus
+-- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusKit
+-- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps
+-- RowsInvPlus over the timer steps that leave the slot CLOSED or LISTEN.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusTimers
+-- RowsInvPlus over the R2 return to TIME-WAIT, its ECN release and the reincarnating slot frame.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusReturns
 @[default_target] lean_lib TcpLayerTopChallengeCount
 @[default_target] lean_lib TcpLayerTopRowReads
 
