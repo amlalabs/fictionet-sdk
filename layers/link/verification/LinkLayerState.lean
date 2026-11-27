@@ -1844,6 +1844,36 @@ theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLi
     exact ⟨row.until.val, (inv.nb_arp_cooldown address _ active).mpr ⟨row, member, empty, same, rfl⟩,
       by simpa only [inv.clock_eq] using active⟩
 
+/-- Replacing a row that carries no live cooldown preserves the failure lookup
+when the replacement itself carries no live cooldown. -/
+theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (index : Nat) (replacement : Neighbour)
+    (oldNoCooldown : ∀ row, s.neighbours.val[index]? = some row → row.kept = .Empty →
+      row.until.val ≤ s.now.val)
+    (newNoCooldown : replacement.kept = .Empty → replacement.until.val ≤ s.now.val)
+    (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
+    (bytes4 address, expiry) ∈ q.failed4 ↔
+      ∃ row ∈ s.neighbours.val.set index replacement,
+        row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry := by
+  constructor
+  · intro recorded
+    obtain ⟨row, member, empty, same, date⟩ := (inv.nb_arp_cooldown address expiry active).mp recorded
+    obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
+    have read : s.neighbours.val[j]? = some row := List.getElem?_eq_some_iff.mpr ⟨inside, found⟩
+    have other : j ≠ index := by
+      intro sameIndex
+      subst j
+      have stale := oldNoCooldown row read empty
+      omega
+    have stillThere : (s.neighbours.val.set index replacement)[j]? = some row := by
+      rwa [List.getElem?_set_ne (Ne.symm other)]
+    exact ⟨row, List.mem_of_getElem? stillThere, empty, same, date⟩
+  · rintro ⟨row, member, empty, same, date⟩
+    rcases List.mem_or_eq_of_mem_set member with old | rfl
+    · exact (inv.nb_arp_cooldown address expiry active).mpr ⟨row, old, empty, same, date⟩
+    · have stale := newNoCooldown empty
+      omega
+
 /-- Two different places of the interface's addresses hold different
 addresses. -/
 theorem StateInv.own_addr_ne {c : _root_.Link.Calls.Config} {s : ArrayLink}
