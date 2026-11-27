@@ -3081,6 +3081,45 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
 
 #print axioms arrive_icmp_clocked_report
 
+/-- Read the selected native PMTU write and separate it from the optional congestion window rescale. -/
+private theorem selected_too_big_native_effect {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row reduced after : conn.Conn B E} {mtu : U32} {total ihl : U16}
+    (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
+    (capped : if reduced.congestion.mss < row.congestion.mss ∧
+        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
+        ∃ cwnd : U64,
+          cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
+            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
+        else after = reduced) :
+    (reduced = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+      PathMtuWrite row reduced reported.val
+        (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
+        (match row.agreed.stamps with | .Off => 0 | .On => 12)) ∧
+    after.reports = row.reports ∧ after.state = row.state ∧ after.ends = row.ends ∧
+    after.send = row.send ∧ after.soft_error = row.soft_error ∧
+    after.agreed = reduced.agreed ∧ after.send_cold = reduced.send_cold ∧
+    after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) := by
+  obtain ⟨computed, run, observed⟩ := path_mtu_exact_spec bR bM eR eM row mtu total ihl
+  have same := ok_inj (run.symm.trans path)
+  subst computed
+  have stable : reduced.reports = row.reports ∧ reduced.state = row.state ∧
+      reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
+      (row.owes = true → reduced.owes = true) := by
+    rcases observed with rfl | ⟨_, _, write⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, keepOwed, shape⟩ := write
+      rw [shape]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed⟩
+  obtain ⟨reports, state, ends, send, soft, owes⟩ := stable
+  refine ⟨observed, ?_⟩
+  split at capped
+  · obtain ⟨_, _, rfl⟩ := capped
+    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes⟩
+  · subst after
+    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes⟩
+
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -3544,7 +3583,17 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     | Hard => exact (ordinary (Or.inl rfl)).elim
                     | Soft => exact (ordinary (Or.inr rfl)).elim
                     | TooBig mtu =>
-                      obtain ⟨effectKept, reduced, path, update, capped⟩ := hcases
+                      obtain ⟨effectKept, reduced, path, _, capped⟩ := hcases
+                      have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
+                      let final : Tcp M Bf Rn Rw Ow :=
+                        if row.reports.pending then
+                          { s1 with rows := row_mut_back (some row1), reports_owed := true }
+                        else { s1 with rows := row_mut_back (some row1) }
+                      have reportRun : Tcp.report mem s1 e = ok final := by
+                        simp only [effectKept, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+                          ↓reduceIte, nativeEffect.2.1] at hrep_prefix
+                        cases pending : row.reports.pending <;>
+                          simpa only [final, pending, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                       -- The selected PMTU route needs the path-limit correspondence.
                       exact ?_
 
