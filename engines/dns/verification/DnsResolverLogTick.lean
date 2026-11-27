@@ -408,4 +408,119 @@ theorem service_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -⟩ := he
   exact ⟨Inv2.frame hs2.1 hs2.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hs2.2⟩
 
+/-! ## Idle connections close -/
+
+/-- Whether a queued output writes on connection `key`. -/
+def usesKey (key : U64) : Queued → Bool
+  | .Query _ (.Tcp k) _ _ _ => decide (k = key)
+  | _ => false
+
+theorem uses_test (key : U64) (x : Queued) :
+    table.Test.test table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key x = ok (usesKey key x) := by
+  unfold table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
+    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test Queued.uses
+  cases x with
+  | Query h r id q opt => cases r <;> rfl
+  | _ => rfl
+
+/-- `outstanding` puts the queue back as it was. -/
+theorem outstanding_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (key : U64) (h : K m tr s) :
+    Ok (wake.Dns.outstanding s key) (fun r => K m tr r.2 ∧ r.2.lookups = s.lookups ∧
+      r.2.now = s.now) := by
+  intro r h'
+  unfold wake.Dns.outstanding at h'
+  ok_simp h'
+  obtain ⟨b, -, h'⟩ := h'
+  split at h'
+  · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl, rfl⟩
+  · ok_simp h'
+    obtain ⟨b1, q, hq, rfl⟩ := h'
+    obtain ⟨xs, hxs⟩ := h.2
+    obtain ⟨q', hq', hh'⟩ := DnsEngineIdle.table_queue_any_spec _ key (usesKey key)
+      (uses_test key) s.output xs hxs
+    rw [hq, ok_eq_ok, Prod.mk.injEq] at hq'
+    obtain ⟨-, rfl⟩ := hq'
+    refine ⟨⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨xs, hxs, by
+      rw [QueueProofs.holds_unique _ _ _ hys hh']⟩), _, hh'⟩, rfl, rfl⟩
+
+theorem close_if_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ : Usize) (h : K m tr s) :
+    Ok (tick.Dns.close_if_idle s at_) (fun r => K m tr r.2 ∧ r.2.now = s.now) := by
+  intro r h'
+  unfold tick.Dns.close_if_idle at h'
+  split at h'
+  · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
+  · ok_simp h'
+    obtain ⟨c, -, idle, -, h'⟩ := h'
+    split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
+    · ok_simp h'
+      obtain ⟨i, -, h'⟩ := h'
+      split at h'
+      · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
+      · ok_simp h'
+        obtain ⟨b, s1, hs1, h'⟩ := h'
+        obtain ⟨h1, hl1, hn1⟩ := outstanding_K s _ h _ hs1
+        split at h'
+        · rw [ok_eq_ok] at h'; subst h'; exact ⟨h1, hn1⟩
+        · ok_simp h'
+          obtain ⟨b1, -, h'⟩ := h'
+          split at h'
+          · ok_simp h'
+            obtain ⟨i1, a, -, s2, hs2, rfl⟩ := h'
+            refine ⟨K.enqueue _ (Queued.Close c.key) rfl ?_ s2 hs2, ?_⟩
+            · exact ⟨Inv2.frame h1.1 h1.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), h1.2⟩
+            unfold Dns.enqueue at hs2
+            ok_simp hs2
+            obtain ⟨res, q2, -, rfl⟩ := hs2
+            exact hn1
+          · rw [ok_eq_ok] at h'; subst h'; exact ⟨h1, hn1⟩
+
+theorem close_idle_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} :
+    ∀ (s : Dns L S A C Q P X) (at_ : Usize),
+      Ok (tick.Dns.close_idle_loop s at_)
+        (fun r => K m tr s → ∃ s', K m tr s' ∧ r = loopFields' s') := by
+  apply tick.Dns.close_idle_loop.fixpoint_induct
+    (motive := fun f => ∀ (s : Dns L S A C Q P X) at_, Ok (f s at_)
+      (fun r => K m tr s → ∃ s', K m tr s' ∧ r = loopFields' s'))
+  · exact Ok.admissible2 (fun (s : Dns L S A C Q P X) _ r => K m tr s → ∃ s', K m tr s' ∧ r = loopFields' s')
+  · intro f ih s at_ r h hs
+    dsimp only at h
+    split at h
+    · ok_simp h
+      obtain ⟨b, s1, h1, h⟩ := h
+      have hs1 := (close_if_idle_K s at_ hs _ h1).1
+      split at h
+      · exact ih s1 at_ r h hs1
+      · ok_simp h
+        obtain ⟨at1, -, h⟩ := h
+        exact ih s1 at1 r h hs1
+    · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
+
+theorem close_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (h : K m tr s) : Ok (tick.Dns.close_idle s) (K m tr) := by
+  intro s' h'
+  unfold tick.Dns.close_idle at h'
+  ok_simp h'
+  obtain ⟨i, i1, i2, i3, o, o1, q, c, sl, s1, a, a1, hl, rfl⟩ := h'
+  obtain ⟨s2, hs2, he⟩ := close_idle_loop_K s 0#usize _ hl h
+  simp only [loopFields', Prod.mk.injEq] at he
+  obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, -, -, -⟩ := he
+  exact ⟨Inv2.frame hs2.1 hs2.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hs2.2⟩
+
+/-- A tick from a state with no query queued keeps `Inv2`. -/
+theorem tick_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (elapsed : U64)
+    (hi : Inv cfg d s) (h : J m tr s) (hm : m ≤ cfg.udp_minimum.val) (hL : L.val < 2 ^ 16) :
+    Ok (tick.Dns.tick s elapsed) (K m tr) := by
+  intro s' h'
+  unfold tick.Dns.tick at h'
+  ok_simp h'
+  obtain ⟨s1, hs1, s2, hs2, h'⟩ := h'
+  obtain ⟨hj1, -⟩ := advance_J s elapsed h s1 hs1
+  have hi1 := advance_inv s elapsed hi s1 hs1
+  have hk2 := service_K s1 hi1 (K.of_J hj1) hm hL s2 hs2
+  exact close_idle_K s2 hk2 s' h'
+
 end DnsResolverLog
