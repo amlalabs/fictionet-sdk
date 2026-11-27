@@ -47,8 +47,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Frame D.** A SYN-RECEIVED row returns to LISTEN or TIME-WAIT; its record's log
 ends and the next one starts. -/
-theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
@@ -75,7 +75,6 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (hwire : NoWireClose (toHostLog es))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
-    (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
     (htime : ∀ e ∈ es, e.time = some s.clock.val)
     (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
@@ -97,8 +96,18 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
         ClosedIncOk config key (l ++ es) (slotRecordId at_ row) ie ∧
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
-        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn)) :
-    TcpTopRel mem laws config key s' (l ++ es) h ∧
+        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn))
+    (hclosed : ∀ n c, ClosedIncOk config key l n c →
+      n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
+      Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) →
+      Uniq.SynsWsConsistent c.proto →
+      (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
+        t ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es)) →
+      ClosedIncOk config key (l ++ es) n c)
+    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es))
+    (hkept : (tcpHostForm config.receive_bytes key).Allowed (l ++ es) →
+      Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) next) :
+    TcpTopRel mem laws config key s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
       RowsInv mem laws config key (s') cs' (l ++ es) ∧
       NotBeforeInv mem laws (s') cs' (l ++ es) ∧
@@ -124,15 +133,6 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     rcases hn with hn | hn
     · exact Or.inl hn
     · exact Or.inr (names_conns hn)
-  have hlatest : (tcpHostForm config.receive_bytes key).latest l ≤ s.clock.val := by
-    rw [hci.clock_eq]
-  have hown : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e :=
-    fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
-  have hback : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) :=
-    recoverable_back_list es l hown htime hlatest
   -- Slot correspondence.
   have hother_slot : ∀ j r, j ≠ at_ → SlotSome mem s j r → slotRecordId j r ≠ nm := by
     intro j r hj _ heq
@@ -301,6 +301,29 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       rcases hnames n hn with h1 | h1
       · exact Or.inl ⟨h1, hc, fun h => absurd h hnn⟩
       · exact absurd h1 hnn
+  have reopenClean : ∀ n, n ∈ names (toHostLog (l ++ es)) → Uniq.AllReopenClean (cs' n) := by
+    intro n hn c hc
+    rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact hRows.reopen_no_syn_data n h1 c h2
+    · exact hfe.1
+    · exact hfn.1
+  have listenClean : ∀ n, n ∈ names (toHostLog (l ++ es)) → Uniq.AllListenStartClean (cs' n) := by
+    intro n hn c hc
+    rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact hRows.listen_start_clean n h1 c h2
+    · exact hfe.2.1
+    · exact hfn.2.1
+  have synClean : ∀ n, n ∈ names (toHostLog (l ++ es)) → ∀ c ∈ cs' n,
+      Uniq.SynsWsConsistent c.proto := by
+    intro n hn c hc
+    rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact hRows.all_syns_ws n h1 c h2
+    · exact hfe.2.2
+    · exact hfn.2.2
+  have postTime : ∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
+      t ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
+    rw [← hClk'.clock_eq]
+    exact hClk'.host_time_le
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
     { count_ok := by rw [hup.count]; exact hRows.count_ok
       gen_mono := fun j r g hs hg => by
@@ -325,21 +348,9 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       receive_shift_sync := fun j r hs => (hall j r hs).receive_shift_sync
       pre_sync_clean := fun j r hs => (hall j r hs).pre_sync_clean
       send_max_le_buf := fun j r hs => (hall j r hs).send_max_le_buf
-      reopen_no_syn_data := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
-        · exact hRows.reopen_no_syn_data n h1 c h2
-        · exact hfe.1
-        · exact hfn.1
-      listen_start_clean := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
-        · exact hRows.listen_start_clean n h1 c h2
-        · exact hfe.2.1
-        · exact hfn.2.1
-      all_syns_ws := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
-        · exact hRows.all_syns_ws n h1 c h2
-        · exact hfe.2.2
-        · exact hfn.2.2
+      reopen_no_syn_data := reopenClean
+      listen_start_clean := listenClean
+      all_syns_ws := synClean
       slot_wf := fun j r hs => (hall j r hs).slot_wf
       closed_inc_ended := fun n hn c hc hno => by
         rcases hcs_cases n hn c hc with ⟨h1, h2, h3⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
@@ -347,7 +358,8 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
             by_cases hnn : n = nm
             · exact hnot_owned_ended n c (h3 hnn)
             · exact hnot_owned_old n c hnn hno
-          exact closedIncOk_append hback (hRows.closed_inc_ended n h1 c h2 hold_no)
+          exact hclosed n c (hRows.closed_inc_ended n h1 c h2 hold_no) hn hc
+            (reopenClean n hn) (listenClean n hn) (synClean n hn c hc) postTime
         · exact hcl_e
         · by_cases hc' : row'.state = .Closed
           · exact hcl_n hc'
@@ -398,18 +410,85 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h := by
-    apply TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
-    refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', ?_,
+  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) next :=
+    hkept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', hmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
-    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
-    intro event member t feedback equal
-    subst event
-    cases (hsilent _ member).1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.no_wire_close.appendCalls hwire⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
 
+
+theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hup : SlotUpdate mem s s' at_ row')
+    (hro : s.reports_owed = true → s'.reports_owed = true)
+    (hao : s.advice_owed = true → s'.advice_owed = true)
+    (hgen : row'.generation = row.generation)
+    (hends : row'.ends = row.ends)
+    (hbound : row'.bound = row.bound)
+    (hreset : row'.reset = row.reset)
+    (hst_old : row.state = .SynReceived)
+    (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
+    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
+      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
+      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
+    (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
+    (hwire : NoWireClose (toHostLog es))
+    (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
+    (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
+    (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
+    (htime : ∀ e ∈ es, e.time = some s.clock.val)
+    (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
+    (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
+      (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
+      ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
+        ∀ n r, (n, r) ∈ prs' ↔
+          (((n, r) ∈ prs ∧ n ≠ slotRecordId at_ row) ∨
+            (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
+    (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
+    {cs' : Nat → List (Inc Msg)} {ie cn : Inc Msg}
+    (hnew :
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        (∀ c ∈ cs' (slotRecordId at_ row),
+          c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
+        IncFacts ie ∧ IncFacts cn ∧
+        SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key (l ++ es) (slotRecordId at_ row) ie ∧
+        (row'.state ≠ .Closed →
+          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn)) :
+    TcpTopRel mem laws config key s' (l ++ es) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (s') cs' (l ++ es) ∧
+      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
+      DueInv mem laws (s') cs' (l ++ es) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
+    hro hao hgen hends hbound hreset hst_old hst_new hlisten_free hdefer hhost hwire hxopen
+    hxtime htime howed hprs hpend hnew ?_ ?_ ?_
+  · intro n c closed _ _ _ _ _ _
+    have hlatest : (tcpHostForm config.receive_bytes key).latest l ≤ s.clock.val := by
+      rw [hRel.clock_inv.clock_eq]
+    have hown : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e :=
+      fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
+    exact closedIncOk_append (recoverable_back_list es l hown htime hlatest) closed
+  · apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
+    intro event member t feedback equal
+    subst event
+    cases (hsilent _ member).1
+  · exact TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
 
 theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
