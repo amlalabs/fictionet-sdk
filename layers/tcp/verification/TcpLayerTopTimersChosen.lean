@@ -210,6 +210,32 @@ theorem effNow_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
   · rename_i h; have : s.clock.val < now.val := h; omega
   · rename_i h; have : ¬ s.clock.val < now.val := h; omega
 
+section DeferredLog
+
+open TcpLayerTopInv TcpProtoSpec.HostCalls
+
+/-- The endpoint history of the chosen segment's first deferred handoff. -/
+def firstDeferredEvent (at_ : Usize) (row : conn.Conn Bf Rn) (plan : output.Plan)
+    (now : U64) : CallsEv Msg :=
+  .host (.conn (slotRecordId at_ row) ⟨some (endsToPair row.ends), none,
+    .entry (.lowerDeferred now.val (UInt32.ofNat plan.seq.val)
+      (decide (row.incarnation.send.una = row.incarnation.send.iss)))⟩)
+
+/-- The lower callback and the first handoff have one endpoint observation and
+carry no application call or segment on either boundary. -/
+theorem first_deferred_event_readback (at_ : Usize) (row : conn.Conn Bf Rn)
+    (plan : output.Plan) (now : U64) :
+    let event := firstDeferredEvent at_ row plan now
+    toHostLog ([.deferred now.val (slotRecordId at_ row), event] : List (CallsEv Msg)) =
+      [.conn (slotRecordId at_ row) ⟨some (endsToPair row.ends), none,
+        .entry (.lowerDeferred now.val (UInt32.ofNat plan.seq.val)
+          (decide (row.incarnation.send.una = row.incarnation.send.iss)))⟩] ∧
+    event.time = some now.val ∧ event.below = [] ∧ event.above = [] ∧
+      event.up = [] ∧ event.down = [] := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end DeferredLog
+
 theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (stepped s now).clock = effNow s now := by
   unfold stepped effNow; split <;> rfl
