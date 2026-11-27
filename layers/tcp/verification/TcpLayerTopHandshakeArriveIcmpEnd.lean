@@ -5624,16 +5624,16 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               (reductionTailTags reported current).map
                                 (HostEv.conn (slotRecordId at_ row)) := by
                             cases current <;> rfl
-                          have tagTime (tag : Tagged Msg) (member : tag ∈ reductionTailTags reported current) :
-                              (HostEv.conn (slotRecordId at_ row) tag).time = some t := by
+                          have quietTag (tag : Tagged Msg) (member : tag ∈ reductionTailTags reported current) :
+                              tag.ev.isOpen = false ∧ tag.ev.time = some t := by
                             simp only [reductionTailTags, List.mem_append, List.mem_cons,
                               List.not_mem_nil, or_false] at member
                             rcases member with (rfl | rfl) | tail
-                            · rfl
-                            · rfl
+                            · exact ⟨rfl, rfl⟩
+                            · exact ⟨rfl, rfl⟩
                             · obtain ⟨entry, member, rfl⟩ := List.mem_map.mp tail
                               obtain ⟨record, _, rfl⟩ := List.mem_map.mp member
-                              rfl
+                              exact ⟨rfl, rfl⟩
                           have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
                               (l ++ [.clockTick t]) (reductionTailBatch reported current) t
                               at_ row row1 init incPath next := by
@@ -5651,7 +5651,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             · intro event member
                               rw [batchLog] at member
                               obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
-                              exact ⟨tag, rfl, rfl, tagTime tag tagged⟩
+                              exact ⟨tag, rfl, quietTag tag tagged⟩
                             · have finalClock : final.clock = eff := by
                                 unfold final
                                 split <;> rfl
@@ -5697,7 +5697,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rcases member with rfl | member
                             · rfl
                             · obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
-                              exact tagTime tag tagged
+                              exact (quietTag tag tagged).2
                           have latest : (tcpHostForm config.receive_bytes key).latest
                               (l ++ reductionTailCalls reported current) = t :=
                             latest_append_const l (reductionTailCalls reported current) now
@@ -5723,8 +5723,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rcases member with old | appended
                               · exact logTime event old time eventTime
                               · obtain ⟨tag, member, rfl⟩ := List.mem_map.mp appended
-                                have read := tagTime tag member
-                                rw [read] at eventTime
+                                change tag.ev.time = some time at eventTime
+                                rw [(quietTag tag member).2] at eventTime
                                 exact Nat.le_of_eq (Option.some.inj eventTime).symm
                             · intro count read positive
                               rw [turnRead]
@@ -6167,23 +6167,24 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             intro four establishedNow
                             have establishedOld : established incPath.agreed incPath.proto = true :=
                               establishedRead.symm.trans establishedNow
-                            cases selectedRecord : current with
-                            | none =>
-                              have impossible := establishedTail.mp establishedOld
-                              rw [selectedRecord] at impossible
-                              cases impossible
-                            | some record =>
-                              have recordLog : entries next.log = entries incPath.log ++
-                                  [.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t record] := by
-                                rw [entriesRead, suffix, selectedRecord]
-                                rfl
-                              have keeps : TcpLayerTopFrame.Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
-                                  ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
-                                  (slotRecordId at_ row) row1 next :=
-                                path_reduction_cong_sync (bufLaw laws) (runsLaw laws)
-                                  matchedPath rowShape recordLog agreementRead
-                                  (nativeRecord record selectedRecord) window segment fits
-                              exact keeps four establishedNow
+                            have recordExists : ∃ record, current = some record := by
+                              cases selectedRecord : current with
+                              | none =>
+                                have impossible := establishedTail.mp establishedOld
+                                simp [selectedRecord] at impossible
+                              | some record => exact ⟨record, rfl⟩
+                            obtain ⟨record, selectedRecord⟩ := recordExists
+                            have recordLog : entries next.log = entries incPath.log ++
+                                [.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t record] := by
+                              rw [entriesRead, suffix, selectedRecord]
+                              rfl
+                            have keeps : TcpLayerTopFrame.Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
+                                (slotRecordId at_ row) row1 next :=
+                              path_reduction_cong_sync (bufLaw laws) (runsLaw laws)
+                                matchedPath rowShape recordLog agreementRead
+                                (nativeRecord record selectedRecord) window segment fits
+                            exact keeps four establishedNow
                           have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds
                               (bufLaw laws) (runsLaw laws)
                               ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
