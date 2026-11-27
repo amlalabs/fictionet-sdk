@@ -649,6 +649,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArrive
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
+-- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingSync
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
