@@ -1280,6 +1280,7 @@ theorem tick_syn_spec {B E : Type}
     (hbnd : (RttProofs.tcp c.rtt).Bounded)
     (hcg : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val)
+    (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hmax_hi : c.send.max.val < seq.LIMIT.val)
     (htw_far : c.timers.time_wait = seq.FAR ∧ c.tw_at_far = false)
     (hid_min : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val) :
@@ -1374,7 +1375,7 @@ theorem tick_syn_spec {B E : Type}
            c'.recv = c.recv ∧ c'.last_ack_sent = c.last_ack_sent ∧ c'.last_send = c.last_send ∧
            c'.ts_recent = c.ts_recent ∧ c'.recv_cold = c.recv_cold ∧
            c'.rtt_config = c.rtt_config ∧ (RttProofs.tcp c'.rtt).Bounded ∧
-           (c.send.una.val ≤ c.send.max.val → CongestionWf c'.congestion c'.cc.cubic) ∧
+           CongestionWf c'.congestion c'.cc.cubic ∧
            c'.settings = c.settings ∧
            c'.opened = c.opened ∧ c'.reopen = c.reopen ∧ c'.nagle = c.nagle ∧ c'.idle = c.idle ∧
            c'.ack_delay_ms = c.ack_delay_ms ∧ c'.keep_alive_ms = c.keep_alive_ms ∧
@@ -1752,7 +1753,7 @@ theorem tick_syn_spec {B E : Type}
               congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
               congrArg conn.Sending.wl2 hs1_send, hs1_sb, congrArg conn.Sending.fin hs1_send, hs1_recv,
               hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_rcfg, hbd,
-              (fun _ => by
+              (by
                 show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
                 rw [hs1_cg, hs1_cc]; exact hcg),
               hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
@@ -1837,14 +1838,14 @@ theorem tick_syn_spec {B E : Type}
               (by show s2.send.fin = c.send.fin; rw [f27]; show s1.incarnation.send.fin = c.incarnation.send.fin; rw [hs1_send]),
               f28.trans hs1_recv, f15.trans hs1_las, f16.trans hs1_ls, f9.trans hs1_tsr, f65.trans hs1_rc,
               f35.trans hs1_rcfg, f33,
-              (fun hle => f29
+              (f29
                 (by
                   show seq.CYCLE.val < s1.incarnation.send.max.val
                   rw [hs1_send]
                   have hne : c.incarnation.send.max.val ≠ c.incarnation.send.una.val :=
                     fun h => hfl (UScalar.eq_of_val_eq h)
                   have h1 := congrArg UScalar.val huna'
-                  have hle' : c.incarnation.send.una.val ≤ c.incarnation.send.max.val := hle
+                  have hle' : c.incarnation.send.una.val ≤ c.incarnation.send.max.val := huna_le_max
                   have hlo' : seq.CYCLE.val ≤ c.incarnation.send.iss.val := hiss_lo
                   omega)
                 (by
@@ -1949,7 +1950,7 @@ theorem tick_syn_spec {B E : Type}
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
             congrArg conn.Sending.wl2 hs1_send, hs1_sb, congrArg conn.Sending.fin hs1_send, hs1_recv,
             hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_rcfg, (by show (RttProofs.tcp s1.incarnation.rtt).Bounded; rw [hs1_rtt]; exact hbnd),
-            (fun _ => by
+            (by
               show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
               rw [hs1_cg, hs1_cc]; exact hcg),
             hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,
@@ -2012,7 +2013,7 @@ theorem tick_syn_spec {B E : Type}
             congrArg conn.Sending.max_window hs1_send, congrArg conn.Sending.wl1 hs1_send,
             congrArg conn.Sending.wl2 hs1_send, hs1_sb, congrArg conn.Sending.fin hs1_send, hs1_recv,
             hs1_las, hs1_ls, hs1_tsr, hs1_rc, hs1_rcfg, (by show (RttProofs.tcp s1.incarnation.rtt).Bounded; rw [hs1_rtt]; exact hbnd),
-            (fun _ => by
+            (by
               show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
               rw [hs1_cg, hs1_cc]; exact hcg),
             hs1_set, hs1_op, hs1_reop, congrArg conn.Settings.nagle hs1_set, hs1_idl,

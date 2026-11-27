@@ -86,7 +86,7 @@ theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     hRel.clock_inv hRel.host_queue hrows hnb hdue hslot
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfr⟩ := hi.slot_wf
-  obtain ⟨hiss, _, _, _, hmax, _, _, _, _, _, _, _, _, _, _, _, hvalid, hbnd, _, _, _, _, _, _,
+  obtain ⟨hiss, _, huna_next, hnext_max, hmax, _, _, _, _, _, _, _, _, _, _, _, hvalid, hbnd, _, _, _, _, _, _,
     _, hcg, _⟩ := hfr hft
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hi.row_now_le
   obtain ⟨row1, out, hr, _⟩ := TcpLayerTopHandshakeTickSpecs.tick_syn_spec
@@ -94,7 +94,7 @@ theorem syn_received_tick_exists {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row now (Or.inr hst) ((hi.syn_una_iss_sync hft).1 (Or.inr hst)) hle
     (hi.live_no_reset (by rw [hst]; intro h; cases h)) hi.cold_mask_sound hvalid hbnd hcg
-    hiss hmax (hi.time_wait_only (by rw [hst]; intro h; cases h)) hi.idle_deadlines_exact.1
+    hiss (Nat.le_trans huna_next hnext_max) hmax (hi.time_wait_only (by rw [hst]; intro h; cases h)) hi.idle_deadlines_exact.1
   exact ⟨row1, (output_tick_bumped _ _ _ _ row now).trans hr⟩
 
 /-- The row relation excludes an answered probe before the SYN is acknowledged. -/
