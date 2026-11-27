@@ -46,8 +46,8 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **Frame D.** A SYN-RECEIVED row returns to LISTEN or TIME-WAIT; its record's log
-ends and the next one starts. -/
+/-- **Frame D.** A live four-tuple leaves its current connection record. The old
+record ends and the selected row may carry a new record. -/
 theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
@@ -65,7 +65,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (hends : row'.ends = row.ends)
     (hbound : row'.bound = row.bound)
     (hreset : row'.reset = row.reset)
-    (hst_old : row.state = .SynReceived)
+    (oldTuple : HasFourTuple row.state)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
     (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
@@ -114,7 +114,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       NotBeforeInv mem laws (s') cs' (l ++ es) ∧
       DueInv mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have hlive : row.state ≠ .Closed := by rw [hst_old]; intro h0; cases h0
+  have hlive : row.state ≠ .Closed := by intro h0; simp [HasFourTuple, h0] at oldTuple
   have hdefer' : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 :=
     fun hn hb => ⟨hlive, hdefer hn hb⟩
@@ -371,7 +371,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
             ∃ r0, SlotSome mem s k r0 ∧ r.ends = r0.ends ∧ HasFourTuple r0.state := by
           intro k r hs hf
           rcases (hcases k r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · exact ⟨row, hslot, hends, by rw [hst_old]; trivial⟩
+          · exact ⟨row, hslot, hends, oldTuple⟩
           · exact ⟨r, hs0, rfl, hf⟩
         obtain ⟨r10, hs10, he1, hf10⟩ := hback4 i r1 hs1 hf1
         obtain ⟨r20, hs20, he2, hf20⟩ := hback4 j r2 hs2 hf2
@@ -477,7 +477,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       DueInv mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
-    hro hao hgen hends hbound hreset hst_old hst_new hlisten_free hdefer hhost hwire hxopen
+    hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hlisten_free hdefer hhost hwire hxopen
     hxtime htime howed hprs hpend hnew ?_ ?_ ?_
   · intro n c closed _ _ _ _ _ _
     have hlatest : (tcpHostForm config.receive_bytes key).latest l ≤ s.clock.val := by
