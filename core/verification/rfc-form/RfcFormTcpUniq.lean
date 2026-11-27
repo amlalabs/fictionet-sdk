@@ -2009,6 +2009,57 @@ theorem recReads_live_last_proto {Secret Message : Type}
   rw [← equation, emptyTail]
   simp
 
+/-- A record with no own protocol events has a single fresh incarnation in
+every reading, with exactly the own events of the tagged record. -/
+theorem recReads_no_protocol {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {xs : List (Inc Message)}
+    (reads : RecReads cfgOf secret tolPpm cfg log xs)
+    (noProtocol : proj (entries (log.map Tagged.ev)) = []) :
+    ∃ c, xs = [c] ∧ c.start = .fresh ∧ c.carried = [] ∧ c.own = log.map Tagged.ev := by
+  obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, _, _, _, events, _, _, _⟩ := reads
+  have projection : ((c :: rest).map pevs).flatten = [] := by
+    rw [← proj_entries_flatten, ← events, noProtocol]
+  have ownProtocol : pevs c = [] := (List.append_eq_nil_iff.mp
+    (show pevs c ++ (rest.map pevs).flatten = [] from projection)).1
+  have live : ended c.proto = false := by
+    rw [proto_eq_carried_append_pevs, carried, ownProtocol]
+    rfl
+  have noRest := linked_live_suffix [] rest c none linked live
+  subst rest
+  exact ⟨c, rfl, fresh, carried, by simpa using events.symm⟩
+
+/-- A fresh record whose only event is an active OPEN already holds the
+specified tuple, before any SYN appears in the protocol log. -/
+theorem recordAt_single_activeOpen {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat} {x : Tagged Message}
+    {t : Nat} {localAddress : HostForm.Address} {localPort : UInt16}
+    {remote : Lookup.Socket HostForm.Address} {b : Bool} {route : Option (List Nat)}
+    (named : nm ∈ names log) (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (history : subLog nm log = [x])
+    (call : x.ev = .entry (.user t (.openActive (some localAddress) b route)))
+    (opens : x.opens = some (.active localPort remote)) :
+    (recordAt cs log nm).tcbs = [⟨⟨localAddress, localPort⟩, remote⟩] := by
+  have record := reads.1 nm named
+  have noProtocol : proj (entries ((subLog nm log).map Tagged.ev)) = [] := by
+    rw [history, List.map_singleton, call]
+    rfl
+  obtain ⟨c, singleton, fresh, carried, own⟩ := recReads_no_protocol record noProtocol
+  rw [history, List.map_singleton] at own
+  obtain ⟨d, selected, tag⟩ := record.2.2.2.2.2.2.2.1 0 x (by simp [history])
+  rw [singleton, incAt, own] at selected
+  have same : c = d := Option.some.inj selected
+  subst d
+  have pair := activeOpen_pair
+    (record.2.2.2.2.2.2.2.2 c (by rw [singleton]; exact List.mem_cons_self))
+    (by rw [own]; exact List.mem_cons_self) tag call opens
+  unfold recordAt stateOf
+  rw [singleton, history, List.length_singleton]
+  simp only [current, carried, own, List.nil_append, List.take_succ_cons, List.take_zero, call]
+  change [c.pair] = _
+  rw [pair]
+
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
 theorem subLog_append {Message : Type} (nm : Nat) (L₁ L₂ : List (HostEv Message)) :
@@ -2735,6 +2786,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms recReads_proto_align
 #print axioms activeOpen_pair
 #print axioms recReads_live_last_proto
+#print axioms recordAt_single_activeOpen
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
