@@ -2140,7 +2140,13 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
          after.send_cold.ep_seg_sent = 0#u64 ∧
          after.congestion.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
            (before.send.max.val - before.send.una.val - before.send_cold.limited_sent.val)
-           before.congestion.mss.val)) := by
+           before.congestion.mss.val ∧
+         after.send_cold.urgent = before.send_cold.urgent ∧
+         after.send_cold.urgent_active = before.send_cold.urgent_active ∧
+         after.send_cold.path_mss = before.send_cold.path_mss ∧
+         after.send_cold.ts_bytes_at = before.send_cold.ts_bytes_at ∧
+         after.send_cold.ts_bytes = before.send_cold.ts_bytes ∧
+         after.send_cold.ts_offset = before.send_cold.ts_offset)) := by
   let old := row.incarnation
   obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
     board ceiling old.congestion.mss congestionOk.1
@@ -2268,12 +2274,20 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       change old.send.max.val ≤ seq.LIMIT.val at ceiling
       omega
   · refine ⟨fun impossible => (stopped impossible).elim, fun _ => ?_⟩
-    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_⟩
+    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_, ?_⟩
     · change recover.val = old.send.max.val - 1
       rw [recoverValue]; rfl
     · change th'.val ≤ _
       rw [← flightValue, ← dataValue, ← threshold]
       exact clampBound.trans cappedBound
+    · change clearedCold.urgent = old.send_cold.urgent ∧
+        clearedCold.urgent_active = old.send_cold.urgent_active ∧
+        clearedCold.path_mss = old.send_cold.path_mss ∧
+        clearedCold.ts_bytes_at = old.send_cold.ts_bytes_at ∧
+        clearedCold.ts_bytes = old.send_cold.ts_bytes ∧
+        clearedCold.ts_offset = old.send_cold.ts_offset
+      unfold clearedCold
+      split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
