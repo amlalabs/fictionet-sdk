@@ -1659,6 +1659,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     TcpLayerTopDataGeneralGoAdvTail.OpenTailSettingsFrame c final ∧
+    (∃ (sacks : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
+        (afterAck : conn.Conn Bf Rn),
+      arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sacks sackLen = ok (.Go, afterAck) ∧
+      TcpLayerTopDataGeneralGoHost.ackView final = TcpLayerTopDataGeneralGoHost.ackView afterAck ∧
+      final.send_cold = afterAck.send_cold ∧ final.agreed = afterAck.agreed ∧
+      final.has_rx_ack_window = afterAck.has_rx_ack_window ∧
+      final.last_rx_ack_window = afterAck.last_rx_ack_window) ∧
     EstablishedRowFacts laws config key final ∧
     EstablishedIdleFacts final ∧
     TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1692,6 +1701,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
     Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1713,6 +1723,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     RecvBufAt (bufLaw laws) final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
     RecvEarlyAt (bufLaw laws) (runsLaw laws) final inc'.agreed inc'.proto ∧
     RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
+    Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
     ((∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1776,7 +1787,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       sample sampleOk
   have reacts : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
     adv_reactEntry x.t optRtt none optCong emitCwndRed rs reactions
-  obtain ⟨sync, buffer, early, urgent⟩ := processed m es
+  obtain ⟨sync, buffer, early, urgent, urgentFloor⟩ := processed m es
     (fun e found => TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (reacts e found))
     (fun e found r m' same => by
       rcases reacts e found with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
@@ -2350,13 +2361,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         · exact (cleared ⟨off, inactive, old⟩).elim
       · exact reacts
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
+    ⟨sacks, sackLen, afterAck, selectedAck, ackView, sendCold, tailAgreed,
+      tailHasAckWindow, tailLastAckWindow⟩,
     stateFacts, idleFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
     reopenClear, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
-    allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
+    allowance, unacked, sndSync, receiveUna, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
     generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
-    receive, needs, sync, buffer, early, urgent,
+    receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
     clear, ?_, karnSync, fun progress matched =>
       let row := processedRow progress matched
       ⟨row, out row⟩, out⟩
