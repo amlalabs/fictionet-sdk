@@ -324,7 +324,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
-  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, _, heldRto1, hcnt1, hget1_i, hget1_ne⟩ :=
+  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, _, heldRto1, hcnt1, hget1_i, hget1_ne, _⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
       hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
@@ -405,7 +405,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       simp only [hreported, hs_ro, ↓reduceIte, bind_ok, s1]
     | simp only [hreported, Bool.false_eq_true, ↓reduceIte, bind_ok, s1]
 
-private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
+theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
@@ -441,7 +441,12 @@ private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 i = ok (some row1) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows1 j =
-        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rows' i = ok (some row, back) ∧
+        rows1 = back (some row1) ∧
+        TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     unfold Tcp.step_clock
@@ -454,7 +459,7 @@ private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
-  obtain ⟨row1, rows1, htick, htp1, _, _, _, _, _, _, _, hcnt1, hget1_i, hget1_ne⟩ :=
+  obtain ⟨row1, rows1, htick, htp1, _, _, _, _, _, _, _, hcnt1, hget1_i, hget1_ne, tickRun⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
       hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
   let stepped : Tcp M Bf Rn Rw Ow := { s1 with rows := rows1 }
@@ -503,7 +508,7 @@ private theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
     now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick
     (by exact (owedLaw laws).as_ref s.owed) full false legacy (fun _ => guarded)
   exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
-    fun j other => (hget1_ne j other).trans (hsame.2 j)⟩
+    (fun j other => (hget1_ne j other).trans (hsame.2 j)), tickRun⟩
 
 private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -632,7 +637,7 @@ private theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
   have notIdleTimer : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val) := by
     rwa [idle]
   obtain ⟨ticked, tickedRows, tick, kept, ka, timeout, idleTimer, stillLive, idleFuture, _, heldNext,
-    countTicked, getTicked, getOther⟩ :=
+    countTicked, getTicked, getOther, _⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws started slot row now initial tw time live
       notIdleTimer idle noFlight keepAlive held reports advice
   let step : Tcp M Bf Rn Rw Ow := { started with rows := tickedRows }
