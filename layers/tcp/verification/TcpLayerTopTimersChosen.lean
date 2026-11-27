@@ -236,6 +236,55 @@ theorem first_deferred_event_readback (at_ : Usize) (row : conn.Conn Bf Rn)
 
 end DeferredLog
 
+/-- Arming the chosen first segment retains the old ECN state. If that
+state already held the timer and its previous deadline saturated, a later
+handoff with the same RTO keeps the deadline at FAR. -/
+theorem first_deferred_ecn_frame {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (ready : canArmDeferredFirst row plan = true)
+    (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed) :
+    (deferRow armed).incarnation.ecn = row.incarnation.ecn ∧
+      (row.now.val ≤ now.val → seq.FAR.val ≤ row.now.val + row.incarnation.rtt.rto.val →
+        (deferRow armed).incarnation.timers.retransmit = seq.FAR) := by
+  have guards := ready
+  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
+  have noTimer : row.incarnation.timers.retransmit = seq.FAR := by tauto
+  obtain ⟨actual, result, casesOfArm⟩ := arm_deferred_first_fields bR bM eR eM row plan now
+  have eq : actual = armed := ok_inj (result.symm.trans run)
+  rw [eq] at casesOfArm
+  rcases casesOfArm with same | ⟨_, _, deadline, wake, fields, timer, _⟩
+  · rw [same]
+    exact ⟨rfl, fun _ _ => noTimer⟩
+  · rw [fields]
+    refine ⟨rfl, fun monotone saturated => ?_⟩
+    change deadline = seq.FAR
+    apply UScalar.eq_of_val_eq
+    rw [timer, Nat.min_eq_right]
+    omega
+
+/-- A well-formed live row cannot already hold a finite ECN delay when
+the first-deferred callback arms a previously stopped retransmission timer. -/
+theorem first_deferred_ecn_clear {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (ready : canArmDeferredFirst row plan = true)
+    (run : output.Conn.arm_deferred_first bR bM eR eM row plan now = ok armed)
+    (heldFinite : row.incarnation.ecn.timer_hold = true →
+      row.incarnation.timers.retransmit ≠ seq.FAR) :
+    (deferRow armed).incarnation.ecn.timer_hold = false := by
+  have frame := (first_deferred_ecn_frame bR bM eR eM row armed plan now ready run).1
+  rw [frame]
+  have guards := ready
+  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
+  have noTimer : row.incarnation.timers.retransmit = seq.FAR := by tauto
+  exact Bool.eq_false_iff.mpr (fun hold => heldFinite hold noTimer)
+
+#print axioms first_deferred_ecn_frame
+#print axioms first_deferred_ecn_clear
+
 theorem stepped_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (stepped s now).clock = effNow s now := by
   unfold stepped effNow; split <;> rfl
