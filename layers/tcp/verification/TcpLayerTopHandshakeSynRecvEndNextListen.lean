@@ -152,6 +152,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
       cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
       timers := conn.Timers.NONE,
       send := { row.send with fin := conn.Fin.None },
+      retrans := { row.retrans with first_handoff := .None },
       recv := { row.recv with fin := false },
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,

@@ -43,6 +43,7 @@ def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState)
     incarnation.cold_mask := m
     incarnation.timers := conn.Timers.NONE
     incarnation.send := { c.incarnation.send with fin := .None }
+    incarnation.retrans.first_handoff := .None
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize }
     early := { c.early with len := 0#usize }
