@@ -157,14 +157,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
       obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hsrc⟩ := hRttSamp k tk r hk
       refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr e (by omega)],
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], ?_⟩
-      rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+      rcases hsrc with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts_on, ticks, hticks, hlt, eq⟩
       · left
         refine ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr, ?_⟩
         rw [take_snoc_le tr e (by omega)]; exact honce
       · right
-        exact ⟨by rwa [take_snoc_le tr e (by omega)], ts_i, ts_s, ts_n, hts_lt,
-          by rwa [getElem?_snoc_lt (by omega)], hts_r, hts_ts⟩
+        exact ⟨by rwa [take_snoc_le tr e (by omega)], ticks, hticks, hlt, eq⟩
     -- RttPerRttOk
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
