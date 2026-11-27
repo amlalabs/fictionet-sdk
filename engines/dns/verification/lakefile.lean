@@ -189,3 +189,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupRRSets
 -- DoneContent from the groups of rules a complete answer meets, and the responder's runs.
 @[default_target] lean_lib DnsResponderLookupContent
+@[default_target] lean_lib DnsResponderLookupSets
+@[default_target] lean_lib DnsResponderLookupMisc
