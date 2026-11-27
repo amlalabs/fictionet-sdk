@@ -2114,6 +2114,96 @@ theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     request_header_spec_with_nd inv
   exact ⟨output, final, log, state, run, physical, runs, silent, valid, available, absent⟩
 
+private theorem arp_failure_scan_finished {now : U64} {index : Nat}
+    {before after : ArrayLink} {failed : List U32}
+    (scan : ArpFailureScan now index before after failed) :
+    before.owed_up_len.val ≤ after.owed_up_len.val ∧
+      (∀ j < index, after.neighbours.val[j]? = before.neighbours.val[j]?) ∧
+      (after.owed_up_len.val < 16 → ∀ j ≥ index, ∀ row,
+        after.neighbours.val[j]? = some row → ¬ ArpFailureDue row now) := by
+  induction scan with
+  | done s =>
+    refine ⟨Nat.le_refl _, fun _ _ => rfl, fun _ j outside row read => ?_⟩
+    have within := (List.getElem?_eq_some_iff.mp read).1
+    rw [nb_len_8] at within
+    omega
+  | @skip i s final row skipped found blocked _ ih =>
+    refine ⟨ih.1, fun j before => ih.2.1 j (by omega), ?_⟩
+    intro room j visited r read
+    by_cases same : j = i
+    · subst j
+      have old := ih.2.1 i (by omega)
+      rw [old, found] at read
+      obtain rfl := Option.some.inj read
+      rcases blocked with full | stillWaiting
+      · have length := ih.1
+        omega
+      · exact stillWaiting
+    · exact ih.2.2 room j (by omega) r read
+  | @expire i s updated final row failed update _ ih =>
+    refine ⟨?_, ?_, ?_⟩
+    · have count := update.length
+      have later := ih.1
+      omega
+    · intro j before
+      rw [ih.2.1 j (by omega), update.neighbours, List.getElem?_set_ne (by omega : i ≠ j)]
+    · intro room j visited r read
+      by_cases same : j = i
+      · subst j
+        have old := ih.2.1 i (by omega)
+        have within := (List.getElem?_eq_some_iff.mp update.entry).1
+        rw [old, update.neighbours, List.getElem?_set_self within] at read
+        obtain rfl := Option.some.inj read
+        intro stillDue
+        cases stillDue.1
+      · exact ih.2.2 room j (by omega) r read
+
+/-- Rechecking an offered ARP frame at the same clock cannot queue a second
+failure scan or change the frame selection. -/
+theorem request_header_some_post {c : _root_.Link.Calls.Config} {s final : ArrayLink}
+    {q : _root_.Link.Calls.State}
+    {header : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (inv : StateInv c s q)
+    (run : fictionet_layer_link.Link.request_header Mem s = ok (some header, final)) :
+    fictionet_layer_link.Link.request_header Mem final = ok (some header, final) ∧
+    ∃ failed, ArpFailureScan s.now 0 s final failed := by
+  unfold fictionet_layer_link.Link.request_header at run
+  by_cases early : s.now < s.arp_due
+  · rw [ite_eq_left early, ok.injEq, Prod.mk.injEq] at run
+    cases run.1
+  · rw [ite_eq_right early] at run
+    obtain ⟨scanned, failed, scannedRead, trace⟩ :=
+      fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
+    obtain ⟨_, q1, _, _, scannedInv, frame, _⟩ := arp_failure_scan_runs trace inv rfl
+    have now : scanned.now = s.now := congrArg (·.now) frame
+    have due : scanned.arp_due = s.arp_due := congrArg (·.arp_due) frame
+    rw [scannedRead, Std.bind_ok, ← now] at run
+    change requestHeaderAfterScan scanned = ok (some header, final) at run
+    obtain ⟨output, finish, native, _, _, some', _⟩ := request_header_after_scan_spec scannedInv
+    rw [run, ok.injEq, Prod.mk.injEq] at native
+    obtain ⟨outputEq, finalEq⟩ := native
+    obtain ⟨exactHeader, finalSame, index, found, inside⟩ := some' header outputEq.symm
+    have finalScan : final = scanned := finalEq.trans finalSame
+    rw [finalScan]
+    have exhausted := arp_failure_scan_finished trace
+    have stopped : scanned.owed_up_len.val = 16 ∨ ∀ row ∈ scanned.neighbours.val, ¬ ArpFailureDue row scanned.now := by
+      by_cases full : scanned.owed_up_len.val = 16
+      · exact Or.inl full
+      · right
+        have cap := scannedInv.owed_up_len_le
+        intro row member
+        obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
+        rw [now]
+        exact exhausted.2.2 (by omega) j (Nat.zero_le _) row (List.getElem?_eq_some_iff.mpr ⟨inside, found⟩)
+    have noMore := fail_due_arp_stalled scanned scanned.now stopped
+    have dueNow : ¬ scanned.now < scanned.arp_due := by rwa [now, due]
+    have available : index ≠ 8#usize := by intro eq; rw [eq] at inside; simp at inside
+    refine ⟨?_, failed, trace⟩
+    unfold fictionet_layer_link.Link.request_header
+    rw [ite_eq_right dueNow, noMore, Std.bind_ok, found, Std.bind_ok, neighbours_len_eq, Std.bind_ok,
+      ite_eq_right available]
+    rw [exactHeader]
+
 theorem request_spacing_append (l : List Nat) (t : Nat)
     (hpre : _root_.Link.Arp.RequestSpacing l) (h : ∀ x ∈ l, x + 1000 ≤ t) :
     _root_.Link.Arp.RequestSpacing (l ++ [t]) := by
