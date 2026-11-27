@@ -1035,6 +1035,21 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
+-- Two Agreed values that read a log the same (Same): every endpoint rule reads the same under both.
+@[default_target] lean_lib TcpLayerTopAgreedSameBase
+@[default_target] lean_lib TcpLayerTopAgreedSameEventCommon
+@[default_target] lean_lib TcpLayerTopAgreedSameEventTrace
+@[default_target] lean_lib TcpLayerTopAgreedSameUserCommon
+@[default_target] lean_lib TcpLayerTopAgreedSameUserTimers
+@[default_target] lean_lib TcpLayerTopAgreedSameUserRules
+@[default_target] lean_lib TcpLayerTopAgreedSameRttFns
+@[default_target] lean_lib TcpLayerTopAgreedSameRttRules
+@[default_target] lean_lib TcpLayerTopAgreedSameCongFns
+@[default_target] lean_lib TcpLayerTopAgreedSameCongRules
+@[default_target] lean_lib TcpLayerTopAgreedSame
+@[default_target] lean_lib TcpLayerTopAgreedSameOk
+-- HostReads of a record whose last log is read under an Agreed that reads it the same.
+@[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwapSame
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
