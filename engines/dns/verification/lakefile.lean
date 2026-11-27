@@ -126,3 +126,6 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLift
 -- Server::answer against AnswerServes, branch by branch.
 @[default_target] lean_lib DnsResponderAnswer
+-- The responder's store invariant: Server::new establishes it, add_zone,
+-- add_record and block keep it (RFC 1034 3.6.2; RFC 2181 5.2, 6, 10.1; RFC 6672 2.4).
+@[default_target] lean_lib DnsResponderStore
