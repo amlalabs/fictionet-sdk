@@ -73,6 +73,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
+    (unsent : row.send.max.val ≤ row.send.iss.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
@@ -157,6 +158,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
   | toListenPassive hnone hrecv hpassive hnotw hrow =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr
+      (unsent.trans (Nat.le_succ _))
       hpassive hnotw hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
@@ -334,7 +336,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hgen
     have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
       rw [hseg_hdr]
-    exact unsent_of_outcome F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns
+    exact unsent_of_outcome F hRel hR hRows hNB hDue hslot hsr hunsent hcs_nm hm haddr hnet_of hbytes hsyns
       hce (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
       wr hrw hU uenv hprep hrec_raw hbytes_eq hseg hopen hO (hchallenge inc hm)
 

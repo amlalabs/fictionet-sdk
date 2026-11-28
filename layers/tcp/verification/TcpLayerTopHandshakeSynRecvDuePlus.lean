@@ -3662,7 +3662,7 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
       (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
     exact TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome F hRel hR hRows hNB hDue
-      selected state hcs_nm hm addresses network datagram syns ceRead unicast
+      selected state (congrArg UScalar.val hmax).le hcs_nm hm addresses network datagram syns ceRead unicast
       (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr wr hrw hU uenv
       prepare hrec_raw inputBytes hseg hopen hO
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm)
