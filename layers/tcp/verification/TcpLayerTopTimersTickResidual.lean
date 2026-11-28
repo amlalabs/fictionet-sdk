@@ -570,11 +570,12 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
     · exact ⟨hrec.1.newreno_sync, hrec.1.limited_sync, hrec.1.retrans_origin_sync,
         hrec.1.rto_sync, hrec.1.handoff_sync, hrec.1.syn_resent_timeout,
         hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after,
-        { unheld_deferred := hrec.1.deferred_origin.unheld_deferred
-          flight_no_handoff := hrec.1.deferred_origin.flight_no_handoff
-          non_live_no_handoff := hrec.1.deferred_origin.non_live_no_handoff
-          syn_prefix_sync := hrec.1.deferred_origin.syn_prefix_sync
-          idle_probe_sync := hrec.1.deferred_origin.idle_probe_sync },
+        fun f =>
+        { unheld_deferred := (hrec.1.deferred_origin f).unheld_deferred
+          flight_no_handoff := (hrec.1.deferred_origin f).flight_no_handoff
+          non_live_no_handoff := (hrec.1.deferred_origin f).non_live_no_handoff
+          syn_prefix_sync := (hrec.1.deferred_origin f).syn_prefix_sync
+          idle_probe_sync := (hrec.1.deferred_origin f).idle_probe_sync },
         hrec.1.una_since_far⟩
     · exact
         { ka_off_probes := hrec.2.1.ka_off_probes
@@ -665,14 +666,13 @@ theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     DeferredOriginFacts row inc := by
   have hrec := rowsPlus.recovery slot last
-  have hdo := hrec.deferred_origin
   refine ⟨?_, ?_, ?_⟩
   · intro four una hret hhold
     by_cases htw : row.state = .TimeWait
     · have rmi := (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four
         last).2.2.2
       exact absurd (rmi.tw_retransmit_clear htw) hret
-    · exact hdo.unheld_deferred (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four)
+    · exact (hrec.deferred_origin four).unheld_deferred (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four)
         (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four) htw una hret hhold
   · intro four una hdef
     obtain ⟨issUna, _, _, rmi⟩ :=
@@ -681,8 +681,8 @@ theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       (List.mem_of_getLast? last)
     have hsyn_iff := synAcked_false_iff_una_eq_iss rmi four issUna una htr
     obtain ⟨o, ho, hseq, htime, _, _⟩ := (hrec.handoff_sync four una).1 hdef
-    have hsyn_pre := hdo.syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
-    refine ⟨o, ho, hseq, htime, ?_, fun armed => ⟨hdo.probe four una hdef armed o ho, ?_⟩⟩
+    have hsyn_pre := (hrec.deferred_origin four).syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
+    refine ⟨o, ho, hseq, htime, ?_, fun armed => ⟨(hrec.deferred_origin four).probe four una hdef armed o ho, ?_⟩⟩
     · rw [hsyn_pre]
       cases hsa : (sndState inc.agreed inc.proto).synAcked with
       | false =>
@@ -706,7 +706,7 @@ theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
           Nat.lt_of_le_of_ne unaMax (fun heq => hum (UScalar.eq_of_val_eq heq))
         exact (TcpLayerTopTimersTickRtoCond.synAcked_false_iff rmi four issUna hlt).mpr unaIss
     have hsa_pre := synAcked_prefix_false inc.agreed hpre hsa_end
-    rw [hdo.syn_prefix_sync pre hpre origin horig, hsa_pre]
+    rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horig, hsa_pre]
     rfl
 
 /-- `DeferredHostInputs` from the row records of the witness. -/

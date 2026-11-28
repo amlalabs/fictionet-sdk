@@ -1507,7 +1507,8 @@ theorem selected_crossing_recovery {B E : Type}
       (core.option.Option.is_some seg.stamps) = ok shiftValue)
     (positive : shiftValue ≠ 0#u64) (shiftBound : shift.val ≤ 14)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
-      seg bytes shift = ok (.None, after)) :
+      seg bytes shift = ok (.None, after))
+    (retransmitKept : after.timers.retransmit = row.timers.retransmit) :
     TcpLayerTopRowRecovery.RowRecovery after (crossingInc inc a x more) := by
   let result := crossingInc inc a x more
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -1614,7 +1615,9 @@ theorem selected_crossing_recovery {B E : Type}
       rto_est_sync := estimate
       last_send_sync := lastSend
       karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum
-      deferred_origin := fun _ => deferred }
+      deferred_origin := fun _ => deferred
+      una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
+        (by rw [maximum]) (by rw [retrans]) (by rw [retrans]) retransmitKept }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same

@@ -174,7 +174,7 @@ record reads** (a dropped or unprocessed segment, an ACK that moves nothing). -/
 theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.snoc_received {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (h : DeferredOriginRowInv row inc)
-    (state : row'.state = row.state) (isn : row'.isn = row.isn)
+    (state : row'.state = row.state)
     (send : row'.send = row.send)
     (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (hold : row'.ecn.timer_hold = row.ecn.timer_hold)

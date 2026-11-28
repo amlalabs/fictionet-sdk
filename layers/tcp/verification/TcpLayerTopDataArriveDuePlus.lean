@@ -293,10 +293,10 @@ private theorem rowRecords_open_calm_tick
       (r2stEq : rowI.state = row.state) (r2finEq : rowI.recv.fin = row.recv.fin)
       (r2ackEq : rowI.timers.ack = row.timers.ack) (r2owedEq : rowI.ack_owed = row.ack_owed)
       (hnow1 : row.now.val ≤ row1.now.val)
-      (isnEq : row1.isn = row.isn) (rtEq : row1.timers.retransmit = row.timers.retransmit),
+      (rtEq : row1.timers.retransmit = row.timers.retransmit),
       RowRecords (runsLaw laws) row1 inc := by
     intro stEq sendEq recEq limEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
-      pmEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 isnEq rtEq
+      pmEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq
     have hissEq : row1.send.iss = row.send.iss := congrArg (·.iss) sendEq
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
@@ -319,7 +319,7 @@ private theorem rowRecords_open_calm_tick
           rw [karnEq] at act
           rw [karnEq, hunaEq, hmaxEq]
           exact k (stEq ▸ four) off act)
-        (fun o => o.append_quiet (es := []) stEq isnEq sendEq rtEq
+        (fun o => o.append_quiet (es := []) stEq sendEq rtEq
           (congrArg (·.timer_hold) ecnEq) (congrArg (·.first_handoff) retEq)
           (congrArg (·.probe_since) retEq) rfl (by simp) (fun _ h => by cases h))
         (fun u => u.of_same (fun four => stEq ▸ four) hunaEq hmaxEq
@@ -363,10 +363,10 @@ private theorem rowRecords_open_calm_tick
   subst hrow1
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl hle_now rfl rfl
+      rfl rfl rfl rfl hle_now rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl hle_now rfl rfl
+        rfl rfl rfl rfl hle_now rfl
 
 /-- Preserved fields outside `TickRtoShape` needed by open-data `RowRecords`. -/
 private theorem open_rto_backoff_extra_fields
@@ -580,12 +580,13 @@ private theorem rowRecords_open_rto_backoff
         rto_est_sync := fun _ => containsAfter (old.1.rto_est_sync hft)
         last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast_send hlastText
         karn_after := karnAfter_of_inactive hkarn_false
-        deferred_origin := DeferredOriginRowInv.of_flight (by rw [huna, hsmax]; exact houtstanding)
-          (by rw [hfirst_handoff]; exact old.1.deferred_origin.flight_no_handoff houtstanding)
+        deferred_origin := fun _ => DeferredOriginRowInv.of_flight
+          (by rw [huna, hsmax]; exact houtstanding)
+          (by rw [hfirst_handoff]; exact (old.1.deferred_origin hft).flight_no_handoff houtstanding)
           (by
             rw [hagreed, hlog_app]
             exact syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
-              (syn_prefix_sync_snoc_timer inc.agreed _ clk.val old.1.deferred_origin.syn_prefix_sync))
+              (syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync))
         una_since_far := old.1.una_since_far.of_armed hft (Or.inl houtstanding)
           (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
           huna_since }
@@ -774,12 +775,12 @@ private theorem rowRecords_open_ecn_release
         karn_after := karnAfter_snoc old.1.karn_after (fun _ => hft)
           (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
           (fun _ _ h => by cases h)
-        deferred_origin := DeferredOriginRowInv.of_disarmed
+        deferred_origin := fun _ => DeferredOriginRowInv.of_none
           (by rw [congrArg (·.first_handoff) hret1]; exact noHandoff)
           (by rw [hrow1, hr2eq])
           (by
             rw [hagreed, hentries]
-            exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val old.1.deferred_origin.syn_prefix_sync)
+            exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync)
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq]) }
     have hece1 : row1.ecn.ece_owed = row.ecn.ece_owed := by
       rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) ecnEq
@@ -1384,24 +1385,24 @@ private theorem rowRecords_open_deferred_backoff
         rfl)
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hle1 hlt1 _ => by
         rw [hwf.send, huna] at hle1; rw [hwf.send] at hlt1; omega
-      deferred_origin :=
+      deferred_origin := fun _ =>
         { unheld_deferred := fun _ _ _ _ _ _ => hfh1
           flight_no_handoff := fun hfl => by
             rw [huna1, hmax1, huna] at hfl; exact absurd hfl (Nat.lt_irrefl _)
           non_live_no_handoff := fun hnl => by
             rw [hst1] at hnl
-            exact absurd (old.1.deferred_origin.non_live_no_handoff hnl) (by rw [hdef]; nofun)
+            exact absurd ((old.1.deferred_origin hft).non_live_no_handoff hnl) (by rw [hdef]; nofun)
           syn_prefix_sync := by
             rw [hagreed, hlog_app]
             exact syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
-              (syn_prefix_sync_snoc_timer inc.agreed _ now.val old.1.deferred_origin.syn_prefix_sync)
+              (syn_prefix_sync_snoc_timer inc.agreed _ now.val (old.1.deferred_origin hft).syn_prefix_sync)
           idle_probe_sync := fun _ _ _ o ho => by
             rw [hagreed, hlog_app,
               append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet inc.agreed) _ _ hquiet,
               deferredRtoOrigin_snoc_timer] at ho
             refine Or.inl ?_
             rw [hwf.send, hprobe_since1]
-            exact old.1.deferred_origin.probe hft huna hdef armed o ho }
+            exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1 }
   have hfinAck : FinAckOwed row1 := by
     intro _ _ fin1 neFar1
