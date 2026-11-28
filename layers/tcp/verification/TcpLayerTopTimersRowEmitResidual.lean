@@ -5,6 +5,7 @@ import TcpLayerTopTimersEmitRow
 import TcpLayerTopHandshakeConnSpecs
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopHandshakeSynRecvRstObs
+import TcpLayerTopHandshakeSynRecvCrossingAgreed
 import TcpLayerTopHandshakeSynRecvRstObsEnd
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopTimersTickShared
@@ -6127,6 +6128,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
            | some first => !first.seg.tsValues.isEmpty
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
                !syn.tsValues.isEmpty))
+    (hwire_ts : tx.seg.isSynAck = true →
+      (!tx.seg.tsValues.isEmpty) = (match row.incarnation.agreed.stamps with
+        | .On => true | .Off => false))
     (htr_res : EmitTouchedResidual (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
@@ -6237,6 +6241,79 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case syn_sent_syns => exact htr_res.syn_sent_syns
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers => exact htr_res.crossing_offers
+  case syn_recv_crossing_offer =>
+    change row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
+      passiveOpen inc2.proto = false →
+      (ourSyns inc2.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row'
+    intro hsr' hcr' hpass'
+    have hsr := (hsr_imp hsr').1
+    have hcr : row.send_cold.crossing ≠ .Settled := fun h =>
+      hcr' (hcore.send_cold_crossing_eq.trans h)
+    have hoff : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row := by
+      unfold TcpLayerUser.connSynTimestampOffer
+      simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, hcore.send_cold_active_ts_offer_eq,
+        hcore.settings_eq]
+    rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+    cases hsyn : tx.seg.isSyn with
+    | false =>
+      have hp : passiveOpen inc.proto = false := by
+        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn] using hpass'
+      simpa [hsyn, hoff] using hrm0.syn_recv_crossing_offer hsr hcr hp
+    | true =>
+      have hbit : s'.built.plan.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
+      have hack : tx.seg.header.flags.ack = true :=
+        hack_iff.mpr (hff.syn_recv_syn_has_ack hsr hbit)
+      have hflag : tx.seg.header.flags.syn = true := hsyn
+      have hsa : tx.seg.isSynAck = true := by simp [Segment.isSynAck, hflag, hack]
+      have hni : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hack]
+      have hp : passiveOpen inc.proto = false := by
+        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn, hni] using hpass'
+      have hold := hrm0.syn_recv_crossing_offer hsr hcr hp
+      have hwire : (!tx.seg.tsValues.isEmpty) = false ∨ TcpLayerUser.connSynTimestampOffer row = true := by
+        cases hpin : TcpLayerUser.connSynTimestampOffer row
+        · left
+          have holdF := hold.trans hpin
+          have hphase : phase inc.agreed inc.proto = .synReceived := by
+            simpa [rowPhase, hsr] using hrm0.phase_eq
+          have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hphase
+          have hne : ourSyns inc.proto ≠ [] := by
+            intro hn
+            simp [passiveOpen, hn] at hp
+          have hseen : handshakeSeen inc.proto = true := by
+            simp [handshakeSeen, hpeer, hne]
+          have hlog_ne : inc.proto ≠ [] := by
+            intro hn
+            exact hne (by simp [hn, ourSyns, txs])
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, hevent⟩ := htr0.2.2.2.2.1
+          have hag := TcpLayerTopHandshakeSynRecvCrossingAgreed.agreedOk_of_prefixes hlog_ne
+            (fun pe hpe => (hevent pe hpe).1)
+          have hst : row.agreed.stamps = .Off := by
+            cases hst : row.agreed.stamps
+            · rfl
+            · exfalso
+              have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h; cases h
+              have hts : inc.agreed.tsOk = true := (hrm0.agreed_sync hft hnss).2.2.2.1.trans
+                (by simp only [conn.Conn.agreed, hst])
+              have hagTs := (hag.2 hseen).2
+              have hcross : crossingSyns inc.proto = true := by
+                cases heq : crossingSyns inc.proto
+                · simp [heq, holdF, hts] at hagTs
+                · rfl
+              have hpending : crossingOptionsSettled inc.proto = false := by
+                cases heq : crossingOptionsSettled inc.proto
+                · rfl
+                · simp [hcross, heq, holdF, hts] at hagTs
+              have hest : established inc.agreed inc.proto = false := by
+                have hnoAck := (TcpLayerTopHandshakeSynRecvCrossingAgreed.synReceived_facts hphase).2
+                simp [established, ← ourSynAcked_eq, hnoAck]
+              have hon := (hrm0.crossing_offers hft hest hcross hpending).2 hst |>.2
+              rw [holdF] at hon
+              cases hon
+          simpa only [conn.Conn.agreed, hst] using hwire_ts hsa
+        · exact Or.inr rfl
+      rcases hwire with hno | hy
+      · simp [hsyn, hno, hold, hoff]
+      · simp [hsyn, hold, hy, hoff]
   case phase_eq => exact htr_res.phase_eq
   case state_sync => exact htr_res.state_sync
   case snd_sync => exact htr_res.snd_sync
@@ -7957,7 +8034,9 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     rowMatchesInc_after_emit_of_minimal hRows hslot ready hfinOk hnow hsent hcore hcur hpost
       hmin.flag_facts hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hmin.ack_iff hack hmin.win_le
       hmin.seq_ge hend_span hmin.sr_fin_buf hmin.fin_resent_at hmin.early_fin_bound
-      hmin.htr0 hmin.ht_le hvu' hsent_obl hsyn_ack_ts hmin.touched_res
+      hmin.htr0 hmin.ht_le hvu' hsent_obl hsyn_ack_ts
+      (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
+        hmin.ack_iff) hmin.touched_res
   exact
     { no_rst_bit := hmin.flag_facts.no_rst
       valid_sent := hvalid_sent

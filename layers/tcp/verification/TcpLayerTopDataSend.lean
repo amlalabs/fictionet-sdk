@@ -701,6 +701,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
               crossing_offers := by rw [hproto_eq]; exact hmatch0.crossing_offers
+              syn_recv_crossing_offer := by rw [hproto_eq]; exact hmatch0.syn_recv_crossing_offer
               settings_reads := by
                 obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
                   last.start.isReopened last'.start.isReopened (entries last.log) [ent]
@@ -1055,6 +1056,10 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 rw [show row0'.reopen = row.reopen from by rw [hrow'_eq]]
                 exact hmatch0.syn_recv_reopened (hr_state ▸ hsr) hre
               syn_recv_not_resumed := fun hsr => hmatch0.syn_recv_not_resumed (hr_state ▸ hsr)
+              syn_recv_crossing_offer := by
+                rw [hproto_eq]
+                exact TcpLayerTopInv.synRecvCrossingOffer_of_same hmatch0.syn_recv_crossing_offer hr_state
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]; rfl) rfl
               syn_recv_listen_carried := fun hsr hop hftw => by
                 have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
                 have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by

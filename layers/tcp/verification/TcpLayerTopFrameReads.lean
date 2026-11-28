@@ -44,7 +44,7 @@ inductive Part where
   | reportsEnabled | tos | hopLimit
   | congestion | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
-  | rtt | karn | settingsRead
+  | rtt | karn | settingsRead | crossing
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -127,6 +127,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.settings.offer_timestamps = r.settings.offer_timestamps ∧
     r'.settings.challenge_limit = r.settings.challenge_limit ∧
     r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms
+  | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -154,6 +155,7 @@ def Fld.rowReads : Fld → List Part
   | .listening_eq | .syn_recv_not_resumed | .live_sync | .state_sync => [.state]
   | .listen_sync => [.state, .bound, .ends]
   | .syn_sent_syns => [.state, .agreed, .offerTs, .ecnEnabled, .recvBuffer]
+  | .syn_recv_crossing_offer => [.state, .offerTs, .crossing]
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
@@ -539,7 +541,7 @@ def Fld.logReads : Fld → List Obs
   | .listen_sync => [.listenLog]
   | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
-  | .crossing_offers => [.syns]
+  | .crossing_offers | .syn_recv_crossing_offer => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
   | .live_sync => [.live, .calls]
   | .state_sync => [.stateFlags]

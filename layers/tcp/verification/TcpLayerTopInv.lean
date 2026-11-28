@@ -1632,6 +1632,13 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.agreed.stamps = .On →
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
+  /-- In the SYN-RECEIVED of a simultaneous open (our initial SYN was sent), until
+  the crossed SYN,ACK settles the options, our SYNs carried a Timestamps option
+  exactly when the offer pinned for this handshake is on (RFC 7323 section 3.2). -/
+  syn_recv_crossing_offer : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+    TcpProtoSpec.passiveOpen inc.proto = false →
+    (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
+      TcpLayerUser.connSynTimestampOffer row
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}
@@ -1675,6 +1682,44 @@ theorem crossingOffers_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [settled] at st
   rw [ours, peers, agreed]
   exact old four e c st
+
+/-- `syn_recv_crossing_offer` for a row with the same state, crossing marker and
+pinned Timestamps offer against a log with the same SYNs of ours. -/
+theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {p p' : List TcpProtoSpec.Event}
+    (old : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+      TcpProtoSpec.passiveOpen p = false →
+      (TcpProtoSpec.ourSyns p).any (fun s => !s.tsValues.isEmpty) =
+        TcpLayerUser.connSynTimestampOffer row)
+    (state : row'.state = row.state) (crossing : row'.send_cold.crossing = row.send_cold.crossing)
+    (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p) :
+    row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
+      TcpProtoSpec.passiveOpen p' = false →
+      (TcpProtoSpec.ourSyns p').any (fun s => !s.tsValues.isEmpty) =
+        TcpLayerUser.connSynTimestampOffer row' := by
+  intro hsr hcr hpo
+  rw [state] at hsr
+  rw [crossing] at hcr
+  unfold TcpProtoSpec.passiveOpen at hpo
+  rw [ours] at hpo
+  rw [ours, offer]
+  exact old hsr hcr hpo
+
+/-- In the SYN-RECEIVED of a simultaneous open whose options are not settled, an
+offer that is on was carried by one of our SYNs: the case `crossing_syn_ack` turns
+Timestamps on in (RFC 7323 section 3.2). -/
+theorem RowMatchesInc.ourSyns_ts_of_offer {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hsr : row.state = .SynReceived) (hcr : row.send_cold.crossing ≠ .Settled)
+    (hpo : TcpProtoSpec.passiveOpen inc.proto = false)
+    (hoff : TcpLayerUser.connSynTimestampOffer row = true) :
+    (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true :=
+  (hm.syn_recv_crossing_offer hsr hcr hpo).trans hoff
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
