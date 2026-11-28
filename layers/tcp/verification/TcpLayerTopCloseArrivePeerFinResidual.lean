@@ -2640,7 +2640,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   have hagreed : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   have hphase : phase inc.agreed inc.proto = .synchronized := env.phase
   have hph1 := TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized inc.agreed inc.proto x hsyn hphase
-  obtain ⟨-, hpeer_syns, hcrossing, hours, -, -⟩ :=
+  obtain ⟨hpeer1, hpeer_syns, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn
   -- The zero-window allowance (`outsideWindow`) owes one more reply, the ACK of RCV.NXT;
   -- no reset is owed either way.
@@ -2833,6 +2833,13 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   | syn_recv_crossing_offer => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
   | agreed_scaling_sync =>
     intro _ _; rw [hagr', hproto, o_pss, hpeer_syns]; exact hmatch0.agreed_scaling_sync hft hnss
+  | agreed_sack_sync =>
+    intro _ _ _
+    rw [hagr', hproto,
+      TcpLayerTopDataGeneralGoAdvRow.cwnd_list TcpProtoSpec.peerSyn
+        (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _ hws,
+      TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hpeer1, hours]
+    exact hmatch0.agreed_sack_sync hft hnss (open_data_state_ne hst).2.1
   | live_sync =>
     intro _
     refine ⟨?_, fun h => absurd h hnss'⟩

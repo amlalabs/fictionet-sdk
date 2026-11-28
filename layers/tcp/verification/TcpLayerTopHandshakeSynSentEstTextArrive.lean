@@ -172,7 +172,7 @@ theorem synWindowOk : SynWindowOk := by
   | cons ours rest =>
     obtain ⟨syn, last⟩ : ∃ syn, (ours :: rest).getLast? = some syn := ⟨_, rfl⟩
     have member : syn ∈ ourSyns inc.proto := by rw [syns]; exact List.mem_of_getLast? last
-    exact ⟨syn, last, (hm.syn_sent_syns hst syn member).2.2.2.2⟩
+    exact ⟨syn, last, (hm.syn_sent_syns hst syn member).2.2.2.2.1⟩
 
 /-- Named: `TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk` for a
 `<SYN,ACK>` with URG, text or FIN (`Textual seg = true` in place of
@@ -781,7 +781,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
   -- The log's reading of the text.
   have hdlen : x.seg.data.length = sg.text.val := textLen.symm
   obtain ⟨-, -, hdataX, -⟩ :=
@@ -1473,7 +1473,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
   have matchedAfter := matchOf hnine
   -- The row clauses and the row-level half.
   let afterHost : Tcp M Bf Rn Rw Ow :=

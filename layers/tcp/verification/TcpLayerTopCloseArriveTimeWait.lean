@@ -474,6 +474,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       agreed_scaling_sync := fun _ _ => by
         rw [hstay.agreed, hproto', (peerSyns_snoc_tw_settled hnsyn hsettled).1]
         exact hrmi.agreed_scaling_sync h4t hnsr
+      agreed_sack_sync := fun _ _ h => absurd hstay.state h
       live_sync := fun _ =>
         ⟨by rw [hag', hent']; exact connectionLive_snoc_received inc.agreed (entries inc.log)
               inc.start.isReopened x m (hrmi.live_sync h4t).1 hact_stay

@@ -89,7 +89,8 @@ theorem crossing_more_native {B E : Type}
     after.incarnation.recv_cold.urgent_signaled = row.incarnation.recv_cold.urgent_signaled ∧
     after.incarnation.recv_cold.early_fin = row.incarnation.recv_cold.early_fin ∧
     (after.incarnation.agreed.ecn = .On → row.incarnation.agreed.ecn = .On ∨
-      (((seg.flags &&& arrive.ECE) != 0#u8) = true ∧ ((seg.flags &&& arrive.CWR) != 0#u8) = true)) := by
+      (((seg.flags &&& arrive.ECE) != 0#u8) = true ∧ ((seg.flags &&& arrive.CWR) != 0#u8) = true)) ∧
+    after.incarnation.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack_perm := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
@@ -144,14 +145,15 @@ theorem crossing_more_native {B E : Type}
       (if p then ({ a with ecn := .On } : conn.Agreed) else a).send_mss = a.send_mss ∧
       (if p then ({ a with ecn := .On } : conn.Agreed) else a).stamps = a.stamps ∧
       ((if p then ({ a with ecn := .On } : conn.Agreed) else a).ecn = .On →
-        a.ecn = .On ∨ p) := by
+        a.ecn = .On ∨ p) ∧
+      (if p then ({ a with ecn := .On } : conn.Agreed) else a).sack = a.sack := by
     intro p _ a
     by_cases hp : p
-    · refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp [hp]
-    · refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp [hp]
-  obtain ⟨ar, asc, asm, ast, aecn⟩ := hagr
+    · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hp]
+    · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [hp]
+  obtain ⟨ar, asc, asm, ast, aecn, ask⟩ := hagr
     (TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true) c2.incarnation.agreed
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show (if _ then _ else _ : conn.Agreed).receive_mss = _ ∨ (if _ then _ else _ : conn.Agreed).receive_mss = _
     rw [ar]; exact hrmss
   · show (if _ then _ else _ : conn.Agreed).scaling = _ ↔ _
@@ -213,6 +215,8 @@ theorem crossing_more_native {B E : Type}
       unfold TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup at h
       simp only [Bool.and_eq_true] at h
       exact ⟨h.1.2, h.2⟩
+  · show (if _ then _ else _ : conn.Agreed).sack = _
+    rw [ask, hc2]
 
 #print axioms crossing_more_native
 
@@ -377,7 +381,7 @@ theorem crossingRowOk_of
       row clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after
       harr
-  obtain ⟨rmssN, scaleN, smssN, stampsN, unackN, urgN, efinN, ecnN⟩ :=
+  obtain ⟨rmssN, scaleN, smssN, stampsN, unackN, urgN, efinN, ecnN, sackN⟩ :=
     crossing_more_native
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -591,6 +595,13 @@ theorem crossingRowOk_of
       cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
       simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
       exact TcpLayerTopHandshakeSynSentEstFields.sub_min_le _ _ _ _
+  have hsack : after.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true := by
+    have hsp : TcpSegmentRfc.isYes decoded.options.sack_permitted = x.seg.hasSackPermitted :=
+      optionsRep.sp
+    show after.incarnation.agreed.sack = _ ↔ _
+    rw [sackN, ← hsp]
+    cases decoded.options.sack_permitted <;>
+      simp [TcpLayerTopHandshakeSynSentEstFacts.sackOf, TcpSegmentRfc.isYes]
   have hscale : after.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false := by
     have hw : decoded.options.window_scale.map (·.val) = x.seg.wsValues.head? := optionsRep.ws
     show after.incarnation.agreed.scaling = _ ↔ _
@@ -685,7 +696,8 @@ theorem crossingRowOk_of
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt rmssN (hopen.trans openedActive) (htw.trans fromTw) hecn
-    hscale hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps (sameOf .offerTs (by decide))
+    hscale hsack hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
+    (sameOf .offerTs (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
   have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept

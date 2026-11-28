@@ -91,6 +91,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
+    (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
     (hsegIn_opts : segIn.ip.ipOptions = [])
@@ -324,7 +325,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
-        pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc
+        pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff
     dsimp only at matched
     rw [pairEq] at matched

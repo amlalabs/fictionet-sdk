@@ -2554,6 +2554,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       live_sync := fun hft0 => by
         obtain ⟨a1, a2⟩ := hrm.live_sync hft0
         exact ⟨by rw [hinc'_ent, connectionLive_snoc_icmp]; exact a1,
@@ -3556,6 +3557,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       live_sync := fun hft0 => by
         obtain ⟨a1, a2⟩ := hrm.live_sync hft0
         exact ⟨by rw [hinc'_ent, connectionLive_append2_icmp_report]; exact a1,
@@ -4639,6 +4641,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       syn_recv_passive := fun hsr => absurd hsr hnot_sr
       syn_recv_listen_carried := fun hsr => absurd hsr hnot_sr
       agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+      agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
       live_sync := fun hft0 => by
         obtain ⟨a1, a2⟩ := hrm.live_sync hft0
         exact ⟨by rw [hinc'_ent, connectionLive_append2_icmp_cong]; exact a1,

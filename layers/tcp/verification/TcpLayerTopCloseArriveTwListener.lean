@@ -856,7 +856,8 @@ theorem finish_listener_accept
   obtain ⟨suffix, related, atTime, onTime⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn next slot listens wireRst wireNoAck
-      wireSyn receivedWire header mssChoice scaleChoice timestampChoice inputBytes inputLocal ipOptions
+      wireSyn receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
+      ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
       clock offset final accepted seg ends effective sequence flags stamps endsLocal endsRemote
       (by cases net <;> exact endsNet) offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter

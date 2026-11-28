@@ -1381,6 +1381,11 @@ private theorem call_close_sync
       agreed_scaling_sync := fun _ _ => by
         rw [hinc1_proto, peerSyns_snoc_closeRequested, hr1_eq']
         exact hm.agreed_scaling_sync hft_r hr_ne_ss
+      agreed_sack_sync := fun _ _ _ => by
+        rw [hinc1_proto, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h),
+          TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h), hr1_eq']
+        exact hm.agreed_sack_sync hft_r hr_ne_ss
+          (by rcases hsync_st with h | h | h <;> rw [h] <;> intro h' <;> cases h')
       live_sync := fun _ => ⟨by rw [hinc1_ent, connectionLive_snoc_close]; exact (hm.live_sync hft_r).1,
         fun hss1 => by
           exfalso; rcases hsync_st with hst | hst | hst <;> simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at hss1⟩
