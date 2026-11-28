@@ -77,19 +77,17 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   have hquiet : ∀ e ∈ es, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e := by
     intro e member
     obtain rfl := List.mem_singleton.mp member
-    exact ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
-      (fun _ h => by cases h), (fun _ h => by cases h)⟩
+    exact ⟨(fun _ _ h => by dsimp only [release] at h; cases h), (fun _ _ h => by dsimp only [release] at h; cases h),
+      (fun _ h => by dsimp only [release] at h; cases h), (fun _ h => by dsimp only [release] at h; cases h)⟩
   have hstall_q : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := fun e he => by
     obtain rfl := List.mem_singleton.mp he
     exact ⟨hquiet release (by simp [es, release]),
       (fun _ _ h => by dsimp only [release] at h; cases h),
       (fun _ _ h => by dsimp only [release] at h; cases h),
       (fun _ _ _ h => by dsimp only [release] at h; cases h)⟩
-  have hnoSet : ∀ e ∈ es, e.setting = false := fun e he => by
-    obtain rfl := List.mem_singleton.mp he; rfl
   have hlast_eq : ∀ {α : Type} (f : UserCall → Option α),
       lastCall (entries inc.log ++ es) f = lastCall (entries inc.log) f := fun f => by
-    simp [lastCall, es, release, List.reverse_append, List.filterMap_append]
+    simp [lastCall, es, release, List.reverse_append]
   have hany_eq : ∀ (g : Entry Msg → Bool), g release = false →
       (entries inc.log ++ es).any g = (entries inc.log).any g := fun g hg => by
     simp [es, List.any_append, hg]
@@ -100,7 +98,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   cases o <;>
     first
     | exact False.elim ((by decide : _ ∉ holdReleaseKept) ho)
-    | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+    | simp only [Obs.Kept, keptOf, hentries, hproto]
   case names =>
     rw [toHostLog_append]
     exact fun _ member => TcpLayerTopTimersTickLogParts.names_subset_append _ _ member
@@ -134,8 +132,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rfl
     · exact hany_eq Entry.closeCall rfl
     · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
-        ttlNow, openedPassively, settingsNow, Settings.read_append,
-        Settings.read_of_noSettings _ _ hnoSet, hlast_eq, and_self, trivial]
+        ttlNow, openedPassively, hlast_eq, and_self]
   case syns => simp
   case stateFlags => simp
   case snd => simp
@@ -157,7 +154,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case rto =>
     exact ⟨TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto
         inc.agreed (entries inc.log) release rfl
-        (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h),
+        (fun _ _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h),
       fun y => TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto
         inc.agreed (entries inc.log) release y trivial⟩
   case stall =>
@@ -176,12 +173,12 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · obtain ⟨h1, h2, i, s, n, hi, hget, hs_at, hss, honce, hocc⟩ := k1 ha
       refine ⟨h1, h2, i, s, n, by simp; omega, by rwa [List.getElem?_append_left hi], hs_at,
         by rwa [List.take_append_of_le_length (Nat.le_of_lt hi)],
-        (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by cases h) hi).mpr honce, hocc⟩
+        (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by dsimp only [release] at h; cases h) hi).mpr honce, hocc⟩
     · have hilt : i < (entries inc.log).length :=
         TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (fun h0 => by dsimp only [release] at h0; cases h0)
       rw [List.getElem?_append_left hilt] at hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-      have honce0 := (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by cases h) hilt).mp honce
+      have honce0 := (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by dsimp only [release] at h; cases h) hilt).mp honce
       rcases k2 hst hna i s n hilt hget hss honce0 y hy1 hy2 hocc with
         ⟨k, tk, rk, hik, hklt, hkt⟩ | ⟨k, e', hik, hklt, hke, hmat⟩
       · exact Or.inl ⟨k, tk, rk, hik, by simp; omega, by rwa [List.getElem?_append_left hklt]⟩
@@ -189,8 +186,11 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
           by rwa [List.take_append_of_le_length (Nat.le_of_lt hklt)]⟩
   case pathRoom => exact fun old e hmem t0 n0 hkind => old e hmem t0 n0 hkind
   case settingsRead =>
-    exact TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
-      inc.start.isReopened inc.start.isReopened (entries inc.log) es hnoSet
+    apply TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
+      inc.start.isReopened inc.start.isReopened (entries inc.log) es
+    intro e member
+    obtain rfl := List.mem_singleton.mp member
+    rfl
 
 /-- The pacing release records the expiry while preserving the existing
 retransmission history. The selected row has no transmitted flight. -/
@@ -228,7 +228,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     simp [release, proj, List.filterMap_append, Entry.event?]
   have agb : inc'.agreed = inc.agreed := rfl
   have quiet : TcpLayerTopRowRecovery.Quiet release :=
-    ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ h => by cases h), (fun _ _ h => by cases h)⟩
+    ⟨Or.inl rfl, (fun _ h => by dsimp only [release] at h; cases h), (fun _ _ _ h => by dsimp only [release] at h; cases h), (fun _ _ h => by dsimp only [release] at h; cases h)⟩
   have congEq : congestionNow (entries inc'.log) = congestionNow (entries inc.log) := by
     unfold congestionNow
     rw [logEq, List.reverse_append]
@@ -251,41 +251,49 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
   case listen_sync =>
     intro listens
     change row.state = .Listen at listens
-    simpa [listens, HasFourTuple] using four
+    simp [listens, HasFourTuple] at four
   case syn_recv_listen_carried =>
     intro sr hs hr
     change row.state = .SynReceived at sr
     have started : phase inc.agreed inc.proto ≠ .start := by
       rw [hrm.phase_eq]
       simp [rowPhase, sr]
-    have carried : listenCarried inc'.agreed inc'.log = listenCarried inc.agreed inc.log := by
-      change listenCarried inc.agreed (inc.log ++ [Ev.entry release]) = _
+    have carried : listenCarried (Inc.appendOwn inc [.entry release]).agreed
+        (Inc.appendOwn inc [.entry release]).log = listenCarried inc.agreed inc.log := by
+      rw [appendOwn_log, appendOwn_agreed]
       exact TcpLayerTopTimersTickShared.listenCarried_snoc_nonUser_nonStart _ inc.log release started
-        (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)
+        (fun _ _ eq => by dsimp only [release] at eq; cases eq) (fun _ eq => by dsimp only [release] at eq; cases eq)
     have awaits : awaitsAt nm (toHostLog (l ++ [closeEv nm inc.pair release])) =
         awaitsAt nm (toHostLog l) := by
       rw [toHostLog_append]
       exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
         ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
-    simpa only [carried, awaits] using hrm.syn_recv_listen_carried sr hs hr
+    rw [carried, awaits]
+    exact hrm.syn_recv_listen_carried sr hs hr
   case cong_sync =>
     intro _ est'
     have est : established inc.agreed inc.proto = true := by rwa [agb, protoEq] at est'
     obtain ⟨_, noEpisode⟩ := clean est
     obtain ⟨nowCong, smssLo, smssHi, dupAtLeast, dupBelow, fast, openEpisode, _, rto,
-      hasWindow, lastWindow, prev, avoid, repair⟩ := hrm.cong_sync four est
+      hasWindow, lastWindow, prev, _, repair⟩ := hrm.cong_sync four est
     have recoveryEq : inRecovery inc'.agreed (entries inc'.log) = inRecovery inc.agreed (entries inc.log) := by
       unfold inRecovery
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     have rtoEq : rtoRecoveryPoint inc'.agreed (entries inc'.log) = rtoRecoveryPoint inc.agreed (entries inc.log) := by
       unfold rtoRecoveryPoint
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨by rw [congEq]; exact nowCong, smssLo, smssHi,
-      by rw [dupEq]; exact dupAtLeast, by rw [dupEq]; exact dupBelow,
-      by rw [recoveryEq, lossEq]; exact fast, by rw [recoveryEq, lossEq]; exact openEpisode,
-      fun ep episode => by rw [lossEq, noEpisode] at episode; cases episode,
-      by rw [rtoEq]; exact rto, by rw [protoEq]; exact hasWindow,
-      by rw [protoEq]; exact lastWindow, ?_, ?_, ?_⟩
+    refine ⟨?_, smssLo, smssHi, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rwa [congEq]
+    · rwa [dupEq]
+    · rwa [dupEq]
+    · rwa [recoveryEq, lossEq]
+    · rwa [recoveryEq, lossEq]
+    · intro ep episode
+      rw [lossEq, noEpisode] at episode
+      cases episode
+    · rwa [rtoEq]
+    · rwa [protoEq]
+    · rwa [protoEq]
     · unfold rowPreviousLoss at prev ⊢
       rw [lossEq]
       exact prev
@@ -306,9 +314,13 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨by rw [protoEq]; exact ever, by rw [protoEq]; exact mark,
-      by rw [protoEq]; exact must, by rw [protoEq]; exact echo,
-      by rw [protoEq]; exact cwr, by rw [protoEq]; exact owed, ?_, (fun _ h => by cases h), ?_, ?_, bound⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun _ h => by cases h), ?_, ?_, bound⟩
+    · rwa [protoEq]
+    · rwa [protoEq]
+    · rwa [protoEq]
+    · rwa [protoEq]
+    · rwa [protoEq]
+    · rwa [protoEq]
     · unfold reducedThisWindow at reduced ⊢
       rw [offsetEq, sentEq, show proj (entries inc'.log) = inc.proto from protoEq]
       exact reduced
@@ -316,17 +328,13 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       have beforeRelease : i < (entries inc.log).length := by
         dsimp only [tr] at hi
         rw [logEq] at hi
-        exact TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hi (fun h => by cases h)
+        exact TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hi (fun h => by dsimp only [release] at h; cases h)
       have contradiction := noExpiry (entries inc.log).length beforeRelease
         (by dsimp only [tr]; rw [logEq]; simp) release
         (by dsimp only [tr]; rw [logEq]; simp)
       cases contradiction
     · rw [offsetEq, sentEq, protoEq]
       exact offset
-  case agreed_sync =>
-    rw [protoEq]
-    exact hrm.agreed_sync
-  case retrans_sync => exact fun _ hlt => False.elim (noOutstanding hlt)
   case retrans_timer_ge_lastSend => exact fun _ _ hlt => False.elim (noOutstanding hlt)
   case tw_retransmit_clear => exact fun tw => False.elim (notTimeWait tw)
 
@@ -376,8 +384,8 @@ theorem rowRecords_of_held_future
     rw [logEq]
     simp [release, proj, List.filterMap_append, Entry.event?]
   have quiet : TcpLayerTopRowRecovery.Quiet release :=
-    ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
-  have noSend : ∀ tx more, release ≠ .sent tx more := fun _ _ e => by cases e
+    ⟨Or.inl rfl, (fun _ h => by dsimp only [release] at h; cases h), (fun _ _ _ h => by dsimp only [release] at h; cases h), (fun _ _ h => by dsimp only [release] at h; cases h)⟩
+  have noSend : ∀ tx more, release ≠ .sent tx more := fun _ _ e => by dsimp only [release] at e; cases e
   obtain ⟨f1, _, f3, _, _, _, f7, _, _, f10, f11, f12, f13, f14, _, f16, _, _, f19, f20, _⟩ :=
     idleKept_fields hk
   obtain ⟨m1, m2, _, m4, m5, m6, _, m8, m9, _, _, m12, _, m14, _⟩ :=
@@ -489,7 +497,7 @@ theorem rowRecords_of_held_future
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
-      (by rw [hretrans]) hpa (by rw [protoEq])
+      (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate
         (congrArg conn.SendCold.crossing hsendCold) (by rw [protoEq]) (by rw [protoEq]; exact id))
       (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old hstate
@@ -497,9 +505,13 @@ theorem rowRecords_of_held_future
       (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun four => hstate ▸ four)
         (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four) hrtt
-        (by rw [logEq]; exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral
-          tcpEndpointConfig.rto inc.agreed (entries inc.log) release rfl
-          noSend (fun _ e => by cases e) (fun _ e => by cases e)))
+        (by
+          rw [logEq]
+          exact congrArg (·.estimate) (TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral
+            tcpEndpointConfig.rto inc.agreed (entries inc.log) release rfl
+            (fun _ _ e => by dsimp only [release] at e; cases e)
+            (fun _ e => by dsimp only [release] at e; cases e)
+            (fun _ e => by dsimp only [release] at e; cases e))))
       (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun four => hstate ▸ four)
         (by rw [hagreed]) hkarn (by rw [hsend]) (by rw [hsend]) rfl logEq noSend)
       hlastSend (by rw [hsacked]) rfl logEq
@@ -683,7 +695,10 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   set e0 : CallsEv Msg := closeEv nm p release
   set after := raiseFlags row1 { s with rows := back (some row1) }
   have noWireClose : NoWireClose (toHostLog [e0]) :=
-    NoWireClose.conn (by intro _ equal; cases equal)
+    NoWireClose.conn (by
+      intro _ equal
+      dsimp only [release] at equal
+      cases equal)
   have timeList : ∀ e ∈ [e0], e.time = some s.clock.val := by
     intro e member
     obtain rfl := List.mem_singleton.mp member
@@ -783,7 +798,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         set inc' := extendLast inc (.entry release)
         set newCs := csSnoc cs nm pre inc (.entry release)
         have hlog : entries inc'.log = entries inc.log ++ [release] :=
-          TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.entry release)
+          TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release
         have hpr : inc'.proto = inc.proto := by
           change proj (entries inc'.log) = proj (entries inc.log)
           rw [hlog]
@@ -798,16 +813,18 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             release
             (fun ev mem ta time => by rw [← hnow]; exact clockInv.host_time_le ev mem ta time)
             (fun q eq => by cases eq; exact hpair.symm) rfl rfl rfl rfl rfl
-            (fun ev eq => by cases eq) (fun _ eq => by cases eq)
-            ⟨(fun _ _ eq => by cases eq), (fun _ _ eq => by cases eq), (fun _ _ eq => by cases eq)⟩
+            (fun ev eq => by dsimp only [release] at eq; cases eq) (fun _ eq => by dsimp only [release] at eq; cases eq)
+            ⟨(fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq)⟩
             (fun hend => by change ended inc'.proto = true at hend; rw [hpr, hmI.not_ended] at hend; cases hend)
             hok'
         obtain ⟨net, _, _, trace⟩ := hok
         have hclean := cong_clean_of_row hmI (bounds hftI).1 hunaI
           (by rw [f10]; exact maxWindow) trace
         have hrm2 : ∀ mask' : U8,
-            r2 = { rowI with incarnation.ecn.timer_hold := false,
-              incarnation.timers.retransmit := deadline, incarnation.cold_mask := mask' } →
+            r2 = { rowI with
+              incarnation.ecn.timer_hold := false
+              incarnation.timers.retransmit := deadline
+              incarnation.cold_mask := mask' } →
             ∀ w : U64, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [e0]) nm
               { r2 with incarnation.timers := { r2.timers with wake := w } } inc' := by
           intro mask' heq w
@@ -851,10 +868,23 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           have changed :
               TcpLayerTopFrameHost.SlotStep mem laws s after cs newCs l [e0]
                 s.clock.val at_ row row1 pre inc inc' := by
-            refine { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
-              generation_eq := g2, cs_nm := hcs, cs'_nm := newLast, cs'_other := keepOther,
-              start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl, match0 := hrm0,
-              quiet := ?_, clk_le := by rw [hup.clock], reports_owed := raiseFlags_ro }
+            refine
+              { slot := hslot
+                at_row := hup.at_row
+                count := hup.count
+                other := hup.other
+                generation_eq := g2
+                cs_nm := hcs
+                cs'_nm := newLast
+                cs'_other := keepOther
+                start_eq := rfl
+                pair_eq := rfl
+                carried_eq := rfl
+                agreed_eq := rfl
+                match0 := hrm0
+                quiet := ?_
+                clk_le := by rw [hup.clock]
+                reports_owed := raiseFlags_ro }
             intro tagged found
             change tagged ∈ [HostEv.conn nm tag] at found
             obtain rfl := List.mem_singleton.mp found
