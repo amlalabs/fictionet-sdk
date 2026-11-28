@@ -17,6 +17,7 @@ import TcpLayerTopHandshakeSynRecvKeepsAwaited
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopCloseArrivalRoute
 import TcpLayerTopCloseArriveTwLeaves
+import TcpLayerTopRowsInvPlusClose
 import TcpLayerTopCloseTwStay
 import TcpLayerTopCloseArriveTwNoRoom
 import TcpLayerTopCloseArriveClosingGoStep
@@ -1571,7 +1572,7 @@ structure ArriveMatchedRecords (mem : memory.Memory M Bf Rn Rw Ow)
     syns_of dg = ok sy →
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
-    SlotSome mem s slot row → IsClosingState row.state →
+    SlotSome mem s slot row → (row.state = .Closing ∨ row.state = .LastAck) →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
@@ -1628,9 +1629,30 @@ theorem arriveMatchedLeaves_of_producers
         matchedRec.openData now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
           a7 a8 hslot hst (hOblAll now _ H)
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst =>
-        matchedRec.closing now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
-          a7 a8 hslot hst (hOblAll now _ H) }
+          hslot hst => by
+        by_cases timeWait : row.state = .TimeWait
+        · have target : TargetsRow mem _ (.Upward (.Transport proto dg)) slot row
+              ((d.fields.flags.val &&& arrive.FIN.val) != 0) :=
+            ⟨proto, dg, src, dst, net, bytes, d, sy, rfl, a1, a2, a3, a4, a6, a7, a8, hslot, rfl⟩
+          have unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast
+              (.Upward (.Transport proto dg)) := by
+            intro p dg' src' dst' net' input addresses network
+            injection input with up
+            injection up with hp hd
+            subst p
+            subst dg'
+            rw [a1] at addresses
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses)
+            rw [a2] at network
+            obtain rfl := Option.some.inj (Result.ok_injective network)
+            exact a5
+          exact TcpLayerTopRowsInvPlusClose.arrive_time_wait_plus now _ H target timeWait unicast
+            (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
+              mem now H.toRel pos (prepareTotalPlus now H))
+        · have closing : row.state = .Closing ∨ row.state = .LastAck := by
+            cases state : row.state <;> simp_all [IsClosingState]
+          exact matchedRec.closing now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4
+            a5 a6 a7 a8 hslot closing (hOblAll now _ H) }
 
 /-- Direct `MeetsRfc` composition over `WithHostLinkMtuZero (TcpTopInvPlus ...)` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlusHz` — requiring **ZERO `RecordsPreserved`**! -/
