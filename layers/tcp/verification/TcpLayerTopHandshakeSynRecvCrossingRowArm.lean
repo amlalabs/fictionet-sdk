@@ -253,6 +253,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hcross : crossingSynAck inc.proto
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
+    (hpass : passiveOpen inc.proto = false)
     (hfresh : TcpLayerTopRowReads.AwaitedFresh row inc)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
     ProcRowOk mem laws config key
@@ -265,13 +266,13 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
-  obtain ⟨hsa, -, hpass⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
+  have hsa := (TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross).1
   have haw : row.incarnation.send_cold.crossing = .Awaited := crossing.awaited
   have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := hrep.ws
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       rs.queued).d.action = .replyAck := rfl
   exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB
-    hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws
+    hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
     (awaitedFresh_fresh hfresh hsr hpass haw)
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
     (hquiet hsr hpass haw)
