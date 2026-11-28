@@ -450,7 +450,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
         rw [take_snoc_le tr _ (le_refl _), List.take_length, hnew_zero] at hnew
         omega
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
-      have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk).symm
+      have hklt := ecnHoldExpiry_snoc_lt hk rfl
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr _ (by omega)] at hecn hred hcn
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
@@ -1401,7 +1401,7 @@ private theorem endpoint_snoc_close_early_core
         take_snoc_le tr e (reactionEnd_le_length tr hilt)]
       exact hle
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv x m).symm
-      have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk).symm
+      have hklt := ecnHoldExpiry_snoc_lt hk (by rcases he_kind with rfl | rfl | rfl <;> rfl)
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr e (by omega)] at hecn hred hcn
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
