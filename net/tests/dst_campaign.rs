@@ -1,0 +1,190 @@
+//! Cases found by the DST campaign (difftest `--part dst`), each a seed's
+//! failure reduced to the facade.
+//!
+//! Jumbo frames (seed 2025427, `DST_PROFILE=stress`, device MTU 9000): a
+//! UDP socket on an Ethernet device whose MTU is 9000 takes a 1504-octet
+//! datagram (its size limit follows the device MTU), but the link layer
+//! refuses every IP datagram over 1500 octets (`fictionet_layer_link::MTU`
+//! for IPv4, `nd::MAX_ETHERNET_MTU` for IPv6), so the datagram never leaves
+//! and the application is told nothing. Linux sends it whole on such a
+//! device (RFC 894: the datagram fits the link's MTU).
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+mod support;
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use fictionet_net::socket::udp;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
+
+type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
+
+/// The device MTU of the seed: an IP datagram of up to 9000 octets.
+const MTU: usize = 9000;
+
+struct Pipe {
+    rx: Shared,
+    tx: Shared,
+}
+
+struct Rx(Vec<u8>);
+struct Tx(Shared);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.borrow_mut().push_back(packet);
+        r
+    }
+}
+
+impl Device for Pipe {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        let p = self.rx.borrow_mut().pop_front()?;
+        Some((Rx(p), Tx(self.tx.clone())))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Tx> {
+        Some(Tx(self.tx.clone()))
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ethernet;
+        // smoltcp's convention: the Ethernet frame without its FCS.
+        caps.max_transmission_unit = MTU + 14;
+        caps
+    }
+}
+
+fn iface(device: &mut Pipe, last: u8, seed: u64) -> Interface {
+    let mut config = Config::new(HardwareAddress::Ethernet(EthernetAddress([
+        2, 0, 0, 0, 0, last,
+    ])));
+    support::seed_sources(&mut config, seed);
+    let mut iface = Interface::new(config, device, Instant::from_millis(0));
+    iface.update_ip_addrs(|a| {
+        a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
+            .unwrap()
+    });
+    iface
+}
+
+struct World {
+    a: Interface,
+    b: Interface,
+    da: Pipe,
+    db: Pipe,
+    sa: SocketSet<'static>,
+    sb: SocketSet<'static>,
+    ua: SocketHandle,
+    ub: SocketHandle,
+    /// Frames A put on the link, by length.
+    a_sent: Vec<usize>,
+}
+
+impl World {
+    fn new() -> Self {
+        let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
+        let mut da = Pipe {
+            rx: x.clone(),
+            tx: y.clone(),
+        };
+        let mut db = Pipe { rx: y, tx: x };
+        let a = iface(&mut da, 1, 1);
+        let b = iface(&mut db, 2, 2);
+        let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+        let buffer = || udp::PacketBuffer::new(meta(), vec![0; 4 * MTU]);
+        let mut u1 = udp::Socket::new(buffer(), buffer());
+        u1.bind(5000).unwrap();
+        let mut u2 = udp::Socket::new(buffer(), buffer());
+        u2.bind(5001).unwrap();
+        let mut sa = SocketSet::new(vec![]);
+        let mut sb = SocketSet::new(vec![]);
+        let ua = sa.add(u1);
+        let ub = sb.add(u2);
+        Self {
+            a,
+            b,
+            da,
+            db,
+            sa,
+            sb,
+            ua,
+            ub,
+            a_sent: Vec::new(),
+        }
+    }
+
+    fn settle(&mut self) {
+        let now = Instant::from_millis(0);
+        for _ in 0..100 {
+            self.a.poll(now, &mut self.da, &mut self.sa);
+            self.a_sent.extend(self.da.tx.borrow().iter().map(Vec::len));
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
+                return;
+            }
+        }
+        panic!("the link never went quiet");
+    }
+}
+
+/// Sends `len` octets from A to B; what B got and the lengths of the
+/// frames A put on the link.
+fn send(len: usize) -> (Option<Vec<u8>>, Vec<usize>) {
+    let mut w = World::new();
+    let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
+    w.sa.get_mut::<udp::Socket<'_>>(w.ua)
+        .send_slice(&data, (IpAddress::v4(10, 0, 0, 2), 5001))
+        .expect("the socket takes a datagram that fits the device MTU");
+    for _ in 0..4 {
+        w.settle();
+    }
+    let got =
+        w.sb.get_mut::<udp::Socket<'_>>(w.ub)
+            .recv()
+            .ok()
+            .map(|(d, _)| d.to_vec());
+    assert!(
+        got.as_ref().is_none_or(|g| *g == data),
+        "the data arrives intact"
+    );
+    (got, w.a_sent)
+}
+
+/// The same path with a datagram under 1500 octets: it arrives.
+#[test]
+fn a_datagram_under_1500_octets_crosses_a_9000_octet_link() {
+    let (got, sent) = send(1400);
+    assert_eq!(got.map(|g| g.len()), Some(1400), "frames A sent: {sent:?}");
+}
+
+/// The seed's first datagram: 1504 octets from 10.0.0.1 to 10.0.0.2 on a
+/// 9000-octet link, a 1532-octet IP datagram. It must arrive, in one frame.
+#[test]
+fn a_datagram_over_1500_octets_crosses_a_9000_octet_link() {
+    let (got, sent) = send(1504);
+    assert_eq!(
+        got.map(|g| g.len()),
+        Some(1504),
+        "the 1504-octet datagram reaches the other host (frames A sent, by length: {sent:?})"
+    );
+    assert!(
+        sent.contains(&(14 + 20 + 8 + 1504)),
+        "it went as one 1546-octet frame (frames A sent, by length: {sent:?})"
+    );
+}
