@@ -7827,3 +7827,123 @@ fn empty_flight_ends_the_previous_loss_window() {
     assert_eq!(row.incarnation.send.una, sent);
     assert_eq!(row.incarnation.send_cold.prev_loss_end, 0);
 }
+
+/// The congestion state of a SYN-RECEIVED row before the ACK of its SYN,ACK
+/// (`SynRecvFresh` in the TCP proofs): SMSS the effective send MSS, no fast
+/// recovery, no duplicate ACK counted and no previous loss window.
+fn assert_syn_recv_fresh(row: &Conn<Vec<u8>, Vec<Run>>) {
+    assert_eq!(row.incarnation.state, State::SynReceived);
+    assert_eq!(
+        row.incarnation.congestion.mss,
+        row.incarnation.agreed.send_mss
+    );
+    assert_ne!(
+        row.incarnation.congestion.recovery,
+        fictionet_layer_tcp::Recovery::Fast
+    );
+    assert_eq!(row.incarnation.congestion.duplicate_acks, 0);
+    assert_eq!(row.incarnation.send_cold.prev_loss_end, 0);
+}
+
+fn poison_congestion(row: &mut Conn<Vec<u8>, Vec<Run>>) {
+    row.incarnation.congestion.mss = 1;
+    row.incarnation.congestion.recovery = fictionet_layer_tcp::Recovery::Fast;
+    row.incarnation.congestion.duplicate_acks = 3;
+    row.incarnation.send_cold.prev_loss_end = CYCLE + 9;
+}
+
+/// A SYN in LISTEN (`accept_syn`) and a fresh SYN in TIME-WAIT
+/// (`reopen_from_time_wait`) open the congestion state afresh, whatever the
+/// row held before, and an RTO of the SYN,ACK keeps it fresh.
+#[test]
+fn passive_and_reopened_syn_received_rows_start_fresh_congestion() {
+    let mut a = make_host(1, RESETS, 11);
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    a.listen(0, 8080, Bound::Any).expect("listen");
+    poison_congestion(&mut a.rows[0]);
+    let syn = build_seg(&peer_net, 22223, 8080, 5000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        a.take(&peer_net, &syn, Syns::Taken, 100),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_syn_recv_fresh(&a.rows[0]);
+    let mut buf = [0u8; 256];
+    let (len, net) = a.pull(&mut buf, 100).expect("SYN,ACK");
+    let syn_ack = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK");
+    assert_eq!(syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_syn_recv_fresh(&a.rows[0]);
+    // The SYN,ACK times out and goes again.
+    let (len, net) = a.pull(&mut buf, 100 + 3000).expect("SYN,ACK again");
+    let again = segment::decode(&net, &buf[..len]).expect("decode SYN,ACK again");
+    assert_eq!(again.fields.flags & (SYN | ACK), SYN | ACK);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.recovery,
+        fictionet_layer_tcp::Recovery::Timeout
+    );
+    assert_syn_recv_fresh(&a.rows[0]);
+
+    // TIME-WAIT reopen.
+    a.rows[0].incarnation.state = State::TimeWait;
+    a.rows[0].incarnation.timers.time_wait = 4000 + 2 * MSL_MS;
+    a.rows[0].incarnation.timers.settle();
+    poison_congestion(&mut a.rows[0]);
+    let syn2 = build_seg(&peer_net, 22223, 8080, 9000, 0, SYN, 4096, &[]);
+    let _ = a.take(&peer_net, &syn2, Syns::Taken, 4000);
+    assert!(a.rows[0].reopen.from_tw);
+    assert_syn_recv_fresh(&a.rows[0]);
+}
+
+/// A crossing SYN leaves the SYN,ACK owed (ACK owed); a bare ACK of our SYN
+/// before that SYN,ACK goes establishes the connection and leaves the ACK of
+/// the peer's SYN owed.
+#[test]
+fn crossing_syn_then_bare_ack_keeps_the_ack_owed() {
+    let mut host = make_host(1, RESETS, 12);
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let peer_network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    host.connect(
+        0,
+        Ends {
+            network,
+            local_port: 19027,
+            remote_port: 80,
+        },
+        100,
+    )
+    .expect("open active connection");
+    let mut buffer = [0; 256];
+    let (len, net) = host.pull(&mut buffer, 100).expect("send initial SYN");
+    let local_syn = segment::decode(&net, &buffer[..len]).expect("decode local SYN");
+    assert_eq!(local_syn.fields.flags & (SYN | ACK), SYN);
+    let peer_isn = 7000;
+    let peer_syn = build_seg(&peer_network, 80, 19027, peer_isn, 0, SYN, 4096, &[]);
+    let _ = host.take(&peer_network, &peer_syn, Syns::Taken, 110);
+    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
+    assert!(host.rows[0].incarnation.ack_owed);
+    let bare_ack = build_seg(
+        &peer_network,
+        80,
+        19027,
+        peer_isn + 1,
+        local_syn.fields.sequence.wrapping_add(1),
+        ACK,
+        4096,
+        &[],
+    );
+    let _ = host.take(&peer_network, &bare_ack, Syns::Taken, 115);
+    assert_eq!(host.rows[0].incarnation.state, State::Established);
+    assert!(host.rows[0].incarnation.ack_owed);
+    let (len, net) = host.pull(&mut buffer, 115).expect("the owed ACK");
+    let reply = segment::decode(&net, &buffer[..len]).expect("decode the owed ACK");
+    assert_eq!(reply.fields.flags & (SYN | ACK), ACK);
+    assert_eq!(reply.fields.acknowledgment, peer_isn + 1);
+}
