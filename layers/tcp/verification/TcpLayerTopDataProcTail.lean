@@ -83,7 +83,7 @@ theorem inResponse_append_head_react (tr : List (Entry Message)) (head : Entry M
     | wire w =>
       rw [h_r] at hr
       cases w <;> simp [Entry.isReaction] at hr; simp [Entry.input]
-    | rtt _ _ | congestion _ _ | report _ _ =>
+    | rtt _ _ | congestion _ _ | idleRestart _ _ | report _ _ =>
       simp [Entry.input]
     | _ =>
       rw [h_r] at hr; simp [Entry.isReaction] at hr

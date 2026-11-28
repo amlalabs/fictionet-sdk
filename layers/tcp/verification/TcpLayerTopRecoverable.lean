@@ -3134,7 +3134,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       rw [reactionEnd_snoc_nonReaction tr e hnr hilt] at hrek
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr i ≤ j →
                ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -3166,7 +3166,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       simp only [List.filter_cons, List.filter_nil, hfl, Bool.false_eq_true, ↓reduceIte, List.append_nil]
       have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr i ≤ k →
                ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -3798,7 +3798,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         rw [hre_eq i hilt0] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ j →
                  ∀ pc', congestionNow (tr1.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -3829,7 +3829,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         simp only [List.filter_cons, List.filter_nil, hfl, Bool.false_eq_true, ↓reduceIte, List.append_nil]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr1 j - 1 → ∀ e', tr1[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ k →
                  ∀ pc', congestionNow (tr1.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -5201,7 +5201,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         rw [reactionEnd_snoc_nonReaction tr e hnr hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -5233,7 +5233,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         simp only [List.filter_cons, List.filter_nil, hfl, Bool.false_eq_true, ↓reduceIte, List.append_nil]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

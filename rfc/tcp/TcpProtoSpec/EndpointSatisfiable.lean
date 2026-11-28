@@ -459,7 +459,7 @@ theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
   unfold KeepAliveOk
   wit_prefix_rule
 
-theorem wit_congestion : CongestionRecordsOk (exWireCfgOf 0) exNet agreed wit := by
+theorem wit_congestion : CongestionRecordsOk (exWireCfgOf 0) ecfg.rto exNet agreed wit := by
   unfold CongestionRecordsOk CongestionStepOk
   refine ⟨?_, fun i t h => by wit_at i h, ?_, fun i t n h => by wit_at i h⟩
   · wit_prefix_rule

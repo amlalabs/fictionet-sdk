@@ -419,7 +419,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd tr i ≤ k →
              ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -459,7 +459,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         reactionEnd tr3 i < tr3.length →
         cubicOn tr3 = false →
         (∀ j, i < j → j < tr3.length → ∀ e', tr3[j]? = some e' →
-          (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+          (match e' with | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False | _ => True)) →
         ∀ pc, congestionNow tr3 = some pc → c.cwnd ≤ pc.cwnd + c.smss) ∧
       (∀ i j s n x0 m0, i < tr3.length → tr3[i]? = some (.received x0 m0) → repairs a (tr3.take i) x0 = true →
         ∀ i', i < i' → i' < j → j < tr3.length → tr3[i']? = some (.sent s n) →
@@ -470,7 +470,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
           lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
         (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
           (match e' with
-           | .lossDetected _ _ | .timerExpired _ => False
+           | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
            | .congestion _ c' =>
                reactionEnd tr3 i ≤ k →
                ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
