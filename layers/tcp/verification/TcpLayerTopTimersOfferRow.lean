@@ -1798,6 +1798,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => hState.imp id Or.inl⟩
@@ -1988,6 +1989,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -2139,6 +2141,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync

@@ -1203,6 +1203,7 @@ theorem synSent_reset_step_records
         live_no_reset := fun hc => (hc rfl).elim
         live_no_close_report := fun hc => (hc rfl).elim
         est_fin_none := fun he => by cases he
+        est_recv_fin := fun he => by cases he
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         syn_una_iss_sync := fun hf => hf.elim

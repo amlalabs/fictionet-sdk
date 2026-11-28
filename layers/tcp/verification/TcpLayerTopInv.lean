@@ -2403,6 +2403,10 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reports.close = conn.CloseReport.None
   est_fin_none : ∀ i row, SlotSome mem s i row →
     row.state = .Established → row.send.fin = .None
+  /-- An ESTABLISHED row has not taken the peer's FIN: `arrive_fin` (arrive.rs) is the
+  only `recv.fin := true` and moves ESTABLISHED to CLOSE-WAIT in the same call. -/
+  est_recv_fin : ∀ i row, SlotSome mem s i row →
+    row.state = .Established → row.recv.fin = false
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
