@@ -333,7 +333,7 @@ private theorem rowRecords_open_calm_tick
           ecn_off_quiet := ecnOffQuiet_of_same old.2.1.ecn_off_quiet stEq
             (congrArg (·.ecn) agEq) (congrArg (·.ece_owed) ecnEq)
           ecn_may_mark := ecnMayMark_of_mono old.2.1.ecn_may_mark stEq
-            (congrArg (·.ecn) agEq) id
+            (congrArg (·.ecn) agEq) (ecnMayMarkReady_of_same stEq hissEq hmaxEq) id
           tw_no_handoff := twNoHandoff_of_same old.2.1.tw_no_handoff stEq
             (congrArg (·.first_handoff) retEq)
           challenge_sync := by
@@ -605,7 +605,7 @@ private theorem rowRecords_open_rto_backoff
         (keptParts .probesUnanswered (by decide))
       ecn_off_quiet := ecnOffQuiet_of_same old.2.1.ecn_off_quiet hstate hecn_eq hecn.1
       ecn_may_mark := ecnMayMark_of_mono old.2.1.ecn_may_mark hstate hecn_eq
-        (fun hm => by rw [hproto_cw, ecnMayMark_cwOpt]; exact hm)
+        (ecnMayMarkReady_of_same hstate hiss hsmax) (fun hm => by rw [hproto_cw, ecnMayMark_cwOpt]; exact hm)
       tw_no_handoff := twNoHandoff_of_same old.2.1.tw_no_handoff hstate hfirst_handoff
       challenge_sync := by
         rw [hagreed, hentries]
@@ -778,7 +778,8 @@ private theorem rowRecords_open_ecn_release
         ecn_off_quiet := ecnOffQuiet_of_same old.2.1.ecn_off_quiet hst1
           (congrArg (·.ecn) hag1) hece1
         ecn_may_mark := ecnMayMark_of_mono old.2.1.ecn_may_mark hst1
-          (congrArg (·.ecn) hag1) (fun hm => by rw [hproto]; exact hm)
+          (congrArg (·.ecn) hag1) (ecnMayMarkReady_of_same hst1 hiss1 hmax1)
+          (fun hm => by rw [hproto]; exact hm)
         tw_no_handoff := twNoHandoff_of_same old.2.1.tw_no_handoff hst1
           (congrArg (·.first_handoff) hret1)
         challenge_sync := by
@@ -1383,7 +1384,7 @@ private theorem rowRecords_open_deferred_backoff
       tw_probes_zero := twProbesZero_of_same old.2.1.tw_probes_zero hst1 hwf.probes_unanswered
       ecn_off_quiet := ecnOffQuiet_of_same old.2.1.ecn_off_quiet hst1 hag_ecn hece1
       ecn_may_mark := ecnMayMark_of_mono old.2.1.ecn_may_mark hst1 hag_ecn
-        (fun hm => by rw [hproto]; exact hm)
+        (ecnMayMarkReady_of_same hst1 hiss1 hmax1) (fun hm => by rw [hproto]; exact hm)
       tw_no_handoff := twNoHandoff_of_same old.2.1.tw_no_handoff hst1
         (by rw [hfh1, hdef])
       challenge_sync := by

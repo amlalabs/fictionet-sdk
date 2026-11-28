@@ -1615,7 +1615,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (fun _ _ => nofun))
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-      hag [.icmp t ie] hlog (by rw [hproto]; exact id)
+      hag [.icmp t ie] hlog
+      (TcpLayerTopRowReads.ecnMayMarkReady_of_same (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
+      (by rw [hproto]; exact id)
       (fun old st => TcpLayerTopRowReads.synSent_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
         (by rw [hag, hproto]; exact id) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])

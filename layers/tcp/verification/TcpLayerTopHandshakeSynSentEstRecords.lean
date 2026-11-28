@@ -464,7 +464,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       show after.incarnation.ecn.ece_owed = false
       rw [h.ecn]
       exact fresh.ece_clear
-    · intro _ _ hon
+    · intro _ _ _ hon
       show ecnMayMark (synAckInc inc a' x m rtt cg urg).proto = true
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
       exact synAck_ecnMayMark hm hst fresh.ecn_off h hon hnp hact hsyn hflags oursNe

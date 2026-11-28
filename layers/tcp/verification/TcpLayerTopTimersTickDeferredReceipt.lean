@@ -4264,6 +4264,8 @@ private theorem deferred_backoff_rowRecords
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 hwf.state hwf.keep_alive_ms
       hwf.probes_unanswered (congrArg (·.ecn) hwf.agreed) g_ecn_ece handoff hnow1 hwf.challenge
       hag _ hent0
+      (TcpLayerTopRowReads.ecnMayMarkReady_of_same hwf.state
+        (congrArg (·.iss) hwf.send) (congrArg (·.max) hwf.send))
       (by rw [hproto]; exact id)
       (fun hold_ss hss => by
         have hss0 : row.state = .SynSent := hwf.state ▸ hss

@@ -3374,7 +3374,6 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hecn_mark : row'.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32) :
     RowReads
@@ -3412,7 +3411,11 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     { ka_off_probes := kaOffProbes_of_zero hprb0
       tw_probes_zero := twProbesZero_of_not_tw (by change row'.state ≠ .TimeWait; rw [hst]; exact conn.State.noConfusion)
       ecn_off_quiet := fun _ hoff => hece_off hoff
-      ecn_may_mark := fun _ _ hon => hecn_mark hon
+      ecn_may_mark := fun _ _ ready _ => by
+        have sent := ready hst
+        change row'.send.iss.val < row'.send.max.val at sent
+        rw [hiss, hmax] at sent
+        exact (Nat.lt_irrefl _ sent).elim
       tw_no_handoff := twNoHandoff_of_not_tw (by change row'.state ≠ .TimeWait; rw [hst]; exact conn.State.noConfusion)
       challenge_sync := challengeSync_of_zero hchal_win hchal_cnt
       syn_sent := synSent_of_not_synSent (by change row'.state ≠ .SynSent; rw [hst]; exact conn.State.noConfusion)
@@ -3457,13 +3460,12 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hecn_mark : row'.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32) :
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hprobe_seen hproto' hece_off hecn_mark hchal_win hchal_cnt,
+   rowReads_accept_syn laws hlis hacc hprobe_seen hproto' hece_off hchal_win hchal_cnt,
    rowPathCong_accept_syn laws hacc hproto',
    rowSackCong_accept_syn hacc⟩
 
@@ -3485,7 +3487,6 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hecn_mark : row'.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32) :
     LastRecords (runsLaw laws)
@@ -3501,7 +3502,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       _, hro_eq, _⟩ := acceptedFacts
   exact LastRecords.snoc
     (rowRecords_accept_syn hlis hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
-      hecn_mark hchal_win hchal_cnt)
+      hchal_win hchal_cnt)
     (SavedEst.of_not_from_tw (by
       change row'.reopen.from_tw = false
       rw [hro_eq]; exact hftw))
@@ -3535,7 +3536,6 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hecn_mark : row'.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32) :
     RecordsInv laws s' cs' := by
@@ -3561,7 +3561,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
   rw [hid, hcs'_nm]
   exact lastRecords_accept_syn hlis hftw hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
-    hece_off hecn_mark hchal_win hchal_cnt
+    hece_off hchal_win hchal_cnt
 
 /-! ## Non-process-drop (`SYN-SENT` `dropSilent`) records preservation -/
 
@@ -3694,7 +3694,8 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     simp [TcpProtoSpec.owedStep, hact, hd, settleOwed_of_not_process _ hnot]
   have notSynRecv : ({ row with now := eff, owes := ow } : conn.Conn Bf Rn).state ≠ .SynReceived := by
     change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion
-  exact old.of_same rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m] hlog
+  exact old.of_same (row' := { row with now := eff, owes := ow })
+    rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m] hlog id
     (fun hm => by
       rw [hproto]
       have hnc : crossingSynAck inc.proto x = false := by

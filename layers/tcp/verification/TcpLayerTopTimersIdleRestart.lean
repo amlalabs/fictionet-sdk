@@ -3988,7 +3988,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
-          [.congestion s.clock.val cv] hent' (by rw [hproto']; exact id)
+          [.congestion s.clock.val cv] hent'
+          (TcpLayerTopRowReads.ecnMayMarkReady_of_same hframe.state (congrArg (·.iss) hframe.send) (congrArg (·.max) hframe.send))
+          (by rw [hproto']; exact id)
           (fun _ hs_ss => by rw [hframe.state] at hs_ss; exact (noSs hs_ss).elim)
           (fun hp hft => by
             rw [hproto', hagr']

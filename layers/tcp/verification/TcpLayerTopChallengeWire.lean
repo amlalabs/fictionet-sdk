@@ -185,7 +185,8 @@ theorem challengeTriple_bumped_of_rowReads
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
     RowReads { row with now := now' } inc :=
-  reads.of_same (row' := { row with now := now' }) rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
+  reads.of_same (row' := { row with now := now' }) rfl rfl rfl rfl rfl rfl hle rfl rfl []
+    (List.append_nil _).symm id id
     (fun old st => TcpLayerTopRowReads.synSent_of_same (row' := { row with now := now' })
       old rfl rfl rfl rfl rfl rfl rfl id rfl rfl hle rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
