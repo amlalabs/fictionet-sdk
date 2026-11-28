@@ -37,6 +37,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
+open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
@@ -5233,8 +5234,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after ∧
       SlotSome mem s'' at_ row' ∧
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
-      row' = { after with incarnation.send_cold :=
-        { after.incarnation.send_cold with timer_resent_end := row.send_cold.timer_resent_end } } ∧
+      row' = unsentAfterSent row after ∧
       s''.clock = TcpLayerTopTimersChosen.effNow s' now ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
@@ -5313,9 +5313,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrows_s1, ht_row, hn_row] at hread_mut
   obtain rfl := ok_inj hread_mut
-  let row' : conn.Conn Bf Rn :=
-    { after with incarnation.send_cold :=
-      { after.incarnation.send_cold with timer_resent_end := row.send_cold.timer_resent_end } }
+  let row' := unsentAfterSent row after
   let t_back := back (some row')
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s1.rows at_ row back hmut row'
   have hcnt_ok : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows = ok n_slot := hn_cnt
@@ -5340,12 +5338,10 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     rw [hprep_s1]
     have heff_ref : TcpLayerTopTimersChosen.effNow s_ref now = TcpLayerTopTimersChosen.effNow s' now := rfl
     simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref, hsent, hnext_ok]
-    have hrow'_eta : ({ after with incarnation := { after.incarnation with send_cold :=
-        { after.incarnation.send_cold with timer_resent_end := row.incarnation.send_cold.timer_resent_end } } } :
-        conn.Conn Bf Rn) = row' := rfl
+    have hrow'_eta : unsentAfterSent row after = row' := rfl
     have hcnt_back_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
         ok n_slot := hcnt_t
-    simp only [hrow'_eta, hcnt_back_eq, bind_ok]
+    simp only [refused_after_sent_eq, hrow'_eta, hcnt_back_eq, bind_ok]
     dsimp only [s'', t_back]
     rw [hclk_s1]
     split <;> simp only [hbuilt_s1]
@@ -6141,8 +6137,7 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
-    (hrow'_eq : row' = { after with incarnation.send_cold :=
-      { after.incarnation.send_cold with timer_resent_end := row.send_cold.timer_resent_end } })
+    (hrow'_eq : row' = unsentAfterSent row after)
     (hslot' : SlotSome mem s'' at_ row')
     (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
     (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
@@ -6726,8 +6721,7 @@ theorem timerRowUnsent_of_cond
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after →
       SlotSome mem s'' at_ row' →
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq →
-      row' = { after with incarnation.send_cold :=
-        { after.incarnation.send_cold with timer_resent_end := row.send_cold.timer_resent_end } } →
+      row' = unsentAfterSent row after →
       s''.clock = TcpLayerTopTimersChosen.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →
