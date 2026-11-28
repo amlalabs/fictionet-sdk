@@ -226,17 +226,17 @@ theorem arrive_open_syn_received_total (c : conn.Conn B E) (seg : arrive.Seg)
     | Active =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
         rebind_opened c state .Active opened]
-      obtain ⟨due, _, select⟩ := TcpLayerArrive.crossing_challenged_eq bR bM eR eM c seg
-      have mark : ∃ row, arrive.Conn.crossing_syn_ack_challenged bR bM eR eM c seg = ok row := by
-        rw [select]
+      obtain ⟨row1, run1, frame, _⟩ := TcpLayerTopDataArriveAck.conn_owe_challenge_ack_spec bR bM eR eM c
+      rw [run1, bind_ok]
+      split
+      · rw [TcpLayerArrive.has_ack, bind_ok]
         split
-        · obtain ⟨row, run, _⟩ := TcpLayerArrive.crossing_arrived_run bR bM eR eM c seg issBound
-          exact ⟨row, run⟩
-        · exact ⟨c, rfl⟩
-      obtain ⟨marked, markRun⟩ := mark
-      obtain ⟨row, run, _, _⟩ := TcpLayerTopDataArriveAck.conn_owe_challenge_ack_spec bR bM eR eM marked
-      rw [markRun, bind_ok, run, bind_ok]
-      split <;> exact ⟨_, rfl⟩
+        · have bound : row1.incarnation.send.iss.val < 2 ^ 62 := by rw [frame]; exact issBound
+          obtain ⟨row, run, _⟩ := TcpLayerArrive.crossing_arrived_run bR bM eR eM row1 seg bound
+          rw [run, bind_ok]
+          exact ⟨_, rfl⟩
+        · exact ⟨_, rfl⟩
+      · exact ⟨_, rfl⟩
     | Passive =>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, rebind_opened c state .Passive opened]
       obtain ⟨_, row, _, run, _⟩ := TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM c

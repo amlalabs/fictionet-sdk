@@ -303,6 +303,26 @@ impl Stack {
         }
     }
 
+    /// IP refused the TCP segment to `destination` with `why`. A segment
+    /// larger than the path to its destination goes to TCP with the path's
+    /// MTU, so TCP cuts the segment to it (RFC 1191 section 6.4, RFC 8201
+    /// section 5.4); any other refusal is TCP's `unsent`.
+    #[cold]
+    #[inline(never)]
+    fn tcp_unsent<M: TcpMemory>(
+        &self,
+        tcp: &mut Tcp<M>,
+        now: u64,
+        why: SendRefusal,
+        destination: Address,
+    ) {
+        if matches!(why, SendRefusal::TooLarge) {
+            tcp.too_large_chosen(now, self.path_mtu(&destination));
+        } else {
+            tcp.unsent(now, why);
+        }
+    }
+
     /// Prepares one TCP segment on a bare IP medium (single straight-line step).
     #[allow(
         clippy::inline_always,
@@ -329,7 +349,7 @@ impl Stack {
                 TcpIpStep::None
             }
             Sending::Never(why) => {
-                tcp.unsent(now, why);
+                self.tcp_unsent(tcp, now, why, unit.requested.destination);
                 TcpIpStep::Retry
             }
         }
@@ -371,7 +391,7 @@ impl Stack {
                 return TcpEthStep::None;
             }
             Sending::Never(why) => {
-                tcp.unsent(now, why);
+                self.tcp_unsent(tcp, now, why, unit.requested.destination);
                 return TcpEthStep::Retry;
             }
         };

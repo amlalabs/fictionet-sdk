@@ -109,7 +109,7 @@ variable {Bf Rn : Type}
 
 /-- The parts of the row the step changes. -/
 def crossingChanged : List Part :=
-  [.agreed, .ackOwed, .tsRecent, .recvColdTs, .congestion, .karn]
+  [.agreed, .ackOwed, .tsRecent, .recvColdTs, .congestion, .karn, .crossing]
 
 theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : row.now.val ≤ eff.val) :
     ∀ p, p ∉ crossingChanged → p.Same row (finalRow row eff k) := by
@@ -134,7 +134,8 @@ theorem crossingNeeds_eq :
       [.no_owed_rst, .syn_recv_passive, .syn_recv_listen_carried, .agreed_scaling_sync,
         .unsent_syn_no_syns, .agreed_sync, .our_syns_ws, .ts_sync, .cong_sync, .ecn_sync,
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
-        .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers] := by
+        .ack_allowance_sync, .retrans_sync, .last_send_rto, .karn_sync, .crossing_offers,
+        .syn_recv_crossing_offer] := by
   decide
 
 end
@@ -680,7 +681,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rw [crossingNeeds_eq] at hmem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state
   · exact f_syn_recv_listen_carried hm F.state hpass
@@ -700,6 +701,8 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
   · exact f_crossing_offers L hm F hest (fun h => (hfresh h).2.2.2.2.2.2)
+  · intro _ hcr
+    exact (hcr rfl).elim
 
 end
 
