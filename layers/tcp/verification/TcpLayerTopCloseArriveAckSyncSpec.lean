@@ -1526,7 +1526,8 @@ private theorem accept_ack_stage_core
       · obtain ⟨timer, state⟩ := h2_off (Bool.eq_false_iff.mpr seen)
         change ecn2.timer_hold = true at held
         change tm2.retransmit = seq.FAR at far
-        exact Or.inl ⟨by rw [← state]; exact held, timer.symm.trans far⟩
+        have sameDeadline := congrArg conn.Timers.retransmit timer
+        exact Or.inl ⟨by rw [← state]; exact held, sameDeadline.symm.trans far⟩
     have stageArmed (adv : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val) :
         AckRtoArmed c self6 := by
       unfold AckRtoArmed
