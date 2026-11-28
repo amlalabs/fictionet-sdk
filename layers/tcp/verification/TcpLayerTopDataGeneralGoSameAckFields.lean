@@ -1469,14 +1469,17 @@ reaction `rs`, from the run's row facts: either the reaction records no
 `cwndReduced` and the row keeps `cwr_owed` and `reduced_until`, or the
 reaction ends with `cwndReduced` and the row owes CWR with `reduced_until` at
 SND.MAX (RFC 3168 section 6.1.2). `hfloor` is the run's reset of the
-retransmission timer on an ECN-Echo at one segment. -/
+retransmission timer on an ECN-Echo at one segment. The old log need not be
+established: one that is not has no congestion record (`hcongL`), so the
+ECN-Echo timer clause holds vacuously at the arrival. -/
 theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hntw : c.state ≠ .TimeWait)
-    (hestL : established inc.agreed inc.proto = true)
-    (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hcongL : established inc.agreed inc.proto = false → congestionNow (entries inc.log) = none)
+    (hestL1 : established inc.agreed inc.proto = true →
+      established inc.agreed (inc.proto ++ [.received x]) = true)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
     (hun : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       (sndState inc.agreed inc.proto).una)
@@ -1606,6 +1609,12 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             entries inc.log := List.take_left' rfl
         rw [htake] at hmay hred hcv
         rw [hproj] at hmay
+        -- an old log with a congestion record is established
+        have hestL : established inc.agreed inc.proto = true := by
+          cases hE : established inc.agreed inc.proto
+          · rw [hcongL hE] at hcv; cases hcv
+          · rfl
+        have hestL1' := hestL1 hestL
         have hon : c.agreed.ecn = .On := o2 hmay
         have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
             c.send.max.val ≤ c.ecn.reduced_until.val) := by
@@ -1632,7 +1641,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             show entries inc.log ++ Entry.received x m :: List.take k rs =
               (entries inc.log ++ [Entry.received x m]) ++ List.take k rs by simp]
           rw [(rto_append_quiet _ _ _ _ (by
-              rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received, hproj]; exact hestL1)
+              rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received, hproj]; exact hestL1')
             (fun e he => hrs e (List.mem_of_mem_take he))).1]
           rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _
             (by rw [hproj]; exact hestL) trivial]
@@ -1707,7 +1716,8 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       c'.ecn.timer_hold = true ∧
         (c.now.val : Rat) + (c.rtt.rto.val : Rat) ≤ (c'.timers.retransmit.val : Rat)) :
     Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
-  exact same_ack_ecn_sync_open hm hft (by rw [hest]; intro h; cases h) hestL hestL1 hact hsynx hun
+  exact same_ack_ecn_sync_open hm hft (by rw [hest]; intro h; cases h)
+    (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1) hact hsynx hun
     hxt hrs hagr huna hmax hece hoff hcase hhold (fun _ => hmono) (fun _ => h8) (fun _ => hfloor)
 
 #print axioms same_ack_ecn_sync
