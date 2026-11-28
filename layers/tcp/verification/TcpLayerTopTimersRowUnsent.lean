@@ -610,13 +610,12 @@ theorem hostLinkMtuZero_unsent_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Memor
     obtain ⟨cnt, _, h⟩ := bind_ok_inv h
     split at h <;> (obtain rfl := ok_inj h; exact hz1)
 
-theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {mtu : U32}
     (hz : HostLinkMtuZero s)
-    (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok s') :
+    (h : Tcp.too_large_chosen mem s now mtu = ok s') :
     HostLinkMtuZero s' := by
-  change Tcp.refused_chosen mem s now = ok s' at h
-  unfold Tcp.refused_chosen at h
+  unfold Tcp.too_large_chosen at h
   cases hprep : s.prepared with
   | Nothing => rw [hprep] at h; exact hostLinkMtuZero_unsent_chosen mem hz h
   | Reset => rw [hprep] at h; exact hostLinkMtuZero_unsent_chosen mem hz h
@@ -630,27 +629,26 @@ theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
       exact hostLinkMtuZero_unsent_chosen mem (s := _) (by exact hz) h
     | some c =>
       dsimp only at h
-      obtain ⟨⟨i, i1, n, mtu⟩, hm, h⟩ := bind_ok_inv h
-      have hi_eq : (i, i1) = s.link_mtu := by
-        cases hnet : c.incarnation.ends.network with
-        | V4 l r =>
-          rw [hnet] at hm; simp only [bind_ok] at hm
-          have h1 := ok_inj hm
-          have h1a := (Prod.mk.inj h1).1
-          have h1b := (Prod.mk.inj (Prod.mk.inj h1).2).1
-          exact Prod.ext h1a.symm h1b.symm
-        | V6 l r =>
-          rw [hnet] at hm; simp only [bind_ok] at hm
-          have h1 := ok_inj hm
-          have h1a := (Prod.mk.inj h1).1
-          have h1b := (Prod.mk.inj (Prod.mk.inj h1).2).1
-          exact Prod.ext h1a.symm h1b.symm
-      simp only [uncurry_apply_pair] at h
       obtain ⟨c1, _, h⟩ := bind_ok_inv h
       split at h
       · obtain rfl := ok_inj h
-        unfold HostLinkMtuZero; exact hi_eq.trans hz
-      · exact hostLinkMtuZero_unsent_chosen mem (by unfold HostLinkMtuZero; exact hi_eq.trans hz) h
+        exact hz
+      · exact hostLinkMtuZero_unsent_chosen mem (s := _) (by exact hz) h
+
+theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
+    (hz : HostLinkMtuZero s)
+    (h : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok s') :
+    HostLinkMtuZero s' := by
+  change Tcp.refused_chosen mem s now = ok s' at h
+  unfold Tcp.refused_chosen at h
+  cases hprep : s.prepared with
+  | Nothing => rw [hprep] at h; exact hostLinkMtuZero_unsent_chosen mem hz h
+  | Reset => rw [hprep] at h; exact hostLinkMtuZero_unsent_chosen mem hz h
+  | Row at_ =>
+    rw [hprep] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    exact hostLinkMtuZero_too_large_chosen mem hz h
 
 theorem hostLinkMtuZero_emit {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
@@ -775,26 +773,13 @@ theorem refused_chosen_row_eq_unsent_chosen {M Bf Rn Rw Ow : Type}
     split
     · rename_i hj; subst hj; exact hrow.symm
     · rfl
-  · unfold Tcp.refused_chosen
-    rw [hp]
-    dsimp only
-    rw [hmut, bind_ok]
-    simp only [uncurry_apply_pair]
-    have hrow_id : ∀ n, n = row.incarnation.ends.network →
-        ({ row with incarnation := { row.incarnation with
-            ends := { row.incarnation.ends with network := n } } } :
-          conn.Conn Bf Rn) = row := by
-      intro n hn; cases row; simp [hn]
+  · unfold Tcp.refused_chosen Tcp.link_mtu_of Tcp.too_large_chosen
     have hnot : ¬ (row.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss) :=
       Nat.lt_irrefl _
     have hz_eq : s.link_mtu = (0#u32, 0#u32) := hz
-    have hs_eq : ({ s with rows := back (some row), prepared := Prepared.Row at_, link_mtu := (0#u32, 0#u32) } :
-        Tcp M Bf Rn Rw Ow) = { s with rows := back (some row) } := by
-      cases s; dsimp only at hp hz_eq; rw [hp, hz_eq]
-    rw [hz_eq]
     cases hnet : row.incarnation.ends.network <;>
-      simp only [hnet, bind_ok, uncurry_apply_pair, hrow_id _ hnet.symm, path_mtu_zero_noop,
-        hnot, ↓reduceIte, hs_eq]
+      simp only [hp, hrow, hmut, hnet, hz_eq, bind_ok, uncurry_apply_pair, path_mtu_zero_noop,
+        hnot, ↓reduceIte]
 
 end Section1_LinkMtuZero
 
@@ -6776,6 +6761,7 @@ end Section5_TimerRowUnsent
 
 #print axioms hostLinkMtuZero_new
 #print axioms hostLinkMtuZero_prepare
+#print axioms hostLinkMtuZero_too_large_chosen
 #print axioms hostLinkMtuZero_unsent
 #print axioms refused_chosen_row_eq_unsent_chosen
 #print axioms prepare_row_origin
