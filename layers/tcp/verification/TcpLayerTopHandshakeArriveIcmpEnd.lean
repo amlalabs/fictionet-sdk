@@ -4886,7 +4886,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             exact o0.syn_prefix_sync _ (List.prefix_refl _) o ho
         una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_same hrec0.una_since_far
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
-          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) }
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩ }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
@@ -4994,6 +4996,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         intro st
         have h := hold st
         exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero⟩)
+      (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+        (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -6939,11 +6944,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               refine ⟨TcpLayerTopTimersTickRtoRmiLog.sndState_append_nonTxRx
                                 _ _ _ noIo, ?_⟩
                               intro y outstandingOld
-                              obtain ⟨_, stalled, probes, _⟩ :=
+                              obtain ⟨_, stalled, _, _⟩ :=
                                 TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
                                   incPath.agreed y t suffix (entries incPath.log) quietStall
                                   outstandingOld
-                              exact ⟨stalled, probes, fun k =>
+                              exact ⟨stalled,
+                                TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
+                                  incPath.agreed y suffix (entries incPath.log) quietStall
+                                  outstandingOld, fun k =>
                                 TcpLayerTopTimersTickRtoRmiLog.sameStall_append
                                   _ _ _ _ k noIo⟩
                           have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
@@ -7020,12 +7028,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               change outstanding (sndState incPath.agreed incPath.proto) y = true
                               exact TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [iss]; rfl)
                                 una sentMax inFlight flightBound
-                            obtain ⟨_, stall, probes, _⟩ :=
+                            obtain ⟨_, stall, _, _⟩ :=
                               TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
                                 incPath.agreed y t suffix (entries incPath.log) quietStall onFlight
+                            have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
+                              incPath.agreed y suffix (entries incPath.log) quietStall onFlight
                             obtain ⟨oldStall, since, probe, report⟩ := matchedPath.retrans_sync four inFlight
                             refine ⟨stall.trans oldStall, since,
-                              fun zero => (congrArg Prod.snd probes).trans (probe zero), ?_⟩
+                              fun zero => probes.trans (probe zero), ?_⟩
                             intro advised enabled
                             have reportsKept : reportsOn tcpEndpointConfig (entries incPath.log ++ suffix) =
                                 reportsOn tcpEndpointConfig (entries incPath.log) := by

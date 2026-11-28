@@ -749,7 +749,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (Or.inr (Or.inl hin))
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm)
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
-    hce_back (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
+    (fun h0 _ => hce_back h0) (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 
 /-- The urgent report from the actual text stage, carried through the final
 write to `owes`, with the endpoint meaning of its exact remaining count: the
@@ -3562,7 +3562,6 @@ theorem tsSync_snoc_open_untaken (a : Agreed) (p : List Event) {c c3 : conn.Conn
   obtain ⟨-, tc', htc', hlas', -, -, hrec_f⟩ :=
     TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
       hrst hvalid_imp hinv'
-  dsimp only at hrec_f
   obtain ⟨hf1, hf2, hf3⟩ := hrec_f (by rw [hinw, hout]; cases x.d.tsVal <;> simp)
   refine ⟨tc', htc', by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩
   intro h0

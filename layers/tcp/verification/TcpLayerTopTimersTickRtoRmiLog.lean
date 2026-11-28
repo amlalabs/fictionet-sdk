@@ -643,6 +643,15 @@ theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat
     rw [show xs ++ e :: ys = (xs ++ [e]) ++ ys by simp]
     exact ⟨g1.trans h1, g2.trans h2, g3.trans h3, fun th hit => g5 th (h5 th hit)⟩
 
+/-- Entries that keep the selected stall keep the probe clock of an outstanding
+position (`rtoProbeSince`: the deferred origin and the probe count are kept). -/
+theorem rtoProbeSince_append_quiet (a : Agreed) (y : UInt32) (ys xs : List (Entry M))
+    (h : ∀ e ∈ ys, StallQuiet e) (hout : outstanding (sndState a (proj xs)) y = true) :
+    rtoProbeSince a (xs ++ ys) y = rtoProbeSince a xs y :=
+  TcpLayerTopInv.rtoProbeSince_append_keep a xs ys y
+    (fun e he => ⟨(h e he).1.2.1, (h e he).2.2.2, (h e he).2.2.1⟩)
+    (stall_append TcpProtoSpec.HostCalls.tcpEndpointConfig a y 0 ys xs h hout).2.2.1
+
 theorem sndState_take_append (a : Agreed) (tr ys : List (Entry M)) (hys : ∀ e ∈ ys, IsNonWireTxRx e)
     (l : Nat) (hl : tr.length ≤ l) :
     sndState a (proj ((tr ++ ys).take l)) = sndState a (proj tr) := by

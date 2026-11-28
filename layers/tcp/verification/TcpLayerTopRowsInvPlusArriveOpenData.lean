@@ -15,6 +15,7 @@ import TcpLayerTopCloseArriveDue
 import TcpLayerTopDataTakeFast
 import TcpLayerTopChallengeWire
 import TcpLayerTopRowDeferredOriginRx
+import TcpLayerTopCloseArriveDeferredControl
 
 /-! # Carried open-data arrival leaf over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveOpenData`)
 
@@ -54,8 +55,8 @@ for both `FIN = false` and `FIN = true`, and both `CE = false` and `CE = true`):
      `openData_classified_step_records`.
 
 5. **Section 5 — Minimal residual bundle & drop-in `arrive_openData_plus`:**
-   * `OpenDataArriveResidual`: the two open parts, `deferredControl` (deferred-R2 control
-     on a full reset ring) and `goRecords` (`OpenGoRowRecords`).
+   * `OpenDataArriveResidual`: the open part, `goRecords` (`OpenGoRowRecords`); the
+     deferred-R2 control on a full reset ring is read from the row records.
    * `arrive_openData_plus`: drop-in discharge of `ArriveMatchedLeaves.openData`, given that
      residual, the carried prepare step, the tick core, the deferred tick receipt and the
      quiet / peer-FIN Go steps.
@@ -705,7 +706,9 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
               (old.deferred_origin four).syn_prefix_sync
           idle_probe_sync := fun four' una held o ho =>
             (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
-      una_since_far := old.una_since_far }
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -796,7 +799,8 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hack_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
@@ -3877,29 +3881,15 @@ section ResidualsAndEntry
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- The two open parts of the `openData` matched-arrival leaf (carrying `TcpTopInvPlus` /
+/-- The open part of the `openData` matched-arrival leaf (carrying `TcpTopInvPlus` /
 `RowsInvPlus` across both quiet and due arrivals, both `FIN = false` and `FIN = true`, and
-both `CE = false` and `CE = true`): the deferred-R2 control on a full reset ring, and the
-processed open row's `RowRecords` (`OpenGoRowRecords`). The prepare step, the tick core, the
+both `CE = false` and `CE = true`): the processed open row's `RowRecords`
+(`OpenGoRowRecords`). The deferred-R2 control on a full reset ring is read from the row
+records (`fourTuple_deferred_controlOnly_of_plus`); the prepare step, the tick core, the
 deferred tick receipt and the quiet / peer-FIN Go steps are parameters of
 `arrive_openData_plus`, supplied by the top theorem's own inputs. -/
 structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  deferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
-    TcpTopInvPlus mem laws config key s l h →
-    SlotSome mem s i row → IsOpenDataState row.state →
-    ClosingDeferredDue row (effNow s now) →
-    R2Hit row (effNow s now) →
-    s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-    ∀ proto dg net bytes decoded seg,
-      b = .Upward (.Transport proto dg) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      arrive.seg_of decoded (Slice.len bytes) = ok seg →
-      ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))
   goRecords : OpenGoRowRecords
 
 /-- **Drop-in `openData` matched-arrival leaf over `TcpTopInvPlus`:**
@@ -3947,14 +3937,31 @@ theorem arrive_openData_plus
     have hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
       exact ⟨hdue0.1, hdue0.2⟩
+    obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
+    have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
+      ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
+        hfind, hslot, rfl⟩
+    have four : HasFourTuple row.state := by
+      cases hs : row.state <;> rw [hs] at hopen <;> first | trivial | exact (hopen : False).elim
+    have live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait := by
+      refine ⟨fun h0 => ?_, fun h0 => ?_, fun h0 => ?_⟩ <;> rw [h0] at hopen <;> exact hopen
+    have unheldDeferred : SlotSome mem s slot row → ∀ inc,
+        (cs (slotRecordId slot row)).getLast? = some inc →
+        HasFourTuple row.state → row.send.una = row.send.max →
+        row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
+        row.retrans.first_handoff = .Deferred :=
+      fun slot0 _ last four0 idle armed hold =>
+        ((rowsPlus.recovery slot0 last).deferred_origin four0).unheld_deferred live.1 live.2.1
+          live.2.2 idle armed hold
     exact openData_due_arrive_plus now proto dg src dst net bytes decoded sy slot row hasFin
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotal now H))
       (fun _ reads rowsP => tickCore reads rowsP)
       (fun _ => deferred)
-      (fun defDue reached full =>
-        res.deferredControl now (.Upward (.Transport proto dg)) H hslot hopen defDue reached full)
+      (fun defDue _ _ =>
+        TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus
+          unheldDeferred target four defDue)
       quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
 
 end ResidualsAndEntry

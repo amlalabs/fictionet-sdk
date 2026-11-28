@@ -1108,12 +1108,20 @@ theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProc
 leaf of the `<SYN,ACK>` with URG, text or FIN
 (`TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves`), with
 the window of our SYN (`synWindowOk`) and the two `ProcRowOk` inputs above. -/
-theorem synAckTextArriveOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
+theorem synAckTextTakenOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
-    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+    TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk :=
   TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react
     TcpLayerTopHandshakeSynSentEstTextArrive.synWindowOk synAckTextProcRowOk synAckUrgProcRowOk
 
+/-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
+theorem synAckTextArriveOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
+    (synAckTextTakenOk facts react)
+
+#print axioms synAckTextTakenOk
 #print axioms synAckTextArriveOk
 
 end TcpLayerTopHandshakeSynSentEstTextProcRow

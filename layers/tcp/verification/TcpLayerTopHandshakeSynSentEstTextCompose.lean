@@ -76,7 +76,35 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem row decoded bytes
         (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
-    ArriveObl mem laws config key s l h now b
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+
+/-- `SynAckTextArriveOk` with the arrival taken over the carried relation
+(`TakenArriveOblPlus`): the textual `<SYN,ACK>` is taken, never offered. -/
+def SynAckTextTakenOk : Prop :=
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TargetsRow mem s b at_ row hasFin →
+    row.state = .SynSent → row.send.iss.val < row.send.max.val →
+    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR) →
+    (∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem row decoded bytes) →
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+
+/-- The plain arrival of a taken textual `<SYN,ACK>`. -/
+theorem synAckTextArriveOk_of_taken (taken : SynAckTextTakenOk) :
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  fun H target state sent quiet controls =>
+    (TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
+      (taken H target state sent quiet controls)).toArriveObl
 
 /-! ## The leaves -/
 
@@ -168,7 +196,7 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
     (procRow : SynAckTextProcRowOk)
     (finZero : SynAckLeafArriveOk finZeroLeaf) (urgText : SynAckLeafArriveOk urgTextLeaf)
     (urgZero : SynAckLeafArriveOk urgZeroLeaf) (urgFin : SynAckLeafArriveOk urgFinLeaf) :
-    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk := by
+    SynAckTextTakenOk := by
   intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
@@ -233,3 +261,4 @@ end TcpLayerTopHandshakeSynSentEstTextCompose
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.finZero_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.leaf_cases
 #print axioms TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of
+#print axioms TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken

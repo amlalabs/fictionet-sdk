@@ -2365,9 +2365,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       fun y => lastSend_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv y⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
-    obtain ⟨_, hstall, hprobes, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+    obtain ⟨_, hstall, _, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
       inc.agreed y t es (entries inc.log) hstall_q hout
-    exact ⟨hstall, hprobes, fun k hss =>
+    exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) hstall_q hout, fun k hss =>
       TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
   case pfx => exact ⟨es, rfl⟩
   case ecnF =>
@@ -3242,7 +3243,10 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.retrans]) hagr' hent' hquiet_rec)
           (fun oldSince => oldSince.of_same (by rw [hframe.state]; exact id) (by rw [hframe.send])
             (by rw [hframe.send]) (by rw [hframe.retrans]) (by rw [hframe.retrans])
-            (by rw [hframe.eq])),
+            (by rw [hframe.eq]))
+          (fun oldCover => TcpLayerTopRowRecovery.flightCover_of_same oldCover
+            (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
+            ⟨_, hent'⟩),
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
@@ -3279,7 +3283,9 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun old => TcpLayerTopRowReads.seatReads_of_same old hframe.state
             (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.eq])
             (by rw [hframe.retrans]))
-          (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr)),
+          (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
+          (fun old => TcpLayerTopRowReads.rtoArmed_of_frame old hframe.state hframe.send
+            hframe.ecn hframe.timers hframe.rtt (by rw [hframe.now])),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])
