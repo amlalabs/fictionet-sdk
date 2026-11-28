@@ -413,7 +413,6 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (v := (heardRow.incarnation.congestion.recovery,
       decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
   · cases heardRow.incarnation.congestion.recovery <;> rfl
-  dsimp only
   refine (bind_eq_of_ok hagree).trans ?_
   simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok]
@@ -431,7 +430,6 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
         | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
         | (intro hh; rcases hh with hh | hh <;> omega)
   refine (bind_eq_of_ok hmasked).trans ?_
-  simp only [accepts, ↓reduceIte]
   refine (bind_eq_of_ok (v := ack) hack1).trans ?_
   refine (bind_eq_of_ok (v := next) ?_).trans ?_
   · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]
