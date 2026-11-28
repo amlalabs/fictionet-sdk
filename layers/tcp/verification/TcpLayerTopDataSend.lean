@@ -1548,8 +1548,8 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                 (by rw [hrow'_eq]; exact hnow_mono))
                 (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
-                  ⟨by rw [hrow'_eq]; rfl, by rw [hrow'_eq]; rfl, by rw [hrow'_eq]; rfl,
-                   by rw [hrow'_eq]; rfl, by rw [hrow'_eq]; rfl, by rw [hrow'_eq]; rfl⟩
+                  ⟨by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq],
+                   by rw [hrow'_eq], by rw [hrow'_eq], by rw [hrow'_eq]⟩
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
                   (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
