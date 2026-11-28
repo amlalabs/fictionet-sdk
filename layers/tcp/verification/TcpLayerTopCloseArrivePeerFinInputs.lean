@@ -632,7 +632,7 @@ theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR
     (Or.inr (Or.inr (Or.inr (Or.inl hcw)))) (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   exact go_snd_sync_open (bufLaw laws) (runsLaw laws) env hmatch0 hft
-    (by rw [hcw]; intro h; cases h) hsa hshift hseg hsyn hack hxa hact hgo hsend
+    (by rw [hcw]; intro h; cases h) (Or.inl hsa) hshift hseg hsyn hack hxa hact hgo hsend
 
 /-- Discharged structural, row, and `DueInv` readiness clauses of `ProcRowOk` for a
 `CloseWait` duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
@@ -1162,7 +1162,7 @@ theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6
     (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   exact go_snd_sync_open (bufLaw laws) (runsLaw laws) env hmatch0 hft
-    (open_data_state_ne hopen).2.1 hsa hshift hseg hsyn hack hxa hact hgo hsend
+    (open_data_state_ne hopen).2.1 (Or.inl hsa) hshift hseg hsyn hack hxa hact hgo hsend
 
 /-- Helper: on `Established` bare in-order `<FIN>`, `c'.state = .CloseWait`, `c'.ack_owed = true`,
 `c'.owes = true`, and `FinTailKeep c2 c'` hold without needing `TcpTopRel` or `HostReads`. -/
