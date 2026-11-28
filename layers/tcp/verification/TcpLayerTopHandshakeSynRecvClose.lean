@@ -5,6 +5,7 @@ import TcpLayerTopHandshakeSynRecvEndNextArrive
 import TcpLayerTopCloseSpec
 import TcpLayerTopHandshakeSynRecvEndNextListenSlot
 import TcpLayerTopHandshakeSynRecvEndNextRel
+import TcpLayerTopTimersTickFrameRe
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival when another row listens: the `TcpTopRel` step
 
@@ -37,6 +38,155 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClose
+
+
+open TcpLayerTopTimersTickFrame (SlotUpdate) in
+open TcpLayerTopTimersTickFrameRe (IncFacts) in
+open TcpLayerTopTimersTickLogParts (ClosedIncOk) in
+open TcpLayerTopTimersTickSlot (SlotInv) in
+open TcpLayerTopTimersTickReads (tickTag) in
+/-- A positive abandoned SEND report is carried through the actual settled
+slot, for either disposition of the passive listener. -/
+theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
+    {row after : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (oldSlot : SlotSome mem s slot row) (state : row.state = .SynReceived)
+    (update : SlotUpdate mem { s with clock := s'.clock } s' slot after)
+    (arrivalClock : s'.clock.val = max now.val s.clock.val) (stamp : x.t = s'.clock.val)
+    (reportFlag : s'.reports_owed = (after.reports.pending || s.reports_owed))
+    (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
+    (generation : after.generation = row.generation) (ends : after.ends = row.ends)
+    (bound : after.bound = row.bound) (reset : after.reset = row.reset)
+    (deferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (settled : after.state = .Listen ∨ after.state = .Closed)
+    (free : after.state = .Listen → ∀ j r, j ≠ slot → SlotSome mem s j r →
+      r.state = .Listen → after.ends.local_port = r.ends.local_port →
+      bounds_overlap after.bound r.bound = ok false ∧ bounds_overlap r.bound after.bound = ok false)
+    (nonempty : 0 < row.send_buffer.len.val)
+    (reports : after.reports = { row.reports with
+      abandoned := core.num.U64.saturating_add row.reports.abandoned
+        (UScalar.cast .U64 row.send_buffer.len), pending := true })
+    (lower : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    {cs' : Nat → List (Inc Msg)} {endedInc nextInc : Inc Msg}
+    (histories :
+      let nm := slotRecordId slot row
+      let report := Report.abandoned after.reports.abandoned.val
+      let es := [endEv nm inc.pair x m, .queueReport nm x.t report]
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      (∀ n, n ≠ nm → cs' n = cs n) ∧
+      (∀ c ∈ cs' nm, c ∈ (cs nm).dropLast ∨ c = endedInc ∨ c = nextInc) ∧
+      IncFacts endedInc ∧ IncFacts nextInc ∧
+      SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
+      ClosedIncOk config key (l ++ es) nm endedInc ∧
+      (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after nextInc) ∧
+      (after.state = .Closed → ClosedIncOk config key (l ++ es) nm nextInc))
+    (olderEnded :
+      let es := [endEv (slotRecordId slot row) inc.pair x m,
+        .queueReport (slotRecordId slot row) x.t (.abandoned after.reports.abandoned.val)]
+      ∀ n c, ClosedIncOk config key l n c → n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
+        Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) → Uniq.SynsWsConsistent c.proto →
+        (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
+          t ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es)) →
+        ClosedIncOk config key (l ++ es) n c) :
+    let nm := slotRecordId slot row
+    let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
+    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es := by
+  intro nm es
+  let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
+    tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
+  let form := tcpHostForm config.receive_bytes key
+  have clk : s.clock.val ≤ s'.clock.val := by rw [arrivalClock]; exact Nat.le_max_right _ _
+  have time : ∀ e ∈ es, e.time = some s'.clock.val := by
+    intro e present
+    change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
+    simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at present
+    rcases present with rfl | rfl <;> exact congrArg some stamp
+  have latest : form.latest (l ++ es) = s'.clock.val := by
+    rw [Machines.Calls.latest_append, ← rel.clock_inv.clock_eq]
+    change max s.clock.val (max x.t (max x.t 0)) = s'.clock.val
+    rw [stamp, Nat.max_zero, Nat.max_self, Nat.max_eq_right clk]
+  have reportPending : after.reports.pending = true := by rw [reports]
+  have flag : s'.reports_owed = true := by rw [reportFlag, reportPending]; rfl
+  have positive : 0 < after.reports.abandoned.val := by
+    rw [reports]
+    exact nonempty.trans_le (TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue row)
+  have reported : after.reports = { row.reports with abandoned := after.reports.abandoned, pending := true } := by
+    rw [show after.reports.abandoned =
+      core.num.U64.saturating_add row.reports.abandoned (UScalar.cast .U64 row.send_buffer.len) from
+        congrArg conn.Reports.abandoned reports]
+    exact reports
+  have pend : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
+    rw [reportPending]
+    refine ⟨fun _ => ?_, fun _ => rfl⟩
+    have same : rowPendingReports after =
+        rowPendingReports { row with
+          reports := { row.reports with
+            abandoned := after.reports.abandoned
+            pending := true } } := by
+      unfold rowPendingReports
+      rw [reported]
+    have member : .abandoned after.reports.abandoned.val ∈ rowPendingReports after := by
+      rw [same, TcpLayerTopHandshakeSynRecvEndNextListenSlot.rowPendingReports_replace_abandoned row _ positive]
+      exact Or.inl rfl
+    intro empty
+    rw [empty] at member
+    cases member
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) := by
+    apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
+    intro e present t feedback impossible
+    change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
+    simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at present
+    rcases present with rfl | rfl <;> cases impossible
+  have keep : form.Allowed (l ++ es) → Kept form tcpReading (l ++ es) (h ++ [.below b]) := by
+    intro allowed
+    exact TcpLayerTopDataKept.kept_snoc_arrive_burst
+      (burst := [.queueReport nm x.t (.abandoned after.reports.abandoned.val)]) rel.kept b nm inc.pair x m
+      lower rfl rfl rfl rfl allowed
+  have out := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_arrival_clock
+    (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc) rel reads rows notBefore due oldSlot update clk latest
+    (fun _ => flag) adviceFlag generation ends bound reset (by rw [state]; trivial)
+    (settled.imp_right Or.inr) free (fun _ impossible => (impossible deferred).elim) rfl
+    (by
+      intro n tag t member
+      change HostEv.conn n tag ∈ toHostLog es at member
+      simp only [es, endEv, toHostLog, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false,
+        HostEv.conn.injEq] at member
+      rcases member with h | h
+      · rw [h.2]
+        nofun
+      · rw [h.2]
+        nofun)
+    (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,
+        List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl)
+    (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,
+        List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> exact congrArg some stamp)
+    time
+    (by
+      intro st e member
+      change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at member
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> rfl)
+    (by
+      intro prs before nodup own
+      obtain ⟨original, reader, _, _, membership⟩ := rel.host_queue.pending_reports_match
+      rw [before] at reader
+      obtain rfl := Option.some.inj reader
+      exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_passive_reset nm inc x m row after _
+        positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
+    pend histories olderEnded unmatched keep
+  have atClock : form.clock l now = s'.clock.val := by
+    change max now.val (form.latest l) = s'.clock.val
+    rw [arrivalClock, ← rel.clock_inv.clock_eq]
+  exact ⟨out.1, by rw [atClock]; exact TcpLayerTopTimersTickShared.at_of_time_list form time⟩
+
 
 private theorem cold_mask_clear_deferred_bits (cm : U8) :
     ((cm &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 ∧
