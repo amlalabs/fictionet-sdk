@@ -654,8 +654,9 @@ theorem init_recovery_budget_value_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flight una next : U64) :
     ∃ (bud : U64), arrive.Conn.init_recovery_budget iR iM eR eM c flight una next =
-      ok { c with incarnation.send_cold := { c.incarnation.send_cold with ep_seg_budget := bud,
-        ep_seg_sent := 0#u64, ep_partial := .NotYet } } ∧
+      ok { c with
+        incarnation.send_cold := { c.incarnation.send_cold with
+          ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_partial := .NotYet } } ∧
       (1 < bud.val → 0 < c.incarnation.send_cold.largest_flight_segment.val ∧
         bud.val ≤ max (((flight.val - (recoverySynLen c una next + recoveryFinLen c una next) +
           c.incarnation.send_cold.largest_flight_segment.val - 1) /
