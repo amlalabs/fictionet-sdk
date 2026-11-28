@@ -222,7 +222,7 @@ private theorem pop_no_synAck {o : List Reply} (hd : o.head? = some Reply.synAck
     (htl : Reply.synAck ∉ o.tail) :
     Reply.synAck ∉ (match o with
       | [] => []
-      | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest) := by
+      | r :: rest => if r.isAck then rest.filter (fun (q : Reply) => !q.isAck) else rest) := by
   cases o with
   | nil => simp
   | cons r rest =>
@@ -309,7 +309,7 @@ private theorem settle_eq_of_mem {a : Agreed} {p : List Event} {x : Rx} {o : Lis
   unfold settleOwed at h ⊢
   split
   · rename_i hent
-    rw [if_pos hent] at h
+    rw [ite_eq_left hent] at h
     obtain ⟨q, -, hq⟩ := List.mem_map.1 h
     cases q <;> simp [Reply.settled] at hq
   · rfl
@@ -331,9 +331,9 @@ theorem head_snoc_received {a : Agreed} {p : List Event} {x : Rx}
   unfold TcpProtoSpec.owedStep at hm ⊢
   simp only at hm ⊢
   by_cases hfl : (x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen) = true
-  · rw [if_pos hfl] at hm
+  · rw [ite_eq_left hfl] at hm
     cases hm
-  · rw [if_neg hfl] at hm ⊢
+  · rw [ite_eq_right hfl] at hm ⊢
     cases hd : demandedReply a p x with
     | none =>
       rw [hd] at hm
@@ -345,14 +345,14 @@ theorem head_snoc_received {a : Agreed} {p : List Event} {x : Rx}
       rw [hd] at hm
       simp only at hm ⊢
       by_cases hrc : (x.d.action == .rstClose) = true
-      · rw [if_pos hrc] at hm
+      · rw [ite_eq_left hrc] at hm
         have hrc' : x.d.action = .rstClose := by simpa using hrc
         have hr : r = Reply.synAck := (List.mem_singleton.1 hm).symm
         subst hr
         unfold demandedReply at hd
         rw [hrc'] at hd
         simp at hd
-      · rw [if_neg hrc] at hm ⊢
+      · rw [ite_eq_right hrc] at hm ⊢
         have hrc' : x.d.action ≠ .rstClose := by simpa using hrc
         by_cases hr : r = Reply.synAck
         · subst hr
