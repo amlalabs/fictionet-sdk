@@ -121,7 +121,7 @@ theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : ro
     | exact ⟨rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl⟩
     | exact ⟨rfl, rfl, rfl, rfl⟩
-    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     | rfl
 
 /-- The fields `rowMatchesInc_step` leaves to the step: those that read a
