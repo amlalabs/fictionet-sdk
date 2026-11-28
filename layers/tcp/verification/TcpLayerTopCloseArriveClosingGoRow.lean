@@ -305,4 +305,89 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 #print axioms close_go_row_clauses
 
+section CloseWait
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- **What raises `owes` on the processed CLOSE-WAIT row.** In CLOSE-WAIT our FIN
+is not queued, so the receive tail need not raise `owes`; it does when the row
+was ready before (the ACK check keeps the state, `owes` and the deferred bit
+outside FIN-WAIT-1, CLOSING and LAST-ACK, `arrive_ack_with_sync_total_spec`,
+and the tail keeps a raised `owes` and the deferred bit, `close_tail_any`),
+when text is not yet sent (SND.NXT - SND.UNA below the octets buffered), and
+on a segment outside the window, whose ACK the tail owes (RFC 9293 section
+3.10.7.4, first check). The row stays in CLOSE-WAIT. -/
+theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hcw : c.state = .CloseWait) (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c')) :
+    c'.state = .CloseWait ∧ c2.state = .CloseWait ∧
+    (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
+    (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
+    (rxInWin c s = false → c'.owes = true) := by
+  have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inl hcw
+  obtain ⟨-, -, k_st, -, -, -, -, -, k_send, -, -, -, -, -, -, -, -, hshape, -, -, -, -, hdef, -,
+    -, -, -, howes, hunsent, hout⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn hack
+      hverd hgo hrun
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout2, hin2⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout2 (by omega)).1
+    cases h1
+  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
+  -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and `owes`.
+  have hfa2 : c2.state = c.state ∧ c2.owes = c.owes := by
+    refine bool_cases (b := match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false) (fun h => ?_) (fun h => ?_)
+    · obtain ⟨-, hs, ho, -⟩ := hfa.1 h
+      exact ⟨hs, ho⟩
+    · obtain ⟨-, hs, ho, -⟩ := (hfa.2 h).2.2.2 (by rw [hcw]; intro h0; cases h0)
+        (by rw [hcw]; intro h0; cases h0) (by rw [hcw]; intro h0; cases h0)
+      exact ⟨hs, ho⟩
+  have h2st : c2.state = .CloseWait := hfa2.1.trans hcw
+  have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    rw [hdef, hdef2, h2st]
+  have hsb : c'.send_buffer = c2.send_buffer := by rw [hshape]
+  refine ⟨k_st.trans h2st, h2st, ?_, fun hu => hunsent (by rw [← k_send, ← hsb]; exact hu), hout⟩
+  rintro (ho | hd)
+  · exact Or.inl (howes (hfa2.2.trans ho))
+  · exact Or.inr (by rw [hdef']; exact hd)
+
+#print axioms closeWait_go_ready
+
+end CloseWait
+
 end TcpLayerTopCloseArriveClosingGoRow
