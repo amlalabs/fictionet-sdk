@@ -4807,9 +4807,6 @@ theorem arrive_synSent_due_sent_plus_obl
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
-    (noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      row.congestion.recovery ≠ .Fast)
     (procRes : SynSentProcessPlusResidual mem laws config key)
     (dueClosedListener : ∀ {after : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)}
       (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -4903,7 +4900,7 @@ theorem arrive_synSent_due_sent_plus_obl
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synSent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hss hsent
       ⟨by rw [heff_clk]; exact hdue.1, hdue.2⟩
-      (tickInputs cs slot row reads rowsPlus hslot hss) (noFast slot row hslot hss hsent)
+      (tickInputs cs slot row reads rowsPlus hslot hss)
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
   have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h := by
@@ -5019,9 +5016,6 @@ structure SynSentArrivePlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : 
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s slot row → row.state = .SynSent →
     TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
-  noFast : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
-    SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    row.congestion.recovery ≠ .Fast
   dueClosedListener : ∀ {after : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (_src _dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -5085,7 +5079,7 @@ theorem arrive_synSent_plus
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR
-    · exact arrive_synSent_due_sent_plus_obl H prepare residual.tickInputs residual.noFast
+    · exact arrive_synSent_due_sent_plus_obl H prepare residual.tickInputs
         residual.proc residual.dueClosedListener addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records

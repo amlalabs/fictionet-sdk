@@ -212,12 +212,6 @@ theorem connected_synSent_plus_joined
     (fun _ _ _ hR hRowsPlus hslot _ =>
       TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now H.toRel hR hRowsPlus
         hslot (tickCore hslot))
-    (fun slot row hslot hss _ => by
-      obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
-      have hfour : HasFourTuple row.state := by rw [hss]; trivial
-      obtain ⟨inc, hlast, _, _⟩ :=
-        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot hfour
-      exact (((hRowsPlus.2 slot row hslot).last inc hlast).2.1.syn_sent hss).not_fast)
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
