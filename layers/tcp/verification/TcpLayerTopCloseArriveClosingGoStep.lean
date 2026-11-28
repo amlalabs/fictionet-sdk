@@ -781,8 +781,9 @@ right for it (`hact`, the shared classifier's `ackStage`), it is not
 discarded at ingress (`hingress`), and its ports and local address are the
 pair's. `arrive_ack_with` answered `Go` and `arrive_open_general_with` left
 `c'`. The decision `.process`, with no out-of-order positions queued (the
-text stage takes no text), the CE mark taken when ECN is on and the RTT
-sample `samp`, meets `RecvOk`; the host reads the record's log with the
+text stage takes no text), the CE mark of a segment in the window taken when
+ECN is on (RFC 3168 section 6.1.5: the zero-window allowance takes none) and
+the RTT sample `samp`, meets `RecvOk`; the host reads the record's log with the
 arrival, the receive's own reactions (`hreact`) and the reactions `rs`
 after them (`hstep`); and `c'` meets `ProcOut` given its `ProcRowOk`.
 
@@ -840,7 +841,7 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hsamp : ∀ sample, samp = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
       acksNew inc.agreed inc.proto
-        (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) = true ∧
+        (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
@@ -855,15 +856,15 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hoff : TcpLayerTopRowReads.ShiftOff c)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m optRtt none optCong
+      (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m optRtt none optCong
       emitCwndRed)
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
-        Entry.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m ::
+        Entry.received (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
       rs) :
-    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+    let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
@@ -884,7 +885,7 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨hst', gen, ends, clk, hreports, defbit, adv⟩ :=
     close_go_row (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack
       (hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key env c.now.val bts
-        arv _ _ _ (hact (arv.ce && ecnOn c) [] samp) hv hrst hsyn hack⟩) hgo hrun
+        arv _ _ _ (hact (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) hv hrst hsyn hack⟩) hgo hrun
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   -- `RecvOk` of the decision: the action is the classifier's; nothing is queued.
@@ -895,7 +896,9 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     · intro y hy; cases hy
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
-      hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
+      hrecv rfl hdisc hv2 hrst hsyn hack (arv.ce && rxInWin c arv.segment)
+      (fun h0 => by simp only [Bool.and_eq_true] at h0; exact h0.1)
+      (fun h0 hacc _ => by simp [h0, rxInWin_of_accept hacc])
       (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) [] samp (hact _ _ _) hrq hsamp
   -- The log step: the receive and its reactions, read by the host.
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
@@ -1022,7 +1025,7 @@ def CloseGoInputs : Prop :=
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
     ∃ (samp : Option UInt32) (optRtt : Option Nat) (optCong : Option CongestionVars)
       (emitCwndRed : Bool) (rs : List (Entry Msg)),
-      let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+      let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
       let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
       let rest : List (CallsEv Msg) :=
         advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
