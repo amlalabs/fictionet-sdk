@@ -819,7 +819,7 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]
         exact (Result.ok_injective nativeRst).symm
-      obtain ⟨suffix, related, later, timed⟩ :=
+      obtain ⟨suffix, related, later, timed, -⟩ :=
         TcpLayerTopHandshakeArriveDispatch.observe_closed_port_reset (effNow start now) proto dg
           kept clockAfter view network unmatched wire (by rw [header]) (by rw [header])
           wireRst inputBytes inputLocal (broadcast.trans broadcastFree) pairNet below
