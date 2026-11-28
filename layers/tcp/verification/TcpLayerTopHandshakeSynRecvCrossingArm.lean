@@ -235,6 +235,7 @@ def SynRecvCrossingStepOk : Prop :=
     ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
     SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
     SegRel sg seg →
+    TcpSegmentRfc.Rep decoded.options seg.options →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
@@ -282,11 +283,11 @@ theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
-    hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hopen hce' hgen
+    hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
     crossing hfin hchallenge
   obtain ⟨a', hlog, hok⟩ := stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of
     hbytes hsyns hce hce_eq hunicast hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw
-    hnot env hseg hopen hce' hgen crossing hfin hchallenge
+    hnot env hseg hrep hopen hce' hgen crossing hfin hchallenge
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=
     crossing_final_frame crossing.row hfin
