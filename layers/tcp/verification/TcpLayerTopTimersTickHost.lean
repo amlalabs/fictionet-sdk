@@ -87,18 +87,23 @@ theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf 
   rw [hrd] at hr
   exact (Option.some.inj (ok_inj hr)).symm
 
-/-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
-(the host clock); nothing is logged. -/
-theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
-    {back : Option (conn.Conn Bf Rn) → Rw}
+/-- **The quiet arrival tick**, at a named witness `cs`. No timer is due: only the row
+clock moves to `now` (the host clock); nothing is logged, and `cs` still reads the log. -/
+theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
-    TcpTopRel mem laws config key (raiseFlags row0 { s with rows := back (some row0) }) l h := by
-  intro row0
+    let after := raiseFlags row0 { s with rows := back (some row0) }
+    TcpTopRel mem laws config key after l h ∧ RowsInv mem laws config key after cs l ∧
+      NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
+  intro row0 after
   have hup := slotUpdate_raise (laws := laws) (row1 := row0) hmut
   have hle : row.now.val ≤ row0.now.val := by
     change row.now.val ≤ (if now > row.now then now else row.now).val
@@ -111,12 +116,24 @@ theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
     split
     · rw [hnow]
     · exact this
-  refine rel_of_slot_update hRel hslot hup raiseFlags_ro raiseFlags_ao rfl rfl rfl rfl rfl rfl rfl rfl
-    (fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle) ?_
-  intro cs _ _ hold
-  exact slotInv_host (slotInv_now_bump hold hle hclk) hup.clock raiseFlags_ro raiseFlags_ao
+  exact rel_of_slot_update_with_records hRel reads rows notBefore due hslot hup raiseFlags_ro
+    raiseFlags_ao rfl rfl rfl rfl rfl rfl rfl rfl
+    (fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
+    (fun hold => slotInv_host (slotInv_now_bump hold hle hclk) hup.clock raiseFlags_ro raiseFlags_ao)
 
-end
+/-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
+(the host clock); nothing is logged. -/
+theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back)) :
+    let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
+    TcpTopRel mem laws config key (raiseFlags row0 { s with rows := back (some row0) }) l h := by
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
+  exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 
 /-- A missing or quiet row advances through the actual storage writer. -/
 theorem tick_loop_skip_spec {M Bf Rn Rw Ow : Type}
