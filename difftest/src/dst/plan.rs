@@ -711,7 +711,7 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
     } else {
         until + 300_000_000
     };
-    Scenario {
+    let scenario = Scenario {
         seed,
         linux,
         chaos,
@@ -720,7 +720,127 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         udp,
         finish_at: until,
         limit,
+    };
+    if stress() {
+        stressed(scenario)
+    } else {
+        scenario
     }
+}
+
+/// Whether `DST_PROFILE=stress` is set: every seed's scenario is then
+/// [`stressed`] (in-process only; replays need the same setting).
+fn stress() -> bool {
+    static STRESS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STRESS.get_or_init(|| std::env::var("DST_PROFILE").is_ok_and(|v| v == "stress"))
+}
+
+/// The scenario of a seed, pushed toward what the default draw makes
+/// rare: 4 to 12 connections, a lossy, duplicating and reordering link,
+/// small buffers, short keep-alives, options stripped from SYNs (SACK,
+/// timestamps, window scale), small path MTUs, many forged segments and
+/// ICMP errors, and CLOSE or ABORT on entering any state.
+#[allow(clippy::too_many_lines, reason = "the whole draw in its fixed order")]
+fn stressed(mut s: Scenario) -> Scenario {
+    let mut r = Rng::new(s.seed ^ 0x5157_e55e_d00d);
+    let until = s.finish_at;
+    s.linux = false;
+    s.chaos = Chaos {
+        delay_us: r.log(20, 30_000) as i64,
+        jitter_us: if r.chance(50) {
+            r.log(1, 20_000) as i64
+        } else {
+            0
+        },
+        loss_ppm: if r.chance(80) {
+            r.log(10_000, 300_000) as u32
+        } else {
+            0
+        },
+        dup_ppm: if r.chance(40) {
+            r.log(10_000, 200_000) as u32
+        } else {
+            0
+        },
+        hold_ppm: if r.chance(50) {
+            r.log(10_000, 300_000) as u32
+        } else {
+            0
+        },
+        hold_us: r.log(100, 100_000) as i64,
+        // Clean after the scripts end plus up to 30 s, so a run can end.
+        until: until + r.log(1, 30_000_000) as i64,
+    };
+    let n = r.range(4, 12) as usize;
+    let base = 20_000 + (s.seed.wrapping_mul(97) % 1000) as u16 * 32;
+    let mut conns: Vec<Conn> = (0..n)
+        .map(|i| conn(&mut r, i, base, until, false))
+        .collect();
+    for (i, c) in conns.iter_mut().enumerate() {
+        c.subject_port = base + 2 * i as u16;
+        c.peer_port = base + 2 * i as u16 + 1;
+        for t in [&mut c.tcp, &mut c.peer.tcp] {
+            if r.chance(50) {
+                t.rx_bytes = r.log(64, 4096) as usize;
+            }
+            if r.chance(50) {
+                t.tx_bytes = r.log(64, 4096) as usize;
+            }
+        }
+        if r.chance(40) {
+            c.tcp.keep_alive_ms = Some(r.log(20, 2000));
+        }
+        if c.open != Open::Simultaneous && r.chance(40) {
+            let mut st = Strip::default();
+            while st == Strip::default() {
+                st = Strip {
+                    timestamps: r.chance(50),
+                    wscale: r.chance(50),
+                    sack: r.chance(50),
+                };
+            }
+            let dir = if r.chance(50) {
+                Direction::Out
+            } else {
+                Direction::In
+            };
+            c.strip = Some((dir, st));
+        }
+        for _ in 0..r.range(0, 4) {
+            let act = match r.weighted(&[3, 2, 3, 2]) {
+                0 => Act::Close,
+                1 => Act::Abort,
+                2 => Act::Send(r.log(1, 200_000)),
+                _ => Act::Set(setting(&mut r, false)),
+            };
+            c.actions.push(Action {
+                when: When::OnState(r.pick(&STATES), r.log(1, 5000) as i64 - 1),
+                act,
+            });
+        }
+    }
+    s.events
+        .retain(|e| !matches!(e.net, Net::Icmp(c, ..) | Net::Forge(c, ..) if c >= n));
+    for _ in 0..r.range(3, 15) {
+        let e = event(&mut r, n, until);
+        s.events.push(e);
+    }
+    if r.chance(30) {
+        let at = r.log(1, until.max(2) as u64) as i64;
+        let net = if r.chance(50) {
+            Net::Mtu(r.pick(&[576, 1000, 1280]))
+        } else {
+            Net::Icmp(
+                r.range(0, n as u64 - 1) as usize,
+                Direction::Out,
+                Icmp::TooBig(r.pick(&[68, 296, 576])),
+            )
+        };
+        s.events.push(Event { at, net });
+    }
+    s.events.sort_by_key(|e| e.at);
+    s.conns = conns;
+    s
 }
 
 impl fmt::Display for Scenario {
