@@ -217,6 +217,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       syn_recv_crossing_offer := fun h _ => by cases h
       syn_recv_listen_carried := fun h => by cases h
       agreed_scaling_sync := fun _ _ => by rw [hP]; exact s47
+      agreed_sack_sync := fun _ _ h => (h rfl).elim
       live_sync := fun _ => ⟨hLive.trans s9, fun h => by cases h⟩
       state_sync := fun _ => by rw [hP]; exact ⟨s2, s11, s12, s13⟩
       fin_called_iff := fun _ => by

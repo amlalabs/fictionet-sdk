@@ -3521,6 +3521,12 @@ theorem iss_isSome_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
     {f : UInt32} (h : ourFinSeq p = some f) : (sndState a p).iss.isSome = true :=
   ((sndOctetsInv_of_eventOk events).2.2.2.1 f h).1
 
+/-- A log with our FIN has SND.NXT one past the FIN. -/
+theorem nxt_eq_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    {f : UInt32} (h : ourFinSeq p = some f) : (sndState a p).nxt = f + 1 :=
+  ((sndOctetsInv_of_eventOk events).2.2.2.1 f h).2.1
+
 end WndSet
 
 #print axioms sndStep_wnd_isSome
@@ -3529,6 +3535,7 @@ end WndSet
 #print axioms process_ack_of_wnd_none
 #print axioms wnd_none_maxWnd_zero
 #print axioms iss_isSome_of_ourFinSeq
+#print axioms nxt_eq_of_ourFinSeq
 
 section Entries
 

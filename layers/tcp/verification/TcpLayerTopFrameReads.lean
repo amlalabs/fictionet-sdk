@@ -159,7 +159,8 @@ def Fld.rowReads : Fld → List Part
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
-  | .agreed_scaling_sync | .receive_mss_ok | .crossing_offers => [.state, .agreed]
+  | .agreed_scaling_sync | .agreed_sack_sync | .receive_mss_ok | .crossing_offers =>
+    [.state, .agreed]
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
   | .snd_sync =>
     [.state, .sendIss, .sendMax, .sendUna, .sendMaxWindow, .sendWl, .sendWindow]
@@ -548,7 +549,8 @@ def Fld.logReads : Fld → List Obs
   | .phase_eq => [.phase]
   | .listening_eq | .fin_called_iff | .settings_sync => [.calls]
   | .listen_sync => [.listenLog]
-  | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .unsent_syn_no_syns
+  | .syn_sent_syns | .syn_recv_passive | .agreed_scaling_sync | .agreed_sack_sync
+  | .unsent_syn_no_syns
   | .agreed_sync | .our_syns_ws | .syn_ack_peer_sync | .ecn_setup_syn_ack
   | .crossing_offers | .syn_recv_crossing_offer => [.syns]
   | .syn_recv_listen_carried => [.listenCarried, .awaits]
