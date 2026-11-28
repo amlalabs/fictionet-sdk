@@ -31,13 +31,14 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
   and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the queue
   of the decision with its witness (its RTT sample is the run's, `sampOf`, whose
   witness is `TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs`), the urgent report
-  against the log, the receive's own reactions with their RFC justifications
-  (no reaction after them: `rs = []`), the processed row's report clauses,
+  against the log (the report is the run's, `urgentReport`), the receive's own
+  reactions with their RFC justifications (no reaction after them: `rs = []`),
   and its `ProcRowOk`. The ACK deadlines of the old log are
   `TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines`; the host-step clauses
   (generation, ends, not CLOSED or LISTEN, clock, deferred bit, negative
-  advice) are `TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host`, for any
-  segment past the ACK check, with or without <FIN>.
+  advice) and the processed row's report clauses are
+  `TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host`, for any segment past
+  the ACK check, with or without <FIN>.
 * `SynRecvGoStepSyn`: the case of a segment with <SYN> (an old SYN below
   RCV.NXT whose text is in the window, which RFC 9293 section 3.10.7.4 fourth
   check leaves to the ACK processing when it is not in the window), named.
@@ -317,7 +318,9 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
 /-- What stays named for a processed SYN-RECEIVED arrival without <SYN> past
 the ACK check (see the module comment). The decision honors the CE mark as
 `ceHonOf` reads it and queues `q`; its RTT sample is the run's (`sampOf` at the
-lifted ACK `ack` and the run's TSval `tv`). -/
+lifted ACK `ack` and the run's TSval `tv`), and its urgent report is the run's
+(`urgentReport`: the octets left to the urgent pointer when `note_urgent`
+signalled). -/
 def SynRecvGoInputs : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -403,10 +406,12 @@ def SynRecvGoInputs : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) =
         ok tv →
-    ∃ (q : List UInt32) (optRtt optUrg : Option Nat)
+    ∃ (q : List UInt32) (optRtt : Option Nat)
       (optCong : Option CongestionVars) (emitCwndRed : Bool),
       let c := ({ row with now := eff } : conn.Conn Bf Rn)
       let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv
+      -- the run's urgent report (RFC 9293 section 3.10.7.4, sixth check)
+      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
       let x := openRx c eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce c seg) q samp
       -- no reaction after the receive's own (`no_further_reactions`)
@@ -443,11 +448,7 @@ def SynRecvGoInputs : Prop :=
       -- the receive's own reactions
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) (netSwap (netOf net)) inc.agreed
         (entries inc.log) x segIn.ip optRtt optUrg optCong emitCwndRed ∧
-      -- the processed row's report clauses
-      (optUrg = none →
-        c'.reports.pending = row.reports.pending ∧ rowPendingReports c' = rowPendingReports row) ∧
-      (∀ n, optUrg = some n → UrgentSet row c' n) ∧
-      -- and its row clauses
+      -- and the processed row's row clauses
       ProcRowOk mem laws config key s' l' at_ c' inc'
 
 /-- `SynRecvGoStep` for a segment with <SYN> (see the module comment). -/
@@ -558,14 +559,16 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := eff } : conn.Conn Bf Rn)
-    obtain ⟨q, optRtt, optUrg, optCong, emitCwndRed, hrq,
-      hurg_ok, hurg_new, hreact, hnone, hsome, hok⟩ :=
+    obtain ⟨q, optRtt, optCong, emitCwndRed, hrq, hurg_ok, hurg_new, hreact, hok⟩ :=
       inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
         ack tv hlift htv
     -- The decision's RTT sample is the run's.
     set samp := TcpLayerTopDataGeneralGoRttInputs.sampOf ({ row with now := eff } : conn.Conn Bf Rn)
       sg.stamps ack tv
+    -- The decision's urgent report is the run's.
+    set optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport
+      ({ row with now := eff } : conn.Conn Bf Rn) c' sg
     -- No reaction after the receive's own (`no_further_reactions`).
     have hrstep := fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
       (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
@@ -611,9 +614,20 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
           hflags.2⟩
       | rejectSendAck => exact absurd hv hverd.1
       | dropMissingTs => exact absurd hv hverd.2
-    obtain ⟨hostF, hnc', hnl'⟩ := TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host
-      (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot
-      hrfin hnoKept hseg hflags.1 hsyn hflags.2 hgv F.text_fit hlift hadvA hle hlowA hgen
+    obtain ⟨hostF, hnc', hnl', hrepNone, hrepSome⟩ :=
+      TcpLayerTopHandshakeSynRecvGoHost.synRecv_go_host
+        (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot
+        hrfin hnoKept hseg hflags.1 hsyn hflags.2 hgv F.text_fit hlift hadvA hle hlowA hgen
+    -- The processed row's reports: the row's with the urgent report set when the run queued
+    -- one, the row's otherwise (`synRecv_go_host`).
+    have hnone : optUrg = none →
+        c'.reports.pending = row.reports.pending ∧ rowPendingReports c' = rowPendingReports row := by
+      intro h0
+      have h' : c'.reports = row.reports := hrepNone h0
+      refine ⟨by rw [h'], ?_⟩
+      unfold rowPendingReports
+      rw [h']
+    have hsome : ∀ n, optUrg = some n → UrgentSet row c' n := fun n h0 => hrepSome n h0
     obtain ⟨-, -, hfits, hretx, hdispatch, hnetI⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process
