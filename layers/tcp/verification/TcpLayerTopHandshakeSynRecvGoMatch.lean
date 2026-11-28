@@ -535,6 +535,22 @@ theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
 
 #print axioms synRecv_go_established
 
+/-- **`no_pending_obl` of the processed SYN-RECEIVED row**, from the step's
+endpoint trace: no endpoint obligation is pending after the arrival and its
+reactions (`TcpLayerTopHandshakeSynRecvGoStep.go_trace_synRecv`, second
+conjunct, with the reactions of `ReactionStep`). -/
+theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (h : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+    Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
+  dsimp only [Fld.holds]
+  rw [procInc_entries]
+  exact h
+
+#print axioms synRecv_go_no_pending_obl
+
 /-- The fields of `RowMatchesInc` of the processed SYN-RECEIVED row that
 `synRecv_go_log_fields` proves. -/
 structure SynRecvGoLogFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -646,11 +662,11 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     rw [List.filter_append]
     simp [hact]
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
-      owedReplies inc.agreed inc.proto := by
+      settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) := by
     unfold owedReplies
     rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
-      (inc.proto, .received x) = owedReplies inc.agreed inc.proto
+      (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
     unfold TcpProtoSpec.owedStep demandedReply
     simp [hact, hph, hacc]
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
@@ -740,7 +756,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
   · change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
     rw [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1]
-    exact hm.no_owed_rst
+    exact fun o ho => hm.no_owed_rst o (mem_settleOwed_rst ho)
   · change listening (entries inc'.log) =
       (match c'.state with | .Listen => true | _ => false)
     have hl1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
