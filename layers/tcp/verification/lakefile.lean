@@ -1197,3 +1197,6 @@ lean_lib TcpLayerTopRowsInvPlusPrepare
 
 @[default_target]
 lean_lib TcpLayerTopTimersRowEmitResidual
+
+@[default_target]
+lean_lib TcpLayerTopCloseArriveDuePlus
