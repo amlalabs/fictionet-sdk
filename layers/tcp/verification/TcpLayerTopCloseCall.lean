@@ -1505,7 +1505,7 @@ private theorem call_close_sync
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hmay hred hc
         have hno_tim0 : ∀ j, i < j → j < (entries inc.log).length → ∀ e',
-            (entries inc.log)[j]? = some e' → match e' with | .timerExpired _ => False | _ => True :=
+            (entries inc.log)[j]? = some e' → e'.ecnHoldExpiry? = none :=
           fun j hij hjlt e' hj => hno_tim j hij (by simp; omega) e' (by rwa [List.getElem?_append_left hjlt])
         have hbase := e9 hr_ne_tw i x m hi hact hece hmay hred c hc hcwnd hno_tim0
         have hrto_eq : rtoAtReaction tcpEndpointConfig.rto inc1.agreed
