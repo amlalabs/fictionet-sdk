@@ -1055,28 +1055,26 @@ theorem reset_cr (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceiv
   obtain ⟨rfl, rfl⟩ := hs
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨isSynReceived, hState, h⟩ := bind_ok_inv h
+  have hNotSynReceived : isSynReceived = false := by
+    cases hx : x.incarnation.state <;> simp only [hx] at hState <;>
+      first
+      | exact absurd hx hne
+      | exact (ok_inj hState).symm
+  subst isSynReceived
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+  simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
   have h4 : c4.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing := by
-    split at hc4
-    · unfold arrive.Conn.listen_again at hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      simp only [lift, bind_ok] at hc4
-      rw [← ok_inj hc4]
-    · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-      have hcl := (close_row_closed iR iM eR eM _ _ hc_cl).1
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
-      rw [← ok_inj hc4]; exact hcl
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
+    have hcl := (close_row_closed iR iM eR eM _ _ hc_cl).1
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+    rw [← ok_inj hc4]; exact hcl
   obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
   obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c4 c5 hc5
   rw [← ok_inj h, hm]
