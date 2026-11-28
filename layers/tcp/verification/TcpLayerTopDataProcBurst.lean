@@ -391,7 +391,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (hact : x.d.action = .process)
+    (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
@@ -516,8 +516,13 @@ theorem proc_rx_react_burst_ok {Secret : Type}
   -- Step 1: `.received x m`
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
-    endpointTraceUntimed_snoc_received htr hnp htsTw hchallenge hend htime hValid' hlocal hretRoute hno_abort
-      (fun hp _ => (hsyn_req hp).imp id (fun ⟨hr, ht⟩ => ⟨hr, by simp [ht]⟩)) hca_rx hloss_rec5_rx
+    endpointTraceUntimed_snoc_received htr hnp
+      (fun
+        | .inl waiting => htsTw waiting
+        | .inr ⟨_, _, reset⟩ => by rw [hact] at reset; cases reset)
+      hchallenge hend htime hValid' hlocal hretRoute hno_abort
+      (fun hp _ => (hsyn_req hp).imp id (fun ⟨hr, ht⟩ => .inl ⟨hr, by simp [ht]⟩))
+      (fun _ syn _ => by simp [Segment.isSyn, hsyn] at syn) hca_rx hloss_rec5_rx
   have hproj1 : proj tr1 = proj tr ++ [Event.received x] := proj_snoc_received tr x m
   have htime1 : ∀ y ∈ tr1, y.time ≤ x.t := time_le_append_const htime (by simp [Entry.time])
   -- Helper: tail obligations on `tr ++ .received x m :: rs0`

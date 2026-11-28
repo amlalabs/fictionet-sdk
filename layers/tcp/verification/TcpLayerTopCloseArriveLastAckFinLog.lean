@@ -1830,17 +1830,21 @@ theorem finAckedLog_of_recvOk {B E : Type}
     intro waiting
     have h : timeWait inc.agreed inc.proto = true := waiting
     rw [env.time_wait] at h; cases h
-  have hsyn_req : phase inc.agreed (proj tr) = .start →
-      listening tr = true ∨ inc.start.isReopened = true ∧ tr = [] := by
+  have hnot_start : phase inc.agreed (proj tr) ≠ .start := by
     intro hp
     have h2 : phase inc.agreed inc.proto = .start := hp
     rw [env.phase] at h2; cases h2
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
       inc.agreed tr1 inc.start.isReopened :=
-    endpointTraceUntimed_snoc_received htr hm.no_pending_obl htsTw hchallenge hm.not_ended htime
-      hV hlocal hret hm.no_abort_call
-      (fun hp _ => (hsyn_req hp).imp id (fun ⟨hr, ht⟩ => ⟨hr, by simp [ht]⟩)) hca_rx hloss_rec5_rx
+    endpointTraceUntimed_snoc_received htr hm.no_pending_obl
+      (fun
+        | .inl h => htsTw h
+        | .inr ⟨hp, _, _⟩ => absurd hp hnot_start)
+      hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call
+      (fun hp _ => absurd hp hnot_start)
+      (fun _ hs _ => by simp [Segment.isSyn, hsyn] at hs)
+      hca_rx hloss_rec5_rx
   -- Step 2: optional `.rtt x.t r`
   set tr2 := tr1 ++ optEntry optRtt (Entry.rtt x.t)
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
