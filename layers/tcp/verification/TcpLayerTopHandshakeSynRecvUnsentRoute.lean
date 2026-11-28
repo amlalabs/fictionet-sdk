@@ -4,7 +4,7 @@ import TcpLayerTopHandshakeSynRecvConnected
 /-! # The unsent route of the SYN-RECEIVED arrival (`TcpLayerTopHandshakeSynRecvUnsentRoute`)
 
 `unsent_route`: the `unsent` route of
-`TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes`, a decoded
+`TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`, a decoded
 unicast transport segment selected to a SYN-RECEIVED row whose SYN,ACK has
 not gone (SND.MAX = ISS) meets `ArriveObl`
 (`SynRecvRoute ... (fun row => row.send.max.val ≤ row.send.iss.val)`).
