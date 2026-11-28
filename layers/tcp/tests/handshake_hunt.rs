@@ -1735,7 +1735,6 @@ fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
 
-<<<<<<< HEAD
 /// RFC 6582 section 3.2 step 1: "When the TCP protocol control block is
 /// initialized, recover is set to the initial send sequence number." The
 /// ISS is chosen when the first SYN goes, so recover follows it there.
@@ -1820,7 +1819,8 @@ fn time_wait_reopen_seats_recover_at_iss() {
         .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
         .expect("a SYN,ACK answers the SYN");
     assert_recover_at_iss(&b, syn_ack.0.fields.sequence);
-=======
+}
+
 /// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
 /// connection was initiated with a passive OPEN, then return this connection
 /// to the LISTEN state and return." A bare SYN inside the receive window
@@ -1954,5 +1954,4 @@ fn passive_syn_received_reset_without_queued_send_reports_nothing() {
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert!(!b.rows[0].reports.pending);
     assert_eq!(b.rows[0].take_report(), None);
->>>>>>> rebuild/claude-tcp-fix-synrecv-reset-report
 }
