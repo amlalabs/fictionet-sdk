@@ -4339,6 +4339,7 @@ private theorem deferred_backoff_rowRecords
         hwf.first_handoff)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple)
+      (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

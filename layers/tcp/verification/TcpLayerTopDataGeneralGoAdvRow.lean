@@ -554,7 +554,7 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
     · have hiu : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
       have hnsa : ¬ c.send.iss.val < c.send.una.val := by omega
       simp only [hss.1, hss.2.1, hss.2.2.2.1, hnew, Option.isSome_some, hlt32, Bool.and_true,
-        ↓reduceIte, hdelta, decide_eq_false hnsa, hsa', Bool.not_false, Bool.true_and] at hrx
+        ↓reduceIte, hdelta, decide_eq_false hnsa, hsa', Bool.not_false] at hrx
       rw [hrx, hold_off]
       omega
   have hproto : (procInc inc (Entry.received x m :: es)).proto =

@@ -949,7 +949,7 @@ theorem selected_crossing_awaited_reads {B E : Type}
 
 #print axioms selected_crossing_awaited_reads
 
-private theorem effProbeAny_crossing (a : Agreed) {p : List Event} {x : Rx}
+theorem effProbeAny_crossing (a : Agreed) {p : List Event} {x : Rx}
     (hnp : NoProc p) :
     TcpLayerTopRowReads.effProbeAny a p = false ∧
       TcpLayerTopRowReads.effProbeAny a (p ++ [.received x]) = false := by
@@ -1237,7 +1237,22 @@ theorem selected_crossing_row_reads {B E : Type}
         omega)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩ }
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩
+      rto_armed := fun _ hold lt => by
+        have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧
+            after.ecn.cwr_owed = row.ecn.cwr_owed ∧
+            after.ecn.reduced_until = row.ecn.reduced_until ∧
+            after.ecn.timer_hold = row.ecn.timer_hold := kept .ecnState (by decide)
+        have unaKept : after.send.una = row.send.una := kept .sendUna (by decide)
+        have maxKept : after.send.max = row.send.max := kept .sendMax (by decide)
+        have rtKept : after.timers.retransmit = row.timers.retransmit :=
+          kept .timersRetransmit (by decide)
+        have rttKept : after.rtt = row.rtt := kept .rtt (by decide)
+        have nowKept : row.now.val ≤ after.now.val := kept .now (by decide)
+        rw [ecnKept.2.2.2] at hold
+        rw [unaKept, maxKept] at lt
+        exact TcpLayerTopRowReads.rtoDisj_of_same rtKept (congrArg (·.rto) rttKept) nowKept
+          (old.rto_armed four hold lt) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8
@@ -1508,7 +1523,7 @@ theorem crossing_karn_before {B E : Type} {row after : conn.Conn B E} {inc : Inc
 
 /-- The crossing SYN adds no send, so the transmitted positions after Karn's
 active marker keep their order under any agreement fixed by the peer's SYN. -/
-private theorem crossing_karn_after {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
+theorem crossing_karn_after {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
     {a : Agreed} {x : Rx} {more : RecvMore}
     (old : TcpLayerTopRowRecovery.KarnAfter row inc)
     (state : row.state = .SynSent) (noProc : NoProc inc.proto)

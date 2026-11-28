@@ -218,7 +218,12 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩
-        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR }
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        rto_armed := fun _ hold lt => by
+          rw [ecn] at hold
+          rw [send] at lt
+          exact TcpLayerTopRowReads.rtoDisj_of_same retransmit (by rw [rtt]) (by rw [now])
+            (rd.rto_armed four hold lt) }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm

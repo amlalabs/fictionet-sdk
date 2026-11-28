@@ -366,7 +366,9 @@ private theorem rowRecords_open_calm_tick
             (by rw [hrow1]) (by rw [hrow1])
           synack_ack := synAckAck_of_step old.2.1.synack_ack stEq id hmaxEq hissEq
             (tickAck_mono r2owedEq hack_s (by rw [hrow1])) hunaEq
-          seat_reads := seatReads_of_state ⟨hnotSs, hnotSr⟩ }
+          seat_reads := seatReads_of_state ⟨hnotSs, hnotSr⟩
+          rto_armed := TcpLayerTopRowReads.rtoArmed_of_same old.2.1.rto_armed stEq
+            (congrArg (·.timer_hold) ecnEq) hunaEq hmaxEq rtEq (congrArg (·.rto) rttEq) hnow1 }
     · exact old.2.2.1.of_same (RowPathCong.same_state stEq) enEq pmEq cmEq
         (congrArg (·.stamps) agEq) (fun _ => rfl)
     · exact ⟨fun four => by rw [skEq]; exact old.2.2.2.sack_board (stEq ▸ four)⟩
@@ -468,7 +470,7 @@ private theorem rowRecords_open_rto_backoff
   obtain ⟨_, issUna, unaNext, nextMax, _, flightLe, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, _, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
     hecn, hcong, _, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -654,7 +656,8 @@ private theorem rowRecords_open_rto_backoff
       synack_ack := synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
-      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
@@ -841,7 +844,8 @@ private theorem rowRecords_open_ecn_release
         synack_ack := synAckAck_of_step old.2.1.synack_ack hst1
           (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1
           (tickAck_mono (by rw [hr2eq]; exact rowedEq) hack_s (by rw [hrow1])) huna1
-        seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩ }
+        seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna) }
     have hpath1 : RowPathCong row1 inc' :=
       old.2.2.1.of_append (RowPathCong.same_state hst1)
         (by rw [hrow1, hr2eq]; exact enEq) (congrArg (·.path_mss) hsc1)
@@ -1465,7 +1469,8 @@ private theorem rowRecords_open_deferred_backoff
       synack_ack := synAckAck_of_step old.2.1.synack_ack hst1
         (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1 hwf.ack_owed_mono huna1
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
-      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna) }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)

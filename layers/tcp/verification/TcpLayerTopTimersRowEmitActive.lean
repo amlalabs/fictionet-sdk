@@ -4992,7 +4992,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hseat : TcpLayerTopRowReads.SeatReads row')
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
-        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (hrto : TcpLayerTopRowReads.RtoArmed row') :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5126,7 +5127,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         · change row'.incarnation.congestion.recovery ≠ .Fast
           rw [hcur.recovery]
           exact h0.not_fast
-        · rw [hprev]; exact h0.prev_loss_zero }
+        · rw [hprev]; exact h0.prev_loss_zero
+      rto_armed := hrto }
 
 end OwedCongSendRulesAndRowReads
 
