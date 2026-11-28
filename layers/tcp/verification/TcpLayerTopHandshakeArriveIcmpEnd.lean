@@ -4250,6 +4250,27 @@ private theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Arra
       cases current <;> simp [batch, tags, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down,
         Tagged.down, TcpProtoSpec.Ev.down])
 
+private theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
+    (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
+    let tags : List (Tagged Msg) :=
+      [⟨some pair, none, .entry (.icmp time error)⟩,
+        ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
+        (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
+    let log := tags.map (HostEv.conn recordId)
+    NoWireClose log ∧ NoActiveOpen log := by
+  intro tags log
+  constructor
+  · apply NoWireClose.taggedList
+    intro tag member t impossible
+    cases current <;> simp [tags] at member
+    · rcases member with rfl | rfl <;> cases impossible
+    · rcases member with rfl | rfl | rfl <;> cases impossible
+  · apply NoActiveOpen.taggedList
+    intro tag member t address bound peer impossible
+    cases current <;> simp [tags] at member
+    · rcases member with rfl | rfl <;> cases impossible
+    · rcases member with rfl | rfl | rfl <;> cases impossible
+
 private theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
@@ -6837,29 +6858,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 no_wire_close := ?_
                                 open_first := ?_ }
                             · rw [reductionTailCallsLog]
-                              refine clockedRel.no_wire_close.append ?_
-                              cases current with
-                              | none =>
-                                change NoWireClose [_, _]
-                                exact (NoWireClose.conn (by intro _ impossible; cases impossible)).append
-                                  (NoWireClose.conn (by intro _ impossible; cases impossible))
-                              | some record =>
-                                change NoWireClose [_, _, _]
-                                exact (NoWireClose.conn (by intro _ impossible; cases impossible)).append
-                                  ((NoWireClose.conn (by intro _ impossible; cases impossible)).append
-                                    (NoWireClose.conn (by intro _ impossible; cases impossible)))
+                              exact clockedRel.no_wire_close.append
+                                (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
+                                  (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                                  incPath.pair current).1
                             · rw [reductionTailCallsLog]
-                              refine clockedRel.open_first.append ?_
-                              cases current with
-                              | none =>
-                                change NoActiveOpen [_, _]
-                                exact (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
-                                  (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible))
-                              | some record =>
-                                change NoActiveOpen [_, _, _]
-                                exact (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
-                                  ((NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)).append
-                                    (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)))
+                              exact clockedRel.open_first.append
+                                (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
+                                  (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                                  incPath.pair current).2
                           refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
                             ⟨reductionTailCalls reported current, postRel, atCalls, ?_,
                               (fun impossible => by cases impossible),
@@ -6870,36 +6877,14 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 split <;> rfl
                               exact Nat.le_of_eq ((congrArg UScalar.val finalClock).trans timeRead.symm)
                             have oldClock : sClock.clock.val ≤ t := step.clk_le.trans newClock
-                            have active : ActiveRowInc mem laws sClock csPath
-                                (l ++ [.clockTick t]) at_ row incPath :=
-                              ⟨selectedPath, fun closed => by rw [closed] at hft; exact hft,
-                                lastPath, matchedPath⟩
-                            have retainedNames : ∀ n ∈ names (toHostLog
-                                ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)),
-                                n ∈ names (toHostLog (l ++ [.clockTick t])) := by
-                              intro n named
-                              rw [← logSplit, reductionTailCallsLog, TcpLayerTopRecoverable.names_append,
-                                TcpLayerTopDataGeneralGoReadsAppend.names_map_conn,
-                                List.mem_append] at named
-                              rcases named with prior | selectedName
-                              · exact prior
-                              · obtain ⟨_, _, equal⟩ := List.mem_map.mp selectedName
-                                rw [← equal]
-                                exact matchedPath.in_names
-                            have batchRows : RowsInv mem laws config key final csNext
-                                ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) := by
-                              rwa [← logSplit]
-                            have batchRel : TcpTopRel mem laws config key final
-                                ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
-                                (h ++ [.below (.Upward (.Error p e))]) := by
-                              rwa [← logSplit]
                             intro recoverable
                             change (tcpHostForm config.receive_bytes key).Recoverable
                               (l ++ reductionTailCalls reported current) t
                             rw [logSplit]
-                            exact onTime_path_reduction clockedRel pathReads pathRows.1 active selected
+                            exact onTime_path_reduction clockedRel pathReads pathRows.1 oldActive selected
                               (reductionTailProto reported current) rfl oldClock newClock
-                              retainedNames batchRel batchReads batchRows
+                              (fun name member => (TcpLayerTopFrameHost.names_after step name).mp member)
+                              (logSplit ▸ postRel) batchReads (logSplit ▸ postRows)
                               (onTime recoverable)
                         · have noScale :=
                             (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
