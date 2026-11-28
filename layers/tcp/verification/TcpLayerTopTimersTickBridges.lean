@@ -1662,7 +1662,7 @@ theorem una_eq_nxt_cong_clean {Secret M : Type}
         rw [hst_eq, hdup_s, hir_s, hle_s]; exact ⟨ih_dup, ih_ir, ih_le⟩
       | report _ _ | rtt _ _ | rttCleared _ | negativeAdvice _ | sourceSelected _ _
       | interfaceMtus _ _ | icmp _ _ | memoryLost _ | optionReset _ _ _ | refused _ _ _ | reclaimed _
-      | lowerDeferred _ _ _ =>
+      | lowerDeferred _ _ _ | idleRestart _ _ =>
         rw [hproj_snoc, hdup_s, hir_s, hle_s]
         exact ⟨ih_dup, ih_ir, ih_le⟩
   obtain ⟨h1, h2, h3⟩ := hmain tr hshape0 hevs hloss_ok hmaxWnd

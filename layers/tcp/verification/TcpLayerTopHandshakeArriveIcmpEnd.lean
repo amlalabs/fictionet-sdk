@@ -3386,8 +3386,10 @@ private theorem path_reduction_no_congestion_before_established {M Secret : Type
   rw [List.take_length] at noneBefore
   rw [show tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)] =
     (tr ++ [.icmp t ie]) ++ [.wire (.pathMtuReduced t limit)] by simp [List.append_assoc]]
-  rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h),
-    TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h)]
+  rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h)
+      (by intros; intro h; cases h),
+    TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h)
+      (by intros; intro h; cases h)]
   exact noneBefore
 
 #print axioms path_reduction_no_congestion_before_established
@@ -3408,9 +3410,12 @@ private theorem congestion_record_after_path_reduction {M : Type}
     rw [shape, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
       (fun time fields h => by
         change Entry.wire (.pathMtuReduced t limit) = Entry.congestion time fields at h
+        cases h)
+      (fun time fields h => by
+        change Entry.wire (.pathMtuReduced t limit) = Entry.idleRestart time fields at h
         cases h)]
     exact (TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong tr (.icmp t ie)
-      (fun _ _ h => by cases h)).trans before
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h)).trans before
   have trigger : lastTrigger (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) =
       some (afterIcmp.length, reduction) := by
     rw [shape]
@@ -3470,9 +3475,10 @@ private theorem path_reduction_congestion_trace {Secret M : Type}
     omega
   have prior : congestionNow path = some previous := by
     rw [afterIcmp, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+      (fun _ _ h => by cases h)
       (fun _ _ h => by cases h)]
     exact (TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong tr (.icmp t ie)
-      (fun _ _ h => by cases h)).trans before
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h)).trans before
   refine ⟨?_, TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction pending rfl⟩
   rcases pending with ⟨reset, close, _, report, closeCall, r2, _, _, _, _, userTo, _⟩
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
@@ -3598,8 +3604,10 @@ theorem path_reduction_congestion_history {B E : Type}
     simp only [feedback, suffix, List.append_assoc, List.cons_append, List.nil_append]
   have previousRead : congestionNow feedback = some previous := by
     unfold feedback
-    rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h),
-      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h)]
+    rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h)
+      (by intro _ _ h; cases h),
+      TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intro _ _ h; cases h)
+      (by intro _ _ h; cases h)]
     exact oldRecord
   have beforeCongestion : (trace ++ suffix).take (trace.length + 2) = feedback := by
     have index : trace.length + 2 = feedback.length := by simp [feedback]

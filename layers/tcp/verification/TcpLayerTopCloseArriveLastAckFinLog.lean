@@ -148,14 +148,17 @@ private theorem headEs_quiet3 {M : Type} (t : Nat) (optRtt optUrg : Option Nat) 
       subst he; exact ⟨Or.inr (Or.inl ⟨t, _, rfl⟩), fun _ _ h => by cases h⟩
 
 private theorem congestionNow_append_noCong {M : Type} (tr es : List (Entry M))
-    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c) :
+    (hes : ∀ e ∈ es, ∀ t c, e ≠ .congestion t c)
+    (hesr : ∀ e ∈ es, ∀ t c, e ≠ .idleRestart t c) :
     congestionNow (tr ++ es) = congestionNow tr := by
   induction es using List.reverseRecOn with
   | nil => simp
   | append_singleton es e ih =>
     rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
-      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))]
+      (hes e (List.mem_append_right _ (List.mem_singleton_self e)))
+      (hesr e (List.mem_append_right _ (List.mem_singleton_self e)))]
     exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
+      (fun e' he' => hesr e' (List.mem_append_left _ he'))
 
 private theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) (t : Nat)
     (optRtt optUrg : Option Nat) :
@@ -163,12 +166,19 @@ private theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m 
   rw [show tr ++ Entry.received x m :: headEs t optRtt optUrg =
     (tr ++ [Entry.received x m]) ++ headEs t optRtt optUrg by simp,
     congestionNow_append_noCong, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong]
-  · intro t c h; cases h
-  · intro e he t' c h
-    subst h
-    have := headEs_noCong (M := M) t optRtt optUrg
-    rw [List.any_eq_false] at this
-    exact absurd rfl (this _ he)
+  all_goals first
+    | (intro t c h; cases h)
+    | (intro e he t' c h
+       subst h
+       have := headEs_noCong (M := M) t optRtt optUrg
+       rw [List.any_eq_false] at this
+       exact absurd rfl (this _ he))
+    | (intro e he t' c h
+       subst h
+       simp only [headEs, List.mem_append] at he
+       rcases he with he | he
+       · cases optRtt <;> simp [optEntry] at he
+       · cases optUrg <;> simp [optEntry] at he)
 
 private theorem takeWhile_length_le (p : α → Bool) (l : List α) (k : Nat) (e : α)
     (h : l[k]? = some e) (hp : p e = false) : (l.takeWhile p).length ≤ k := by
