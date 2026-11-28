@@ -544,8 +544,11 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     rw [hst] at htw; rw [hprobes]; exact h.tw_probes_zero htw
   ecn_off_quiet := fun four hoff => by
     rw [hst] at four; rw [hag] at hoff; rw [hece]; exact h.ecn_off_quiet four hoff
-  ecn_may_mark := fun four hns hon => by
-    rw [hst] at four hns; rw [hag] at hon; exact h.ecn_may_mark four hns hon
+  ecn_may_mark := fun four hns ready hon => by
+    rw [hst] at four hns
+    rw [hag] at hon
+    exact h.ecn_may_mark four hns
+      (TcpLayerTopRowReads.ecnMayMarkReady_of_same hst (congrArg (·.iss) hsend) (congrArg (·.max) hsend) ready) hon
   tw_no_handoff := fun htw => by
     rw [hst] at htw; rw [hretrans]; exact h.tw_no_handoff htw
   challenge_sync := fun four => by

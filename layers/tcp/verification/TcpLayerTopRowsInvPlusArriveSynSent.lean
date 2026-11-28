@@ -663,7 +663,8 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]
   have nonProcess : x.d.action ≠ .process := by rw [hact]; decide
   have nonCrossing := TcpLayerTopHandshakeSynSentDropSpec.crossingSynAck_false_of_peerSyn_none hpeer x
-  exact old.of_same (row' := { row with now := eff, owes := ow }) rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m, .sent tx more] hlog'
+  exact old.of_same (row' := { row with now := eff, owes := ow })
+    rfl rfl rfl rfl rfl rfl hle rfl hag [.received x m, .sent tx more] hlog' id
     (fun hm => by
       have hecn := (TcpLayerTopHandshakeSynRecvRstObs.ecn_observers_snoc_quiet inc.agreed
         (inc.proto ++ [.received x]) tx hq).2.1

@@ -2995,7 +2995,9 @@ private theorem deferred_row_arm_step_plus
                 ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_same reads0.ecn_off_quiet
                   hst_arm (by rw [hshape]) (by rw [hshape])
                 ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono reads0.ecn_may_mark
-                  hst_arm (by rw [hshape]) (by rw [hproto]; exact id)
+                  hst_arm (by rw [hshape])
+                  (TcpLayerTopRowReads.ecnMayMarkReady_of_same hst_arm (by rw [hshape]) (by rw [hshape]))
+                  (by rw [hproto]; exact id)
                 tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw (by rw [hst_arm]; exact hnotTw)
                 challenge_sync := by
                   rw [hent]
@@ -3827,7 +3829,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_same reads0.ecn_off_quiet
           hpres.state (by rw [hpres.agreed]) hstep.ecn_ece
         ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono reads0.ecn_may_mark
-          hpres.state (by rw [hpres.agreed]) (by rw [hproto]; exact id)
+          hpres.state (by rw [hpres.agreed])
+          (TcpLayerTopRowReads.ecnMayMarkReady_of_same hpres.state (congrArg (·.iss) hpres.send) (congrArg (·.max) hpres.send))
+          (by rw [hproto]; exact id)
         tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_same reads0.tw_no_handoff
           hpres.state hkept.first_handoff
         challenge_sync := fun hft => by

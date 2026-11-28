@@ -733,7 +733,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           rw [hece_eq]
           exact old.2.1.ecn_off_quiet hft (hecn_eq ▸ hoff)
         ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark hstate
-          hecn_eq (by rw [hproto_cw, ecnMayMark_cw]; exact id)
+          hecn_eq (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate hiss hsmax)
+          (by rw [hproto_cw, ecnMayMark_cw]; exact id)
         tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw
           (by rw [hstSr]; exact fun h => nomatch h)
         challenge_sync := by
@@ -869,6 +870,7 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       ecn_may_mark := by
         rw [hdrop]
         exact old.2.1.ecn_may_mark four (by rw [htw]; exact conn.State.noConfusion)
+          (by intro syn; rw [htw] at syn; cases syn)
       challenge_window := Nat.le_trans (old.2.1.challenge_sync four).1 hnow
       challenge_count := fun rb k => by
         rw [hag, hdrop]; exact (old.2.1.challenge_sync four).2 rb k
@@ -1134,7 +1136,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
       ecn_off_quiet := fun _ hoff => by
         rw [hece1]; exact savedRec.ecn_off_quiet (hag1 ▸ hoff)
-      ecn_may_mark := fun _ _ hon => by
+      ecn_may_mark := fun _ _ _ hon => by
         rw [hproto]; exact savedRec.ecn_may_mark (hag1 ▸ hon)
       tw_no_handoff := fun _ => hhf1.trans savedRec.no_handoff
       challenge_sync := fun _ =>
@@ -1371,6 +1373,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
+      (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
       (by rw [hproto]; exact id)
       (fun _ hss => absurd hss (by rw [hstSr]; exact conn.State.noConfusion))
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold hstate

@@ -732,10 +732,14 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [agreedRow] at off
     rw [ecn]
     exact old.ecn_off_quiet four0 off
-  · intro _ _ on
+  · intro _ _ ready on
     rw [agreedRow] at on
     rw [hproto, ecnMayMark_snoc_closeRequested]
-    exact old.ecn_may_mark four0 ss0 on
+    refine old.ecn_may_mark four0 ss0 (fun syn => ?_) on
+    have after : row'.state = .SynReceived := by rw [state, syn]; rfl
+    have sent := ready after
+    rw [iss, smax] at sent
+    exact sent
   · intro tw; exact absurd tw tw'
   · intro _
     obtain ⟨window, count⟩ := old.challenge_sync four0

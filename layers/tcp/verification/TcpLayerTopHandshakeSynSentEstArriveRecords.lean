@@ -167,8 +167,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         tw_probes_zero := fun st => absurd st notTW
         ecn_off_quiet := fun _ hoff => by
           rw [agreed] at hoff; rw [ecn]; exact rd.ecn_off_quiet four hoff
-        ecn_may_mark := fun _ _ hon => by
-          rw [agreed] at hon; exact rd.ecn_may_mark four notSS0 hon
+        ecn_may_mark := fun _ _ _ hon => by
+          rw [agreed] at hon
+          exact rd.ecn_may_mark four notSS0 (by intro syn; rw [est] at syn; cases syn) hon
         tw_no_handoff := fun st => absurd st notTW
         challenge_sync := fun _ => by rw [challenge, now]; exact rd.challenge_sync four
         syn_sent := fun st => absurd st notSS

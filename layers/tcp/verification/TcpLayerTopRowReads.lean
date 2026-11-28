@@ -239,13 +239,29 @@ pending; SEND is refused after CLOSE). -/
 def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
 
+/-- A SYN-RECEIVED row must have used its local SYN sequence number before ECN marking. -/
+def EcnMayMarkReady {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.send.iss.val < row.send.max.val
+
+theorem ecnMayMarkReady_of_not_synRecv {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (state : row.state ≠ .SynReceived) : EcnMayMarkReady row :=
+  fun syn => (state syn).elim
+
+theorem ecnMayMarkReady_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (state : row'.state = row.state) (iss : row'.send.iss = row.send.iss)
+    (max : row'.send.max = row.send.max) :
+    EcnMayMarkReady row' → EcnMayMarkReady row := by
+  unfold EcnMayMarkReady
+  rw [state, iss, max]
+  exact id
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   ka_off_probes  : HasFourTuple row.state → row.keep_alive_ms = seq.FAR → row.probes_unanswered = 0#u8
   tw_probes_zero : row.state = .TimeWait → row.probes_unanswered = 0#u8
   ecn_off_quiet  : HasFourTuple row.state → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
-  ecn_may_mark   : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.ecn = conn.Ecn.On →
+  ecn_may_mark   : HasFourTuple row.state → row.state ≠ .SynSent → EcnMayMarkReady row → row.agreed.ecn = conn.Ecn.On →
                      TcpProtoSpec.ecnMayMark inc.proto = true
   tw_no_handoff  : row.state = .TimeWait → row.retrans.first_handoff = conn.FirstHandoff.None
   challenge_sync : HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
@@ -732,22 +748,23 @@ theorem ecnMayMark_append (p es : List Event) (noSyn : ∀ x ∈ txs es, x.seg.i
     exact List.mem_cons_of_mem _ hx
 
 theorem ecnMayMark_of_mono {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.ecn = conn.Ecn.On →
+    (old : HasFourTuple row.state → row.state ≠ .SynSent → EcnMayMarkReady row → row.agreed.ecn = conn.Ecn.On →
       TcpProtoSpec.ecnMayMark inc.proto = true)
     (state : row'.state = row.state) (ecn : row'.agreed.ecn = row.agreed.ecn)
+    (ready : EcnMayMarkReady row' → EcnMayMarkReady row)
     (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true) :
-    HasFourTuple row'.state → row'.state ≠ .SynSent → row'.agreed.ecn = conn.Ecn.On →
+    HasFourTuple row'.state → row'.state ≠ .SynSent → EcnMayMarkReady row' → row'.agreed.ecn = conn.Ecn.On →
       TcpProtoSpec.ecnMayMark inc'.proto = true := by
-  intro four syn on
+  intro four syn markReady on
   rw [state] at four syn
   rw [ecn] at on
-  exact mono (old four syn on)
+  exact mono (old four syn (ready markReady) on)
 
 theorem ecnMayMark_of_off {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (off : row'.agreed.ecn = conn.Ecn.Off) :
-    HasFourTuple row'.state → row'.state ≠ .SynSent → row'.agreed.ecn = conn.Ecn.On →
+    HasFourTuple row'.state → row'.state ≠ .SynSent → EcnMayMarkReady row' → row'.agreed.ecn = conn.Ecn.On →
       TcpProtoSpec.ecnMayMark inc'.proto = true := by
-  intro _ _ on
+  intro _ _ _ on
   rw [off] at on; cases on
 
 /-! ## `tw_no_handoff` -/
@@ -1171,6 +1188,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (clock : row.now.val ≤ row'.now.val) (challenge : row'.challenge = row.challenge)
     (agreed : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
+    (ready : EcnMayMarkReady row' → EcnMayMarkReady row)
     (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (synSent : (row.state = .SynSent → SynSentFresh row inc) →
       row'.state = .SynSent → SynSentFresh row' inc')
@@ -1205,7 +1223,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
   ecn_off_quiet := ecnOffQuiet_of_same old.ecn_off_quiet state ecn ece
-  ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark state ecn mono
+  ecn_may_mark := ecnMayMark_of_mono old.ecn_may_mark state ecn ready mono
   tw_no_handoff := twNoHandoff_of_same old.tw_no_handoff state handoff
   challenge_sync := by
     rw [agreed, log]
