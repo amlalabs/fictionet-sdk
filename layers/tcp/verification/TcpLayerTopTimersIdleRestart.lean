@@ -1428,11 +1428,13 @@ theorem endpointTraceUntimed_snoc_idleRestart
         have hrto := TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt cfg.rto a tr e hlt_re
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)], by rwa [hrto]⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
-        have hklt := lt_of_getElem?_snoc_ne_local hk (hne_tim tk)
+        obtain ⟨ek, hke, hek⟩ := Option.bind_eq_some_iff.mp hk
+        have hklt := lt_of_getElem?_snoc_ne_local hke (by rintro rfl; simp [Entry.ecnHoldExpiry?] at hek)
         rw [List.getElem?_append_left hilt] at hi
+        rw [List.getElem?_append_left hklt] at hke
         rw [List.getElem?_append_left hklt] at hk
         rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
-        have hlt_re := (reactionEnd_lt_of_nonReaction tr hik hklt hk rfl).2
+        have hlt_re := (reactionEnd_lt_of_nonReaction tr hik hklt hke (by cases ek <;> simp [Entry.ecnHoldExpiry?] at hek <;> rfl)).2
         rw [TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt cfg.rto a tr e hlt_re]
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (e'.ecnHoldExpiry? = none) :=

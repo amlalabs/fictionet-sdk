@@ -6329,6 +6329,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case sent_before => exact htr_res.sent_before
   case written_eq => exact htr_res.written_eq
   case owed_sync =>
+    dsimp only [Fld.holds]
     exact TcpLayerTopTimersRowEmitActive.owed_sync_after_emit hft hrm0 hno_rst
       hvu'.2.2.2.2.2.2.2.2.2.2 hack_val
   case ack_allowance_sync => exact htr_res.ack_allowance_sync

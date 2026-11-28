@@ -1945,7 +1945,6 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       obtain ⟨hpos, hle⟩ := b8 hgt
       simp only [TcpLayerTopCloseArriveCcSpec.recoverySynLen,
         TcpLayerTopCloseArriveCcSpec.recoveryFinLen] at hle
-      try dsimp only at hle
       try dsimp only at hpos
       rw [hs0send, hs0L, hflv] at hle
       rw [hs0L] at hpos
