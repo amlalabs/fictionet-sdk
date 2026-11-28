@@ -1041,13 +1041,48 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
+private def refusalClearsPersist {B E : Type} (sent : conn.Conn B E) : Bool :=
+  match sent.incarnation.congestion.recovery with
+  | .Timeout => decide (sent.send.next = sent.send.una ∧
+      sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR)
+  | _ => false
+
+private def minDeadline (a b : U64) : U64 := if a < b then a else b
+
+private theorem minDeadline_val (a b : U64) : (minDeadline a b).val = min a.val b.val := by
+  unfold minDeadline
+  split <;> rename_i order
+  · have lt : a.val < b.val := by simpa [UScalar.lt_equiv] using order
+    exact (Nat.min_eq_left lt.le).symm
+  · have nlt : ¬ a.val < b.val := by simpa [UScalar.lt_equiv] using order
+    exact (Nat.min_eq_right (Nat.le_of_not_gt nlt)).symm
+
+private def refusalWake (t : conn.Timers) : U64 :=
+  minDeadline (minDeadline (minDeadline t.retransmit seq.FAR)
+    (minDeadline t.time_wait t.ack)) t.idle
+
+private theorem minDeadline_ok (a b : U64) : seq.min64 a b = ok (minDeadline a b) := by
+  unfold seq.min64 minDeadline
+  split <;> rfl
+
+private theorem refusalWake_settle (t : conn.Timers) :
+    conn.Timers.settle { t with persist := seq.FAR } =
+      ok { t with persist := seq.FAR, wake := refusalWake t } := by
+  unfold conn.Timers.settle refusalWake
+  simp only [minDeadline_ok, bind_ok]
+
 /-- Refusal restores the timer-resend frontier. During timeout recovery
-it also sets the send cursor to the end of the existing flight. -/
+it sets the send cursor to the end of the existing flight and clears any
+persist deadline tied to leaving the oldest byte. -/
 def unsentAfterSent {B E : Type} (old sent : conn.Conn B E) : conn.Conn B E :=
   { sent with
     incarnation.send.next := match sent.incarnation.congestion.recovery with
       | .Timeout => sent.incarnation.send.max
       | _ => sent.incarnation.send.next
+    incarnation.timers.persist :=
+      if refusalClearsPersist sent then seq.FAR else sent.timers.persist
+    incarnation.timers.wake :=
+      if refusalClearsPersist sent then refusalWake sent.timers else sent.timers.wake
     incarnation.send_cold.timer_resent_end := old.send_cold.timer_resent_end }
 
 theorem refused_after_sent_eq {B E : Type}
@@ -1057,10 +1092,99 @@ theorem refused_after_sent_eq {B E : Type}
     output.Conn.refused_after_sent iR iM eR eM
       { sent with incarnation.send_cold.timer_resent_end := old.send_cold.timer_resent_end } =
       ok (unsentAfterSent old sent) := by
-  unfold output.Conn.refused_after_sent unsentAfterSent
+  unfold output.Conn.refused_after_sent unsentAfterSent refusalClearsPersist
   cases phase : sent.incarnation.congestion.recovery <;>
-    simp only [phase, uncurry_apply_pair, bind_ok, Bool.false_eq_true, ↓reduceIte] <;>
-    rw [← phase]
+    simp only [phase, uncurry_apply_pair, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  case None => rw [← phase]
+  case Fast => rw [← phase]
+  case Timeout =>
+    by_cases rewound : sent.send.next = sent.send.una <;>
+      by_cases moves : sent.send.next ≠ sent.send.max <;>
+      by_cases finite : sent.timers.persist ≠ seq.FAR <;>
+      simp only [rewound, moves, finite, ne_eq, bne_iff_ne, not_not] at *
+    all_goals
+      simp [rewound, moves, finite, refusalWake_settle, ← phase]
+
+/-- A refusal only clears persist when the send cursor moves above SND.UNA. -/
+theorem unsentAfterSent_persist {B E : Type} {old sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val) :
+    let row := unsentAfterSent old sent
+    row.timers.persist = sent.timers.persist ∨
+      (row.timers.persist = seq.FAR ∧ row.send.una.val < row.send.next.val) := by
+  cases phase : sent.incarnation.congestion.recovery
+  case None => exact Or.inl (by simp [unsentAfterSent, refusalClearsPersist, phase])
+  case Fast => exact Or.inl (by simp [unsentAfterSent, refusalClearsPersist, phase])
+  case Timeout =>
+    by_cases clears : sent.send.next = sent.send.una ∧
+      sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR
+    · have unequal : sent.send.next.val ≠ sent.send.max.val :=
+        fun equality => clears.2.1 (UScalar.eq_of_val_eq equality)
+      have progress := Nat.lt_of_le_of_ne bound unequal
+      rw [clears.1] at progress
+      have check : refusalClearsPersist sent = true := by
+        unfold refusalClearsPersist
+        rw [phase]
+        exact decide_eq_true clears
+      exact Or.inr ⟨by simp only [unsentAfterSent, check, ↓reduceIte],
+        by simpa only [unsentAfterSent, phase] using progress⟩
+    · exact Or.inl (by simp only [unsentAfterSent, refusalClearsPersist, phase, clears, decide_false,
+          Bool.false_eq_true, ↓reduceIte])
+
+theorem unsentAfterSent_persistWake {B E : Type} {old sent : conn.Conn B E} {clock : U64}
+    (wake : PersistWake clock sent) : PersistWake clock (unsentAfterSent old sent) := by
+  cases phase : sent.incarnation.congestion.recovery
+  case None => simpa [PersistWake, unsentAfterSent, refusalClearsPersist, phase] using wake
+  case Fast => simpa [PersistWake, unsentAfterSent, refusalClearsPersist, phase] using wake
+  case Timeout =>
+    by_cases rewound : sent.send.next = sent.send.una
+    · by_cases stays : sent.send.next = sent.send.max
+      · intro _
+        exact Or.inl (by simpa only [unsentAfterSent, phase] using stays.symm.trans rewound)
+      · intro armed
+        by_cases finite : sent.timers.persist ≠ seq.FAR
+        · have clear := And.intro rewound (And.intro stays finite)
+          have check : refusalClearsPersist sent = true := by
+            unfold refusalClearsPersist
+            rw [phase]
+            exact decide_eq_true clear
+          exact (armed (by simp only [unsentAfterSent, check, ↓reduceIte])).elim
+        · have clear : ¬ (sent.send.next = sent.send.una ∧
+            sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => finite h.2.2
+          exact (finite (by simpa only [unsentAfterSent, refusalClearsPersist, phase, clear,
+            decide_false, Bool.false_eq_true, ↓reduceIte] using armed)).elim
+    · intro armed
+      have clear : ¬ (sent.send.next = sent.send.una ∧
+          sent.send.next ≠ sent.send.max ∧ sent.timers.persist ≠ seq.FAR) := fun h => rewound h.1
+      have finite : sent.timers.persist ≠ seq.FAR := by
+        simpa only [unsentAfterSent, refusalClearsPersist, phase, clear, decide_false,
+          Bool.false_eq_true, ↓reduceIte] using armed
+      exact Or.inr ⟨(wake finite).resolve_left rewound |>.1,
+        by simpa only [unsentAfterSent, refusalClearsPersist, phase, clear, decide_false,
+          Bool.false_eq_true, ↓reduceIte] using ((wake finite).resolve_left rewound).2⟩
+
+theorem unsentAfterSent_finite_persist {B E : Type} {old sent : conn.Conn B E}
+    (finite : (unsentAfterSent old sent).timers.persist ≠ seq.FAR) :
+    (unsentAfterSent old sent).timers.persist = sent.timers.persist := by
+  by_cases clears : refusalClearsPersist sent = true
+  · exact (finite (by simp [unsentAfterSent, clears])).elim
+  · simp [unsentAfterSent, clears]
+
+theorem unsentAfterSent_timersWake {B E : Type} {old sent : conn.Conn B E}
+    (wake : sent.timers.wake.val = min sent.timers.retransmit.val
+      (min sent.timers.ack.val (min sent.timers.time_wait.val
+        (min sent.timers.persist.val sent.timers.idle.val)))) :
+    let t := (unsentAfterSent old sent).timers
+    t.wake.val = min t.retransmit.val (min t.ack.val
+      (min t.time_wait.val (min t.persist.val t.idle.val))) := by
+  dsimp only [unsentAfterSent]
+  by_cases clears : refusalClearsPersist sent = true
+  · simp only [clears, ↓reduceIte, refusalWake, minDeadline_val]
+    change min (min (min sent.timers.retransmit.val seq.FAR.val)
+      (min sent.timers.time_wait.val sent.timers.ack.val)) sent.timers.idle.val =
+        min sent.timers.retransmit.val (min sent.timers.ack.val
+          (min sent.timers.time_wait.val (min seq.FAR.val sent.timers.idle.val)))
+    omega
+  · simpa only [clears, Bool.false_eq_true, ↓reduceIte] using wake
 
 private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {old sent : conn.Conn B E}
     (bound : sent.send.next.val ≤ sent.send.max.val)
