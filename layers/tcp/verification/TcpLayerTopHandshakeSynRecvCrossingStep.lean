@@ -91,7 +91,7 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
   obtain ⟨hnosa, -⟩ := reads.crossing_awaited hsr hpass haw
   obtain ⟨hpeer, hours⟩ := reads.awaited_syns hsr hpass haw
   have hmax := reads.synrecv_max hsr
-  refine ⟨⟨?_, hproc, hfirst, hnosa, hpeer, ?_, ?_⟩, hshift⟩
+  refine ⟨⟨?_, hpass, hproc, hfirst, hnosa, hpeer, ?_, ?_⟩, hshift⟩
   · unfold crossingSyns
     rw [Bool.and_eq_true]
     refine ⟨hsent, ?_⟩
