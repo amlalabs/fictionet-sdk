@@ -2927,9 +2927,10 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
       ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max, ready.plan_facts.progress⟩
     have terminal := unsent_chosen_row_burst_lt mem storage mid after now i n checked selected
       checkedCount bound checkedRead
-      (fun next sent => sent_burst_lt _ _ _ _ (effNow mid now) checked next mid.built
+      (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow mid now) checked next mid.built
         (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok planFacts sent) tail
+        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok planFacts sent,
+        sent_next_le_max _ _ _ _ (effNow mid now) checked next mid.built ready.next_max sent⟩) tail
     refine ⟨retryBurst_lt_of_burst mem (terminal.trans_le (le_of_eq unchanged)), Or.inr ?_⟩
     intro occupied
     exact unsent_chosen_row_retransmit_armed mem storage (s := mid) (old := checked)

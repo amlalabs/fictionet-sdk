@@ -1041,6 +1041,48 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
+/-- Refusal restores the timer-resend frontier. During timeout recovery
+it also sets the send cursor to the end of the existing flight. -/
+def unsentAfterSent {B E : Type} (old sent : conn.Conn B E) : conn.Conn B E :=
+  { sent with
+    incarnation.send.next := match sent.incarnation.congestion.recovery with
+      | .Timeout => sent.incarnation.send.max
+      | _ => sent.incarnation.send.next
+    incarnation.send_cold.timer_resent_end := old.send_cold.timer_resent_end }
+
+theorem refused_after_sent_eq {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (old sent : conn.Conn B E) :
+    output.Conn.refused_after_sent iR iM eR eM
+      { sent with incarnation.send_cold.timer_resent_end := old.send_cold.timer_resent_end } =
+      ok (unsentAfterSent old sent) := by
+  unfold output.Conn.refused_after_sent unsentAfterSent
+  cases phase : sent.incarnation.congestion.recovery <;>
+    simp only [phase, uncurry_apply_pair, bind_ok, Bool.false_eq_true, ↓reduceIte] <;>
+    rw [← phase]
+
+private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {old sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val)
+    (less : rowBurstLt clk old sent) :
+    rowBurstLt clk old (unsentAfterSent old sent) := by
+  cases phase : sent.incarnation.congestion.recovery <;>
+    simp only [unsentAfterSent, phase]
+  case None => exact (rowBurstLt_timer_resent_end clk old sent old.send_cold.timer_resent_end).mpr less
+  case Fast => exact (rowBurstLt_timer_resent_end clk old sent old.send_cold.timer_resent_end).mpr less
+  case Timeout =>
+    have distance : seq.LIMIT.val - min sent.incarnation.send.max.val seq.LIMIT.val ≤
+        seq.LIMIT.val - min sent.incarnation.send.next.val seq.LIMIT.val :=
+      Nat.sub_le_sub_left (min_le_min bound (Nat.le_refl _)) _
+    have rank := Nat.mul_le_mul_right (4 * (seq.LIMIT.val + 4)) distance
+    rcases less with probe | ⟨probe, timers | ⟨timers, reset | ⟨reset, sends⟩⟩⟩
+    · exact Or.inl probe
+    · exact Or.inr ⟨probe, Or.inl timers⟩
+    · exact Or.inr ⟨probe, Or.inr ⟨timers, Or.inl reset⟩⟩
+    · refine Or.inr ⟨probe, Or.inr ⟨timers, Or.inr ⟨reset, ?_⟩⟩⟩
+      simp only [rowSendProgress, synUnsentBit, resendRank] at sends ⊢
+      omega
+
 /-- Refusal updates the selected row through the engine loss bookkeeping
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec
@@ -1055,8 +1097,7 @@ theorem unsent_chosen_row_spec
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
-      s''.rows = back (some { after with
-        incarnation.send_cold := { after.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }) ∧
+      s''.rows = back (some (unsentAfterSent c after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
       s''.deferred_at = s.deferred_at := by
   unfold Tcp.unsent_chosen at h
@@ -1071,9 +1112,9 @@ theorem unsent_chosen_row_spec
   obtain ⟨t_out, ht_body, h⟩ := bind_ok_inv h
   rw [hbt] at ht_body
   obtain ⟨c1, hc1, ht_body⟩ := bind_ok_inv ht_body
+  rw [refused_after_sent_eq, bind_ok] at ht_body
   obtain rfl := ok_inj ht_body
-  let restored : conn.Conn Bf Rn :=
-    { c1 with incarnation.send_cold := { c1.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }
+  let restored := unsentAfterSent c c1
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some restored) ∧
@@ -1097,13 +1138,12 @@ theorem unsent_chosen_row_burst_lt
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok c1 →
-      rowBurstLt (effNow s now) c c1)
+      rowBurstLt (effNow s now) c c1 ∧ c1.send.next.val ≤ c1.send.max.val)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     burst mem s'' < burst mem s := by
   obtain ⟨back0, c1, hmut0, hc1, hs''_fields⟩ :=
     unsent_chosen_row_spec mem hRows s s'' now at_ c hp hrow h
-  let restored : conn.Conn Bf Rn :=
-    { c1 with incarnation.send_cold := { c1.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }
+  let restored := unsentAfterSent c c1
   by_cases hgt : s.clock.val < now.val
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
@@ -1111,7 +1151,7 @@ theorem unsent_chosen_row_burst_lt
     have hclk_eq : s''.clock = s.clock := hs''_fields.1.trans heff
     obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ c back0 hmut0 restored
     have hrow_lt : rowBurstLt (effNow s now) c restored := by
-      exact (rowBurstLt_timer_resent_end _ _ _ _).mpr (hsent c1 hc1)
+      exact rowBurstLt_unsentAfterSent (hsent c1 hc1).2 (hsent c1 hc1).1
     rw [heff] at hrow_lt
     apply burst_lt_of_row_update mem hclk_eq
       (by unfold L5; rw [hs''_fields.2.2.2.1, hs''_fields.2.2.2.2, hclk_eq])
