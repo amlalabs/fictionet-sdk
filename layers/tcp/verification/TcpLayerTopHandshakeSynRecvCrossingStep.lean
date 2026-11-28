@@ -115,7 +115,7 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
       simp [Segment.isSyn, hi.1]
     have hlen : 1 ≤ o.seg.segLen := by
       unfold Segment.segLen
-      rw [if_pos hi.1]
+      rw [ite_cond_eq_true _ _ (eq_true hi.1)]
       omega
     have hge := foldl_segLen_ge _ 0 hoin
     omega
