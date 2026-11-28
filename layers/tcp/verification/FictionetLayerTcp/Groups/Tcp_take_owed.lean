@@ -293,42 +293,4 @@ def Tcp.too_large_chosen
         let t := row_mut_back (some conn1)
         Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::refused_chosen]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.refused_chosen
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) :
-  Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  := do
-  let (p, p1, mtu) ←
-    match self.prepared with
-    | Prepared.Nothing => ok (Prepared.Nothing, self.link_mtu, 0#u32)
-    | Prepared.Reset => ok (Prepared.Reset, self.link_mtu, 0#u32)
-    | Prepared.Row row =>
-      do
-      let o ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row 
-          self.rows row
-      let (p2, i) ←
-        match o with
-        | none => ok (self.link_mtu, 0#u32)
-        | some conn =>
-          do
-          let (i1, i2, i3) ←
-            match conn.incarnation.ends.network with
-            | fictionet_proto_tcp.segment.Network.V4 _ _ =>
-              let (mtu1, i4) := self.link_mtu
-              ok (mtu1, i4, mtu1)
-            | fictionet_proto_tcp.segment.Network.V6 _ _ =>
-              let (i4, mtu1) := self.link_mtu
-              ok (i4, mtu1, mtu1)
-          ok ((i1, i2), i3)
-      ok (self.prepared, p2, i)
-  Tcp.too_large_chosen memoryMemoryInst
-    { self with prepared := p, link_mtu := p1 } now mtu
-
 end fictionet_layer_tcp
