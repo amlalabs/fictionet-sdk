@@ -590,6 +590,7 @@ theorem hold_fin_changes_backed_board {B E : Type}
   · left
     have hlen : index.val < (lwE.view c.early.rows).length := by omega
     have short : n.val ≤ (lwE.view tbl).length := by
+      have fits' : c.early.len.val ≤ (lwE.view c.early.rows).val.length := fits
       show n.val ≤ (lwE.view tbl).val.length
       rw [hview, List.length_set]
       omega
