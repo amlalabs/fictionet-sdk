@@ -585,7 +585,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     let after_mtu = |at: i64| {
         out.mtu_changes
             .iter()
-            .any(|(t, m)| *t <= at + 1_000_000 && *m < 1500)
+            .any(|(t, m)| *t <= at + 1_000_000 && *m < s.mtu)
     };
     for (i, item) in s.udp.iter().enumerate() {
         let u = &out.udp[i];
