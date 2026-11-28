@@ -795,6 +795,7 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
       rto_est_sync := hrtoEst
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by
@@ -916,6 +917,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       synack_ack := synAckAck_of_tw htw
       seat_reads := seatReads_of_tw htw
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       rto_armed := rtoArmed_of_una_eq_max huna_max }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into

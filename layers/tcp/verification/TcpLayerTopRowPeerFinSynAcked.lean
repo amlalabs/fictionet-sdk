@@ -405,6 +405,68 @@ theorem iss_lt_una_of_peerFin {Secret : Type} {cfgOf : Secret → LocalConfig} {
 
 #print axioms iss_lt_una_of_peerFin
 
+/-- **No peer FIN on a SYN-RECEIVED log** (RFC 9293 section 3.10.7.4: before
+ESTABLISHED every FIN-bearing segment without <SYN> is dropped or answered,
+and the receive state moves RCV.NXT over a FIN only once the log is
+established or our FIN is sent): a log in the SYN-RECEIVED phase has the
+peer's SYN, our SYN unacknowledged and no FIN of ours, so by
+`synAcked_or_activeClose_of_finDone` its receive state has consumed no FIN. -/
+theorem peerFinSeq_none_of_synReceived {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {a : Agreed} {p : List Event}
+    (hEvs : ∀ pe ∈ withPrefix p, EventOk net (cfgOf secret) a pe)
+    (hph : phase a p = .synReceived) : peerFinSeq a p = none := by
+  have hps : (peerSyn p).isSome = true := by
+    unfold phase at hph
+    cases h : (peerSyn p).isSome
+    · have he : established a p = false := by unfold established; rw [h]; rfl
+      rw [he, h] at hph
+      simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
+      split at hph <;> cases hph
+    · rfl
+  have hfin : (ourFinSeq p).isSome = false := by
+    cases hf : (ourFinSeq p).isSome
+    · rfl
+    · unfold phase at hph
+      rw [hps, hf] at hph
+      simp at hph
+  have hsa : (sndState a p).synAcked = false := by
+    cases hs : (sndState a p).synAcked
+    · rfl
+    · have he : established a p = true := by unfold established; rw [hps, hs]; rfl
+      unfold phase at hph
+      rw [he] at hph
+      simp at hph
+  unfold peerFinSeq
+  cases hrs : receiveState a p with
+  | none => rfl
+  | some rs =>
+    cases hd : rs.finDone with
+    | false => simp [hd]
+    | true =>
+      exfalso
+      rcases synAcked_or_activeClose_of_finDone hEvs rs hrs hd with h | ⟨_, hof⟩
+      · rw [hsa] at h; cases h
+      · rw [hfin] at hof; cases hof
+
+#print axioms peerFinSeq_none_of_synReceived
+
+/-- A SYN-RECEIVED row has taken no FIN of the peer (`rcv_sync` on
+`peerFinSeq_none_of_synReceived`). -/
+theorem synRecv_recv_fin_false {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {net : Network} (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat}
+    {c : conn.Conn B E} {inc : Inc Msg}
+    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynReceived)
+    (hph : phase inc.agreed inc.proto = .synReceived) : c.recv.fin = false := by
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
+  obtain ⟨rs, -, -, -, -, hpf, -⟩ := hm.rcv_sync hft hnss
+  rw [peerFinSeq_none_of_synReceived hEvs hph] at hpf
+  exact hpf.symm
+
+#print axioms synRecv_recv_fin_false
+
 /-- **A synchronized row that took the peer's FIN has its send window set**
 in its log (`wnd_isSome_of_finDone` on the row's receive state, `rcv_sync`),
 for a local configuration with the RFC 5961 ACK check and MAX.SND.WND

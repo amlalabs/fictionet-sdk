@@ -214,10 +214,10 @@ theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)
   · obtain ⟨i, -, h⟩ := bind_ok_inv h
     obtain ⟨i1, -, h⟩ := bind_ok_inv h
     split at h
-    · obtain ⟨cm, hcm, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM
+    · obtain ⟨_, hcm, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM
         { y1 with incarnation.send := { y1.send with window := i1 } }
       rw [hcm] at h
-      rw [← ok_inj h]; exact h1
+      rw [← ok_inj h, fields]; exact h1
     · rw [← ok_inj h]; exact h1
   · rw [← ok_inj h]; exact h1
 

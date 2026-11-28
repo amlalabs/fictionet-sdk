@@ -3749,7 +3749,8 @@ theorem lastSend_snoc_sent (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- **`RowMatchesInc.retrans_sync` discharge** across `Layer.emit` (all 4 conjuncts:
-`stalledSince`, `outstanding_since = una_since` when idle-on, `probeTransmissions`, and `r1_advised`). -/
+`stalledSince`, `outstanding_since = una_since` when idle-on, `rtoProbeSince`, and `r1_advised`).
+A first send of a segment the layer below deferred keeps its probe clock. -/
 theorem retrans_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -3778,8 +3779,8 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
         streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) = false →
         row'.retrans.probe_since = row.retrans.probe_since) ∧
       (row.send.max.val = row.send.una.val →
-        (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = none ∧
-        row.retrans.probe_since = seq.FAR))
+        rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+          (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)))
     (hr1_eq : row'.retrans.r1_advised = row.retrans.r1_advised)
     (hr1_fresh_false : row.send.max.val = row.send.una.val → row.retrans.r1_advised = false)
     (huna_le_max : row.send.una.val ≤ row.send.max.val)
@@ -3792,7 +3793,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
         some row'.retrans.una_since.val ∧
       (row'.idle = conn.Idle.On → row'.outstanding_since = row'.retrans.una_since) ∧
       (row'.send.window = 0#u64 →
-        (probeTransmissions inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val)).2 =
+        rtoProbeSince inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val) =
           (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val)) ∧
       (row'.retrans.r1_advised = true →
         reportsOn tcpEndpointConfig (entries inc2.log) = true →
@@ -3810,17 +3811,31 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
   have hidle' : row'.idle = row.idle := hcore.idle_eq
   have hwin' : row'.send.window = row.send.window := hcore.send_window_eq
   rw [hent2, hag2, huna', hidle', hwin']
-  by_cases hlt0 : row.send.una.val < row.send.max.val
-  · obtain ⟨hs0, hos0, hpr0, hr10⟩ := hrm0.retrans_sync hft hlt0
-    obtain ⟨hus_eq, hos_eq⟩ := huna_lt_step hlt0
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl, hs0, hus_eq]
-      split <;> rfl
-    · intro hid; rw [hos_eq hid, hus_eq, hos0 hid]
-    · intro hw0
+  have probeAfter : row.send.window = 0#u64 →
+      rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+        (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) →
+      rtoProbeSince inc.agreed (entries inc.log ++ [.sent tx more]) (UInt32.ofNat row.send.una.val) =
+        (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) := by
+    intro hw0 hpr0'
+    obtain ⟨hpt, hpf, _⟩ := hprobe_step hlt' hw0
+    simp only [rtoProbeSince] at hpr0' ⊢
+    rw [deferredRtoOrigin_snoc_sent]
+    generalize (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
+      (fun o => o.seq == UInt32.ofNat row.send.una.val)).bind (·.probe)) = D at hpr0' ⊢
+    cases D with
+    | some p =>
+      simp only [Option.some_or] at hpr0' ⊢
+      have hfar : row.retrans.probe_since ≠ seq.FAR := by
+        intro h; rw [h] at hpr0'; simp at hpr0'
+      have hsame : row'.retrans.probe_since = row.retrans.probe_since := by
+        cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
+            streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
+        | true => exact (hpt hc).2 hfar
+        | false => exact hpf hc
+      rw [hsame]; exact hpr0'
+    | none =>
+      simp only [Option.none_or] at hpr0' ⊢
       rw [probeTransmissions_snoc_sent, show proj (entries inc.log) = inc.proto from rfl]
-      obtain ⟨hpt, hpf, _⟩ := hprobe_step hlt' hw0
-      have hpr0' := hpr0 hw0
       cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
           streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
       | true =>
@@ -3832,6 +3847,15 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
           simp [hfar, hsame_ps]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, hpr0', hpf hc]
+  by_cases hlt0 : row.send.una.val < row.send.max.val
+  · obtain ⟨hs0, hos0, hpr0, hr10⟩ := hrm0.retrans_sync hft hlt0
+    obtain ⟨hus_eq, hos_eq⟩ := huna_lt_step hlt0
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl, hs0, hus_eq]
+      split <;> rfl
+    · intro hid; rw [hos_eq hid, hus_eq, hos0 hid]
+    · intro hw0
+      exact probeAfter hw0 (hpr0 hw0)
     · intro hr1 hrep
       rw [hr1_eq] at hr1
       have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
@@ -3883,16 +3907,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
       simp only [hss_tx, hocc_tx, Bool.and_true, ↓reduceIte, hnone, Option.none_or, hus', ht_now]
     · intro hid; rw [hos' hid, hus']
     · intro hw0
-      obtain ⟨hpt, hpf, hfresh_pr⟩ := hprobe_step hlt' hw0
-      obtain ⟨hnone_pr, hfar0⟩ := hfresh_pr hmu
-      rw [probeTransmissions_snoc_sent, show proj (entries inc.log) = inc.proto from rfl]
-      cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
-          streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
-      | true =>
-        obtain ⟨hnow_ps, hne_far⟩ := (hpt hc).1 hfar0
-        simp [hnone_pr, hnow_ps, hne_far, ht_now]
-      | false =>
-        simp [hnone_pr, hpf hc, hfar0]
+      exact probeAfter hw0 ((hprobe_step hlt' hw0).2.2 hmu)
     · intro hr1; rw [hr1_eq, hr1_fresh_false hmu] at hr1; cases hr1
 
 /-- **`RowMatchesInc.retrans_timer_ge_lastSend` discharge** across `Layer.emit`:
@@ -4995,8 +5010,16 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hseat : TcpLayerTopRowReads.SeatReads row')
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
-        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (hrto : TcpLayerTopRowReads.RtoArmed row') :
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+        row'.congestion.cwnd = row.congestion.cwnd)
+    (hrto : TcpLayerTopRowReads.RtoArmed row')
+    -- `plan_syn_received`: a SYN,ACK goes only at SND.NXT = ISS, and moves SND.NXT and
+    -- SND.MAX past the ISS; any other segment of a SYN-RECEIVED row keeps both
+    (hsyn_next : row.state = .SynReceived → tx.seg.isSyn = true → row.send.next = row.send.iss)
+    (hsyn_after : row'.state = .SynReceived → tx.seg.isSyn = true →
+      row'.send.iss.val < row'.send.max.val ∧ row'.send.next ≠ row'.send.iss)
+    (hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5121,9 +5144,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       seat_reads := hseat
       syn_recv_fresh := fun hsr' => by
         have hsr0 := hst_synRecv hsr'
-        obtain ⟨hmss, hprev⟩ := hcong_keep hsr'
+        obtain ⟨hmss, hprev, hcw⟩ := hcong_keep hsr'
         have h0 := hrr0.syn_recv_fresh hsr0
-        refine ⟨?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_⟩
         · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
           rw [hcore.agreed_eq]
           exact hmss.trans h0.mss_eq
@@ -5131,7 +5154,45 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           rw [hcur.recovery]
           exact h0.not_fast
         · rw [hprev]; exact h0.prev_loss_zero
-      rto_armed := hrto }
+        · rw [hcw, hmss]; exact h0.iw_cap
+      rto_armed := hrto
+      syn_recv_lost := fun hsr' => by
+        -- RFC 5681 section 3.1: a second SYN,ACK goes only after the RTO pulled SND.NXT
+        -- back to ISS, which the old row's `syn_recv_lost` reads as one SMSS
+        have hsr0 := hst_synRecv hsr'
+        obtain ⟨hmss, -, hcw⟩ := hcong_keep hsr'
+        have old := hrr0.syn_recv_lost hsr0
+        have hnis := hno_init_syn_in_synRecv hsr0
+        rw [hproto2]
+        cases hs : tx.seg.isSyn with
+        | true =>
+          have hsa : tx.seg.isSynAck = true := by
+            unfold Segment.isSyn at hs
+            unfold Segment.isInitialSyn at hnis
+            unfold Segment.isSynAck
+            rw [hs] at hnis ⊢
+            simpa using hnis
+          obtain ⟨hmax', hnext'⟩ := hsyn_after hsr' hs
+          refine ⟨fun _ => hmax', fun hl => ?_⟩
+          rw [hcw, hmss]
+          rcases hl with hl | ⟨hn, _⟩
+          · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+            · exact old.2 (Or.inl h)
+            · exact old.2 (Or.inr ⟨hsyn_next hsr0 hs, h⟩)
+          · exact absurd hn hnext'
+        | false =>
+          have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
+            rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+            simp [hs]
+          obtain ⟨hnext, hmax⟩ := hnosyn_keep hsr' hs
+          have hiss : row'.send.iss = row.send.iss := hcore.send_iss_eq
+          refine ⟨fun ha => ?_, fun hl => ?_⟩
+          · rw [hours] at ha
+            rw [hiss, hmax]
+            exact old.1 ha
+          · rw [hcw, hmss]
+            rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs, hours, hnext, hiss] at hl
+            exact old.2 hl }
 
 end OwedCongSendRulesAndRowReads
 

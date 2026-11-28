@@ -706,7 +706,9 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
               (old.deferred_origin four).syn_prefix_sync
           idle_probe_sync := fun four' una held o ho =>
             (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
-      una_since_far := old.una_since_far }
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -798,6 +800,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
         rfl rfl hack_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/

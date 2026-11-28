@@ -2204,7 +2204,7 @@ theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key
       (netSwap (TcpSegmentRfc.netOf net0)) env0 row0.now.val bts arv
-      hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ => h0)
+      hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
       (fun h0 => (hrmi0.ecn_sync h4t).2.2.1 h0 env0.peer_syn) [] none (hact_ok _ _ _) hrq (fun _ h0 => by cases h0)
   -- `acksNew inc.agreed inc.proto x = true`
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl

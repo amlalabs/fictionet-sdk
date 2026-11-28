@@ -245,7 +245,9 @@ theorem rowRecovery_synRecv_nonProc
               (old.deferred_origin four).syn_prefix_sync
           idle_probe_sync := fun four' una held o ho =>
             (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
-      una_since_far := old.una_since_far }
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -338,8 +340,11 @@ theorem rowReads_synRecv_nonProc
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl
-      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle }
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
+      syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+        (by rw [hours]) }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
@@ -618,7 +623,9 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           idle_probe_sync := fun four' una held o ho =>
             (hrec1.1.deferred_origin four).idle_probe_sync four' una held o
               (by rw [hag2, hent2, hdef2] at ho; exact ho) }
-      una_since_far := hrec1.1.una_since_far }
+      una_since_far := hrec1.1.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec1.1.flight_cover id rfl rfl
+        hag2 ⟨_, hent2⟩ }
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 :=
     hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2 id
       (fun hm_ecn => by
@@ -685,6 +692,9 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
       (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
       id
+      (fun o => rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
+      (fun h => synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2
+        (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

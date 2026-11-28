@@ -1182,6 +1182,7 @@ theorem arrive_synSent_crossing_taken_plus
       TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_row_reads (a := a') (more := m)
         matched state sent oldRec.2.1 maxEq hreopen_false noProc hfin0
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
+        (oldRec.1.syn_resent_timeout state)
         oldClock decode segment header rfl noAck noRst synSet room positive shiftBound arrival
     exact ⟨hR1, hR2, crossing_path_sack state stampsEq noAck noRst synSet room positive shiftBound
       arrival oldRec.2.2.1 oldRec.2.2.2⟩
@@ -1406,7 +1407,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fx.recovery.deferred_origin,
-          una_since_far := fx.recovery.una_since_far },
+          una_since_far := fx.recovery.una_since_far
+          flight_cover := fx.recovery.flight_cover },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := peerSyn_none_of_synSent state matched

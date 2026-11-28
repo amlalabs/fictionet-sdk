@@ -77,7 +77,7 @@ open TcpLayerTopInv
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost TcpLayerTopFrameHostRows TcpLayerTopFrameHostDue
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerTopTimersBurst (write_chosen_row_spec)
+open TcpLayerTopTimersBurst (rowAtClock_result_same write_chosen_row_spec)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
 open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry
   sent_keeps_armed_retry)
@@ -2487,7 +2487,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       s''.prepared = .Nothing ∧
       (∀ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
-  obtain ⟨row, hslot, ready, _, hspan, hno_ss_synack, heff_eq, _, _⟩ :=
+  obtain ⟨row, hslot, ready, _, hspan, hno_ss_synack, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨cs', _, hRows', _, _⟩ := rel'.witness
   have hwf0 := hRows'.slot_wf at_ row hslot
@@ -2547,7 +2547,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     simp only [uncurry_apply_pair, hstep_s', selected, heff_eq]
     rw [hmut0, bind_ok]; simp only [uncurry_apply_pair]
     rw [hwr, bind_ok]; simp only [uncurry_apply_pair, ↓reduceIte]
-    rw [hsent, bind_ok, bind_ok, bind_ok]; simp only [uncurry_apply_pair]
+    simp only [rowAtClock_result_same hrow_now, bind_ok, hsent, uncurry_apply_pair]
     rw [hnext_turn, bind_ok, hcnt_back.trans hcnt, bind_ok]
     dsimp only [s'', turn']
     split <;> rfl

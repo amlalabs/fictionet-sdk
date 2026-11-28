@@ -926,7 +926,7 @@ theorem retrans_rto_snoc_dataUser {Message : Type}
     (∀ y, outstanding (sndState a (proj tr)) y = true →
       stalledSince a (tr ++ [e]) y = stalledSince a tr y) ∧
     (∀ y, outstanding (sndState a (proj tr)) y = true →
-      probeTransmissions a (tr ++ [e]) y = probeTransmissions a tr y) ∧
+      rtoProbeSince a (tr ++ [e]) y = rtoProbeSince a tr y) ∧
     (∀ y k, outstanding (sndState a (proj tr)) y = true →
       sameStall a tr y k tr.length → sameStall a (tr ++ [e]) y k (tr ++ [e]).length) ∧
     rtoAfter p a (tr ++ [e]) = rtoAfter p a tr ∧
@@ -939,6 +939,13 @@ theorem retrans_rto_snoc_dataUser {Message : Type}
     dsimp only; rw [hproj, hout]
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
   · intro y hout
+    refine TcpLayerTopInv.rtoProbeSince_snoc_keep a tr e y ?_ ?_ ?_ ?_
+    · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ _ h <;> cases h
+    · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ _ _ h <;> cases h
+    · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ _ h <;> cases h
     unfold probeTransmissions
     rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     dsimp only; rw [hproj, hout]

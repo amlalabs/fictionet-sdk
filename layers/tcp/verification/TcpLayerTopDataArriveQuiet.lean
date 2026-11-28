@@ -389,10 +389,10 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       · exact ⟨c1_w, htw_cases.1 hwl⟩
       · obtain ⟨w, -, hwnz, hwz⟩ := htw_cases.2 hwl
         by_cases hw0 : w.val = 0
-        · obtain ⟨cm, hzwp, -⟩ :=
-            TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        · obtain ⟨d, hzwp, -⟩ :=
+            TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
               { c1_w with incarnation.send := { c1_w.incarnation.send with window := w } }
-          exact ⟨_, (hwz hw0).trans hzwp⟩
+          exact ⟨d, (hwz hw0).trans hzwp⟩
         · exact ⟨_, hwnz hw0⟩
     obtain ⟨hself2_st0, -⟩ :=
       TcpLayerTopDataGeneralPredictedWindow.take_window_frame iR iM eR eM
@@ -698,7 +698,7 @@ theorem dataQuietGoStep_of_inputs (inputs : DataQuietGoInputs) : DataQuietGoStep
   let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
-      hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ => h0)
+      hrecv rfl hdisc hv2 hrst hsyn hack arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
       (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) q samp (hact _ _ _) hrq hsamp
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     intro hla_true
