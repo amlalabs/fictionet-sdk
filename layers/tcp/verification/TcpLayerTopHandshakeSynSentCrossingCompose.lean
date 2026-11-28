@@ -1138,7 +1138,7 @@ theorem selected_crossing_row_reads {B E : Type}
     { ka_off_probes := fun _ off => ?_
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_not_tw hnTw
       ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_clear (ece.1.trans fresh.ece_clear)
-      ecn_may_mark := fun _ _ on => ?_
+      ecn_may_mark := fun _ _ _ on => ?_
       tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw hnTw
       challenge_sync := fun _ => ?_
       syn_sent := TcpLayerTopRowReads.synSent_of_not_synSent hnSs

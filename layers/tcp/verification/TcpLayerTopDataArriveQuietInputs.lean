@@ -445,7 +445,8 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           unfold eceBlock ecnOn at hb
           cases he : c.agreed.ecn <;> simp [he] at hb
           rfl
-        exact hrec.2.1.ecn_may_mark hft hne.2.2.2.2 hon
+        exact hrec.2.1.ecn_may_mark hft hne.2.2.2.2
+          (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv hne.2.2.2.1) hon
       ka_off_probes := hrec.2.1.ka_off_probes hft
       probe_sync := hrec.2.1.probe_sync
       routes_empty := hroutes

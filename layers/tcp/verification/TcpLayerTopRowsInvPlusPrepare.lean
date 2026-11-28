@@ -2988,8 +2988,11 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           rw [hpu]; rw [hstate] at htw; exact hrd0.tw_probes_zero htw
         ecn_off_quiet := fun hf he => by
           rw [hecn_ece]; rw [hag] at he; exact hrd0.ecn_off_quiet (hft.mp hf) he
-        ecn_may_mark := fun hf hnss he => by
-          rw [hstate] at hnss; rw [hag] at he; exact hrd0.ecn_may_mark (hft.mp hf) hnss he
+        ecn_may_mark := fun hf hnss ready he => by
+          rw [hstate] at hnss
+          rw [hag] at he
+          exact hrd0.ecn_may_mark (hft.mp hf) hnss
+            (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate (congrArg (·.iss) hsend) (congrArg (·.max) hsend) ready) he
         tw_no_handoff := fun htw => by
           rw [hret]; rw [hstate] at htw; exact hrd0.tw_no_handoff htw
         challenge_sync := fun hf => by
@@ -4493,6 +4496,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       RowReads.of_same hRec0.2.1 hmarked_state m_ka m_pu (congrArg (·.ecn) m_ag)
         (congrArg (·.ece_owed) m_ecn) rfl
         (by rw [m_now]) m_chal rfl [entry] htr_entry
+        (TcpLayerTopRowReads.ecnMayMarkReady_of_same hmarked_state (congrArg (·.iss) hmarked_send) (congrArg (·.max) hmarked_send))
         (by rw [hproto']; exact id)
         (fun _ hss => by
           have sf0 := hRec0.2.1.syn_sent (hmarked_state ▸ hss)
@@ -5206,6 +5210,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         exact RowReads.of_same hrd0 g_st g_ka g_pu (congrArg (·.ecn) g_ag) g_ecn_ece
           (congrArg (·.first_handoff) g_ret) (by rw [g_now]; exact hnow_le) g_chal
           hinc'_ag [.timerExpired now.val] hinc'_ent
+          (TcpLayerTopRowReads.ecnMayMarkReady_of_same g_st (congrArg (·.iss) g_send) (congrArg (·.max) g_send))
           (by rw [hinc'_proto]; exact id)
           (fun _ hss => by
             have hss0 : row.state = .SynSent := g_st ▸ hss
@@ -5841,6 +5846,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (kept .probesUnanswered (by decide))
         (congrArg (·.ecn) (kept .agreed (by decide))) ecn.1 hrow_fh hnow_le fields.challenge_eq
         hafter_ag (Entry.timerExpired s.clock.val :: tail) hafter_ent
+        (TcpLayerTopRowReads.ecnMayMarkReady_of_same state hisIss.symm hisMax)
         (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw]; exact id)
         (fun hold_ss hss =>
           TcpLayerTopRowsInvPlusSynRto.synSentFresh_after_rto
@@ -6809,8 +6815,15 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           rw [hSeatNowEq] at htw ⊢; exact hrd0.tw_probes_zero htw
         ecn_off_quiet := fun _ he => by
           rw [hSeatNowEq] at he ⊢; exact hrd0.ecn_off_quiet four0 he
-        ecn_may_mark := fun _ hnss he => by
-          rw [hSeatNowEq] at hnss he; exact hrd0.ecn_may_mark four0 hnss he
+        ecn_may_mark := fun _ notSynSent ready _ => by
+          have state : seatedNow.state = .SynSent ∨ seatedNow.state = .SynReceived := by
+            rw [hSeatNowEq]
+            exact hState
+          rcases state with synSent | synRecv
+          · exact (notSynSent synSent).elim
+          · have sent := ready synRecv
+            rw [hSeatNowEq] at sent
+            exact (Nat.lt_irrefl _ sent).elim
         tw_no_handoff := fun htw => by
           rw [hSeatNowEq] at htw ⊢; exact hrd0.tw_no_handoff htw
         challenge_sync := fun _ => by
@@ -7103,6 +7116,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
   · exact RowReads.of_same hrd0 (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent
+      (by rw [hrest_eq]; exact id)
       (by rw [hproto_eq]; exact id)
       (fun hold_ss hss => by
         rw [hrest_eq] at hss
@@ -10614,6 +10628,7 @@ theorem path_mtu_resized_rowRecords
     exact RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) hag' [e] hent'
+      (by rw [ha_shape]; exact id)
       (fun hm => by
         rw [hproto']
         unfold ecnMayMark

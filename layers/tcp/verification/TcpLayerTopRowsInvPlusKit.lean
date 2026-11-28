@@ -76,6 +76,7 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       ecn_may_mark := by
         rw [hdrop]
         exact old.2.1.ecn_may_mark four (by rw [htw]; exact conn.State.noConfusion)
+          (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion))
       challenge_window := Nat.le_trans (old.2.1.challenge_sync four).1 hnow
       challenge_count := fun rb k => by
         rw [hag, hdrop]; exact (old.2.1.challenge_sync four).2 rb k
@@ -247,7 +248,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         (by rw [log]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
       karnAfter
   · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
-      agreed es log mono (fun _ => synSent)
+      agreed es log (TcpLayerTopRowReads.ecnMayMarkReady_of_same state (by rw [send]) (by rw [send]))
+      mono (fun _ => synSent)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold state probeSeen answered effProbes)
       crossing awaited
       (fun old => TcpLayerTopRowReads.unsentWnd_of_same old state send recvNext recvEdge)

@@ -480,7 +480,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_same old.2.1.ecn_off_quiet
         hstate (congrArg (·.ecn) hag) hece
       ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark
-        hstate (congrArg (·.ecn) hag) (fun hm => by rw [hproto]; exact hm)
+        hstate (congrArg (·.ecn) hag)
+        (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate (congrArg (·.iss) hsend) (congrArg (·.max) hsend))
+        (fun hm => by rw [hproto]; exact hm)
       tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw
         (by rw [hstate]; exact hco.ne_timeWait)
       challenge_sync := by
@@ -786,7 +788,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
         ecn_off_quiet := TcpLayerTopRowReads.ecnOffQuiet_of_same old.2.1.ecn_off_quiet
           hstate hecn_eq hecn.1
         ecn_may_mark := TcpLayerTopRowReads.ecnMayMark_of_mono old.2.1.ecn_may_mark
-          hstate hecn_eq (fun hm => by rw [hlogEq, ecnMayMark_cw]; exact hm)
+          hstate hecn_eq (TcpLayerTopRowReads.ecnMayMarkReady_of_same hstate hiss hsmax)
+          (fun hm => by rw [hlogEq, ecnMayMark_cw]; exact hm)
         tw_no_handoff := TcpLayerTopRowReads.twNoHandoff_of_not_tw
           (by rw [hstate]; exact hco.ne_timeWait)
         challenge_sync := by

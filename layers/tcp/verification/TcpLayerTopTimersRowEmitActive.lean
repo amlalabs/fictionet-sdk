@@ -4794,6 +4794,9 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
     (hrr0 : RowReads row inc)
     (ready : PreparedRowReady bR bM eR eM row b len)
+    (hplan_origin : 0 < b.plan.text.val → ∃ source : conn.Conn Bf Rn,
+      source.incarnation.state = row.incarnation.state ∧
+      output.Conn.plan bR bM eR eM source = ok (.Segment b.plan))
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)
     (hsyn_bit : tx.seg.header.flags.syn = b.plan.flags.val.testBit 1)
     (hack_bit : tx.seg.header.flags.ack = b.plan.flags.val.testBit 4)
@@ -4937,9 +4940,17 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
       rw [h0w] at hwin_pos
       have h0v : (0#u64 : U64).val = 0 := rfl
       rw [h0v] at hwin_pos; omega
+    have hnot_synRecv : row.state ≠ .SynReceived := by
+      intro hsr
+      obtain ⟨source, hstate, hplan⟩ := hplan_origin ht_pos
+      have hsource : source.incarnation.state = .SynReceived := hstate.trans hsr
+      have htext := (TcpLayerTopRowReadsSynRecvMax.plan_synRecv_shape bR bM eR eM hsource hplan).1
+      rw [htext] at ht_pos
+      exact Nat.lt_irrefl 0 ht_pos
     exact ⟨hka_f, htx_syn_f, hd_ne,
       hsent_before_new htx_syn_f ht_pos hseq_ge, hpr_f,
-      hrr0.ecn_may_mark hft (hecn_non_synSent hecn_on) hecn_on⟩
+      hrr0.ecn_may_mark hft (hecn_non_synSent hecn_on)
+        (ecnMayMarkReady_of_not_synRecv hnot_synRecv) hecn_on⟩
   · -- f.cwr = true → probe = false
     intro hcwr_t
     rw [hcwr] at hcwr_t
@@ -5016,8 +5027,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hka_off : HasFourTuple row'.state → row'.keep_alive_ms = seq.FAR → row'.probes_unanswered = 0#u8)
     (htw_pr : row'.state = .TimeWait → row'.probes_unanswered = 0#u8)
     (hece_eq : row'.ecn.ece_owed = row.ecn.ece_owed)
-    (hecn_mark : HasFourTuple row'.state → row'.state ≠ .SynSent → row'.agreed.ecn = .On →
-      ecnMayMark (inc.proto ++ [.sent tx]) = true)
+    (hecn_mark : HasFourTuple row'.state → row'.state ≠ .SynSent → EcnMayMarkReady row' →
+      row'.agreed.ecn = .On → ecnMayMark (inc.proto ++ [.sent tx]) = true)
     (htw_ho : row'.state = .TimeWait → row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hchal : HasFourTuple row'.state → row'.challenge.window_ms.val ≤ row'.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row'.challenge.count.val ≤
@@ -5129,7 +5140,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         have hoff0 : row.agreed.ecn = .Off := by
           change row'.incarnation.agreed.ecn = .Off at hoff'; rw [hcore.agreed_eq] at hoff'; exact hoff'
         rw [hece_eq]; exact hrr0.ecn_off_quiet hft0 hoff0
-      ecn_may_mark := fun hft' hnss' hon' => by rw [hproto2]; exact hecn_mark hft' hnss' hon'
+      ecn_may_mark := fun hft' hnss' ready hon' => by
+        rw [hproto2]
+        exact hecn_mark hft' hnss' ready hon'
       tw_no_handoff := htw_ho
       challenge_sync := fun hft' => by rw [hent2, hag2]; exact hchal hft'
       syn_sent := hsyn_sent
