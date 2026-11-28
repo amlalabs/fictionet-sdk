@@ -3717,24 +3717,6 @@ private theorem path_reduction_congestion_counters {M : Type}
       TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
     rfl
 
-private theorem count_append_without_new
-    (length extra : Nat) (before after : Nat → Bool)
-    (same : ∀ k < length, after k = before k)
-    (none : ∀ k, length ≤ k → k < length + extra → after k = false) :
-    ((List.range (length + extra)).filter after).length =
-      ((List.range length).filter before).length := by
-  rw [List.range_add, List.filter_append]
-  have tail : (List.map (length + ·) (List.range extra)).filter after = [] := by
-    apply List.filter_eq_nil_iff.mpr
-    intro k member
-    obtain ⟨j, within, rfl⟩ := List.mem_map.mp member
-    have below := List.mem_range.mp within
-    rw [none _ (by omega) (by omega)]
-    decide
-  rw [tail, List.append_nil]
-  congr 1
-  exact List.filter_congr (fun k member => same k (List.mem_range.mp member))
-
 /-- The native path write changes only path and segment limits, the congestion
 window, and readiness. Its log appends the selected path event and the exact
 congestion record while retaining the earlier loss and send history. -/
@@ -3779,11 +3761,10 @@ theorem path_reduction_cong_sync {B E : Type}
     matched.cong_sync oldFour oldConnected
   let suffix : List (Entry Msg) :=
     [.icmp t error, .wire (.pathMtuReduced t limit), .congestion t current]
-  have noSent (j : Nat) (tx : Tx) (more : SendMore) : suffix[j]? ≠ some (.sent tx more) := by
-    intro found
-    have mem := List.mem_of_getElem? found
-    simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at mem
-    rcases mem with h | h | h <;> cases h
+  have noSent : ∀ e ∈ suffix, ∀ tx more, e ≠ .sent tx more := by
+    intro e mem tx more found
+    subst e
+    simp [suffix] at mem
   have counters := path_reduction_congestion_counters old.agreed (entries old.log) t limit error current
   have loss := path_reduction_loss_episode old.agreed (entries old.log) t limit error current
   have receives : rxs next.proto = rxs old.proto := by
@@ -3805,32 +3786,10 @@ theorem path_reduction_cong_sync {B E : Type}
   · simpa only [agreement, log, counters.2.1, loss] using recoveryEpisode
   · intro ep found
     rw [agreement, log, loss] at found
-    obtain ⟨recover, flight, una, maximum, budget, spent, lastSeq, count⟩ := episode ep found
-    rw [shape]
-    refine ⟨recover, flight, una, maximum, budget, spent, lastSeq, ?_⟩
-    intro i tx more _ sent stream active occupies
-    rw [agreement, log] at stream active ⊢
-    rw [log] at sent
-    have before : i < (entries old.log).length := by
-      by_contra outside
-      rw [List.getElem?_append_right (by omega)] at sent
-      exact noSent _ tx more sent
-    rw [List.getElem?_append_left before] at sent
-    rw [List.take_append_of_le_length (Nat.le_of_lt before)] at stream active
-    have bound := count i tx more before sent stream active occupies
-    refine Nat.le_trans (Nat.le_of_eq ?_) bound
-    rw [List.length_append]
-    apply count_append_without_new
-    · intro k within
-      rw [List.getElem?_append_left within, List.take_append_of_le_length (Nat.le_of_lt within)]
-      cases (entries old.log)[k]? with
-      | none => rfl
-      | some entry => cases entry <;> rfl
-    · intro k lower _
-      rw [List.getElem?_append_right lower]
-      split
-      · exact (noSent _ _ _ (by assumption)).elim
-      · exact Bool.and_false _
+    obtain ⟨recover, flight, una, maximum, budget, last, count⟩ := episode ep found
+    rw [shape, agreement, log]
+    exact ⟨recover, flight, una, maximum, budget, round_part_append (es := suffix) noSent
+      last count (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
   · simpa only [shape, agreement, log, counters.2.2] using rtoPoint
   · simpa only [shape, receives] using ackWindow
   · simpa only [shape, receives] using ackValue
