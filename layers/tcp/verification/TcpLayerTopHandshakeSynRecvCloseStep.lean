@@ -98,31 +98,33 @@ theorem close_hostReads (H : CloseStep mem laws config key s s' cs l now at_ row
 
 /-- The ended log meets its ACK deadlines (`OnTime`'s case of a log no row
 owns after the step). -/
-theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
+theorem close_ended_ack_of_arrival {l' : List (CallsEv Msg)}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (oldRecord : cs (slotRecordId at_ row) = init ++ [inc])
+    (action : x.d.action = .toListen)
+    (stamp : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hsub : ∀ event ∈ l, event ∈ l')
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hrec : (tcpHostForm config.receive_bytes key).Recoverable l
       ((tcpHostForm config.receive_bytes key).clock l now)) :
-    let l' := l ++ [endEv (slotRecordId at_ row) inc.pair x m]
-    AckDeadlinesOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto ∧
-    FinishedAckOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto := by
-  intro l'
+    AckDeadlinesOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) ∧
+    FinishedAckOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) := by
   set t := (tcpHostForm config.receive_bytes key).clock l now
-  have hsub : ∀ z ∈ l, z ∈ l' := fun _ hz => List.mem_append_left _ hz
   have hle_l : (tcpHostForm config.receive_bytes key).latest l ≤ t :=
     TcpLayerTopDataKept.latest_le_clock l now
-  have htaken : x.taken = false := by unfold Rx.taken; simp [H.act]
+  have htaken : x.taken = false := by unfold Rx.taken; simp [action]
   have hend_x : ended (inc.proto ++ [.received x]) = true :=
-    TcpLayerTopHandshakeSynRecvToListen.ended_snoc_toListen inc.proto x H.act
+    TcpLayerTopHandshakeSynRecvToListen.ended_snoc_toListen inc.proto x action
   have hproto_le_l : ∀ ev0 ∈ inc.proto, ev0.time ≤ t := by
     intro ev0 hev0
     have h1' := TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hR hclk.host_time_le
-      H.match0.in_names inc (by rw [H.cs_nm]; simp) ev0 hev0
+      matched.in_names inc (by rw [oldRecord]; simp) ev0 hev0
     rw [hclk.clock_eq] at h1'; exact Nat.le_trans h1' hle_l
   obtain ⟨hd0, hfr0⟩ := TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR
-    H.match0.in_names H.cs_nm H.match0.not_ended (hRows.reopen_no_syn_data _ H.match0.in_names)
-    (hRows.listen_start_clean _ H.match0.in_names) hproto_le_l
+    matched.in_names oldRecord matched.not_ended (hRows.reopen_no_syn_data _ matched.in_names)
+    (hRows.listen_start_clean _ matched.in_names) hproto_le_l
   have hlt_of : ∀ {idx rx}, (inc.proto ++ [Event.received x])[idx]? = some (.received rx) →
       needsAck inc.agreed ((inc.proto ++ [Event.received x]).take idx) rx = true →
       idx < inc.proto.length := by
@@ -133,9 +135,6 @@ theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row
     · exact hlt
     · subst heq; simp at hidx; subst hidx
       unfold needsAck at hneeds; rw [htaken] at hneeds; cases hneeds
-  change AckDeadlinesOkCalls l' _ inc.agreed (endInc inc x m).proto ∧
-    FinishedAckOkCalls l' _ inc.agreed (endInc inc x m).proto
-  rw [closeInc_proto]
   refine ⟨?_, ?_⟩
   · intro idx j rx hij hidx hneeds ⟨ej, hej, hle_ej⟩
     have hlt_idx := hlt_of hidx hneeds
@@ -151,7 +150,7 @@ theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row
           by rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)]; exact hacks⟩
       · exact Or.inr (TcpLayerTopDataKept.ackDeferredBelow_mono hsub hdb)
     · subst heqj; simp at hej; subst hej
-      have hxt_le : rx.t + ackDelayMs ≤ t := by simpa [Event.time, H.xt] using hle_ej
+      have hxt_le : rx.t + ackDelayMs ≤ t := by simpa [Event.time, stamp] using hle_ej
       rcases hfr0 idx rx hidx hneeds hxt_le with ⟨k, tx, hik, hkl, hk, htk, hacks⟩ | hdb
       · left
         exact ⟨k, tx, hik, hkl, by rw [getElem?_snoc_lt hkl]; exact hk, htk,
@@ -173,9 +172,25 @@ theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row
         exact hend_x
     · right
       refine ⟨inc.proto.length, .received x, hlt_idx, by simp,
-        Or.inl (by simp only [Event.time, H.xt]; change t < rx.t + ackDelayMs; omega), ?_⟩
+        Or.inl (by simp only [Event.time, stamp]; omega), ?_⟩
       rw [List.take_of_length_le (by simp)]
       exact hend_x
+
+theorem close_ended_ack (H : CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key s l)
+    (hrec : (tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).clock l now)) :
+    let l' := l ++ [endEv (slotRecordId at_ row) inc.pair x m]
+    AckDeadlinesOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto ∧
+    FinishedAckOkCalls l' (slotRecordId at_ row) (endInc inc x m).agreed (endInc inc x m).proto := by
+  intro l'
+  change AckDeadlinesOkCalls l' _ inc.agreed (endInc inc x m).proto ∧
+    FinishedAckOkCalls l' _ inc.agreed (endInc inc x m).proto
+  rw [closeInc_proto]
+  exact close_ended_ack_of_arrival H.match0 H.cs_nm H.act H.xt
+    (fun _ member => List.mem_append_left _ member) hR hRows hclk hrec
 
 /-! ## The step -/
 
