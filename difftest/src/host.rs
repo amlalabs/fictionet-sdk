@@ -94,7 +94,7 @@ impl Host {
             mtu: config.mtu,
         };
         let mut iface_config = Config::new(HardwareAddress::Ethernet(EthernetAddress(config.mac)));
-        iface_config.random_seed = config.seed;
+        seed_sources(&mut iface_config, config.seed);
         let mut iface = Interface::new(iface_config, &mut device, Instant::from_micros(now_us));
         iface.update_ip_addrs(|addrs| {
             for (ip, prefix) in &config.addresses {

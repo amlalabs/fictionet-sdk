@@ -4,6 +4,8 @@
 #![cfg(feature = "socket-dns")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -142,7 +144,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        support::seed_sources(&mut cfg, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv4(addr), 24)).unwrap();
@@ -164,7 +166,7 @@ impl Host {
             tx: outbound.clone(),
         };
         let mut cfg = Config::new(HardwareAddress::Ip);
-        cfg.random_seed = seed;
+        support::seed_sources(&mut cfg, seed);
         let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
         iface.update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv6(addr), 64)).unwrap();
@@ -1123,7 +1125,7 @@ fn concurrent_queries_use_distinct_ports_on_borrowed_slots() {
         tx: outbound.clone(),
     };
     let mut cfg = Config::new(HardwareAddress::Ip);
-    cfg.random_seed = 0x5555_aaaa;
+    support::seed_sources(&mut cfg, 0x5555_aaaa);
     let mut iface = Interface::new(cfg, &mut wire, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_V4), 24)).unwrap();

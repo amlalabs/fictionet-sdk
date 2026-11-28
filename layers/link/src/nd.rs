@@ -17,6 +17,7 @@
 //! queue section 7.2.2 asks for ("MUST hold at least one packet") is the
 //! upper layer's own, and it holds every packet, not only the latest.
 
+use fictionet_core::{NdSource, Stream};
 use fictionet_proto_link::ndp;
 
 use crate::When;
@@ -960,8 +961,9 @@ pub struct Nd<M: Memory> {
     pub solicitations: u8,
     /// When the next goes; `u64::MAX` for never.
     pub solicit_at: u64,
-    /// The state of the random draws.
-    pub seed: u64,
+    /// The keystream of the random draws, from the interface's
+    /// [`NdSource`].
+    pub random: Stream,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
     /// The Destination Cache.
@@ -983,26 +985,21 @@ pub struct Nd<M: Memory> {
     pub dest_next: usize,
 }
 
-/// A random draw between zero and `most`, both included, from the state
-/// `seed`, which it steps.
-const fn draw_from(seed: &mut u64, most: u64) -> u64 {
-    let mut x = *seed;
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    *seed = x;
+/// A random draw between zero and `most`, both included, from the
+/// `ChaCha20` stream `random`, uniform by rejection.
+fn draw_from(random: &mut Stream, most: u64) -> u64 {
     if most == u64::MAX {
-        return x;
+        return random.random_u64();
     }
-    x % (most + 1)
+    random.random_below(most + 1)
 }
 
-/// A random `ReachableTime` for `base` from the state `seed`: between 0.5
-/// and 1.5 times it (RFC 4861 section 6.3.2).
-const fn sample_from(seed: &mut u64, base: u64) -> u64 {
+/// A random `ReachableTime` for `base` from the stream `random`: between
+/// 0.5 and 1.5 times it (RFC 4861 section 6.3.2).
+fn sample_from(random: &mut Stream, base: u64) -> u64 {
     let least = base.div_ceil(2);
     let most = (base / 2).saturating_add(base);
-    least + draw_from(seed, most - least)
+    least + draw_from(random, most - least)
 }
 
 /// Where the address `address` is among `own`, or `own.len()`.
@@ -1036,12 +1033,12 @@ pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
 
 impl<M: Memory> Nd<M> {
     /// No addresses, no neighbours, the protocol's default variables, and
-    /// random draws from `seed`, on the arenas `own`, `cache` and
+    /// random draws from `source`, on the arenas `own`, `cache` and
     /// `routers`, every place of which is made empty.
     #[must_use]
-    pub fn new(seed: u64, own: M::Own, cache: M::Neighbours6, routers: M::Routers6) -> Self {
-        let mut state = seed | 1;
-        let reachable_ms = sample_from(&mut state, REACHABLE_TIME_MS);
+    pub fn new(source: NdSource, own: M::Own, cache: M::Neighbours6, routers: M::Routers6) -> Self {
+        let mut random = source.into_stream();
+        let reachable_ms = sample_from(&mut random, REACHABLE_TIME_MS);
         let mut nd = Self {
             own,
             own_len: 0,
@@ -1063,7 +1060,7 @@ impl<M: Memory> Nd<M> {
             loopback: Loopback::No,
             solicitations: 0,
             solicit_at: u64::MAX,
-            seed: state,
+            random,
             generation: 0,
         };
         nd.own.as_mut().fill(NO_OWN);
@@ -1073,14 +1070,14 @@ impl<M: Memory> Nd<M> {
     }
 
     /// A random draw between zero and `most`, both included.
-    pub const fn draw(&mut self, most: u64) -> u64 {
-        draw_from(&mut self.seed, most)
+    pub fn draw(&mut self, most: u64) -> u64 {
+        draw_from(&mut self.random, most)
     }
 
     /// A random `ReachableTime` for `base`: between 0.5 and 1.5 times it
     /// (RFC 4861 section 6.3.2).
-    pub const fn sample_reachable(&mut self, base: u64) -> u64 {
-        sample_from(&mut self.seed, base)
+    pub fn sample_reachable(&mut self, base: u64) -> u64 {
+        sample_from(&mut self.random, base)
     }
 
     /// The interface's addresses held.

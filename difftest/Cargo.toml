@@ -45,6 +45,7 @@ fictionet-difftest-guest = { path = "guest" }
 fictionet-layer-tcp = { path = "../layers/tcp" }
 # dlopen and its flags for the C stacks the lwip and freertos features load.
 libc = { version = "0.2", optional = true }
+fictionet-core = { path = "../core" }
 fictionet-net = { path = "../net" }
 # The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
 # sockets for the scenarios that need them. No congestion-control features:

@@ -3,6 +3,8 @@
 //! smoltcp user writes, and checks the answers smoltcp gives.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -58,7 +60,11 @@ impl Device for Pipe {
 
 fn iface(device: &mut Pipe, last: u8) -> Interface {
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0x5eed + u64::from(last)),
+        {
+            let mut cfg = Config::new(HardwareAddress::Ip);
+            support::seed_sources(&mut cfg, 0x5eed + u64::from(last));
+            cfg
+        },
         device,
         Instant::from_millis(0),
     );

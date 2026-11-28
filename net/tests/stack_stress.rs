@@ -5,6 +5,8 @@
 //! than the work owed and never asks for a poll forever with nothing to do.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -108,7 +110,7 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
         _ => HardwareAddress::Ip,
     };
     let mut config = Config::new(hardware);
-    config.random_seed = u64::from(last);
+    support::seed_sources(&mut config, u64::from(last));
     let mut iface = Interface::new(config, device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(v4(last), 24)).unwrap();

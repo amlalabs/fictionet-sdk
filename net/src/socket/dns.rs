@@ -2009,14 +2009,17 @@ mod tests {
 
     /// A context whose DNS keystream is the seed's.
     fn context(seed: u64) -> Context {
+        let mut key = [5; 32];
+        key[..8].copy_from_slice(&seed.to_le_bytes());
         Context {
             now: Instant::from_millis(0),
             addrs: IpAddrs::new(),
             routes: Routes::default(),
             tcp_key: [0; 32],
-            draw: 1,
+            ports: fictionet_core::Stream::new([2; 32]),
             due: false,
-            dns_stream: fictionet_core::Stream::new(crate::iface::types::dns_key(seed)),
+            dns_stream: fictionet_core::Stream::new(key),
+            dhcp_stream: fictionet_core::Stream::new([4; 32]),
         }
     }
 

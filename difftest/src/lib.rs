@@ -87,6 +87,26 @@ pub mod ours {
         socket.take_abandoned()
     }
 
+    /// The world draws one seed per entropy source from its own stream
+    /// keyed by `seed`.
+    fn seed_sources(config: &mut Config, seed: u64) {
+        let mut world = {
+            let mut key = [0; 32];
+            key[..8].copy_from_slice(&seed.to_le_bytes());
+            fictionet_core::Stream::new(key)
+        };
+        let mut draw = || {
+            let mut seed = [0; 32];
+            world.fill(&mut seed);
+            seed
+        };
+        config.isn_key = fictionet_core::IsnKey::new(draw());
+        config.ports = fictionet_core::PortSource::new(draw());
+        config.nd = fictionet_core::NdSource::new(draw());
+        config.dhcp = fictionet_core::DhcpSource::new(draw());
+        config.dns = fictionet_core::DnsSource::new(draw());
+    }
+
     const NAME: &str = "fictionet";
     include!("host.rs");
 }
@@ -101,6 +121,11 @@ pub mod smol {
     /// smoltcp takes no data before ESTABLISHED, so none goes back to LISTEN.
     const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
         0
+    }
+
+    /// smoltcp takes one seed.
+    const fn seed_sources(config: &mut Config, seed: u64) {
+        config.random_seed = seed;
     }
 
     const NAME: &str = "smoltcp";

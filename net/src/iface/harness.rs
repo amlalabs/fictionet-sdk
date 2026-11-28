@@ -353,10 +353,12 @@ pub fn context() -> Context {
         addrs,
         routes: Routes::default(),
         tcp_key: [0; 32],
-        draw: 1,
+        ports: fictionet_core::Stream::new([2; 32]),
         due: false,
         #[cfg(feature = "socket-dns")]
-        dns_stream: fictionet_core::Stream::new(super::types::dns_key(0)),
+        dns_stream: fictionet_core::Stream::new([5; 32]),
+        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+        dhcp_stream: fictionet_core::Stream::new([4; 32]),
     }
 }
 

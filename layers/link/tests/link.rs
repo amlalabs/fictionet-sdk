@@ -14,10 +14,23 @@ use fictionet_layer_link::{
     NEIGHBOURS, OWED,
 };
 
+/// Neighbor Discovery's entropy source for the test seed `seed`.
+fn source(seed: u64) -> fictionet_core::NdSource {
+    let mut bytes = [0; 32];
+    bytes[..8].copy_from_slice(&seed.to_le_bytes());
+    fictionet_core::NdSource::new(bytes)
+}
+
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
-    Link::new(&Config::DEFAULT, Arenas::arrays(), medium, address, seed)
-        .expect("the default layout")
+    Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        medium,
+        address,
+        source(seed),
+    )
+    .expect("the default layout")
 }
 
 const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
@@ -561,7 +574,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         routers6: 2,
         owed: 2,
     };
-    let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, 1).is_some();
+    let make = |a: Arenas<Heap>| Link::new(&config, a, Medium::Ethernet, OURS, source(1)).is_some();
     assert!(make(heap(&config, None)));
     for arena in 0..6 {
         assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
@@ -595,7 +608,14 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         routers6: 1,
         owed: 2,
     };
-    let mut l = Link::new(&config, heap(&config, None), Medium::Ethernet, OURS, 1).unwrap();
+    let mut l = Link::new(
+        &config,
+        heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        source(1),
+    )
+    .unwrap();
     assert_eq!(l.set_addresses(&[ME, 0x0a00_0009]), 1);
     let peers = [
         ([2, 0, 0, 0, 0, 2], 0x0a00_0002),

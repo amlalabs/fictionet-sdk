@@ -64,35 +64,10 @@ impl IpMemory for IpArena {
     type MessageBytes = [u8; MESSAGE_BYTES];
 }
 
-/// The secret key of TCP's ISNs from the interface's seed (RFC 6528 section
-#[must_use]
-pub const fn key_of_seed(seed: u64) -> [u8; 32] {
-    let mut key = [0; 32];
-    let octets = seed.to_le_bytes();
-    let mut at = 0;
-    while at < 8 {
-        key[at] = octets[at];
-        at += 1;
-    }
-    key
-}
-
-/// The next value of the interface's random stream, drawn from `draw`
-/// (xorshift64*).
-pub const fn next_random(draw: &mut u64) -> u32 {
-    let mut x = *draw;
-    x ^= x >> 12;
-    x ^= x << 25;
-    x ^= x >> 27;
-    *draw = x;
-    (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as u32
-}
-
 /// An ephemeral port for an active open that names none (RFC 6056 section
-/// 3.3.1).
-pub const fn ephemeral_port(draw: &mut u64) -> u16 {
-    let sample = next_random(draw);
-    fictionet_layer_tcp::ephemeral_port(sample)
+/// 3.3.1), drawn from the interface's port stream `random`.
+pub fn ephemeral_port(random: &mut fictionet_core::Stream) -> u16 {
+    fictionet_layer_tcp::ephemeral_port(random.random_u32())
 }
 
 /// Selects the IPv4 source address for `destination`: the first configured
@@ -176,13 +151,17 @@ const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
 }
 
 /// Builds the stack's link layer on arrays of the default sizes.
-fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Option<Link<LinkArrays>> {
+fn link_layer(
+    medium: LinkMedium,
+    address: [u8; 6],
+    nd: fictionet_core::NdSource,
+) -> Option<Link<LinkArrays>> {
     Link::new(
         &LinkConfig::DEFAULT,
         LinkArenas::arrays(),
         medium,
         address,
-        seed,
+        nd,
     )
 }
 
@@ -270,8 +249,9 @@ fn deliver_link_up_notice(
 }
 
 impl Stack {
-    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, random
-    /// `seed`, and initial millisecond clock `initial_now_ms`.
+    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`,
+    /// Neighbor Discovery's entropy source `nd`, and initial millisecond
+    /// clock `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters.
@@ -280,10 +260,10 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        seed: u64,
+        nd: fictionet_core::NdSource,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let Some(link) = link_layer(medium, address, seed) else {
+        let Some(link) = link_layer(medium, address, nd) else {
             return None;
         };
         let Some(ip) = ip_layer(mtu) else {
@@ -1159,7 +1139,14 @@ mod tests {
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
-        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let mut stack = Stack::new(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_core::NdSource::new([1; 32]),
+            0,
+        )
+        .unwrap();
         let host = &mut stack.ip.host;
         host.redirect4_set = true;
         host.redirect4_src = 0x0a00_0001;
@@ -1190,7 +1177,14 @@ mod tests {
     fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
         let ipv4_group = 0xef00_0001;
-        let mut stack = Stack::new(LinkMedium::Ip, [0; 6], 1500, 1, 0).unwrap();
+        let mut stack = Stack::new(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_core::NdSource::new([1; 32]),
+            0,
+        )
+        .unwrap();
         let mut addresses4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
         addresses4[0] = Cidr4 {
             address: 0x0a00_0001,

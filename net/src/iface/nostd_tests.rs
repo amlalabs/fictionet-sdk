@@ -26,7 +26,7 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
 
     let mut device = FixedLoopback::<16, 1514>::new(Medium::Ethernet);
     let mut iface = Interface::new(
-        Config::with_seed(
+        Config::for_test(
             HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
             1,
         ),
@@ -99,7 +99,7 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
 fn nostd_tcp_and_udp_over_fixed_slice_and_loopback() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::ZERO,
     );
@@ -252,7 +252,7 @@ fn facade_helpers_and_wire_exports() {
     let mac1 = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     let mac2 = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ethernet(mac1), 0),
+        Config::for_test(HardwareAddress::Ethernet(mac1), 0),
         &mut device,
         Instant::ZERO,
     );
@@ -392,8 +392,7 @@ fn socket_enum_size_stays_bounded_by_tcp() {
 #[test]
 fn nostd_dns_fixed_slice_query_and_reply() {
     let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
-    let mut cfg = Config::with_seed(HardwareAddress::Ip, 0);
-    cfg.random_seed = 0x1234_5678;
+    let cfg = Config::for_test(HardwareAddress::Ip, 0x1234_5678);
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     let client_ip = Ipv4Address::new(10, 0, 0, 1);
     iface.update_ip_addrs(|addrs| {
@@ -497,7 +496,7 @@ fn nostd_dhcpv4_fixed_slice_poll_boots_and_schedules() {
     let mut device = FixedLoopback::<4, 1514>::new(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x09]);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ethernet(mac), 0),
+        Config::for_test(HardwareAddress::Ethernet(mac), 0),
         &mut device,
         Instant::ZERO,
     );
@@ -571,7 +570,7 @@ mod async_waker_tests {
         fn tcp_wakers_wake_on_handshake_data_ack_and_close() {
             let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
             let mut iface = Interface::new(
-                Config::with_seed(HardwareAddress::Ip, 0),
+                Config::for_test(HardwareAddress::Ip, 0),
                 &mut device,
                 Instant::ZERO,
             );
@@ -692,7 +691,7 @@ mod async_waker_tests {
         fn udp_wakers_wake_on_recv_and_tx_drain_and_close() {
             let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
             let mut iface = Interface::new(
-                Config::with_seed(HardwareAddress::Ip, 0),
+                Config::for_test(HardwareAddress::Ip, 0),
                 &mut device,
                 Instant::ZERO,
             );
@@ -769,7 +768,7 @@ mod async_waker_tests {
 fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_millis(1000),
     );
@@ -893,7 +892,7 @@ fn clock_going_backwards_no_panic_no_early_fire_and_resumes_forward() {
 fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_millis(1_000_000),
     );
@@ -965,7 +964,7 @@ fn clock_large_backwards_jump_and_extreme_instants_then_forward() {
 fn sub_millisecond_clock_never_regresses() {
     let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
-        Config::with_seed(HardwareAddress::Ip, 0),
+        Config::for_test(HardwareAddress::Ip, 0),
         &mut device,
         Instant::from_micros(10_500),
     );

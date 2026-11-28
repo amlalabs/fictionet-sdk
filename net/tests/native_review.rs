@@ -199,6 +199,14 @@ fn states_of(xid: u32, jitters: [u64; 3]) -> Vec<u64> {
     })
 }
 
+/// A TCP ISN key with the 64-bit `seed` in its first octets, the layout
+/// of the interface's old single seed.
+fn key_of_seed(seed: u64) -> [u8; 32] {
+    let mut key = [0; 32];
+    key[..8].copy_from_slice(&seed.to_le_bytes());
+    key
+}
+
 /// The interface's single 64-bit seed keys TCP's initial sequence numbers
 /// (RFC 6528 section 3: F() keyed by a secret), the DNS keystream, and the
 /// DHCP client's transaction ids and retransmission jitter. The DHCP
@@ -215,8 +223,11 @@ fn dhcp_broadcasts_do_not_reveal_the_tcp_isn_key() {
         rx: VecDeque::new(),
         tx: VecDeque::new(),
     };
+    // Each consumer has its own secret source: the ISN key is the secret
+    // in the layout the observer assumes, the DHCP client another source.
     let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
-    cfg.random_seed = secret;
+    cfg.isn_key = fictionet_core::IsnKey::new(key_of_seed(secret));
+    cfg.dhcp = fictionet_core::DhcpSource::new(key_of_seed(!secret));
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     let mut storage: [SocketStorage<'_>; 2] = Default::default();
     let mut sockets = SocketSet::new(&mut storage[..]);
@@ -258,12 +269,7 @@ fn dhcp_broadcasts_do_not_reveal_the_tcp_isn_key() {
     // The stream is the seed with its low bit set: two keys per state.
     let keys: Vec<[u8; 32]> = states
         .iter()
-        .flat_map(|s| {
-            [
-                fictionet_stack::key_of_seed(*s),
-                fictionet_stack::key_of_seed(*s & !1),
-            ]
-        })
+        .flat_map(|s| [key_of_seed(*s), key_of_seed(*s & !1)])
         .collect();
 
     // The host opens a connection; the observer predicts its ISN.

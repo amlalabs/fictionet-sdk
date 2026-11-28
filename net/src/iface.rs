@@ -22,6 +22,8 @@
 pub(crate) mod types;
 
 use fictionet_core::Address;
+#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+use fictionet_core::Stream;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_datagrams_with_ports::FromUdp;
@@ -37,9 +39,7 @@ use fictionet_stack::facade::{
     micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
     select_transport_wake,
 };
-use fictionet_stack::{
-    IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper, key_of_seed,
-};
+use fictionet_stack::{IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
 #[cfg(feature = "socket-dns")]
@@ -117,18 +117,20 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let stack = Stack::new(medium, address, mtu, config.random_seed, instant_to_ms(now))
+        let stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
             .expect("default stack arenas fit");
         Self {
             inner: Context {
                 now,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
-                tcp_key: key_of_seed(config.random_seed),
-                draw: config.random_seed | 1,
+                tcp_key: config.isn_key.into_key(),
+                ports: config.ports.into_stream(),
                 due: false,
                 #[cfg(feature = "socket-dns")]
-                dns_stream: fictionet_core::Stream::new(types::dns_key(config.random_seed)),
+                dns_stream: config.dns.into_stream(),
+                #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+                dhcp_stream: config.dhcp.into_stream(),
             },
             hardware: config.hardware_addr,
             stack,
@@ -438,7 +440,7 @@ impl Interface {
             sockets.arrived_changed |= sockets.aux_replies(
                 timestamp,
                 self.hardware,
-                self.inner.draw,
+                &mut self.inner.dhcp_stream,
                 self.stack.last_now(),
             );
         }
@@ -941,8 +943,12 @@ impl Interface {
         }
         #[cfg(feature = "socket-dhcpv4")]
         if sockets.dhcp_count > 0 {
-            changed |=
-                sockets.serve_dhcp(&mut self.stack, timestamp, self.hardware, self.inner.draw);
+            changed |= sockets.serve_dhcp(
+                &mut self.stack,
+                timestamp,
+                self.hardware,
+                &mut self.inner.dhcp_stream,
+            );
         }
         changed
     }
@@ -1017,7 +1023,7 @@ impl Interface {
                 received |= sockets.aux_replies(
                     timestamp,
                     self.hardware,
-                    self.inner.draw,
+                    &mut self.inner.dhcp_stream,
                     self.stack.last_now(),
                 );
             }
@@ -1622,8 +1628,6 @@ impl UdpState {
     }
 }
 
-/// How and when a `DHCPv4` socket's frames go out: the device's medium, the
-/// interface's hardware address and secret seed, and the moment.
 const fn core_address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
@@ -2098,7 +2102,7 @@ impl<'a> SocketSet<'a> {
         stack: &mut Stack,
         now: Instant,
         hardware: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
     ) -> bool {
         let mut changed = false;
         let mut acquiring = false;
@@ -2111,7 +2115,7 @@ impl<'a> SocketSet<'a> {
             let (port, acquires) = (s.client_port, s.acquiring());
             acquiring |= acquires;
             if let Some(place) = self.dhcp_socket(at, port, acquires) {
-                changed |= self.serve_dhcp_on(at, place, now, hardware, seed);
+                changed |= self.serve_dhcp_on(at, place, now, hardware, random);
             }
             at += 1;
         }
@@ -2183,9 +2187,9 @@ impl<'a> SocketSet<'a> {
         place: usize,
         now: Instant,
         hardware: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
     ) -> bool {
-        let mut changed = self.dhcp_replies_on(at, place, now, hardware, seed);
+        let mut changed = self.dhcp_replies_on(at, place, now, hardware, random);
         let Some(Socket::Dhcpv4(s)) = &mut self.tcp.rows.storage[at].socket else {
             return false;
         };
@@ -2197,7 +2201,7 @@ impl<'a> SocketSet<'a> {
             s.socket_drained();
         }
         let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
-        while let Some(out) = s.next_outgoing(now, hardware, seed, &mut wire) {
+        while let Some(out) = s.next_outgoing(now, hardware, random, &mut wire) {
             if out.length == 0 {
                 s.sent();
                 continue;
@@ -2231,7 +2235,7 @@ impl<'a> SocketSet<'a> {
         place: usize,
         now: Instant,
         hardware: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
     ) -> bool {
         let Some(Socket::Dhcpv4(s)) = &mut self.tcp.rows.storage[at].socket else {
             return false;
@@ -2245,7 +2249,7 @@ impl<'a> SocketSet<'a> {
                 None => IpAddress::Ipv4(Ipv4Address::UNSPECIFIED),
             };
             let to = crate::wire::IpEndpoint::new(to, port);
-            changed |= s.process(now, hardware, seed, meta.endpoint, to, payload);
+            changed |= s.process(now, hardware, random, meta.endpoint, to, payload);
         }
         changed
     }
@@ -2271,7 +2275,7 @@ impl<'a> SocketSet<'a> {
         &mut self,
         now: Instant,
         hardware: HardwareAddress,
-        seed: u64,
+        random: &mut Stream,
         now_ms: u64,
     ) -> bool {
         let mut changed = false;
@@ -2285,7 +2289,7 @@ impl<'a> SocketSet<'a> {
             let mut place = 0;
             while place < self.kept.len() {
                 if let Service::Dhcp(at) = self.kept[place].service {
-                    changed |= self.dhcp_replies_on(at, place, now, hardware, seed);
+                    changed |= self.dhcp_replies_on(at, place, now, hardware, random);
                 }
                 place += 1;
             }

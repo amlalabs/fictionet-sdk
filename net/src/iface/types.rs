@@ -2,8 +2,7 @@
 //! `Routes`, `Context`, `PollResult`, `PollIngressSingleResult`,
 //! `SocketStorage`, `SocketHandle`).
 
-#[cfg(feature = "socket-dns")]
-use fictionet_core::Stream;
+use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_stack::facade::micros_to_ms;
 
@@ -15,51 +14,111 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
 /// An interface's settings.
-#[derive(Debug, Clone, Copy)]
+///
+/// Each consumer of randomness has its own entropy source, moved into it
+/// alone: TCP's ISN key, TCP's ephemeral ports, Neighbor Discovery's
+/// times, the `DHCPv4` client and DNS. No secret is a function of a value
+/// another consumer publishes. Each host needs its own sources, kept
+/// secret; a simulation stays reproducible by giving each its own seed.
+#[derive(Debug)]
 #[non_exhaustive]
 pub struct Config {
-    /// The seed of the interface's secrets: IP's identification stream,
-    /// the keys of TCP's initial sequence numbers and ephemeral ports (RFC
-    /// 6528, RFC 6056), and the key of DNS query IDs and source ports (RFC
-    /// 5452 section 9.2). Each host needs its own, kept secret: two hosts
-    /// with one seed send the same IDs and ports.
-    pub random_seed: u64,
     /// The hardware address.
     pub hardware_addr: HardwareAddress,
+    /// The key of TCP's initial sequence numbers (RFC 6528).
+    pub isn_key: IsnKey,
+    /// The source of TCP's ephemeral ports (RFC 6056).
+    pub ports: PortSource,
+    /// The source of Neighbor Discovery's random times (RFC 4861).
+    pub nd: NdSource,
+    /// The source of the `DHCPv4` client's transaction ids and jitter
+    /// (RFC 2131).
+    pub dhcp: DhcpSource,
+    /// The source of DNS query ids and source ports (RFC 5452 section 9.2).
+    pub dns: DnsSource,
 }
 
 impl Config {
-    /// Settings with `hardware_addr` and a seed from the operating system's
-    /// randomness, so no two hosts share one by default (RFC 5452 section
-    /// 9.2: "Use an unpredictable source port", "Use an unpredictable query
-    /// ID"). Without `std` there is no such source: use
-    /// [`Config::with_seed`].
+    /// Settings with `hardware_addr` and every source drawn separately from
+    /// the operating system's randomness, so no two hosts share one by
+    /// default (RFC 5452 section 9.2: "Use an unpredictable source port",
+    /// "Use an unpredictable query ID"). Without `std` there is no such
+    /// source: use [`Config::with_sources`].
     #[cfg(feature = "std")]
     #[must_use]
     pub fn new(hardware_addr: HardwareAddress) -> Self {
-        Self::with_seed(hardware_addr, os_seed())
+        Self::with_sources(
+            hardware_addr,
+            IsnKey::new(os_seed()),
+            PortSource::new(os_seed()),
+            NdSource::new(os_seed()),
+            DhcpSource::new(os_seed()),
+            DnsSource::new(os_seed()),
+        )
     }
 
-    /// Settings with `hardware_addr` and the seed `random_seed`, which the
-    /// caller draws from its platform's randomness.
+    /// Settings with `hardware_addr` and the entropy sources given, which
+    /// the caller draws separately from its platform's randomness.
     #[must_use]
-    pub const fn with_seed(hardware_addr: HardwareAddress, random_seed: u64) -> Self {
+    pub const fn with_sources(
+        hardware_addr: HardwareAddress,
+        isn_key: IsnKey,
+        ports: PortSource,
+        nd: NdSource,
+        dhcp: DhcpSource,
+        dns: DnsSource,
+    ) -> Self {
         Self {
-            random_seed,
             hardware_addr,
+            isn_key,
+            ports,
+            nd,
+            dhcp,
+            dns,
         }
     }
 }
 
-/// 64 bits from the operating system's randomness: a hash under the keys
-/// `std` draws from the operating system for each thread, moved on for each
-/// call.
+#[cfg(test)]
+impl Config {
+    /// Settings with `hardware_addr` and every source seeded from the test
+    /// number `seed` and its place, so a test run repeats.
+    pub(crate) const fn for_test(hardware_addr: HardwareAddress, seed: u64) -> Self {
+        const fn of(seed: u64, place: u8) -> [u8; 32] {
+            let mut bytes = [place; 32];
+            let octets = seed.to_le_bytes();
+            let mut at = 0;
+            while at < 8 {
+                bytes[at] = octets[at];
+                at += 1;
+            }
+            bytes
+        }
+        Self::with_sources(
+            hardware_addr,
+            IsnKey::new(of(seed, 1)),
+            PortSource::new(of(seed, 2)),
+            NdSource::new(of(seed, 3)),
+            DhcpSource::new(of(seed, 4)),
+            DnsSource::new(of(seed, 5)),
+        )
+    }
+}
+
+/// 32 bytes from the operating system's randomness: four hashes under the
+/// keys `std` draws from the operating system for each thread, moved on
+/// for each one.
 #[cfg(feature = "std")]
-fn os_seed() -> u64 {
+fn os_seed() -> [u8; 32] {
     use core::hash::{BuildHasher, Hasher};
-    std::collections::hash_map::RandomState::new()
-        .build_hasher()
-        .finish()
+    let mut seed = [0; 32];
+    for part in seed.as_chunks_mut::<8>().0 {
+        let word = std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish();
+        *part = word.to_le_bytes();
+    }
+    seed
 }
 
 /// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
@@ -239,40 +298,25 @@ pub struct Context {
     pub(crate) now: Instant,
     pub(crate) addrs: IpAddrs,
     pub(crate) routes: Routes,
-    /// The secret key of TCP's ISNs (RFC 6528 section 3): the
-    /// interface's seed.
+    /// The secret key of TCP's ISNs (RFC 6528 section 3), from
+    /// [`Config::isn_key`].
     pub(crate) tcp_key: [u8; 32],
-    /// The state of the random stream of ephemeral ports (RFC 6056).
-    pub(crate) draw: u64,
+    /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
+    /// [`Config::ports`].
+    pub(crate) ports: Stream,
     /// Whether the next poll has work before its frames: routes handed
     /// out to change (`routes_mut`), an active open (`connect`), or an
     /// ephemeral port a `connect` drew, to check against the connections in
     /// the set (RFC 6056 section 3.3.1).
     pub(crate) due: bool,
     /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
-    /// from (RFC 5452 section 9.2), keyed by [`dns_key`].
+    /// from (RFC 5452 section 9.2), from [`Config::dns`].
     #[cfg(feature = "socket-dns")]
     pub(crate) dns_stream: Stream,
-}
-
-/// The key of the DNS keystream: the seed's octets, then a label that sets
-/// it apart from TCP's key of the same seed.
-#[cfg(feature = "socket-dns")]
-pub const fn dns_key(seed: u64) -> [u8; 32] {
-    let label = *b"dns query id and port.";
-    let mut key = [0; 32];
-    let octets = seed.to_le_bytes();
-    let mut at = 0;
-    while at < 8 {
-        key[at] = octets[at];
-        at += 1;
-    }
-    let mut at = 0;
-    while at < label.len() {
-        key[8 + at] = label[at];
-        at += 1;
-    }
-    key
+    /// The `ChaCha20` keystream the `DHCPv4` clients draw their keys from
+    /// (RFC 2131 section 4.1), from [`Config::dhcp`].
+    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+    pub(crate) dhcp_stream: Stream,
 }
 
 impl Context {
@@ -383,15 +427,15 @@ impl Context {
     /// An ephemeral port for an active open that names none (RFC 6056
     /// section 3.3.1).
     #[inline]
-    pub(crate) const fn ephemeral_port(&mut self) -> u16 {
-        fictionet_stack::ephemeral_port(&mut self.draw)
+    pub(crate) fn ephemeral_port(&mut self) -> u16 {
+        fictionet_stack::ephemeral_port(&mut self.ports)
     }
 
     /// A DNS query ID, uniform over 0 to 65535, and a source port, uniform
     /// over 1024 to 65535 (RFC 5452 section 9.2: "Use an unpredictable
     /// query ID for outgoing queries, utilizing the full range available
     /// (0-65535)", "Use an unpredictable source port"), from the `ChaCha20`
-    /// keystream of the interface's seed. None when the keystream has
+    /// keystream of [`Config::dns`]. None when the keystream has
     /// ended.
     #[cfg(feature = "socket-dns")]
     pub(crate) fn dns_draw(&mut self) -> Option<(u16, u16)> {

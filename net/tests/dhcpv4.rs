@@ -5,6 +5,8 @@
 #![cfg(feature = "socket-dhcpv4")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+mod support;
+
 use std::collections::VecDeque;
 #[cfg(feature = "async")]
 use std::sync::Arc;
@@ -265,7 +267,7 @@ fn build_dhcp_reply_from(
 fn dhcpv4_dora_renewal_bounded_poll_and_waker() {
     let mut device = QueueDevice::new(Medium::Ethernet);
     let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
-    cfg.random_seed = 0xfeed_cafe;
+    support::seed_sources(&mut cfg, 0xfeed_cafe);
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
 
     let mut storage = [SocketStorage::EMPTY; 2];
@@ -434,7 +436,7 @@ const SERVER2_MAC: [u8; 6] = [0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0x02];
 fn rebinding_leaves_while_the_renewal_waits_for_the_server_address() {
     let mut device = QueueDevice::new(Medium::Ethernet);
     let mut cfg = Config::new(HardwareAddress::Ethernet(CLIENT_MAC));
-    cfg.random_seed = 0xfeed_cafe;
+    support::seed_sources(&mut cfg, 0xfeed_cafe);
     let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
     let mut storage = [SocketStorage::EMPTY; 2];
     let mut sockets = SocketSet::new(&mut storage[..]);
