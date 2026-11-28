@@ -3708,12 +3708,13 @@ RFC 9293 §3.10.7.4, verbatim (fifth check, FIN-WAIT-1 STATE):
   +  In addition to the processing for the ESTABLISHED state, if
      the FIN segment is now acknowledged, then enter FIN-WAIT-2
      and continue processing in that state.
+-/
 
-and for ESTABLISHED: "If the ACK is a duplicate (SEG.ACK =< SND.UNA), it
-can be ignored." The seventh check processes the text in FIN-WAIT-1 and the
-eighth check takes the FIN ("FIN-WAIT-1 STATE: If our FIN has been ACKed
-(perhaps in this segment), then enter TIME-WAIT, ...; otherwise, enter the
-CLOSING state").
+/- RFC 9293 §3.10.7.4, fifth check, ESTABLISHED: "If the ACK is a
+duplicate (SEG.ACK =< SND.UNA), it can be ignored."
+The seventh check processes the text in FIN-WAIT-1. The eighth check takes
+the FIN and enters TIME-WAIT if our FIN has been acknowledged, or CLOSING
+otherwise.
 -/
 
 /-- The receive state before optional out-of-order discarding. Data on a
@@ -6783,11 +6784,11 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
            should be selected and a SYN segment sent of the form:
 
               <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
-
-   A <SYN,ACK> acknowledges RCV.NXT: the peer's ISN + 1 until RCV.NXT moves,
-   which before our SYN is acknowledged happens only in FIN-WAIT-1 entered
-   by a CLOSE in SYN-RECEIVED (`receiveArrival`).
 -/
+
+  /- A <SYN,ACK> acknowledges RCV.NXT: the peer's ISN + 1 until RCV.NXT moves,
+     which before our SYN is acknowledged happens only in FIN-WAIT-1 entered
+     by a CLOSE in SYN-RECEIVED (`receiveArrival`). -/
 
   (f.syn = true → f.ack = true →
       (peerSyn p).isSome = true ∧ (sndState a p).synAcked = false ∧

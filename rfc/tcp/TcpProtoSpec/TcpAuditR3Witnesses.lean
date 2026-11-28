@@ -4841,7 +4841,9 @@ end RefusalReport
 section PassiveResetReport
 
 /-! RFC 9293 §3.10.2, SEND, SYN-RECEIVED STATE: "Queue the data for
-transmission after entering ESTABLISHED state." §3.10.7.4, second check,
+transmission after entering ESTABLISHED state."
+
+RFC 9293 §3.10.7.4, second check,
 SYN-RECEIVED STATE: "If this connection was initiated with a passive OPEN
 (i.e., came from the LISTEN state), then return this connection to LISTEN
 state and return. The user need not be informed." The SENDs queued in
