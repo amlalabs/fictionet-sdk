@@ -1518,7 +1518,13 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr e (by omega)], by rwa [getElem?_snoc_lt_tw hklt]⟩
   · -- LossDetectedOk, SynRequiresOpenOk
     exact forall_prefixes_snoc_tw hLossDet trivial
-  · exact forall_prefixes_snoc_tw hSynReq (fun hph0 _ => by rw [hph_sync] at hph0; cases hph0)
+  · apply forall_prefixes_snoc_tw hSynReq
+    change (_ → _ → _) ∧ (_ → x.seg.isSyn = true → x.d.action = .process → _)
+    refine ⟨fun hph0 _ => ?_, fun _ hsyn hprocess => ?_⟩
+    · rw [hph_sync] at hph0
+      cases hph0
+    · exact False.elim (hnsyn.elim (fun hn => by rw [hn] at hsyn; cases hsyn)
+        (fun hn => hn hprocess))
   · -- UserTimeoutOk
     refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
     · have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_tim_of_received x m ti).symm
