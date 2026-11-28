@@ -2443,16 +2443,14 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             ok { self2 with incarnation.recv.next := i10, recv_buffer := r }
           else arrive.Conn.join_early_held iR iM eR eM { self2 with incarnation.recv.next := i10, recv_buffer := r }
         ok (c', count1)) =
-        ok ({ c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt',
-          recv_buffer := buf', early := early' }, cnt) →
+        ok ({ c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt', recv_buffer := buf', early := early' }, cnt) →
       ∀ s : arrive.Seg, s.at = seg.at → s.text = seg.text → s.flags = f →
       ∃ ao2 tm2,
         arrive.Conn.take_text iR iM eR eM c s bytes position =
           ok (decide (cnt = offd), { c with
             incarnation.ack_owed := ao2, changed := true, incarnation.cold_mask := cm1,
             incarnation.timers := tm2,
-            incarnation.recv := { c.recv with next := nxt',
-              unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
+            incarnation.recv := { c.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c.recv.unacknowledged 1#u8 },
             recv_buffer := buf', early := early', incarnation.recv_cold := c.recv_cold }) := by
     intro f ao1 cm1 nxt' buf' early' hmid_ok s hsat hstext hsf
     let c1 : conn.Conn B E := { c with
@@ -2497,8 +2495,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             ok { self2 with incarnation.recv.next := i10, recv_buffer := r }
           else arrive.Conn.join_early_held iR iM eR eM { self2 with incarnation.recv.next := i10, recv_buffer := r }
         ok (c', count1)) =
-        ok ({ c with incarnation.ack_owed := c.ack_owed, incarnation.cold_mask := c.cold_mask,
-          incarnation.recv.next := nxt1, recv_buffer := buf', early := c.early }, cnt) := by
+        ok ({ c with incarnation.ack_owed := c.ack_owed, incarnation.cold_mask := c.cold_mask, incarnation.recv.next := nxt1, recv_buffer := buf', early := c.early }, cnt) := by
       intro f
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwr, hsl_eq, lift, hnxt1,
@@ -2557,8 +2554,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             ok { self2 with incarnation.recv.next := i10, recv_buffer := r }
           else arrive.Conn.join_early_held iR iM eR eM { self2 with incarnation.recv.next := i10, recv_buffer := r }
         ok (c', count1)) =
-        ok ({ c with incarnation.ack_owed := c.ack_owed, incarnation.cold_mask := c.cold_mask,
-          incarnation.recv.next := nxt1, recv_buffer := buf2, early := c.early }, cnt) := by
+        ok ({ c with incarnation.ack_owed := c.ack_owed, incarnation.cold_mask := c.cold_mask, incarnation.recv.next := nxt1, recv_buffer := buf2, early := c.early }, cnt) := by
       rw [TcpLayerArrive.take_text_cap_nokept iR iM eR eM c cnt hcap_win hnk]
       simp only [he0, ↓reduceIte, hto, bind_ok,
         core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice, hsl, hwu, hext, lift,
@@ -2615,8 +2611,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             ok { self2 with incarnation.recv.next := i10, recv_buffer := r }
           else arrive.Conn.join_early_held iR iM eR eM { self2 with incarnation.recv.next := i10, recv_buffer := r }
         ok (c', count1)) =
-        ok ({ c with incarnation.ack_owed := true, incarnation.cold_mask := cm',
-          incarnation.recv.next := nxt', recv_buffer := buf', early := early' }, cnt) := by
+        ok ({ c with incarnation.ack_owed := true, incarnation.cold_mask := cm', incarnation.recv.next := nxt', recv_buffer := buf', early := early' }, cnt) := by
       intro f hskip_join
       rw [TcpLayerArrive.take_text_cap_nokept iR iM eR eM c cnt hcap_win hnk]
       simp only [he0, ↓reduceIte, hto, bind_ok,
