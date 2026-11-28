@@ -141,20 +141,22 @@ def Tcp.write_chosen
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
             self1.built out
-        let t1 ←
-          if b
-          then
-            do
-            let conn1 ←
-              output.Conn.sent
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-                self1.built now1
-            ok (row_mut_back (some conn1))
-          else ok (row_mut_back o)
-        ok (t1, out2)
+        if b
+        then
+          let i ← if now1 > conn.now
+                    then ok now1
+                    else ok conn.now
+          let conn1 ←
+            output.Conn.sent
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { conn with now := i } self1.built now1
+          let t1 := row_mut_back (some conn1)
+          ok (t1, out2)
+        else let t1 := row_mut_back o
+             ok (t1, out2)
     let next ← row + 1#usize
     let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
     if next < i

@@ -180,6 +180,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
             exact old.idle_probe_sync four huna hdef o ho })
       (fun u => u.of_same (fun _ => four) (by rw [send]) (by rw [send]) (by rw [retrans])
         (by rw [retrans]) retransmit)
+      (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (fun _ => four) send
+        (by rw [sendCold]) rfl ⟨[], (List.append_nil _).symm⟩)
   · exact
       { ka_off_probes := fun _ hka => by
           rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -219,6 +221,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
         rto_armed := fun _ hold lt => by
           rw [ecn] at hold
           rw [send] at lt
@@ -536,7 +539,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fx.recovery.deferred_origin,
-          una_since_far := fx.recovery.una_since_far }
+          una_since_far := fx.recovery.una_since_far
+          flight_cover := fx.recovery.flight_cover }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock

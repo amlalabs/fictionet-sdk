@@ -444,8 +444,20 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
     rw [hc1_idle, harm]
     simp only [c1, hi]
 
-/-- Total spec for `alive.Conn.zwp_acked`. -/
-theorem zwp_acked_spec (c : conn.Conn B E) :
+/-- Before SYN acknowledgment, only the inactive probe clock and cold mask are updated. -/
+theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
+    (unacked : c.send.una.val ≤ c.send.iss.val) :
+    let inactive := { c with incarnation.retrans.probe_since := seq.FAR }
+    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { inactive with incarnation.cold_mask := cm } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { inactive with incarnation.cold_mask := cm } := by
+  unfold alive.Conn.zwp_acked
+  rw [ite_eq_left (show c.send.una ≤ c.send.iss from unacked)]
+  exact refresh_cold_mask_spec iR iM eR eM { c with incarnation.retrans.probe_since := seq.FAR }
+
+/-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
+theorem zwp_acked_spec (c : conn.Conn B E)
+    (acked : c.send.iss.val < c.send.una.val) :
     let c1 : conn.Conn B E := { c with
       incarnation.probe_answered := if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered,
       incarnation.outstanding_since := c.now,
@@ -468,11 +480,31 @@ theorem zwp_acked_spec (c : conn.Conn B E) :
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   refine ⟨cm, ?_, hdef, hsound⟩
   unfold alive.Conn.zwp_acked
+  rw [ite_eq_right (show ¬ c.send.una ≤ c.send.iss from Nat.not_le_of_gt acked)]
   have ha : (if c.incarnation.retrans.probe_seen then ok conn.Answered.Yes else ok c.incarnation.probe_answered) =
       ok (if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered) := by
     split <;> rfl
   rw [ha, bind_ok]
   exact hcm
+
+/-- Both zero-window ACK branches keep the same row apart from stall bookkeeping. -/
+theorem zwp_acked_frame_spec (c : conn.Conn B E) :
+    ∃ d, alive.Conn.zwp_acked iR iM eR eM c = ok d ∧
+      d = { c with
+        incarnation.cold_mask := d.cold_mask
+        incarnation.probe_answered := d.probe_answered
+        incarnation.outstanding_since := d.outstanding_since
+        incarnation.retrans := d.retrans } ∧
+      (d.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      d.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
+      ColdMaskSound d := by
+  by_cases acked : c.send.iss.val < c.send.una.val
+  · obtain ⟨cm, run, deferred, sound⟩ := zwp_acked_spec iR iM eR eM c acked
+    exact ⟨_, run, rfl, deferred, rfl, sound⟩
+  · obtain ⟨cm, run, deferred, sound⟩ :=
+      zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked)
+    exact ⟨_, run, rfl, deferred, rfl, sound⟩
 
 /-- Total spec for 2H `arrive.Conn.reset` in any non-`SynReceived` state. -/
 theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :

@@ -1766,6 +1766,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
@@ -1880,6 +1881,7 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       synack_ack := synAckAck_of_tw (hst_eq.trans htw)
       seat_reads := seatReads_of_tw (hst_eq.trans htw)
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       rto_armed := rtoArmed_of_una_eq_max (by rw [R.send]; exact huna_max) }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/

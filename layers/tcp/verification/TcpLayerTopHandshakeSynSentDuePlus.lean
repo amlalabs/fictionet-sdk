@@ -483,6 +483,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since)
+      (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
+        (by rw [hsmax, hiss]; exact (hinv.pre_sync_clean.2.2 hss).2.2.1)
+        (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -577,6 +580,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           rw [hsmax, hiss, ← hunaEqIss] at heq
           exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`

@@ -430,7 +430,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rcases hcase with hflt | hd
         · rw [stay.send_una, stay.send_max, huna_max] at hflt
           exact absurd hflt (Nat.lt_irrefl _)
-        · rw [stay.retrans, oldHandoff htw] at hd; cases hd }
+        · rw [stay.retrans, oldHandoff htw] at hd; cases hd
+      flight_cover := flightCover_of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max])) }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -505,6 +507,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       synack_ack := synAckAck_of_tw stay.state
       seat_reads := seatReads_of_tw stay.state
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       rto_armed := rtoArmed_of_una_eq_max (by rw [stay.send_una, stay.send_max]; exact huna_max) }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
@@ -998,8 +1001,14 @@ theorem rowReads_tw_reopen
       seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       syn_recv_fresh := synRecvFresh_of_cong
         ⟨facts.cong_mss, by rw [facts.cong_recovery]; intro h; cases h,
-          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩
-      rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max]) }
+          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY],
+          by
+            rw [facts.cong_cwnd, facts.cong_mss]
+            unfold initialWindow initialWindowSegments
+            split_ifs <;> omega⟩
+      rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
+      syn_recv_lost := synRecvLost_of_fresh (by rw [hproto]; rfl)
+        (by rw [hproto]; exact synLost_single _) }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen

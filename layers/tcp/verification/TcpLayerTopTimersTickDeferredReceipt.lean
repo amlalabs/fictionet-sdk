@@ -3824,10 +3824,11 @@ private theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (in
   case stall =>
     refine ⟨by rw [hproj, sndState_cw]; rfl, ?_⟩
     intro y outstandingY
-    obtain ⟨_, stall, probes, _⟩ :=
+    obtain ⟨_, stall, _, _⟩ :=
       stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
         (fun _ member => stallQuiet_of_backoff member) outstandingY
-    exact ⟨stall, probes, fun k same =>
+    exact ⟨stall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same =>
       sameStall_append inc.agreed _ es y k (fun _ member => backoff_nonTxRx member) same⟩
   case pfx => exact ⟨es, rfl⟩
   case pathRoom =>
@@ -4247,7 +4248,9 @@ private theorem deferred_backoff_rowRecords
               refine Or.inl ?_
               rw [hwf.send, probeSince]
               exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho }
-        una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since }
+        una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
+        flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+          (Nat.le_of_eq (by rw [hwf.send, huna])) }
   · -- `RowReads row1 inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 hwf.state hwf.keep_alive_ms
       hwf.probes_unanswered (congrArg (·.ecn) hwf.agreed) g_ecn_ece handoff hnow1 hwf.challenge
@@ -4338,6 +4341,9 @@ private theorem deferred_backoff_rowRecords
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple)
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
+      (fun old => TcpLayerTopRowReads.synRecvLost_of_same old hwf.state (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (congrArg (·.next) hwf.send) (congrArg (·.iss) hwf.send)
+        (congrArg (·.max) hwf.send) (by rw [hproto]) (by rw [hproto]))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

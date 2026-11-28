@@ -722,6 +722,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun u => u.of_armed hft (Or.inl houtstanding)
         (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since)
+      (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
+        (by rw [hsmax, hiss]; exact old.2.1.synrecv_max hsr)
+        (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -813,8 +816,15 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           have h0 := old.2.1.syn_recv_fresh hsr
           exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
-            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩
-        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
+            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
+            Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss)
+              (TcpLayerTopRowReads.le_initialWindow _)⟩
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
+        -- RFC 6298 section 5.7, RFC 5681 section 3.1: the RTO of the SYN,ACK sets the
+        -- window to one SMSS
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_le old.2.1.syn_recv_lost hstate hiss
+          hsmax (by rw [hproto_cw, ourSyns_cw])
+          (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hunaEqIss) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1215,7 +1225,9 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           rw [hag, hent]
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val
             (old.1.deferred_origin hft).syn_prefix_sync)
-      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2]) }
+      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
+        (Nat.le_of_eq (by rw [hsend, hunaMax])) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
@@ -1280,6 +1292,10 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (congrArg (·.first_handoff) hretrans))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
         (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1))
+      (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold hstate (by rw [hcong])
+        (by rw [hcong]) (congrArg (·.next) hsend) (congrArg (·.iss) hsend)
+        (congrArg (·.max) hsend) (by rw [hproto])
+        (by rw [hproto]))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)
