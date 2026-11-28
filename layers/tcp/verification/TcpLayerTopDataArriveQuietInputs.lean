@@ -172,7 +172,7 @@ theorem rowRecovery_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
     (fun f => ⟨(h.deferred_origin f).unheld_deferred, (h.deferred_origin f).flight_no_handoff,
       (h.deferred_origin f).non_live_no_handoff, (h.deferred_origin f).syn_prefix_sync,
       (h.deferred_origin f).idle_probe_sync⟩), h.una_since_far,
-    h.flight_cover⟩
+    h.flight_cover, h.resent_sync⟩
 
 /-- Moving a row's clock forward preserves `RowPathCong` against the same incarnation. -/
 theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

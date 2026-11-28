@@ -37,9 +37,9 @@ formal counterexamples.
      Because `R2RetryMatches` quantifies over all logs `l'` satisfying only `RowMatchesInc` (which
      never constrains `retrans.retransmissions`), varying `retrans.retransmissions` preserves
      `RowMatchesInc` and `RtoR2Hit` while falsifying `R2RetryMatches`.
-3. **`resent_range` — INDEPENDENCE COUNTEREXAMPLE (`timerResentRange_not_implied_by_rowRecords`):**
-   `send_cold.timer_resent_end` is not read by `RowMatchesInc`, `RowRecords`, `ColdMaskSound`,
-   or `TickRtoBackoff`; flipping `timer_resent_end` preserves all of them while falsifying `TimerResentRange`.
+3. **`resent_range` — DISCHARGED (`RowRecovery.resent_sync`):** the timer-resent range is a
+   row record (`ResentSync`), proved at every step that produces one; the tick lifts it to
+   `TimerResentRange` with `RowMatchesInc`.
 4. **`deferred_probe_none` — OVER-STRONG WITNESS (`deferred_probe_none_false_on_lowerDeferred_sent`):**
    A reachable `.lowerDeferred t y false` followed by `.sent` in `zeroWindowRegime = true` leaves
    `deferredRtoOrigin = some ⟨t, y, false, some t⟩` (so `.bind (·.probe) = some t ≠ none`) even
@@ -226,28 +226,6 @@ theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit {M Bf Rn Rw Ow : Type}
     (hguard : HasFourTuple r.state ∧ r.send.una.val < r.send.max.val) :
     SynRetryMatches (cs := cs) i r :=
   synRetryMatches_of_rowsInvPlus_flight rowsPlus slot hguard.1 hguard.2
-
-/-- The per-row tick facts the row records do not carry yet (`TickRecordCoreResidual`). -/
-abbrev TickRecordSoundResidual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
-  TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i r clk
-
-/-- Direct `TickRecordInputsCs` builder from `RowsInvPlus` and `TickRecordSoundResidual`
-at `effNow s now`. -/
-theorem tickRecordInputs_of_sound_residual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {i : Usize} {r : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (res : TickRecordSoundResidual laws cs i r (effNow s now)) :
-    TickRecordInputsCs laws config key cs i r (effNow s now) :=
-  TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus slot res
 
 end TickRecordSection
 
@@ -495,98 +473,6 @@ theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
     have v5 : (5#u8 : U8).val = 5 := rfl
     omega
 
-/-- **`TimerResentRange` independence (`TickRecordResidual.resent_range`):**
-neither `RowMatchesInc`, `RowRecords`, `ColdMaskSound`, nor `TickRtoBackoff` depends on
-`send_cold.timer_resent_end`, so for any row with `r.send.una.val < r.send.max.val`, setting
-`timer_resent_end := r.send.una` vs `r.send.max` keeps all of them while falsifying at least
-one `TimerResentRange`. -/
-theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}
-    (_bounds : HasFourTuple r.state → RowBounds r)
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
-    (hrec : RowRecords lwE r inc)
-    (hcold : ColdMaskSound r)
-    (hback : TickRtoBackoff r clk) :
-    let rUna : conn.Conn Bf Rn := { r with incarnation.send_cold.timer_resent_end := r.send.una }
-    let rMax : conn.Conn Bf Rn := { r with incarnation.send_cold.timer_resent_end := r.send.max }
-    RowMatchesInc lwB lwE l nm rUna inc ∧ RowRecords lwE rUna inc ∧
-      ColdMaskSound rUna ∧ TickRtoBackoff rUna clk ∧
-    RowMatchesInc lwB lwE l nm rMax inc ∧ RowRecords lwE rMax inc ∧
-      ColdMaskSound rMax ∧ TickRtoBackoff rMax clk ∧
-    (¬ TimerResentRange rUna inc ∨ ¬ TimerResentRange rMax inc) := by
-  dsimp only
-  let rUna : conn.Conn Bf Rn := { r with incarnation.send_cold.timer_resent_end := r.send.una }
-  let rMax : conn.Conn Bf Rn := { r with incarnation.send_cold.timer_resent_end := r.send.max }
-  have keepAll : ∀ (v : U64),
-      let rx : conn.Conn Bf Rn := { r with incarnation.send_cold.timer_resent_end := v }
-      RowMatchesInc lwB lwE l nm rx inc ∧ RowRecords lwE rx inc ∧
-        ColdMaskSound rx ∧ TickRtoBackoff rx clk := by
-    intro v rx
-    refine ⟨?_, ⟨?_, ?_, ?_, ?_⟩, hcold, hback⟩
-    · have unch : ∀ p : Part, p ∉ ([] : List Part) → p.Same r rx := fun p _ => by
-        cases p <;> dsimp only [Part.Same] <;> repeat (first | exact rfl | exact le_refl _ | apply And.intro)
-      exact rowMatchesInc_row_step hrm [] unch fun f hf => by simp at hf
-    · exact ⟨hrec.1.newreno_sync, hrec.1.limited_sync, hrec.1.retrans_origin_sync,
-        hrec.1.rto_sync, hrec.1.handoff_sync, hrec.1.syn_resent_timeout,
-        hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after,
-        fun f =>
-        { unheld_deferred := (hrec.1.deferred_origin f).unheld_deferred
-          flight_no_handoff := (hrec.1.deferred_origin f).flight_no_handoff
-          non_live_no_handoff := (hrec.1.deferred_origin f).non_live_no_handoff
-          syn_prefix_sync := (hrec.1.deferred_origin f).syn_prefix_sync
-          idle_probe_sync := (hrec.1.deferred_origin f).idle_probe_sync },
-        hrec.1.una_since_far,
-        hrec.1.flight_cover⟩
-    · exact
-        { ka_off_probes := hrec.2.1.ka_off_probes
-          tw_probes_zero := hrec.2.1.tw_probes_zero
-          ecn_off_quiet := hrec.2.1.ecn_off_quiet
-          ecn_may_mark := hrec.2.1.ecn_may_mark
-          tw_no_handoff := hrec.2.1.tw_no_handoff
-          challenge_sync := hrec.2.1.challenge_sync
-          syn_sent := fun hss => { hrec.2.1.syn_sent hss with }
-          probe_sync := hrec.2.1.probe_sync
-          crossing_taken := hrec.2.1.crossing_taken
-          crossing_awaited := hrec.2.1.crossing_awaited
-          unsent_wnd := hrec.2.1.unsent_wnd
-          unsent_crossing := hrec.2.1.unsent_crossing
-          awaited_syns := hrec.2.1.awaited_syns
-          reopened_settled := hrec.2.1.reopened_settled
-          fin_ack_owed := hrec.2.1.fin_ack_owed
-          awaited_fresh := hrec.2.1.awaited_fresh
-          synrecv_max := hrec.2.1.synrecv_max
-          awaited_open := hrec.2.1.awaited_open
-          awaited_quiet := hrec.2.1.awaited_quiet
-          syn_unseen := hrec.2.1.syn_unseen
-          synack_head := hrec.2.1.synack_head
-          shift_off := hrec.2.1.shift_off
-          closing_no_text := hrec.2.1.closing_no_text
-          synack_ack := hrec.2.1.synack_ack
-          seat_reads := hrec.2.1.seat_reads
-          syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept hrec.2.1.syn_recv_fresh rfl rfl rfl rfl rfl
-          rto_armed := hrec.2.1.rto_armed
-          syn_recv_lost := hrec.2.1.syn_recv_lost }
-    · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
-    · exact ⟨hrec.2.2.2.sack_board⟩
-  obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
-  obtain ⟨m2, rec2, c2, b2⟩ := keepAll r.send.max
-  refine ⟨m1, rec1, c1, b1, m2, rec2, c2, b2, ?_⟩
-  by_contra hboth
-  rw [not_or, not_not, not_not] at hboth
-  have flight : r.send.una.val < r.send.max.val := hback.2.2.2.2.1
-  have t1 := hboth.1 r.send.una.val (le_refl _) flight
-  have t2 := hboth.2 r.send.una.val (le_refl _) flight
-  change (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).2 =
-    decide (r.send.una.val < r.send.una.val) at t1
-  change (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val)).2 =
-    decide (r.send.una.val < r.send.max.val) at t2
-  rw [t1] at t2
-  simp [flight] at t2
-
 /-- **`deferred_probe_none` over-strong witness:** when a zero-window probe is first deferred
 (`.lowerDeferred t y false` in `zeroWindowRegime = true`) and then emitted (`.sent x m` before
 any ACK), `deferredRtoOrigin` keeps `.probe = some t ≠ none` while `rtoStallSince a tr y = some t`. -/
@@ -693,11 +579,9 @@ end DeferredOriginSection
 
 #print axioms rtoSince_lt_far_of_zwp
 #print axioms synRetryMatches_of_rowsInvPlus_rtoR2Hit
-#print axioms tickRecordInputs_of_sound_residual
 #print axioms zwp_probe_since_far_counterexample
 #print axioms rtoR2Hit_unguarded_idle_counterexample
 #print axioms r2RetryMatches_not_implied_by_rowMatchesInc
-#print axioms timerResentRange_not_implied_by_rowRecords
 #print axioms deferred_probe_none_false_on_lowerDeferred_sent
 #print axioms deferredOriginFacts_of_rowsInvPlus
 #print axioms deferredHostInputs_of_rowsInvPlus

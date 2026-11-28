@@ -29,7 +29,6 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (RowsInvPlus RecordsInv)
 open TcpLayerTopTimersChosen (effNow)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt offer_due_records)
-open TcpLayerTopTimersTickRecordInputs (TickRecordResidual timerTickRecordInputs_of_rowsInvPlus)
 open TcpLayerTopTimersRowEmit (RowEmitInputs timer_row_emit)
 open TcpLayerTopTimersRowDeferred (timerRowDeferred_live)
 open TcpLayerTopTimersColdReset (timerResetColdFallback_live)

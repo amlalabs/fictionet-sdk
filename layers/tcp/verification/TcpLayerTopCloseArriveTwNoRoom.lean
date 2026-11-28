@@ -1775,6 +1775,15 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.1)
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.2.1)
+        (by
+          rw [hag, hent12, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+          dsimp only
+          rw [timerResentPosition_snoc_received_bit _ _ _ _ _ hno_ack]
+          exact old.resent_sync.bit_off h4t (Nat.le_of_eq (by rw [huna_max])))
+        (by rw [R.congestion]; exact old.resent_sync.not_timeout h4t (Nat.le_of_eq (by rw [huna_max])))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
