@@ -1226,6 +1226,26 @@ theorem rowAtClock_now {B E : Type} {clock : U64} {row : conn.Conn B E}
     have upper : ¬ row.now.val < clock.val := unchanged
     exact UScalar.eq_of_val_eq (by omega)
 
+theorem rowAtClock_same {B E : Type} {clock : U64} {row : conn.Conn B E}
+    (same : row.now = clock) : rowAtClock clock row = row := by
+  have bound : row.now.val ≤ clock.val := by rw [same]
+  change { row with now := (rowAtClock clock row).now } = row
+  rw [rowAtClock_now bound, ← same]
+
+theorem rowAtClock_result_same {B E : Type} {clock : U64} {row : conn.Conn B E}
+    (same : row.now = clock) :
+    (if clock > row.now then ok clock else ok row.now) = ok row.now := by
+  rw [rowAtClock_result, rowAtClock_same same]
+
+theorem rowAtClock_mono {B E : Type} (clock : U64) (row : conn.Conn B E) :
+    row.now.val ≤ (rowAtClock clock row).now.val := by
+  unfold rowAtClock
+  dsimp only
+  split
+  · rename_i advances
+    exact Nat.le_of_lt (show row.now.val < clock.val from advances)
+  · exact Nat.le_refl _
+
 /-- Refusal updates the selected row through the engine loss bookkeeping
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec

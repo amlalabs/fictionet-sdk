@@ -77,7 +77,7 @@ open TcpLayerTopInv
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost TcpLayerTopFrameHostRows TcpLayerTopFrameHostDue
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerTopTimersBurst (write_chosen_row_spec)
+open TcpLayerTopTimersBurst (rowAtClock_result_same write_chosen_row_spec)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
 open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry
   sent_keeps_armed_retry)
@@ -2547,11 +2547,7 @@ theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     simp only [uncurry_apply_pair, hstep_s', selected, heff_eq]
     rw [hmut0, bind_ok]; simp only [uncurry_apply_pair]
     rw [hwr, bind_ok]; simp only [uncurry_apply_pair, ↓reduceIte]
-    have clockInput : (if s'.clock > row.now then ok s'.clock else ok row.now) = ok row.now := by
-      rw [hrow_now]
-      simp
-    rw [clockInput, bind_ok]
-    simp only [hsent, bind_ok, uncurry_apply_pair]
+    simp only [rowAtClock_result_same hrow_now, bind_ok, hsent, uncurry_apply_pair]
     rw [hnext_turn, bind_ok, hcnt_back.trans hcnt, bind_ok]
     dsimp only [s'', turn']
     split <;> rfl
