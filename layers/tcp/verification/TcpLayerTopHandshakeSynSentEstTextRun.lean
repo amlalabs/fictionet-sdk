@@ -1485,7 +1485,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
     (hnoOwed : owedReplies inc.agreed inc.proto = []) :
-    rep = .None ∧ after.state = .CloseWait ∧
+    rep = .None ∧ after.state = .CloseWait ∧ after.recv.fin = true ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
         SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
@@ -1646,7 +1646,8 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
       recv_buffer := after.recv_buffer
       early := { offered.early with len := 0#usize, dropped := 0#u64 } } with hmid
   have hAM : after = { mid with incarnation.state := .CloseWait } := by rw [hA]
-  refine ⟨rfl, by rw [hAM], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+  refine ⟨rfl, by rw [hAM], by rw [hAM, hmid], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf,
+    hirsv, hnxtv, hnextO,
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], hdefA,
@@ -1737,7 +1738,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     (hunack : c.recv.unacknowledged = 0#u8)
     (hsig : c.recv_cold.urgent_signaled = false)
     (hnoOwed : owedReplies inc.agreed inc.proto = []) :
-    rep = .None ∧ after.state = .CloseWait ∧
+    rep = .None ∧ after.state = .CloseWait ∧ after.recv.fin = true ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
         SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
@@ -1947,7 +1948,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
       reports := after.reports
       early := { offered.early with len := 0#usize, dropped := 0#u64 } } with hmid
   have hAM : after = { mid with incarnation.state := .CloseWait } := by rw [hA]
-  refine ⟨rfl, by rw [hAM], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+  refine ⟨rfl, by rw [hAM], by rw [hAM, hmid], offered, irs, nxt, ours, smss, cgN, rttN, kact, hf,
+    hirsv, hnxtv, hnextO,
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2,
