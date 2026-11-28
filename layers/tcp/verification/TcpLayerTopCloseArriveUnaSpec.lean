@@ -325,7 +325,7 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
               rw [← hrun_eq]
               omega)
             (fun _ => by omega) har1_le
-          exact ⟨edge, by simp only [hgt, ↓reduceIte, hedge], hed_le⟩
+          exact ⟨edge, by simp only [hgt, Bool.false_eq_true, ↓reduceIte, hedge], hed_le⟩
     · exact ⟨0#u64, by simp [hpos], Nat.zero_le _⟩
 
 theorem runs_lost_edge_total {E : Type}

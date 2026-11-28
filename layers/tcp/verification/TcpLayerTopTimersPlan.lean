@@ -944,7 +944,8 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
             (fun _ => by omega) (by omega)
           refine ⟨e, ?_, heli⟩
           rw [assemble.lost_edge_loop]
-          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt, bind_ok, he]
+          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt, bind_ok, he,
+            Bool.false_eq_true]
     · have hpos' : ¬ (i > 0#usize) := hpos
       refine ⟨0#u64, ?_, Nat.zero_le _⟩
       rw [assemble.lost_edge_loop]; simp only [hpos', ↓reduceIte]
