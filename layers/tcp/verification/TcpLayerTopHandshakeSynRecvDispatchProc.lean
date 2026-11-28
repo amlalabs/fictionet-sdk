@@ -112,6 +112,8 @@ def SynRecvProcArm : Prop :=
       (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
         c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None)) →
+    -- the segment as the row reads it
+    TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- The processed SYN-RECEIVED decision uses the native receive-window CE guard. -/
