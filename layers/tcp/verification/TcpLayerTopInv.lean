@@ -1411,7 +1411,7 @@ structure RowMatchesInc {Bf Rn : Type}
   ecn_sync          : HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
-    (ecnRequired inc.proto = true → row.agreed.ecn = .On) ∧
+    (ecnRequired inc.proto = true → (peerSyn inc.proto).isSome = true → row.agreed.ecn = .On) ∧
     (eceOn inc.proto = true ↔ row.ecn.ece_owed = true) ∧
     (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
@@ -2067,7 +2067,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
       sv.send_cold.prev_loss_end.val - sv.send.max.val < 2147483648) ∧
   (ectEver pProto = true → sv.agreed.ecn = .On) ∧
   (ecnMayMark pProto = true → sv.agreed.ecn = .On) ∧
-  (ecnRequired pProto = true → sv.agreed.ecn = .On) ∧
+  (ecnRequired pProto = true → (peerSyn pProto).isSome = true → sv.agreed.ecn = .On) ∧
   (eceOn pProto = true ↔ sv.ecn.ece_owed = true) ∧
   (cwrPending prev.agreed pProto = true → sv.ecn.cwr_owed = true) ∧
   (sv.ecn.cwr_owed = true → ectEver pProto = true → cwrPending prev.agreed pProto = true) ∧

@@ -542,7 +542,7 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   have sameState : row.state = r.state := state
   have sameAgreed : row.agreed = r.agreed := agreed
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
-    ecnRequired_cw, eceOn_cw, sameState, sameAgreed, echo]
+    ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
   obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _, ruOld⟩ := hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by

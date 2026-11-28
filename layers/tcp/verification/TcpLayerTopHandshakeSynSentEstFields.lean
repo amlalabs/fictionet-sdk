@@ -1603,7 +1603,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (by rw [hackw, hs.una, hack, ofNat_succ]) hcn
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
-  refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, ?_, fun hp => ?_, fun hco he => ?_,
+  refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp => ?_, fun hco he => ?_,
     fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
   · rw [hect] at he
     have h1 := o1 he
