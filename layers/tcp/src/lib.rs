@@ -1294,7 +1294,7 @@ impl<M: Memory> Tcp<M> {
         let Some(mss) = mss else {
             return false;
         };
-        (mss == 0) && matches!(row.incarnation.state, State::Listen)
+        (mss == 0) && !has(seg.flags, FIN) && matches!(row.incarnation.state, State::Listen)
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
@@ -2966,7 +2966,9 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
 }
 
 /// A segment for a row in LISTEN (section 3.10.7.2): a reset ignored, an
-/// ACK answered with a reset, a SYN taken.
+/// ACK answered with a reset, a SYN taken. A SYN that also carries FIN is
+/// dropped, as Linux does (`tcp_rcv_state_process`, `TCP_LISTEN`: "if
+/// (th->fin) goto discard"): no client opens with one.
 #[cold]
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
@@ -2986,7 +2988,7 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if has(seg.flags, ACK) {
         return Reply::Reset(seg.ack);
     }
-    if has(seg.flags, SYN) {
+    if has(seg.flags, SYN) & !has(seg.flags, FIN) {
         let ts_off = ts_offset(key, &ends);
         row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
         row.incarnation.send_cold.ts_offset = ts_off;
