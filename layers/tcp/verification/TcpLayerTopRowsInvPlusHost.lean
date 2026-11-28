@@ -353,13 +353,13 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
   rw [heq]
   exact lastRecords_with_owes_cold_reports o c row.reports h
 
-/-- `clear_deferred` preserves `TcpTopInvPlus` under the exact same witness `cs`. -/
-theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (hcd : Tcp.clear_deferred mem s = ok s')
-    (hRel' : TcpTopRel mem laws config key s' l h) :
-    TcpTopInvPlus mem laws config key s' l h := by
-  obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
+private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {cs : Nat → List (Inc Msg)}
+    (rel : TcpTopRel mem laws config key s l h)
+    (witness : RowsWitnessAt mem laws config key s l cs)
+    (hcd : Tcp.clear_deferred mem s = ok s') :
+    RowsWitnessAt mem laws config key s' l cs := by
+  obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   obtain ⟨t', hcd_eq, hcnt', hiff⟩ :=
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ =>
       let ⟨n, hn, _⟩ := hRows.count_ok; ⟨n, hn⟩)
@@ -564,7 +564,7 @@ theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     rcases hr with ho | hd
     · exact Or.inl (TcpLayerTopTimersDeferred.walkRow_owes b row ho)
     · have hb : b = true := by
-        have hdm := H.host_queue.deferred_rows_sync ⟨i, row, hs, hst, hd⟩
+        have hdm := rel.host_queue.deferred_rows_sync ⟨i, row, hs, hst, hd⟩
         exact (TcpLayerTopTimersDeferred.u8_bne_zero_iff _).mpr (fun h0 => hdm (UScalar.eq_of_val_eq h0))
       exact Or.inl (TcpLayerTopTimersDeferred.walkRow_owes_of_deferred b row hb hd)
   have hDue' : DueInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
@@ -589,7 +589,7 @@ theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
         rcases c4 with ⟨ha1, ho⟩ | ⟨ha1, hdef, _⟩ | ht
         · exact Or.inl ⟨by rw [heq]; exact ha1, TcpLayerTopTimersDeferred.walkRow_owes b row ho⟩
         · have hb : b = true := by
-            have hdm := H.host_queue.deferred_rows_sync ⟨i, row, ha0.1, ha0.2.1, hdef⟩
+            have hdm := rel.host_queue.deferred_rows_sync ⟨i, row, ha0.1, ha0.2.1, hdef⟩
             exact (TcpLayerTopTimersDeferred.u8_bne_zero_iff _).mpr (fun h0 => hdm (UScalar.eq_of_val_eq h0))
           exact Or.inl ⟨by rw [heq]; exact ha1, TcpLayerTopTimersDeferred.walkRow_owes_of_deferred b row hb hdef⟩
         · exact Or.inr (Or.inr (by rw [heq]; exact ht))
@@ -646,8 +646,16 @@ theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
         exact TcpLayerTopTimersDeferred.walkRow_owes b row (hDue.pending_reset_tracked i row hs hne)
       pending_report_pullable := fun _ _ _ ha hno =>
         absurd ha.2.2.2.no_pending_obl hno }
-  exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, hR, ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close, hRel'.open_first⟩
+  exact ⟨hR, ⟨hRows', hRec'⟩, hNB', hDue'⟩
+
+/-- Clearing the lower deferral preserves the carried row facts. -/
+theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (hcd : Tcp.clear_deferred mem s = ok s')
+    (hRel' : TcpTopRel mem laws config key s' l h) :
+    TcpTopInvPlus mem laws config key s' l h := by
+  obtain ⟨cs, witness⟩ := H.witness
+  exact plus_of_rowsWitness (cs := cs) hRel' (clear_deferred_plus_at H.toRel witness hcd)
 
 /-- **Field 1 (`unblocked`) — EXACT `RecordsPreserved.unblocked` signature.** -/
 theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -660,6 +668,21 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   · exact clear_deferred_plus H hunb hRel'
   · obtain rfl := ok_inj hunb
     exact H
+
+/-- Unblocking preserves the carried row facts at the selected host log reconstruction. -/
+theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)}
+    (rel : TcpTopRel mem laws config key s l h)
+    (witness : RowsWitnessAt mem laws config key s l cs) :
+    ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
+      TcpTopRel mem laws config key s' l h ∧ RowsWitnessAt mem laws config key s' l cs := by
+  obtain ⟨s', hunb, hrel'⟩ := TcpLayerTopTimersDeferred.unblocked_step rel
+  refine ⟨s', hunb, hrel', ?_⟩
+  rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
+  split at hunb
+  · exact clear_deferred_plus_at rel witness hunb
+  · obtain rfl := ok_inj hunb
+    exact witness
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
 theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -8542,6 +8565,7 @@ end OpenCalls
 #print axioms tcpTopInvPlus_of_same_rows_same_hostLog
 #print axioms callOblPlus_of_refused_rowsEquiv
 #print axioms clear_deferred_plus
+#print axioms unblocked_step_plus_at
 #print axioms records_unblocked
 #print axioms unblocked_step_plus
 #print axioms release_of_same_hostLog
