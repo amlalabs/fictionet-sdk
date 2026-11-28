@@ -92,6 +92,7 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     (hq : x.d.queued = []) (hce : x.d.ceHonored = false)
     (hxt : x.t = c.now.val)
     (hws : OptionChoice x.seg.wsValues (ws.map (·.val)))
+    (hsp : TcpSegmentRfc.isYes sack = x.seg.hasSackPermitted)
     (htsv : x.d.tsVal = seg.stamps.map (fun p => UInt32.ofNat p.1.val))
     (hlas : UInt32.ofNat nxt.val = x.seg.header.seq + 1)
     (hseqw : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
@@ -102,9 +103,11 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     ∀ f ∈ synAckTen, f.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   intro f hf
   simp only [synAckTen, List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_pending_obl hno
   · exact synAck_agreed_scaling_sync h hnp hact hsyn hws
+  · exact synAck_agreed_sack_sync h hnp hact hsyn hsp
+      (fun s hs => (hm.syn_sent_syns hst s hs).2.2.2.2.2)
   · exact synAck_agreed_sync h ha hnp hackf
   · exact synAck_ts_sync h hnp hact hsyn htsv hlas hxt hbytes htsb htsat hle hedge
   · exact synAck_cong_sync h ha hs hnp hact hackf hack hackw hacks hno_loss hrp hcgv hprev hwin heq

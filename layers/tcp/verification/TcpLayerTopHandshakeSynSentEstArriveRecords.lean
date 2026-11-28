@@ -142,7 +142,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (sacked : row'.sacked = row.sacked)
     (finAck : TcpLayerTopRowReads.FinAckOwed row')
-    (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit) :
+    (_isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (finTaken : row'.state = .CloseWait → row'.recv.fin = true) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -216,6 +217,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         shift_off := fun _ _ off => by
           rw [agreed] at off ⊢
           exact rd.shift_off four notSS0 off
+        recv_fin_state := ⟨finTaken, fun e' => absurd e' (by
+          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)⟩
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
         fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
@@ -832,7 +835,8 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
     fxc.ts_bytes_small fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
     (notBefore.rtt_min_floor at_ row slot).2 hf ackVal hle hedge hnext hfinR hkf heq
     ⟨rfl, rfl, rfl⟩ hobs noProc fx.bytes_zero hsa0 hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws htsv hlas hseqw hackw hwin
+    hacks rfl specAckOn specSynOn htaken hlen rfl rfl callTime.symm hws optionsRep.sp htsv hlas
+    hseqw hackw hwin
     hflags
   have hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from sg.window).val := by
     unfold peerWindow

@@ -291,6 +291,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       syn_recv_listen_carried := fun h =>
         absurd (show row.state = .SynReceived from h) (by rw [hss]; intro h0; cases h0)
       agreed_scaling_sync := fun _ h => hnot h
+      agreed_sack_sync := fun _ h => hnot h
       live_sync := fun h => by
         obtain ⟨h1, h2⟩ := hm.live_sync h
         refine ⟨?_, fun hs => ?_⟩

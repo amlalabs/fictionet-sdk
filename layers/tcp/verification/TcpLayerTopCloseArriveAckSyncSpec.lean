@@ -1798,7 +1798,7 @@ private theorem accept_ack_sync_detail_spec
           ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
       AckProbeAnswer c c' ∧
-      (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
+      (c.state ≠ .Closing → c.state ≠ .LastAck →
         c.send.una.val < ack.val → AckKarnKept c c' ack) ∧
       (c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckHoldSource c c') := by
@@ -1897,6 +1897,27 @@ private theorem accept_ack_sync_detail_spec
         exact (other (fun state => hn1 (h6_st.symm.trans state)) (fun state => hnc (h6_st.symm.trans state))
           (fun state => hnl (h6_st.symm.trans state))).2
       · exact (hna fin).2
+    -- `after_ack` keeps the Karn marker outside CLOSING and LAST-ACK: FIN-WAIT-1 whose FIN this
+    -- ACK covers moves to FIN-WAIT-2 with the idle deadlines rewritten, every other row is kept.
+    have karnSame (hnc : c.state ≠ .Closing) (hnl : c.state ≠ .LastAck) : c'.karn = r.karn := by
+      by_cases fin : (match r.send.fin with
+          | .Sent at' => r.send.una.val > at'.val | _ => false)
+      · obtain ⟨wait, -, -, other⟩ := hfa fin
+        by_cases isWait : r.state = .FinWait1
+        · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
+          cases idle : r.idle with
+          | Off =>
+            have e := congrArg (fun y : conn.Conn B E => y.karn) (idleOff idle)
+            exact e
+          | On =>
+            obtain ⟨_, _, same, _, _⟩ := idleOn idle
+            have e := congrArg (fun y : conn.Conn B E => y.karn) same
+            exact e
+        · obtain ⟨_, same⟩ := other isWait (fun state => hnc (h6_st.symm.trans state))
+            (fun state => hnl (h6_st.symm.trans state))
+          rw [same]
+      · obtain ⟨_, same⟩ := hna fin
+        rw [same]
     have establishedPersist (established : c.state = .Established) :
         c'.timers.persist = c.timers.persist := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
@@ -1981,7 +2002,8 @@ private theorem accept_ack_sync_detail_spec
         rw [establishedRow established] at hold ⊢; exact stageHeld adv full hold),
       (fun established adv => by rw [establishedRow established]; exact stageTimers adv),
       establishedPersist, probeAnswer,
-      (fun hn1 hnc hnl adv => by rw [ordinaryAfterAckRow hn1 hnc hnl]; exact stageKept adv), holdFinal⟩
+      (fun hnc hnl adv off active below => by
+        rw [karnSame hnc hnl]; exact stageKept adv off active below), holdFinal⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -2419,7 +2441,7 @@ theorem arrive_ack_with_advancing_timers
 #print axioms arrive_ack_with_advancing_timers
 
 /-- **The Karn marker an advancing ACK does not cover stays active** (RFC 6298 section 3):
-on an ESTABLISHED or CLOSE-WAIT row with Timestamps off, `arrive_ack_with` answering `Go` for
+on an ESTABLISHED, FIN-WAIT-1 or CLOSE-WAIT row with Timestamps off, `arrive_ack_with` answering `Go` for
 an ACK below the timed segment's end leaves an active marker active. -/
 theorem arrive_ack_with_karn_kept
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2437,7 +2459,8 @@ theorem arrive_ack_with_karn_kept
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.rtt).Bounded)
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
-    (result : conn.Conn B E) (hstate : c.state = .Established ∨ c.state = .CloseWait)
+    (result : conn.Conn B E)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .CloseWait)
     (synAcked : c.send.iss.val < c.send.una.val)
     (advancing : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
@@ -2455,7 +2478,7 @@ theorem arrive_ack_with_karn_kept
       omega
     simp [below, above]
   have notSynReceived : c.state ≠ .SynReceived := by
-    rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e
+    rcases hstate with h | h | h <;> rw [h] <;> intro e <;> cases e
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at synAcked
@@ -2464,16 +2487,16 @@ theorem arrive_ack_with_karn_kept
     iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
-      (by rcases hstate with h | h
+      (by rcases hstate with h | h | h
           · exact Or.inl h
-          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
-      hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+          · exact Or.inr (Or.inl h)
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
+      huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  exact kept (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e)
-    (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e)
-    (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e) advancing
+  exact kept (by rcases hstate with h | h | h <;> rw [h] <;> intro e <;> cases e)
+    (by rcases hstate with h | h | h <;> rw [h] <;> intro e <;> cases e) advancing
 
 #print axioms arrive_ack_with_karn_kept
 

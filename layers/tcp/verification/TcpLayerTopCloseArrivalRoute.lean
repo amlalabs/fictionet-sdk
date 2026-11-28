@@ -29,7 +29,7 @@ structure SelectedCloseArrival {M Bf Rn Rw Ow : Type}
     NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
     ActiveRowInc mem laws s cs l i row inc
 
-private theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
+theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -54,7 +54,7 @@ def TimeWaitArrivalDue {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (now : U64) : Prop :=
   isTimeWaitDue row (if now > s.clock then now else s.clock) = true
 
-private theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
+theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -157,15 +157,34 @@ private theorem arrive_phase_three_unicast {M Bf Rn Rw Ow : Type}
   · subst hasFin
     exact inputs.peer_fin i row selected openRow
 
-/-- A selected close arrival uses the decoded group verdict before touching a row. -/
-theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
+/-- A selected close arrival uses the decoded group verdict before touching a row: either
+the destination is unicast, or the arrival is the group discard, with the facts
+`arrive_transport_group` reads. -/
+theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {P : Prop}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+    (unicast : DestinationUnicast b → P)
+    (onGroup : ∀ (eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+      (bytes : Slice U8) (input : SegmentIn) (seg : TcpProtoSpec.Segment),
+      b = .Upward (.Transport proto dg) →
+      eff.val = max s.clock.val now.val →
+      (∀ e ∈ toHostLog l, ∀ t, e.time = some t →
+        t ≤ (tcpHostForm config.receive_bytes key).clock l now) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+        ok (.Done, { s with clock := eff }) →
+      input.facts.broadcastDestination = true →
+      input.bytes = tcpOcts bytes.val →
+      input.ip.localAddress = tcpToAddr dst →
+      (∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+        some (netSwap (TcpSegmentRfc.netOf net))) →
+      tcpReading.below (Machines.Calls.downs h) (.record (.Upward (.Transport proto dg))) =
+        .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
+      Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) → P) :
+    P := by
   obtain ⟨i, row, hasFin, target, _⟩ := phase
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
     _, _, _, _, _⟩ := target
@@ -191,8 +210,8 @@ theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
       obtain ⟨seg, wire, _⟩ := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Ok decoded) decode
       have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
         cases net <;> exact wire
-      exact arrive_transport_group now eff proto dg src dst net bytes input seg rel effVal
-        hostTime (clockOnly s now eff group clock) group inputBytes inputLocal pairNet below received
+      exact onGroup eff proto dg src dst net bytes input seg rfl effVal hostTime
+        (clockOnly s now eff group clock) group inputBytes inputLocal pairNet below received
   | false =>
       apply unicast
       intro p d s' d' n' transport readAddr readNetwork
@@ -202,6 +221,22 @@ theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
       rw [network] at readNetwork
       obtain rfl := Option.some.inj (Result.ok_injective readNetwork)
       exact broadcast.symm.trans group
+
+/-- A selected close arrival uses the decoded group verdict before touching a row. -/
+theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b :=
+  arrive_close_transport_cases now b rel phase unicast
+    fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
+      inputLocal pairNet below received => by
+      subst routed
+      exact arrive_transport_group now eff proto dg src dst net bytes input seg rel effVal
+        hostTime arrived group inputBytes inputLocal pairNet below received
 
 /-- Dispatch the unicast close branches and the native group discard. -/
 theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
