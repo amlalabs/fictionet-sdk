@@ -463,6 +463,30 @@ fn too_big_segment_goes_again_at_the_new_size() {
     );
 }
 
+/// RFC 1191 section 6.4, RFC 8201 section 5.4: IP refuses a segment
+/// larger than the path it holds for the destination, which no Packet Too
+/// Big told this connection about. The segment is cut to the path and
+/// chosen again; the refused one was never sent, so SND.NXT does not move
+/// past what leaves (RFC 9293 section 3.3.1).
+#[test]
+fn segment_refused_as_too_large_goes_at_the_path_size() {
+    let (mut a, mut b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).unwrap();
+    let max = a.rows[0].incarnation.send.max;
+    let (len, _) = a.choose(2).unwrap();
+    assert_eq!(len, 20 + 1460);
+    a.too_large_chosen(2, 576);
+    assert_eq!(a.rows[0].incarnation.send.max, max);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
+    let sent = settle(&mut a, &mut b, false, 2);
+    assert!(
+        sent.iter().all(|&n| n <= 576 - 20),
+        "segments of {sent:?} octets on a 576 path"
+    );
+    assert_eq!(a.rows[0].incarnation.send.max, max + 1460);
+    assert_eq!(a.rows[0].incarnation.send.una, max + 1460);
+}
+
 /// RFC 8200 section 8.1: the IPv6 pseudo-header is the source and
 /// destination addresses, the 32-bit upper-layer length and the next
 /// header, three zero octets before it. A segment the stack sends over

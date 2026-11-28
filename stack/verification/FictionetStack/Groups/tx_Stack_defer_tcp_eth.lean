@@ -22,6 +22,7 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_TcpEthStep
+public import FictionetStack.Groups.tx_Stack_tcp_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -160,8 +161,8 @@ def tx.Stack.prepare_tcp_eth
       ok (tx.TcpEthStep.None, { self with ip := i }, tcp2)
     | fictionet_core.layer.Sending.Never why =>
       let tcp2 ←
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-          fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now why
+        tx.Stack.tcp_unsent fictionet_layer_tcpmemoryMemoryInst self tcp1
+          self.last_now why unit.requested.destination
       ok (tx.TcpEthStep.Retry, self, tcp2)
 
 end fictionet_stack
