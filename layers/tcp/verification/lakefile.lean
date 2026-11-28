@@ -321,6 +321,9 @@ package layerTcp where
 -- Phase 3 (close): the take path of a FIN segment to arrive_fin (decode, take_general, arrive_open, arrive_text).
 @[default_target] lean_lib TcpLayerTopCloseArriveFinTake
 
+-- The receive queue of an accepted FIN segment on a row before the peer's FIN.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoTextFin
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
@@ -504,6 +507,9 @@ package layerTcp where
 
 -- Phase 2 Data: open-row no-FIN `.process` RFC RX/urgent bridge.
 @[default_target] lean_lib TcpLayerTopDataProcRfc
+
+-- A FIN offered to the receive state on an open row (ReceiveQueueOk).
+@[default_target] lean_lib TcpLayerTopDataProcRfcFin
 
 -- Phase 2 Data: byte-exact `arrive.Conn.arrive_text` specs for open rows.
 @[default_target] lean_lib TcpLayerTopDataProcText
