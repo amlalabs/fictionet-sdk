@@ -796,7 +796,7 @@ theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     rw [hrfin] at hp
     cases h : peerFinSeq inc.agreed inc.proto <;> simp_all
   exact TcpLayerTopDataGeneralGoTextUrg.urgent_report_log hseg hseg.urgent hph hest_after hfin
-    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.2 hrem
+    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.1 hfloor.2 hrem
 
 #print axioms go_urgent_report_log
 
@@ -1145,7 +1145,8 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   have hold_count : dupAcks inc.agreed (entries inc.log) = 2 := by
@@ -1367,7 +1368,8 @@ theorem third_duplicate_enters_fast (lwB : PoolProofs.Lawful iR iM)
     omega
   have hack_una := huna.trans env.snd_una.symm
   have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
-    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss
+      (by unfold established at hest; exact ((Bool.and_eq_true _ _).mp hest).2) hsyn hfin]
     simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
     exact hne
   obtain ⟨_, _, _, _, hcount_sync, hrec, _⟩ := hm.cong_sync hft hest
@@ -1417,7 +1419,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
             ((seg.flags &&& arrive.ECE) != 0#u8) then
           arrive.Conn.handle_ece iR iM eR eM prepared
           else ok prepared) = ok before ∧
-      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.send.iss = c.send.iss ∧
       before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
       before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧ EceAckFrame c.congestion before.congestion ∧
       AckDuplicateOutcome before after seg ack
@@ -1505,8 +1507,9 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent })
     (hbefore_alg : before.settings.algorithm = c.settings.algorithm)
     (hframe : EceAckFrame c.congestion before.congestion)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -1692,8 +1695,9 @@ extended history has that loss entry after it. -/
 theorem go_slice_third_duplicate_karn {before after : conn.Conn B E}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
     {tr : List (Entry Msg)} (t : Nat)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece) :
     after.karn.active = false ∧
@@ -1877,8 +1881,9 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     {before after row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {urgent : Option Nat}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hrow : row.karn = after.karn) :
@@ -5362,25 +5367,8 @@ end SliceArmHost
 section SliceRow
 
 theorem connRtoU64_val_far {Bf Rn : Type} (c : conn.Conn Bf Rn) :
-    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
-  unfold TcpLayerTopCloseSpec.connRtoU64
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
-  have hcast_far : (UScalar.cast .U128 seq.FAR).val = seq.FAR.val := by
-    rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits, hfar]
-  by_cases hgt : c.rtt.rto > UScalar.cast .U128 seq.FAR
-  · have hgtv : seq.FAR.val < c.rtt.rto.val := by
-      have : (UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val := hgt
-      omega
-    simp only [hgt, ↓reduceIte]; omega
-  · have hlev : c.rtt.rto.val ≤ seq.FAR.val := by
-      have : ¬ ((UScalar.cast .U128 seq.FAR).val < c.rtt.rto.val) := hgt
-      omega
-    simp only [hgt, ↓reduceIte]
-    rw [UScalar.cast_val_eq]
-    have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by simp [UScalarTy.numBits]
-    rw [h64, Nat.mod_eq_of_lt (by omega)]
-    omega
+    (TcpLayerTopCloseSpec.connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val :=
+  TcpLayerTopCloseArriveSpec.connRtoU64_val_far c
 
 /-- The retransmission deadline now + RTO, saturating at `seq.FAR`, that
 `handle_ece` arms (RFC 3168 section 6.1.2, cwnd at one segment) is finite,
@@ -5395,6 +5383,44 @@ theorem rto_deadline_armed {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     have := Nat.le_max_right 1000 c.rtt.rto.val
     omega
   · exact Or.inl hfin
+
+/-- Saturating a bounded RTO puts the current clock in its upper half. -/
+theorem rto_deadline_near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (rtoBound : row.rtt.rto.val ≤ 60000)
+    (saturated : core.num.U64.saturating_add row.now (TcpLayerTopCloseSpec.connRtoU64 row) = seq.FAR) :
+    seq.FAR.val / 2 ≤ row.now.val :=
+  rto_clock_near_max rtoBound ((rto_deadline_armed row).resolve_left (fun finite => finite saturated))
+
+theorem ack_rto_armed_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (armed : TcpLayerTopCloseArriveAckSpec.AckRtoArmed before after)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (rtoBound : before.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    after.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock after newClock := by
+  rcases armed with finite | allocated | ⟨held, source⟩
+  · exact Or.inl finite
+  · exact Or.inr (Or.inl (allocated.trans (Nat.add_le_add_right afterClock _)))
+  · refine Or.inr (Or.inr ⟨held, ?_⟩)
+    rcases source with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior four live oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max rtoBound oldAllocation).trans beforeClock
+
+theorem ack_hold_source_at_host {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {oldClock newClock : U64} (source : TcpLayerTopCloseArriveAckSpec.AckHoldSource before after)
+    (prior : EcnHoldClock before oldClock)
+    (four : HasFourTuple before.state) (live : before.state ≠ .TimeWait)
+    (beforeRto : before.rtt.rto.val ≤ 60000) (afterRto : after.rtt.rto.val ≤ 60000)
+    (clockMono : oldClock.val ≤ newClock.val)
+    (beforeClock : before.now.val ≤ newClock.val) (afterClock : after.now.val ≤ newClock.val) :
+    EcnHoldClock after newClock := by
+  intro _ _ held far
+  rcases source held far with original | allocated
+  · rcases original with ⟨oldHeld, oldFar⟩ | oldAllocation
+    · exact (prior four live oldHeld oldFar).trans clockMono
+    · exact (rto_deadline_near_max beforeRto oldAllocation).trans beforeClock
+  · exact (rto_clock_near_max afterRto allocated).trans afterClock
 
 #print axioms rto_deadline_armed
 

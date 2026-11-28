@@ -1272,27 +1272,27 @@ theorem meetsRfc_pair_hostLinkMtuZero {M Bf Rn Rw Ow : Type}
 
 end HostLinkMtuZeroPreserved
 
-/-! ## Section 2: `timer_resent_end` and `CallsEv.unsentSeg` Frame Equivalences -/
+/-! ## Unsent segment frame equivalences -/
 
 section UnsentEmitEquiv
 
-/-- The refusal's cursor and resend-frontier updates keep the structural frame. -/
+/-- The refusal's cursor and persist updates keep the structural frame. -/
 theorem sentCorePreserved_unsentAfterSent {B E : Type} {row after : conn.Conn B E}
     (hcore : SentCorePreserved row after) :
-    SentCorePreserved row (unsentAfterSent row after) :=
+    SentCorePreserved row (unsentAfterSent after) :=
   hcore.trans { SentCorePreserved.refl after with }
 
-private theorem part_same_unsentAfterSent {B E : Type} (old after : conn.Conn B E)
-    (p : Part) (next : p ≠ .sendNext) : p.Same after (unsentAfterSent old after) := by
+private theorem part_same_unsentAfterSent {B E : Type} (after : conn.Conn B E)
+    (p : Part) (next : p ≠ .sendNext) : p.Same after (unsentAfterSent after) := by
   cases p <;> dsimp only [Part.Same] <;>
     repeat (first | exact rfl | exact le_refl _ | exact (next rfl).elim | apply And.intro)
 
-private theorem unsentAfterSent_next_bounds {B E : Type} (old after : conn.Conn B E)
+private theorem unsentAfterSent_next_bounds {B E : Type} (after : conn.Conn B E)
     (bound : after.send.next.val ≤ after.send.max.val) :
-    after.send.next.val ≤ (unsentAfterSent old after).send.next.val ∧
-      (unsentAfterSent old after).send.next.val ≤ after.send.max.val := by
-  change after.incarnation.send.next.val ≤ (unsentAfterSent old after).incarnation.send.next.val ∧
-    (unsentAfterSent old after).incarnation.send.next.val ≤ after.incarnation.send.max.val
+    after.send.next.val ≤ (unsentAfterSent after).send.next.val ∧
+      (unsentAfterSent after).send.next.val ≤ after.send.max.val := by
+  change after.incarnation.send.next.val ≤ (unsentAfterSent after).incarnation.send.next.val ∧
+    (unsentAfterSent after).incarnation.send.next.val ≤ after.incarnation.send.max.val
   cases recovery : after.incarnation.congestion.recovery <;>
     simp only [unsentAfterSent, recovery]
   case None => exact ⟨Nat.le_refl _, bound⟩
@@ -1377,20 +1377,20 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l' : List (CallsEv Msg)} {nm : Nat} {old after : conn.Conn Bf Rn}
+    {l' : List (CallsEv Msg)} {nm : Nat} {after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hm : RowMatchesInc lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
     (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto) :
     RowMatchesInc lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
-      (unsentAfterSent old after) inc2 := by
+      (unsentAfterSent after) inc2 := by
   have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) =
       toHostLog (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) := by
     rw [toHostLog_append, toHostLog_append, toHostLog_unsentSeg_eq_emitCallsEvs]
   have hm1 := rowMatchesInc_of_toHostLog_eq hlog hm
   refine rowMatchesInc_row_step hm1 [.sendNext]
-    (fun p away => part_same_unsentAfterSent old after p (fun next => away (next ▸ List.mem_singleton_self _)))
+    (fun p away => part_same_unsentAfterSent after p (fun next => away (next ▸ List.mem_singleton_self _)))
     ?_
   intro f hit
   have readsNext : f = Fld.owed_sync := by
@@ -1407,7 +1407,7 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type}
       have nextMax : after.send.next = after.send.max := by
         apply UScalar.eq_of_val_eq
         omega
-      change (unsentAfterSent old after).incarnation.send.next = after.incarnation.send.iss
+      change (unsentAfterSent after).incarnation.send.next = after.incarnation.send.iss
       cases recovery : after.incarnation.congestion.recovery <;>
         simp only [unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
     · exact (noSynAck timeWait member).elim
@@ -1423,7 +1423,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
     (hslot'' : SlotSome mem s'' at_
-      (unsentAfterSent old after))
+      (unsentAfterSent after))
     (hft : HasFourTuple after.state)
     (hgl : (cs' (slotRecordId at_ after)).getLast? = some inc2)
     (hrm_emit : RowMatchesInc (bufLaw laws) (runsLaw laws)
@@ -1432,17 +1432,17 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
     (hrm_unsent : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       (slotRecordId at_ after)
-      (unsentAfterSent old after) inc2)
+      (unsentAfterSent after) inc2)
     (hCR : ChangedRows mem laws config key s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
-      (unsentAfterSent old after)
+      (unsentAfterSent after)
     ChangedRows mem laws config key s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   let row' : conn.Conn Bf Rn :=
-    (unsentAfterSent old after)
+    (unsentAfterSent after)
   have hft' : HasFourTuple row'.state := hft
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have hne_cl' : row'.state ≠ .Closed := hne_cl
@@ -1454,12 +1454,13 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
   obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, _, _, w16⟩ := hCR.slot_wf
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
     f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, _, _, _, hgen_pos⟩ := w16 hft
-  have nextBounds := unsentAfterSent_next_bounds old after f4
+  have nextBounds := unsentAfterSent_next_bounds after f4
   refine
     { cold_mask_sound := hCR.cold_mask_sound
       live_no_reset := hCR.live_no_reset
       live_no_close_report := hCR.live_no_close_report
       est_fin_none := hCR.est_fin_none
+      est_recv_fin := hCR.est_recv_fin
       rx_shift_eq := hCR.rx_shift_eq
       retrans_limits_wf := hCR.retrans_limits_wf
       syn_una_iss_sync := hCR.syn_una_iss_sync
@@ -1498,7 +1499,7 @@ theorem changedNotBefore_unsent_of_emit {M Bf Rn Rw Ow : Type}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
-      (unsentAfterSent old after)
+      (unsentAfterSent after)
     ChangedNotBefore mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
@@ -1510,7 +1511,7 @@ theorem changedNotBefore_unsent_of_emit {M Bf Rn Rw Ow : Type}
   exact
     { rto_floor := fun _ => hCNB.rto_floor hact_emit
       persist_floor := fun _ armed => by
-        have kept := unsentAfterSent_finite_persist (old := old) (sent := after) armed
+        have kept := unsentAfterSent_finite_persist (sent := after) armed
         rw [kept] at armed ⊢
         exact hCNB.persist_floor hact_emit armed
       persist_at_una := fun _ => by
@@ -1546,7 +1547,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
-      (unsentAfterSent old after)
+      (unsentAfterSent after)
     ChangedDue mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
@@ -1556,10 +1557,10 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := hCR.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  have nextBounds := unsentAfterSent_next_bounds old after nextMax
-  have persist := unsentAfterSent_persist (old := old) nextMax
-  have persist_of_no_progress (hle : (unsentAfterSent old after).send.next.val ≤ after.send.una.val) :
-      (unsentAfterSent old after).timers.persist = after.timers.persist := by
+  have nextBounds := unsentAfterSent_next_bounds after nextMax
+  have persist := unsentAfterSent_persist nextMax
+  have persist_of_no_progress (hle : (unsentAfterSent after).send.next.val ≤ after.send.una.val) :
+      (unsentAfterSent after).timers.persist = after.timers.persist := by
     rcases persist with kept | ⟨_, advanced⟩
     · exact kept
     · exact (Nat.not_lt_of_ge hle advanced).elim
@@ -1570,7 +1571,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
         apply hCDue.active_open_syn_due hact_emit syn
         apply UScalar.eq_of_val_eq
         have lower := nextBounds.1
-        have newEq : (unsentAfterSent old after).send.next.val = after.send.iss.val :=
+        have newEq : (unsentAfterSent after).send.next.val = after.send.iss.val :=
           congrArg UScalar.val nextIss
         exact Nat.le_antisymm (lower.trans_eq newEq) (issUna.trans unaNext)
       ack_deadline_armed := fun idx rx _ hidx hna hno => by
@@ -1590,7 +1591,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
         rw [hclk_eq]
         refine ⟨?_, ?_⟩
         · intro unaEq
-          have newEq : after.send.una.val = (unsentAfterSent old after).send.next.val :=
+          have newEq : after.send.una.val = (unsentAfterSent after).send.next.val :=
             congrArg UScalar.val unaEq
           rw [persist_of_no_progress newEq.ge]
           apply (hCDue.zwp_armed b hact_emit window buffer).1
@@ -1616,91 +1617,87 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := hCDue.pending_reset_tracked }
 
 /-- `RowRecords` (`RowRecovery`, `RowReads`, `RowPathCong`, `RowSackCong`) is invariant
-under the refusal cursor and resend-frontier update. -/
+under the refusal cursor update (a refused send keeps its timer-resend frontier,
+`lib.rs` `unsent_chosen`). -/
 theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
-    (old after : conn.Conn Bf Rn) (inc : Inc Msg) :
-    RowRecords lwE
-      (unsentAfterSent old after) inc ↔
-      RowRecords lwE after inc := by
-  constructor <;> intro h
-  · exact
-      ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
-        h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
-       { ka_off_probes := h.2.1.ka_off_probes
-         tw_probes_zero := h.2.1.tw_probes_zero
-         ecn_off_quiet := h.2.1.ecn_off_quiet
-         ecn_may_mark := h.2.1.ecn_may_mark
-         tw_no_handoff := h.2.1.tw_no_handoff
-         challenge_sync := h.2.1.challenge_sync
-         syn_sent := fun hss => { h.2.1.syn_sent hss with }
-         probe_sync := h.2.1.probe_sync
-         crossing_taken := h.2.1.crossing_taken
-         crossing_awaited := h.2.1.crossing_awaited
-         unsent_wnd := h.2.1.unsent_wnd
-         unsent_crossing := h.2.1.unsent_crossing
-         awaited_syns := h.2.1.awaited_syns
-         reopened_settled := h.2.1.reopened_settled
-         fin_ack_owed := h.2.1.fin_ack_owed
-         awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max
-         awaited_open := h.2.1.awaited_open
-         awaited_quiet := h.2.1.awaited_quiet
-         syn_unseen := h.2.1.syn_unseen
-         synack_head := h.2.1.synack_head
-         shift_off := h.2.1.shift_off
-         closing_no_text := h.2.1.closing_no_text
-         synack_ack := h.2.1.synack_ack
-         seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
-       ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
-  · exact
-      ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
-        h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
-       { ka_off_probes := h.2.1.ka_off_probes
-         tw_probes_zero := h.2.1.tw_probes_zero
-         ecn_off_quiet := h.2.1.ecn_off_quiet
-         ecn_may_mark := h.2.1.ecn_may_mark
-         tw_no_handoff := h.2.1.tw_no_handoff
-         challenge_sync := h.2.1.challenge_sync
-         syn_sent := fun hss => { h.2.1.syn_sent hss with }
-         probe_sync := h.2.1.probe_sync
-         crossing_taken := h.2.1.crossing_taken
-         crossing_awaited := h.2.1.crossing_awaited
-         unsent_wnd := h.2.1.unsent_wnd
-         unsent_crossing := h.2.1.unsent_crossing
-         awaited_syns := h.2.1.awaited_syns
-         reopened_settled := h.2.1.reopened_settled
-         fin_ack_owed := h.2.1.fin_ack_owed
-         awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max
-         awaited_open := h.2.1.awaited_open
-         awaited_quiet := h.2.1.awaited_quiet
-         syn_unseen := h.2.1.syn_unseen
-         synack_head := h.2.1.synack_head
-         shift_off := h.2.1.shift_off
-         closing_no_text := h.2.1.closing_no_text
-         synack_ack := h.2.1.synack_ack
-         seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
-       ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
+    (after : conn.Conn Bf Rn) (inc : Inc Msg)
+    (h : RowRecords lwE after inc)
+    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
+    RowRecords lwE (unsentAfterSent after) inc :=
+  ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
+    h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
+    h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
+    fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
+      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).syn_prefix_sync,
+      (h.1.deferred_origin f).idle_probe_sync⟩,
+    h.1.una_since_far, h.1.flight_cover, h.1.resent_sync⟩,
+   { ka_off_probes := h.2.1.ka_off_probes
+     tw_probes_zero := h.2.1.tw_probes_zero
+     ecn_off_quiet := h.2.1.ecn_off_quiet
+     ecn_may_mark := h.2.1.ecn_may_mark
+     tw_no_handoff := h.2.1.tw_no_handoff
+     challenge_sync := h.2.1.challenge_sync
+     syn_sent := fun hss => { h.2.1.syn_sent hss with }
+     probe_sync := h.2.1.probe_sync
+     crossing_taken := h.2.1.crossing_taken
+     crossing_awaited := h.2.1.crossing_awaited
+     unsent_wnd := h.2.1.unsent_wnd
+     unsent_crossing := h.2.1.unsent_crossing
+     awaited_syns := h.2.1.awaited_syns
+     reopened_settled := h.2.1.reopened_settled
+     fin_ack_owed := h.2.1.fin_ack_owed
+     awaited_fresh := h.2.1.awaited_fresh
+     synrecv_max := h.2.1.synrecv_max
+     awaited_open := h.2.1.awaited_open
+     awaited_quiet := h.2.1.awaited_quiet
+     syn_unseen := h.2.1.syn_unseen
+     synack_head := h.2.1.synack_head
+     shift_off := h.2.1.shift_off
+     closing_no_text := h.2.1.closing_no_text
+     synack_ack := h.2.1.synack_ack
+     seat_reads := h.2.1.seat_reads
+     syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept h.2.1.syn_recv_fresh rfl rfl rfl rfl rfl
+     rto_armed := h.2.1.rto_armed
+     syn_recv_lost := fun st => by
+       obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
+       refine ⟨h1, fun hl => ?_⟩
+       rcases hl with hl | ⟨hnxt, hsa⟩
+       · exact h2 (Or.inl hl)
+       · have hlt := h1 hsa
+         dsimp only [unsentAfterSent, conn.Conn.send] at hnxt
+         cases hrec : after.incarnation.congestion.recovery with
+         | Timeout =>
+           rw [hrec] at hnxt
+           have := congrArg UScalar.val hnxt
+           change after.send.max.val = after.send.iss.val at this
+           omega
+         | None | Fast =>
+           rw [hrec] at hnxt
+           exact h2 (Or.inr ⟨hnxt, hsa⟩)
+     fw1_syn_cong := fun state una => by
+       obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
+       refine ⟨base, fun loss => ?_⟩
+       rcases loss with lost | ⟨next, synAck⟩
+       · exact small (.inl lost)
+       · dsimp only [unsentAfterSent, conn.Conn.send] at next
+         cases mode : after.incarnation.congestion.recovery with
+         | Timeout =>
+           rw [mode] at next
+           have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
+           have oldNext : after.send.next = after.send.iss :=
+             UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
+           exact small (.inr ⟨oldNext, synAck⟩)
+         | None | Fast =>
+           rw [mode] at next
+           exact small (.inr ⟨next, synAck⟩) },
+   ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
+   ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
-`row' = unsentAfterSent row after`,
+`row' = unsentAfterSent after`,
 discharging `RowPathCong` and `RowSackCong` unconditionally and reducing `RowRecovery`,
 `RowReads`, and `ReopenKept` on `row'` to `after`. -/
 theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
@@ -1709,7 +1706,7 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row after row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {tx : Tx} {more : SendMore}
-    (hrow' : row' = unsentAfterSent row after)
+    (hrow' : row' = unsentAfterSent after)
     (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hold : RecordsInv laws s' cs)
@@ -1720,7 +1717,9 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
       RowRecovery after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row after) :
+    (hkept : ReopenKept row after)
+    (hmax : row.send.max.val ≤ after.send.max.val)
+    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
     RecordsInv laws s'' cs' := by
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
@@ -1729,9 +1728,9 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
   have hrec_after : RowRecords (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore⟩
+      rowSackCong_after_emit hs0 hcore hmax⟩
   exact recordsInv_after H hold
-    ((rowRecords_unsentAfterSent row after _).mpr hrec_after)
+    (rowRecords_unsentAfterSent after _ hrec_after nextBounds)
     hkept
 
 /-- Unconditional `RecordsInv` preservation when `Layer.unsent` runs on `.Nothing` or

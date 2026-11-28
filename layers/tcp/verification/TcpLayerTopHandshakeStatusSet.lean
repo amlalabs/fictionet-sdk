@@ -2429,13 +2429,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               maxSmssInRange_snoc_user_pub _ _ _ idx hlt_old, hpres.congestion]
             exact h13
         ecn_sync := fun hft => by
-          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync (hst_eq ▸ hft)
+          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync (hst_eq ▸ hft)
           rw [hinc'_proto, hinc'_entries, reducedThisWindow_snoc_user _ _ _ _ hnc_uc]
           refine ⟨by rw [hpres.agreed]; exact e1, by rw [hpres.agreed]; exact e2,
             by rw [hpres.agreed]; exact e3, by rw [hstep.ecn_ece]; exact e4,
             by rw [hstep.ecn_cwr]; exact e5, by rw [hstep.ecn_cwr]; exact e6,
             by rw [hpres.send, hstep.ecn_red]; exact e7,
-            by rw [hst_eq, hstep.ecn_th, hpres.timer_retx]; exact e8, ?_,
+            ?_,
             TcpLayerTopInv.reductionWindow_keep e10
               (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
               (sentNew_snoc_status_or_setting _ _ _ _) rfl (by rw [hpres.send])
@@ -2668,7 +2668,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hf_clk]
           rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · exact hnow_le
-          · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+          · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+        row_ecn_hold_clock := fun j rj hjs => by
+          rw [hf_clk]
+          rcases (hslot_cases j rj).mp hjs with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · exact (hRel.clock_inv.row_ecn_hold_clock i row hslot).of_frame hpres.state
+              (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
+          · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
       (i = j ∧ row' = rj ∧ inc' = c0) ∨
       (j ≠ i ∧ ActiveRowInc mem laws s cs l j rj c0) := by
@@ -2738,6 +2744,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.state, hpres.send]; exact hrows.est_fin_none i row hslot
           · exact hrows.est_fin_none j rj hsj
+        est_recv_fin := fun j rj hsj => by
+          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin i row hslot
+          · exact hrows.est_recv_fin j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq i row hslot
@@ -3127,16 +3137,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-              · exact Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega))
+              · exact Or.inr (Or.inr (hfar.of_frame
+                  (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                  (fun h => hpres.ecn_hold.trans h) hclk_le))
             · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
               refine ⟨hlt, ?_⟩
               rcases hdisj with h | h | hfar
               · exact Or.inl h
               · exact Or.inr (Or.inl h)
-              · exact Or.inr (Or.inr (by omega))
+              · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           zwp_armed := fun j rj c0 b ha hpw hpos => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3148,29 +3157,27 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
                 · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
-                · exact Or.inr (Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega)))
+                · exact Or.inr (Or.inr (Or.inr (hfar.of_frame
+                    (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                    (fun h => hpres.ecn_hold.trans h) hclk_le)))
               · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-                · exact Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega))
+                · exact Or.inr (Or.inr (hfar.of_frame
+                    (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                    (fun h => hpres.ecn_hold.trans h) hclk_le))
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hpos
               refine ⟨fun hu => ?_, fun hu => ?_⟩
               · rcases h1 hu with h | h | hrt_zwp | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
                 · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                · exact Or.inr (Or.inr (Or.inr (by omega)))
+                · exact Or.inr (Or.inr (Or.inr (hfar.clock_mono hclk_le)))
               · rcases h2 hu with h | h | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
-                · exact Or.inr (Or.inr (by omega))
+                · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           fin_queued_progress := fun j rj c0 ha hq => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3540,7 +3547,13 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               rw [hf_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact hnow_le
-              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+            row_ecn_hold_clock := fun j rj hsj => by
+              rw [hf_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact (hRel.clock_inv.row_ecn_hold_clock nm.row row hslot).of_frame hpres.state
+                  (fun h => hpres.ecn_hold.symm.trans h) hpres.timer_retx hclk_le
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               rw [howed_eq]
@@ -3645,6 +3658,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
             · exact hrows.est_fin_none j rj hsj
+          est_recv_fin := fun j rj hsj => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin nm.row row hslot
+            · exact hrows.est_recv_fin j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq nm.row row hslot
@@ -3900,16 +3917,15 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               · exact Or.inl (Or.inl (hpres.owes_mono ho))
               · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
               · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-              · exact Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega))
+              · exact Or.inr (Or.inr (hfar.of_frame
+                  (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                  (fun h => hpres.ecn_hold.trans h) hclk_le))
             · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
               refine ⟨hlt, ?_⟩
               rcases hdisj with h | h | hfar
               · exact Or.inl h
               · exact Or.inr (Or.inl h)
-              · exact Or.inr (Or.inr (by omega))
+              · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           zwp_armed := fun j rj c0 b ha hpw hpos => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
@@ -3920,29 +3936,27 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
                 · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
-                · exact Or.inr (Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega)))
+                · exact Or.inr (Or.inr (Or.inr (hfar.of_frame
+                    (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                    (fun h => hpres.ecn_hold.trans h) hclk_le)))
               · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_retx]; exact hr))
-                · exact Or.inr (Or.inr (by
-                have preserved : row'.rtt = row.rtt := hpres.rtt
-                rw [preserved]
-                omega))
+                · exact Or.inr (Or.inr (hfar.of_frame
+                    (Nat.le_of_eq (congrArg (fun r => r.rto.val) hpres.rtt.symm))
+                    (fun h => hpres.ecn_hold.trans h) hclk_le))
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hpos
               refine ⟨fun hu => ?_, fun hu => ?_⟩
               · rcases h1 hu with h | h | hrt_zwp | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
                 · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                · exact Or.inr (Or.inr (Or.inr (by omega)))
+                · exact Or.inr (Or.inr (Or.inr (hfar.clock_mono hclk_le)))
               · rcases h2 hu with h | h | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
-                · exact Or.inr (Or.inr (by omega))
+                · exact Or.inr (Or.inr (hfar.clock_mono hclk_le))
           fin_queued_progress := fun j rj c0 ha hq => by
             rw [hf_clk]
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

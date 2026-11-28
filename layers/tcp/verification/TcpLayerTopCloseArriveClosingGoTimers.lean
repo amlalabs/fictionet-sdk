@@ -251,7 +251,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
         IdleClauses c') := by
     rcases htail with normal | ⟨tw2, rtF, ackF, pF, iF, twv, wk, kaF, utF, farF⟩
-    · exact normal
+    · exact ⟨normal.1, normal.2.2⟩
     · rcases hcase with h | ⟨tm, h, hrtF, hackF, hpF, hiF, htwv, hwk⟩
       · exfalso
         rw [h, r_st] at tw2

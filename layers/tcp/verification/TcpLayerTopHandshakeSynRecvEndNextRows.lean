@@ -213,7 +213,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
@@ -241,6 +241,10 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact False.elim (H.not_established established)
     · exact hRows.est_fin_none i r0 hs established
+  · intro i r0 hs' established
+    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    · exact False.elim (H.not_established established)
+    · exact hRows.est_recv_fin i r0 hs established
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
@@ -438,27 +442,20 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
       · exact Or.inr (Or.inr h3')
   · intro i r0 inc0 t0 hact_i heo
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact H.rto_armed t0 heo
-    · obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed i r0 inc0 t0 hact0 heo
-      refine ⟨hlt, ?_⟩
-      rcases hdisj with hrd | hrt | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (by omega))
+    · obtain ⟨hlt, progress⟩ := H.rto_armed t0 heo
+      exact ⟨hlt, progress.imp id (Or.imp id Or.inl)⟩
+    · obtain ⟨hlt, progress⟩ := hDue.unacked_rto_armed i r0 inc0 t0 hact0 heo
+      exact ⟨hlt, progress.imp id (Or.imp id (fun bound => bound.clock_mono hclk_le))⟩
   · intro i r0 inc0 b0 hact_i hpw hbuf
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact H.zwp_armed b0 hpw hbuf
-    · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
-      refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (by omega)))
-      · rcases hz2 hlt with hrd | hrt | hsat
-        · exact Or.inl hrd
-        · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by omega))
+    · obtain ⟨equal, ahead⟩ := H.zwp_armed b0 hpw hbuf
+      exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id Or.inl)),
+        fun h => (ahead h).imp id (Or.imp id Or.inl)⟩
+    · obtain ⟨equal, ahead⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
+      have carry (bound : RtoProgressClock r0 s.clock) : RtoProgressClock r0 s'.clock :=
+        bound.clock_mono hclk_le
+      exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id carry)),
+        fun h => (ahead h).imp id (Or.imp id carry)⟩
   · intro i r0 inc0 hact_i hfin
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.fin_progress hfin

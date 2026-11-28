@@ -337,7 +337,11 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       row_now_le := fun i r0 hs0 => by
         rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact hnow'
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega) }
+        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
+      row_ecn_hold_clock := fun i r0 hs0 => by
+        rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0; exact hok.ecn_hold_clock
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 2. `HostQueueInv`.
   have hst'_ft : HasFourTuple row'.state := by
     cases hs : row'.state <;> simp_all [HasFourTuple]
@@ -524,7 +528,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     · rw [hcs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs0 hnm
@@ -547,6 +551,10 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.est_fin_none established
       · exact hRows.est_fin_none i r0 hs established
+    · intro i r0 hs0 established
+      rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; exact hok.est_recv_fin established
+      · exact hRows.est_recv_fin i r0 hs established
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.rx_shift_eq
@@ -754,7 +762,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
         rcases hdisj with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.zwp_armed b0 hpw hbuf
@@ -764,11 +772,11 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hp)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega))))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl hrd
           · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i hfin
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.fin_queued_progress hfin

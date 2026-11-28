@@ -570,7 +570,12 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rw [hf_clk]
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.clock_inv.row_now_le at_ row hslot
-        · exact hRel.clock_inv.row_now_le i r0 hs_old }
+        · exact hRel.clock_inv.row_now_le i r0 hs_old
+      row_ecn_hold_clock := fun i r0 hs0 => by
+        rw [hf_clk]
+        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+        · exact hRel.clock_inv.row_ecn_hold_clock at_ row hslot
+        · exact hRel.clock_inv.row_ecn_hold_clock i r0 hs_old }
   have hhq' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, hlen, hring, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match
@@ -680,6 +685,10 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hrows.est_fin_none at_ row hslot established
         · exact hrows.est_fin_none i r0 hs_old established
+      est_recv_fin := fun i r0 hs0 established => by
+        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+        · exact hrows.est_recv_fin at_ row hslot established
+        · exact hrows.est_recv_fin i r0 hs_old established
       rx_shift_eq := fun i r0 hs0 => by
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -1038,6 +1047,10 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · cases established
             · exact hrows.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · cases established
+            · exact hrows.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hrows.rx_shift_eq at_ row hslot
@@ -1147,7 +1160,12 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
               rw [hfl_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le
-              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+            row_ecn_hold_clock := fun j rj hsj => by
+              rw [hfl_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact fun four => False.elim four
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               refine ⟨ost', host'_eq, by simp [ost', host_len, hf_len, s_mid, s1], ?_,
@@ -1272,7 +1290,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rcases hdisj with d1 | d2 | d3
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (by rw [hfl_clk]; omega))
+            · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_cases j rj c0 ha).2 hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1280,11 +1298,11 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by rw [hfl_clk]; omega)))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega))))
             · rcases h2 hlt with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by rw [hfl_clk]; omega))
+              · exact Or.inr (Or.inr (by rw [hfl_clk]; exact d3.clock_mono (by omega)))
           fin_queued_progress := fun j rj c0 ha hq => by
             rcases hdue.fin_queued_progress j rj c0 (hact_cases j rj c0 ha).2 hq with d1 | d2 | d3 | d4
             · exact Or.inl d1
@@ -1545,6 +1563,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           est_fin_none := hrows.est_fin_none
+          est_recv_fin := hrows.est_recv_fin
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -1605,7 +1624,9 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             owed_start_lt := hRel.clock_inv.owed_start_lt
             turn_bound := hRel.clock_inv.turn_bound
             deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-            row_now_le := fun i r0 hs => Nat.le_trans (hRel.clock_inv.row_now_le i r0 hs) hclk_le }
+            row_now_le := fun i r0 hs => Nat.le_trans (hRel.clock_inv.row_now_le i r0 hs) hclk_le
+            row_ecn_hold_clock := fun i r0 hs =>
+              (hRel.clock_inv.row_ecn_hold_clock i r0 hs).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
@@ -1648,7 +1669,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
             rcases hdisj with d1 | d2 | d3
             · exact Or.inl d1
             · exact Or.inr (Or.inl d2)
-            · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+            · exact Or.inr (Or.inr (by dsimp only [s1]; exact d3.clock_mono (by omega)))
           zwp_armed := fun i r0 c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i r0 c0 b (hact_mp i r0 c0 ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1656,11 +1677,11 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
               · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
+              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; exact d3.clock_mono (by omega))))
             · rcases h2 hlt with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+              · exact Or.inr (Or.inr (by dsimp only [s1]; exact d3.clock_mono (by omega)))
           fin_queued_progress := fun i r0 c0 ha hq => by
             rcases hdue.fin_queued_progress i r0 c0 (hact_mp i r0 c0 ha) hq with d1 | d2 | d3 | d4
             · exact Or.inl d1
@@ -2027,6 +2048,10 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_st] at established; cases established
             · exact hrows.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hr'_st] at established; cases established
+            · exact hrows.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
@@ -2249,7 +2274,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
               rcases hdisj with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw
@@ -2259,11 +2284,11 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
                 · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega)))
+                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega))))
               · rcases h2 hlt with d1 | d2 | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           fin_queued_progress := fun j rj c0 ha hq => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hr'_sfin] at hq; cases hq
@@ -2320,7 +2345,12 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · rw [hr'_now]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le
-              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+            row_ecn_hold_clock := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact fun four => by rw [hr'_st] at four; exact False.elim four
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
@@ -2931,8 +2961,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun h => by
              rw [hr'_una, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
-           (fun _ h => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
-           (fun _ i _ _ hi => by rw [hinc_log] at hi; cases i <;> simp at hi),
+           (fun _ _ _ _ hi => by
+             have received := List.mem_of_getElem? hi
+             rw [hinc_log, List.mem_singleton] at received
+             cases received),
            (fun h => by
              rw [hr'_una, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
@@ -3061,6 +3093,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_st] at established; cases established
             · exact hrows0.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hr'_st] at established; cases established
+            · exact hrows0.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
@@ -3303,7 +3339,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               rcases hdisj with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+              · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hpw; cases hpw
@@ -3313,11 +3349,11 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
                 · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega)))
+                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega))))
               · rcases h2 hlt with d1 | d2 | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; exact d3.clock_mono (by dsimp only; omega)))
           fin_queued_progress := fun j rj c0 ha hq => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hr'_sfin] at hq; cases hq
@@ -3374,7 +3410,15 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · rw [hr'_now]
-              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+              · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+            row_ecn_hold_clock := fun j rj hsj => by
+              dsimp only [s']; rw [hi_clk]
+              rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+              · exact fun _ _ hold _ => by
+                  dsimp only [row_ts] at hold
+                  rw [hr'_ecn] at hold
+                  simp [conn.EcnState.OFF] at hold
+              · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
         host_queue :=
           { owed_match := by
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match

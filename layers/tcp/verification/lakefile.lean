@@ -95,6 +95,8 @@ package layerTcp where
 -- Path row facts carried next to RowMatchesInc (path_sync, mss_path, path floor; SMSS <= smssCap).
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
+-- Merged SACK intervals, octet counts and sequence offsets for the SACK history clause.
+@[default_target] lean_lib TcpLayerTopRowSackMerge
 @[default_target] lean_lib TcpLayerTopRowSack
 @[default_target] lean_lib TcpLayerTopRowSackNative
 
@@ -103,6 +105,8 @@ package layerTcp where
 -- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
 @[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
+-- The TIME-WAIT stay, reset and reopen row records, below the TIME-WAIT finishers.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusTwRecords
 @[default_target] lean_lib TcpLayerTopRowsInvPlusClose
 -- The unsent SYN-RECEIVED reads where a row becomes SYN-RECEIVED (accept_syn, the TIME-WAIT reopen, SYN-SENT).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusAccept

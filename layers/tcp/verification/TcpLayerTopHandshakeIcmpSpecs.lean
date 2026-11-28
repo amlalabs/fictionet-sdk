@@ -894,22 +894,34 @@ private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok resu
   · rw [ite_eq_right branch]
     exact (TcpLayerScoreboard.ok_inj run).symm
 
-/-- The pre-data path reduction also caps the initial congestion window. -/
+/-- The pre-data path reduction also caps the initial congestion window: in
+SYN-RECEIVED and at SND.UNA = ISS (no data sent before our SYN is acknowledged,
+`icmp.rs` `path_mtu`, RFC 5681 section 3.1). -/
 def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
-  (row.state = .SynReceived ∧ mss < row.congestion.mss →
+  ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss →
     (row.congestion.cwnd.val ≤ row.congestion.mss.val →
       cwnd.val = min row.congestion.cwnd.val mss.val) ∧
     (row.congestion.mss.val < row.congestion.cwnd.val →
       cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))) ∧
-  (¬ (row.state = .SynReceived ∧ mss < row.congestion.mss) →
+  (¬ ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss) →
     cwnd = row.congestion.cwnd)
 
+/-- Reducing the path MSS can only reduce the current window. -/
+theorem PathMtuWindow.cwnd_le {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) : cwnd.val ≤ row.congestion.cwnd.val := by
+  by_cases lowering : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧
+      mss < row.congestion.mss
+  · by_cases one : row.congestion.cwnd.val ≤ row.congestion.mss.val
+    · rw [(w.1 lowering).1 one]; exact Nat.min_le_left _ _
+    · rw [(w.1 lowering).2 (Nat.lt_of_not_le one)]; exact Nat.min_le_left _ _
+  · exact Nat.le_of_eq (congrArg UScalar.val (w.2 lowering))
+
 /-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
-row: the window stays within the initial window of the new SMSS, and at one
+row, or of a row at SND.UNA = ISS: the window stays within the initial window of the new SMSS, and at one
 SMSS when it was (`lowered_before_data`). -/
 theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
     (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
-    (hsr : row.state = .SynReceived)
+    (hsr : row.state = .SynReceived ∨ row.send.una = row.send.iss)
     (hiw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val) :
     cwnd.val ≤ initialWindow mss.val ∧
       (row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ mss.val) := by
@@ -950,7 +962,7 @@ private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     | .Closing => ok (conn.State.Closing, false)
     | .LastAck => ok (conn.State.LastAck, false)
     | .TimeWait => ok (conn.State.TimeWait, false)
-  if syn then
+  if syn || (row.incarnation.send.una = row.incarnation.send.iss) then
     let cg ← congestion.Congestion.lowered_before_data row.congestion mss
     ok { row with
       owes := owes
@@ -1074,8 +1086,8 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         rw [← mssRead, Nat.min_eq_right (Nat.le_of_lt hcm)]
       have sameMss (same : row.agreed.send_mss = row.congestion.mss) : smss = mss := by
         simp [smss, same, hcm]
-      cases syn : row.incarnation.state with
-      | SynReceived =>
+      by_cases pre : row.state = .SynReceived ∨ row.send.una = row.send.iss
+      ·
         obtain ⟨cwnd, lowered, one, many⟩ :=
           TcpLayerCongestion.lowered_before_data_spec row.congestion mss
         have hrun : pathMtuLower row pmss smss mss ow = ok { row with
@@ -1083,30 +1095,28 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             incarnation.agreed := { row.agreed with send_mss := smss },
             incarnation.congestion := { row.congestion with mss := mss, cwnd := cwnd },
             incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
-          unfold pathMtuLower
-          rw [syn]
-          simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, lowered]
-          congr 1
-          simp [syn]
+          rcases pre with syn | awaiting
+          · simp [pathMtuLower, conn.Conn.state, syn, lowered]
+          · cases state : row.incarnation.state <;>
+              simp [pathMtuLower, state, conn.Conn.send, awaiting, lowered]
         rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
-          by simpa [PathMtuWindow, conn.Conn.state, syn, hcm] using And.intro one many, rfl⟩
-      | _ =>
+          by simpa [PathMtuWindow, pre, hcm] using And.intro one many, rfl⟩
+      · have notSyn : row.incarnation.state ≠ .SynReceived := fun h => pre (Or.inl h)
+        have acknowledged : row.incarnation.send.una ≠ row.incarnation.send.iss :=
+          fun h => pre (Or.inr h)
         have hrun : pathMtuLower row pmss smss mss ow = ok { row with
             owes := ow,
             incarnation.agreed := { row.agreed with send_mss := smss },
             incarnation.congestion := { row.congestion with mss := mss },
             incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
-          unfold pathMtuLower
-          rw [syn]
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-          congr 1
-          simp [syn]
+          cases state : row.incarnation.state <;>
+            simp_all [pathMtuLower, conn.Conn.send]
         rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
-          by simp [PathMtuWindow, conn.Conn.state, syn], rfl⟩
+          by simp [PathMtuWindow, pre], rfl⟩
     · simp only [hcm, ↓reduceIte]
       refine ⟨_, rfl, pmss, smss, row.congestion.mss, ow, pathRead, sendRead, ?_,
         hsm_le, Nat.le_refl _, fun hle => Nat.le_trans hsm_le hle, ?_, how_m,
@@ -1316,15 +1326,23 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             · have small : (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
               rw [roomRead] at small
               have floor := floor4 rep hfl
+              have h20 : (20#u64 : U64).val = 20 := rfl
+              have h12 : (12#u64 : U64).val = 12 := rfl
               simp only [arrive.TIMESTAMPS_LEN] at hi2v
-              scalar_tac
+              omega
             · simp only [hrm, ↓reduceIte]
               have hgt : (20#u64 : U64).val + 20 + arrive.TIMESTAMPS_LEN.val < (core.convert.num.FromU64U32.from rep).val := by
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
-                simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢; scalar_tac
+                have h20 : (20#u64 : U64).val = 20 := rfl
+                simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢
+                omega
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
               rw [roomRead] at hpost
-              have headerSum : i1 = 40#u64 := by apply UScalar.eq_of_val_eq; scalar_tac
+              have headerSum : i1 = 40#u64 := by
+                apply UScalar.eq_of_val_eq
+                have h20 : (20#u64 : U64).val = 20 := rfl
+                have h40 : (40#u64 : U64).val = 40 := rfl
+                omega
               have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
                 unfold legacyPathMtuInput
                 rw [hs]

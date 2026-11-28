@@ -142,7 +142,8 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
           core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
       (c.timers.retransmit ≠ seq.FAR →
         c.timers.retransmit.val ≤ c'.timers.retransmit.val))
-    (armed : c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
+    (armed : core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c) ≠ seq.FAR →
+      c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
@@ -157,8 +158,8 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
   by_cases far : c.timers.retransmit = seq.FAR
   · rcases timer.1 with kept | ece
     · exact absurd (kept.trans far) running
-    · rw [ece]
-      exact armed far outstanding t0 r0 last
+    · rw [ece] at running ⊢
+      exact armed running far outstanding t0 r0 last
   · have old := hm.retrans_timer_ge_lastSend hft far outstanding t0 r0 last
     have later : ((c.timers.retransmit.val : Nat) : Rat) ≤ ((c'.timers.retransmit.val : Nat) : Rat) := by
       exact_mod_cast timer.2 far

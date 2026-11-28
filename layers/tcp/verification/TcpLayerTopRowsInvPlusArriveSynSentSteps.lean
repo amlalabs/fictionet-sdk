@@ -420,7 +420,10 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             exact od.idle_probe_sync h4 huna hdef o ho }
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
-        ⟨_, by rw [hlog, List.append_assoc]⟩ }
+        ⟨_, by rw [hlog, List.append_assoc]⟩
+      resent_sync := old.resent_sync.received_same id rfl rfl rfl rfl Iff.rfl hag hlog
+        (fun _ => TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq)
+        (TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq) (fun _ => by rw [hsnd1]) hno_ack }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -518,6 +521,8 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv)
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
     (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv)
+    (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+      (by change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion))
 
 /-- `RowRecords` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -1203,6 +1208,7 @@ theorem synSent_reset_step_records
         live_no_reset := fun hc => (hc rfl).elim
         live_no_close_report := fun hc => (hc rfl).elim
         est_fin_none := fun he => by cases he
+        est_recv_fin := fun he => by cases he
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         syn_una_iss_sync := fun hf => hf.elim
@@ -1535,7 +1541,8 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock }
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
       row.agreed.receive_shift = ok (.None, after))
-    (path : RowPathCong row inc) (sack : RowSackCong (runsLaw laws) row inc) :
+    (path : RowPathCong row inc) (sack : RowSackCong (runsLaw laws) row inc)
+    (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto) :
     RowPathCong after (crossingInc inc a' x m) ∧
       RowSackCong (runsLaw laws) after (crossingInc inc a' x m) := by
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
@@ -1668,8 +1675,30 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
             rw [this] at hstA; cases hstA
         rw [hts_on]; decide
     omega
-  · exact sack.of_append (fun _ => fourTuple) (by rw [hsacked_after])
-      (crossingInc_entries inc a' x m) (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
+  · -- no SYN of the peer processed yet: SACK is not agreed before the crossing SYN, so
+    -- neither history holds a block
+    have hps : peerSyn inc.proto = none :=
+      List.find?_eq_none.mpr (fun r hr hp => by
+        simp only [Bool.and_eq_true, beq_iff_eq] at hp
+        exact noProc r hr hp.2)
+    have hsa : sackAgreed inc.proto = false := by
+      unfold sackAgreed
+      rw [hps]
+      simp
+    have hnil : ∀ a, sackedBlocksSinceRto a (entries inc.log) = [] := fun a =>
+      TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed a _ hsa
+    have hnil' : sackedBlocksSinceRto (crossingInc inc a' x m).agreed
+        (entries (crossingInc inc a' x m).log) = [] := by
+      rw [crossingInc_entries, show (crossingInc inc a' x m).agreed = a' from rfl,
+        sackedBlocksSinceRto_snoc, hnil a']
+      unfold sackHistStep
+      dsimp only
+      rw [show sackAgreed (proj (entries inc.log)) = false from hsa]
+      split
+      · simp
+      · rfl
+    exact sack.of_hist_nil (fun _ => fourTuple) (by rw [hsacked_after]) (fun _ => hnil inc.agreed)
+      (fun _ => hnil')
 
 /-- `SYN-SENT` crossing `<SYN>` step (`synSent_crossing_step_rel`) upgraded with `RecordsStep`
 via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/

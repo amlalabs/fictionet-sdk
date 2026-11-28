@@ -483,7 +483,12 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         row_now_le := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_now]
-          exact hci.row_now_le i row hrow }
+          exact hci.row_now_le i row hrow
+        row_ecn_hold_clock := fun i row' hs => by
+          obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨_, _, walk⟩ := walkRow_eq b row
+          rw [walk]
+          exact hci.row_ecn_hold_clock i row previous }
   · -- HostQueueInv
     obtain ⟨ost, ho1, ho2, ho3, ho4, ho5, ho6⟩ := hq.owed_match
     obtain ⟨prs, hp1, hnd, hp2, hp3⟩ := hq.pending_reports_match
@@ -590,6 +595,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq]
           exact hrows.est_fin_none i row hrow
+        est_recv_fin := fun i row' hs => by
+          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          rw [heq]
+          exact hrows.est_recv_fin i row hrow
         rx_shift_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -958,8 +968,6 @@ structure BurstRowWf {Bf Rn : Type}
   now_le : row.now.val ≤ clk.val
   rto_cap : HasFourTuple row.state → ∀ cap,
     (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap
-  held_deadline : HasFourTuple row.state → row.state ≠ .TimeWait →
-    row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR
 
 theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := by
@@ -1123,7 +1131,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
     fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
-    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le, ?_, ?_⟩
+    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le, ?_⟩
   · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
@@ -1140,11 +1148,6 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       _, _, cap, _⟩ := hft_all hft
     exact rto_le_standard_cap row.rtt_config row.rtt.rto.val
       (hNb.rtt_min_floor i row hslot).2 cap
-  · intro four
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, matched, _⟩ := hft_all four
-    obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := matched.ecn_sync four
-    exact armed
 
 theorem walkRow_preserves_wf {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -1157,7 +1160,7 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
   · unfold TcpLayerTopTimersDeferred.clrRow
     split
     · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap, hwf.held_deadline⟩
+        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
       refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
       change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0

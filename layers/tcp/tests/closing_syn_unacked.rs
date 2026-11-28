@@ -13,10 +13,11 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
+use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
-    runs_for,
+    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns, Tcp,
+    layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -76,6 +77,10 @@ fn from_a(seq: u32, ack: u32, flags: u8) -> Vec<u8> {
 }
 
 fn from_a_window(seq: u32, ack: u32, flags: u8, window: u16) -> Vec<u8> {
+    from_a_options(seq, ack, flags, window, Summary::absent())
+}
+
+fn from_a_options(seq: u32, ack: u32, flags: u8, window: u16, options: Summary) -> Vec<u8> {
     let out = Outgoing {
         source_port: 10000,
         destination_port: 80,
@@ -84,7 +89,7 @@ fn from_a_window(seq: u32, ack: u32, flags: u8, window: u16) -> Vec<u8> {
         flags,
         window,
         urgent: 0,
-        options: Summary::absent(),
+        options,
     };
     let header = segment::encode(&A_TO_B, &out, &[]).expect("fits");
     header.bytes[..header.len as usize].to_vec()
@@ -483,4 +488,153 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
         b.rows[0].incarnation.send.iss
     );
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
+}
+
+/// Duplicate ACKs need outstanding data (RFC 5681 section 2): our SYN and
+/// FIN are not data. A passive row closed in SYN-RECEIVED (FIN-WAIT-1,
+/// SND.UNA = ISS, SND.MAX = ISS+2) takes four identical pure ACKs at
+/// SEG.ACK = ISS. None counts as a duplicate: no fast recovery and no
+/// fast retransmit of the SYN,ACK.
+#[test]
+fn same_ack_at_iss_is_not_a_duplicate() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    let iss = got[0].fields.sequence;
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let _ = drain(&mut b, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let cwnd = b.rows[0].incarnation.congestion.cwnd;
+    for t in [20u64, 21, 22, 23] {
+        let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, t);
+        assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+        assert_eq!(
+            b.rows[0].incarnation.send.una,
+            b.rows[0].incarnation.send.iss
+        );
+        let got = drain(&mut b, t);
+        assert!(
+            !got.iter().any(|d| flags(d) & F_SYN != 0),
+            "no SYN,ACK resent at {t}"
+        );
+    }
+    let congestion = b.rows[0].incarnation.congestion;
+    assert_eq!(congestion.duplicate_acks, 0);
+    assert!(!matches!(congestion.recovery, Recovery::Fast));
+    assert_eq!(congestion.cwnd, cwnd);
+}
+
+/// RFC 5681 section 3.1, IW from SMSS (`initial_window` in congestion.rs).
+fn initial_window(mss: u64) -> u64 {
+    if mss > 2190 {
+        2 * mss
+    } else if mss > 1095 {
+        3 * mss
+    } else {
+        4 * mss
+    }
+}
+
+/// RFC 5681 section 3.1: no data goes out before our SYN is acknowledged,
+/// so a Packet Too Big on a row closed in SYN-RECEIVED (FIN-WAIT-1,
+/// SND.UNA = ISS) re-derives the initial window from the lowered SMSS, as
+/// in SYN-RECEIVED. The peer's SYN offers MSS 1460 (IW 4380); a Too Big at
+/// MTU 576 lowers SMSS to 536; the ACK of our SYN then opens the window
+/// at most IW(536).
+#[test]
+fn packet_too_big_at_iss_lowers_the_initial_window() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let mut options = Summary::absent();
+    options.mss = Some(1460);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a_options(IRS, 0, F_SYN, 65535, options),
+        Syns::Taken,
+        0,
+    );
+    let got = drain(&mut b, 0);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    let iss = got[0].fields.sequence;
+    assert_eq!(b.rows[0].incarnation.congestion.cwnd, initial_window(1460));
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let _ = drain(&mut b, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let m = 576u16.to_be_bytes();
+    let too_big = IcmpMessage {
+        kind: 3,
+        code: 4,
+        rest: [0, 0, m[0], m[1]],
+    };
+    let _ = b.rows[0].icmp_error(too_big, false, iss);
+    let c = b.rows[0].incarnation.congestion;
+    assert_eq!(c.mss, 536);
+    assert!(c.cwnd <= initial_window(536), "cwnd {}", c.cwnd);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 1, iss.wrapping_add(1), F_ACK),
+        Syns::Taken,
+        20,
+    );
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss + 1
+    );
+    let c = b.rows[0].incarnation.congestion;
+    assert!(
+        c.cwnd <= initial_window(c.mss),
+        "cwnd {} mss {}",
+        c.cwnd,
+        c.mss
+    );
 }

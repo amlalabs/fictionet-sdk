@@ -966,7 +966,8 @@ theorem same_ack_decision (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hseg : SegRel seg s) (hak : s.header.ack = UInt32.ofNat c.send.una.val) :
     ∃ before : conn.Conn B E,
-      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.karn = c.karn ∧
+      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.send.iss = c.send.iss ∧
+      before.karn = c.karn ∧
       before.settings.algorithm = c.settings.algorithm ∧
       before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
       EceAckFrame c.congestion before.congestion ∧
@@ -976,25 +977,27 @@ theorem same_ack_decision (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
           ((seg.flags &&& arrive.ECE) != 0#u8)) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have lifted := same_ack_lift lwB lwE env hseg hak
-  obtain ⟨mw, before, -, hprep, hbu, hbm, hbk, hba, hbs, hframe, hout⟩ :=
+  obtain ⟨mw, before, -, hprep, hbu, hbm, hbi, hbk, hba, hbs, hframe, hout⟩ :=
     TcpLayerTopDataGeneralGo.go_slice_duplicate_ack_outcome lwB lwE env hest hgo lifted
       (Nat.le_refl _)
-  exact ⟨before, hbu, hbm, hbk, hba, hbs, hframe,
+  exact ⟨before, hbu, hbm, hbi, hbk, hba, hbs, hframe,
     dupGuard_prepared_iff lwE env.sacked hlim env.cong.1 hprep hbu hframe, hout⟩
 
 /-- The duplicate test of `arrive_ack_with` on the slice: SEG.ACK is SND.UNA,
-the segment has no text and no FIN, and data is in flight. -/
+the segment has no text and no FIN, and data is in flight after the SYN was acknowledged. -/
 theorem same_ack_duplicate_test {c before : conn.Conn B E} {seg : arrive.Seg} {s : Segment}
     (hseg : SegRel seg s) (hfin : s.header.flags.fin = false)
     (hbu : before.send.una = c.send.una) (hbm : before.send.max = c.send.max)
+    (hbi : before.send.iss = c.send.iss) (hiu : c.send.iss.val < c.send.una.val)
     (hempty : seg.text = 0#usize) (hflight : c.send.una.val < c.send.max.val) :
-    ((((c.send.una = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true := by
+    (((((c.send.una = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true := by
   have hfl : s.header.flags = Flags.ofNat seg.flags.val := hseg.flags
   have hfin0 : (seg.flags &&& arrive.FIN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin seg.flags)
       (by rw [← hfl]; exact hfin)
-  simp [hbu, hbm, hempty, hfin0, hflight]
+  simp [hbu, hbm, hbi, hiu, hempty, hfin0, hflight]
 
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
@@ -1107,9 +1110,9 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
   intro htr hnp
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   -- the duplicate decision the ACK check took, on the row after its SACK and ECE steps
-  obtain ⟨before, hbu, hbm, -, hba, hbs, hframe, hiff, hout⟩ :=
+  obtain ⟨before, hbu, hbm, hbi, -, hba, hbs, hframe, hiff, hout⟩ :=
     same_ack_decision lwB lwE env hest hgo hseg hak
-  have hdup := same_ack_duplicate_test hseg hfin hbu hbm hempty hflight
+  have hdup := same_ack_duplicate_test hseg hfin hbu hbm hbi hiu hempty hflight
   -- the log after the receive and the optional report
   have hestL : established inc.agreed inc.proto = true := by
     have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -1283,9 +1286,10 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
     hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨before, hbu, hbm, hbk, -, -, -, hiff, hout⟩ := same_ack_decision lwB lwE env hest hgo hseg hak
-  have hnot : ((((c.send.una = before.send.una) && (sg.text = 0#usize)) &&
-      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) ≠ true ∨
+  obtain ⟨before, hbu, hbm, -, hbk, -, -, -, hiff, hout⟩ := same_ack_decision lwB lwE env hest hgo hseg hak
+  have hnot : (((((c.send.una = before.send.una) && (sg.text = 0#usize)) &&
+      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) ≠ true ∨
       ¬ DuplicateFirstGuard before sg.window := by
     by_cases hempty : sg.text = 0#usize
     · by_cases hflight : c.send.una.val < c.send.max.val
@@ -1295,13 +1299,13 @@ theorem same_ack_karn_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       · left
         intro hd
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hd
-        have : before.send.una.val < before.send.max.val := hd.2
+        have : before.send.una.val < before.send.max.val := hd.1.2
         rw [hbu, hbm] at this
         exact hflight this
     · left
       intro hd
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hd
-      exact hempty hd.1.1.2
+      exact hempty hd.1.1.1.2
   obtain ⟨hseq, hsent, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [hk', hactive hnot, hbk]
   have hks : c'.karn.seq = c.karn.seq := by rw [hk', hseq, hbk]
@@ -1362,6 +1366,7 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hiu : c.send.iss.val < c.send.una.val)
     (hempty : sg.text = 0#usize) (hflight : c.send.una.val < c.send.max.val)
     (hguard : DuplicateFirstGuard c sg.window) :
     Fld.karn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
@@ -1369,8 +1374,8 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         lossSuffix c c2 x.t reduced))) := by
   obtain ⟨hk', -, -⟩ := same_ack_tail_karn lwB lwE env hm hwf hruns hroom hle hedge hseg hrst
     hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨before, hbu, hbm, -, -, -, -, hiff, hout⟩ := same_ack_decision lwB lwE env hest hgo hseg hak
-  have hdup := same_ack_duplicate_test hseg hfin hbu hbm hempty hflight
+  obtain ⟨before, hbu, hbm, hbi, -, -, -, -, hiff, hout⟩ := same_ack_decision lwB lwE env hest hgo hseg hak
+  have hdup := same_ack_duplicate_test hseg hfin hbu hbm hbi hiu hempty hflight
   have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm') (inc := inc)
     (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup (hiff.mpr hguard) hout hk'
   simp only [hbu] at h

@@ -1,4 +1,3 @@
-import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopDataGeneralGoAdvReact
 import TcpLayerTopDataGeneralGoAckInputs
@@ -12,8 +11,9 @@ and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`) and
 SYN-RECEIVED (`TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs`):
 
 * the decision's RTTM sample `samp` (`Rx.d.rttSampleTicks`) and its timestamp
-  witness (`hsamp` in `goStep_adv`, the first conjunct after the `let`s in
-  `CloseGoInputs`, the second in `SynRecvGoInputs`): RFC 7323 section 4.1,
+  witness (`hsamp` in `goStep_adv`; `CloseGoInputs` fixes `samp` to `sampOf`
+  and `closeGoStep_of_inputs` proves the witness; the second conjunct in
+  `SynRecvGoInputs`): RFC 7323 section 4.1,
   the current TSval less the echoed TSecr, taken on an ACK of new data with
   Timestamps in use;
 * the RTT reaction `optRtt` of the receive and its match against the log,
@@ -51,8 +51,9 @@ How each user plugs in:
   (open_rtt_inputs …).1 bts (ce && ecnOn c)`; `optRtt := rttOf c sg.stamps
   ack tv`, `w_rtt_native := w_rtt_native_of hadv htv`, and the RTT clause of
   `hreact` is `(open_rtt_inputs …).2 bts (ce && ecnOn c) q`.
-* `CloseGoInputs`: the same `samp` and `optRtt`, with `bts` and
-  `arv.ce && ecnOn c` at queue `[]`.
+* `CloseGoInputs`: the same `samp` (fixed in its statement) and `optRtt`,
+  with `bts` and `arv.ce && rxInWin c arv.segment && ecnOn c` at queue `[]`;
+  `closeGoStep_of_inputs` passes `(open_rtt_inputs …).1` to `close_go_procOut`.
 * `SynRecvGoInputs`: `samp := sampOf { row with now := eff } sg.stamps ack
   tv` and `optRtt := rttOf …` on the row after its clock step, with
   `synRecv_rtt_inputs` at `segIn.bytes`, `ceHonOf …` and the decision's
@@ -445,7 +446,7 @@ theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     c sg sack sack_len ack env.cold env.send_buf env.sacked env.iss_lo
     (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
     (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong env.rtt_valid
-    env.rtt_bounded flight c2 hest synAcked hadv ackMax hlift hgo
+    env.rtt_bounded flight c2 (Or.inl hest) synAcked hadv ackMax hlift hgo
   by_contra covered
   have active := kept offBefore wasActive (Nat.lt_of_not_le covered)
   rw [← marker, cleared] at active

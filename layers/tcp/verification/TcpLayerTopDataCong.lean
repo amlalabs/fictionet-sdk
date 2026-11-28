@@ -687,7 +687,8 @@ theorem arrive_handle_ece_spec {B E : Type}
         have hfar : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; decide
         dsimp only [c0]; rw [hfar]; omega
       have htm_step : ∃ c1,
-          (if (c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit) then
+          (if ((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit) then
              conn.Conn.set_retransmit bR bM eR eM c0 at_
            else ok c0) = ok c1 ∧
           c1 = { c0 with incarnation.timers := c1.incarnation.timers } ∧
@@ -699,7 +700,8 @@ theorem arrive_handle_ece_spec {B E : Type}
                min c1.incarnation.timers.retransmit.val
                  (min c1.incarnation.timers.ack.val
                    (min c1.incarnation.timers.time_wait.val (min c1.incarnation.timers.persist.val c1.incarnation.timers.idle.val))))) := by
-        by_cases hset : ((c.incarnation.timers.retransmit = seq.FAR) || (at_ > c.incarnation.timers.retransmit)) = true
+        by_cases hset : (((c.incarnation.timers.retransmit = seq.FAR) && (¬ c.incarnation.ecn.timer_hold)) ||
+            (at_ > c.incarnation.timers.retransmit)) = true
         · simp only [hset, ↓reduceIte]
           obtain ⟨t, ht, hrt, hack, htw, hper, hidle, hwake⟩ := conn_set_retransmit_spec bR bM eR eM c0 at_
           exact ⟨{ c0 with incarnation.timers := t }, ht, rfl, hack, htw, hper, hidle,

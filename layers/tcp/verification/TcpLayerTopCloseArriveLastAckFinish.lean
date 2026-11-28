@@ -619,7 +619,11 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
       row_now_le := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hclose.now_le
-        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
+      row_ecn_hold_clock := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_closed hclose.state
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
@@ -771,6 +775,10 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      est_recv_fin := fun j r' hsl' established => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.state] at established; cases established
+        · exact hRows.est_recv_fin j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot
@@ -912,11 +920,11 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inr hc)
       unacked_rto_armed := fun j r' c0 t0 hact' heo => by
         obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 (hact_back j r' c0 hact').2.2 heo
-        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
-        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
-          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))),
+          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
       fin_queued_ready := fun j r' c0 hact' h1 h2 h3 =>
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3
       fin_queued_progress := fun j r' c0 hact' hfq =>

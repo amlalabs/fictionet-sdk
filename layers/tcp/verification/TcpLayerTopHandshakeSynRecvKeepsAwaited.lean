@@ -305,9 +305,11 @@ theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM
     Kc d = Kc x := by
   unfold alive.Conn.zwp_acked at h
   split at h
-  · exact refresh_cold_mask_kc iR iM eR eM _ d h
+  · obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
+    rfl
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    exact (refresh_cold_mask_kc iR iM eR eM _ d h :)
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
+    rfl
 
 theorem init_recovery_budget_kc (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) : Kc d = Kc x := by

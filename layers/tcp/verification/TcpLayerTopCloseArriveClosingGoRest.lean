@@ -139,17 +139,20 @@ theorem close_go_ack_armed_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hsub : ∀ e ∈ l0, e ∈ l') (hclk : clock ≤ clock')
     (hold : AckArmed c inc.agreed inc.proto l0 nm0 clock)
     (hfinAck : c.timers.ack ≠ seq.FAR → c.ack_owed = true) :
     AckArmed c' inc.agreed (inc.proto ++ [.received x]) l' nm0 clock' :=
   TcpLayerTopCloseArriveClosingGoMatch.close_go_ack_armed lwB lwE env hm hst hrfin hseg hrst hsyn
-    hack hverd hgo hrun hnotw hsub hclk hold (fun _ => close_hcover hold hfinAck)
+    hack hverd hgo hrun hsub hclk hold (fun _ => close_hcover hold hfinAck)
 
 #print axioms close_go_ack_armed_owed
 
@@ -276,11 +279,14 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
     (hack : s.header.flags.ack = true)
-    (hverd : rxVerd c s = .accept)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧
+            (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : s.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -293,10 +299,10 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
       (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
       (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) := by
-  obtain ⟨-, -, -, hshape, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hsend : c'.send = c2.send := by rw [hshape]
   have hbuf : c'.send_buffer = c2.send_buffer := by rw [hshape]
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -379,7 +385,7 @@ open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`ack_timer_unacked` of the processed CLOSING or LAST-ACK row**: the row
 keeps its receiving side, the ACK stage and the receive tail keep the
 delayed-ACK timer while the row stays in CLOSING or LAST-ACK, and entering
-TIME-WAIT stops it. -/
+TIME-WAIT, or re-entering it on a FIN, stops it. Any segment the ACK check takes. -/
 theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -391,21 +397,24 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+      ok (reply, c')) :
     Fld.ack_timer_unacked.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨-, -, -, -, -, -, -, hta, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨-, hstate, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoFields.close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack
-      hverd hgo hrun hnotw
+    TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn
+      hack hverd hgo hrun
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -463,8 +472,17 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   intro _ _ hne
   rw [k.recv]
   by_cases htw : c'.state = .TimeWait
-  · exact absurd (hta.trans (c2_tw htw)) hne
-  · rw [hta, c2_ack htw] at hne
+  · -- in TIME-WAIT the delayed-ACK timer is off, kept or stopped by a FIN's re-entry
+    have hfar : c'.timers.ack = seq.FAR := by
+      rcases htm with ⟨-, h, -⟩ | ⟨-, -, h, -⟩
+      · exact h.trans (c2_tw htw)
+      · exact h
+    exact absurd hfar hne
+  · have hta : c'.timers.ack = c2.timers.ack := by
+      rcases htm with ⟨-, h, -⟩ | ⟨htw2, -⟩
+      · exact h
+      · exact absurd (hstate.trans htw2) htw
+    rw [hta, c2_ack htw] at hne
     exact hm.ack_timer_unacked hft hnss hne
 
 #print axioms close_go_ack_timer_unacked
@@ -556,11 +574,14 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+      ok (reply, c')) :
     ∃ ack : U64, ack.val ≤ c.send.max.val ∧ c'.send.iss = c.send.iss ∧
       c'.send.max = c.send.max ∧
       c'.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) ∧
@@ -570,9 +591,9 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
             min (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c)
               c.send_buffer.len.val
         else c.send_buffer.len.val) := by
-  obtain ⟨-, -, -, hshape, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   have hsend : c'.send = c2.send := by rw [hshape]
   have hbuf : c'.send_buffer = c2.send_buffer := by rw [hshape]
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -636,11 +657,14 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hiss_max : c.send.iss.val < c.send.max.val)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -652,7 +676,7 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     Fld.sent_before.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   obtain ⟨ack, hak, hiss', hmax', huna', hlen'⟩ := close_go_send_after lwB lwE env hst hrfin hseg
-    hrst hsyn hack hverd hgo hrun hnotw
+    hrst hsyn hack hverd hgo hrun
   have hmax_far : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
   have hi1 := congrArg UScalar.val hiss'
@@ -740,8 +764,9 @@ structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`RowMatchesInc` of the processed CLOSING or LAST-ACK row** against the
-record's new last log, for an acceptable segment without a FIN on a row the
-ACK moved to TIME-WAIT (`hnotw`). The fields come from
+record's new last log, for any segment the ACK check takes (acceptable, or outside the
+window with the zero-window allowance; `hacc`: the log's verdict is the row's), with or without
+a FIN. The fields come from
 `TcpLayerTopCloseArriveClosingGoMatch` (`close_go_log_fields`,
 `close_go_recv_fields`, `close_go_state_fields`, `close_go_send_fields`,
 `close_go_ack_allowance`, `snd_sync` by `close_go_snd_sync` when ISS <
@@ -768,12 +793,16 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
-    (hxa : x.arrival = arv) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = rxVerd c arv.segment)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hq : x.d.queued = rs.queued)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
@@ -789,43 +818,43 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by
     rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
   have hno_syn : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
-    hverd hxa hact hacc hgo hrun hnotw hes
+    hverd hxa hact hacc hgo hrun hes
   obtain ⟨rf1, rf2, rf3, rf4, rf5⟩ := close_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
-    lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hes hnxt hq hle
+    lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hes hnxt hq hle
   have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hsa : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
-        (Or.inl hsa) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
+        (Or.inl hsa) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hes
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
       by_cases hadv : c.send.una.val < c'.send.una.val
       · exact close_go_snd_sync_syn lwB lwE env hm hst hrfin hui hiss_max hshift hseg hrst hsyn
-          hack hverd hxa hact hgo hrun hnotw hes hadv
+          hack hverd hxa hact hgo hrun hes hadv
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
           (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
             TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
               htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
-          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
+          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hes
   obtain ⟨sf1, sf2, sf3⟩ := close_go_state_fields (l' := l ++ r) (nm' := nm) (m := m) lwB lwE
-    env hm hst hrfin hseg hrst hsyn hack hverd hxa hgo hrun hnotw hes hq hsnd hiss_max
+    env hm hst hrfin hseg hrst hsyn hack hverd hxa hgo hrun hes hq hsnd hiss_max
     hfin_flight hkao
   obtain ⟨wf1, wf2⟩ := close_go_send_fields (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE
-    env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hes hiss_max hsmb hfinpos
+    env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hes hiss_max hsmb hfinpos
   have aa := close_go_ack_allowance (l' := l ++ r) (nm' := nm) (m := m) lwB lwE env hm hst hrfin
-    hseg hrst hsyn hack hverd hact hgo hrun hnotw hes
+    hseg hrst hsyn hack hverd hact hgo hrun hes
   have co := close_go_crossing_offers (l' := l ++ r) (nm' := nm) (m := m) lwB lwE k hm hst
     hno_syn hes
   have sr := close_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE k hm hes
   have sb := close_go_sent_before lwB lwE htr env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
-    hnotw hes hiss_max hsmb hfinpos hsnd
+    hes hiss_max hsmb hfinpos hsnd
   refine TcpLayerTopFrame.rowMatchesInc_ofFields fun f => ?_
   cases f with
   | in_names => exact lf.in_names
@@ -873,7 +902,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   | ack_allowance_sync => exact aa
   | ack_timer_unacked =>
     exact close_go_ack_timer_unacked (l' := l ++ r) (nm' := nm) (x := x) (m := m) (es := es) lwB lwE
-      env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+      env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
   | syn_probe_unanswered => exact named.syn_probe_unanswered
   | tw_una_max => exact sf2
   | tw_retransmit_clear => exact sf3
@@ -927,15 +956,18 @@ theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : rxVerd c seg = .accept ∨
+      (rxVerd c seg = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((seg.header.seq = rxRcvNxt c ∧
+            (seg.header.flags.ack = true ∨ seg.header.flags.urg = true)) ∨
+         (seg.header.seq = rxRcvNxt c + 1 ∧ seg.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hnotw : seg.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+        ok (arrive.Reply.None, c')) :
     RingWf (bufLaw laws) c'.send_buffer ∧
     config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
     config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
@@ -949,9 +981,9 @@ theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     TxChecksumAndMtuOk c' ∧
     CongestionWf c'.congestion c'.cc.cubic ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
-  obtain ⟨-, -, -, hshape, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep (bufLaw laws) (runsLaw laws) env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   obtain ⟨-, -, -, w_sc, -, w_kc, -, -, w_ad, w_ch, -, -, -, -, -, w_four⟩ :=
     hRows.slot_wf at_ c hslot
@@ -1044,19 +1076,22 @@ theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : rxVerd c seg = .accept ∨
+      (rxVerd c seg = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((seg.header.seq = rxRcvNxt c ∧
+            (seg.header.flags.ack = true ∨ seg.header.flags.urg = true)) ∨
+         (seg.header.seq = rxRcvNxt c + 1 ∧ seg.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c'))
-    (hnotw : seg.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+        ok (arrive.Reply.None, c')) :
     c'.send.window.val ≤ 1073741824 := by
-  obtain ⟨-, -, -, hshape, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep (bufLaw laws) (runsLaw laws) env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   obtain ⟨-, -, -, -, -, -, o_wn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -1199,8 +1234,9 @@ theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 
 open TcpLayerTopCloseArriveClosingGoMatch in
-/-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row** (an acceptable
-segment, no FIN on a row the ACK moved to TIME-WAIT) against the record's new
+/-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row** (a segment the
+receive test accepts or one outside the window with the zero-window allowance, with or
+without a FIN, the ACK moving the row to TIME-WAIT or not) against the record's new
 last log `procInc inc (.received x m :: es)` and the call log `l ++ r`, whose
 events after `l` name only this record (`hr_names`). From
 `close_go_row_clauses`, `close_go_timer_clauses` (with
@@ -1238,8 +1274,13 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
-    (hxa : x.arrival = arv) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = rxVerd c arv.segment)
     (hxt : x.t = c.now.val)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hq : x.d.queued = rs.queued)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1249,17 +1290,17 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- named inputs
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-      (procInc inc (Entry.received x m :: es))) :
+      (procInc inc (Entry.received x m :: es)))
+    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
-  have k := close_go_keep (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd hgo
-    hrun hnotw
+  have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
+    hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hncl : c.state ≠ .Closed := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -1285,13 +1326,13 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
     t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
-      hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hclk
+      hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
   have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
     intro _
     obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
-        hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
+        hrfin hseg hrst hsyn hack hverd hgo hrun
     cases hid : c2.idle with
     | Off => exact (t_ide.2.2.1 (by rw [a_idle, hid])).2.2
     | On =>
@@ -1309,12 +1350,12 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       · rw [← a_os, ← a_now]; exact t_os
   have hfin_flight := close_fin_flight hR hRows hslot hcs_nm hmatch0 (hst.imp_right Or.inl)
   obtain ⟨f_smb, f_fp⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst
-    hsyn hack hverd hgo hrun hnotw hsmb hfinpos hfin_flight
+    hsyn hack hverd hgo hrun hsmb hfinpos hfin_flight
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
-    hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hnxt hq hle hiss_max
-    hsmb hfinpos hfin_flight hkao hshift named
+    hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hes hnxt hq
+    hle hiss_max hsmb hfinpos hfin_flight hkao hshift named
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -1324,15 +1365,15 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     r_ocr, r_aos, r_zwp, r_fqp, r_fqr, r_up, r_prt⟩ :=
     TcpLayerTopCloseArriveClosingGoRow.close_go_row_clauses
       (inc' := procInc inc (Entry.received x m :: es)) (s' := s') hRows hNB hslot hmatch0 env hst
-      hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+      hrfin hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨g_sr, g_sc, g_kc, g_ad, g_ch, g_un, g_nm, g_mw, g_rv, g_rb, g_tx, g_cw, g_sb⟩ :=
-    close_go_slot_rows hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+    close_go_slot_rows hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   -- the ACK deadlines
   have hactive : ActiveRowInc mem laws s cs l at_ c inc := ⟨hslot, hncl, hlast, hmatch0⟩
   have hold : AckArmed c inc.agreed inc.proto l (slotRecordId at_ c) s.clock.val :=
     fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ c inc idx rx hactive h1 h2 h3
   have harm := close_go_ack_armed_owed (x := x) (l' := l) (clock' := s'.clock.val)
-    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+    (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun
     (fun _ h => h) hclk hold (close_finAck_of_reads hreads hst hrfin)
   have hp0 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
     rw [proto_procInc]; simp [proj]
@@ -1347,6 +1388,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       live_no_reset := r_lnr
       live_no_close_report := r_lncr
       est_fin_none := r_efn
+      est_recv_fin := fun h => by rcases k.state with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
       rx_shift_eq := r_rse
       retrans_limits_wf := r_rlw
       syn_una_iss_sync := fun four => ?_
@@ -1362,7 +1404,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
           g_un, g_nm, by rw [k.max]; exact o_ml,
           by have := k.una_ge; have hx := congrArg UScalar.val k.max; omega,
-          close_go_window hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw,
+          close_go_window hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun,
           g_mw, by rw [k.agreed]; exact o_ss,
           by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,
           by rw [k.recv]; exact hle, by rw [k.recv]; exact o_ew, by rw [k.recv, k.agreed]; exact o_es,
@@ -1386,13 +1428,15 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       unacked_rto_armed := fun t0 ht0 => ?_
       zwp_armed := fun b peer buffered => by
         obtain ⟨persist, retransmit⟩ := r_zwp b peer buffered
-        exact ⟨fun same => (persist same).imp id (fun armed => armed.imp id Or.inr), retransmit⟩
+        exact ⟨fun same => (persist same).imp id (fun armed => armed.imp id (fun near => Or.inr (Or.inl near))),
+          fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
       fin_queued_progress := r_fqp
       fin_queued_ready := r_fqr
       unsent_progress := r_up
       pending_reset_tracked := r_prt
       pending_report_pullable := fun h => absurd named.no_pending_obl h
-      from_tw_clear := t_ftw }
+      from_tw_clear := t_ftw
+      ecn_hold_clock := hecn_hold_clock }
   · rw [k.generation]
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append] at hg
     rcases hg with hg | hg

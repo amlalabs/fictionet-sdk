@@ -60,7 +60,7 @@ and `RowReads` preservation across a prepared-row `Layer.emit` step:
    - `karn_sync_after_emit`: `RowMatchesInc.karn_sync` across all `sent_karn` arms;
    - `stalledSince_snoc_sent`, `probeTransmissions_snoc_sent`, `retrans_sync_after_emit`,
      `retrans_timer_ge_lastSend_after_emit`;
-   - `tx_tos_ect_iff`, `ecn_sync_after_emit` (all 11 `RowMatchesInc.ecn_sync` conjuncts).
+   - `tx_tos_ect_iff`, `ecn_sync_after_emit` (`RowMatchesInc.ecn_sync`).
 
 6. **Section 6 (`owed_sync`, `cong_sync`, `SendRules` Wire Core, and `RowReads`):**
    - `owed_sync_after_emit` derives queue order and covered ACKs from a valid send;
@@ -4061,7 +4061,7 @@ theorem tx_tos_ect_iff {B E : Type}
       have h0 := hmod0 row.settings.tos
       exact ⟨fun h2 => by omega, fun ⟨_, hc⟩ => absurd hc hcond⟩
 
-/-- **Complete `RowMatchesInc.ecn_sync` discharge (all 11 conjuncts!)** across `Layer.emit`. -/
+/-- `RowMatchesInc.ecn_sync` across `Layer.emit`. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -4093,7 +4093,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     (hhold_eq : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hru_eq : row'.ecn.reduced_until = row.ecn.reduced_until)
     (htimer_ge : row.state ≠ .TimeWait → row.ecn.timer_hold = true →
-      row'.timers.retransmit ≠ seq.FAR ∧ row.timers.retransmit.val ≤ row'.timers.retransmit.val)
+      row.timers.retransmit.val ≤ row'.timers.retransmit.val)
     (hnew_octets : newOctets inc.agreed inc.proto tx.seg =
       pl.seq.val + pl.text.val - max row.send.max.val pl.seq.val)
     (htext_max_eq : row'.send.max.val > row.send.max.val →
@@ -4111,7 +4111,6 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           row'.send.max.val ≤ row'.ecn.reduced_until.val) →
         reducedThisWindow inc2.agreed (entries inc2.log) = true) ∧
-      (row'.state ≠ .TimeWait → row'.ecn.timer_hold = true → row'.timers.retransmit ≠ seq.FAR) ∧
       (row'.state ≠ .TimeWait →
         let tr := entries inc2.log
         ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
@@ -4121,8 +4120,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
             e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
-          (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i ≤
-            (row'.timers.retransmit.val : Rat)) ∧
+          min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i)
+            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           row'.send.max.val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset inc2.agreed (entries inc2.log) = some off ∧
@@ -4138,7 +4137,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rw [appendOwn_entries]; rfl
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
-  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hhold0, hrec0, hoff0, hru_le0⟩ :=
+  obtain ⟨hect0, hmm0, hreq0, hece0, hcwr1, hcwr2, hrtw0, hrec0, hoff0, hru_le0⟩ :=
     hrm0.ecn_sync hft
   have hecn_eq : row'.agreed.ecn = row.agreed.ecn := by
     show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq]
@@ -4289,9 +4288,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         have hpos : 0 < row.ecn.reduced_until.val - row.send.una.val := by omega
         omega
     · exact Or.inr (h_m hle_m)
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, ?_, h10, Nat.le_trans hru_le0 hmax_mono⟩
-  · intro hntw' hhold
-    exact (htimer_ge (fun h => hntw' (htw_iff.mpr h)) hhold).1
+  refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10, Nat.le_trans hru_le0 hmax_mono⟩
   · intro hntw'
     dsimp only
     intro i x m hget hact hece hmm hrtw c hcong hcwnd hno_exp
@@ -4328,7 +4325,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i := by
       unfold rtoAtReaction; rw [hre_eq, List.take_append_of_le_length hre_lt]
     have hle_rat : (row.timers.retransmit.val : Rat) ≤ (row'.timers.retransmit.val : Rat) := by
-      exact_mod_cast (htimer_ge hntw0 hh0).2
+      exact_mod_cast htimer_ge hntw0 hh0
     exact ⟨hh0, by rw [hrto_eq]; exact le_trans hrto0 hle_rat⟩
 
 end AliveKarnRetransEcnActiveFields
@@ -4363,7 +4360,8 @@ theorem owed_sync_after_emit {Bf Rn : Type}
     HasFourTuple row'.state →
       ∀ r ∈ owedReplies inc2.agreed inc2.proto,
         (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true ∧
-          le32 n (UInt32.ofNat row'.recv.edge.val) = true) ∨
+          (UInt32.ofNat row'.recv.next.val - n).toNat + (row'.recv.edge.val - row'.recv.next.val) <
+            2147483648) ∨
         (r = .ackData ∧ row'.ack_owed = true) ∨
         (r = .synAck ∧ row'.send.next = row'.send.iss) := by
   intro inc2 _ r hr
@@ -5017,6 +5015,15 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
+    -- a FIN-WAIT-1 row whose SYN is unacknowledged sends with its congestion state kept, a
+    -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
+    (hfw1_keep : row'.state = .FinWait1 → row'.send.una = row'.send.iss →
+      row.state = .FinWait1 ∧ row.send.una = row.send.iss ∧
+        row'.congestion = row.congestion ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+        tx.seg.isInitialSyn = false ∧
+        (tx.seg.isSyn = true → row.send.next = row.send.iss) ∧
+        (row'.send.next = row'.send.iss → row.send.next = row.send.iss ∧ tx.seg.isSyn = false))
     (hrto : TcpLayerTopRowReads.RtoArmed row')
     -- the segment's SYN bit is the plan's (`outgoing_wire_facts`)
     (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
@@ -5076,7 +5083,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       have hv : row'.incarnation.send.next.val = row'.incarnation.send.iss.val :=
         congrArg UScalar.val heq
       have hn := hcur.next_val
-      rw [if_neg hne] at hn
+      simp only [hne, ↓reduceIte] at hn
       rw [hcore.send_iss_eq] at hv
       omega
   have hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
@@ -5094,7 +5101,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     constructor
     · apply UScalar.eq_of_val_eq
       show row'.incarnation.send.next.val = row.incarnation.send.next.val
-      rw [hcur.next_val, if_pos heq]
+      rw [hcur.next_val]
+      simp only [heq, ↓reduceIte]
     · apply UScalar.eq_of_val_eq
       show row'.incarnation.send.max.val = row.incarnation.send.max.val
       rw [hcur.max_val]
@@ -5259,7 +5267,35 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
             exact old.1 ha
           · rw [hcw, hmss]
             rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs, hours, hnext, hiss] at hl
-            exact old.2 hl }
+            exact old.2 hl
+      fw1_syn_cong := fun hfw hu => by
+        -- RFC 5681 section 3.1: as `syn_recv_lost`, a second SYN,ACK goes only at SND.NXT = ISS
+        obtain ⟨hfw0, hu0, hcg, hpl, hnis, hsyn, hnext⟩ := hfw1_keep hfw hu
+        obtain ⟨h0, hl0⟩ := hrr0.fw1_syn_cong hfw0 hu0
+        refine ⟨⟨?_, ?_, ?_, ?_⟩, fun hl => ?_⟩
+        · rw [hcg]
+          change row.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
+          rw [hcore.agreed_eq]
+          exact h0.mss_eq
+        · rw [hcg]; exact h0.not_fast
+        · rw [hpl]; exact h0.prev_loss_zero
+        · rw [hcg]; exact h0.iw_cap
+        · rw [hcg]
+          rw [hproto2] at hl
+          rcases hl with hl | ⟨hn, hsa⟩
+          · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+            · exact hl0 (Or.inl h)
+            · cases hs : tx.seg.isSyn with
+              | true => exact hl0 (Or.inr ⟨hsyn hs, h⟩)
+              | false =>
+                rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs] at hl
+                exact hl0 (Or.inl hl)
+          · obtain ⟨hn0, hs⟩ := hnext hn
+            have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
+              rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+              simp [hs]
+            rw [hours] at hsa
+            exact hl0 (Or.inr ⟨hn0, hsa⟩) }
 
 end OwedCongSendRulesAndRowReads
 

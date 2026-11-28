@@ -1428,11 +1428,13 @@ theorem endpointTraceUntimed_snoc_idleRestart
         have hrto := TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt cfg.rto a tr e hlt_re
         exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)], by rwa [hrto]⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
-        have hklt := lt_of_getElem?_snoc_ne_local hk (hne_tim tk)
+        obtain ⟨ek, hke, hek⟩ := Option.bind_eq_some_iff.mp hk
+        have hklt := lt_of_getElem?_snoc_ne_local hke (by rintro rfl; simp [Entry.ecnHoldExpiry?] at hek)
         rw [List.getElem?_append_left hilt] at hi
+        rw [List.getElem?_append_left hklt] at hke
         rw [List.getElem?_append_left hklt] at hk
         rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
-        have hlt_re := (reactionEnd_lt_of_nonReaction tr hik hklt hk rfl).2
+        have hlt_re := (reactionEnd_lt_of_nonReaction tr hik hklt hke (by cases ek <;> simp [Entry.ecnHoldExpiry?] at hek <;> rfl)).2
         rw [TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt cfg.rto a tr e hlt_re]
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (e'.ecnHoldExpiry? = none) :=
@@ -2692,6 +2694,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hframe.reports]; exact hold.live_no_close_report (by rw [← hframe.state]; exact hlive)
       est_fin_none := fun hest => by
         rw [hframe.send]; exact hold.est_fin_none (by rw [← hframe.state]; exact hest)
+      est_recv_fin := fun hest => by
+        rw [hframe.recv]; exact hold.est_recv_fin (by rw [← hframe.state]; exact hest)
       rx_shift_eq := by rw [hframe.recv_buffer]; exact hold.rx_shift_eq
       retrans_limits_wf := by rw [hframe.retrans]; exact hold.retrans_limits_wf
       syn_una_iss_sync := fun hft => by
@@ -3246,7 +3250,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.eq]))
           (fun oldCover => TcpLayerTopRowRecovery.flightCover_of_same oldCover
             (by rw [hframe.state]; exact id) hframe.send (by rw [hframe.send_cold]) hagr'
-            ⟨_, hent'⟩),
+            ⟨_, hent'⟩)
+          (by rw [hframe.send_cold]),
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
@@ -3286,7 +3291,14 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
           (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
           (fun old => TcpLayerTopRowReads.rtoArmed_of_frame old hframe.state hframe.send
             hframe.ecn hframe.timers hframe.rtt (by rw [hframe.now]))
-          (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hframe.state]; exact noSr)),
+          (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by rw [hframe.state]; exact noSr))
+          -- RFC 5681 section 4.1: the restart window is below the window before it
+          (fun old => TcpLayerTopRowReads.fw1SynCong_of_cut old hframe.state (by rw [hframe.send])
+            (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
+            (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
+            (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
+              (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
+            (by rw [hproto']) (by rw [hproto'])),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])
@@ -3294,8 +3306,10 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopRowSack.RowSackCong.of_append hOldRec.2.2.2
           (fun hft => by rw [← hframe.state]; exact hft)
           (by rw [hframe.sacked])
-          hent'
-          (fun _ hm _ h => by obtain rfl := List.mem_singleton.mp hm; cases h) ⟩
+          rfl hent'
+          (fun _ hm _ h => by obtain rfl := List.mem_singleton.mp hm; cases h)
+          (fun _ hm _ _ h => by obtain rfl := List.mem_singleton.mp hm; cases h)
+          (by rw [hframe.send]) (Nat.le_of_eq (by rw [hframe.send])) (by rw [hframe.sacked]) ⟩
     · have hslot0 : SlotSome mem s j r' := by
         obtain ⟨cnt', hcnt', hlt', hread'⟩ := hs'
         have hread0 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r') := by

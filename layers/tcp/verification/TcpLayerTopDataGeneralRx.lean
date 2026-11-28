@@ -89,6 +89,37 @@ def rxVerd (c : conn.Conn B E) (s : Segment) : PawsVerdict :=
   else if rxInWin c s then .accept
   else .outsideWindow
 
+/-- An accepted segment lies in the receive window (`rxVerd`, RFC 9293 section 3.10.7.4). -/
+theorem rxInWin_of_accept {c : conn.Conn B E} {seg : Segment}
+    (hverd : rxVerd c seg = .accept) : rxInWin c seg = true := by
+  have hmiss : rxMissing c seg = false := by
+    cases h0 : rxMissing c seg
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c seg = false := by
+    cases h0 : rxPawsRej c seg
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  cases h0 : rxInWin c seg
+  · simp [rxVerd, hmiss, hrej, h0] at hverd
+  · rfl
+
+/-- A segment let through by the zero-window allowance (`rxVerd = .outsideWindow`) lies outside
+the receive window. -/
+theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
+    (hverd : rxVerd c seg = .outsideWindow) : rxInWin c seg = false := by
+  have hmiss : rxMissing c seg = false := by
+    cases h0 : rxMissing c seg
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c seg = false := by
+    cases h0 : rxPawsRej c seg
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  cases h0 : rxInWin c seg
+  · rfl
+  · simp [rxVerd, hmiss, hrej, h0] at hverd
+
 /-- The TSecr kept for the stricter <RST> test: the first one an <RST> carries. -/
 def rxRstEcho (s : Segment) : Option UInt32 :=
   if s.header.flags.rst then (s.tsValues.map (·.2)).head? else none

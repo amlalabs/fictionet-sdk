@@ -322,7 +322,8 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.ack_owed = true ∧
     (c'.incarnation.state = .Established ∨
-      ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧ c'.incarnation.state = .CloseWait)) := by
+      ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧ c'.incarnation.state = .CloseWait)) ∧
+    (c'.incarnation.state = .Established → c'.incarnation.recv.fin = false) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hnext_lt : c.incarnation.recv.next.val < 2 ^ 62 := by omega
@@ -450,29 +451,32 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   have ps3 : s3.incarnation.send = c.incarnation.send ∧ s3.incarnation.ack_owed = true ∧
       (s3.incarnation.state = .Established ∨
         ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧ s3.incarnation.state = .CloseWait)) ∧
-      s3.incarnation.recv.next.val ≤ c.incarnation.recv.next.val + sg.text.val + 1 := by
+      s3.incarnation.recv.next.val ≤ c.incarnation.recv.next.val + sg.text.val + 1 ∧
+      (s3.incarnation.state = .Established → s3.incarnation.recv.fin = false) := by
     split at hs3
     · rename_i hfw
       have hfin_true : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true :=
         (Bool.and_eq_true _ _ |>.mp hfw).1
       split at hs3
       · obtain ⟨f1, f2, f3, f4⟩ := arrive_fin_est_preserves iR iM eR eM s2 s3 ps2.2.1 ps2.2.2.2.2 hs3
-        exact ⟨f1.trans ps2.1, f3, Or.inr ⟨hfin_true, f2⟩, by omega⟩
+        exact ⟨f1.trans ps2.1, f3, Or.inr ⟨hfin_true, f2⟩, by omega,
+          fun hE => by rw [f2] at hE; cases hE⟩
       · rw [← ok_inj hs3]
-        exact ⟨ps2.1, rfl, Or.inl ps2.2.1, by dsimp only; omega⟩
+        exact ⟨ps2.1, rfl, Or.inl ps2.2.1, by dsimp only; omega, fun _ => ps2.2.2.2.2⟩
     · split at hs3
       · -- A FIN not taken in order: hold_fin preserves the sender and receive cursor.
         obtain ⟨_, -, hs3⟩ := bind_ok_inv hs3
         obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hs3
-        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by show s2.incarnation.recv.next.val ≤ _; omega⟩
+        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by show s2.incarnation.recv.next.val ≤ _; omega,
+          fun _ => ps2.2.2.2.2⟩
       · rw [← ok_inj hs3]
-        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega⟩
+        exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega, fun _ => ps2.2.2.2.2⟩
   have hlt_lim : ¬ (s3.incarnation.recv.next >= seq.LIMIT) := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
     show ¬ (seq.LIMIT.val ≤ s3.incarnation.recv.next.val); omega
   simp only [hlt_lim, ↓reduceIte] at h
   rw [← ok_inj h]
-  exact ⟨ps3.1, ps3.2.1, ps3.2.2.1⟩
+  exact ⟨ps3.1, ps3.2.1, ps3.2.2.1, ps3.2.2.2.2⟩
 
 /-- RFC 9293 §3.10.7.3 (`ActionOk` in `SYN-SENT`, `demandedReply`) and RFC 7323 §2.2
 (unscaled window on SYN / SYN,ACK): `arrive.Conn.arrive_syn_sent` executes the
@@ -675,7 +679,13 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
           obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+          obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+          simp only [uncurry_apply_pair] at h
           obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+          obtain ⟨s1', hs1', h⟩ := bind_ok_inv h
+          rw [hrange] at hs1'
+          simp at hs1'
+          subst hs1'
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -728,7 +738,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
             · obtain ⟨s5, hs5, h⟩ := bind_ok_inv h
               obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
               subst e1 e2
-              obtain ⟨a1, a2, a3⟩ := arrive_text_syn_ack iR iM eR eM s4 s5 sg bytes
+              obtain ⟨a1, a2, a3, -⟩ := arrive_text_syn_ack iR iM eR eM s4 s5 sg bytes
                 (p4.2.1.trans p3.2.1) p4.2.2.1 hs4_early hs4_fin hs4_next
                 (by rw [← hf]; exact hsyn) hlt hs5
               exact ⟨rfl, a2, by rw [a1]; exact hwv4, by rw [hf]; exact a3⟩
@@ -802,7 +812,12 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
         obtain ⟨i1, _, h⟩ := bind_ok_inv h
         obtain ⟨i2, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
         obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+        obtain ⟨s1', hs1', h⟩ := bind_ok_inv h
+        have hsend1' : s1'.incarnation.send = s1.incarnation.send := by
+          split at hs1' <;> rw [← ok_inj hs1']
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -825,7 +840,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           exact Nat.mod_eq_of_lt (by have := sg.window.hBounds; simp at this; omega)
         refine ⟨.process, ?_, by simp, by simp, by simp, fun _ =>
           ⟨rfl, rfl, hwv, fun hf' => absurd hf' (by simp [hackf]), fun _ =>
-            ⟨hst3, by show s3.incarnation.send.iss = c.incarnation.send.iss; rw [hsend3]; show s2.incarnation.send.iss = c.incarnation.send.iss; rw [hsend2, hsend1, hsend0],
+            ⟨hst3, by show s3.incarnation.send.iss = c.incarnation.send.iss; rw [hsend3]; show s2.incarnation.send.iss = c.incarnation.send.iss; rw [hsend2]; show s1'.incarnation.send.iss = c.incarnation.send.iss; rw [hsend1', hsend1, hsend0],
              by simp [TcpProtoSpec.demandedReply, TcpProtoSpec.Rx.seg, hphase, hackf]⟩⟩⟩
         unfold TcpProtoSpec.ActionOk
         rw [hecho_eq, hecho]

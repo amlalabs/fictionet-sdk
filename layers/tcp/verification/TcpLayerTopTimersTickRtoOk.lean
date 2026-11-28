@@ -545,13 +545,13 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld⟩ := hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
     rw [maxKept]
     rcases reduced with h | h
     · rw [h]; exact ruOld
     · exact Nat.le_of_eq (congrArg UScalar.val h)
-  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
         (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
@@ -575,9 +575,6 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     | true =>
       exact cwrPending_cr _ _ _
   · exact fun _ => reducedThisWindow_backoff _ _ _ _ _ _ _
-  · intro _ active
-    rw [hold] at active
-    cases active
   · intro _ i x more received _ _ _ _ _ _ _ noExpiry
     have old : i < (entries inc.log).length := by
       by_contra after
@@ -2418,12 +2415,15 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
   refine {
     row_now_le := by rw [fields.clock_eq]
+    row_ecn_hold_clock := fun _ _ _ far =>
+      rto_clock_near_max fields.rto_upper (retransmitArmed.resolve_left (fun ne => ne far))
     reports_owed_sound := ?_
     advice_owed_sound := ?_
     cold_mask_sound := fields.cold_sound
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
     est_fin_none := by simpa only [state, fin] using slot.est_fin_none
+    est_recv_fin := by simpa only [state, recvFin] using slot.est_recv_fin
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [fields.syn_limit_eq] using slot.retrans_limits_wf

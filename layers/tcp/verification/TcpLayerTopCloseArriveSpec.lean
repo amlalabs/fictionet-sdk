@@ -110,7 +110,7 @@ theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
   cases hst : c.state <;> cases hp : c.probe_answered <;>
     simp [hst, hp, lift, rto_ms_spec, max64_spec] <;> split_ifs <;> rfl
 
-private theorem connRtoU64_val_local (c : conn.Conn B E) :
+theorem connRtoU64_val_far (c : conn.Conn B E) :
     (connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
   unfold connRtoU64
   have hfar : seq.FAR.val = 18446744073709551615 := by
@@ -162,7 +162,7 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
           ↓reduceIte, ne_eq, not_true_eq_false, false_or, or_self]
         by_cases hpr : c.probes_unanswered > 0#u8
         · have hprv : 0 < c.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_local]
+          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
         · have hprv : ¬ (0 < c.probes_unanswered.val) := hpr
           simp only [hpr, hprv, ↓reduceIte, hsat]
       · simp [hms, hmx]
@@ -211,7 +211,7 @@ theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
             simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
             exact ⟨hka.1, hka.2⟩
           simp only [hkab, ↓reduceIte]; split_ifs
-          rw [hmax64, hsat, hsat, connRtoU64_val_local]
+          rw [hmax64, hsat, hsat, connRtoU64_val_far]
         · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
             cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
             · rfl
@@ -1240,7 +1240,12 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
         obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨agreed', agreeRun', run⟩ := TcpLayerArrive.bind_ok_inv run
+        have hfin' : agreed'.incarnation.recv_cold.early_fin = agreed.incarnation.recv_cold.early_fin := by
+          split at agreeRun' <;> rw [← TcpLayerArrive.ok_inj agreeRun']
         obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
@@ -1255,7 +1260,8 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
         obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked maskRun
         obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ prepared prepareRun
-        change agreed.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
+        change agreed'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
+        rw [hfin']
         have retained : agreed.incarnation.recv_cold.early_fin = heard.incarnation.recv_cold.early_fin :=
           (reopen_agree_settings iR iM eR eM _ agreed mss scale seg.stamps sack shift agreeRun).2
         exact retained.trans (TcpLayerArrive.heard_ef iR iM eR eM { c with owes := true } heard c.now heardRun)

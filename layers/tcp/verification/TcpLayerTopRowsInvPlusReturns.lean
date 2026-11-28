@@ -615,7 +615,17 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
         · rw [hhf1, savedRec.no_handoff] at held; cases held
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend1, hunaMax])) }
+        (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+      resent_sync :=
+        have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by
+          rw [hrow1]; rfl
+        TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+          (by rw [hend1, hsend1]; exact savedRec.resent.1)
+          (by rw [hend1, hsend1]; exact savedRec.resent.2.1)
+          (by
+            rw [hag, hent, TcpLayerTopRowRecovery.timerResentPosition_append_quiet _ _ _ hquiet]
+            exact savedRec.resent.2.2.1)
+          (by rw [hcong1]; exact savedRec.resent.2.2.2) }
   have hReads1 : RowReads row1 d :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
@@ -659,13 +669,23 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         exact savedRec.shift_off off
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1
+        (by rw [htw1]; exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
       seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax) }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
-    RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
+    RowSackCong.of_empty (by rw [hsacked1]; rfl) (fun _ => by
+      show sackedBlocksSinceRto d.agreed (entries d.log) = []
+      rw [hag, hent, TcpLayerTopRowSack.sackedBlocks_append _ _ sfx
+        (fun e he t => (hquiet e he).2.1 t)
+        (fun e he x m heq => by
+          have hq := (hquiet e he).1
+          subst heq
+          simp [Entry.event?] at hq)]
+      exact savedRec.sack_nil)⟩
 
 
 /-- **The restored TIME-WAIT row's records from the rows invariant.** The
