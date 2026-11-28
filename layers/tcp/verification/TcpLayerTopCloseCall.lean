@@ -2170,6 +2170,13 @@ private theorem call_close_sync
           apply NoWireClose.taggedList
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal)
+        open_first := by
+          rw [hhost_eq]
+          apply hrel.open_first.append
+          apply NoActiveOpen.taggedList
+          intro tag member _ _ _ _
+          obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal) }
   have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
       TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
@@ -3145,6 +3152,14 @@ theorem call_close_records
                   intro tag member _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl | rfl
                   all_goals (intro equal; cases equal) }
           have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
               TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := fun hrec =>
@@ -3689,6 +3704,14 @@ theorem call_close_records
                   apply hrel.no_wire_close.append
                   apply NoWireClose.taggedList
                   intro tag member _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl
                   all_goals (intro equal; cases equal) }

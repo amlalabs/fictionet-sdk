@@ -146,6 +146,7 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   refine
     { kept := hRel.kept
       no_wire_close := hRel.no_wire_close
+      open_first := hRel.open_first
       clock_inv :=
         { key_eq := by rw [hkey]; exact hRel.clock_inv.key_eq
           non_decreasing := hRel.clock_inv.non_decreasing
@@ -793,6 +794,9 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
         clock_inv :=
           { key_eq := by rw [hs'_key]; exact hRel.clock_inv.key_eq
             non_decreasing := hnd'
@@ -1139,6 +1143,9 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         no_wire_close := by
           rw [hthl]
           exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
+        open_first := by
+          rw [hthl]
+          exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
         clock_inv :=
           { key_eq := hRel.clock_inv.key_eq, non_decreasing := hnd', clock_eq := hclk_eq
             host_time_le := fun e he' ta hta => by
@@ -1661,6 +1668,7 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   refine
     { kept := hR.kept
       no_wire_close := hR.no_wire_close
+      open_first := hR.open_first
       clock_inv :=
         { key_eq := by rw [h_k]; exact hR.clock_inv.key_eq
           non_decreasing := hR.clock_inv.non_decreasing
