@@ -3630,7 +3630,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     · rw [List.mem_singleton] at he; exact Or.inr (Or.inl ⟨t, he⟩)
     · simp at he
   have hrto0 := (TcpLayerTopDataGeneralGoSameAckReact.rto_append_quiet tcpEndpointConfig.rto
-    inc.agreed _ _ hestP hquiet).1
+    inc.agreed _ _ hestP (fun e he => Or.inl (hquiet e he))).1
   have hsplit : entries inc.log ++ Entry.received x m ::
       (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ (Entry.lossDetected t lost :: Entry.congestion t cv ::
           TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) t)) =
