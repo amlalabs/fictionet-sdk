@@ -6,8 +6,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
-    runs_for,
+    Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Recovery, Run, Stamps, State,
+    Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -49,6 +49,38 @@ fn made(receive_bytes: usize, send_bytes: usize, seed: u32) -> Host {
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
     Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
+}
+
+#[test]
+fn timeout_refusal_clears_persist_when_leaving_una() {
+    let mut host = made(64, 64, 1);
+    let row = &mut host.rows[0];
+    row.incarnation.state = State::Established;
+    row.incarnation.congestion.recovery = Recovery::Timeout;
+    row.incarnation.send.una = 100;
+    row.incarnation.send.next = 100;
+    row.incarnation.send.max = 120;
+    row.incarnation.send.window = 0;
+    row.incarnation.timers.persist = 200;
+    row.incarnation.timers.retransmit = 300;
+    row.incarnation.timers.ack = 250;
+    row.incarnation.timers.settle();
+
+    let mut expected = row.incarnation.timers;
+    expected.persist = FAR;
+    expected.wake = 250;
+    row.refused_after_sent();
+    assert_eq!(row.incarnation.send.next, 120);
+    assert_eq!(row.incarnation.timers, expected);
+
+    row.incarnation.agreed.stamps = Stamps::On;
+    row.incarnation.send.next = 110;
+    row.incarnation.timers.persist = 201;
+    row.incarnation.timers.settle();
+    let retry = row.incarnation.timers;
+    row.refused_after_sent();
+    assert_eq!(row.incarnation.send.next, 120);
+    assert_eq!(row.incarnation.timers, retry);
 }
 
 const A: u32 = 0x0a00_0001;
