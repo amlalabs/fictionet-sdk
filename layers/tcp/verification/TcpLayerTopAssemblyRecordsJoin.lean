@@ -364,9 +364,6 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
-    (synRecvAwaitedAckOwedFalse : ∀ (at_ : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s at_ row → row.state = .SynReceived →
-      row.incarnation.send_cold.crossing = .Awaited → row.incarnation.ack_owed = false)
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
@@ -434,7 +431,6 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
     (fun haw inc hm hpassive =>
       (rowReads l (slotRecordId slot row) row inc four hm).awaited_syns state hpassive haw)
-    (synRecvAwaitedAckOwedFalse slot row selected state)
     hreopened
     (fun _ => generalKeepsAwaited)
     (fun _ => synRecvCrossingArm_records_joined)
@@ -519,9 +515,6 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
-    (synRecvAwaitedAckOwedFalse : ∀ (at_ : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s at_ row → row.state = .SynReceived →
-      row.incarnation.send_cold.crossing = .Awaited → row.incarnation.ack_owed = false)
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
@@ -590,7 +583,7 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
           ((rowReads l (slotRecordId at_ row) row inc four hm).challenge_sync four).2
             config.receive_bytes key⟩)
   exact connected_synRecv_crossing_of_routes_plus H hprep rowReads hunsent hdue
-    synRecvAwaitedAckOwedFalse generalKeepsAwaited synRecvGoInputs
+    generalKeepsAwaited synRecvGoInputs
 
 end HandshakeSynRecvCrossingPlus
 
@@ -713,11 +706,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
-    (synRecvAwaitedAckOwedFalse : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (at_ : Usize) (row : conn.Conn Bf Rn),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
-      SlotSome mem s at_ row → row.state = .SynReceived →
-      row.incarnation.send_cold.crossing = .Awaited → row.incarnation.ack_owed = false)
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -742,7 +730,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         (fun hempty rel' target htw hdue hret hut =>
           synRecvDueTwTakenEmptyQueue now H hempty rel' target htw hdue hret hut)
         (fun rel' hclk => synRecvDueAwaitedTaken now H rel' hclk)
-        (fun at_ row hslot hsr haw => synRecvAwaitedAckOwedFalse at_ row H hslot hsr haw)
         generalKeepsAwaited synRecvGoInputs)
 
 /-- Thread `TcpLayerTopRowsInvPlus.TcpTopInvPlus` directly into Phase 1, Phase 2, and
@@ -1163,11 +1150,6 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
           after l' h (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
-    (synRecvAwaitedAckOwedFalse : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (at_ : Usize) (row : conn.Conn Bf Rn),
-      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s at_ row → row.state = .SynReceived →
-      row.incarnation.send_cold.crossing = .Awaited → row.incarnation.ack_owed = false)
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`TcpTopInvPlus` data path)
@@ -1299,7 +1281,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
     start
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
       synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
-      synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken synRecvAwaitedAckOwedFalse
+      synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
       dataQuietResidual)
