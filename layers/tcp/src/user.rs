@@ -283,7 +283,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
     /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
-    /// is sent (RFC 9293 section 3.4.1).
+    /// is sent (RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
+    /// it.
     pub fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
         if self.incarnation.send_cold.urgent_active {
@@ -298,6 +299,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send.next = start;
         self.incarnation.send.max = start;
         self.incarnation.send.wl2 = start;
+        // RFC 6582 section 3.2 step 1: "recover is set to the initial send
+        // sequence number".
+        self.incarnation.congestion.recover = start;
         self.incarnation.isn = Isn::Seated;
     }
 
