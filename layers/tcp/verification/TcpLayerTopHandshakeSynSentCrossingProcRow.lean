@@ -619,6 +619,7 @@ theorem crossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       rw [hA_rep]
       exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
     est_fin_none := fun h => by rw [hA_st] at h; cases h
+    est_recv_fin := fun h => by rw [hA_st] at h; cases h
     rx_shift_eq := by rw [hA_rbuf]; exact hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := by rw [n_retrans]; exact hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => ⟨fun _ => huna_A, fun _ => Or.inr (Or.inl hA_st)⟩

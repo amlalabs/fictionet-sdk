@@ -662,6 +662,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
       seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSynRecv
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax) }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩

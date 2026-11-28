@@ -3299,8 +3299,8 @@ theorem sndStep_wnd_isSome_of_range (a : Agreed) (st : SndState) (pre : List Eve
   simp [hp, hack, hiss, hw, h1, h2]
 
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
-ACK (RFC 9293 §3.10.7.4 fifth check: "if the ACK bit is off, drop the segment
-and return"); with the RFC 5961 ACK check, MAX.SND.WND uncapped and 0, its ACK
+ACK ("if the ACK bit is off, drop the segment and return", RFC 9293 §3.10.7.4);
+with the RFC 5961 §5.2 ACK check, MAX.SND.WND uncapped and 0, its ACK
 lies in [SND.UNA, SND.NXT] ("All incoming segments whose ACK value doesn't
 satisfy the above condition MUST be discarded and an ACK sent back"). -/
 theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Event} {r : Rx}

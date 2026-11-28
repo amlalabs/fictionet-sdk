@@ -87,7 +87,8 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     c2.idle = c.idle ∧ c2.now = c.now ∧
     (c'.probe_answered = c.probe_answered ∨
       (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) ∧
-    (c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) ∧
+    (c'.send.iss.val < c'.send.una.val →
+      c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) ∧
     c'.send = c2.send := by
   obtain ⟨-, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
@@ -133,9 +134,9 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       · obtain ⟨hdrop, -⟩ := (hT hfa).2.2.1 h
         cases hdrop
   have hpa : c'.probe_answered = c2.probe_answered := by rw [hshape]
-  refine ⟨a_owed, a_pu, a_idle, a_now, by rw [hpa]; exact hans, fun hw hps => ?_, hsend⟩
+  refine ⟨a_owed, a_pu, a_idle, a_now, by rw [hpa]; exact hans, fun acked hw hps => ?_, hsend⟩
   rw [hpa]
-  exact hzero rfl (by rw [← hsend]; exact hw) hps
+  exact hzero rfl (by rw [← hsend]; exact acked) (by rw [← hsend]; exact hw) hps
 
 #print axioms close_go_stage
 
@@ -838,7 +839,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             hack hverd hxa hact hgo hrun hnotw hes0 hadv
       have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw hsa'
         k.una_le
-      exact zwp_of_probeSync hps hft hans hzero hwnd hntw
+      exact zwp_of_probeSync hps hft hans (hzero hsa') hwnd hntw
     · have hui : c.send.una = c.send.iss := by
         have := congrArg UScalar.val k.iss
         have := k.una_ge

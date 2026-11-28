@@ -904,6 +904,37 @@ def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
   (¬ (row.state = .SynReceived ∧ mss < row.congestion.mss) →
     cwnd = row.congestion.cwnd)
 
+/-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
+row: the window stays within the initial window of the new SMSS, and at one
+SMSS when it was (`lowered_before_data`). -/
+theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
+    (hsr : row.state = .SynReceived)
+    (hiw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val) :
+    cwnd.val ≤ initialWindow mss.val ∧
+      (row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ mss.val) := by
+  have le_iw : ∀ m : Nat, m ≤ initialWindow m := by
+    intro m
+    unfold initialWindow initialWindowSegments
+    split
+    · omega
+    · split <;> omega
+  by_cases hlt : mss.val < row.congestion.mss.val
+  · have w1 := w.1 ⟨hsr, hlt⟩
+    by_cases hc : row.congestion.cwnd.val ≤ row.congestion.mss.val
+    · have e := w1.1 hc
+      have hm : min row.congestion.cwnd.val mss.val ≤ mss.val := Nat.min_le_right _ _
+      refine ⟨?_, fun _ => ?_⟩
+      · rw [e]; exact Nat.le_trans hm (le_iw _)
+      · rw [e]; exact hm
+    · have e := w1.2 (Nat.lt_of_not_le hc)
+      refine ⟨?_, fun h => absurd h hc⟩
+      rw [e]; exact Nat.min_le_right _ _
+  · have e := w.2 (fun h => hlt h.2)
+    have heq : mss.val = row.congestion.mss.val := by omega
+    rw [e, heq]
+    exact ⟨hiw, id⟩
+
 private def pathMtuLower {B E : Type} (row : conn.Conn B E)
     (pathMss sendMss mss : U64) (owes : Bool) : Result (conn.Conn B E) := do
   let (st, syn) ←

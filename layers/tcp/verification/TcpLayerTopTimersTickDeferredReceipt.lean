@@ -4341,6 +4341,9 @@ private theorem deferred_backoff_rowRecords
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple)
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
+      (fun old => TcpLayerTopRowReads.synRecvLost_of_same old hwf.state (by rw [hwf.congestion])
+        (by rw [hwf.congestion]) (congrArg (·.next) hwf.send) (congrArg (·.iss) hwf.send)
+        (congrArg (·.max) hwf.send) (by rw [hproto]) (by rw [hproto]))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
@@ -4891,6 +4894,7 @@ private theorem deferred_backoff_branch
         live_no_reset := by simpa only [hwf.state, hwf.reset] using hS.live_no_reset
         live_no_close_report := by simpa only [hwf.state, hcloseRepEq] using hS.live_no_close_report
         est_fin_none := by simpa only [hwf.state, hwf.send] using hS.est_fin_none
+        est_recv_fin := by simpa only [hwf.state, hwf.recv] using hS.est_recv_fin
         rx_shift_eq := by simpa only [hwf.recv_buffer] using hS.rx_shift_eq
         retrans_limits_wf := by simpa only [hr2SynEq] using hS.retrans_limits_wf
         syn_una_iss_sync := by simpa only [hwf.state, hwf.send] using hS.syn_una_iss_sync

@@ -800,6 +800,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
         rfl rfl hack_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
@@ -1156,6 +1157,7 @@ theorem arrive_nonProcess_step_records
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
       est_fin_none := hRows.est_fin_none at_ row hslot
+      est_recv_fin := hRows.est_recv_fin at_ row hslot
       rx_shift_eq := hRows.rx_shift_eq at_ row hslot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row hslot

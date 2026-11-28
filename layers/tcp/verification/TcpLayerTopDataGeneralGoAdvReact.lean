@@ -2607,6 +2607,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       live_no_reset := fun _ => stateFacts.no_reset
       live_no_close_report := fun _ => stateFacts.no_close_report
       est_fin_none := fun _ => stateFacts.send_fin_none
+      est_recv_fin := fun _ => pending
       rx_shift_eq := stateFacts.receive_capacity_shift
       retrans_limits_wf := stateFacts.syn_retry_limit
       syn_una_iss_sync := fun _ => ⟨by simp [finalState], fun equal =>

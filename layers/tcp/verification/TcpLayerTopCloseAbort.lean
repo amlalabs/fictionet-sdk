@@ -823,6 +823,10 @@ private theorem call_abort_tw_expired
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    est_recv_fin := fun j r' hsl established => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rw [hst1] at established; cases established
+      · exact hrows.est_recv_fin j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
@@ -1607,6 +1611,10 @@ private theorem call_abort_no_sends
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hst1] at established; cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    est_recv_fin := fun j r' hsl established => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rw [hst1] at established; cases established
+      · exact hrows.est_recv_fin j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
@@ -2688,6 +2696,10 @@ theorem call_abort_records
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hst1] at established; cases established
           · exact hrows.est_fin_none j r' hsl0 established
+        est_recv_fin := fun j r' hsl established => by
+          rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+          · rw [hst1] at established; cases established
+          · exact hrows.est_recv_fin j r' hsl0 established
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
           · rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI

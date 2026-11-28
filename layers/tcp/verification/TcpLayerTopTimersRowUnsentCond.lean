@@ -1460,6 +1460,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
       live_no_reset := hCR.live_no_reset
       live_no_close_report := hCR.live_no_close_report
       est_fin_none := hCR.est_fin_none
+      est_recv_fin := hCR.est_recv_fin
       rx_shift_eq := hCR.rx_shift_eq
       retrans_limits_wf := hCR.retrans_limits_wf
       syn_una_iss_sync := hCR.syn_una_iss_sync
@@ -1658,7 +1659,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
          syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed },
+         rto_armed := h.2.1.rto_armed
+         syn_recv_lost := h.2.1.syn_recv_lost },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1693,7 +1695,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
          syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed },
+         rto_armed := h.2.1.rto_armed
+         syn_recv_lost := h.2.1.syn_recv_lost },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 
