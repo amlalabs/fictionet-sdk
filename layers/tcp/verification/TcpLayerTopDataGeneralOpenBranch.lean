@@ -630,7 +630,7 @@ theorem aogw_ack_with_text {B E : Type}
         c7.ecn.timer_hold = c6.ecn.timer_hold := by
       split at hposted
       · rw [← ok_inj hposted]
-        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl⟩
       · cases hs : c6.incarnation.state <;>
           simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
           rw [← ok_inj hposted] <;>
