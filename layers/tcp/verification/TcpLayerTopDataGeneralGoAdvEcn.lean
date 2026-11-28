@@ -347,8 +347,11 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         · obtain ⟨afterHandshake, run, read⟩ :=
             TcpLayerAcceptable.ok_of_spec (RttProofs.tcp_begin_data_spec x.rtt)
           rw [run] at ht
-          rw [← ok_inj ht, read]
-          exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp x.rtt) hbound
+          split at ht
+          · rw [← ok_inj ht, read]
+            exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp x.rtt) hbound
+          · rw [← ok_inj ht]
+            exact hbound
         · rw [← ok_inj ht]
           exact hbound
       rw [← ok_inj hy]
@@ -837,7 +840,8 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     by_cases same : c.send.una = c.send.iss
     · obtain ⟨pos, wnd, position, scaled⟩ := window
       obtain ⟨cm, _, _, mask, wrapper⟩ := initial ⟨same, hadv⟩ wnd pos position scaled
-      let prepared : conn.Conn B E := { c with incarnation.cold_mask := cm,
+      let prepared : conn.Conn B E := { c with
+        incarnation.cold_mask := cm,
         incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
       rw [wrapper] at hgo

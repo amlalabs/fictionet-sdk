@@ -611,7 +611,14 @@ theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
       change congestionNow ((tr ++ suffix).take k) = none
       rw [List.take_append, allOld,
         TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong _ _
-          (fun e mem => suffixNeutral e (List.mem_of_mem_take mem)), ← List.take_length (l := tr), noCong]
+          (fun e mem => suffixNeutral e (List.mem_of_mem_take mem))
+          (fun e mem t c eq => by
+            rcases List.mem_cons.mp (List.mem_of_mem_take mem) with same | memH
+            · rw [same] at eq; cases eq
+            · subst e
+              cases optRtt <;> cases optUrg <;>
+                simp [headEs, TcpLayerTopDataProcBurst.optEntry] at memH),
+        ← List.take_length (l := tr), noCong]
   have noCongNew (k : Nat) (inside : k ≤ tr3.length) :
       congestionNow ((tr3 ++ [Entry.congestion x.t cv]).take k) = none := by
     rw [List.take_append_of_le_length inside, noCongHead]
