@@ -8,23 +8,22 @@ import TcpLayerTopDataArrivePrep
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynReceived`,
 unfolded, so this module does not import `ArrivalRoute`.
 
-The arrival splits four ways on the selected row:
+The arrival splits three ways on the selected row:
 
 * its <SYN,ACK> is not yet sent (`SND.MAX = ISS`): the `unsent` route;
 * a timer is due at the stepped clock: the `due` route;
-* it awaits the first SYN,ACK crossing its SYN (`Crossing::Awaited`, a
-  simultaneous open): the `awaited` route, where `arrive_open_with` may mark
-  and take that SYN,ACK;
 * otherwise `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch`, whose
   datagram and reading premises are read here from the datagram
-  (`arrive_transport_setup`, the reading's own metadata) and whose `hsent`,
-  `inactive` and `hwake` are the three cases above.
+  (`arrive_transport_setup`, the reading's own metadata) and whose `hsent`
+  and `hwake` are the two cases above. It also takes a row awaiting the
+  first SYN,ACK crossing its SYN (`Crossing::Awaited`, a simultaneous open),
+  where `arrive_open_with` may mark and take that SYN,ACK.
 
 The reading's CE bit equals `ce_of`'s (`ipVersion`: the datagram's version
-nibble names its network). What stays named: the three routes, and
-`synRecv_dispatch`'s open premises `hco`, `hnc`,
-`hproc`, `hchallenge`, stated here once per selected row instead of once per
-call.
+nibble names its network). What stays named: the two routes, and
+`synRecv_dispatch`'s open premises `hco`, `hnc`, `hproc`, `hagree`,
+`hreopened`, `hkeeps`, `hcrossing`, `hchallenge`, stated here once per
+selected row instead of once per call.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -92,8 +91,6 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
-    (awaited : SynRecvRoute mem laws config key s l h now
-      (fun row => row.incarnation.send_cold.crossing = .Awaited))
     -- `synRecv_dispatch`'s open premises.
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
@@ -107,6 +104,17 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
+    -- `synRecv_dispatch`'s open premises on a row awaiting the crossing SYN,ACK.
+    (hagree : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
+      row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      passiveOpen inc.proto = false →
+      TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row inc.proto ∧
+      TcpLayerTopHandshakeSynRecvAwaitedAgree.OurSynIss row inc.proto)
+    (hreopened : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
+      row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited)
+    (hkeeps : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
+    (hcrossing : TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm)
     (hchallenge : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -138,9 +146,6 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
   by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state wake
-  by_cases pending : row.incarnation.send_cold.crossing = .Awaited
-  · exact awaited proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state pending
   -- The reading of the datagram.
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -178,12 +183,14 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
     rw [ceInput]
     exact (TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead))
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch now proto dg src dst net bytes sy ce
-    input decoded slot row rel network decode syns ignore find selected state pending wake inputBytes
+    input decoded slot row rel network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute prepare sent
     (hco slot row selected state)
-    (hnc slot row selected state pending)
+    (hnc slot row selected state)
     hproc
+    (hagree slot row selected state) (hreopened slot row selected state)
+    hkeeps hcrossing
     (hchallenge slot row selected state)
 
 #print axioms connected_synRecv_of_routes
