@@ -3278,7 +3278,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.eq]) (by rw [hframe.send]))
           (fun old => TcpLayerTopRowReads.seatReads_of_same old hframe.state
             (by rw [hframe.send]) (by rw [hframe.send]) (by rw [hframe.ecn]) (by rw [hframe.eq])
-            (by rw [hframe.retrans])),
+            (by rw [hframe.retrans]))
+          (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by rw [hframe.state]; exact noSr)),
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

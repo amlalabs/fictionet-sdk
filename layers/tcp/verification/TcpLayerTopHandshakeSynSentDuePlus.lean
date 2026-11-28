@@ -575,7 +575,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSs]; rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_sent (fun heq => by
           rw [hsmax, hiss, ← hunaEqIss] at heq
-          exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim) }
+          exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

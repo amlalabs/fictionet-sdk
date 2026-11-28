@@ -672,7 +672,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, _, _, _, huna_since, _, _, _, hack_mono, _, _, _,
-    hecn, hcong, _, fields, _, hack_or_owed, keptParts⟩ :=
+    hecn, hcong, hlossWin, fields, _, hack_or_owed, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -831,7 +831,12 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
           (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
         seat_reads := TcpLayerTopRowReads.seatReads_of_sent
-          (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1) }
+          (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)
+        syn_recv_fresh := fun _ => by
+          have h0 := old.2.1.syn_recv_fresh hsr
+          exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
+            TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
+            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩ }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1234,7 +1239,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
-      seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1 }
+      seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
