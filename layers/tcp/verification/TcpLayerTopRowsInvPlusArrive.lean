@@ -1380,7 +1380,10 @@ private theorem bind_ok_congr {α β : Type} {x : Result α} {a : α} {f : α �
   rw [hx, bind_ok, hf]
 
 /-- `arrive_transport_closed` at a named witness `cs`: unmatched port with room in the
-reply queue (`s.owed_len.val < cap`), keeping all rows and the witness `cs`. -/
+reply queue (`s.owed_len.val < cap`). The take on `s` itself reaches `.Closed` at `next`,
+whose row table reads as that of `s` at the witness `cs` (`RowsSameAt`). It names the take,
+not the public arrival, so it also serves a take on a host reached by an earlier step
+(the due TIME-WAIT continuation). -/
 theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -1423,16 +1426,18 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         some (netSwap (netOf net)))
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    ArriveOblOver mem config key (RowsSameAt mem laws config key s cs) s l h now
-      (.Upward (.Transport proto dg)) := by
+    let form := tcpHostForm config.receive_bytes key
+    ∃ next events,
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (.Closed, next) ∧
+      RowsSameAt mem laws config key s cs next (l ++ events)
+        (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+      form.At (form.clock l now) events ∧
+      OnTime form l events (form.clock l now) (form.clock l now) := by
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := step_clock_spec mem s now
@@ -1518,7 +1523,6 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       rw [hends, bind_ok]
       have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
       rw [hsg_eta, hrep, bind_ok, howe, bind_ok]
-  have harr := htake_arr .Closed s2 htake_ok
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
@@ -1599,9 +1603,8 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (hs2_key.trans hk0) (hs2_turn.trans ht0) (hs2_rep.trans hrep0) (hs2_adv.trans hadv0)
       (hs2_dm.trans hdm0) (hs2_da.trans hda0)
       hs2_clk hcnt2 hrow2 hRel1 hrows1 hnb1 hdue1
-    exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he],
-      ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT,
-      (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨s2, [.host he], htake_ok,
+      ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT⟩
   | false =>
     have hrep_ne : rep ≠ .None := by
       cases ha : seg.header.flags.ack with
@@ -1663,9 +1666,8 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (by rwa [ho0, hos0, hol0] at hs2_new)
       hmatch hreads hrows hnb hdue
     obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := tcpTopRel_of_rowsEquiv_with heq2 hRel_base hrows_base hnb_base hdue_base
-    exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[ev],
-      ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT,
-      (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨s2, [ev], htake_ok,
+      ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT⟩
 
 theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -1717,11 +1719,13 @@ theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowsSame
-    (arrive_transport_closed_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+    ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨next, events, took, same, atTime, onTime⟩ :=
+    arrive_transport_closed_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       hRel hnet_of hdec hsyns hign hfind hlt_cap hrec_raw hseg_hdr hbytes_eq hloc_eq hnot_broadcast
-      hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr hreads hrows hnb hdue)
+      hbcast_eq hsrcv_eq hnet_pair hbelow_eq hreads hrows hnb hdue
+  exact arriveOblRecords_of_rowsSame ⟨.Done, next, htake_arr _ _ took, trivial,
+    Or.inl ⟨events, same, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -1770,10 +1774,55 @@ theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_rowsSame H fun _ =>
-    arrive_transport_closed_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
+  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    arrive_transport_closed_records now proto dg srcA dstA net bytes syns ce segIn decoded seg
       H.toRel hnet_of hdec hsyns hign hfind hlt_cap hrec_raw hseg_hdr hbytes_eq hloc_eq
-      hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr
+      hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr reads rows notBefore due
+
+/-- `observe_closed_port_reset` at a named witness `cs`: the reset recorded at the unmatched
+port keeps the row table of `s` and the witness `cs` (`RowsSameAt`). It reads the event and
+its check from `observe_closed_port_reset`'s last conjunct. -/
+theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv}
+    {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : TcpProtoSpec.Segment}
+    {input : TcpProtoSpec.SegmentIn}
+    (related : TcpTopRel mem laws config key s l h)
+    (atClock : s.clock = clock) (view : (owedLaw laws).view owed = (owedLaw laws).view s.owed)
+    (networkEq : network_of src dst = ok (some net))
+    (selected : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok none)
+    (wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (sourcePort : seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val)
+    (destinationPort : seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val)
+    (reset : seg.header.flags.rst = true)
+    (inputBytes : input.bytes = tcpOcts bytes.val) (inputLocal : input.ip.localAddress = tcpToAddr dst)
+    (unicast : input.facts.broadcastDestination = false)
+    (networkPair : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+      some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    let form := tcpHostForm config.receive_bytes key
+    ∃ es, RowsSameAt mem laws config key s cs { s with owed := owed } (l ++ es)
+        (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+  obtain ⟨es, rel', atTime, onTime, events, evOk⟩ :=
+    observe_closed_port_reset clock proto dg related atClock view networkEq selected wire
+      sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
+  let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key).clock l clock)
+    ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none
+  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  obtain ⟨reads', rows1, nb1, due1⟩ := witness_of_non_conn_ev clock clock (.host he) he related
+    effective rfl (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
+    (fun _ _ _ bad => by unfold he at bad; cases bad) hreads hrows hnb hdue (evOk cs hreads hrows)
+  obtain ⟨rows2, nb2, due2⟩ := witness_of_rows_clock_rep (s0 := { s with owed := owed })
+    (s := { s with clock := clock }) rfl atClock rfl (fun _ => rfl) rows1 nb1 due1
+  subst events
+  exact ⟨[.host he], ⟨rel', rfl, fun _ => rfl, reads', rows2, nb2, due2⟩, atTime, onTime⟩
 
 /-! ## `LISTEN` unmatched / non-SYN / full-queue / rejected zero-MSS SYN arrivals -/
 
@@ -1875,6 +1924,76 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
       unsent_progress := fun _ _ hft => False.elim (noPair hft)
       pending_report_pullable := fun inc ha => hinv.pending_report_pullable inc ((hact_iff inc).mp ha) }
+
+/-- `observe_listener_ignored_segment` at a named witness `cs`: the listener that ignores
+the segment keeps the witness `cs`, and its row only moves its clock, so the records step
+keeps every record (`recordsInv_gone` at the listener's slot, which has no four-tuple). It
+reads the event, the relation before the row write and the event's check from
+`observe_listener_ignored_segment`'s last conjunct. -/
+theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv}
+    {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {arr : HostForm.Arriving}
+    (related : TcpTopRel mem laws config key s l h)
+    (atClock : s.clock = clock)
+    (selected : SlotSome mem s index row) (listens : row.state = .Listen)
+    (mutate : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows index = ok (some row, back))
+    (networkEq : network_of src dst = ok (some net))
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index))
+    (pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
+    (localAddress : arr.s.ip.localAddress = arr.destination)
+    (accepted : arr.Accepted)
+    (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
+    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore)
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment arr.source arr.destination arr.s))
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    let form := tcpHostForm config.receive_bytes key
+    let final := { s with
+      rows := back (some { row with now := clock })
+      reports_owed := row.reports.pending || s.reports_owed }
+    ∃ es, TcpTopRel mem laws config key final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
+      RecordsStep mem laws config key s cs final (l ++ es) := by
+  obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
+    observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
+      networkEq find pair localAddress accepted eligible ignored below
+  let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key).clock l clock)
+    (slotRecordId index row) arr none
+  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  obtain ⟨reads1, rows1, nb1, due1⟩ := witness_of_non_conn_ev clock clock (.host he) he related
+    effective rfl (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
+    (fun _ _ _ bad => by unfold he at bad; cases bad) hreads hrows hnb hdue (evOk cs hreads hrows)
+  obtain ⟨rows2, nb2, due2⟩ := witness_of_rows_clock_rep (s0 := s) (s := { s with clock := clock })
+    rfl atClock rfl (fun _ => rfl) rows1 nb1 due1
+  subst events
+  have reports : (row.reports.pending || s.reports_owed) = s.reports_owed := by
+    cases hostReports : s.reports_owed
+    · rw [related.host_queue.reports_owed_sound hostReports index row selected]
+      rfl
+    · exact Bool.or_true _
+  obtain ⟨sameCount, rowsRead⟩ := laws.rows.2.1 s.rows index row back mutate { row with now := clock }
+  have other : ∀ j, j ≠ index → mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+      (back (some { row with now := clock })) j = mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
+    fun j ne => by rw [rowsRead j, ite_eq_right ne]
+  have atRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some { row with now := clock })) index =
+      ok (some { row with now := clock }) := by
+    rw [rowsRead index, ite_eq_left rfl]
+  obtain ⟨-, rows3, nb3, due3⟩ := replace_listen_row_now_with (s := s) (s_b := s)
+    (s_a := { s with
+      rows := back (some { row with now := clock })
+      reports_owed := row.reports.pending || s.reports_owed })
+    index clock row listens rfl rfl rfl rfl rfl reports rfl rfl rfl atClock atClock sameCount rfl
+    other atRow selected mid reads1 rows2 nb2 due2
+  refine ⟨[.host he], rel', atTime, onTime, cs, reads1, rows3, nb3, due3, fun hold => ?_⟩
+  exact recordsInv_gone hold sameCount other selected atRow
+    (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
 /-- `arrive_listen_reset_full` at a named witness `cs`. -/
 theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
