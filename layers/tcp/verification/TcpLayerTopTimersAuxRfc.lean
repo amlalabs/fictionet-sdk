@@ -1027,6 +1027,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
           · have hji := lt_of_inResponse hir
             exact Or.inr ⟨j, tc, by rwa [inResponse_append_of_lt tr [e] hilt],
               by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
+        | abandoned n =>
+          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+          have hji := lt_of_inResponse hir
+          exact ⟨j, x, m, by rwa [inResponse_append_of_lt tr [e] hilt],
+            by rwa [List.getElem?_append_left (by omega)], hact, hrstq,
+            by rwa [List.take_append_of_le_length (by omega)],
+            by rwa [List.take_append_of_le_length (by omega)]⟩
       · have hieq : i = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
         subst hieq

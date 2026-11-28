@@ -151,6 +151,7 @@ def tcpReportOf : fictionet_interface_streams.tcp.TcpReport → Report
   | .Icmp ipv6 kind code => .icmp ipv6 kind.val code.val
   | .ExcessiveRetransmission => .excessiveRetransmission
   | .Urgent remaining => .urgent remaining.val
+  | .Abandoned octets => .abandoned octets.val
 
 /-- Whether a translated `TcpError` matches an `rfc/tcp` `CallError`. -/
 def tcpErrorMatches : fictionet_interface_streams.tcp.TcpError → CallError → Prop

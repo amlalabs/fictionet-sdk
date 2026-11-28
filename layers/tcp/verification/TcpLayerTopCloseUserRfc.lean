@@ -1302,6 +1302,13 @@ theorem endpoint_snoc_user_or_abort_close
         · have hji := lt_of_inResponse' hir
           exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
+      | abandoned n =>
+        obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+        have hji := lt_of_inResponse' hir
+        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+          by rwa [take_snoc_le tr e (by omega)],
+          by rwa [take_snoc_le tr e (by omega)]⟩
     · exact timestampOfferOk_snoc (fun x m h => absurd h (hne_sent x m))
         (fun x m h => absurd h (hne_recv x m)) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv

@@ -2324,6 +2324,13 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         · have hji := lt_of_inResponse hir
           exact Or.inr ⟨j, tc, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
             by rwa [List.getElem?_append_left (by omega)], by rwa [List.take_append_of_le_length (by omega)]⟩
+      | abandoned n =>
+        obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+        have hji := lt_of_inResponse hir
+        exact ⟨j, x, m, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hilt],
+          by rwa [List.getElem?_append_left (by omega)], hact, hrstq,
+          by rwa [List.take_append_of_le_length (by omega)],
+          by rwa [List.take_append_of_le_length (by omega)]⟩
     · exact timestampOfferOk_snoc (fun x m same => (hne_sent x m same).elim)
         (fun x m same => (hne_recv x m same).elim) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
