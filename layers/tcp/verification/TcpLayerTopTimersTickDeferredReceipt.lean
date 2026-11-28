@@ -3824,10 +3824,11 @@ private theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (in
   case stall =>
     refine ⟨by rw [hproj, sndState_cw]; rfl, ?_⟩
     intro y outstandingY
-    obtain ⟨_, stall, probes, _⟩ :=
+    obtain ⟨_, stall, _, _⟩ :=
       stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
         (fun _ member => stallQuiet_of_backoff member) outstandingY
-    exact ⟨stall, probes, fun k same =>
+    exact ⟨stall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same =>
       sameStall_append inc.agreed _ es y k (fun _ member => backoff_nonTxRx member) same⟩
   case pfx => exact ⟨es, rfl⟩
   case pathRoom =>

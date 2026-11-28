@@ -2663,7 +2663,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
           r2,
-          fun hw0 => by rw [hinc'_ent, probeTransmissions_snoc_icmp _ _ _ _ _ hout]; exact r3 hw0,
+          fun hw0 => by
+            rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h) (by intro _ _ _ h; cases h) (by intro _ _ h; cases h)
+              (probeTransmissions_snoc_icmp _ _ _ _ _ hout)]
+            exact r3 hw0,
           fun hr1 hron => by
             rw [hinc'_ent] at hron ⊢
             have hron0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
@@ -3665,7 +3668,12 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_append2_icmp_report _ _ _ _ _ _ hout]; exact r1,
           r2,
-          fun hw0 => by rw [hinc'_ent, probeTransmissions_append2_icmp_report _ _ _ _ _ _ hout]; exact r3 hw0,
+          fun hw0 => by
+            rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
+              ⟨by intro _ _ h; cases h, by intro _ _ _ h; cases h, by intro _ _ h; cases h⟩
+              ⟨by intro _ _ h; cases h, by intro _ _ _ h; cases h, by intro _ _ h; cases h⟩
+              (probeTransmissions_append2_icmp_report _ _ _ _ _ _ hout)]
+            exact r3 hw0,
           fun hr1 hron => by
             rw [hinc'_ent] at hron ⊢
             have hron0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
@@ -4778,7 +4786,12 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
         refine ⟨by rw [hinc'_ent, stalledSince_append2_icmp_cong _ _ _ _ _ _ hout]; exact r1,
           r2,
-          fun hw0 => by rw [hinc'_ent, probeTransmissions_append2_icmp_cong _ _ _ _ _ _ hout]; exact r3 hw0,
+          fun hw0 => by
+            rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
+              ⟨by intro _ _ h; cases h, by intro _ _ _ h; cases h, by intro _ _ h; cases h⟩
+              ⟨by intro _ _ h; cases h, by intro _ _ _ h; cases h, by intro _ _ h; cases h⟩
+              (probeTransmissions_append2_icmp_cong _ _ _ _ _ _ hout)]
+            exact r3 hw0,
           fun hr1 hron => by
             rw [hinc'_ent] at hron ⊢
             have hron0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
