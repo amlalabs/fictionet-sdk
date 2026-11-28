@@ -624,6 +624,12 @@ private theorem rowRecovery_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc
     rw [hst] at four
     rw [hlastSend]
     exact h.last_send_sync four
+  karn_after := fun four hstamps hk => by
+    rw [hst] at four
+    rw [hag] at hstamps
+    rw [hkarn] at hk ⊢
+    rw [hsend]
+    exact h.karn_after four hstamps hk
 
 private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : SynSentFresh row inc)
