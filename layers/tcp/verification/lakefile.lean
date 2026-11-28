@@ -301,6 +301,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowPeerFinSynAcked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRest
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoReplies
+@[default_target] lean_lib TcpLayerTopCloseArriveLastSend
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTiming
 @[default_target] lean_lib TcpLayerTopRowSynUnacked
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoSyn
