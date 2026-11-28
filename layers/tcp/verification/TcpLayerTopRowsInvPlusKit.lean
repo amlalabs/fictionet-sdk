@@ -235,8 +235,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => rxs (proj tr))
       (fun tr e q => rxs_snoc_quiet tr e q) _ es quiet
   have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by
-    unfold passiveOpen ourSyns
-    rw [htx]
+    unfold passiveOpen peerSyn
+    rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [congestion]) sendCold.limited
