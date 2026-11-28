@@ -183,7 +183,7 @@ theorem crossing_spec_sound {B E : Type}
   let ag : conn.Agreed := if CrossingEcnSetup c2 seg.flags then
     { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
   let cg := { c2.incarnation.congestion with recovery :=
-    if c1.incarnation.congestion.recovery = .Timeout then .Timeout
+    if c1.incarnation.congestion.recovery = congestion.Recovery.Timeout then congestion.Recovery.Timeout
     else c2.incarnation.congestion.recovery }
   let x3 : conn.Conn B E :=
     { c2 with incarnation := { c2.incarnation with agreed := ag, congestion := cg } }
@@ -210,7 +210,8 @@ theorem crossing_spec_sound {B E : Type}
     unfold arrive.Conn.arrive_syn_sent
     simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
       ↓reduceIte, hheard, lift, hirs, hnxt]
-    simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair]
+    rw [TcpLayerArrive.syn_recovery_readback c1.incarnation.congestion.recovery,
+      bind_ok, uncurry_apply_pair]
     rw [hagree, bind_ok, TcpLayerArrive.crossing_recovery_readback, bind_ok]
     simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
     obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩

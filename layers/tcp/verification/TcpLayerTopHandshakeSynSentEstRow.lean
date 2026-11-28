@@ -130,7 +130,8 @@ theorem arrive_syn_sent_synAck_steps {B E : Type}
   obtain ⟨heardRow, hheard, h⟩ := bind_ok_inv h
   obtain ⟨irs, hirs, h⟩ := bind_ok_inv h
   obtain ⟨nxt, hnxt, h⟩ := bind_ok_inv h
-  simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at h
+  rw [TcpLayerArrive.syn_recovery_readback heardRow.incarnation.congestion.recovery,
+    bind_ok, uncurry_apply_pair] at h
   obtain ⟨agreedRow, hagree, h⟩ := bind_ok_inv h
   simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
   obtain ⟨⟨e, en⟩, hpair, h⟩ := bind_ok_inv h
@@ -708,7 +709,8 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
   refine (bind_eq_of_ok hheard).trans ?_
   refine (bind_eq_of_ok hirs).trans ?_
   refine (bind_eq_of_ok hnxt).trans ?_
-  simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair]
+  rw [TcpLayerArrive.syn_recovery_readback heardRow.incarnation.congestion.recovery,
+    bind_ok, uncurry_apply_pair]
   refine (bind_eq_of_ok hagree).trans ?_
   simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
   refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
