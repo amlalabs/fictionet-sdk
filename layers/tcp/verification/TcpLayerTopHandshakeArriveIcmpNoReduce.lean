@@ -1637,6 +1637,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
+      (fun old => TcpLayerTopRowReads.shiftOff_of_same old (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]))
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

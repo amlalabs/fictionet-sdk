@@ -3384,7 +3384,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  obtain ⟨acceptedFacts, _, _, _, _⟩ :=
+  obtain ⟨acceptedFacts, _, _, _, _, hshiftOff⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3425,7 +3425,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       reopened_settled := reopenedSettled_of_not_awaited notAwaited
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
-      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega) }
+      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
+      shift_off := fun _ _ off => hshiftOff off }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}

@@ -194,6 +194,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
             (fun tr e q => tsState_snoc_quiet_entry inc.agreed tr e q) _ es quiet)
         (by unfold ourSyns; rw [htx]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old state (by rw [send]) (by rw [send]))
+      (fun old => TcpLayerTopRowReads.shiftOff_of_agreed old state agreedRow)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)

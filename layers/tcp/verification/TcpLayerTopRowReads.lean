@@ -168,6 +168,16 @@ a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
 def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
 
+/-- A row past SYN-SENT without window scaling has send shift zero (RFC 7323
+section 2.2: with no Window Scale option on both SYNs the shift is zero). Every
+native write sets the two together: `agree` (on with the peer's shift, or off
+with zero), `crossing_syn_ack` (on with the peer's shift), the reset of a reused
+row and `Incarnation::EMPTY` (off with zero); the restore of a saved incarnation
+puts back a pair that held. -/
+def ShiftOff {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.state ≠ .SynSent →
+    row.agreed.scaling = .Off → row.agreed.send_shift.val = 0
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -196,6 +206,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
+  shift_off : ShiftOff row
 
 section
 variable {Bf Rn : Type}
@@ -224,6 +235,44 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  shift_off four := absurd four h
+
+/-! ## `shift_off` -/
+
+theorem shiftOff_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    ShiftOff row := fun four => absurd four h
+
+theorem shiftOff_of_zero {row : conn.Conn Bf Rn} (h : row.agreed.send_shift.val = 0) :
+    ShiftOff row := fun _ _ _ => h
+
+theorem shiftOff_of_synSent {row : conn.Conn Bf Rn} (h : row.state = .SynSent) :
+    ShiftOff row := fun _ ns => absurd h ns
+
+/-- A step that keeps the state, the scaling flag and the send shift keeps
+`shift_off`. -/
+theorem shiftOff_of_same {row row' : conn.Conn Bf Rn} (old : ShiftOff row)
+    (state : row'.state = row.state)
+    (scaling : row'.agreed.scaling = row.agreed.scaling)
+    (shift : row'.agreed.send_shift = row.agreed.send_shift) : ShiftOff row' := by
+  intro f ns off
+  rw [shift]
+  rw [state] at f ns
+  exact old f ns (scaling.symm.trans off)
+
+/-- A step that keeps the agreed options and the state keeps `shift_off`. -/
+theorem shiftOff_of_agreed {row row' : conn.Conn Bf Rn} (old : ShiftOff row)
+    (state : row'.state = row.state) (agreed : row'.agreed = row.agreed) : ShiftOff row' :=
+  shiftOff_of_same old state (by rw [agreed]) (by rw [agreed])
+
+/-- **The FIN-WAIT-1 row of a simultaneous open whose SYN is not yet acknowledged**
+(SND.UNA = ISS) without window scaling has send shift zero: the agreement at the
+crossing SYN set them together (RFC 7323 section 2.2), and nothing after changes
+them apart. -/
+theorem finWait1_una_iss_send_shift_off_of_reads {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : RowReads row inc) (fw1 : row.state = .FinWait1)
+    (_una : row.send.una = row.send.iss) (off : row.agreed.scaling = .Off) :
+    row.agreed.send_shift.val = 0 :=
+  reads.shift_off (by rw [fw1]; trivial) (by rw [fw1]; exact conn.State.noConfusion) off
 
 /-! ## `synrecv_max` -/
 
@@ -817,7 +866,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (reopened : ReopenedSettled row → ReopenedSettled row')
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row') :
+    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
+    (shiftOff : ShiftOff row → ShiftOff row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -838,12 +888,14 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
+  shift_off := shiftOff old.shift_off
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads
 #print axioms TcpLayerTopRowReads.awaitedFresh_of_same
 #print axioms TcpLayerTopRowReads.unsentWnd_of_same
 #print axioms TcpLayerTopRowReads.unsentCrossing_of_same
