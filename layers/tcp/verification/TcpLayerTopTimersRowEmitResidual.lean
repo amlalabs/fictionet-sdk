@@ -5861,7 +5861,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hmay hnotred hc
     have hnotim0 : ∀ j, i < j → j < (entries inc.log).length →
         ∀ e', (entries inc.log)[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True := by
+          e'.ecnHoldExpiry? = none := by
       intro j hij hjl e' he'
       exact hnotim j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact he')
     obtain ⟨hth0, hle0⟩ := c9 (hntw_imp hntw') i x m hi hproc hece hmay hnotred c hc hcwnd hnotim0

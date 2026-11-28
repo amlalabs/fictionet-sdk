@@ -283,7 +283,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
         rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
         rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         rw [rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]
         exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'

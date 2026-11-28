@@ -454,7 +454,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr _ (by omega)] at hecn hred hcn
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
       have hle := hEceTim.2 i x m hi hact hece hecn hred c hcn hcwnd k tk hik hk hmid'
       have hipre := hlt_pre i (.received x m) hilt hi (by intro h; cases h)
@@ -1405,7 +1405,7 @@ private theorem endpoint_snoc_close_early_core
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hklt] at hk
       rw [take_snoc_le tr e (by omega)] at hecn hred hcn
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
       have hle := hEceTim.2 i x m hi hact hece hecn hred c hcn hcwnd k tk hik hk hmid'
       unfold rtoAtReaction at hle ⊢

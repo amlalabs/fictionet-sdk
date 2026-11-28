@@ -261,7 +261,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
   | .r2ToListen =>
       (userTimeoutExpiredAt a tr t = false ∧
@@ -277,7 +277,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))) ∧
       phase a (proj tr) = .synReceived ∧
       passiveOpen (proj tr) = true
@@ -766,7 +766,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .timerExpired _ => False | _ => True) :=
+              (e'.ecnHoldExpiry? = none) :=
             fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
           exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
         · cases kind with

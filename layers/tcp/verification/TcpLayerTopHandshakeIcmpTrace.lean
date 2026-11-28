@@ -581,7 +581,7 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
         rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hklt] at hk
         rw [take_append2_le tr e1 e2 (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_append2_lt (by omega)])
         rw [rtoAtReaction_append2_nonReaction cfg.rto a tr e1 e2 hnr1 hilt]
         exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
