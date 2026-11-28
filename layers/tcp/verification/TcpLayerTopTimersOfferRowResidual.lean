@@ -1792,9 +1792,9 @@ theorem seat_iss_zero_urgent_preserves_urgent_sync
       seated.incarnation.send.iss = start ∧
       seated.incarnation.send_cold.urgent_active = false ∧
       RowMatchesInc lwB lwE l nm seated inc := by
-  clear hDue
-  obtain ⟨row1, hsend, _, hst1, hsend1, hurgent1, empty, ecn⟩ :=
+  obtain ⟨row1, hsend, isn, hst1, hsend1, hurgent1, empty, ecn⟩ :=
     send_written_urgent_zero_inactive_frame bR bM eR eM lwB row hRing hEmpty hFin hSynSent
+  have _ : row1.incarnation.isn = .Due := isn.trans hDue
   have hi_val : (core.convert.num.FromU64U32.from iss).val = iss.val := rfl
   have hcyc_val : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
