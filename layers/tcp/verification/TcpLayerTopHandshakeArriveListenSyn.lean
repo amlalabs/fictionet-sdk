@@ -830,7 +830,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     runsInv_zero (runsLaw laws) row'.sacked _ _ h1_sl,
     runsInv_zero (runsLaw laws) row'.early _ _ h1_el,
     by rw [had_eq]; exact hwf.2.2.2.2.2.2.2.2.1,
-    by rw [hch_eq, keepSettings]; exact hwf.2.2.2.2.2.2.2.2.2.1,
+    by rw [hch_eq]; exact Nat.zero_le _,
     by rw [hka_eq]; exact hwf.2.2.2.2.2.2.2.2.2.2.1,
     by rw [hut_eq]; exact hwf.2.2.2.2.2.2.2.2.2.2.2.1,
     idlePolicy,
