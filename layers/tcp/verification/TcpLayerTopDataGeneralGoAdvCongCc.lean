@@ -2544,7 +2544,7 @@ theorem adv_cong_sync_of_ack_view_ece (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     (by have := env.flight_le; omega) hk'
   refine adv_cong_sync_quiet hm hft hestL hact hack hnew hnf
     (by rw [hcg']; exact frame.1) (by rw [hcg']) (by rw [hcg']; exact frame.2.1)
-    (by rw [vcong]; exact quiet) (by rw [hcg']; exact frame.2.2.2.2.2)
+    (by rw [vcong]; exact quiet) (by rw [hcg']; exact frame.2.2.2.2.2.1)
     (Or.inr (by rw [hcg']; exact frame.2.2.2.2.1)) (by rw [hcg']; exact round)
     (by rw [vsend, una2']; exact hadv)
     (by rw [vsend, una2']; exact huna') (by rw [vsend, una2']; exact range.2)
