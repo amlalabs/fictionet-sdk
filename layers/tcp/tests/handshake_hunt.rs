@@ -1327,6 +1327,62 @@ fn only_the_first_crossed_syn_ack_negotiates() {
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
 }
 
+/// RFC 3168 section 6.1.1: a host that received a non-ECN-setup SYN-ACK
+/// SHOULD NOT set ECT on data packets. Our ECN-setup SYN crosses the
+/// peer's ECN-setup SYN, which turns ECN on; the peer's crossing SYN,ACK
+/// then turns it back off unless it too is ECN-setup (ECE set, CWR clear).
+#[test]
+fn non_ecn_setup_crossed_syn_ack_turns_ecn_off() {
+    let ece = fictionet_layer_tcp::ECE;
+    let cwr = fictionet_layer_tcp::CWR;
+    for (syn_ack_flags, on) in [(0, false), (ece | cwr, false), (cwr, false), (ece, true)] {
+        let mut a = made(1, 4 * 65536, 7);
+        a.connect(0, a_ends(), 0).unwrap();
+        a.rows[0].set_ecn(true);
+        let got = drain(&mut a, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0.fields.flags & (ece | cwr), ece | cwr);
+        let iss = got[0].0.fields.sequence;
+        let irs = 5000;
+        let syn = bytes_of(
+            &B_TO_A,
+            &from_b(irs, 0, F_SYN | ece | cwr, Summary::absent()),
+            &[],
+        );
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+        assert_eq!(
+            a.rows[0].incarnation.agreed.ecn,
+            fictionet_layer_tcp::Ecn::On
+        );
+        let syn_ack = bytes_of(
+            &B_TO_A,
+            &from_b(
+                irs,
+                iss.wrapping_add(1),
+                F_SYN | F_ACK | syn_ack_flags,
+                Summary::absent(),
+            ),
+            &[],
+        );
+        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+        let row = &a.rows[0].incarnation;
+        assert_eq!(row.state, State::SynReceived);
+        assert_eq!(
+            row.agreed.ecn,
+            if on {
+                fictionet_layer_tcp::Ecn::On
+            } else {
+                fictionet_layer_tcp::Ecn::Off
+            },
+            "SYN,ACK flags {syn_ack_flags:#x}",
+        );
+        if !on {
+            assert!(!row.ecn.ece_owed);
+        }
+    }
+}
+
 /// RFC 7323 section 3.2: Timestamps are on only when both SYNs carried
 /// TSopt. A SET Timestamps in the crossing SYN-RECEIVED, after this end's
 /// SYN has gone, changes the next handshake only: the crossed SYN,ACK is
