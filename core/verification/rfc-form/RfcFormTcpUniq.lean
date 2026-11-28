@@ -721,6 +721,10 @@ theorem established_false_of_txs_nil (a : Agreed) (p : List Event) (h : txs p = 
   unfold established
   rw [(sndState_synAcked_of_txs_nil a p h).2, Bool.and_false]
 
+theorem ourFinSeq_isSome_false_of_txs_nil (p : List Event) (h : txs p = []) :
+    (ourFinSeq p).isSome = false := by
+  unfold ourFinSeq; rw [h]; rfl
+
 theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net₁ net₂ : Network} {tolPpm : Nat} {a₁ a₂ : Agreed} {p₁ p₂ ext_p : List Event}
     (hv1 : ValidTraceUntimed cfgOf secret net₁ tolPpm a₁ p₁)
@@ -785,9 +789,9 @@ theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
               { next := y₂.seg.header.seq + 1, queued := y₂.d.queued, fin := none, finDone := false },
               ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
             · simp [receiveStep, receiveArrival, ht1, hf1, he1', hq1, receiveState, withPrefix,
-                withPrefixAux]
+                withPrefixAux, ourFinSeq_isSome_false_of_txs_nil [] rfl]
             · simp [receiveStep, receiveArrival, ht2, hf2, he2', receiveState, withPrefix,
-                withPrefixAux]
+                withPrefixAux, ourFinSeq_isSome_false_of_txs_nil [] rfl]
             · simp [hseg]
         · have heeq : e1 = e2 := by
             have := hrel.getElem?_pos (i := k) (by omega)
@@ -805,7 +809,8 @@ theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
             cases e1 with
             | received r =>
               simp only [receiveStep, receiveArrival]
-              rw [receivePositions_congr r hps (ourSyns_protoRel hrelk) hsa, hest]
+              rw [receivePositions_congr r hps (ourSyns_protoRel hrelk) hsa, hest, hps,
+                ourFinSeq_protoRel hrelk]
             | _ => rfl
           · cases e1 with
             | sent t =>
@@ -838,10 +843,15 @@ theorem receiveState_rel {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
                 established_false_of_txs_nil a₁ _ htx'
               have he2' : established a₂ (p₂.take k ++ [.received r]) = false := by
                 rw [← hest]; exact he1'
+              have hof1 : (ourFinSeq (p₁.take k)).isSome = false :=
+                ourFinSeq_isSome_false_of_txs_nil _ htx
+              have hof2 : (ourFinSeq (p₂.take k)).isSome = false := by
+                rw [← ourFinSeq_protoRel hrelk]; exact hof1
               left
               rw [receiveState_snoc, receiveState_snoc]
               simp only [receiveStep, receiveArrival, hq1, hq2, hfd1, hfd2, hfin1, hfin2, hnext,
-                he1', he2', receivePositions_congr r hps (ourSyns_protoRel hrelk) hsa, Option.getD_some,
+                he1', he2', hof1, hof2, Bool.and_false, Bool.or_false,
+                receivePositions_congr r hps (ourSyns_protoRel hrelk) hsa, Option.getD_some,
                 Bool.false_eq_true, ↓reduceIte, Option.map_some]
               cases ht : r.taken <;> simp [hnext, hfin1, hfin2, hfd1, hfd2]
             | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
@@ -872,12 +882,14 @@ theorem needsAck_and_acksRx_eq {Secret : Type} {cfgOf : Secret → LocalConfig} 
     refine ⟨?_, ?_⟩
     · have hest : established a₁ [.received r] = false := established_false_of_txs_nil a₁ _ rfl
       simp only [List.take_zero, needsAck, receiveState, withPrefix, withPrefixAux, List.foldl_nil,
-        receiveArrival, List.nil_append, hest]
+        receiveArrival, List.nil_append, hest, ourFinSeq_isSome_false_of_txs_nil [] rfl,
+        Bool.and_false, Bool.or_false]
       cases ht : r.taken <;> simp [lt32_irrefl]
     · intro r2 _
       have hest : established a₂ [.received r2] = false := established_false_of_txs_nil a₂ _ rfl
       simp only [List.take_zero, needsAck, receiveState, withPrefix, withPrefixAux, List.foldl_nil,
-        receiveArrival, List.nil_append, hest]
+        receiveArrival, List.nil_append, hest, ourFinSeq_isSome_false_of_txs_nil [] rfl,
+        Bool.and_false, Bool.or_false]
       cases ht : r2.taken <;> simp [lt32_irrefl]
   · intro hipos
     have hi2 : (p₂ ++ ext_p)[i]? = some (.received r) := by
@@ -895,7 +907,8 @@ theorem needsAck_and_acksRx_eq {Secret : Type} {cfgOf : Secret → LocalConfig} 
           receiveArrival a₂ (p₂.take i) (receiveState a₂ (p₂.take i)) r := by
         rw [heq]
         unfold receiveArrival
-        rw [receivePositions_congr r hps (ourSyns_protoRel hrel_i) hsa, hest]
+        rw [receivePositions_congr r hps (ourSyns_protoRel hrel_i) hsa, hest, hps,
+          ourFinSeq_protoRel hrel_i]
       refine ⟨?_, fun _ tx => ?_⟩
       · unfold needsAck; rw [harr, heq]
       · unfold acksRx; rw [harr]
@@ -905,13 +918,17 @@ theorem needsAck_and_acksRx_eq {Secret : Type} {cfgOf : Secret → LocalConfig} 
         established_false_of_txs_nil a₁ _ htx'
       have he2' : established a₂ (p₂.take i ++ [.received r]) = false := by
         rw [← hest]; exact he1'
+      have hof1 : (ourFinSeq (p₁.take i)).isSome = false :=
+        ourFinSeq_isSome_false_of_txs_nil _ htx
+      have hof2 : (ourFinSeq (p₂.take i)).isSome = false := by
+        rw [← ourFinSeq_protoRel hrel_i]; exact hof1
       have hn1 : needsAck a₁ (p₁.take i) r = false := by
         unfold needsAck receiveArrival
-        rw [hq1, he1']
+        rw [hq1, he1', hof1]
         cases ht : r.taken <;> simp [hfd1, Option.getD_some, lt32_irrefl]
       have hn2 : needsAck a₂ (p₂.take i) r = false := by
         unfold needsAck receiveArrival
-        rw [hq2, he2']
+        rw [hq2, he2', hof2]
         cases ht : r.taken <;> simp [hfd2, Option.getD_some, lt32_irrefl]
       exact ⟨by rw [hn1, hn2], fun h => by rw [hn1] at h; cases h⟩
 
