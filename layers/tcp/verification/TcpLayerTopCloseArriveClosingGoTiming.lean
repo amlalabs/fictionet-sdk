@@ -955,7 +955,7 @@ ACK the run restarts SND.UNA's stall clock at now, clears the R1 advice, with
 idle on sets the outstanding time, and with the send window zero clears the
 probe time (`AckAdvancingTimers`); the row stays out of TIME-WAIT, as the ACK
 stops short of SND.MAX and our FIN is just below it (`hfin_flight`,
-`TcpLayerTopCloseArriveClosingGoRest.close_fin_flight`). A full ACK leaves
+`TcpLayerTopDataGeneralGoTakesText.close_fin_flight`). A full ACK leaves
 nothing outstanding. -/
 theorem close_go_retrans_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
