@@ -637,6 +637,155 @@ private theorem row_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
   unfold Tcp.row_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
 
+private theorem listen_syn_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
+    (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
+    Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
+      Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
+  unfold Tcp.listen_syn_would_owe_reset
+  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
+
+private theorem has_listen_conflict_loop_equiv {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
+    (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
+    Tcp.has_listen_conflict_loop mem a.rows at_ port bound count 0#usize =
+      Tcp.has_listen_conflict_loop mem b.rows at_ port bound count 0#usize := by
+  have ha : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j = ok o := by
+    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 a.rows j; exact ⟨o, hr⟩
+  have hb : ∀ j : Usize, ∃ o, mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j = ok o := by
+    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 b.rows j; exact ⟨o, hr⟩
+  obtain ⟨va, hva, hiffa⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
+    mem a.rows at_ port bound count ha count.val 0#usize (by omega)
+  obtain ⟨vb, hvb, hiffb⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
+    mem b.rows at_ port bound count hb count.val 0#usize (by omega)
+  rw [hva, hvb]
+  congr 1
+  have hiff : va = true ↔ vb = true := by
+    rw [hiffa, hiffb]
+    unfold TcpLayerTopHandshakeSynRecvSettle.ConflictFrom
+    simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2]
+  cases va <;> cases vb <;> simp_all
+
+private theorem settle_listen_equiv {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    {a b b' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {closed : Bool}
+    (hobs : TcpRowsEquiv mem a b)
+    (hset : Tcp.settle_listen mem b at_ = ok (closed, b')) :
+    ∃ a', Tcp.settle_listen mem a at_ = ok (closed, a') ∧ TcpRowsEquiv mem a' b' := by
+  unfold Tcp.settle_listen at hset ⊢
+  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
+  obtain ⟨o, ho, hset⟩ := bind_ok_inv hset
+  rw [ho, bind_ok]
+  cases o with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hset)
+    exact ⟨a, rfl, hobs⟩
+  | some row =>
+    dsimp only at hset ⊢
+    obtain ⟨cfl, hcfl, hbr⟩ := bind_ok_inv hset
+    have hcflA : Tcp.has_listen_conflict mem a at_ row.incarnation.ends.local_port row.bound = ok cfl := by
+      unfold Tcp.has_listen_conflict at hcfl ⊢
+      obtain ⟨cnt, hcnt, hloop⟩ := bind_ok_inv hcfl
+      rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, bind_ok]
+      rw [has_listen_conflict_loop_equiv laws hobs at_ row.incarnation.ends.local_port row.bound cnt]
+      exact hloop
+    rw [hcflA, bind_ok]
+    cases cfl with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hbr ⊢
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
+      exact ⟨a, rfl, hobs⟩
+    | true =>
+      simp only [↓reduceIte] at hbr ⊢
+      obtain ⟨⟨ob, backb⟩, hmutb, hbr⟩ := bind_ok_inv hbr
+      simp only [uncurry_apply_pair] at hbr
+      obtain ⟨oa, backa, hrda, hmuta⟩ := laws.rows.1 a.rows at_
+      have hoa_eq : oa = ob := by
+        obtain ⟨ob', _, hrdb, hmutb'⟩ := laws.rows.1 b.rows at_
+        rw [hmutb] at hmutb'
+        have h1 : ob' = ob := (Prod.mk.inj (ok_inj hmutb')).1.symm
+        have h2 := hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_
+        rw [hrda, hrdb, h1] at h2
+        exact ok_inj h2
+      subst hoa_eq
+      rw [hmuta, bind_ok]; simp only [uncurry_apply_pair]
+      cases oa with
+      | none =>
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
+        have hba : backa none = a.rows := laws.rows.2.2.2 a.rows at_ backa hmuta
+        have hbb : backb none = b.rows := laws.rows.2.2.2 b.rows at_ backb hmutb
+        refine ⟨{ a with rows := backa none }, rfl, ?_⟩
+        rw [hba, hbb]; exact hobs
+      | some row1 =>
+        dsimp only at hbr ⊢
+        obtain ⟨row2, hcl, hbr⟩ := bind_ok_inv hbr
+        rw [hcl, bind_ok]
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
+        obtain ⟨hca, hra⟩ := laws.rows.2.1 a.rows at_ row1 backa hmuta row2
+        obtain ⟨hcb, hrb⟩ := laws.rows.2.1 b.rows at_ row1 backb hmutb row2
+        refine ⟨{ a with rows := backa (some row2) }, rfl, tcpRowsEquiv_with_rows hobs
+          (hca.trans (hobs.2.2.2.2.2.2.2.2.2.2.2.2.1.trans hcb.symm)) fun j => ?_⟩
+        rw [hra j, hrb j]
+        split
+        · rfl
+        · exact hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 j
+
+private theorem owe_with_ts_equiv {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {a b b' : Tcp M Bf Rn Rw Ow}
+    (hobs : TcpRowsEquiv mem a b)
+    (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
+    (ts_p : Bool) (ts_v ts_e : U32)
+    (howe : Tcp.owe_with_ts mem b ends reply tos hop ts_p ts_v ts_e = ok b') :
+    ∃ a', Tcp.owe_with_ts mem a ends reply tos hop ts_p ts_v ts_e = ok a' ∧
+      TcpRowsEquiv mem a' b' := by
+  obtain ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩ := hobs
+  unfold Tcp.owe_with_ts at howe ⊢
+  obtain ⟨⟨places, back⟩, hasm, howe⟩ := bind_ok_inv howe
+  rw [hoved, hasm, bind_ok]; simp only [uncurry_apply_pair] at howe ⊢
+  have hfull_iff : a.owed_len >= Slice.len places ↔ b.owed_len >= Slice.len places := by rw [hlen]
+  by_cases hfull : b.owed_len >= Slice.len places
+  · have hfullA : a.owed_len >= Slice.len places := hfull_iff.mpr hfull
+    simp only [hfull, ↓reduceIte] at howe
+    simp only [hfullA, ↓reduceIte]
+    obtain rfl := ok_inj howe
+    exact ⟨{ a with owed := back places }, rfl,
+      ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩⟩
+  · have hfullA : ¬ (a.owed_len >= Slice.len places) := mt hfull_iff.mp hfull
+    simp only [hfull, ↓reduceIte] at howe
+    simp only [hfullA, ↓reduceIte]
+    cases reply with
+    | None =>
+      dsimp only at howe ⊢
+      obtain rfl := ok_inj howe
+      exact ⟨{ a with owed := back places }, rfl,
+        ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩⟩
+    | Reset seq =>
+      dsimp only at howe ⊢
+      obtain ⟨at0, hat0, howe⟩ := bind_ok_inv howe
+      obtain ⟨at1, hat1, howe⟩ := bind_ok_inv howe
+      obtain ⟨places1, hpl1, howe⟩ := bind_ok_inv howe
+      obtain ⟨len1, hlen1, howe⟩ := bind_ok_inv howe
+      obtain rfl := ok_inj howe
+      have hat0' : a.owed_start + a.owed_len = ok at0 := by rw [hstart, hlen]; exact hat0
+      have hlen1' : a.owed_len + 1#usize = ok len1 := by rw [hlen]; exact hlen1
+      rw [hat0', bind_ok, hat1, bind_ok, hpl1, bind_ok, hlen1', bind_ok]
+      exact ⟨{ a with owed := back places1, owed_len := len1 }, rfl,
+        ⟨rfl, hstart, rfl, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩⟩
+    | ResetAck ack =>
+      dsimp only at howe ⊢
+      obtain ⟨fl, hfl, howe⟩ := bind_ok_inv howe
+      obtain ⟨at0, hat0, howe⟩ := bind_ok_inv howe
+      obtain ⟨at1, hat1, howe⟩ := bind_ok_inv howe
+      obtain ⟨places1, hpl1, howe⟩ := bind_ok_inv howe
+      obtain ⟨len1, hlen1, howe⟩ := bind_ok_inv howe
+      obtain rfl := ok_inj howe
+      have hat0' : a.owed_start + a.owed_len = ok at0 := by rw [hstart, hlen]; exact hat0
+      have hlen1' : a.owed_len + 1#usize = ok len1 := by rw [hlen]; exact hlen1
+      rw [hfl, bind_ok, hat0', bind_ok, hat1, bind_ok, hpl1, bind_ok, hlen1', bind_ok]
+      exact ⟨{ a with owed := back places1, owed_len := len1 }, rfl,
+        ⟨rfl, hstart, rfl, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩⟩
+
 /-- Pure Aeneas `TcpRowsEquiv` transfer across an open tick (`closed = false`):
 if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `TcpRowsEquiv` to `after` with `current` quiet at `eff`, then any run of
