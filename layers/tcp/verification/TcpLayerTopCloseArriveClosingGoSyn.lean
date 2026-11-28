@@ -200,9 +200,9 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · intro at' hs
       exact absurd hs
         (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_not_sent hmatch0 h hrfin at')
-    · exact TcpLayerTopCloseArriveClosingGoRest.close_fin_flight hR hRows hslot hcs_nm hmatch0
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
         (Or.inl h)
-    · exact TcpLayerTopCloseArriveClosingGoRest.close_fin_flight hR hRows hslot hcs_nm hmatch0
+    · exact TcpLayerTopDataGeneralGoTakesText.close_fin_flight hR hRows hslot hcs_nm hmatch0
         (Or.inr (Or.inl h))
   have hurg := TcpLayerTopCloseArriveClosingGoReplies.close_go_urgent_sync (l' := l ++ r)
     (nm' := slotRecordId at_ c) (x := x) (m := m) (es := es) (bufLaw laws) (runsLaw laws) htr env
