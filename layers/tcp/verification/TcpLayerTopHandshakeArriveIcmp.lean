@@ -223,7 +223,7 @@ theorem inc_entries_time_le {Secret M : Type}
               · exact hown a List.mem_cons_self y (List.mem_filter.mp setting).1 tb htb
             | reopened =>
               rw [hst] at hfol
-              obtain ⟨x0, y0, m0, -, hd_eq⟩ := hfol
+              obtain ⟨x0, y0, m0, -, _, hd_eq⟩ := hfol
               intro y hy tb htb
               rw [hd_eq] at hy
               rcases List.mem_append.mp hy with setting | offered
