@@ -443,6 +443,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     | exact fun st => absurd st hnss
     | exact hfinAck
     | exact hsynack
+    | exact fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now
     | exact id
     | simp
 
@@ -647,7 +648,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, _, _, _, huna_since, _, _, _, hack_mono, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, _, hack_mono, _, _, _,
     hecn, hcong, hlossWin, fields, _, hack_or_owed, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -812,7 +813,8 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           have h0 := old.2.1.syn_recv_fresh hsr
           exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
-            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩ }
+            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1276,6 +1278,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           · rfl
           · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
         (congrArg (·.first_handoff) hretrans))
+      (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
+        (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

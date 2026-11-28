@@ -659,7 +659,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         (by rw [htw1]; exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
       seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1
-      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv }
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend1]; exact hunaMax) }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
@@ -743,7 +744,6 @@ theorem return_tw_run_state {row row1 : conn.Conn Bf Rn} {clk : U64}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
     rw [TcpLayerArrive.ok_inj ((hclIfDue hdueSelf).symm.trans hcl'), hr']
-    all_goals rfl
   · left
     obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp hdue.2.2
     have hpresR1 : rowR1.reopen.saved = some sv := by

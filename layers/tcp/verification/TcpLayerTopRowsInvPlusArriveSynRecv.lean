@@ -338,7 +338,8 @@ theorem rowReads_synRecv_nonProc
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl }
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
@@ -683,6 +684,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           rw [hag2, hproto2] at hm
           exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
       (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
+      id
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

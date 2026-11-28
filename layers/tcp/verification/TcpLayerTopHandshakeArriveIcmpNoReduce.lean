@@ -1681,6 +1681,9 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         have h0 := old st0
         subst hshape
         exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero⟩)
+      (fun old => TcpLayerTopRowReads.rtoArmed_of_same old (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (Nat.le_of_eq (by rw [hshape])))
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 
