@@ -2945,6 +2945,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hlastAck : r1.last_ack_sent = r0.last_ack_sent)
     (hoffer : TcpLayerUser.connSynTimestampOffer r1 = TcpLayerUser.connSynTimestampOffer r0)
     (hbuf : r1.send_buffer = r0.send_buffer)
+    (horigin : TcpLayerTopRowRecovery.DeferredOriginRowInv r0 inc →
+      TcpLayerTopRowRecovery.DeferredOriginRowInv r1 inc)
+    (hsince : TcpLayerTopRowRecovery.UnaSinceFar r0 → TcpLayerTopRowRecovery.UnaSinceFar r1)
     (hackm : r0.ack_owed = true → r1.ack_owed = true)
     (hred : r1.ecn.reduced_until = r0.ecn.reduced_until)
     (hisn : r1.isn = r0.isn)
@@ -2982,7 +2985,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         karn_after := by
           unfold KarnAfter
           rw [hstate, hag, hkarn, hsend]
-          exact hrec0.karn_after }
+          exact hrec0.karn_after
+        deferred_origin := fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
+        una_since_far := hsince hrec0.una_since_far }
   · refine
       { ka_off_probes := fun hf hk => by
           rw [hpu]; rw [hkams] at hk; exact hrd0.ka_off_probes (hft.mp hf) hk
@@ -3080,6 +3085,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         seat_reads := TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
           (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
           (congrArg (·.first_handoff) hret)
+        syn_recv_fresh :=
+          TcpLayerTopRowReads.synRecvFresh_of_kept hrd0.syn_recv_fresh hstate hcong hag
+            (congrArg (·.prev_loss_end) hscold)
         rto_armed := hrto hrd0.rto_armed }
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
@@ -4505,6 +4513,43 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (fun hf => hmarked_state ▸ hf) (congrArg (·.stamps) m_ag) m_karn
           (congrArg (·.una) hmarked_send) (congrArg (·.max) hmarked_send)
           rfl htr_entry (fun _ _ h => by dsimp only [entry] at h; cases h))
+        (fun old => by
+          have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
+          obtain ⟨_, _, _, htrace⟩ := (hR.1 nm hm0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
+          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          · exfalso
+            have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
+              dsimp only [marked, deferRow]; rw [hsame]
+            rw [m_fh, freshHo] at hfh0
+            cases hfh0
+          · refine TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
+              (rto := row.incarnation.rtt.rto.val) old.syn_prefix_sync
+              ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩
+              hmarked_state hmarked_send unaMax m_fh
+              (by dsimp only [marked, deferRow]; rw [hshape])
+              (by dsimp only [marked, deferRow]; rw [hshape]; exact hdl)
+              heo_none fresh rfl htr'
+              (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
+                unaMax htrace)
+              (fun hsyn => TcpLayerTopTimersTickDeferredReceipt.zeroWindowRegime_iff_window_zero
+                hm0 four notTw issUna unaMax hsyn))
+        (fun _ => by
+          intro _ _ hs
+          have hsv : marked.retrans.una_since.val = tick.val := by
+            change armed.incarnation.retrans.una_since.val = tick.val; rw [hSince]
+          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          · exfalso
+            have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
+              dsimp only [marked, deferRow]; rw [hsame]
+            rw [m_fh, freshHo] at hfh0
+            cases hfh0
+          · have hdv : marked.timers.retransmit.val =
+                min (tick.val + row.incarnation.rtt.rto.val) seq.FAR.val := by
+              dsimp only [marked, deferRow]; rw [hshape]; exact hdl
+            apply UScalar.eq_of_val_eq
+            have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
+            rw [hdv, htick]
+            omega)
     have hRd_pre : RowReads { marked with incarnation.retrans := row.retrans } inc2 :=
       RowReads.of_same hRec0.2.1 hmarked_state m_ka m_pu (congrArg (·.ecn) m_ag)
         (congrArg (·.ece_owed) m_ecn) rfl
@@ -4583,6 +4628,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun hold => TcpLayerTopRowReads.seatReads_of_armed hold hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
           (congrArg (·.reduced_until) m_ecn) m_isn hseated)
+        (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hmarked_state m_cong m_ag
+          (congrArg (·.prev_loss_end) m_sc))
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max
           (by show marked.send.una = marked.send.max; rw [hmarked_send]; exact unaMax))
     have hRd_after : RowReads marked inc2 :=
@@ -4642,6 +4689,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
         seat_reads := hRd_pre.seat_reads
+        syn_recv_fresh := by
+          intro hsr
+          have h0 := hRd_pre.syn_recv_fresh hsr
+          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero⟩
         rto_armed := hRd_pre.rto_armed }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
@@ -4730,7 +4781,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (fun hss => (hr0.2.1.syn_sent hss).ack_far)
           (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-          rfl rfl rfl id rfl rfl
+          rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
     exact ⟨s'', [callback], hdef_eq,
       ⟨hRel_mid.kept, hRel_mid.clock_inv, hRel_mid.host_queue,
@@ -4888,6 +4939,11 @@ theorem rowRecords_tick_calm
             (hack_s.2.trans i_tack) (fun ho => hack_s.1.trans (i_ack.trans ho)))
       i_la
       (by unfold TcpLayerUser.connSynTimestampOffer; rw [i_sc, i_ot]) i_buf
+      (fun o => o.append_quiet (es := []) i_st i_send i_tret
+        (congrArg (·.timer_hold) i_ecn) (congrArg (·.first_handoff) i_ret)
+        (congrArg (·.probe_since) i_ret) rfl (by simp) (by simp))
+      (fun u => u.of_same (fun f => i_st ▸ f) (by rw [i_send]) (by rw [i_send])
+        (congrArg (·.first_handoff) i_ret) (congrArg (·.una_since) i_ret) i_tret)
       (TcpLayerTopRowReads.tickAck_mono i_ack hack_s rfl)
       (congrArg (·.reduced_until) i_ecn) i_isn
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o i_st (congrArg (·.timer_hold) i_ecn)
@@ -4909,7 +4965,8 @@ theorem rowRecords_tick_calm
       (fun hss => (hr0.2.1.syn_sent hss).ack_far)
       (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-      rfl rfl rfl id rfl rfl
+      rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
 
 /-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_calm_with_records`. -/
 theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -5126,6 +5183,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_ecn_en : row1.ecn.enabled = row.ecn.enabled := by rw [hrow1, hr2eq]; exact congrArg (·.enabled) i_ecn
   have g_ecn_ece : row1.ecn.ece_owed = row.ecn.ece_owed := by rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) i_ecn
   have g_ecn_hold : row1.ecn.timer_hold = false := by rw [hrow1, hr2eq]
+  have g_tret : row1.timers.retransmit = seq.FAR := by rw [hrow1, hr2eq]
   have g_chal : row1.challenge = row.challenge := by rw [hrow1, hr2eq]; exact i_chal
   have g_pa : row1.probe_answered = row.probe_answered := by rw [hrow1, hr2eq]; exact i_pa
   have g_recv : row1.recv = row.recv := by rw [hrow1, hr2eq]; exact i_recv
@@ -5177,7 +5235,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           g_send g_cong g_sc g_ret g_karn g_rtt g_ls g_ag g_ends g_ka g_pu
           g_ecn_en g_ecn_ece g_chal g_pa g_recv g_rc g_sack
           (g_ack_ss inc hr0) (fun _ => g_ecn_hold)
-          g_open (congrArg (·.from_tw) g_reop) g_fao g_la g_offer g_buf g_ackm g_red g_isn
+          g_open (congrArg (·.from_tw) g_reop) g_fao g_la g_offer g_buf
+          (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
+            (by rw [g_ret]; exact noHandoff) g_tret o.syn_prefix_sync)
+          (fun _ => TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret)
+          g_ackm g_red g_isn
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
             (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1)))
     · rw [lastNew]
@@ -5252,7 +5314,14 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             karn_after := TcpLayerTopRowRecovery.karnAfter_snoc hrec0.karn_after
               (fun hf => g_st ▸ hf) (congrArg (·.stamps) g_ag) g_karn
               (congrArg (·.una) g_send) (congrArg (·.max) g_send)
-              hinc'_ag hinc'_ent (fun _ _ h => by cases h) }
+              hinc'_ag hinc'_ent (fun _ _ h => by cases h)
+            deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
+              (by rw [g_ret]; exact noHandoff) g_tret
+              (by
+                rw [hinc'_ag, hinc'_ent]
+                exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
+                  (hrec0.deferred_origin hft).syn_prefix_sync)
+            una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret }
       · -- `RowReads row1 inc'`
         exact RowReads.of_same hrd0 g_st g_ka g_pu (congrArg (·.ecn) g_ag) g_ecn_ece
           (congrArg (·.first_handoff) g_ret) (by rw [g_now]; exact hnow_le) g_chal
@@ -5330,6 +5399,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (fun hold => TcpLayerTopRowReads.seatReads_of_same hold g_st
             (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_red g_isn
             (congrArg (·.first_handoff) g_ret))
+          (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold g_st g_cong g_ag
+            (congrArg (·.prev_loss_end) g_sc))
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
             (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1))
       · -- `RowPathCong row1 inc'`
@@ -5889,7 +5960,24 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.txs_cw] at ht0
             rw [hrow_ls]
             exact hrec0.last_send_sync four t0 ht0
-          karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive (by rw [karn]) }
+          karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive (by rw [karn])
+          deferred_origin := fun _ =>
+            have hfh : row.retrans.first_handoff = .None :=
+              hrow_fh.trans ((hrec0.deferred_origin four).flight_no_handoff branch.2.2.2.2.1)
+            { unheld_deferred := fun _ _ _ hidle _ _ => by
+                rw [hisUna, hisMax] at hidle
+                exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.2.2.2.2.1)
+              flight_no_handoff := fun _ => hfh
+              non_live_no_handoff := fun _ => hfh
+              syn_prefix_sync := by
+                rw [hafter_ag, hafter_ent_assoc]
+                exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet _ _ tail htail_quiet
+                  (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
+                    (hrec0.deferred_origin four).syn_prefix_sync)
+              idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held }
+          una_since_far := hrec0.una_since_far.of_armed four (Or.inl branch.2.2.2.2.1)
+            (fun h0 => by have hlt := branch.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+            unaSince }
     · -- 2. `RowReads row after`
       have hnow_le : r.now.val ≤ row.now.val := by
         rw [fields.clock_eq]; exact slot.row_now_le
@@ -5989,6 +6077,14 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (fun h => by rw [hafter_ag, logEq] at h; exact synAck_mem_cw h)
           (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide)))
         (fun _ => TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row)
+        (fun hold => by
+          -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,
+          -- and keeps the previous loss end outside fast recovery
+          intro hsr
+          have h0 := hold (state.symm.trans hsr)
+          exact ⟨by rw [congestion.1, kept .agreed (by decide)]; exact h0.mss_eq,
+            TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
+            by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero⟩)
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_deadline_val
           (by rw [fields.clock_eq]; exact hdeadline))
     · -- 3. `RowPathCong row after`
@@ -6879,7 +6975,21 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           unfold KarnAfter
           rw [hSeatNowEq]; dsimp only
           intro _ _ _ j sk nk hj ht time once marker i seg more hji hs stream onceSend y hy₁ hy₂
-          omega }
+          omega
+        deferred_origin := fun _ => by
+          have old := hrec0.deferred_origin four0
+          subst hSeatNowEq
+          exact
+            { unheld_deferred := fun h1 h2 h3 _ h5 h6 =>
+                old.unheld_deferred h1 h2 h3 huna_max0 h5 h6
+              flight_no_handoff := fun _ => hNoHandoff
+              non_live_no_handoff := fun _ => hNoHandoff
+              syn_prefix_sync := old.syn_prefix_sync
+              idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff }
+        una_since_far := fun _ hcase _ => by
+          rcases hcase with hlt | hd
+          · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
+          · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd }
   · refine
       { ka_off_probes := fun _ hk => by
           rw [hSeatNowEq] at hk ⊢; exact hrd0.ka_off_probes four0 hk
@@ -7012,6 +7122,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         seat_reads := TcpLayerTopRowReads.seatReads_of_mono hrd0.seat_reads
           (by rw [hSeatNowEq]) (fun _ => hMaxIss) (by rw [hSeatNowEq])
           (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff)
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
+          (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
+          hsc_pl
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq]) }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
@@ -7217,6 +7330,11 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         rw [hent, List.take_append_of_le_length (Nat.le_of_lt hi), hag] at stream
         exact old four off active j sk nk hj ht time (hso_sub j hj sk once) marker
           i seg more hji hs stream (hso_sub i hi seg onceSend) y hy₁ hy₂ occupied)
+      (fun old => old.append_quiet (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) hag hent
+        (fun e he => (hquiet e he).1))
+      (fun old => old.of_same (by rw [hrest_eq]; exact id) (by rw [hrest_eq]) (by rw [hrest_eq])
+        (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
   · exact RowReads.of_same hrd0 (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent
@@ -7294,6 +7412,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
       (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
+        (by rw [hrest_eq]))
+      (fun hold => TcpLayerTopRowReads.synRecvFresh_of_same hold (by rw [hrest_eq])
+        (by rw [hrest_eq]; exact hmss_eq) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
         (by rw [hrest_eq]))
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
@@ -7978,9 +8099,8 @@ private theorem rel_row_now_bump_plus
         (fun hss => (hr0.2.1.syn_sent hss).ack_far)
         (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
         rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-        rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle))rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hNowLe))
+        rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hNowLe))
   exact ⟨rel'.kept, rel'.clock_inv, rel'.host_queue, ⟨cs, hR, ⟨rows', hRec'⟩, nb', due'⟩,
     rel'.no_wire_close, rel'.open_first⟩
 
@@ -8257,7 +8377,7 @@ private theorem offer_tail_single_pass_plus
           (fun hss => (hr0.2.1.syn_sent hss).ack_far)
           (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-          rfl rfl rfl id rfl rfl
+          rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
         (ReopenKept.of_same rfl rfl)
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -8347,7 +8467,7 @@ private theorem offer_tail_single_pass_plus
           (fun hss => (hr0.2.1.syn_sent hss).ack_far)
           (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-          rfl rfl rfl id rfl rfl
+          rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
         (ReopenKept.of_same rfl rfl)
       have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
@@ -8485,8 +8605,8 @@ private theorem offer_tail_single_pass_plus
               (fun hss => (hr0.2.1.syn_sent hss).ack_far)
               (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
               rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-              rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
+              rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+              (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
             (ReopenKept.of_same rfl rfl)
           obtain ⟨cntN, hCntN, hLtN, _⟩ := nextSlot
           have slotCC : SlotSome mem sCC i row2 :=
@@ -8664,8 +8784,8 @@ private theorem offer_tail_single_pass_plus
                     (fun hss => (hr0.2.1.syn_sent hss).ack_far)
                     (fun hss => (hr0.2.1.syn_sent hss).hold_clear)
                     rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-                    rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
+                    rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+                    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
                   (ReopenKept.of_same rfl rfl)
                 have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                   ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
@@ -8731,8 +8851,8 @@ private theorem offer_tail_single_pass_plus
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-                      rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
+                      rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
                     (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩
@@ -8784,8 +8904,8 @@ private theorem offer_tail_single_pass_plus
                       (fun hss => (hNotSyn hss).elim)
                       (fun hss => (hNotSyn hss).elim)
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
-                      rfl rfl rfl id rfl rfl
-          (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
+                      rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
+                      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
                     (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.open_first⟩

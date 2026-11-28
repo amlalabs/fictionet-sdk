@@ -836,8 +836,8 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
           (e'.ecnHoldExpiry? = none) := by
         intro j hj1 hj2 e' hj
         exact hno j hj1 hj2 e' (by rw [getElem?_snoc_lt (by omega)]; exact hj)
-      have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t hik hk' hno'
-      have hre_le_k : reactionEnd tr i ≤ k := reactionEnd_le_of_nonReaction hik hk' rfl
+      have hdt := hEceTimer.2 i x m hi hact hece hecn hred c hcn hcw k t hik hk hno'
+      have hre_le_k : reactionEnd tr i ≤ k := reactionEnd_le_of_nonReaction hik found nonReaction
       unfold rtoAtReaction at hdt ⊢
       rw [reactionEnd_snoc_reaction_of_lt hlti (by omega), take_snoc_of_le (by omega)]
       exact hdt

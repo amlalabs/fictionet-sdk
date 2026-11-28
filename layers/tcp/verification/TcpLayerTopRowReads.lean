@@ -76,6 +76,9 @@ that `RowMatchesInc` does not carry:
 * a SYN-SENT or SYN-RECEIVED row with SND.MAX = ISS has no ECN reduction in
   force and, while its ISS is still to be chosen, no first-segment handoff
   pending below (`seat_reads`, `SeatReads`): seating its ISS reads both.
+* a SYN-RECEIVED row has the congestion state it entered with (`syn_recv_fresh`,
+  `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery and no
+  previous loss window.
 * outside an ECN timer hold, a four-tuple row with data outstanding
   (SND.UNA < SND.MAX) has its retransmission timer armed, or a clock so late
   that arming it saturates at FAR (`rto_armed`, `RtoArmed`): FAR is written to
@@ -259,6 +262,23 @@ pending; SEND is refused after CLOSE). -/
 def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
 
+/-- The congestion state of a SYN-RECEIVED row before the ACK of its SYN,ACK:
+the congestion SMSS is the effective send MSS, no fast recovery and no previous
+loss window. `agree` (the peer's SYN) and `accept_syn` open the congestion state
+with the send MSS, and the two later writes in SYN-RECEIVED lower both together
+(`path_mtu`, `icmp.rs`; `crossing_syn_ack`, `arrive.rs`). Only fast recovery
+opens a previous loss window (RFC 6582 section 4), and in SYN-RECEIVED an ACK at
+or below SND.UNA is answered with a reset (RFC 9293 section 3.10.7.4), so no
+duplicate ACK is counted and fast recovery never starts. -/
+structure SynRecvCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  mss_eq : row.congestion.mss = row.agreed.send_mss
+  not_fast : row.congestion.recovery ≠ .Fast
+  prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
+
+/-- `SynRecvCong` of every SYN-RECEIVED row. -/
+def SynRecvFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → SynRecvCong row
+
 /-- A SYN-RECEIVED row must have used its local SYN sequence number before ECN marking. -/
 def EcnMayMarkReady {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.iss.val < row.send.max.val
@@ -351,6 +371,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   closing_no_text : ClosingNoText row
   synack_ack : SynAckAckOwed row inc
   seat_reads : SeatReads row
+  syn_recv_fresh : SynRecvFresh row
   rto_armed : RtoArmed row
 
 section
@@ -390,6 +411,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rcases st with st | st | st <;> rw [st] <;> trivial) h
   seat_reads st := absurd (show HasFourTuple row.state by
     rcases st with st | st <;> rw [st] <;> trivial) h
+  syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   rto_armed four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
@@ -858,6 +880,37 @@ theorem closingNoText_of_arrive {row row' : conn.Conn Bf Rn} (old : ClosingNoTex
     · exact old hst hu0
   have h0 : row.send_buffer.len.val = 0 := by rw [h]; rfl
   exact UScalar.eq_of_val_eq (show row'.send_buffer.len.val = 0 by omega)
+
+/-! ## `syn_recv_fresh` -/
+
+theorem synRecvFresh_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    SynRecvFresh row := fun st => absurd st h
+
+theorem synRecvFresh_of_cong {row : conn.Conn Bf Rn} (h : SynRecvCong row) :
+    SynRecvFresh row := fun _ => h
+
+/-- A step that keeps the state, both MSS values, the recovery flag and the
+previous loss end keeps `syn_recv_fresh`. -/
+theorem synRecvFresh_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
+    (state : row'.state = row.state)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+    SynRecvFresh row' := by
+  intro st
+  have h := old (state ▸ st)
+  exact ⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero⟩
+
+/-- A step that keeps the state, the congestion state, the agreed options and
+the previous loss end keeps `syn_recv_fresh`. -/
+theorem synRecvFresh_of_kept {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (agreed : row'.agreed = row.agreed)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+    SynRecvFresh row' :=
+  synRecvFresh_of_same old state (by rw [cong]) (by rw [agreed]) (by rw [cong]) prevLoss
 
 /-! ## `synrecv_max` -/
 
@@ -1628,6 +1681,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (closingNoText : ClosingNoText row → ClosingNoText row')
     (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
     (seatReads : SeatReads row → SeatReads row')
+    (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
     (rtoArmed : RtoArmed row → RtoArmed row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
@@ -1657,6 +1711,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   closing_no_text := closingNoText old.closing_no_text
   synack_ack := synAckAck old.synack_ack
   seat_reads := seatReads old.seat_reads
+  syn_recv_fresh := synRecvFresh old.syn_recv_fresh
   rto_armed := rtoArmed old.rto_armed
 
 end
@@ -1674,6 +1729,8 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.seatReads_of_same
 #print axioms TcpLayerTopRowReads.seatReads_of_armed
 #print axioms TcpLayerTopRowReads.seatReads_of_not_four
+#print axioms TcpLayerTopRowReads.synRecvFresh_of_same
+#print axioms TcpLayerTopRowReads.synRecvFresh_of_kept
 #print axioms TcpLayerTopRowReads.rtoArmed_of_mono
 #print axioms TcpLayerTopRowReads.rtoArmed_of_same
 #print axioms TcpLayerTopRowReads.rtoArmed_of_deadline_val

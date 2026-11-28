@@ -1629,7 +1629,9 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
   · exact
       ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after⟩,
+        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
+        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
+          (by simp) (by simp), h.1.una_since_far⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet
@@ -1655,13 +1657,16 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          closing_no_text := h.2.1.closing_no_text
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
+         syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
       ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after⟩,
+        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
+        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
+          (by simp) (by simp), h.1.una_since_far⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet
@@ -1687,6 +1692,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          closing_no_text := h.2.1.closing_no_text
          synack_ack := h.2.1.synack_ack
          seat_reads := h.2.1.seat_reads
+         syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
