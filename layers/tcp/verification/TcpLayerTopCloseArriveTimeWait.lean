@@ -771,7 +771,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       hstay.send_max]
     refine ⟨by rw [ectEver_snoc_received]; exact he1,
       by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact he2,
-      by rw [hreq]; exact he3, ⟨hstay.ecn_ece_imp, fun hece => ?_⟩,
+      by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ⟨hstay.ecn_ece_imp, fun hece => ?_⟩,
       by rw [cwrPending_snoc_received]; exact he5,
       fun hc hect => by rw [cwrPending_snoc_received]; rw [ectEver_snoc_received] at hect; exact he6 hc hect,
       fun hlt => by rw [reducedThisWindow_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact he7 hlt,
@@ -3051,7 +3051,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
   have hpow : 0 < 2 ^ row.agreed.receive_shift.val := Nat.pow_pos (by decide)
   have h2g : TwPre2GHyp row inc seg segSpec :=
     ⟨hsent, hagreed.2.2.2.2.2 hest, by omega, hagreed.2.2.2.2.1,
-      fun on => (hrmi.ts_sync h4t on).1 hnss, (hrmi.ecn_sync h4t).2.2.1⟩
+      fun on => (hrmi.ts_sync h4t on).1 hnss, fun h0 => (hrmi.ecn_sync h4t).2.2.1 h0 hpeer⟩
   have hB : 4294967296 ≤ row.recv.next.val := by
     have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
     omega
