@@ -415,7 +415,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         awaited_syns := fun st => absurd st notSR,
         reopened_settled := fun st => absurd st notSR,
         fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR,
-        awaited_fresh := fun st => absurd st notSR }
+        awaited_fresh := fun st => absurd st notSR,
+        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings
