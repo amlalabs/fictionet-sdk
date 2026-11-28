@@ -2311,10 +2311,10 @@ theorem same_ack_rtimer_armed_of_clock {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   have hestL : established inc.agreed inc.proto = true := by
     unfold established; rw [env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   have hout : outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat c.send.una.val) = true :=
-    TcpLayerTopFrame.outstanding_una_of env.snd_una env.snd_max env.flight_le hfl
+    TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [hss0.1]; rfl)
+      hss0.2.1 hss0.2.2.1 hfl env.flight_le
   have hr0_le : r0 ≤ (c.rtt.rto.val : Rat) := by
-    rw [← (hmatch0.rto_sync hft).1]
-    exact hmatch0.last_send_rto hft hestL _ _ _ hout hls
+    exact (hmatch0.last_send_rto hft hestL _ _ _ hout hls).trans (hmatch0.rto_sync hft).1
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val =
       c.now.val + c.rtt.rto.val := by
     rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
@@ -2353,8 +2353,8 @@ private theorem sndStep_effWnd_le_wnd (a : Agreed) (st : SndState) (pe : List Ev
         obtain rfl := Option.some.inj hw
         exact le_rfl
       · intro w hw
-        have h0 := h w hw
-        split_ifs <;> omega
+        exact (Nat.sub_le _ _).trans (h w hw)
+      · exact h
     · simp only [h1, Bool.false_eq_true, ↓reduceIte]
       by_cases h2 : r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone
       · simp only [h2, ↓reduceIte]
@@ -2400,91 +2400,60 @@ theorem zeroWindowRegime_of_peerAckWindow_zero (a : Agreed) (p : List Event) (u 
     rw [hsa, hw]
     simp [heff]
 
-/-- Appending `QuietReact` entries preserves `stalledSince` and `probeTransmissions`. -/
+private theorem quietReact_nonTxRx {e : Entry Msg} (he : QuietReact e) :
+    TcpLayerTopTimersUserTimeout.IsNonWireTxRx e := by
+  rcases he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
+    exact ⟨(fun _ _ h => nomatch h), (fun _ _ h => nomatch h),
+      (fun _ h => nomatch h), fun _ h => nomatch h⟩
+
+/-- Appending quiet reactions preserves the stall and probe observers of an outstanding position. -/
 theorem retrans_obs_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (y : UInt32)
-    (hes : ∀ e ∈ es, QuietReact e) :
+    (hes : ∀ e ∈ es, QuietReact e)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
     stalledSince a (tr ++ es) y = stalledSince a tr y ∧
     probeTransmissions a (tr ++ es) y = probeTransmissions a tr y := by
-  induction es using List.reverseRecOn with
-  | nil => simp
-  | append_singleton w e ih =>
-    have hw : ∀ e' ∈ w, QuietReact e' := fun e' he' => hes e' (List.mem_append_left _ he')
-    have he := hes e (List.mem_append_right _ List.mem_cons_self)
-    obtain ⟨ih1, ih2⟩ := ih hw
-    rw [← List.append_assoc]
-    rcases he with ⟨_, _, rfl⟩ | ⟨t, rfl⟩ | ⟨_, _, rfl⟩
-    · obtain ⟨_, h2, h3, _⟩ :=
-        TcpLayerTopDataProcRetransObs.retrans_obs_snoc_quiet a (tr ++ w) _ y
-          ⟨Or.inl rfl, fun _ h => nomatch h⟩
-      exact ⟨h2.trans ih1, h3.trans ih2⟩
-    · obtain ⟨_, h2, h3, _⟩ :=
-        TcpLayerTopDataProcRetransObs.retrans_obs_snoc_quiet a (tr ++ w) _ y
-          ⟨Or.inr ⟨t, rfl⟩, fun _ h => nomatch h⟩
-      exact ⟨h2.trans ih1, h3.trans ih2⟩
-    · obtain ⟨_, h2, h3, _⟩ :=
-        TcpLayerTopDataProcRetransObs.retrans_obs_snoc_quiet a (tr ++ w) _ y
-          ⟨Or.inl rfl, fun _ h => nomatch h⟩
-      exact ⟨h2.trans ih1, h3.trans ih2⟩
+  have hquiet : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := by
+    intro e he
+    have h := hes e he
+    refine ⟨quietReact_nonTxRx h, fun _ _ eq => ?_, fun _ _ eq => ?_, fun _ _ _ eq => ?_⟩
+    all_goals
+      rcases h with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases eq
+  obtain ⟨_, hstall, hprobe, _⟩ :=
+    TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig a y 0 es tr hquiet hout
+  exact ⟨hstall, hprobe⟩
 
-/-- Appending a `QuietReact` entry preserves `sameStall`. -/
-theorem sameStall_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
-    (k : Nat) (y : UInt32) (he : QuietReact e) (h : sameStall a tr k y) :
-    sameStall a (tr ++ [e]) k y := by
-  obtain ⟨hk, h1, h2⟩ := h
-  refine ⟨Nat.lt_trans hk (by simp), fun l hkl hle => ?_, fun l r m hkl hlt hget => ?_⟩
-  · by_cases hlt : l ≤ tr.length
-    · rw [List.take_append_of_le_length hlt]
-      exact h1 l hkl hlt
-    · have heq : l = (tr ++ [e]).length := by simp at hle; omega
-      rw [heq, List.take_length, TcpLayerTopDataRfc.proj_append,
-        TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _
-          (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj
-            (fun e' he' => by
-              simp only [List.mem_singleton] at he'; subst he'
-              exact quietReact_react he))]
-      simpa only [List.take_length] using h1 tr.length hk (Nat.le_refl _)
-  · by_cases hlt' : l < tr.length
-    · rw [List.getElem?_append_left hlt'] at hget
-      rw [List.take_append_of_le_length (Nat.le_of_lt hlt'),
-        List.take_append_of_le_length hlt']
-      exact h2 l r m hkl hlt' hget
-    · have heq : l = tr.length := by simp at hlt; omega
-      subst heq
-      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-        List.getElem?_cons_zero] at hget
-      rcases he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases hget
-
-/-- Appending a list of `QuietReact` entries preserves `sameStall`. -/
+/-- Appending quiet reactions preserves the same stall through the end of the log. -/
 theorem sameStall_append_quiet (a : Agreed) (tr es : List (Entry Msg))
-    (k : Nat) (y : UInt32) (hes : ∀ e ∈ es, QuietReact e) (h : sameStall a tr k y) :
-    sameStall a (tr ++ es) k y := by
-  induction es using List.reverseRecOn with
-  | nil => simpa using h
-  | append_singleton w e ih =>
-    rw [← List.append_assoc]
-    exact sameStall_snoc_quiet a (tr ++ w) e k y
-      (hes e (List.mem_append_right _ List.mem_cons_self))
-      (ih (fun e' he' => hes e' (List.mem_append_left _ he')))
+    (k : Nat) (y : UInt32) (hes : ∀ e ∈ es, QuietReact e)
+    (h : sameStall a tr y k tr.length) : sameStall a (tr ++ es) y k (tr ++ es).length :=
+  TcpLayerTopTimersTickRtoRmiLog.sameStall_append a tr es y k
+    (fun e he => quietReact_nonTxRx (hes e he)) h
 
 /-- Appending a same-ACK `.received` entry outside zero-window regime preserves `sameStall`. -/
 theorem sameStall_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
     (k : Nat) (y : UInt32)
-    (h : sameStall a tr k y)
+    (h : sameStall a tr y k tr.length)
+    (huna : (sndState a (proj tr)).una = y)
     (huna' : (sndState a (proj tr ++ [.received x])).una = y)
     (hout' : outstanding (sndState a (proj tr ++ [.received x])) y = true)
     (hsa : (sndState a (proj tr)).synAcked = true)
     (hsa' : (sndState a (proj tr ++ [.received x])).synAcked = true)
     (hzw : zeroWindowRegime a (proj tr) = false)
     (hzw' : zeroWindowRegime a (proj tr ++ [.received x]) = false) :
-    sameStall a (tr ++ [Entry.received x m]) k y := by
+    sameStall a (tr ++ [Entry.received x m]) y k (tr ++ [Entry.received x m]).length := by
   obtain ⟨hk, h1, h2⟩ := h
+  have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
+  have hpost : proj ((tr ++ [Entry.received x m]).take (tr ++ [Entry.received x m]).length) =
+      proj tr ++ [.received x] := by
+    rw [List.take_length, TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
   refine ⟨Nat.lt_trans hk (by simp), fun l hkl hle => ?_, fun l r m' hkl hlt hget hack hact => ?_⟩
-  · by_cases hlt : l ≤ tr.length
+  · rw [hpost]
+    by_cases hlt : l ≤ tr.length
     · rw [List.take_append_of_le_length hlt]
-      exact h1 l hkl hlt
-    · have heq : l = (tr ++ [Entry.received x m]).length := by simp at hle; omega
-      rw [heq, List.take_length, TcpLayerTopDataRfc.proj_append]
-      exact ⟨huna', hout'⟩
+      simpa only [List.take_length, huna, huna'] using h1 l hkl hlt
+    · have heq : l = (tr ++ [Entry.received x m]).length := by omega
+      rw [heq, hpost]
+      exact ⟨hout', rfl⟩
   · by_cases hlt' : l < tr.length
     · rw [List.getElem?_append_left hlt'] at hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt'),
@@ -2492,18 +2461,23 @@ theorem sameStall_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m
       exact h2 l r m' hkl hlt' hget hack hact
     · have heq : l = tr.length := by simp at hlt; omega
       subst heq
+      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+        List.getElem?_cons_zero] at hget
+      cases hget
       have htake0 : (tr ++ [Entry.received x m]).take tr.length = tr := by
         rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
       have htake1 : (tr ++ [Entry.received x m]).take (tr.length + 1) =
-          tr ++ [Entry.received x m] := by
-        simpa using List.take_length (l := tr ++ [Entry.received x m])
-      rw [htake0, htake1, TcpLayerTopDataRfc.proj_append]
-      exact ⟨fun hpw => by
-          rw [zeroWindowRegime_of_peerAckWindow_zero a (proj tr) y hsa hpw] at hzw
-          cases hzw,
-        fun hpw => by
-          rw [zeroWindowRegime_of_peerAckWindow_zero a (proj tr ++ [.received x]) y hsa' hpw] at hzw'
-          cases hzw'⟩
+          tr ++ [Entry.received x m] := by simp
+      rw [htake0, htake1, TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
+      have noZero (q : List Event) (sa : (sndState a q).synAcked = true)
+          (zw : zeroWindowRegime a q = false) :
+          (match peerAckWindow a q with | some (_, 0) => False | _ => True) := by
+        split
+        · rename_i u hu
+          rw [zeroWindowRegime_of_peerAckWindow_zero a q u sa hu] at zw
+          cases zw
+        · trivial
+      exact ⟨noZero _ hsa hzw, noZero _ hsa' hzw'⟩
 
 private def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
   d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧
@@ -2550,9 +2524,11 @@ private theorem handle_ece_rk {B E : Type}
           rw [← ok_inj hx1]; exact RetKeep.refl _
         · rw [← ok_inj hx1]; exact RetKeep.refl _
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      exact h1.trans (refresh_cold_mask_rk h)
+      have hkeep := refresh_cold_mask_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
+      exact h1.trans (show RetKeep x1 d from hkeep)
     · obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-      exact refresh_cold_mask_rk h
+      have hkeep := refresh_cold_mask_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
+      exact hkeep
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
 private theorem clear_limited_transmit_rk {B E : Type}
@@ -2618,7 +2594,6 @@ private theorem duplicate_rk {B E : Type}
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
-    try simp only [uncurry_apply_pair] at h
     obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
     have creditFrame : RetKeep x credited := by
       split at creditRun
@@ -2638,7 +2613,8 @@ private theorem duplicate_rk {B E : Type}
         have preparedFrame : RetKeep x prepared := by
           split at preparedRun
           · rw [← ok_inj preparedRun]; exact clearedFrame
-          · exact clearedFrame.trans (init_recovery_budget_rk preparedRun)
+          · have hkeep := init_recovery_budget_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) preparedRun
+            exact clearedFrame.trans (show RetKeep cleared prepared from hkeep)
         obtain ⟨capped, cappedRun, thirdRun⟩ := bind_ok_inv thirdRun
         have cappedFrame : RetKeep x capped := by
           split at cappedRun
@@ -2655,7 +2631,8 @@ private theorem duplicate_rk {B E : Type}
         have sameSend : send = eced.send := by
           split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
         subst sameSend
-        exact ecedFrame.trans (refresh_cold_mask_rk thirdRun)
+        have hkeep := refresh_cold_mask_rk (iR := iR) (iM := iM) (eR := eR) (eM := eM) thirdRun
+        exact ecedFrame.trans (show RetKeep eced third from hkeep)
       · rw [← ok_inj thirdRun]; exact creditFrame
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
@@ -2796,9 +2773,9 @@ theorem same_ack_retrans_walk {B E : Type}
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, hest.symm, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, hest.symm, rfl, rfl, rfl, rfl⟩
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee1 : e = self1.agreed.ecn := by
     cases hk : self1.agreed.ecn <;> rw [hk] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
@@ -2816,8 +2793,8 @@ theorem same_ack_retrans_walk {B E : Type}
     · exact rk1.trans (handle_ece_rk h2)
     · rw [← ok_inj h2]; exact rk1
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
-  have hnoadv : ((self1.send.una < c.send.una) && (c.send.una <= self1.send.max)) = false := by
-    rw [rk1.2.2.2.2.1]; simp
+  have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
+    rw [rk2.2.2.2.2.1]; simp
   rw [hnoadv] at h3
   simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
     bind_ok] at h3
@@ -2845,43 +2822,43 @@ theorem same_ack_retrans_walk {B E : Type}
         hro.imp (fun ⟨hr, ho⟩ => ⟨hr.trans rk4.1, ho.trans rk4.2.1⟩) id⟩
     · rw [← ok_inj h5]
       exact ⟨rk4.2.2.1, rk4.2.2.2.1.trans hest, Or.inl ⟨rk4.1, rk4.2.1⟩⟩
-  obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
-  obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
+  obtain ⟨self6, h6, tail⟩ := bind_ok_inv hgo
+  have e6 : self6.state = .Established ∧ self6.send = self5.send ∧
+      ((c.send.window = 0#u64 ∨ self6.send.window = 0#u64) →
+        self6.retrans.una_since = c.now ∧ self6.retrans.probe_since = seq.FAR ∧
+        self6.retrans.r1_advised = false ∧ self6.outstanding_since = c.now) ∧
+      (c.send.window ≠ 0#u64 → self6.send.window ≠ 0#u64 →
+        self6.retrans = c.retrans ∧ self6.outstanding_since = c.outstanding_since) := by
+    rw [rk4.2.2.2.2.2.2.1] at h6
+    split at h6
+    · rename_i hz
+      obtain ⟨cm, hzwp, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM self5
+      rw [hzwp] at h6
+      rw [← ok_inj h6]
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hz
+      exact ⟨h5_keep.2.1, rfl, fun _ => ⟨h5_keep.1, rfl, rfl, h5_keep.1⟩,
+        fun hw0 hw1 => (hz.elim hw0 hw1).elim⟩
+    · rename_i hnz
+      rw [← ok_inj h6]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnz
+      rcases h5_keep.2.2 with ⟨hret, hos⟩ | hw0
+      · exact ⟨h5_keep.2.1, rfl, fun hz => (hz.elim hnz.1 hnz.2).elim,
+          fun _ _ => ⟨hret, hos⟩⟩
+      · exact (hnz.2 hw0).elim
+  obtain ⟨b4, -, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, h7, after⟩ := bind_ok_inv tail
   have e7 : self7.retrans = self6.retrans ∧ self7.outstanding_since = self6.outstanding_since ∧
       self7.send = self6.send ∧ self7.state = self6.state := by
     split at h7
-    · obtain ⟨idl, w, hrun, -⟩ :=
+    · obtain ⟨idl, w, run, -⟩ :=
         TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self6
-      rw [hrun] at h7
+      rw [run] at h7
       rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
     · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-  rw [rk4.2.2.2.2.2.2.1] at h6
-  split at h6
-  · rename_i hz
-    obtain ⟨cm, hzwp, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM self5
-    rw [hzwp] at h6
-    obtain rfl := (ok_inj h6).symm
-    have hc2 : c2 = self7 :=
-      TcpLayerTopDataGeneralGoSameAckFields.after_ack_established hgo
-        (e7.2.2.2.trans h5_keep.2.1)
-    subst hc2
-    rw [e7.1, e7.2.1, e7.2.2.1]
-    refine ⟨fun _ => ⟨h5_keep.1, rfl, rfl, h5_keep.1⟩, fun hnw0 hnw1 => ?_⟩
-    exfalso
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at hz
-    exact hz.elim hnw0 hnw1
-  · rename_i hnz
-    obtain rfl := (ok_inj h6).symm
-    have hc2 : c2 = self7 :=
-      TcpLayerTopDataGeneralGoSameAckFields.after_ack_established hgo
-        (e7.2.2.2.trans h5_keep.2.1)
-    subst hc2
-    rw [e7.1, e7.2.1, e7.2.2.1]
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnz
-    rcases h5_keep.2.2 with ⟨hret, hos⟩ | hw0
-    · exact ⟨fun hz => (hz.elim hnz.1 hnz.2).elim, fun _ _ => ⟨hret, hos⟩⟩
-    · exact (hnz.2 hw0).elim
+  have hc2 := TcpLayerTopDataGeneralGoSameAckFields.after_ack_established after
+    (e7.2.2.2.trans e6.1)
+  rw [hc2, e7.1, e7.2.1, e7.2.2.1]
+  exact e6.2.2
 
 /-- Combined `arrive_ack_with` + `go_tail_keep` readback of `.retrans`, `.outstanding_since`,
 `.send`, `.state`, and `.idle` on an `Established` pre-FIN `.accept` same-ACK `.Go` arrival. -/
@@ -2914,7 +2891,7 @@ theorem same_ack_retrans_fields {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val) :
     c'.send = c2.send ∧ c'.send.una = c.send.una ∧ c'.send.max = c.send.max ∧
-    c'.state = .Established ∧ c'.idle = c.idle ∧
+    c'.state = .Established ∧ c'.idle = c.idle ∧ c'.send.iss = c.send.iss ∧
     ((c.send.window = 0#u64 ∨ c'.send.window = 0#u64) →
       c'.retrans.una_since = c.now ∧ c'.retrans.probe_since = seq.FAR ∧
       c'.retrans.r1_advised = false ∧ c'.outstanding_since = c.now) ∧
@@ -2927,7 +2904,7 @@ theorem same_ack_retrans_fields {B E : Type}
   obtain ⟨-, -, -, -, t_send, -, t_st, -, -, t_retrans, t_os, -, t_idle, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
       hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
-  let x0 : Rx := { t := c.now.val, arrival := arv, d := { verdict := .accept, action := .process } }
+  let x0 := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) [] none
   obtain ⟨-, sameUna, sameMax, -⟩ :=
     same_ack_ecn_row (x := x0) lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun
       hest hrfin hnoKept hfin hverd hbytes hak
@@ -2947,8 +2924,9 @@ theorem same_ack_retrans_fields {B E : Type}
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
   have a_idle : c2.idle = c.idle := (hin2 hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have a_iss : c2.send.iss = c.send.iss := (hin2 hrange).2.2.2.2.2.2.2.2.2.1
   rw [t_retrans, t_os]
-  exact ⟨t_send, sameUna, sameMax, t_st, t_idle.trans a_idle,
+  exact ⟨t_send, sameUna, sameMax, t_st, t_idle.trans a_idle, by rw [t_send, a_iss],
     fun hz => hwalk_zero (by rwa [t_send] at hz),
     fun h0 h1 => hwalk_nz h0 (by rwa [t_send] at h1)⟩
 
@@ -2973,11 +2951,9 @@ theorem zeroWindowRegime_of_row_snd_sync {c : conn.Conn Bf Rn} {l : List (CallsE
     unfold zeroWindowRegime adoptedZero effectiveWindow
     dsimp only
     rw [hsa, hw]
-    simp only [Bool.true_and, Option.map_some, Option.any_some, ← hw_eq]
-    cases h0 : c.send.window == 0#u64 <;>
-    · simp only [beq_iff_eq, beq_eq_false_iff_ne] at h0 ⊢
-      try exact congrArg UScalar.val h0
-      try exact fun hv => h0 (UScalar.eq_of_val_eq hv)
+    simp only [Bool.true_and, Option.map_some, Option.any_some, hw_eq]
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+    exact ⟨fun hv => UScalar.eq_of_val_eq hv, fun hv => congrArg UScalar.val hv⟩
 
 /-- **Unconditional `Fld.retrans_sync` on `Established` pre-FIN `.accept` same-ACK `.Go` slices**
 (both `established_same_quiet` and `established_same_third`, for any `rs` with `∀ e ∈ rs, QuietReact e`). -/
@@ -3023,7 +2999,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     by_contra hge
     have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
     rcases hne heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
-  obtain ⟨t_send, huna_eq, hmax_eq, t_st, t_idle, hzero_case, hnz_case⟩ :=
+  obtain ⟨t_send, huna_eq, hmax_eq, t_st, t_idle, hiss', hzero_case, hnz_case⟩ :=
     same_ack_retrans_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
       hfin hverd hbytes hak
@@ -3043,37 +3019,19 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hsa0 : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := by
     change (sndState inc.agreed inc.proto).synAcked = true
     rw [hss0.2.2.2.1]; exact decide_eq_true hiu
-  have hss1 := hsnd1 hft' (by rw [t_send, ← huna_eq, ← hmax_eq]; exact Nat.lt_trans (by rw [← t_send]; rwa [show c'.send.iss = c.send.iss by
-      have h1 := (hmatch0.snd_sync hft (Nat.lt_trans hiu hfl)).1
-      have h2 := (hsnd1 hft' (by
-        have hfl_lt := hfl'
-        have := env.iss_le_una
-        omega)).1
-      exact env.iss_le_una ▸ rfl] ) hfl')
+  have hiu' : c'.send.iss.val < c'.send.una.val := by rwa [hiss', huna_eq]
+  have hss1 := hsnd1 hft' (Nat.lt_trans hiu' hfl')
   have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
     rw [TcpLayerTopDataGeneralGoProcAlive.proto_procInc inc x m []]; exact List.append_nil _
   have hsa1 : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).synAcked = true := by
     change (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true
-    have h1 := (hsnd1 hft' (by
-      have h2 := hss0.1
-      omega)).2.2.2.1
+    have h1 := hss1.2.2.2.1
     rw [hp1, show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at h1
-    rw [h1, huna_eq]
-    have hiss' : c'.send.iss = c.send.iss := by
-      have ⟨_, _, _, _, _, _, _, _, _, a_iss, -⟩ :=
-        same_ack_ecn_row (x := x) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-          hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg
-          (by show x.arrival.segment.header.flags.rst = false; rw [harr_x]; exact hrst)
-          (by show x.arrival.segment.header.flags.syn = false; rw [harr_x]; exact hsyn)
-          (by show x.arrival.segment.header.flags.ack = true; rw [harr_x]; exact hack)
-          hgo hrun hest hrfin hnoKept
-          (by show x.arrival.segment.header.flags.fin = false; rw [harr_x]; exact hfin)
-          (by show rxVerd c x.arrival.segment = .accept; rw [harr_x]; exact hverd)
-          hbytes (by show x.arrival.segment.header.ack = _; rw [harr_x]; exact hak)
-      exact rfl
-    exact decide_eq_true (by omega)
-  have hout0 : outstanding (sndState inc.agreed (proj (entries inc.log))) y = true :=
-    TcpLayerTopFrame.outstanding_una_of env.snd_una env.snd_max env.flight_le hfl
+    rw [h1, decide_eq_true hiu']
+  have hout0 : outstanding (sndState inc.agreed (proj (entries inc.log))) y = true := by
+    change outstanding (sndState inc.agreed inc.proto) y = true
+    exact TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [hss0.1]; rfl)
+      hss0.2.1 hss0.2.2.1 hfl env.flight_le
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [harr_x]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by
@@ -3089,54 +3047,46 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     TcpLayerTopDataGeneralGoHost.sndState_snoc_rx_iss_nxt inc.agreed (proj (entries inc.log)) x
   have hout1 : outstanding (sndState inc.agreed (proj (entries inc.log) ++ [.received x])) y = true := by
     unfold outstanding at hout0 ⊢
-    rw [hiss1, hnxt1, huna1, ← env.snd_una]
+    have hbaseUna : (sndState inc.agreed (proj (entries inc.log))).una = y := env.snd_una
+    rw [hiss1, hnxt1, huna1]
+    rw [hbaseUna] at hout0
     exact hout0
   have hzw0_eq : zeroWindowRegime inc.agreed (proj (entries inc.log)) = decide (c.send.window = 0#u64) :=
-    zeroWindowRegime_of_row_snd_sync hmatch0.snd_sync hft (by rw [hest]; intro h; cases h)
-      hiu env.una_le_max
+    zeroWindowRegime_of_row_snd_sync (laws := laws) (l := l) (nm := slotRecordId at_ c)
+      hmatch0.snd_sync hft (by rw [hest]; intro h; cases h) hiu env.una_le_max
   have hzw1_eq : zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
       decide (c'.send.window = 0#u64) := by
-    have hadz := adoptedZero_of_snd_sync hsnd1 hft' (by rw [t_st]; intro h; cases h)
-      (by
-        have h1 := hss0.1
-        have h2 := (hsnd1 hft' (by omega)).1
-        rw [hp1, show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl,
-          hiss1, h1, Option.some.injEq] at h2
-        have hiss_eq : c'.send.iss = c.send.iss := UScalar.eq_of_val_eq (by
-          have := congrArg UInt32.toNat h2
-          have hlo1 := env.iss_lo
-          have hhi1 : c.send.iss.val < seq.LIMIT.val :=
-            Nat.lt_of_le_of_lt env.iss_le_una (Nat.lt_of_le_of_lt env.una_le_max env.max_lim)
-          omega)
-        rw [hiss_eq, huna_eq]; exact hiu)
-      (by rw [huna_eq, hmax_eq]; exact env.una_le_max)
-    rw [TcpLayerTopDataRfc.proj_append]
+    have hadz := adoptedZero_of_snd_sync (laws := laws) (l1 := l') (nm' := slotRecordId at_ c')
+      (inc := inc) (x := x) (m := m) hsnd1 hft' (by rw [t_st]; intro h; cases h)
+      hiu' (Nat.le_of_lt hfl')
+    rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
     unfold zeroWindowRegime
     rw [hsa1, Bool.true_and]
-    cases h0 : c'.send.window = 0#u64
-    · simp only [decide_eq_false h0, Bool.eq_false_iff]
-      exact fun ht => h0 (hadz.mp ht)
-    · simp only [decide_eq_true h0]
-      exact hadz.mpr h0
+    rw [Bool.eq_iff_iff, decide_eq_true_eq]
+    exact hadz
   have hentries : entries (procInc inc (Entry.received x m :: rs)).log =
       (entries inc.log ++ [Entry.received x m]) ++ rs := by
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]; simp
   have hagreed : (procInc inc (Entry.received x m :: rs)).agreed = inc.agreed := rfl
+  have hout1' : outstanding (sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) y = true := by
+    rwa [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
   obtain ⟨hstall_rs, hprobe_rs⟩ :=
-    retrans_obs_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs y hrs
+    retrans_obs_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs y hrs hout1'
   obtain ⟨_, hstall_rx, hprobe_rx, _, _⟩ :=
-    TcpLayerTopDataProcRetransObs.retrans_obs_snoc_received inc.agreed (entries inc.log) x m y
+    TcpLayerTopDataProcRetransObs.retrans_obs_snoc_received inc.agreed (entries inc.log) x m
   rw [hagreed, hentries, hy']
   by_cases hz : c.send.window = 0#u64 ∨ c'.send.window = 0#u64
   · obtain ⟨huna_s, hprobe_s, hr1_s, hos_s⟩ := hzero_case hz
     have hzeroNow : (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
         zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) = true := by
       rw [hzw0_eq, hzw1_eq]
-      rcases hz with h0 | h1 <;> simp [h0, h1]
-    have hout1' : outstanding (sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) y = true := by
-      rwa [TcpLayerTopDataRfc.proj_append]
-    rw [hstall_rs, hprobe_rs, hstall_rx, hprobe_rx]
-    simp only [hout1', ↓reduceIte, hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow]
+      rcases hz with h0 | h1
+      · simp [h0]
+      · simp [h1]
+    rw [hstall_rs, hprobe_rs, hstall_rx y, hprobe_rx y]
+    rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzeroNow
+    simp only [hout1, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow, Bool.or_true]
     refine ⟨by rw [huna_s, hxt], fun _ => by rw [hos_s, huna_s], fun _ => by rw [hprobe_s]; simp,
       fun hr1 => by rw [hr1_s] at hr1; cases hr1⟩
   · simp only [not_or] at hz
@@ -3149,17 +3099,16 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have hzeroNow : (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
         zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) = false := by
       rw [hzw0, hzw1]; rfl
-    have hout1' : outstanding (sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m]))) y = true := by
-      rwa [TcpLayerTopDataRfc.proj_append]
     have huna_ne_false : ((sndState inc.agreed (proj (entries inc.log))).una !=
-        (sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m]))).una) = false := by
-      rw [TcpLayerTopDataRfc.proj_append, huna1]
-      change (sndState inc.agreed inc.proto).una != y = false
+        (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una) = false := by
+      rw [huna1]
+      change ((sndState inc.agreed inc.proto).una != y) = false
       rw [env.snd_una]; exact bne_self_eq_false _
     have hret0 := hmatch0.retrans_sync hft hfl
-    rw [hstall_rs, hstall_rx]
-    simp only [hout1', ↓reduceIte, hack_x, hact_x, beq_self_eq_true, Bool.true_and, hzeroNow,
-      huna_ne_false, Bool.false_or]
+    rw [hstall_rs, hstall_rx y]
+    rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzeroNow
+    simp only [hout1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hack_x, hact_x,
+      beq_self_eq_true, Bool.true_and, hzeroNow, huna_ne_false, Bool.false_or]
     refine ⟨by rw [hret_eq]; exact hret0.1,
       fun hon => by rw [hos_eq, hret_eq]; exact hret0.2.1 (t_idle.symm.trans hon),
       fun h0 => (hw1 h0).elim,
@@ -3167,20 +3116,22 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [hret_eq] at hr1
     have hrep1 := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
       tcpEndpointConfig (entries inc.log) x m hact_x hsyn_x hmatch0.not_ended).2.2.2.2.2.1
-    have hburst : ∀ e ∈ rs, TcpLayerTopDataGeneralGoLog.BurstEntry e :=
-      fun e he => TcpLayerTopDataGeneralGoSameAckReact.quietReact_burst (hrs e he)
-    have hrep2 : reportsOn ((entries inc.log ++ [Entry.received x m]) ++ rs) =
-        reportsOn (entries inc.log ++ [Entry.received x m]) := by
-      unfold reportsOn
-      rw [TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst]
+    have hrep2 : reportsOn tcpEndpointConfig ((entries inc.log ++ [Entry.received x m]) ++ rs) =
+        reportsOn tcpEndpointConfig (entries inc.log ++ [Entry.received x m]) := by
+      unfold reportsOn settingsNow
+      rw [Settings.read_append]
+      apply congrArg Settings.reports
+      apply Settings.read_of_noSettings
+      intro e he
+      rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
     rw [hrep2, hrep1] at hrep'
     obtain ⟨k, t, hstall, hreach, hget⟩ := hret0.2.2.2 hr1 hrep'
     have hk_lt1 : k < (entries inc.log ++ [Entry.received x m]).length :=
       Nat.lt_trans hstall.1 (by simp)
     refine ⟨k, t, ?_, ?_, ?_⟩
     · exact sameStall_append_quiet inc.agreed (entries inc.log ++ [Entry.received x m]) rs k y hrs
-        (sameStall_snoc_received inc.agreed (entries inc.log) x m k y hstall huna1 hout1 hsa0 hsa1
-          hzw0 (by rwa [TcpLayerTopDataRfc.proj_append] at hzw1))
+        (sameStall_snoc_received inc.agreed (entries inc.log) x m k y hstall env.snd_una huna1 hout1 hsa0 hsa1
+          hzw0 (by rwa [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx] at hzw1))
     · rw [List.take_append_of_le_length (Nat.le_of_lt hk_lt1),
         List.take_append_of_le_length (Nat.le_of_lt hstall.1)]
       exact hreach
@@ -3840,7 +3791,7 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
 private theorem adv_open_fields_local {P : Fld → Prop}
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
-    (h8 : P .kept_fin_backed) :
+    (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) :
     ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
@@ -4165,7 +4116,8 @@ theorem est_adv_procOut_of_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     hkept _ _ _
   have hres := hfinish (fun f => by
     rw [hes_eq]
-    exact adv_open_fields_local hcong hecn howed halive htw_clear hset_reads hco hkept' f)
+    exact adv_open_fields_local hcong hecn howed halive htw_clear hset_reads hco hkept'
+      (by simp [Fld.holds, hst']) f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
   exact hres
@@ -4448,7 +4400,8 @@ theorem other_go_procOut_of_procRowOk
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
       hrecv rfl hdisc hv2 hrst hsyn hack ce hce hce_back
-      (hmatch0.ecn_sync hft).2.2.1 q samp (hact _ _ _) hrq
+      (fun required => (hmatch0.ecn_sync hft).2.2.1 required env.peer_syn)
+      q samp (hact _ _ _) hrq
       (fun sample hs => hsamp bts (ce && ecnOn c) q sample hs)
   have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     intro hla_true
@@ -5043,7 +4996,6 @@ end Producers
 #print axioms sndState_effWnd_le_wnd
 #print axioms zeroWindowRegime_of_peerAckWindow_zero
 #print axioms retrans_obs_append_quiet
-#print axioms sameStall_snoc_quiet
 #print axioms sameStall_append_quiet
 #print axioms sameStall_snoc_received
 #print axioms same_ack_retrans_walk
