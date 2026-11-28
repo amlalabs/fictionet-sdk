@@ -1275,7 +1275,13 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
+    OnTime r l [ev] t t ∧
+    ∃ cs' : Nat → List (Inc Msg),
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
+      DueInv mem laws s' cs' (l ++ [ev]) ∧
+      cs' (slotRecordId at_ row) = init ++ [rstInc inc x m tx more] ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   intro r t tx ev
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
@@ -1547,7 +1553,8 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot',
+    cs', hR', hRows', hNB', hDue', H.cs'_nm, H.cs'_other⟩
 
 
 end host
@@ -2024,8 +2031,12 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
       canReopenTw row seg = true ∧ TcpLayerTopCloseArriveReopen.reopenSendRoom row decoded seg = 0)
     (room : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed))
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
-      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
-    TimeWaitTaken mem laws config key s l h now b := by
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
+    TimeWaitTakenRecords mem laws config key s cs l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -2049,7 +2060,6 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨hdis_f, hloc_f⟩ := syn_ignored_false_facts hsy hign_seg hfl_s
   have hClk := hrel.clock_inv
   have hQ := hrel.host_queue
-  obtain ⟨cs, hR, hRows, hNb, hDue⟩ := hrel.witness
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨hiss_lo, _, _, _, hmax_lim, -, -, maxWin, hsh_snd, -,
@@ -2487,7 +2497,7 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     cases hp : row.reports.pending
     · rfl
     · simp [hrep_sound_i hp]
-  obtain ⟨related, atTime, onTime⟩ := noRoom_step_rel
+  obtain ⟨related, atTime, onTime, cs', hR', hRows', hNb', hDue', hcs'_nm, hcs'_other⟩ := noRoom_step_rel
     (s' := after) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more) (item := item)
     (tsval := tvR)
     hrel hR hRows hNb hDue hslot htw R hcs_eq hrmi hph hnet_pair silent hstamp
@@ -2498,7 +2508,51 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     (aRep.trans repSame) aAdv aDm aDa (by rw [aFrame]; exact finalCount)
     (fun j ne => by rw [aFrame]; exact finalOther j ne)
     (by rw [aFrame]; exact Nat.le_of_eq (congrArg (·.val) cnow)) anchor (by rw [aFrame]; exact finalAt) hmatch1
-  exact ⟨after, _, harr, related, atTime, onTime⟩
+  -- The records: the restored row reads the saved incarnation `live.incarnation`, which the
+  -- tick kept equal to the row's (`TwPreserved`) but for the probes it may only lower.
+  refine ⟨after, _, harr, related, ⟨cs', hR', hRows', hNb', hDue', fun records => ?_⟩, atTime, onTime⟩
+  have reads : TcpLayerTopRowReads.RowReads row inc := ((records i row hslot).last inc hinc_last).2.1
+  have hprobes0 : (restoredRow tentative live.incarnation mask).probes_unanswered = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    have bound := pres.probes_le
+    change live.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val at bound
+    have zero : row.incarnation.probes_unanswered = 0#u8 := reads.tw_probes_zero htw
+    rw [zero] at bound
+    exact Nat.eq_zero_of_le_zero bound
+  have hhandoff : (restoredRow tentative live.incarnation mask).retrans.first_handoff =
+      row.retrans.first_handoff := by
+    change live.retrans.first_handoff = _; rw [pres.retrans]
+  have hprobe_seen : (restoredRow tentative live.incarnation mask).retrans.probe_seen =
+      row.retrans.probe_seen := by
+    change live.retrans.probe_seen = _; rw [pres.retrans]
+  have hprobe_ans : (restoredRow tentative live.incarnation mask).probe_answered = row.probe_answered := by
+    change live.probe_answered = _; exact pres.probe_answered
+  have hece : (restoredRow tentative live.incarnation mask).ecn.ece_owed = row.ecn.ece_owed := by
+    change live.ecn.ece_owed = _; exact pres.ecn_ece
+  have hlast_send : row.incarnation.last_send.val ≤
+      (restoredRow tentative live.incarnation mask).incarnation.last_send.val := by
+    change row.incarnation.last_send.val ≤ live.incarnation.last_send.val
+    rw [pres.last_send]
+  have hchal_win : (restoredRow tentative live.incarnation mask).challenge.window_ms =
+      row.challenge.window_ms := by
+    change live.challenge.window_ms = _; rw [pres.challenge]
+  have hchal_cnt : (restoredRow tentative live.incarnation mask).challenge.count.val ≤
+      row.challenge.count.val := by
+    change (if live.incarnation.challenge.count > tentative.settings.challenge_limit
+        then tentative.settings.challenge_limit else live.incarnation.challenge.count).val ≤ _
+    have same : live.incarnation.challenge = row.incarnation.challenge := pres.challenge
+    rw [same]
+    split_ifs with hgt
+    · exact Nat.le_of_lt hgt
+    · exact Nat.le_refl _
+  exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_noRoom records
+    (by rw [aFrame]; exact finalCount) (fun j ne => by rw [aFrame]; exact finalOther j ne)
+    hslot (by rw [aFrame]; exact finalAt) hcs_eq hcs'_nm hcs'_other htw R hest hprobes0 hhandoff
+    hprobe_seen hprobe_ans hece hlast_send hchal_win hchal_cnt huna_max una next notProcess noCross
+    (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_flags (netSwap (TcpSegmentRfc.netOf net)) x.seg t stamp hold
+      (tsval := tvR)).2.1
+    (TcpLayerTopHandshakeSynRecvRstRfc.rstTx_fields (netSwap (TcpSegmentRfc.netOf net)) x.seg t stamp hold
+      (tsval := tvR)).2.2.2.2.2
 
 theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -2519,9 +2573,10 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     (room : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed))
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
-    ArriveObl mem laws config key s l h now b :=
-  (arrive_phase3_timeWait_noRoom_taken mem laws config key now b hrel htarg htw
-    hnot_tw hnot_ut unicast farRto noRoom room offerRead).toArriveObl
+    ArriveObl mem laws config key s l h now b := by
+  obtain ⟨cs, hR, hRows, hNb, hDue⟩ := hrel.witness
+  exact (arrive_phase3_timeWait_noRoom_taken mem laws config key now b hrel htarg htw
+    hnot_tw hnot_ut unicast farRto noRoom room offerRead hR hRows hNb hDue).toTaken.toArriveObl
 
 /-- An empty reset ring has room for a refused reopen. An inbound reset
 uses the ordinary TIME-WAIT path without consulting that room. -/
@@ -2556,8 +2611,10 @@ theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
         obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
         exact (arrive_phase3_timeWait_stale_taken mem laws config key now b rel target
           state notDue notTimeout unicast farRto stale offerRead hR hRows hNb hDue).toTaken)
-      (fun zero => arrive_phase3_timeWait_noRoom_taken mem laws config key now b rel target
-        state notDue notTimeout unicast farRto zero room offerRead)
+      (fun zero => by
+        obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
+        exact (arrive_phase3_timeWait_noRoom_taken mem laws config key now b rel target
+          state notDue notTimeout unicast farRto zero room offerRead hR hRows hNb hDue).toTaken)
       (fun can => by
         obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
         exact (TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_taken mem laws config key now b rel
@@ -2603,6 +2660,59 @@ theorem time_wait_no_room {M Bf Rn Rw Ow : Type}
     (fun _ _ act => act.2.2.2.settings_reads.1)
 
 #print axioms arrive_phase3_timeWait_noRoom
+
+/-- A selected live TIME-WAIT arrival before its deadline, at a named witness `cs`
+(`TcpLayerTopCloseArriveReopen.timeWait_reopen_cases`): an ordinary segment
+(`arrive_phase3_timeWait_taken`), a stale SYN (`arrive_phase3_timeWait_stale_taken`), a
+fresh SYN with no send room with the reset ring full (`arrive_phase3_timeWait_reset_full`)
+or not (`arrive_phase3_timeWait_noRoom_taken`), and a reopen
+(`arrive_phase3_reopen_taken`). Each exit carries the records step from `cs`. -/
+theorem arrive_phase3_timeWait_live_records {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (unicast : DestinationUnicast b)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
+    (hchal_cs : ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+        row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+        row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+        row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          row.incarnation.challenge.window_ms.val)
+    (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b :=
+  TcpLayerTopCloseArriveReopen.timeWait_reopen_cases htarg
+    (fun ordinary => (arrive_phase3_timeWait_taken mem laws config key now b hrel htarg htw hnot_tw
+      hnot_ut unicast farRto offerRead hR hRows hNb hDue hchal_cs ordinary
+      hopen_all).toArriveOblRecords)
+    (fun stale => (arrive_phase3_timeWait_stale_taken mem laws config key now b hrel htarg htw
+      hnot_tw hnot_ut unicast farRto stale offerRead hR hRows hNb hDue).toArriveOblRecords)
+    (fun zero => by
+      by_cases full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)
+      · exact arrive_phase3_timeWait_reset_full mem laws config key now b hrel htarg htw hnot_tw
+          hnot_ut unicast farRto zero full prepare hR hRows hNb hDue
+      · exact (arrive_phase3_timeWait_noRoom_taken mem laws config key now b hrel htarg htw hnot_tw
+          hnot_ut unicast farRto zero full offerRead hR hRows hNb hDue).toArriveOblRecords)
+    (fun can => (TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_taken mem laws config key now b
+      hrel htarg htw hnot_tw hnot_ut farRto offerRead hR hRows hNb hDue can).toArriveOblRecords)
+
+#print axioms arrive_phase3_timeWait_live_records
 #print axioms time_wait_no_room
 
 end top

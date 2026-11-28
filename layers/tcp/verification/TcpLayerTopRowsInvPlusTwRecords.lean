@@ -614,6 +614,114 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
 
 end TwStay
 
+/-! ## TIME-WAIT tick that logs nothing (`TwPreserved`)
+
+The arrival tick on a live TIME-WAIT row whose deadline is not reached (the calm
+`Conn::tick` branch or no timer due) keeps every field the records read
+(`TwPreserved`), but for the clock, which only moves forward, and the unanswered
+probes, which can only drop from TIME-WAIT's zero. The log is unchanged. -/
+
+section TwTick
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+
+/-- `RowRecords` across a TIME-WAIT tick that keeps `TwPreserved`, against the same record. -/
+theorem rowRecords_tw_preserved
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row r1 : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
+    (old : RowRecords lwE row inc)
+    (htw : row.state = .TimeWait)
+    (keeps : TwPreserved row r1 now1)
+    (hle : row.now.val ≤ now1.val)
+    (huna_max : row.send.una = row.send.max) :
+    RowRecords lwE r1 inc := by
+  have h4t : HasFourTuple row.state := four_of_timeWait htw
+  have hst : r1.state = row.state := keeps.state.trans htw.symm
+  have notSynRecv : r1.state ≠ .SynReceived := by rw [keeps.state]; exact conn.State.noConfusion
+  have hfh : row.retrans.first_handoff = .None :=
+    (old.1.deferred_origin h4t).non_live_no_handoff (Or.inr (Or.inr htw))
+  have hprobes : r1.probes_unanswered = row.probes_unanswered := by
+    have zero : row.incarnation.probes_unanswered = 0#u8 := old.2.1.tw_probes_zero htw
+    have bound := keeps.probes_le
+    change r1.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val at bound
+    change r1.incarnation.probes_unanswered = row.incarnation.probes_unanswered
+    rw [zero] at bound ⊢
+    apply UScalar.eq_of_val_eq
+    exact Nat.eq_zero_of_le_zero bound
+  exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old hst keeps.send keeps.congestion
+    keeps.retrans (SendColdKept.of_eq keeps.send_cold) keeps.agreed keeps.ends keeps.keep_alive_ms
+    hprobes keeps.ecn_ece (by rw [keeps.now]; exact hle) keeps.challenge
+    (fun hss => absurd hss (by rw [keeps.state]; exact conn.State.noConfusion))
+    (by rw [keeps.retrans]) keeps.probe_answered rfl
+    (fun _ => crossingTaken_of_not_synRecv notSynRecv)
+    (fun _ => crossingAwaited_of_not_synRecv notSynRecv)
+    (fun before _ => by
+      rw [show r1.agreed = row.agreed from keeps.agreed, show r1.karn = row.karn from keeps.karn,
+        show r1.send = row.send from keeps.send]
+      exact before h4t)
+    (fun est => rtoEst_of_same est (fun _ => h4t) keeps.rtt rfl)
+    (fun after _ => by
+      rw [show r1.agreed = row.agreed from keeps.agreed, show r1.karn = row.karn from keeps.karn,
+        show r1.send = row.send from keeps.send]
+      exact after h4t)
+    keeps.last_send (by rw [keeps.sacked]) rfl (List.append_nil _).symm
+    (fun _ he => by simp at he) (fun _ he => by simp at he) id
+    (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.recv]) (by rw [keeps.reopen])
+    (fun _ => finAckOwed_of_tw keeps.state) keeps.last_ack_sent
+    (by simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, keeps.send_cold,
+      keeps.settings])
+    (by rw [keeps.send_cold]) (by rw [keeps.send_cold])
+    (fun _ => closingNoText_of_not_closing (by rw [keeps.state]; exact conn.State.noConfusion))
+    (fun origin => DeferredOriginRowInv.of_timeWait keeps.state (by rw [keeps.retrans]; exact hfh)
+      origin.syn_prefix_sync)
+    (fun _ _ hcase _ => by
+      exfalso
+      rcases hcase with hlt | hd
+      · rw [keeps.send, huna_max] at hlt
+        exact Nat.lt_irrefl _ hlt
+      · rw [keeps.retrans, hfh] at hd
+        cases hd)
+    (fun _ => synAckAck_of_tw keeps.state) (fun _ => seatReads_of_tw keeps.state)
+    (fun _ => rtoArmed_of_una_eq_max (by rw [keeps.send]; exact huna_max))
+
+/-- `LastRecords` across a TIME-WAIT tick that keeps `TwPreserved`, against the same records. -/
+theorem lastRecords_tw_preserved
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row r1 : conn.Conn Bf Rn} {L : List (Inc Msg)} {now1 : U64}
+    (old : LastRecords lwE row L)
+    (htw : row.state = .TimeWait)
+    (keeps : TwPreserved row r1 now1)
+    (hle : row.now.val ≤ now1.val)
+    (huna_max : row.send.una = row.send.max) :
+    LastRecords lwE r1 L :=
+  ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max,
+    SavedEst.of_not_synReceived (by rw [keeps.state]; exact conn.State.noConfusion)⟩
+
+/-- `RecordsInv` across a single-slot TIME-WAIT tick that keeps `TwPreserved`; the records
+`cs` are unchanged. -/
+theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {at_ : Usize} {row r1 : conn.Conn Bf Rn} {now1 : U64}
+    (hold : RecordsInv laws s cs)
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hslot : SlotSome mem s at_ row)
+    (at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some r1))
+    (htw : row.state = .TimeWait)
+    (keeps : TwPreserved row r1 now1)
+    (hle : row.now.val ≤ now1.val)
+    (huna_max : row.send.una = row.send.max) :
+    RecordsInv laws s' cs := by
+  have hid : slotRecordId at_ r1 = slotRecordId at_ row :=
+    recordId_of_generation keeps.generation
+  refine recordsInv_step hold count other (fun _ _ => rfl) hslot at_row (fun last => ?_)
+  rw [hid]
+  exact lastRecords_tw_preserved last htw keeps hle huna_max
+
+end TwTick
+
 /-! ## TIME-WAIT reset (`TwResetRel`) -/
 
 section TwReset
