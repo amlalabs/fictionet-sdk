@@ -4392,7 +4392,8 @@ theorem owed_sync_after_emit {Bf Rn : Type}
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       ∀ r ∈ owedReplies inc2.agreed inc2.proto,
-        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true) ∨
+        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true ∧
+          le32 n (UInt32.ofNat row'.recv.edge.val) = true) ∨
         (r = .ackData ∧ row'.ack_owed = true) ∨
         (r = .synAck ∧ row'.send.next = row'.send.iss) := by
   intro inc2 _ r hr

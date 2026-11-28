@@ -372,8 +372,9 @@ theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc
     Fld.owed_sync.holds lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
   have recvNext : row.recv.next = r.recv.next := unchanged .recvNext (by decide)
+  have recvEdge : row.recv.edge = r.recv.edge := unchanged .recvEdge (by decide)
   have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
-  simp only [Fld.holds, state, recvNext, iss]
+  simp only [Fld.holds, state, recvNext, recvEdge, iss]
   intro four reply member
   rcases before four reply member with ⟨n, received, ack, seq⟩ | ⟨data, ack⟩ | ⟨syn, oldNext⟩
   · exact Or.inl ⟨n, received, keepOwed ack, seq⟩
