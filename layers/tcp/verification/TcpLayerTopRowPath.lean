@@ -304,7 +304,7 @@ opening MMS_S bound it by the congestion clause, the learned path by
 `mss_path`, and the log's path limit is the opening one cut by the learned path
 (`path_sync`); the Timestamps option counts against the cap only when it is
 in use, which the agreement clause ties to the row's option use. -/
-theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
+theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -312,22 +312,18 @@ theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
     (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
-    (hest : established inc.agreed inc.proto = true)
+    (hpeer : (peerSyn (proj (entries inc.log))).isSome = true)
+    (hcap' : row.congestion.mss.val ≤
+      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        rowOptions row)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
     row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
-  obtain ⟨-, -, hcap, -⟩ := rmi.cong_sync four hest
-  have hcap' : row.congestion.mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
-        rowOptions row := hcap
   have hts : inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) :=
     (rmi.agreed_sync four hss).2.2.2.1
   have hpair := rmi.pair_eq four
   have hsync := hp.path_sync four live rb key
   have hfloor := hp.path_floor four live
   have hmp := hp.mss_path four live
-  have hpeer : (peerSyn (proj (entries inc.log))).isSome = true := by
-    unfold established at hest
-    exact (Bool.and_eq_true _ _ ▸ hest).1
   have hsend : sendMssNow net.version inc.agreed (proj (entries inc.log)) = inc.agreed.sendMss := by
     unfold sendMssNow; simp [hpeer]
   have hroute0 : routeOptionFloor net (entries inc.log) = 0 := by
@@ -375,6 +371,26 @@ theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
     · right; exact hmp far
   exact cap_arith _ _ _ _ L0 _ o ts path hcap' hlim hsync htsle hfloor hL0le
 
+/-- `smss_le_smssCap_of_cap` for an established row, its cap read from the
+congestion clause. -/
+theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
+    (hest : established inc.agreed inc.proto = true)
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
+    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+  obtain ⟨-, -, hcap, -⟩ := rmi.cong_sync four hest
+  have hpeer : (peerSyn (proj (entries inc.log))).isSome = true := by
+    unfold established at hest
+    exact (Bool.and_eq_true _ _ ▸ hest).1
+  exact RowPathCong.smss_le_smssCap_of_cap rmi hp hroute four live hss hpeer hcap rb key net hnet
+
+#print axioms RowPathCong.smss_le_smssCap_of_cap
 #print axioms RowPathCong.of_same
 #print axioms RowPathCong.of_append
 #print axioms RowPathCong.of_idle

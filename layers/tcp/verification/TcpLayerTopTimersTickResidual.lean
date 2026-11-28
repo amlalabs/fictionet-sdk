@@ -8,16 +8,13 @@ Discharges every clause of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual
 and `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
 that follows from `TcpTopInvPlus` (`RowsInvPlus` + `NotBeforeInv` + `DueInv` +
 `ClockInv`), isolates every genuinely missing invariant into minimal residuals with
-formal counterexamples, and exports drop-in composers into
-`TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs`.
+formal counterexamples.
 
 ## 1. Audit of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual`
 
 1. **`backoff_since_lt_far` (clock finiteness):**
-   * **Non-ZWP (`rtoZwp r = false`) — 100% DISCHARGED (`rtoSince_lt_far_of_not_zwp`):**
-     `rtoSince r = r.retrans.una_since`, and `RowsInv.slot_wf` + `ClockInv.row_now_le` +
-     `effNow_val` give `r.retrans.una_since.val ≤ r.now.val ≤ s.clock.val ≤ (effNow s now).val < seq.FAR.val`
-     on every `TickRtoBackoff r (effNow s now)`.
+   * **Non-ZWP (`rtoZwp r = false`) — DISCHARGED (`RowRecovery.una_since_far`):** a stall
+     clock at `seq.FAR` has no timer armed, and a backoff fires an armed timer.
    * **ZWP (`rtoZwp r = true`) — UNGUARDED COUNTEREXAMPLE (`zwp_probe_since_far_counterexample`):**
      Both initial rows and rows after `alive.Conn.zwp_acked` have `r.retrans.probe_since = seq.FAR`
      with `rtoZwp r = true` and `TickRtoBackoff r clk` satisfied (`rtoSince r = seq.FAR`), and native
@@ -27,9 +24,10 @@ formal counterexamples, and exports drop-in composers into
    * **Guarded `SynRetryMatches` — 100% DISCHARGED (`synRetryMatches_of_rowsInvPlus_rtoR2Hit`):**
      Under the missing guard `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`,
      `synRetryMatches_of_rowsInvPlus_flight` discharges `SynRetryMatches` unconditionally.
-   * **Guarded selected-log `R2RetryMatches` (`r2RetryMatches_last_of_rowsInvPlus_guarded`):**
+   * **Guarded selected-log `R2RetryMatches` (`r2RetryMatchesCs_of_rowsInvPlus`):**
      Discharged on the actual incarnation `(cs (slotRecordId i r)).getLast? = some inc` under
-     `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val` and the ZWP deferred probe sync.
+     `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`; the zero-window clock is
+     `RowMatchesInc.retrans_sync`'s `rtoProbeSince` reading.
    * **Unguarded `RtoR2Hit` counterexample (`rtoR2Hit_unguarded_idle_counterexample`):**
      An idle four-tuple row (`una = max`, `first_handoff = .None`, `una_since = 0`,
      `retransmissions = 4 > R1`, `r2_ms = 1000`, `clk = 2000`) satisfies `RtoR2Hit r clk` and
@@ -45,10 +43,10 @@ formal counterexamples, and exports drop-in composers into
 4. **`deferred_probe_none` — OVER-STRONG WITNESS (`deferred_probe_none_false_on_lowerDeferred_sent`):**
    A reachable `.lowerDeferred t y false` followed by `.sent` in `zeroWindowRegime = true` leaves
    `deferredRtoOrigin = some ⟨t, y, false, some t⟩` (so `.bind (·.probe) = some t ≠ none`) even
-   though `rtoStallSince` matches `some probe_since.val`. `rtoStallSince_of_zwp_deferred_sync` and
-   `TickRecordSoundResidual` relax `deferred_probe_none` to `p = none ∨ (probe_since ≠ FAR ∧ p = some probe_since.val)`.
-5. **`deferred_syn_sync`:** genuine residual (both conjuncts on `deferredRtoOrigin` during `una < max`
-   are unpinned by `RowMatchesInc` and `RowRecovery`).
+   though `rtoStallSince` matches `some probe_since.val`. `RowMatchesInc.retrans_sync` reads
+   the zero-window clock as `rtoProbeSince` (the deferred origin's probe clock first), so no
+   probe-clock residual is left.
+5. **`deferred_syn_sync`:** DISCHARGED (`RowRecovery.deferred_origin.syn_prefix_sync`).
 
 ## 2. Audit of `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
 
@@ -57,11 +55,9 @@ formal counterexamples, and exports drop-in composers into
    `RowRecovery.handoff_sync` discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.una_since.val`;
    `RowsInv.slot_wf` + `ClockInv.row_now_le` discharge `row.retrans.una_since.val < seq.FAR.val`
    whenever `s.clock.val < seq.FAR.val`.
-3. **Genuinely missing from `TcpTopInvPlus` (`DeferredOriginResidual`):**
-   * `unheld_deferred` (note: newly landed `DueInv` proves progress/arming lower bounds, not the
-     converse `retrans.first_handoff = .Deferred`; witness `unheld_deferred_not_implied_by_records`).
-   * `origin_syn_probe` (`o.syn` and `o.probe` on `deferredRtoOrigin`) and `deferred_syn_prefix`
-     (witness `origin_syn_probe_not_implied_by_handoff_sync`).
+3. **The rest — DISCHARGED (`deferredOriginFacts_of_rowsInvPlus`):** `unheld_deferred`,
+   the origin's `syn` and `probe`, and the syn prefix are read from
+   `RowRecovery.deferred_origin` and `RowRecovery.una_since_far`, proved at every step.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -77,7 +73,6 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus (RowRecords RowsInvPlus RecordsInv)
 open TcpLayerTopTimersChosen (effNow effNow_val)
 open TcpLayerTopTimersOfferRow (DueOfferReceipt IdleRestartReceipt)
-open TcpLayerTopTimersOfferRowInputs (OfferRowResidual dueOffer_of_tick_inputs)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRtoShape (TickRtoBackoff RtoR2Hit)
 open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince)
@@ -88,8 +83,6 @@ open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResent
 open TcpLayerTopTimersTickRecordInputs
 open TcpLayerTopTimersTickDeferredReceipt
 open TcpLayerTopTimersRowEmit (RowEmitInputs)
-open TcpLayerTopTimersPrepareCompose (prepareStep_of_live_inputs phaseFourTimers_of_live_inputs
-  prepareStep_of_plus_inputs phaseFourTimers_of_plus_inputs)
 open TcpLayerTopPhases (PrepareStep)
 open TcpLayerTopAssembly (Phase4Timers)
 
@@ -211,57 +204,6 @@ end ConcreteWitnessHelpers
 
 section TickRecordSection
 
-private theorem una_since_le_now_of_rowsInv {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l)
-    {i : Usize} {r : conn.Conn Bf Rn} (slot : SlotSome mem s i r)
-    (four : HasFourTuple r.state) :
-    r.retrans.una_since.val ≤ r.now.val := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hft⟩ := rows.slot_wf i r slot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, huna_le, -⟩ := hft four
-  exact huna_le
-
-/-- **Unconditional non-ZWP discharge (open-window / SYN side at finite host clock):**
-whenever `rtoZwp r = false` and `s.clock.val < seq.FAR.val`, `RowsInv.slot_wf` and
-`ClockInv.row_now_le` bound `(rtoSince r).val = r.retrans.una_since.val < seq.FAR.val`. -/
-theorem rtoSince_lt_far_of_not_zwp {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
-    {i : Usize} {r : conn.Conn Bf Rn} (slot : SlotSome mem s i r)
-    (four : HasFourTuple r.state)
-    (hclk : s.clock.val < seq.FAR.val)
-    (hzwp : rtoZwp r = false) :
-    (rtoSince r).val < seq.FAR.val := by
-  have huna_le := una_since_le_now_of_rowsInv rows slot four
-  have hnow_le : r.now.val ≤ s.clock.val := rel.clock_inv.row_now_le i r slot
-  have hsince : rtoSince r = r.retrans.una_since := by
-    unfold rtoSince; rw [hzwp]; rfl
-  rw [hsince]
-  omega
-
-/-- Corollary discharging `TickRecordResidual.backoff_since_lt_far` unconditionally
-whenever `rtoZwp r = false` and `s.clock.val < seq.FAR.val`. -/
-theorem backoff_since_lt_far_of_not_zwp {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
-    {i : Usize} {r : conn.Conn Bf Rn} (slot : SlotSome mem s i r)
-    (now : U64) (branch : TickRtoBackoff r (effNow s now))
-    (hclk : s.clock.val < seq.FAR.val)
-    (hzwp : rtoZwp r = false) :
-    (rtoSince r).val < seq.FAR.val :=
-  rtoSince_lt_far_of_not_zwp rel rows slot
-    (hasFourTuple_of_wake_lt_far rows slot branch.2.1.2) hclk hzwp
-
 /-- **Guarded ZWP clock-finiteness discharge:** when `rtoZwp r = true` and `probe_since ≠ seq.FAR`,
 `(rtoSince r).val < seq.FAR.val`. -/
 theorem rtoSince_lt_far_of_zwp {Bf Rn : Type} {r : conn.Conn Bf Rn}
@@ -271,11 +213,6 @@ theorem rtoSince_lt_far_of_zwp {Bf Rn : Type} {r : conn.Conn Bf Rn}
     unfold rtoSince; rw [hzwp]; rfl
   rw [hsince]
   exact (u64_lt_far_iff _).mpr hprobe
-
-/-- **Relaxed ZWP `rtoStallSince` readback:** re-exports
-`TcpLayerTopTimersTickRecordInputs.rtoStallSince_of_zwp_deferred_sync`. -/
-abbrev rtoStallSince_of_zwp_deferred_sync :=
-  @TcpLayerTopTimersTickRecordInputs.rtoStallSince_of_zwp_deferred_sync
 
 /-- **Guarded `SynRetryMatches` discharge:** once `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`
 holds on `RtoR2Hit`, `SynRetryMatches` follows unconditionally from `RowsInvPlus`. -/
@@ -290,108 +227,7 @@ theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit {M Bf Rn Rw Ow : Type}
     SynRetryMatches (cs := cs) i r :=
   synRetryMatches_of_rowsInvPlus_flight rowsPlus slot hguard.1 hguard.2
 
-/-- **Guarded selected-incarnation `R2RetryMatches` discharge:** re-exports
-`TcpLayerTopTimersTickRecordInputs.r2RetryMatchesCs_of_rowsInvPlus`. -/
-theorem r2RetryMatches_last_of_rowsInvPlus_guarded {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (four : HasFourTuple r.state)
-    (flight : r.send.una.val < r.send.max.val)
-    (hit : RtoR2Hit r clk)
-    (defProbe : ∀ inc, (cs (slotRecordId i r)).getLast? = some inc → rtoZwp r = true →
-      let p := ((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)
-      p = none ∨ (r.retrans.probe_since ≠ seq.FAR ∧ p = some r.retrans.probe_since.val)) :
-    ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
-      let pos := UInt32.ofNat r.send.una.val
-      (rtoStallSince inc.agreed (entries inc.log) pos =
-          some (if r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64
-            then r.retrans.probe_since.val else r.retrans.una_since.val)) ∧
-        (rtoExpiryCount r).val =
-          min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val]) pos) U8.max :=
-  r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit defProbe
-
-/-- Legacy audit residual at `effNow s now` for `TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs`. -/
-structure TickRecordAuditResidual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop where
-  resent_range : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-    TimerResentRange r inc
-  non_zwp_una_since_ne_far : TickRtoBackoff r clk → rtoZwp r = false → r.retrans.una_since ≠ seq.FAR
-  deferred_probe_none :
-    (TickRtoBackoff r clk ∨ (HasFourTuple r.state ∧ r.send.una.val < r.send.max.val ∧ RtoR2Hit r clk)) →
-    ∀ init inc, cs (slotRecordId i r) = init ++ [inc] → rtoZwp r = true →
-      (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)) = none
-  deferred_syn_sync : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-    ((deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
-      r.send.una = r.send.iss) ∧
-    (r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
-      earliestOutstanding inc.agreed (proj pre) = none →
-      ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true)
-  r2_guarded : RtoR2Hit r clk → HasFourTuple r.state ∧ r.send.una.val < r.send.max.val
-  r2_all_logs : RtoR2Hit r clk → ∀ l', R2RetryMatches laws l' i r clk
-
-/-- Convert `TickRecordAuditResidual` at `effNow s now` into `TickRecordResidual`. -/
-theorem tickRecordResidual_of_audit {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {cs : Nat → List (Inc Msg)}
-    (now : U64) {s : Tcp M Bf Rn Rw Ow} {i : Usize} {r : conn.Conn Bf Rn}
-    (audit : TickRecordAuditResidual laws cs i r (effNow s now)) :
-    TickRecordResidual laws cs i r (effNow s now) where
-  resent_range := audit.resent_range
-  non_zwp_una_since_ne_far := audit.non_zwp_una_since_ne_far
-  deferred_probe_sync := fun hcond init inc hcs hzwp =>
-    Or.inl (audit.deferred_probe_none hcond init inc hcs hzwp)
-  deferred_syn_sync := audit.deferred_syn_sync
-  r2_idle_syn := fun hit hnot => absurd (audit.r2_guarded hit) hnot
-  r2_all_logs := audit.r2_all_logs
-
-/-- Constructor for `TickRecordAuditResidual` at any finite host clock `s.clock.val < seq.FAR.val`,
-discharging `non_zwp_una_since_ne_far` automatically from `RowsInv.slot_wf` + `ClockInv.row_now_le`. -/
-theorem tickRecordAuditResidual_of_finiteClock {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {i : Usize} {r : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (hclk : s.clock.val < seq.FAR.val)
-    (resent : TickRtoBackoff r (effNow s now) → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-      TimerResentRange r inc)
-    (defProbe : (TickRtoBackoff r (effNow s now) ∨
-        (HasFourTuple r.state ∧ r.send.una.val < r.send.max.val ∧ RtoR2Hit r (effNow s now))) →
-      ∀ init inc, cs (slotRecordId i r) = init ++ [inc] → rtoZwp r = true →
-      (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)) = none)
-    (defSyn : TickRtoBackoff r (effNow s now) → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-      ((deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
-        r.send.una = r.send.iss) ∧
-      (r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
-        earliestOutstanding inc.agreed (proj pre) = none →
-        ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true))
-    (r2Guarded : RtoR2Hit r (effNow s now) → HasFourTuple r.state ∧ r.send.una.val < r.send.max.val)
-    (r2Logs : RtoR2Hit r (effNow s now) → ∀ l', R2RetryMatches laws l' i r (effNow s now)) :
-    TickRecordAuditResidual laws cs i r (effNow s now) where
-  resent_range := resent
-  non_zwp_una_since_ne_far := fun branch hzwp =>
-    (u64_lt_far_iff _).mp (by
-      have hlt := backoff_since_lt_far_of_not_zwp rel rows slot now branch hclk hzwp
-      have hs : rtoSince r = r.retrans.una_since := by unfold rtoSince; rw [hzwp]; rfl
-      rwa [hs] at hlt)
-  deferred_probe_none := defProbe
-  deferred_syn_sync := defSyn
-  r2_guarded := r2Guarded
-  r2_all_logs := r2Logs
-
-/-- Sound 4-field per-row residual (`TickRecordCoreResidual`), eliminating `backoff_since_lt_far`,
-`zwp_probe_since_ne_far`, `r2_idle_syn`, `r2_guarded`, and `r2_all_logs` completely. -/
+/-- The per-row tick facts the row records do not carry yet (`TickRecordCoreResidual`). -/
 abbrev TickRecordSoundResidual {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
@@ -696,7 +532,15 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
       exact rowMatchesInc_row_step hrm [] unch fun f hf => by simp at hf
     · exact ⟨hrec.1.newreno_sync, hrec.1.limited_sync, hrec.1.retrans_origin_sync,
         hrec.1.rto_sync, hrec.1.handoff_sync, hrec.1.syn_resent_timeout,
-        hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after⟩
+        hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after,
+        fun f =>
+        { unheld_deferred := (hrec.1.deferred_origin f).unheld_deferred
+          flight_no_handoff := (hrec.1.deferred_origin f).flight_no_handoff
+          non_live_no_handoff := (hrec.1.deferred_origin f).non_live_no_handoff
+          syn_prefix_sync := (hrec.1.deferred_origin f).syn_prefix_sync
+          idle_probe_sync := (hrec.1.deferred_origin f).idle_probe_sync },
+        hrec.1.una_since_far,
+        hrec.1.flight_cover⟩
     · exact
         { ka_off_probes := hrec.2.1.ka_off_probes
           tw_probes_zero := hrec.2.1.tw_probes_zero
@@ -720,7 +564,11 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           syn_unseen := hrec.2.1.syn_unseen
           synack_head := hrec.2.1.synack_head
           shift_off := hrec.2.1.shift_off
-          closing_no_text := hrec.2.1.closing_no_text }
+          closing_no_text := hrec.2.1.closing_no_text
+          synack_ack := hrec.2.1.synack_ack
+          seat_reads := hrec.2.1.seat_reads
+          syn_recv_fresh := hrec.2.1.syn_recv_fresh
+          rto_armed := hrec.2.1.rto_armed }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
     · exact ⟨hrec.2.2.2.sack_board⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
@@ -773,679 +621,84 @@ end TickRecordCounterexamples
 
 section DeferredOriginSection
 
-/-- **Minimal residual for `DeferredOriginFacts`:** strips out `RowRecovery` (100% discharged by
-`RowsInvPlus.recovery`), the `o, deferredRtoOrigin = some o, o.seq, o.time` facts of `origin_shape`
-(100% discharged by `RowRecovery.handoff_sync`), and `una_since.val < seq.FAR.val` whenever
-`s.clock.val < seq.FAR.val` (discharged by `RowsInv.slot_wf` + `ClockInv.row_now_le`). -/
-structure DeferredOriginResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  unheld_deferred : HasFourTuple row.state → row.send.una = row.send.max →
-    row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
-    row.retrans.first_handoff = .Deferred
-  origin_syn_probe : HasFourTuple row.state → row.send.una = row.send.max →
-    row.retrans.first_handoff = .Deferred →
-    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
-      o.syn = decide (row.send.una = row.send.iss) ∧
-      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
-        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
-        else none)
-  una_since_lt_far : HasFourTuple row.state → row.send.una = row.send.max →
-    row.retrans.first_handoff = .Deferred →
-    row.retrans.una_since.val < seq.FAR.val
-  deferred_syn_prefix : HasFourTuple row.state → row.send.una = row.send.iss →
-    ∀ pre, pre <+: entries inc.log → earliestOutstanding inc.agreed (proj pre) = none →
-      ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true
-
-/-- Read the deferred origin fields from the selected incarnation. -/
-theorem deferredOriginResidual_of_facts {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (facts : DeferredOriginFacts row inc) : DeferredOriginResidual row inc where
-  unheld_deferred := facts.unheld_deferred
-  origin_syn_probe := by
-    intro four idle deferred o hOrigin
-    obtain ⟨actual, hActual, _, _, syn, probe, _⟩ := facts.origin_shape four idle deferred
-    cases Option.some.inj (hActual.symm.trans hOrigin)
-    exact ⟨syn, probe⟩
-  una_since_lt_far := fun four idle deferred =>
-    (facts.origin_shape four idle deferred).elim fun _ h => h.2.2.2.2.2
-  deferred_syn_prefix := facts.deferred_syn_prefix
-
-/-- **Base `origin_shape` discharge from `RowsInvPlus` + `ClockInv`:**
-discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = ... ∧ o.time = ...` unconditionally,
-and `una_since.val < seq.FAR.val` whenever `s.clock.val < seq.FAR.val`. -/
-theorem deferred_origin_shape_base_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotSome mem s i row)
-    (last : (cs (slotRecordId i row)).getLast? = some inc)
-    (four : HasFourTuple row.state)
-    (una : row.send.una = row.send.max)
-    (defH : row.retrans.first_handoff = .Deferred) :
-    (∃ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o ∧
-      o.seq = UInt32.ofNat row.send.una.val ∧
-      o.time = row.retrans.una_since.val) ∧
-    (s.clock.val < seq.FAR.val → row.retrans.una_since.val < seq.FAR.val) := by
-  obtain ⟨o, ho, hseq, htime, _⟩ := ((rowsPlus.recovery slot last).handoff_sync four una).1 defH
-  refine ⟨⟨o, ho, hseq, htime⟩, fun hclk => ?_⟩
-  have huna_le := una_since_le_now_of_rowsInv rowsPlus.rows slot four
-  have hnow_le : row.now.val ≤ s.clock.val := rel.clock_inv.row_now_le i row slot
-  omega
-
-/-- Assemble `DeferredOriginFacts` from `RowsInvPlus` and `DeferredOriginResidual`. -/
+/-- The deferred first-handoff facts a tick reads, from the row records of the
+witness (`RowRecovery.deferred_origin`, `handoff_sync`, `una_since_far`). -/
 theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h)
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotSome mem s i row)
-    (last : (cs (slotRecordId i row)).getLast? = some inc)
-    (res : DeferredOriginResidual row inc) :
-    DeferredOriginFacts row inc where
-  unheld_deferred := res.unheld_deferred
-  origin_shape := fun four una defH => by
-    obtain ⟨⟨o, ho, hseq, htime⟩, _⟩ :=
-      deferred_origin_shape_base_of_rowsInvPlus rel rowsPlus slot last four una defH
-    obtain ⟨hsyn, hprobe⟩ := res.origin_syn_probe four una defH o ho
-    exact ⟨o, ho, hseq, htime, hsyn, hprobe, res.una_since_lt_far four una defH⟩
-  deferred_syn_prefix := res.deferred_syn_prefix
+    (last : (cs (slotRecordId i row)).getLast? = some inc) :
+    DeferredOriginFacts row inc := by
+  have hrec := rowsPlus.recovery slot last
+  refine ⟨?_, ?_, ?_⟩
+  · intro four una hret hhold
+    by_cases htw : row.state = .TimeWait
+    · have rmi := (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four
+        last).2.2.2
+      exact absurd (rmi.tw_retransmit_clear htw) hret
+    · exact (hrec.deferred_origin four).unheld_deferred (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four)
+        (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four) htw una hret hhold
+  · intro four una hdef
+    obtain ⟨issUna, _, _, rmi⟩ :=
+      TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four last
+    obtain ⟨_, _, _, htr⟩ := (reads.1 (slotRecordId i row) rmi.in_names).2.2.2.2.2.2.2.2 inc
+      (List.mem_of_getLast? last)
+    have hsyn_iff := synAcked_false_iff_una_eq_iss rmi four issUna una htr
+    obtain ⟨o, ho, hseq, htime, _, _⟩ := (hrec.handoff_sync four una).1 hdef
+    have hsyn_pre := (hrec.deferred_origin four).syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
+    refine ⟨o, ho, hseq, htime, ?_, fun armed => ⟨(hrec.deferred_origin four).probe four una hdef armed o ho, ?_⟩⟩
+    · rw [hsyn_pre]
+      cases hsa : (sndState inc.agreed inc.proto).synAcked with
+      | false =>
+        have hsa' : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hsa
+        simp [hsa', hsyn_iff.mp hsa]
+      | true =>
+        have hsa' : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := hsa
+        have hne : row.send.una ≠ row.send.iss := fun h => by
+          have hf := hsyn_iff.mpr h; rw [hsa] at hf; cases hf
+        simp [hsa', hne]
+    · exact (u64_lt_far_iff _).mpr fun hfar => armed (hrec.una_since_far four (Or.inr hdef) hfar)
+  · intro four unaIss pre hpre _ origin horig
+    obtain ⟨issUna, unaMax, _, rmi⟩ :=
+      TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rowsPlus.rows slot four last
+    have hsa_end : (sndState inc.agreed inc.proto).synAcked = false := by
+      by_cases hum : row.send.una = row.send.max
+      · obtain ⟨_, _, _, htr⟩ := (reads.1 (slotRecordId i row) rmi.in_names).2.2.2.2.2.2.2.2 inc
+          (List.mem_of_getLast? last)
+        exact (synAcked_false_iff_una_eq_iss rmi four issUna hum htr).mpr unaIss
+      · have hlt : row.send.una.val < row.send.max.val :=
+          Nat.lt_of_le_of_ne unaMax (fun heq => hum (UScalar.eq_of_val_eq heq))
+        exact (TcpLayerTopTimersTickRtoCond.synAcked_false_iff rmi four issUna hlt).mpr unaIss
+    have hsa_pre := synAcked_prefix_false inc.agreed hpre hsa_end
+    rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horig, hsa_pre]
+    rfl
 
-/-- Assemble `DeferredOriginFacts` without needing `una_since_lt_far` whenever `s.clock.val < seq.FAR.val`. -/
-theorem deferredOriginFacts_of_finiteClock {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotSome mem s i row)
-    (last : (cs (slotRecordId i row)).getLast? = some inc)
-    (hclk : s.clock.val < seq.FAR.val)
-    (unheld : HasFourTuple row.state → row.send.una = row.send.max →
-      row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
-      row.retrans.first_handoff = .Deferred)
-    (synProbe : HasFourTuple row.state → row.send.una = row.send.max →
-      row.retrans.first_handoff = .Deferred →
-      ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
-        o.syn = decide (row.send.una = row.send.iss) ∧
-        o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
-          if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
-          else none))
-    (synPrefix : HasFourTuple row.state → row.send.una = row.send.iss →
-      ∀ pre, pre <+: entries inc.log → earliestOutstanding inc.agreed (proj pre) = none →
-        ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true) :
-    DeferredOriginFacts row inc :=
-  deferredOriginFacts_of_rowsInvPlus rel rowsPlus slot last
-    ⟨unheld, synProbe, fun four una defH =>
-      (deferred_origin_shape_base_of_rowsInvPlus rel rowsPlus slot last four una defH).2 hclk,
-      synPrefix⟩
-
-/-- **Assemble `DeferredHostInputs` from `RowsInvPlus` (`RowRecovery` 100% discharged) +
-`DeferredOriginResidual`.** -/
+/-- `DeferredHostInputs` from the row records of the witness. -/
 theorem deferredHostInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {_h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l _h)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (res : ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      DeferredOriginResidual row inc) :
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rowsPlus : RowsInvPlus mem laws config key s cs l) :
     DeferredHostInputs mem s cs :=
-  fun i row slot inc last =>
-    ⟨rowsPlus.recovery slot last,
-      deferredOriginFacts_of_rowsInvPlus rel rowsPlus slot last (res i row slot inc last)⟩
+  fun _ _ slot _ last =>
+    ⟨rowsPlus.recovery slot last, deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last⟩
 
 end DeferredOriginSection
 
-section DeferredCounterexamples
-
-/-- **Independence witness for `DeferredOriginFacts.unheld_deferred`:**
-for any four-tuple non-`TimeWait` row with `una = max` and `timer_hold = false`, clearing
-`first_handoff := .None` and arming `timers.retransmit := 1000#u64` (below `seq.FAR`) keeps
-`RowMatchesInc`, `RowReads`, `RowPathCong`, `RowSackCong`, and `NotBeforeInv.rto_floor`
-(as well as `RowRecovery` whenever `deferredRtoOrigin = none`), while `first_handoff = .None ≠ .Deferred`. -/
-theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (_bounds : HasFourTuple row.state → RowBounds row)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hrec : RowRecovery row inc)
-    (hreads : RowReads row inc)
-    (hpath : RowPathCong row inc)
-    (hsack : RowSackCong lwE row inc)
-    (four : HasFourTuple row.state)
-    (noTw : row.state ≠ .TimeWait)
-    (unaMax : row.send.una = row.send.max)
-    (noHold : row.ecn.timer_hold = false)
-    (hrtoBound : row.rtt.rto.val ≤ 60000)
-    (noDef : deferredRtoOrigin inc.agreed (entries inc.log) = none) :
-    let retTime : U64 := UScalar.ofNatCore (seq.FAR.val - 1) (by
-      have hb := seq.FAR.hBounds
-      dsimp only [U64.max, UScalar.max, U64.numBits, UScalarTy.numBits] at hb ⊢
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hb ⊢
-      omega)
-    let row' : conn.Conn Bf Rn :=
-      { row with
-        incarnation.retrans.first_handoff := .None
-        incarnation.timers.retransmit := retTime }
-    HasFourTuple row'.state ∧
-    row'.send.una = row'.send.max ∧
-    row'.timers.retransmit ≠ seq.FAR ∧
-    row'.ecn.timer_hold = false ∧
-    RowMatchesInc lwB lwE l nm row' inc ∧
-    RowRecovery row' inc ∧
-    RowReads row' inc ∧
-    RowPathCong row' inc ∧
-    RowSackCong lwE row' inc ∧
-    (row'.timers.retransmit ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ row'.now.val ∧
-        min (t_arm + max 1000 row'.rtt.rto.val) seq.FAR.val ≤ row'.timers.retransmit.val) ∧
-    row'.retrans.first_handoff ≠ conn.FirstHandoff.Deferred := by
-  dsimp only
-  let retTime : U64 := UScalar.ofNatCore (seq.FAR.val - 1) (by
-    have hb := seq.FAR.hBounds
-    dsimp only [U64.max, UScalar.max, U64.numBits, UScalarTy.numBits] at hb ⊢
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hb ⊢
-    omega)
-  let row' : conn.Conn Bf Rn :=
-    { row with
-      incarnation.retrans.first_handoff := .None
-      incarnation.timers.retransmit := retTime }
-  have hretNe : retTime ≠ seq.FAR := fun h => by
-    have hv : retTime.val = seq.FAR.val := congrArg UScalar.val h
-    simp only [retTime, UScalar.ofNatCore_val_eq] at hv
-    rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at hv
-    omega
-  refine ⟨four, unaMax, hretNe, noHold, ?_, ?_, ?_,
-    ⟨hpath.path_sync, hpath.mss_path, hpath.path_floor⟩, ⟨hsack.sack_board⟩, ?_,
-    by intro h; cases h⟩
-  · have unch : ∀ p : Part, p ∉ ([Part.timersRetransmit] : List Part) → p.Same row row' := fun p hp => by
-      cases p
-      case timersRetransmit => exact absurd (by decide : Part.timersRetransmit ∈ [Part.timersRetransmit]) hp
-      all_goals
-        dsimp only [Part.Same]
-        repeat (first | exact rfl | exact le_refl _ | apply And.intro)
-    refine rowMatchesInc_row_step hrm [.timersRetransmit] unch fun f hf => ?_
-    cases f with
-    | ecn_sync =>
-      intro four'
-      obtain ⟨c1, c2, c3, c4, c5, c6, c7, _, c9, c10, c11⟩ := hrm.ecn_sync four'
-      refine ⟨c1, c2, c3, c4, c5, c6, c7, ?_, ?_, c10, c11⟩
-      · intro _ hhold; change row.ecn.timer_hold = true at hhold; rw [noHold] at hhold; cases hhold
-      · intro hntw _tr i x m hx hp hece hecn hred c hc hcwnd hno
-        have hfalse := (c9 hntw i x m hx hp hece hecn hred c hc hcwnd hno).1
-        change row.ecn.timer_hold = true at hfalse
-        rw [noHold] at hfalse
-        cases hfalse
-    | tw_retransmit_clear =>
-      intro htw; exact absurd htw noTw
-    | retrans_timer_ge_lastSend =>
-      intro _ _ hlt; change row.send.una.val < row.send.max.val at hlt; rw [unaMax] at hlt; exact False.elim (Nat.lt_irrefl _ hlt)
-    | _ => simp [Fld.rowReads] at hf
-  · exact
-      { newreno_sync := hrec.newreno_sync
-        limited_sync := hrec.limited_sync
-        retrans_origin_sync := hrec.retrans_origin_sync
-        rto_sync := hrec.rto_sync
-        handoff_sync := fun _ _ =>
-          ⟨(fun hdef => by cases hdef), (fun _ => noDef)⟩
-        syn_resent_timeout := hrec.syn_resent_timeout
-        karn_before := hrec.karn_before
-        rto_est_sync := hrec.rto_est_sync
-        last_send_sync := hrec.last_send_sync
-        karn_after := hrec.karn_after }
-  · exact
-      { ka_off_probes := hreads.ka_off_probes
-        tw_probes_zero := hreads.tw_probes_zero
-        ecn_off_quiet := hreads.ecn_off_quiet
-        ecn_may_mark := hreads.ecn_may_mark
-        tw_no_handoff := fun _ => rfl
-        challenge_sync := hreads.challenge_sync
-        syn_sent := fun hss => { hreads.syn_sent hss with handoff_sent := fun _ => rfl }
-        probe_sync := hreads.probe_sync
-        crossing_taken := hreads.crossing_taken
-        crossing_awaited := hreads.crossing_awaited
-        unsent_wnd := hreads.unsent_wnd
-        unsent_crossing := hreads.unsent_crossing
-        awaited_syns := hreads.awaited_syns
-        reopened_settled := hreads.reopened_settled
-        fin_ack_owed := hreads.fin_ack_owed
-        awaited_fresh := hreads.awaited_fresh
-        synrecv_max := hreads.synrecv_max
-        awaited_open := hreads.awaited_open
-        awaited_quiet := hreads.awaited_quiet
-        syn_unseen := hreads.syn_unseen
-        synack_head := hreads.synack_head
-        shift_off := hreads.shift_off
-        closing_no_text := hreads.closing_no_text }
-  · intro _
-    refine ⟨0, Nat.zero_le _, ?_⟩
-    have hret : row'.timers.retransmit.val = seq.FAR.val - 1 := by
-      change retTime.val = seq.FAR.val - 1
-      simp [retTime, UScalar.ofNatCore_val_eq]
-    rw [hret]
-    refine Nat.le_trans (Nat.min_le_left _ _) ?_
-    have hrto : row'.rtt.rto.val = row.rtt.rto.val := rfl
-    have hle60 : 0 + max 1000 row'.rtt.rto.val ≤ 60000 := by
-      rw [hrto]
-      omega
-    have h60far : 60000 ≤ seq.FAR.val - 1 := by
-      rw [TcpLayerTopTimersTickRow.seq_FAR_nat]
-      decide
-    exact Nat.le_trans hle60 h60far
-
-/-- **Witness for `DeferredOriginFacts.origin_shape.syn` and `deferred_syn_prefix`:**
-`RowRecovery.handoff_sync` checks `o.seq` and `o.time`, not `o.syn` or `o.probe`. On a trace
-prefix `[.lowerDeferred t y false]` with `earliestOutstanding = none` and `una = iss`,
-`deferredRtoOrigin` produces `o` with matching `seq` and `time` yet `o.syn = false ≠ true`. -/
-theorem origin_syn_probe_not_implied_by_handoff_sync
-    (a : Agreed) (t : Nat) (y : UInt32) :
-    let tr : List (Entry Msg) := [.lowerDeferred t y false]
-    earliestOutstanding a (proj tr) = none ∧
-    ∃ o, deferredRtoOrigin a tr = some o ∧
-      o.seq = y ∧
-      o.time = t ∧
-      o.syn = false := by
-  refine ⟨rfl, ⟨t, y, false, none⟩, ?_, rfl, rfl, rfl⟩
-  have hd : @deferredRtoOrigin Msg a [Entry.lowerDeferred t y false] =
-      @deferredRtoOrigin Msg a ([] ++ [Entry.lowerDeferred t y false]) := rfl
-  rw [hd, deferredRtoOrigin_snoc_lowerDeferred a ([] : List (Entry Msg)) t y false rfl rfl]
-  simp [zeroWindowRegime, proj, sndState, withPrefix, withPrefixAux, SndState.init]
-
-end DeferredCounterexamples
-
-/-! ## Section 4: Drop-in composers into `TcpLayerTopTimersPrepareCompose` -/
-
-section Composers
-
-variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- Drop-in `TickDeferredReceipt` builder from `TcpTopRel`, `RowsInvPlus`,
-per-slot `DeferredOriginResidual`, and `heldFuture`. -/
-theorem tickDeferredReceipt_of_plus_residual
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es)) :
-    TickDeferredReceipt laws config key :=
-  tickDeferredReceipt_of_inputs
-    (fun s cs l _h rel reads rows nb due =>
-      let rowsPlus : RowsInvPlus mem laws config key s cs l := ⟨rows, plusRecords rel reads rows⟩
-      deferredHostInputs_of_rowsInvPlus rel rowsPlus (originResidual rel rowsPlus nb due))
-    heldFuture
-
-/-- Drop-in `PrepareStep` composer wiring `RowsInvPlus`, `TickRecordAuditResidual`,
-and `DeferredOriginResidual` straight into `TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs`. -/
-theorem prepareStep_of_tick_residuals
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (tickAudit : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TickRecordAuditResidual laws cs i row (effNow s now))
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      OfferRowResidual row (effNow s now))
-    (rowEmitInputs : RowEmitInputs mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    PrepareStep mem laws config key :=
-  prepareStep_of_plus_inputs mem plusRecords
-    (fun {_ _ _ _} now {_ _} rel slot => tickRecordResidual_of_audit now (tickAudit now rel slot))
-    (tickDeferredReceipt_of_plus_residual mem plusRecords originResidual heldFuture)
-    idleRestart offerResidual rowEmitInputs timerRowUnsent
-
-/-- Drop-in `Phase4Timers` composer powered by `prepareStep_of_tick_residuals`. -/
-theorem phaseFourTimers_of_tick_residuals
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (tickAudit : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TickRecordAuditResidual laws cs i row (effNow s now))
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      OfferRowResidual row (effNow s now))
-    (rowEmitInputs : RowEmitInputs mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    Phase4Timers mem laws config key :=
-  phaseFourTimers_of_plus_inputs mem plusRecords
-    (fun {_ _ _ _} now {_ _} rel slot => tickRecordResidual_of_audit now (tickAudit now rel slot))
-    (tickDeferredReceipt_of_plus_residual mem plusRecords originResidual heldFuture)
-    idleRestart offerResidual rowEmitInputs timerRowUnsent
-
-/-- Drop-in `DueOfferReceipt` builder using the repaired `TickRecordSoundResidual`
-(ZWP `probe_since` / flight guarded and weakened ZWP `deferred_probe_sync`) directly on `RowsInvPlus`. -/
-theorem dueOffer_of_sound_tick_residuals
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TickRecordSoundResidual laws cs i row (effNow s now))
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es)) :
-    DueOfferReceipt mem laws config key := by
-  intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
-  have rowsPlus : RowsInvPlus mem laws config key s cs l := ⟨rows, plusRecords rel reads rows⟩
-  have tickInputs := tickRecordInputs_of_sound_residual now rel reads rowsPlus slot (tickSound now rel slot)
-  have tickDeferred := tickDeferredReceipt_of_plus_residual mem plusRecords originResidual heldFuture
-  obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
-    TcpLayerTopTimersTickRtoOk.offer_due_records_cs now rel reads rows notBefore due slot mutable hDue hDef
-      tickInputs tickDeferred
-  obtain ⟨esTick, hRel, hAtTick, _, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
-  have hClock : ticked.clock = effNow s now := by simpa only using hFrame.clock
-  exact ⟨ticked, planned, planBack, esTick, cs', hCall, hSlot, hMut, hClock,
-    hRel, hReads', hRows', hNb', hDue', hAtTick, hOnTick, hAtClk, hOnClk⟩
-
-private theorem prepareStep_of_dueOffer_local
-    (dueOffer : DueOfferReceipt mem laws config key)
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      OfferRowResidual row (effNow s now))
-    (rowEmitInputs : RowEmitInputs mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    PrepareStep mem laws config key := by
-  intro s l h now rel
-  by_cases hcase : s.owed_len.val > 0 ∧
-      ((s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨
-        s.deferred_at ≠ effNow s now)
-  · obtain ⟨o, s', es, run, _, kept, timed, rest, hnone⟩ :=
-      TcpLayerTopTimersProgressWrap.prepare_owed_reset_step mem now rel hcase.1 hcase.2
-    exact ⟨o, s', es, run, kept, timed, rest, hnone⟩
-  · have hrem : s.owed_len = 0#usize ∨
-        ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
-          s.deferred_at = effNow s now) := by
-      by_cases hemp : s.owed_len = 0#usize
-      · exact Or.inl hemp
-      · right
-        have hpos : s.owed_len.val > 0 :=
-          Nat.pos_of_ne_zero (fun z => hemp (UScalar.eq_of_val_eq z))
-        by_cases hbit : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-        · exact absurd ⟨hpos, Or.inl hbit⟩ hcase
-        · refine ⟨hbit, ?_⟩
-          by_contra hne
-          exact hcase ⟨hpos, Or.inr hne⟩
-    obtain ⟨_, _, rows, _, _⟩ := rel.witness
-    obtain ⟨count, counted, _⟩ := rows.count_ok
-    obtain ⟨o, s', es, run, kept, timed, onTime⟩ :=
-      TcpLayerTopTimersProgressWrap.prepare_records_of_offers_at_prior mem now rel count counted
-        (fun asked current prior i hAsked currRel priorAt _ => by
-          obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
-          cases present with
-          | none =>
-            have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
-              unfold Tcp.offer
-              rw [write, bind_ok]
-              have hback := laws.rows.2.2.2 current.rows i back write
-              simp [hback]
-            refine ⟨none, current, [], offerNone, by simpa only [List.append_nil] using currRel, ?_, ?_⟩
-            · intro _ hmem; cases hmem
-            · intro hrec; simpa only [List.append_nil] using hrec
-          | some row =>
-            exact TcpLayerTopTimersOfferRow.offer_row_records_at_prior mem now asked rel hAsked currRel priorAt actual
-              dueOffer idleRestart (fun {_ _ _} now0 {_ _} rel0 slot0 =>
-                TcpLayerTopTimersOfferRowInputs.offerRowInputs_of_residual mem now0 rel0 slot0
-                  (offerResidual now0 rel0 slot0)))
-    refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
-    · intro hd eq
-      subst o
-      obtain ⟨_, hreset | ⟨at_, row, hrow, _, _⟩⟩ := TcpLayerTopTimersBurstHost.prepare_some_spec now hd rel run
-      · obtain ⟨hbound, hemit, hunsent, hdef⟩ :=
-          TcpLayerTopTimersColdReset.timerResetColdFallback_live now hd rel hrem run hreset kept
-        exact ⟨hbound, trivial, onTime, hemit, hunsent, hdef⟩
-      · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow, trivial, onTime,
-          TcpLayerTopTimersRowEmit.timer_row_emit rowEmitInputs now hd at_ rel run hrow kept,
-          timerRowUnsent now hd at_ rel run hrow kept,
-          TcpLayerTopTimersRowDeferred.timerRowDeferred_live now hd at_ rel run hrow kept⟩
-    · intro eq
-      subst o
-      exact TcpLayerTopTimersFinished.prepare_none_continuations mem now rel run kept onTime
-
-/-- Drop-in `PrepareStep` composer using the repaired `TickRecordSoundResidual`
-(ZWP `probe_since` / flight guarded and weakened ZWP `deferred_probe_sync`) on `RowsInvPlus`. -/
-theorem prepareStep_of_sound_tick_residuals
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TickRecordSoundResidual laws cs i row (effNow s now))
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      OfferRowResidual row (effNow s now))
-    (rowEmitInputs : RowEmitInputs mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    PrepareStep mem laws config key :=
-  prepareStep_of_dueOffer_local mem
-    (dueOffer_of_sound_tick_residuals mem plusRecords tickSound originResidual heldFuture)
-    idleRestart offerResidual rowEmitInputs timerRowUnsent
-
-/-- Drop-in `Phase4Timers` composer powered by `prepareStep_of_sound_tick_residuals`. -/
-theorem phaseFourTimers_of_sound_tick_residuals
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TickRecordSoundResidual laws cs i row (effNow s now))
-    (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
-      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-        DeferredOriginResidual row inc)
-    (heldFuture : SelectedTickReceipt laws config key
-      (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      OfferRowResidual row (effNow s now))
-    (rowEmitInputs : RowEmitInputs mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    Phase4Timers mem laws config key :=
-  TcpLayerTopPhases.phase_four_timers
-    (prepareStep_of_sound_tick_residuals mem plusRecords tickSound originResidual heldFuture
-      idleRestart offerResidual rowEmitInputs timerRowUnsent)
-
-end Composers
-
-#print axioms rtoSince_lt_far_of_not_zwp
-#print axioms backoff_since_lt_far_of_not_zwp
 #print axioms rtoSince_lt_far_of_zwp
-#print axioms rtoStallSince_of_zwp_deferred_sync
 #print axioms synRetryMatches_of_rowsInvPlus_rtoR2Hit
-#print axioms r2RetryMatches_last_of_rowsInvPlus_guarded
-#print axioms tickRecordResidual_of_audit
-#print axioms tickRecordAuditResidual_of_finiteClock
 #print axioms tickRecordInputs_of_sound_residual
 #print axioms zwp_probe_since_far_counterexample
 #print axioms rtoR2Hit_unguarded_idle_counterexample
 #print axioms r2RetryMatches_not_implied_by_rowMatchesInc
 #print axioms timerResentRange_not_implied_by_rowRecords
 #print axioms deferred_probe_none_false_on_lowerDeferred_sent
-#print axioms deferred_origin_shape_base_of_rowsInvPlus
 #print axioms deferredOriginFacts_of_rowsInvPlus
-#print axioms deferredOriginFacts_of_finiteClock
 #print axioms deferredHostInputs_of_rowsInvPlus
-#print axioms unheld_deferred_not_implied_by_records
-#print axioms origin_syn_probe_not_implied_by_handoff_sync
-#print axioms tickDeferredReceipt_of_plus_residual
-#print axioms dueOffer_of_sound_tick_residuals
-#print axioms prepareStep_of_tick_residuals
-#print axioms phaseFourTimers_of_tick_residuals
-#print axioms prepareStep_of_sound_tick_residuals
-#print axioms phaseFourTimers_of_sound_tick_residuals
 
 end TcpLayerTopTimersTickResidual

@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusKit
+import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusAccept
@@ -771,7 +772,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
-    id rfl rfl rfl rfl id
+    id rfl rfl rfl rfl id rfl rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3247,7 +3248,8 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax, _⟩, -, _⟩ :=
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3334,6 +3336,142 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hrtoEst
     hlastSend
     (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
+    (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff
+      (Or.inl (by change row'.timers.retransmit = seq.FAR; exact hret))
+      (by
+        intro pre hpre
+        rw [hlog'] at hpre
+        rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+        · obtain ⟨suf, hsuf⟩ := hp
+          have h := TcpLayerTopRowRecovery.append_quiet_of_snoc (deferredRtoOrigin inc'.agreed)
+            (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet inc'.agreed) [] pre
+            (fun e he => hquiet0 e (by rw [← hsuf]; exact List.mem_append_left suf he))
+          rw [List.nil_append] at h
+          rw [h]
+          simp [deferredRtoOrigin, prefixes, prefixesAux]
+        · exact hdef))
+    (TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed
+      (by change row'.timers.retransmit = seq.FAR; exact hret))
+
+private theorem acceptBindEqOk {α β : Type} {x : Result α} {k : α → Result β} {v : α}
+    (h : x = ok v) : (do let a ← x; k a) = k v := by
+  rw [h, bind_ok]
+
+open TcpLayerTopHandshakeConnOps in
+/-- **The congestion state of the accepted SYN-RECEIVED row.** `accept_syn` opens
+it through `agree` with the send MSS and no recovery (`agree_full_spec`, RFC 5681
+section 3.1); the writes after `agree` (the ECN flag of the agreed options, the
+state, the send window, the cold mask and the offered receive window) touch
+neither the congestion state nor the send MSS. -/
+theorem accept_syn_congestion_opened {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (h : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    c'.congestion.mss = c'.agreed.send_mss ∧ c'.congestion.recovery = .None := by
+  obtain ⟨actual, hrun, facts⟩ : ∃ d : conn.Conn B E,
+      user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok d ∧
+      d.congestion.mss = d.agreed.send_mss ∧ d.congestion.recovery = .None := by
+    unfold user.Conn.accept_syn
+    obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
+    rw [hpc, bind_ok]
+    simp only [lift, bind_ok]
+    have hlp := fromU64U16_val ends.local_port
+    have hrp := fromU64U16_val ends.remote_port
+    obtain ⟨i2, hi2, hi2v⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.add_spec (x := pc) (y := core.convert.num.FromU64U16.from ends.local_port) (by scalar_tac))
+    rw [hi2, bind_ok]
+    obtain ⟨i4, hi4, hi4v⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.add_spec (x := i2) (y := core.convert.num.FromU64U16.from ends.remote_port) (by scalar_tac))
+    rw [hi4, bind_ok]
+    obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
+    rw [hml, bind_ok]
+    obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, -, -, h1_now, h1_owes, h1_txb, h1_txm,
+        h1_ack, h1_isn, h1_rst, h1_rep, h1_iss, h1_una, h1_nxt, h1_max, -, -,
+        h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
+        h1_sr, h1_sl, h1_shle, -, -, -, -, -, -, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
+      start_sending_spec bR bM eR eM lw
+        { c with owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml }
+    have h1_cold := start_sending_send_cold bR bM eR eM lw _ s1 hs1
+    rw [hs1, bind_ok]
+    have hcap_eq : ring.Ring.capacity bR bM s1.recv_buffer = ok (Slice.len (lw.view s1.recv_buffer.storage)) := by
+      unfold ring.Ring.capacity; simp [lw.as_ref]
+    rw [hcap_eq, bind_ok]
+    obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view s1.recv_buffer.storage))
+    rw [hsh, bind_ok]
+    have hsq := fromU64U32_val seg.seq
+    have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+    obtain ⟨i7, hi7, hi7v⟩ := TcpLayerAcceptable.ok_of_spec
+      (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq) (by scalar_tac))
+    rw [hi7, bind_ok]
+    obtain ⟨i8, hi8, hi8v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := i7) (y := 1#u64) (by scalar_tac))
+    rw [hi8, bind_ok]
+    obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, -, -, h2_now, h2_owes, h2_txb, h2_txm,
+        h2_ack, h2_isn, h2_rst, h2_snd, h2_rcv, h2_sck, h2_tm, h2_rep, -, h2_smss, -,
+        h2_ss, h2_rs, h2_cgmss, -, h2_rec, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold⟩ :=
+      agree_full_spec bR bM eR eM
+        { s1 with
+          incarnation.last_ack_sent := i8,
+          incarnation.retrans := { s1.retrans with first_handoff := .None },
+          incarnation.challenge := conn.ChallengeLimit.DEFAULT,
+          incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
+          incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
+        mss ws seg.stamps sack_perm sh hsh_le
+    rw [hs2, bind_ok]
+    let b : Bool := match s2.ecn.enabled with | .Off => false | .On => true
+    rw [acceptBindEqOk (v := b) (by dsimp only [b]; cases s2.ecn.enabled <;> rfl)]
+    have hece : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
+      ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    have hcwr : ∃ b2 : Bool, arrive.has seg.flags arrive.CWR = ok b2 :=
+      ⟨_, by unfold arrive.has; simp only [lift, bind_ok]; rfl⟩
+    obtain ⟨b1, hb1⟩ := hece
+    obtain ⟨b2, hb2⟩ := hcwr
+    rw [hb1, bind_ok, hb2, bind_ok]
+    let a : conn.Agreed := if (b && b1) && b2 then { s2.agreed with ecn := .On } else s2.agreed
+    have ha_mss : a.send_mss = s2.agreed.send_mss := by dsimp only [a]; split <;> rfl
+    have ha_ss : a.send_shift = s2.agreed.send_shift := by dsimp only [a]; split <;> rfl
+    have ha_rs : a.receive_shift = s2.agreed.receive_shift := by dsimp only [a]; split <;> rfl
+    rw [acceptBindEqOk (v := a) (by dsimp only [a]; split <;> rfl)]
+    let i9 := core.convert.num.FromU64U16.from seg.window
+    have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
+    obtain ⟨m, hm, hcd3⟩ := refresh_cold_mask_spec bR bM eR eM
+      { s2 with
+        incarnation.state := .SynReceived, incarnation.agreed := a,
+        incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+    rw [hm, bind_ok]
+    have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
+      rw [h2_recv_buffer]; dsimp only; rw [h1_rbl]; exact Nat.zero_le _
+    have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
+      rw [h2_rcv]; dsimp only; rw [ha_mss]
+      have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
+      omega
+    have h1u64 : (1#u64).val = 1 := rfl
+    have hnxt0 : s2.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max := by
+      rw [h2_rcv]; dsimp only
+      have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
+      have : seg.seq.val < 2 ^ 32 := by scalar_tac
+      omega
+    obtain ⟨edge', hoff, hnxt_le_ed, hed_le⟩ :=
+      offer_syn_window_spec bR bM eR eM lw
+        { s2 with
+          incarnation.agreed := a, incarnation.cold_mask := m, incarnation.state := .SynReceived,
+          incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+        hbuf0 (by
+          show s2.recv.next.val + 65535 ≤ U64.max
+          have h14 : (65535 : Nat) ≤ 65535 * 2 ^ 14 := by decide
+          exact Nat.le_trans (Nat.add_le_add_left h14 _) hnxt0)
+    rw [hoff, bind_ok]
+    refine ⟨_, rfl, ?_, ?_⟩
+    · exact h2_cgmss.trans ha_mss.symm
+    · exact h2_rec
+  rw [h] at hrun
+  obtain rfl := TcpLayerScoreboard.ok_inj hrun
+  exact facts
+
+#print axioms accept_syn_congestion_opened
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3345,6 +3483,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
+    (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
@@ -3354,7 +3493,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, _, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _⟩, -, hcold⟩ :=
+  have opened := accept_syn_congestion_opened mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row row' mss ws sack_perm sg ends eff hacc
+  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, _, _, _, hiss, hunaC, _, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, hfin0, _⟩, -, hcold⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3369,7 +3511,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, hprb0,
       _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, hred0, _, _, _, _, _, _,
       _, _, _, _, hpa_no, _⟩ := acceptedFacts
   have noInitial : (ourSyns inc'.proto).any (·.isInitialSyn) = false := by
     rw [hproto']; simp [ourSyns, txs, Event.tx?]
@@ -3415,7 +3557,15 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
         rw [hproto']
         exact TcpLayerTopRowSynUnacked.head_single_received _ _)
       shift_off := fun _ _ off => hshiftOff off
-      closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_max (by change row'.send.max = row'.send.iss; rw [hmax, hiss])
+      seat_reads := seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
+        (by change row'.retrans.first_handoff = .None; exact hhandoff)
+      syn_recv_fresh := synRecvFresh_of_cong
+        ⟨opened.1, by rw [opened.2]; intro h; cases h,
+          by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]⟩
+      rto_armed := rtoArmed_of_una_eq_max
+        (by change row'.send.una = row'.send.max; rw [hunaC, hmax]) }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3439,7 +3589,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     RowRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hprobe_seen hproto' hece_off hchal_win hchal_cnt,
+   rowReads_accept_syn laws hlis hacc hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt,
    rowPathCong_accept_syn laws hacc hproto',
    rowSackCong_accept_syn hacc⟩
 
@@ -3750,7 +3900,12 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (by
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
-          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]) }
+          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
+      deferred_origin := fun f => (old.deferred_origin f).snoc_received rfl rfl rfl rfl rfl rfl hag
+        hlog hdef_eq
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -3814,6 +3969,13 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
     (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
     (fun oldN => TcpLayerTopRowReads.closingNoText_of_same oldN rfl rfl rfl rfl)
+    (fun _ => TcpLayerTopRowReads.synAckAck_of_state (by
+      change ¬ TcpLayerTopRowReads.SynUnackedState row.state
+      rw [hss]; rintro (e | e | e) <;> cases e))
+    (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+    (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (by
+      change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
+    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

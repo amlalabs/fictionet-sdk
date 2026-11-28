@@ -727,7 +727,7 @@ theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR
     (Or.inr (Or.inr (Or.inr (Or.inl hcw)))) (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   exact go_snd_sync_open (bufLaw laws) (runsLaw laws) env hmatch0 hft
-    (by rw [hcw]; intro h; cases h) hsa hshift hseg hsyn hack hxa hact hgo hsend
+    (by rw [hcw]; intro h; cases h) (Or.inl hsa) hshift hseg hsyn hack hxa hact hgo hsend
 
 /-- Discharged structural, row, and `DueInv` readiness clauses of `ProcRowOk` for a
 `CloseWait` duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
@@ -1257,7 +1257,7 @@ theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6
     (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   exact go_snd_sync_open (bufLaw laws) (runsLaw laws) env hmatch0 hft
-    (open_data_state_ne hopen).2.1 hsa hshift hseg hsyn hack hxa hact hgo hsend
+    (open_data_state_ne hopen).2.1 (Or.inl hsa) hshift hseg hsyn hack hxa hact hgo hsend
 
 /-- Helper: on `Established` bare in-order `<FIN>`, `c'.state = .CloseWait`, `c'.ack_owed = true`,
 `c'.owes = true`, and `FinTailKeep c2 c'` hold without needing `TcpTopRel` or `HostReads`. -/
@@ -2116,7 +2116,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, readRound⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
-      (hest.imp id Or.inl) hgo hlift hle
+      (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle
   have roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
       (c'.send_cold.ep_seg_sent = 0#u64 ∧
         (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)) := by
@@ -2161,13 +2161,13 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
     same_ack_quiet_cong (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
-      (hest.imp id Or.inl) hgo hlift hle hkept
+      (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle hkept
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss⟩ := hframe
   obtain ⟨cg', -, hround', -, hq2⟩ :=
     same_ack_round_cold (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
-      (hest.imp id Or.inl) hgo hlift hle hkept
+      (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle hkept
   obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ => hnodup_cond)
   obtain ⟨hre_eq, hkeep_c2⟩ := hq2 hnodup_short
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl

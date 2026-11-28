@@ -8,6 +8,7 @@ import TcpLayerTopHandshakeSynRecvKeepsAwaited
 import TcpLayerTopHandshakeSynRecvCrossingStep
 import TcpLayerTopHandshakeSynRecvGoSyn
 import TcpLayerTopHandshakeSynRecvGoCong
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # Matched `SYN-RECEIVED` Transport Arrival Over `TcpTopInvPlus`
 
@@ -233,7 +234,20 @@ theorem rowRecovery_synRecv_nonProc
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
       karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h) }
+        (fun _ _ h => by cases h)
+      deferred_origin := fun four =>
+        { unheld_deferred := (old.deferred_origin four).unheld_deferred
+          flight_no_handoff := (old.deferred_origin four).flight_no_handoff
+          non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          syn_prefix_sync := by
+            rw [hag, hlog]
+            exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
+              (old.deferred_origin four).syn_prefix_sync
+          idle_probe_sync := fun four' una held o ho =>
+            (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -322,7 +336,12 @@ theorem rowReads_synRecv_nonProc
       syn_unseen := synUnseen_of_same old.syn_unseen rfl rfl rfl rfl
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
-      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl }
+      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
+      synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
+        rfl rfl hak_mono rfl
+      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
@@ -583,7 +602,27 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           rw [hlast] at his
           obtain ⟨rfl, rfl⟩ := Entry.sent.inj (Option.some.inj his)
           rw [occupies_quiet_false tx hq] at hyocc
-          cases hyocc }
+          cases hyocc
+      deferred_origin := fun four =>
+        { unheld_deferred := (hrec1.1.deferred_origin four).unheld_deferred
+          flight_no_handoff := (hrec1.1.deferred_origin four).flight_no_handoff
+          non_live_no_handoff := (hrec1.1.deferred_origin four).non_live_no_handoff
+          syn_prefix_sync := by
+            intro pre hpre o ho
+            rw [hent2] at hpre
+            rw [hag2] at ho ⊢
+            rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+            · exact (hrec1.1.deferred_origin four).syn_prefix_sync pre hp o ho
+            · rw [hdef2] at ho
+              rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
+                TcpLayerTopTimersSendRfc.sndState_synAcked_snoc_sent]
+              exact (hrec1.1.deferred_origin four).syn_prefix_sync _ (List.prefix_refl _) o ho
+          idle_probe_sync := fun four' una held o ho =>
+            (hrec1.1.deferred_origin four).idle_probe_sync four' una held o
+              (by rw [hag2, hent2, hdef2] at ho; exact ho) }
+      una_since_far := hrec1.1.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec1.1.flight_cover id rfl rfl
+        hag2 ⟨_, hent2⟩ }
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 :=
     hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2 id
       (fun hm_ecn => by
@@ -644,6 +683,12 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         rw [hag2, hproto2]
         exact TcpLayerTopRowSynUnacked.head_snoc_sent h)
       id id
+      (fun h => synAckAck_of_step h rfl
+        (fun hm => by
+          rw [hag2, hproto2] at hm
+          exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
+      (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
+      id
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

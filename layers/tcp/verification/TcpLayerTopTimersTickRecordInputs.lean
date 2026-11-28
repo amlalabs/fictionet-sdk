@@ -273,8 +273,8 @@ theorem rtoStallSince_of_not_zwp {Bf Rn : Type}
 
 /-- General `rtoStallSince` readback from `RowMatchesInc` and `RowRecovery`:
 matches `if rtoSince r = seq.FAR then none else some (rtoSince r).val` once
-`una_since ≠ seq.FAR` (in open window) and any deferred origin probe agrees with
-`probe_since` (in zero window). -/
+`una_since ≠ seq.FAR` (in open window); in the zero-window regime it is the
+probe clock `RowMatchesInc.retrans_sync` reads (`rtoProbeSince`). -/
 theorem rtoStallSince_of_rowRecovery {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -286,10 +286,7 @@ theorem rtoStallSince_of_rowRecovery {Bf Rn : Type}
     (four : HasFourTuple r.state)
     (issUna : r.send.iss.val ≤ r.send.una.val)
     (outstanding : r.send.una.val < r.send.max.val)
-    (unaFinite : rtoZwp r = false → r.retrans.una_since ≠ seq.FAR)
-    (defProbe : rtoZwp r = true →
-      (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)) = none) :
+    (unaFinite : rtoZwp r = false → r.retrans.una_since ≠ seq.FAR) :
     rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) =
       if rtoSince r = seq.FAR then none else some (rtoSince r).val := by
   have noTw : r.state ≠ .TimeWait := fun tw => by
@@ -310,11 +307,11 @@ theorem rtoStallSince_of_rowRecovery {Bf Rn : Type}
       unfold rtoZwp at hzwp
       simp only [Bool.and_eq_true, beq_iff_eq] at hzwp
       exact hzwp.2
-    unfold rtoStallSince rtoProbeSince rtoSince
+    have hclock := (hrm.retrans_sync four outstanding).2.2.1 hwin0
+    unfold rtoStallSince rtoSince
     rw [hreg, hzwp]
     simp only [↓reduceIte]
-    rw [defProbe hzwp, Option.none_or]
-    exact (hrm.retrans_sync four outstanding).2.2.1 hwin0
+    exact hclock
 
 /-- Prospective timeout count after `.timerExpired clk.val` from `RowMatchesInc`,
 `RowRecovery`, and the `rtoStallSince` readback (covers both `rtoSince < FAR`
@@ -414,46 +411,6 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
       simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.not_false, ↓reduceIte]
       rw [u8_saturating_add_one_val, hbase, min_min_add_one]
 
-/-- Relaxed ZWP `rtoStallSince` readback: works both when `deferred.bind (·.probe) = none`
-and when a ZWP was `.lowerDeferred` and then `.sent` (`deferred.bind (·.probe) = some probe_since.val`
-with `probe_since ≠ seq.FAR`). -/
-theorem rtoStallSince_of_zwp_deferred_sync {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
-    (rec : RowRecovery r inc)
-    (four : HasFourTuple r.state)
-    (issUna : r.send.iss.val ≤ r.send.una.val)
-    (outstanding : r.send.una.val < r.send.max.val)
-    (unaFinite : rtoZwp r = false → r.retrans.una_since ≠ seq.FAR)
-    (defProbe : rtoZwp r = true →
-      let p := ((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)
-      p = none ∨ (r.retrans.probe_since ≠ seq.FAR ∧ p = some r.retrans.probe_since.val)) :
-    rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat r.send.una.val) =
-      if rtoSince r = seq.FAR then none else some (rtoSince r).val := by
-  cases hzwp : rtoZwp r with
-  | false =>
-    rw [rtoStallSince_of_not_zwp hrm rec four issUna outstanding hzwp]
-    have hne : rtoSince r ≠ seq.FAR := by
-      unfold rtoSince; rw [hzwp]; exact unaFinite hzwp
-    simp [hne]
-  | true =>
-    rcases defProbe hzwp with hnone | ⟨hpNe, hsome⟩
-    · exact rtoStallSince_of_rowRecovery hrm rec four issUna outstanding
-        (fun hf => by rw [hzwp] at hf; cases hf) (fun _ => hnone)
-    · have noTw : r.state ≠ .TimeWait := fun tw => by
-        rw [hrm.tw_una_max tw] at outstanding
-        exact Nat.lt_irrefl _ outstanding
-      have hreg : zeroWindowRegime inc.agreed (proj (entries inc.log)) = true :=
-        (zeroWindowRegime_eq_rtoZwp hrm four noTw issUna outstanding).trans hzwp
-      unfold rtoStallSince rtoProbeSince rtoSince
-      rw [hreg, hzwp]
-      simp only [↓reduceIte, hsome, Option.some_or, hpNe]
-
 /-- Selected-record `R2RetryMatchesCs` on the actual incarnation `inc` in `cs`
 when `r.send.una.val < r.send.max.val` and `RtoR2Hit r clk` holds. -/
 theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
@@ -465,11 +422,7 @@ theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (slot : SlotSome mem s i r)
     (four : HasFourTuple r.state)
     (flight : r.send.una.val < r.send.max.val)
-    (hit : RtoR2Hit r clk)
-    (defProbe : ∀ inc, (cs (slotRecordId i r)).getLast? = some inc → rtoZwp r = true →
-      let p := ((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)
-      p = none ∨ (r.retrans.probe_since ≠ seq.FAR ∧ p = some r.retrans.probe_since.val)) :
+    (hit : RtoR2Hit r clk) :
     R2RetryMatchesCs cs i r clk := by
   intro inc last
   obtain ⟨issUna, _, flightLe, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
@@ -482,7 +435,7 @@ theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     intro hz
     have h0 : rtoSince r = r.retrans.una_since := by unfold rtoSince; rw [hz]; rfl
     exact h0 ▸ hsince_ne
-  have hstall := rtoStallSince_of_zwp_deferred_sync rmi hrec four issUna flight huna_ne (defProbe inc last)
+  have hstall := rtoStallSince_of_rowRecovery rmi hrec four issUna flight huna_ne
   have hcnt := rtoExpiryCount_after_timeout clk rmi hrec four issUna flight flightLe hstall
   rw [ite_eq_right hsince_ne] at hstall
   refine ⟨?_, hcnt⟩
@@ -492,54 +445,29 @@ theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
   by_cases hs : r.send.una = r.send.iss <;> by_cases hw : r.send.window = 0#u64 <;>
     simp [rtoZwp, rtoSyn, hs, hw]
 
-/-- Selected-record `R2RetryMatches` on the actual incarnation `inc` in `cs`
-when `r.send.una.val < r.send.max.val` and `RtoR2Hit r clk` holds. -/
-theorem r2RetryMatches_last_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (four : HasFourTuple r.state)
-    (flight : r.send.una.val < r.send.max.val)
-    (hit : RtoR2Hit r clk)
-    (defProbe : ∀ inc, (cs (slotRecordId i r)).getLast? = some inc → rtoZwp r = true →
-      (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)) = none) :
-    ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
-      let pos := UInt32.ofNat r.send.una.val
-      (rtoStallSince inc.agreed (entries inc.log) pos =
-          some (if r.send.una ≠ r.send.iss ∧ r.send.window = 0#u64
-            then r.retrans.probe_since.val else r.retrans.una_since.val)) ∧
-        (rtoExpiryCount r).val =
-          min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired clk.val]) pos) U8.max :=
-  r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit
-    (fun inc last hz => Or.inl (defProbe inc last hz))
-
 /-! ## 4. Sound core residual & `TickRecordInputsCs` / `TickRecordInputs` assembly -/
 
-/-- Exact 4-field sound per-row residual separating `RowsInvPlus` from `TickRecordInputsCs`:
-eliminates `backoff_since_lt_far`, `zwp_probe_since_ne_far`, `r2_idle_syn`, `r2_guarded`,
-and `r2_all_logs` completely. -/
+/-- If our SYN is unacknowledged after the whole log, it is unacknowledged after
+every prefix (`synAcked` only turns on). -/
+theorem synAcked_prefix_false (a : Agreed) {pre tr : List (Entry Msg)}
+    (hpfx : pre <+: tr) (hfalse : (sndState a (proj tr)).synAcked = false) :
+    (sndState a (proj pre)).synAcked = false := by
+  obtain ⟨suf, rfl⟩ := hpfx
+  rw [TcpLayerTopDataRfc.proj_append] at hfalse
+  cases h : (sndState a (proj pre)).synAcked with
+  | false => rfl
+  | true =>
+    have ht := TcpProtoSpec.SendStream.sndState_synAcked_append a (proj pre) (proj suf) h
+    rw [ht] at hfalse
+    cases hfalse
+
+/-- The per-row fact a due retransmission tick reads that the row records do not
+carry yet: the timer-resent range. -/
 structure TickRecordCoreResidual {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} (_laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop where
   resent_range : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
     TimerResentRange r inc
-  non_zwp_una_since_ne_far : TickRtoBackoff r clk → rtoZwp r = false → r.retrans.una_since ≠ seq.FAR
-  deferred_probe_sync :
-    (TickRtoBackoff r clk ∨ (HasFourTuple r.state ∧ r.send.una.val < r.send.max.val ∧ RtoR2Hit r clk)) →
-    ∀ init inc, cs (slotRecordId i r) = init ++ [inc] → rtoZwp r = true →
-      let p := ((deferredRtoOrigin inc.agreed (entries inc.log)).filter
-        (fun o => o.seq == UInt32.ofNat r.send.una.val)).bind (·.probe)
-      p = none ∨ (r.retrans.probe_since ≠ seq.FAR ∧ p = some r.retrans.probe_since.val)
-  deferred_syn_sync : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-    ((deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
-      r.send.una = r.send.iss) ∧
-    (r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
-      earliestOutstanding inc.agreed (proj pre) = none →
-      ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true)
 
 /-- Assemble `TickRecordInputsCs` directly from `TcpTopRel`, `HostReads`, `RowsInvPlus`, and
 `TickRecordCoreResidual` (discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight
@@ -563,20 +491,42 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     have flight : r.send.una.val < r.send.max.val := branch.2.2.2.2.1
     obtain ⟨issUna, _, flightLe, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
     have hrec : RowRecovery r inc := rowsPlus.recovery slot last
-    have hstall := rtoStallSince_of_zwp_deferred_sync rmi hrec four issUna flight
-      (res.non_zwp_una_since_ne_far branch)
-      (res.deferred_probe_sync (Or.inl branch) init inc hcs)
+    have hsince : r.retrans.una_since ≠ seq.FAR := fun hs => by
+      have hlt := branch.2.2.2.1.2
+      rw [hrec.una_since_far four (Or.inl flight) hs] at hlt
+      exact Nat.lt_irrefl _ hlt
+    have hstall := rtoStallSince_of_rowRecovery rmi hrec four issUna flight
+      (fun _ => hsince)
     have hcnt := rtoExpiryCount_after_timeout clk rmi hrec four issUna flight flightLe hstall
-    obtain ⟨hsyn1, hsyn2⟩ := res.deferred_syn_sync branch init inc hcs
+    have hsynIff := TcpLayerTopTimersTickRtoCond.synAcked_false_iff rmi four issUna flight
+    have hsyn1 : (deferredRtoOrigin inc.agreed (entries inc.log)).any (·.syn) = true →
+        r.send.una = r.send.iss := by
+      intro hany
+      cases ho : deferredRtoOrigin inc.agreed (entries inc.log) with
+      | none => rw [ho] at hany; cases hany
+      | some o =>
+        rw [ho] at hany
+        have hos : o.syn = true := by simpa using hany
+        have hpre := (hrec.deferred_origin four).syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
+        rw [hos] at hpre
+        apply hsynIff.mp
+        change (sndState inc.agreed (proj (entries inc.log))).synAcked = false
+        cases h : (sndState inc.agreed (proj (entries inc.log))).synAcked
+        · rfl
+        · rw [h] at hpre; cases hpre
+    have hsyn2 : r.send.una = r.send.iss → ∀ pre, pre <+: entries inc.log →
+        earliestOutstanding inc.agreed (proj pre) = none →
+        ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true := by
+      intro hsyn pre hpre _ origin horigin
+      have hpf := synAcked_prefix_false inc.agreed hpre (hsynIff.mpr hsyn)
+      rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horigin, hpf]
+      rfl
     exact ⟨res.resent_range branch init inc hcs,
       hcnt, hstall, hsyn1, hsyn2,
       smss_le_smssCap_of_rowsInvPlus rel reads rowsPlus slot four flight last⟩
   · intro four flight hit
-    refine ⟨synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight,
-      r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit ?_⟩
-    intro inc last
-    obtain ⟨init, hcs⟩ := List.getLast?_eq_some_iff.mp last
-    exact res.deferred_probe_sync (Or.inr ⟨four, flight, hit⟩) init inc hcs
+    exact ⟨synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight,
+      r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
 
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus` and
 `TickRecordCoreResidual`. -/
@@ -648,9 +598,7 @@ theorem timerTickRecordInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 #print axioms rtoStallSince_of_not_zwp
 #print axioms rtoStallSince_of_rowRecovery
 #print axioms rtoExpiryCount_after_timeout
-#print axioms rtoStallSince_of_zwp_deferred_sync
 #print axioms r2RetryMatchesCs_of_rowsInvPlus
-#print axioms r2RetryMatches_last_of_rowsInvPlus
 #print axioms tickRecordInputsCs_of_rowsInvPlus
 #print axioms timerTickRecordInputsCs_of_rowsInvPlus
 #print axioms tickRecordInputs_of_rowsInvPlus

@@ -173,13 +173,16 @@ def Tcp.unsent_chosen
       | none => ok (row_mut_back none)
       | some conn =>
         do
+        let i ← if now1 > conn.now
+                  then ok now1
+                  else ok conn.now
         let conn1 ←
           output.Conn.sent
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-            self1.built now1
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+            { conn with now := i } self1.built now1
         let conn2 ←
           output.Conn.refused_after_sent
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst

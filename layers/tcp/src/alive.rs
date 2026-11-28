@@ -260,10 +260,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// became zero (RFC 9293 section 3.8.6.1, MUST-37): restarts the stall
     /// (`una_since`, with its R1 advice), resets the zero-window probe stall
     /// clock (`probe_since`) and, once a probe has been sent, marks
-    /// probes answered unconditionally regardless of `idle_on()`.
+    /// probes answered unconditionally regardless of `idle_on()`. Only once
+    /// our SYN is acknowledged (SND.UNA > ISS): before that no zero-window
+    /// regime exists, and an ACK that moves nothing leaves the stall as it
+    /// was, so a peer repeating the same ACK cannot hold the row past R2.
     #[cold]
     #[inline(never)]
     pub(crate) const fn zwp_acked(&mut self) {
+        if self.incarnation.send.una <= self.incarnation.send.iss {
+            // The window update still changes which send path the row needs.
+            self.refresh_cold_mask();
+            return;
+        }
         if self.incarnation.retrans.probe_seen {
             self.incarnation.probe_answered = Answered::Yes;
         }

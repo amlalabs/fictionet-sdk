@@ -531,6 +531,32 @@ theorem probeTransmissions_received_react (a : Agreed) (tr : List (Entry Msg)) (
     have he := hes e (List.mem_append_right _ List.mem_cons_self)
     rw [← List.append_assoc, probeTransmissions_snoc_react a _ e y he, ih hpre, ite_self]
 
+/-- A reaction entry is no received segment, lower-layer deferral or close, so
+it keeps the deferred origin. -/
+theorem reactEntry_keeps_origin {e : Entry Msg} (he : ReactEntry e) :
+    (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+      (∀ t c, e ≠ .wire (.closed t c)) := by
+  rcases he with ⟨t, r, rfl⟩ | ⟨t, n, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, z, rfl⟩ <;>
+    exact ⟨fun _ _ h => nomatch h, fun _ _ _ h => nomatch h, fun _ _ h => nomatch h⟩
+
+/-- After a processed ACK while the peer's effective window was or became
+zero, and reaction entries, the probe clock is off: the ACK restarts the
+probe count and drops the probe clock of a deferred origin. -/
+theorem rtoProbeSince_received_react (a : Agreed) (tr : List (Entry Msg)) (r : Rx)
+    (m : RecvMore) (es : List (Entry Msg)) (y : UInt32) (hes : ∀ e ∈ es, ReactEntry e)
+    (hack : r.seg.header.flags.ack = true) (hproc : r.d.action = .process)
+    (hzero : zeroWindowRegime a (proj (tr ++ [.received r m])) = true) :
+    rtoProbeSince a (tr ++ [.received r m] ++ es) y = none := by
+  have hzw : (r.seg.header.flags.ack && r.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received r m])))) = true := by
+    rw [hack, hproc, hzero, Bool.or_true]
+    all_goals rfl
+  rw [TcpLayerTopInv.rtoProbeSince_append_keep a (tr ++ [.received r m]) es y
+      (fun e he => reactEntry_keeps_origin (hes e he))
+      ((probeTransmissions_received_react a tr r m es y hes hack hproc hzero).trans
+        (TcpLayerTopInv.probeTransmissions_snoc_received_zw a tr r m y hzw).symm),
+    TcpLayerTopInv.rtoProbeSince_snoc_received_zw a tr r m y hzw]
+
 open TcpLayerTopDataGeneralGoAckObs (proto_procInc) in
 /-- `RowMatchesInc.retrans_sync` of the row a partial advancing ACK left, for
 the record's new last log (the receive, then reaction entries): SND.UNA's stall
@@ -591,10 +617,11 @@ theorem advancing_ack_retrans_sync {B E : Type}
       rw [hprojRx]
       unfold zeroWindowRegime adoptedZero effectiveWindow
       simp [hsynAcked, hw0, heff]
-    rw [probeTransmissions_received_react inc.agreed (entries inc.log) x m es _ hes hrxack hproc
+    rw [rtoProbeSince_received_react inc.agreed (entries inc.log) x m es _ hes hrxack hproc
       hzero]
 
 #print axioms stalledSince_received_react
+#print axioms rtoProbeSince_received_react
 #print axioms probeTransmissions_received_react
 #print axioms advancing_ack_retrans_sync
 

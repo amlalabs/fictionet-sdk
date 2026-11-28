@@ -883,9 +883,11 @@ theorem arm_idle_frame (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR e
 theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
   unfold alive.Conn.zwp_acked at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
-  exact ⟨r1, r2, r3⟩
+  split at h
+  · exact refresh_cold_mask_frame iR iM eR eM _ d h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
+    exact ⟨r1, r2, r3⟩
 
 theorem init_recovery_budget_frame (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
@@ -1403,8 +1405,10 @@ private theorem arm_idle_ack_storage (x d : conn.Conn B E) (h : alive.Conn.arm_i
 private theorem zwp_acked_ack_storage (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     ackReceiveStorage d = ackReceiveStorage x := by
   unfold alive.Conn.zwp_acked at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  exact (refresh_cold_mask_ack_storage iR iM eR eM _ d h :)
+  split at h
+  · exact refresh_cold_mask_ack_storage iR iM eR eM _ d h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    exact (refresh_cold_mask_ack_storage iR iM eR eM _ d h :)
 
 private theorem duplicate_ack_storage (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
