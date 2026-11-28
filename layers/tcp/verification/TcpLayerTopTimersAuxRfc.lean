@@ -280,7 +280,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
   | .negativeAdvice => True
   | .reportR1 =>
@@ -566,7 +566,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .timerExpired _ => False | _ => True) :=
+              (e'.ecnHoldExpiry? = none) :=
             fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
           exact hEceTim.2 i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
         · have hkeq : k = tr.length := by

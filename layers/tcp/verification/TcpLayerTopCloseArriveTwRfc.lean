@@ -1194,7 +1194,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hklt] at hk
       rw [take_snoc_le_tw tr e (by omega)] at hmay hred hcv
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_tw (by omega)])
       rw [rtoAtReaction_snoc_nonReaction_tw cfg.rto a tr e hnr hilt]
       exact hEceTim.2 i xr mr hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -2133,7 +2133,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         have hilt := hlt_tr_of_recv_proc i xr mr hi hact
         rw [take_snoc_le_tw tr1 er (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_tw (by omega)])
         have hrto_eq : rtoAtReaction cfg.rto a (tr1 ++ [er]) i = rtoAtReaction cfg.rto a tr1 i := by
           unfold rtoAtReaction; rw [hre_tr1 i hilt]

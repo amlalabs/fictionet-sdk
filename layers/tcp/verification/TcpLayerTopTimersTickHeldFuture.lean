@@ -80,7 +80,7 @@ def NoUnansweredOneSmssEce (inc : Inc Msg) : Prop :=
     reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
     ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
     ¬ (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-      match e' with | .timerExpired _ => False | _ => True)
+      e'.ecnHoldExpiry? = none)
 
 /-- Minimal per-slot residual for the `heldFuture` branch (`TickHeldDeferred row now ∧
 ¬ DeferredDeadlineDue row now`):
@@ -166,7 +166,7 @@ theorem tick_held_future_clears_timer_hold
 /-- Appending any entries `esEntries` that contain no `.timerExpired` cannot answer a
 previously unanswered 1-SMSS ECE reaction in `RowMatchesInc.ecn_sync`. -/
 theorem noUnansweredOneSmssEce_of_append_no_timer {inc : Inc Msg} {esEntries : List (Entry Msg)}
-    (noTimer : ∀ e ∈ esEntries, ∀ t, e ≠ .timerExpired t)
+    (noTimer : ∀ e ∈ esEntries, e.ecnHoldExpiry? = none)
     (hok :
       ∀ i x m, (entries inc.log ++ esEntries)[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true →
@@ -175,7 +175,7 @@ theorem noUnansweredOneSmssEce_of_append_no_timer {inc : Inc Msg} {esEntries : L
         ∀ c, congestionNow ((entries inc.log ++ esEntries).take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < (entries inc.log ++ esEntries).length →
           ∀ e', (entries inc.log ++ esEntries)[j]? = some e' →
-            match e' with | .timerExpired _ => False | _ => True) →
+            e'.ecnHoldExpiry? = none) →
         False) :
     NoUnansweredOneSmssEce inc := by
   intro idx x m hget hact hece hmay hred c hcong hcwnd hno
@@ -206,9 +206,7 @@ theorem noUnansweredOneSmssEce_of_append_no_timer {inc : Inc Msg} {esEntries : L
   · have hjle : (entries inc.log).length ≤ j := Nat.le_of_not_lt hjlt
     rw [List.getElem?_append_right hjle] at hje
     have hmem : e' ∈ esEntries := List.mem_of_getElem? hje
-    cases e' with
-    | timerExpired t => exact noTimer _ hmem t rfl
-    | _ => trivial
+    exact noTimer e' hmem
 
 /-- **Formal obstruction theorem (any non-`.timerExpired` extension).**
 If `row.state ≠ .TimeWait` and `¬ NoUnansweredOneSmssEce inc`, then after `output.Conn.tick`
@@ -229,7 +227,7 @@ theorem tick_held_future_unanswered_ece_no_rmi_no_timer_ext
     (unanswered : ¬ NoUnansweredOneSmssEce inc)
     (agreedEq : inc'.agreed = inc.agreed)
     (logEq : entries inc'.log = entries inc.log ++ esEntries)
-    (noTimer : ∀ e ∈ esEntries, ∀ t, e ≠ .timerExpired t)
+    (noTimer : ∀ e ∈ esEntries, e.ecnHoldExpiry? = none)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -253,7 +251,7 @@ theorem tick_held_future_unanswered_ece_no_rmi_no_timer_ext
           c.cwnd ≤ c.smss →
           (∀ j, idx < j → j < (entries inc.log ++ esEntries).length →
             ∀ e', (entries inc.log ++ esEntries)[j]? = some e' →
-              match e' with | .timerExpired _ => False | _ => True) →
+              e'.ecnHoldExpiry? = none) →
           False := by
     intro idx x m hget hact hece hmay hred c hcong hcwnd hno
     rw [← logEq] at hget hmay hred hcong hno
@@ -289,6 +287,148 @@ theorem tick_held_future_unanswered_ece_no_rmi_same_inc
 end CounterexampleAudit
 
 /-! ## Section 3: `RowMatchesInc`, `SlotInv`, and `RowRecords` across `heldFuture` -/
+
+private def holdReleaseKept : List Obs :=
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+   .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
+   .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead]
+
+private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+    (t : Nat)
+    (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened) :
+    let release : Entry Msg := .ecnHoldReleased t
+    let events := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair release]
+    ∀ o ∈ holdReleaseKept, o.Kept nm l inc (l ++ events) [Ev.entry release] := by
+  dsimp only
+  set release : Entry Msg := .ecnHoldReleased t
+  set es : List (Entry Msg) := [release]
+  have hentries : entries (Inc.appendOwn inc [Ev.entry release]).log = entries inc.log ++ es := by
+    rw [appendOwn_entries]
+    simp [entries, es]
+  have hproto : (Inc.appendOwn inc [Ev.entry release]).proto = inc.proto := by
+    unfold Conn.proto
+    rw [show (Inc.appendOwn inc [Ev.entry release]).toConn.log = (Inc.appendOwn inc [Ev.entry release]).log from rfl]
+    rw [show inc.toConn.log = inc.log from rfl]
+    rw [hentries]
+    simp [es, release, proj, List.filterMap_append, Entry.event?]
+  have hquiet : ∀ e ∈ es, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e := by
+    intro e member
+    obtain rfl := List.mem_singleton.mp member
+    exact ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
+      (fun _ h => by cases h), (fun _ h => by cases h)⟩
+  have hstall_q : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := fun e he => by
+    obtain rfl := List.mem_singleton.mp he
+    exact ⟨hquiet release (by simp [es, release]),
+      (fun _ _ h => by dsimp only [release] at h; cases h),
+      (fun _ _ h => by dsimp only [release] at h; cases h),
+      (fun _ _ _ h => by dsimp only [release] at h; cases h)⟩
+  have hnoSet : ∀ e ∈ es, e.setting = false := fun e he => by
+    obtain rfl := List.mem_singleton.mp he; rfl
+  have hlast_eq : ∀ {α : Type} (f : UserCall → Option α),
+      lastCall (entries inc.log ++ es) f = lastCall (entries inc.log) f := fun f => by
+    simp [lastCall, es, release, List.reverse_append, List.filterMap_append]
+  have hany_eq : ∀ (g : Entry Msg → Bool), g release = false →
+      (entries inc.log ++ es).any g = (entries inc.log).any g := fun g hg => by
+    simp [es, List.any_append, hg]
+  have hproj_eq : proj (entries inc.log ++ es) = proj (entries inc.log) := by
+    rw [TcpLayerTopDataRfc.proj_append]
+    simp [es, release, proj, Entry.event?]
+  intro o ho
+  cases o <;>
+    first
+    | exact False.elim ((by decide : _ ∉ holdReleaseKept) ho)
+    | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case names =>
+    rw [toHostLog_append]
+    exact fun _ member => TcpLayerTopTimersTickLogParts.names_subset_append _ _ member
+  case awaits =>
+    rw [toHostLog_append,
+      show [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair release] =
+        [release].map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair) from rfl,
+      TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
+    apply TcpLayerTopTimersTickLogParts.awaitsAt_append_conns
+    intro tag member
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp member
+    obtain rfl := List.mem_singleton.mp he
+    rfl
+  case live =>
+    refine ⟨id, id, id, ?_, ?_⟩
+    · rw [hany_eq Entry.abortCall rfl]
+      exact id
+    · unfold connectionLive
+      rw [hany_eq Entry.openCall rfl, hproj_eq]
+      exact id
+  case obl => exact fun _ => obligations
+  case bytesSent => exact fun _ => trivial
+  case calls =>
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · unfold listening
+      rw [hlast_eq, hproj_eq]
+    · rw [appendOwn_log]
+      apply TcpLayerTopTimersTickReads.listens_append_noOpen
+      intro event member
+      obtain rfl := List.mem_singleton.mp member
+      rfl
+    · exact hany_eq Entry.closeCall rfl
+    · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+        ttlNow, openedPassively, settingsNow, Settings.read_append,
+        Settings.read_of_noSettings _ _ hnoSet, hlast_eq, and_self, trivial]
+  case syns => simp
+  case stateFlags => simp
+  case snd => simp
+  case streams =>
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · unfold sendStream; simp [es, release, List.filterMap_append]
+    · unfold written sendStream; simp [es, release, List.filterMap_append]
+    · exact TcpLayerTopTimersTickRtoRmiLog.sentNew_append_noSent inc.agreed es (entries inc.log)
+        (fun e he => by obtain rfl := List.mem_singleton.mp he; exact fun _ _ h => by dsimp only [release] at h; cases h)
+    · unfold receivedStream; simp [es, release, List.filterMap_append]
+    · unfold urgentEndOffset
+      rw [show es = [release] from rfl, TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+      rfl
+  case rcv => simp
+  case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
+  case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
+  case rxProc => simp
+  case alive => simp
+  case rto =>
+    exact ⟨TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral tcpEndpointConfig.rto
+        inc.agreed (entries inc.log) release rfl
+        (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h),
+      fun y => TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto
+        inc.agreed (entries inc.log) release y trivial⟩
+  case stall =>
+    refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
+    obtain ⟨_, hstall, hprobes, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+      inc.agreed y t es (entries inc.log) hstall_q hout
+    exact ⟨hstall, hprobes, fun k hss =>
+      TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
+  case pfx => exact ⟨es, rfl⟩
+  case karnF =>
+    intro Bf Rn bR bM eR eM lwB lwE rw h hft
+    dsimp only [Fld.holds] at h ⊢
+    simp only [appendOwn_agreed, appendOwn_entries, entries] at h ⊢
+    obtain ⟨k1, k2⟩ := h hft
+    refine ⟨fun ha => ?_, fun hst hna i s n hi hget hss honce y hy1 hy2 hocc => ?_⟩
+    · obtain ⟨h1, h2, i, s, n, hi, hget, hs_at, hss, honce, hocc⟩ := k1 ha
+      refine ⟨h1, h2, i, s, n, by simp; omega, by rwa [List.getElem?_append_left hi], hs_at,
+        by rwa [List.take_append_of_le_length (Nat.le_of_lt hi)],
+        (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by cases h) hi).mpr honce, hocc⟩
+    · have hilt : i < (entries inc.log).length :=
+        TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (fun h0 => by dsimp only [release] at h0; cases h0)
+      rw [List.getElem?_append_left hilt] at hget
+      rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
+      have honce0 := (TcpLayerTopRowRecovery.sentOnce_snoc_iff (fun _ _ h => by cases h) hilt).mp honce
+      rcases k2 hst hna i s n hilt hget hss honce0 y hy1 hy2 hocc with
+        ⟨k, tk, rk, hik, hklt, hkt⟩ | ⟨k, e', hik, hklt, hke, hmat⟩
+      · exact Or.inl ⟨k, tk, rk, hik, by simp; omega, by rwa [List.getElem?_append_left hklt]⟩
+      · exact Or.inr ⟨k, e', hik, by simp; omega, by rwa [List.getElem?_append_left hklt],
+          by rwa [List.take_append_of_le_length (Nat.le_of_lt hklt)]⟩
+  case pathRoom => exact fun old e hmem t0 n0 hkind => old e hmem t0 n0 hkind
+  case settingsRead =>
+    exact TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
+      inc.start.isReopened inc.start.isReopened (entries inc.log) es hnoSet
 
 /-- Releasing the ECN timer hold while re-arming `timers.retransmit := deadline` on a row
 with `send.una = send.max` preserves `RowMatchesInc` against the same incarnation `inc`

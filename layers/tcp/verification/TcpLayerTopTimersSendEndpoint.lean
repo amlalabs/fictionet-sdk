@@ -625,7 +625,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hklt] at hk
         rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
         rw [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]
         exact hEceTim.2 i r m' hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
