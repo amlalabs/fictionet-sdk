@@ -211,6 +211,34 @@ theorem synRecvMaxLe_after_sent {c c1 : conn.Conn B E} {pl : output.Plan} {endSe
   · rw [ite_eq_right hs] at hend
     omega
 
+/-- **`synrecv_max` over a run of `output.Conn.sent`**: `synRecvMaxLe_after_sent` with
+its `leaves` premise read from the run (`TcpLayerTopTimersBurstSent.sent_fin_leaves_synReceived`:
+a FIN sent from SYN-RECEIVED moves the row to FIN-WAIT-1 in the same step). -/
+theorem synRecvMaxLe_after_sent_run
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c c1 : conn.Conn B E} {built : output.Built} {now endSeq : U64}
+    (old : SynRecvMaxLe c)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (rtoLower : 1000 ≤ c.incarnation.rtt.rto.val)
+    (cursor : TcpLayerTopTimersBurstSent.SentCursor c built.plan c1 endSeq)
+    (core : TcpLayerTopTimersRowEmit.SentCorePreserved c c1)
+    (text : built.plan.text = 0#u64)
+    (syn : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
+      built.plan.seq = c.incarnation.send.iss)
+    (seqLe : built.plan.seq.val ≤ c.incarnation.send.max.val) :
+    SynRecvMaxLe c1 := by
+  refine synRecvMaxLe_after_sent old cursor core text syn seqLe (fun finBit st1 => ?_)
+  have st0 : c.incarnation.state = .SynReceived := by
+    rcases core.state_step with same | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    · exact same.symm.trans st1
+    · exact absurd (h.symm.trans st1) (by intro e; cases e)
+    · exact absurd (h.symm.trans st1) (by intro e; cases e)
+    · exact absurd (h.symm.trans st1) (by intro e; cases e)
+  rw [TcpLayerTopTimersBurstSent.sent_fin_leaves_synReceived iR iM eR eM now c c1 built run rtoLower
+    st0 finBit] at st1
+  cases st1
+
 end send
 
 end TcpLayerTopRowReadsSynRecvMax
@@ -220,3 +248,4 @@ end TcpLayerTopRowReadsSynRecvMax
 #print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_of_crossing
 #print axioms TcpLayerTopRowReadsSynRecvMax.plan_synRecv_shape
 #print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_after_sent
+#print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_after_sent_run
