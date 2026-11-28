@@ -744,7 +744,8 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
-    (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
@@ -755,8 +756,7 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
       (c.congestion.recover.val < ack.val → FullAck c c2 ack) ∧
       (ack.val ≤ c.congestion.recover.val → RoundKeep c c2) := by
   obtain ⟨ece, before, after, part, full, round, -, -, -, -, tail, same | ⟨-, entered⟩⟩ :=
-    adv_ack_fast_cases lwE hsacked hlim hwfc
-      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no)
+    adv_ack_fast_cases lwE hsacked hlim hwfc notSynReceived notTimeWait
       hiu hgo hlift hadv hle hf hcms hsum
   · subst after
     exact ⟨fun h => PartialAck.cc_right (part h) tail, fun h => FullAck.cc_right (full h) tail,
@@ -1424,7 +1424,8 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg) (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hest : c.state = .Established)
+    (hft : HasFourTuple c.state)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
     (view : ackView c' = ackView c2) (cold : c'.send_cold = c2.send_cold)
     (vagr : c'.agreed = c2.agreed)
     (vhas : c'.has_rx_ack_window = c2.has_rx_ack_window)
@@ -1440,7 +1441,6 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by
-  have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hestL : established inc.agreed inc.proto = true := by
     have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -1483,7 +1483,7 @@ theorem adv_cong_sync_of_ack_view_fast (lwB : PoolProofs.Lawful iR iM)
     have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     omega
   obtain ⟨part, full, round⟩ := adv_fast_congestion (iR := iR) (iM := iM) lwE env.sacked hlim
-    env.cong hest hiu hgo hlift hadv range.2 hf env.cold hsum quiet
+    env.cong notSynReceived notTimeWait hiu hgo hlift hadv range.2 hf env.cold hsum quiet
   -- the log
   have hnew : acksNew inc.agreed inc.proto x = true := by
     unfold acksNew
@@ -1575,7 +1575,8 @@ theorem adv_cong_sync_slice_fast (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  exact adv_cong_sync_of_ack_view_fast lwB lwE env hm hseg hack hgo hest view cold
+  exact adv_cong_sync_of_ack_view_fast lwB lwE env hm hseg hack hgo (by rw [hest]; trivial)
+    (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) view cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hf quiet hsaved
 
 #print axioms adv_cong_sync_slice_fast
