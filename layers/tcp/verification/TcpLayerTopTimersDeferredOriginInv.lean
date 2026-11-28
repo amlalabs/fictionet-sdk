@@ -3243,10 +3243,12 @@ theorem deferredOriginRowInv_tick_ecn_release
     {row row' : conn.Conn Bf Rn} {now : U64} {inc : Inc Msg} {es : List (Entry Msg)}
     (hinv : DeferredOriginRowInv row inc)
     (hrel : TcpLayerTopTimersTickRto.tickEcnRelease bR bM eR eM row now = ok row')
+    (hordered : row.retrans.first_handoff = .Deferred → row.send.una.val ≤ row.send.max.val)
     (hnone_es : row.retrans.first_handoff = .None → es = [])
-    (hdef_outcome : ∀ (mask dl : U64)
+    (hdef_outcome : ∀ (mask : U8) (dl : U64)
         (ready : conn.Conn Bf Rn),
-        ready = { row with incarnation.ecn.timer_hold := false,
+        ready = { row with
+          incarnation.ecn.timer_hold := false,
           incarnation.timers.retransmit := dl, incarnation.cold_mask := mask } →
         row.retrans.first_handoff = .Deferred →
         dl.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val →
@@ -3257,83 +3259,75 @@ theorem deferredOriginRowInv_tick_ecn_release
            ready.timers.retransmit ≠ seq.FAR →
            DeferredOriginRowInv row' (Inc.appendOwn inc (es.map Ev.entry))))) :
     DeferredOriginRowInv row' (Inc.appendOwn inc (es.map Ev.entry)) := by
-  have hag : (Inc.appendOwn inc (es.map Ev.entry)).agreed = inc.agreed :=
+  have agreedNil : (Inc.appendOwn inc []).agreed = inc.agreed :=
     TcpLayerTopFrame.appendOwn_agreed _ _
-  have hlog : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
-    rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
+  have entriesNil : entries (Inc.appendOwn inc []).log = entries inc.log := by
+    rw [TcpLayerTopFrame.appendOwn_entries]
+    change entries inc.log ++ [] = entries inc.log
+    simp
+  have syncNil : ∀ pre, pre <+: entries (Inc.appendOwn inc []).log →
+      ∀ o, deferredRtoOrigin (Inc.appendOwn inc []).agreed pre = some o →
+        o.syn = !(sndState (Inc.appendOwn inc []).agreed (proj pre)).synAcked := by
+    intro pre hpre o ho
+    rw [entriesNil] at hpre
+    rw [agreedNil] at ho ⊢
+    exact hinv.syn_prefix_sync pre hpre o ho
   cases hfh : row.retrans.first_handoff with
   | None =>
-    have hes0 := hnone_es hfh
-    rw [hes0]
-    have hnone := TcpLayerTopTimersTickRto.tickEcnRelease_no_handoff bR bM eR eM row now hfh
-    rw [hrel] at hnone
-    let relRow : conn.Conn Bf Rn :=
-      { row with incarnation.timers.retransmit := seq.FAR, incarnation.ecn.timer_hold := false }
-    obtain ⟨mk, hmk, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM relRow
-    have hmk' : conn.Conn.refresh_cold_mask bR bM eR eM
-        { row with incarnation.timers.retransmit := seq.FAR, incarnation.ecn.timer_hold := false } =
-        ok { relRow with incarnation.cold_mask := mk } := hmk
-    rw [hmk'] at hnone
-    obtain rfl := ok_inj hnone.symm
+    rw [hnone_es hfh]
+    have native := TcpLayerTopTimersTickRto.tickEcnRelease_no_handoff bR bM eR eM row now hfh
+    let released : conn.Conn Bf Rn := { row with
+      incarnation.timers.retransmit := seq.FAR,
+      incarnation.ecn.timer_hold := false }
+    obtain ⟨mask, refresh, _⟩ :=
+      TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM released
+    change TcpLayerTopTimersTickRto.tickEcnRelease bR bM eR eM row now =
+      conn.Conn.refresh_cold_mask bR bM eR eM released at native
+    cases ok_inj (hrel.symm.trans (native.trans refresh))
     exact
       { unheld_deferred := fun _ _ _ _ hf _ => absurd rfl hf
-        due_clean_fh := fun _ => by dsimp only [relRow, conn.Conn.retrans]; exact hfh
-        flight_no_handoff := fun _ => by dsimp only [relRow, conn.Conn.retrans]; exact hfh
-        non_live_no_handoff := fun _ => by dsimp only [relRow, conn.Conn.retrans]; exact hfh
-        syn_prefix_sync := by
-          intro pre hpre o ho
-          rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
-            List.map_nil, List.append_nil] at hpre
-          rw [TcpLayerTopFrame.appendOwn_agreed] at ho ⊢
-          exact hinv.syn_prefix_sync pre hpre o ho
+        due_clean_fh := fun _ => hfh
+        flight_no_handoff := fun _ => hfh
+        non_live_no_handoff := fun _ => hfh
+        syn_prefix_sync := syncNil
         idle_probe_sync := fun _ _ hdef _ _ => by
           change row.retrans.first_handoff = .Deferred at hdef
-          rw [hfh] at hdef; cases hdef }
+          rw [hfh] at hdef
+          cases hdef }
   | Deferred =>
-    obtain ⟨mask, dl, hdl_v, _, hstep⟩ :=
+    obtain ⟨mask, dl, hdl, _, hstep⟩ :=
       TcpLayerTopTimersTickRto.tickEcnRelease_deferred_step bR bM eR eM row now hfh
-    let ready : conn.Conn Bf Rn :=
-      { row with incarnation.ecn.timer_hold := false,
-        incarnation.timers.retransmit := dl, incarnation.cold_mask := mask }
-    have hout := hdef_outcome mask dl ready rfl hfh hdl_v
+    let ready : conn.Conn Bf Rn := { row with
+      incarnation.ecn.timer_hold := false,
+      incarnation.timers.retransmit := dl,
+      incarnation.cold_mask := mask }
+    have hout := hdef_outcome mask dl ready rfl hfh hdl
     by_cases hdue : dl.val ≤ now.val ∧ dl.val < seq.FAR.val
     · rw [ite_eq_left hdue] at hstep
-      have hrto : output.Conn.retransmit_timeout bR bM eR eM ready now = ok row' := hstep.symm.trans hrel
-      by_cases hum : row.send.una = row.send.max
-      · exact hout.2 hdue hrto hum (by
-          show dl ≠ seq.FAR
-          intro heq; rw [heq] at hdue; exact Nat.lt_irrefl _ hdue.2)
-      · exfalso
-        have hflt : row.send.una.val < row.send.max.val ∨ row.send.max.val < row.send.una.val := by
-          have : row.send.una.val ≠ row.send.max.val := fun h => hum (UScalar.eq_of_val_eq h)
-          omega
-        -- Wait: a Deferred row cannot have una < max by flight_no_handoff; handle both directions if max < una?
-        -- In valid TCP rows una <= max, so una = max always when Deferred. Handle cleanly!
-        exact absurd hfh (by
-          rcases hflt with h1 | h2
-          · rw [hinv.flight_no_handoff h1]; simp
-          · exact absurd hfh (by intro; exact False.elim (by cases hfh)))
+      have hnoFlight : ¬ row.send.una.val < row.send.max.val := fun hflight => by
+        have hnone := hinv.flight_no_handoff hflight
+        rw [hfh] at hnone
+        cases hnone
+      have hum : row.send.una = row.send.max :=
+        UScalar.eq_of_val_eq (Nat.le_antisymm (hordered hfh) (Nat.le_of_not_gt hnoFlight))
+      exact hout.2 hdue (hstep.symm.trans hrel) hum (fun heq => by
+        change dl = seq.FAR at heq
+        rw [heq] at hdue
+        exact Nat.lt_irrefl _ hdue.2)
     · rw [ite_eq_right hdue] at hstep
-      obtain rfl := ok_inj (hstep.symm.trans hrel)
-      rw [hout.1 hdue]
+      have heq : row' = ready := ok_inj (hrel.symm.trans hstep)
+      rw [heq, hout.1 hdue]
       exact
-        { unheld_deferred := fun _ _ _ _ _ _ => by dsimp only [ready, conn.Conn.retrans]; exact hfh
-          due_clean_fh := fun hdue' => by
-            dsimp only [ready, conn.Conn.retrans]; exact hinv.due_clean_fh hdue'
-          flight_no_handoff := fun hfl => by
-            dsimp only [ready, conn.Conn.retrans]; exact hinv.flight_no_handoff hfl
-          non_live_no_handoff := fun hnl => by
-            dsimp only [ready, conn.Conn.retrans]; exact hinv.non_live_no_handoff hnl
-          syn_prefix_sync := by
-            intro pre hpre o ho
-            rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry,
-              List.map_nil, List.append_nil] at hpre
-            rw [TcpLayerTopFrame.appendOwn_agreed] at ho ⊢
-            exact hinv.syn_prefix_sync pre hpre o ho
+        { unheld_deferred := fun _ _ _ _ _ _ => hfh
+          due_clean_fh := fun hdue' => hinv.due_clean_fh hdue'
+          flight_no_handoff := fun hfl => hinv.flight_no_handoff hfl
+          non_live_no_handoff := fun hnl => hinv.non_live_no_handoff hnl
+          syn_prefix_sync := syncNil
           idle_probe_sync := fun h4 hum hdef o ho => by
-            rw [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_entries,
-              TcpLayerTopTimersTickRtoRmiLog.entries_map_entry, List.map_nil, List.append_nil] at ho
-            exact hinv.idle_probe_sync h4 hum (by dsimp only [ready, conn.Conn.retrans] at hdef; exact hdef) o ho }
+            change deferredRtoOrigin (Inc.appendOwn inc []).agreed
+              (entries (Inc.appendOwn inc []).log) = some o at ho
+            rw [agreedNil, entriesNil] at ho
+            exact hinv.idle_probe_sync h4 hum hdef o ho }
 
 /-- **Phase 4 (`seat_syn_iss`):** preserves `DeferredOriginRowInv` when seating an initial SYN sequence
 number (`isn` transitions from `.Due` to `.Seated`, keeping `first_handoff = .None` and `una = max = iss`). -/
