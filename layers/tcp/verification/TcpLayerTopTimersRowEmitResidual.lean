@@ -5302,7 +5302,10 @@ theorem emit_obs_kept_all {M Bf Rn Rw Ow : Type}
     exact (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       tx more htr0 hno0 ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
-      hne hrm0.no_abort_call hvu'' hobl hsyn_ack_ts opened).2
+      hne hrm0.no_abort_call hvu'' hobl
+      (fun hsyn hpassive => hsyn_ack_ts hsyn (by
+        change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+        simpa using hpassive)) opened).2
   case calls =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hlog, TcpLayerTopHandshakeSynRecvRstObsEnd.entries_snoc_sent]
     have hlc : ∀ {α : Type} (f : UserCall → Option α),
