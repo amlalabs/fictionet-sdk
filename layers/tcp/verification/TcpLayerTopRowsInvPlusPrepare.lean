@@ -6594,6 +6594,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       now := eff,
       incarnation.send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start },
+      incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
@@ -7733,6 +7734,7 @@ private theorem offer_tail_single_pass_plus
         now := effNow s now,
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
