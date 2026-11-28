@@ -145,7 +145,8 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       unfold Tcp.take_with_ce
       simp only [↓reduceIte]
       unfold Tcp.take_general
-      rw [clock, bind_ok]; simp only [uncurry_apply_pair, decode, bind_ok]; rfl
+      rw [clock, bind_ok]
+      simp only [uncurry_apply_pair, decode, bind_ok]
     exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H
       effVal hostTime (finish .Dropped { s with clock := eff } (by simpa using took)) inputBytes localAddress pairNet
       below wire
