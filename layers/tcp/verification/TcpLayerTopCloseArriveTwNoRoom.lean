@@ -1898,6 +1898,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off hst_eq
         (by rw [R.agreed]) (by rw [R.agreed])
+      recv_fin_state := recvFinState_of_state (by rw [R.state]; exact conn.State.noConfusion)
+        (by rw [R.state]; exact conn.State.noConfusion)
       closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [R.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw (hst_eq.trans htw)

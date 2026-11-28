@@ -976,7 +976,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inl stateA) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA)
-        hisnK hrtxK)
+        hisnK hrtxK (fun e' => nomatch e'.symm.trans stateA))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [stateA]; intro e'; cases e'))
   rw [clock] at atTime onTime
@@ -1494,7 +1494,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
   let urg := synAckUrg sg.urgent.val
-  obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+  obtain ⟨-, closeWait, finTaken, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv,
+      hnextO,
       hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
       hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, hisnK, hrtxK,
       matchOf⟩ :=
@@ -1635,7 +1636,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inr closeWait) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
-        hisnK hrtxK)
+        hisnK hrtxK (fun _ => finTaken))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime

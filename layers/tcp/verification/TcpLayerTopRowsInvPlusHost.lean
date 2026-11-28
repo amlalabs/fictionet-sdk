@@ -3133,6 +3133,8 @@ private theorem deferred_row_arm_step_plus
                   hproto
                 shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hst_arm
                   (by rw [hshape]) (by rw [hshape])
+                recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same reads0.recv_fin_state
+                  hst_arm (by rw [hshape])
                 closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                 synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hst_arm rfl
@@ -4010,6 +4012,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hproto
         shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hpres.state
           (by rw [hpres.agreed]) (by rw [hpres.agreed])
+        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_same reads0.recv_fin_state
+          hpres.state (by rw [hpres.recv])
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
           hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer])
         synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hpres.state hagreed
@@ -6959,6 +6963,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rw [hproto]
         exact TcpLayerTopRowSynUnacked.head_nil _)
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
+      recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by rw [hrts_st]; simp)
+        (by rw [hrts_st]; simp)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp)
       fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by rw [hrts_st]; simp)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by

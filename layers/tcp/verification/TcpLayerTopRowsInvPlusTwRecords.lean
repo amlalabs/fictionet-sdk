@@ -507,6 +507,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed])
+      recv_fin_state := recvFinState_of_state (by rw [stay.state]; exact conn.State.noConfusion)
+        (by rw [stay.state]; exact conn.State.noConfusion)
       closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [stay.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw stay.state
@@ -709,7 +711,7 @@ theorem rowRecords_tw_preserved
         cases hd)
     (fun _ => synAckAck_of_tw keeps.state) (fun _ => seatReads_of_tw keeps.state)
     (fun _ => rtoArmed_of_una_eq_max (by rw [keeps.send]; exact huna_max))
-    (by rw [keeps.recv_cold])
+    (by rw [keeps.recv_cold]) (by rw [keeps.recv])
 
 /-- `LastRecords` across a TIME-WAIT tick that keeps `TwPreserved`, against the same records. -/
 theorem lastRecords_tw_preserved
@@ -1150,6 +1152,8 @@ theorem rowReads_tw_reopen
       shift_off := fun _ _ => by
         rw [facts.agreed_send_shift, facts.agreed_scaling]
         cases decoded.options.window_scale <;> simp
+      recv_fin_state := recvFinState_of_state (by rw [facts.state]; exact conn.State.noConfusion)
+        (by rw [facts.state]; exact conn.State.noConfusion)
       closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
       fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [facts.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
