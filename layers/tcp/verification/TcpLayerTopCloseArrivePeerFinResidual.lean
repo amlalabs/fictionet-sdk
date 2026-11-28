@@ -833,7 +833,7 @@ private theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat �
             env.cong env.rtt_valid env.rtt_bounded hflight
         rw [hgo] at hrun5
         obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
-        obtain ⟨x, _, cfg, began, obs⟩ := syn heq hadv
+        obtain ⟨x, _, cfg, began, obs, -⟩ := syn heq hadv
         obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began o_rlo o_rhi
         rw [← hcr.1, hc5]
         exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
@@ -2906,6 +2906,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
   | syn_recv_reopened => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
   | syn_recv_not_resumed => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
   | syn_recv_listen_carried => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
+  | syn_recv_crossing_offer => exact hoff _ (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> rfl)
   | agreed_scaling_sync =>
     intro _ _; rw [hagr', hproto, o_pss, hpeer_syns]; exact hmatch0.agreed_scaling_sync hft hnss
   | live_sync =>
