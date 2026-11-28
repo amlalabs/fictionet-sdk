@@ -4065,8 +4065,8 @@ theorem deferredOriginRowInv_openData
       have htw0 : c'.state ≠ .TimeWait := fun h => hctw (Or.inr h)
       exact syn_prefix_sync_append_general inc.agreed es (entries inc.log) hinv.syn_prefix_sync
         (fun e he => (hes.2 hc0 htw0 e he).imp_right Or.inl) pre hpre o ho
-  rcases hstep with ⟨hctw, hfh⟩ | ⟨hc0, htw0, hfh, hguard⟩ |
-      ⟨hc0, htw0, hli0, hisn, hiss, huna, hmax, hfh, hecn, hpr, hlive_c, hzwp_sync, hzw_clear⟩
+  rcases hstep with ⟨hctw, hfh⟩ | ⟨_, _, hfh, hguard⟩ |
+      ⟨hc0, htw0, hli0, hisn, hiss, huna, hmax, hfh, hecn, _, hlive_c, hzwp_sync, hzw_clear⟩
   · exact
       { unheld_deferred := fun h1 _ h3 _ _ _ => by
           rcases hctw with h | h
@@ -4078,11 +4078,8 @@ theorem deferredOriginRowInv_openData
         syn_prefix_sync := hsync'
         idle_probe_sync := fun _ _ hdef _ _ => by rw [hfh] at hdef; cases hdef }
   · exact
-      { unheld_deferred := fun _ _ _ hum hf hh => by
-          rcases hguard with hfl | hfar | hhd
-          · rw [hum] at hfl; exact absurd hfl (Nat.lt_irrefl _)
-          · exact absurd hfar hf
-          · exact absurd hhd hh
+      { unheld_deferred := fun _ _ _ empty armed unheld =>
+          (no_unheld_origin_of_flight_far_or_hold hguard empty armed unheld).elim
         due_clean_fh := fun _ => hfh
         flight_no_handoff := fun _ => hfh
         non_live_no_handoff := fun _ => hfh
@@ -4092,10 +4089,17 @@ theorem deferredOriginRowInv_openData
       rcases hlive_c with heq | h
       · exact ⟨heq ▸ hc0, heq ▸ hli0, heq ▸ htw0⟩
       · exact h
+    have oldFour : HasFourTuple c.state := by
+      cases hs : c.state with
+      | Closed => exact absurd hs hc_live.1
+      | Listen => exact absurd hs hc_live.2.1
+      | TimeWait => exact absurd hs hc_live.2.2
+      | _ => simp [HasFourTuple, hs]
     refine
       { unheld_deferred := fun _ _ _ hum hf hh => by
           rcases hecn with hholdT | ⟨hret, hhold⟩
-          · exact absurd hholdT hh
+          · rw [hholdT] at hh
+            cases hh
           · rw [hfh]
             exact hinv.unheld_deferred hc_live.1 hc_live.2.1 hc_live.2.2
               (by rw [← huna, ← hmax]; exact hum) (hret ▸ hf) (hhold ▸ hh)
@@ -4108,75 +4112,46 @@ theorem deferredOriginRowInv_openData
           · exact absurd h htw0
         syn_prefix_sync := hsync'
         idle_probe_sync := fun h4 hum hdef o ho => by
-          by_cases hz : c'.send.una ≠ c'.send.iss ∧ c'.send.window = 0#u64 ∧ c'.retrans.probe_since ≠ seq.FAR
-          · obtain ⟨hdef_eq, hpr_eq, hwin0⟩ := hzwp_sync h4 hum hdef hz.1 hz.2.1 hz.2.2
-            rw [hag, hlog, hdef_eq] at ho
-            have hc4 : HasFourTuple c.state := by
-              cases hs : c.state with
-              | Closed => exact absurd hs hc_live.1
-              | Listen => exact absurd hs hc_live.2.1
-              | TimeWait => exact absurd hs hc_live.2.2
-              | _ => simp [HasFourTuple, hs]
-            have hi0 := hinv.idle_probe_sync hc4 (by rw [← huna, ← hmax]; exact hum) (hfh ▸ hdef) o ho
-            have hne_iss0 : c.send.una ≠ c.send.iss := by rw [← huna, ← hiss]; exact hz.1
-            rw [hi0, hpr_eq, hwin0, hne_iss0, hz.1, hz.2.1]
-          · have hrhs : (if c'.send.una ≠ c'.send.iss ∧ c'.send.window = 0#u64 then
+          have oldEmpty : c.send.una = c.send.max := by
+            rw [← huna, ← hmax]
+            exact hum
+          have oldDeferred : c.retrans.first_handoff = .Deferred := hfh ▸ hdef
+          by_cases hz : c'.send.una ≠ c'.send.iss ∧ c'.send.window = 0#u64 ∧
+              c'.retrans.probe_since ≠ seq.FAR
+          · obtain ⟨origin, probe, window⟩ := hzwp_sync h4 hum hdef hz.1 hz.2.1 hz.2.2
+            rw [hag, hlog, origin] at ho
+            have oldNotSyn : c.send.una ≠ c.send.iss := by
+              rw [← huna, ← hiss]
+              exact hz.1
+            rw [hinv.idle_probe_sync oldFour oldEmpty oldDeferred o ho, probe]
+            simp [window, oldNotSyn, hz.1, hz.2.1]
+          · have probeAbsent : (if c'.send.una ≠ c'.send.iss ∧ c'.send.window = 0#u64 then
                 if c'.retrans.probe_since = seq.FAR then none else some c'.retrans.probe_since.val
                 else none) = none := by
-              by_cases h1 : c'.send.una ≠ c'.send.iss
-              · by_cases h2 : c'.send.window = 0#u64
-                · have h3 : c'.retrans.probe_since = seq.FAR := by
-                    by_contra hne; exact hz ⟨h1, h2, hne⟩
-                  simp [h1, h2, h3]
-                · simp [h1, h2]
-              · simp [h1]
-            rw [hrhs]
-            have hind : ∀ (es0 tr0 : List (Entry Msg)),
-                (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-                ∀ o1, deferredRtoOrigin inc.agreed (tr0 ++ es0) = some o1 →
-                  (∃ o0, deferredRtoOrigin inc.agreed tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
-              intro es0
-              refine List.reverseRecOn es0 (fun tr0 _ o1 ho1 => by simp at ho1; exact Or.inl ⟨o1, ho1, rfl⟩) ?_
-              intro pre0 e0 ih0 tr0 h0 o1 ho1
-              rw [← List.append_assoc] at ho1
-              rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-              · rw [nonTimerProtoMut_append_deferredOrigin inc.agreed [e0] (tr0 ++ pre0)
-                  (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
-                exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
-              · rcases deferredRtoOrigin_snoc_received_probe inc.agreed (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
-                  · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
-                  · exact Or.inr hp0
+              by_cases hseq : c'.send.una ≠ c'.send.iss
+              · by_cases hwindow : c'.send.window = 0#u64
+                · have hfar : c'.retrans.probe_since = seq.FAR := by
+                    by_contra hnfar
+                    exact hz ⟨hseq, hwindow, hnfar⟩
+                  simp [hseq, hwindow, hfar]
+                · simp [hwindow]
+              · simp [hseq]
+            rw [probeAbsent]
             rw [hag, hlog] at ho
-            rcases hind es (entries inc.log) (hes.2 hc0 htw0) o ho with ⟨o0, ho0, hoeq⟩ | hp0
-            · have hc4 : HasFourTuple c.state := by
-                cases hs : c.state with
-                | Closed => exact absurd hs hc_live.1
-                | Listen => exact absurd hs hc_live.2.1
-                | TimeWait => exact absurd hs hc_live.2.2
-                | _ => simp [HasFourTuple, hs]
-              have hi0 := hinv.idle_probe_sync hc4 (by rw [← huna, ← hmax]; exact hum) (hfh ▸ hdef) o0 ho0
-              rcases hpr with hpr_eq | hpr_far
-              · by_cases h1 : c'.send.una ≠ c'.send.iss
-                · by_cases h2 : c'.send.window = 0#u64
-                  · have h3 : c'.retrans.probe_since = seq.FAR := by
-                      by_contra hne; exact hz ⟨h1, h2, hne⟩
-                    rw [hpr_eq] at h3
-                    by_cases hw0 : c.send.window = 0#u64
-                    · rw [hoeq, hi0]; simp [by rw [← huna, ← hiss]; exact h1, hw0, h3]
-                    · rw [hoeq, hi0]; simp [hw0]
-                  · by_cases hw0 : c.send.window = 0#u64
-                    · by_cases hpf : c.retrans.probe_since = seq.FAR
-                      · rw [hoeq, hi0]; simp [by rw [← huna, ← hiss]; exact h1, hw0, hpf]
-                      · exact hzw_clear (Or.inl hw0) hpf h4 hum hdef o (by rw [hag, hlog]; exact ho)
-                    · rw [hoeq, hi0]; simp [hw0]
-                · rw [hoeq, hi0]; simp [by rw [← huna, ← hiss] at h1; exact h1]
-              · by_cases hpf : c.retrans.probe_since = seq.FAR
-                · rw [hpf] at hi0; rw [hoeq, hi0]
-                  by_cases h10 : c.send.una = c.send.iss
-                  · simp [h10]
-                  · by_cases hw0 : c.send.window = 0#u64 <;> simp [h10, hw0]
-                · exact hzw_clear (Or.inr hpr_far) hpf h4 hum hdef o (by rw [hag, hlog]; exact ho)
-            · exact hp0 }
+            rcases deferredOriginProbe_append inc.agreed es (entries inc.log)
+                (hes.2 hc0 htw0) o ho with ⟨old, prior, same⟩ | absent
+            · have probe := hinv.idle_probe_sync oldFour oldEmpty oldDeferred old prior
+              by_cases oldSyn : c.send.una = c.send.iss
+              · rw [same, probe]
+                simp [oldSyn]
+              · by_cases oldWindow : c.send.window = 0#u64
+                · by_cases oldFar : c.retrans.probe_since = seq.FAR
+                  · rw [same, probe]
+                    simp [oldFar]
+                  · exact hzw_clear (Or.inl oldWindow) oldFar h4 hum hdef o ho
+                · rw [same, probe]
+                  simp [oldWindow]
+            · exact absent }
 
 /-- **Modifying arrive (`Closing` / `LastAck` / `TimeWait`):** preserves `DeferredOriginRowInv`
 across `Closing -> TimeWait`, `LastAck -> Closed`, `TimeWait` refresh/stay, and `TimeWait`
