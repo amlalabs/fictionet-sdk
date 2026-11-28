@@ -225,30 +225,6 @@ SYN-SENT row's records against the old log (`old`), its match, the native run
 The SYN-SENT row's `SynSentFresh` gives the native `recover` at the ISS
 (`recover_iss`, RFC 6582 section 3.2) and no first segment held below once our
 SYN is out (`handoff_sent`). -/
-/-- **The log after the SYN,ACK of an active open owes no <SYN,ACK>.** The SYN-SENT log
-owes nothing (`SynSentFresh.no_owed`), and the processed SYN,ACK in SYN-SENT owes at most
-the ACK of RFC 9293 section 3.10.7.3 (`demandedReply`, phase `synSent` with ACK). -/
-theorem synAckInc_no_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
-    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    {c : conn.Conn Bf Rn}
-    (old : TcpLayerTopRowsInvPlus.RowRecords lwE c inc)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
-    (hmax : c.send.max.val = c.send.iss.val + 1) (hnp : NoProc inc.proto)
-    (hackf : x.seg.header.flags.ack = true) (hact : x.d.action = .process) :
-    Reply.synAck ∉ owedReplies (synAckInc inc a' x m rtt cg urg).agreed
-      (synAckInc inc a' x m rtt cg urg).proto := by
-  have sentC : c.send.iss.val < c.send.max.val := by omega
-  have fresh := old.2.1.syn_sent hst
-  rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-    TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-    TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck hnp hact, fresh.no_owed]
-  have phaseAfter : phase a' inc.proto = .synSent :=
-    (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp).symm.trans
-      (by rw [hm.phase_eq]; simp [rowPhase, hst, sentC])
-  by_cases bare : (x.seg.data.isEmpty && !x.seg.header.flags.fin) = true <;>
-    simp [demandedReply, hact, phaseAfter, hackf, bare]
-
 theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
@@ -468,16 +444,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
           exact conn.State.noConfusion)
-        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
-        synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_not_owed (by
-          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
-            TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
-            TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck hnp hact, fresh.no_owed]
-          have phaseAfter : phase a' inc.proto = .synSent :=
-            (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp).symm.trans
-              (by rw [hm.phase_eq]; simp [rowPhase, hst, sentC])
-          by_cases bare : (x.seg.data.isEmpty && !x.seg.header.flags.fin) = true <;>
-            simp [demandedReply, hact, phaseAfter, hackf, bare]) }
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings

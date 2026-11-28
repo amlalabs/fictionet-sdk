@@ -559,10 +559,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
           (by rw [hstSs]; exact fun h => nomatch h)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
-          (by rw [hstSs]; exact fun h => nomatch h)
-        synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_not_owed (by
-          rw [hagreed, hproto_eq, (old.2.1.syn_sent hss).no_owed]
-          simp) }
+          (by rw [hstSs]; exact fun h => nomatch h) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

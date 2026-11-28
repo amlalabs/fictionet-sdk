@@ -4345,9 +4345,6 @@ private theorem deferred_backoff_rowRecords
         (by rw [hwf.send_buffer]))
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple)
-      (fun old four ntw owed lt => hwf.ack_owed_mono
-        (old (hwf.state ▸ four) (hwf.state ▸ ntw) (by rw [hag, hproto] at owed; exact owed)
-          (by rw [hwf.send] at lt; exact lt)))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]

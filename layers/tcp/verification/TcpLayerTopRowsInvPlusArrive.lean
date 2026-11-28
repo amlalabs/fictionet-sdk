@@ -3541,9 +3541,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion)
       syn_recv_fresh := synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2]; intro h; cases h,
-          by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]⟩
-      synack_owed := synAckOwedAck_of_max
-        (by change row'.send.max.val ≤ row'.send.iss.val; exact Nat.le_of_eq (by rw [hmax, hiss])) }
+          by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]⟩ }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}

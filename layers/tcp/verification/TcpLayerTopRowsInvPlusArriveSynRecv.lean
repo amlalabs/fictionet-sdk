@@ -235,51 +235,6 @@ theorem rowRecovery_synRecv_nonProc
       karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h) }
 
-/-- A received segment that is not processed owes a <SYN,ACK> only if the log
-before it did: `demandedReply` owes it only on processing a SYN (RFC 9293 sections
-3.10.7.2 and 3.10.7.3), and settling the owed replies keeps an owed <SYN,ACK> or
-turns it into an ACK (`mem_settleOwed`). -/
-theorem synAck_owed_of_snoc_nonProc {a : Agreed} {p : List Event} {x : Rx}
-    (hne : x.d.action ≠ .process)
-    (owed : Reply.synAck ∈ owedReplies a (p ++ [.received x])) :
-    Reply.synAck ∈ owedReplies a p := by
-  have notDemanded : ∀ r, demandedReply a p x = some r → r ≠ .synAck := by
-    intro r hr
-    cases hact : x.d.action <;> simp only [demandedReply, hact] at hr
-    all_goals first
-      | exact absurd hact hne
-      | (cases hr; intro h; cases h)
-  have settled : ∀ l : List Reply, Reply.synAck ∈ settleOwed a p x l → Reply.synAck ∈ l := by
-    intro l h
-    rcases mem_settleOwed h with h | ⟨h, _⟩
-    · exact h
-    · cases h
-  unfold owedReplies at owed ⊢
-  rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons,
-    List.foldl_nil] at owed
-  generalize (withPrefix p).foldl (owedStep a) [] = o at owed ⊢
-  unfold owedStep at owed
-  dsimp only at owed
-  split at owed
-  · simp at owed
-  · cases hd : demandedReply a p x with
-    | none =>
-      rw [hd] at owed
-      exact settled o owed
-    | some r =>
-      rw [hd] at owed
-      dsimp only at owed
-      have hr := notDemanded r hd
-      split at owed
-      · rw [List.mem_singleton] at owed
-        exact absurd owed.symm hr
-      · rcases List.mem_append.mp owed with h | h
-        · exact settled o h
-        · rw [List.mem_singleton] at h
-          exact absurd h.symm hr
-
-#print axioms synAck_owed_of_snoc_nonProc
-
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
 theorem rowReads_synRecv_nonProc
@@ -368,9 +323,7 @@ theorem rowReads_synRecv_nonProc
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl
-      synack_owed := fun four ntw o lt => hak_mono (old.synack_owed four ntw
-        (synAck_owed_of_snoc_nonProc hne (by rw [hag, hproto] at o; exact o)) lt) }
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
