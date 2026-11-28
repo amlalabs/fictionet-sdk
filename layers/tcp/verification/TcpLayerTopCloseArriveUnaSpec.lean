@@ -2316,6 +2316,13 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
          after.congestion.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
            (before.send.max.val - before.send.una.val - before.send_cold.limited_sent.val)
            before.congestion.mss.val ∧
+         (1 < after.send_cold.ep_seg_budget.val →
+           0 < before.send_cold.largest_flight_segment.val ∧
+           after.send_cold.ep_seg_budget.val ≤ max ((((before.send.max.val - before.send.una.val) -
+             (recoverySynLen row before.send.una before.send.max +
+               recoveryFinLen row before.send.una before.send.max) +
+             before.send_cold.largest_flight_segment.val - 1) /
+               before.send_cold.largest_flight_segment.val) / 2) 1) ∧
          after.send_cold.urgent = before.send_cold.urgent ∧
          after.send_cold.urgent_active = before.send_cold.urgent_active ∧
          after.send_cold.path_mss = before.send_cold.path_mss ∧
@@ -2414,7 +2421,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     incarnation.congestion.recovery := .Fast,
     incarnation.congestion.recover := recover, incarnation.send_cold.loss_flight := flight,
     incarnation.send_cold.sack_resent := 0#u64 }
-  obtain ⟨budget, budgetRun⟩ := init_recovery_budget_total_spec iR iM eR eM recovering flight old.send.una old.send.max
+  obtain ⟨budget, budgetRun, budgetBound⟩ :=
+    init_recovery_budget_value_spec iR iM eR eM recovering flight old.send.una old.send.max
   let accounted := { recovering with
     incarnation.send_cold.ep_seg_budget := budget,
     incarnation.send_cold.ep_seg_sent := 0#u64, incarnation.send_cold.ep_partial := .NotYet,
@@ -2458,12 +2466,24 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       change old.send.max.val ≤ seq.LIMIT.val at ceiling
       omega
   · refine ⟨fun impossible => (stopped impossible).elim, fun _ => ?_⟩
-    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_, ?_⟩
+    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_, ?_, ?_⟩
     · change recover.val = old.send.max.val - 1
       rw [recoverValue]; rfl
     · change th.val ≤ _
       rw [← flightValue, ← dataValue, ← threshold]
       exact cappedBound.trans lowerBound
+    · intro big
+      obtain ⟨pos, bound⟩ := budgetBound big
+      have keepL : recovering.incarnation.send_cold.largest_flight_segment =
+          old.send_cold.largest_flight_segment := by
+        change clearedCold.largest_flight_segment = old.send_cold.largest_flight_segment
+        unfold clearedCold
+        split <;> rfl
+      rw [keepL] at pos
+      rw [keepL, flightValue,
+        recoverySynLen_congr (d := recovering) (c := row) rfl,
+        recoveryFinLen_congr (d := recovering) (c := row) rfl] at bound
+      exact ⟨pos, bound⟩
     · change clearedCold.urgent = old.send_cold.urgent ∧
         clearedCold.urgent_active = old.send_cold.urgent_active ∧
         clearedCold.path_mss = old.send_cold.path_mss ∧
@@ -2548,6 +2568,36 @@ theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
   exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).1,
     (enters allowed).2.1, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
       row.sacked.len row.congestion.mss row.sacked.dropped edge edgeRun board.apart conditions.2.2.2⟩
+
+/-- **The episode budget of a SACK recovery entry** (RFC 6675 section 5 entering loss
+recovery, RFC 5681 section 4.3 "half the number of outstanding segments"): when the native
+SACK check enters recovery, a budget above one segment is at most half the row's data flight
+(SND.MAX - SND.UNA without the SYN and FIN octets) in `largest_flight_segment` units, rounded
+up, and `largest_flight_segment` is positive. Read from `enter_sack_recovery_total`. -/
+theorem enter_sack_recovery_budget (lwE : PoolProofs.Lawful eR eM)
+    {row next : conn.Conn B E} {ece : Bool}
+    (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
+    (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
+    (congestionOk : CongestionWf row.congestion row.cc.cubic)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next)
+    (changed : next ≠ row) :
+    1 < next.send_cold.ep_seg_budget.val →
+      0 < row.send_cold.largest_flight_segment.val ∧
+      next.send_cold.ep_seg_budget.val ≤ max ((((row.send.max.val - row.send.una.val) -
+        (recoverySynLen row row.send.una row.send.max +
+          recoveryFinLen row row.send.una row.send.max) +
+        row.send_cold.largest_flight_segment.val - 1) /
+          row.send_cold.largest_flight_segment.val) / 2) 1 := by
+  obtain ⟨out, edge, _, outRun, _, _, _, _, stops, enters⟩ :=
+    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+  rw [run] at outRun
+  have eq := TcpLayerArrive.ok_inj outRun
+  subst out
+  have allowed : ¬ (row.congestion.recovery ≠ .None ∨
+      row.send.una.val - 1 < row.congestion.recover.val ∨
+      row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val) :=
+    fun blocked => changed (stops blocked)
+  exact (enters allowed).2.2.2.2.2.2.2.2.1
 
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
@@ -3490,6 +3540,7 @@ end ConnUna
 #print axioms TcpLayerTopCloseArriveUnaSpec.ring_consume_spec
 #print axioms TcpLayerTopCloseArriveUnaSpec.runs_prune_below_total
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
+#print axioms TcpLayerTopCloseArriveUnaSpec.enter_sack_recovery_budget
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_armed
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_karn
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_karn_kept
