@@ -770,7 +770,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       unfold ecnRequired
       rw [TcpLayerTopDataRfcRx.txs_snoc_received, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
     rw [hag', hproto', hent', hstay.agreed, hstay.ecn_cwr, hstay.ecn_red, hstay.send_una,
-      hstay.send_max]
+      TcpLayerTier1.eceDataEnd_congr hstay.send_fin hstay.send_max, hstay.send_max]
     refine ⟨by rw [ectEver_snoc_received]; exact he1,
       by rw [ecnMayMark_snoc_tw_settled hnsyn hsettled]; exact he2,
       by rw [hreq, peerSyn_snoc_tw hnsyn]; exact he3, ⟨hstay.ecn_ece_imp, fun hece => ?_⟩,
@@ -780,7 +780,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       fun h => absurd hstay.state h,
       TcpLayerTopInv.reductionWindow_keep he10 (lastReductionOffset_snoc_received _ _ _ _)
         (sentNew_snoc_received _ _ _ _) (ackedStreamOffset_snoc_tw hiss_some huna_nxt_p hnsyn_i)
-        rfl rfl rfl⟩
+        rfl rfl rfl rfl⟩
     rw [eceOn_snoc_received]
     rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩
     · simp [hh]
