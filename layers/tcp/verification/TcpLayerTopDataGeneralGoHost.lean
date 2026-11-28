@@ -159,12 +159,6 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
   have notSynSent : c.incarnation.state ≠ .SynSent := by
     rw [nativeState]
     exact conn.State.noConfusion
-  have synSentGuard : Tcp.syn_sent_unsent mem { s with
-        clock := c.now
-        rows := rows2
-        reports_owed := s.reports_owed || c.reports.pending
-        advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ = ok false :=
-    TcpLayerTier1.syn_sent_unsent_false mem _ at_ c hrow2 (.inl notSynSent)
   have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
         clock := c.now
         rows := rows2
@@ -197,7 +191,7 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     (owedLaw laws).as_ref, hseg_eta]
   split
   all_goals
-    simp only [hwo, listenerGate, synSentGuard, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
+    simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
       uncurry_apply_pair, nativeState, hcst, hrw]
     cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
       simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair]

@@ -914,7 +914,7 @@ set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
 /-- A take that answers `ok` ran `arrive_row_with` on the selected open row
 to an `ok` result. The proof reads both translations of `Tcp.take_general`:
-with and without the `syn_sent_unsent` guard (and the SYN-SENT premise of
+with the SYN-SENT premise of
 `no_opening_reset` that came with it), so one alternative of each `first` is
 unused on either base. -/
 theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -967,11 +967,6 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       dsimp only
       rw [htick, bind_ok]
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      first
-        | (rw [TcpLayerTier1.syn_sent_unsent_false mem s2 at_ row2 hread
-              (Or.inl (open_ne hst2).2.2.2.2), bind_ok]
-           simp only [Bool.false_eq_true, ↓reduceIte])
-        | skip
       rw [(owedLaw laws).as_ref, bind_ok]
       by_cases hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)
       all_goals first

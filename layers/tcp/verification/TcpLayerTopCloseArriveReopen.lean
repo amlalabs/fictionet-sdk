@@ -367,8 +367,6 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   have notSynSent : row1.incarnation.state ≠ .SynSent := by
     rw [hstate1]
     exact conn.State.noConfusion
-  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem { s1 with rows := rows1 }
-    i row1 hget1_i (.inl notSynSent)
   have listener : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
       i seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i notSynSent]
@@ -408,8 +406,6 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   refine (congrArg (fun timestamps => Std.bind timestamps _) hstamps).trans ?_
   rw [bind_ok]
   simp only [uncurry_apply_pair, hseg_stamps, hfind1, htick, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  rw [notUnsent, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
   rw [(owedLaw laws).as_ref, bind_ok]
   by_cases hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed) <;>
     simp only [s1, hfull] at hwo_false listener ⊢ <;>
@@ -563,15 +559,6 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
         ok (.Row slot, after)) := by
   have initialFrame : ({ row with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row := by
     rw [← initial]
-  obtain ⟨observed, put, readRow, mutable⟩ := laws.rows.1 step.rows slot
-  rw [mutate] at mutable
-  obtain ⟨rowEq, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj mutable)
-  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row step.rows slot =
-      ok (some row) := readRow.trans (congrArg ok rowEq.symm)
-  have notSynSent : row.incarnation.state ≠ .SynSent := by
-    rw [initial]
-    exact conn.State.noConfusion
-  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem step slot row selected (.inl notSynSent)
   have finalFrame : ({ final with settings := final.settings } : conn.Conn Bf Rn) = final := by
     cases final; rfl
   have resetTos := tx_tos_rst_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -591,8 +578,6 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
         ({ seg with stamps := o } : arrive.Seg) = seg := by rw [← read]
     simp only [bind_ok, uncurry_apply_pair, frame _ stamps, found, tick,
       Bool.false_eq_true, ↓reduceIte]
-    rw [notUnsent, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [(owedLaw laws).as_ref, bind_ok]
     by_cases full : step.owed_len = Slice.len ((owedLaw laws).view step.owed) <;>
       first
