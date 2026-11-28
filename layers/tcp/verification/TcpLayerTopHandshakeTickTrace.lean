@@ -136,9 +136,10 @@ private theorem no_congestion_of_not_established {M : Type} {a : Agreed}
     {tr : List (Entry M)}
     (hcr : ∀ pe ∈ prefixes tr, match pe.2 with
       | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
+      | .idleRestart _ _ => (congestionNow pe.1).isSome = true
       | _ => True)
     (hnest : established a (proj tr) = false) :
-    ∀ e ∈ tr, ∀ t c, e ≠ Entry.congestion t c := by
+    ∀ e ∈ tr, ∀ t c, e ≠ Entry.congestion t c ∧ e ≠ Entry.idleRestart t c := by
   induction tr using List.reverseRecOn with
   | nil => intro e he; cases he
   | append_singleton pre e ih =>
@@ -152,6 +153,7 @@ private theorem no_congestion_of_not_established {M : Type} {a : Agreed}
         rw [← hproj_app, hnest] at h1; cases h1
     have hcr_pre : ∀ pe ∈ prefixes pre, match pe.2 with
         | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
+        | .idleRestart _ _ => (congestionNow pe.1).isSome = true
         | _ => True := fun pe hpe =>
       hcr pe (by rw [prefixes_snoc, List.mem_append]; exact Or.inl hpe)
     have hno_pre := ih hcr_pre hnest_pre
@@ -160,38 +162,54 @@ private theorem no_congestion_of_not_established {M : Type} {a : Agreed}
       rw [List.filterMap_eq_nil_iff.mpr (fun x hx => by
         have hxm : x ∈ pre := List.mem_reverse.mp hx
         cases x with
-        | congestion t c => exact absurd rfl (hno_pre _ hxm t c)
+        | congestion t c => exact absurd rfl (hno_pre _ hxm t c).1
+        | idleRestart t c => exact absurd rfl (hno_pre _ hxm t c).2
         | _ => rfl)]
       rfl
-    intro x hx t c hxeq
+    have hlast := hcr (pre, e) (by rw [prefixes_snoc, List.mem_append, List.mem_singleton]; exact Or.inr rfl)
+    intro x hx t c
     rw [List.mem_append, List.mem_singleton] at hx
     rcases hx with h | rfl
-    · exact hno_pre x h t c hxeq
-    · subst hxeq
-      have hlast := hcr (pre, .congestion t c) (by rw [prefixes_snoc, List.mem_append, List.mem_singleton]; exact Or.inr rfl)
-      dsimp only at hlast
-      rw [hcnow_none] at hlast
-      have hest_true : established a (proj pre) = true := hlast.1
-      rw [hnest_pre] at hest_true; cases hest_true
+    · exact hno_pre x h t c
+    · refine ⟨fun hxeq => ?_, fun hxeq => ?_⟩
+      · subst hxeq
+        dsimp only at hlast
+        rw [hcnow_none] at hlast
+        have hest_true : established a (proj pre) = true := hlast.1
+        rw [hnest_pre] at hest_true; cases hest_true
+      · subst hxeq
+        dsimp only at hlast
+        rw [hcnow_none] at hlast
+        cases hlast
 
-theorem congestionNow_none_of_not_established {M : Type} {lcfg : LocalConfig} {net : Network} {a : Agreed}
-    {tr : List (Entry M)}
-    (hcr : CongestionRecordsOk lcfg net a tr)
+theorem congestionNow_none_of_not_established {M : Type} {lcfg : LocalConfig} {p : RtoProfile}
+    {net : Network} {a : Agreed} {tr : List (Entry M)}
+    (hcr : CongestionRecordsOk lcfg p net a tr)
     (hnest : established a (proj tr) = false) (i : Nat) :
     congestionNow (tr.take i) = none := by
   have steps : ∀ pe ∈ prefixes tr, match pe.2 with
       | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
+      | .idleRestart _ _ => (congestionNow pe.1).isSome = true
       | _ => True := by
     intro pe mem
     obtain ⟨history, entry⟩ := pe
     have ok := hcr.1 (history, entry) mem
-    cases entry <;> first | exact True.intro | exact ok.1
+    cases entry with
+    | congestion _ _ => exact ok.1
+    | idleRestart _ _ =>
+      dsimp only at ok
+      obtain ⟨pc, hpc, _⟩ := ok
+      dsimp only
+      rw [hpc]
+      rfl
+    | _ => exact True.intro
   have hno := no_congestion_of_not_established steps hnest
   unfold congestionNow
   rw [List.filterMap_eq_nil_iff.mpr (fun x hx => by
     have hxm : x ∈ tr := List.mem_of_mem_take (List.mem_reverse.mp hx)
     cases x with
-    | congestion t c => exact absurd rfl (hno _ hxm t c)
+    | congestion t c => exact absurd rfl (hno _ hxm t c).1
+    | idleRestart t c => exact absurd rfl (hno _ hxm t c).2
     | _ => rfl)]
   rfl
 

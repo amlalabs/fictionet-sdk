@@ -524,6 +524,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
         cases kind <;> simp [e, TimerAuxEntry.toEntry] at same
         rcases same with ⟨_, rfl⟩
         exact hrecord)
+        (fun ti c same => by cases kind <;> simp [e, TimerAuxEntry.toEntry] at same)
     -- CaPerRttOk
     · intro i j s n r m' hij hi hj hss hout
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')

@@ -16,44 +16,30 @@ Discharges `TcpLayerTopTimersOfferRow.IdleRestartReceipt` (and the `RowsInvPlus`
 plans a data-bearing segment (`plan.text > 0`) and `output.Conn.restart_after_idle`
 shrinks `cwnd` to `initialWindow mss`.
 
-## What is proved unconditionally
+## What is proved
 
 1. **Planner phase (`plan_text_pos_open_state`)**: `output.Conn.plan ... row = ok (.Segment plan)`
    with `plan.text > 0#u64` implies `HasFourTuple row.state`, `row.state ≠ .TimeWait`,
-   `row.state ≠ .SynSent`, and `row.state ≠ .SynReceived`; together with `established_of_open_state`
-   this proves `established inc.agreed inc.proto = true` unconditionally on `.Established`,
-   `.FinWait1`, `.FinWait2`, `.CloseWait`, and `.LastAck`.
-2. **State/frame/host/invariant closure**:
+   `row.state ≠ .SynSent`, and `row.state ≠ .SynReceived`; with `RowReads.closing_no_text`,
+   `established_of_open_state` gives `established inc.agreed inc.proto = true`.
+2. **The restart record**: the step appends `.idleRestart s.clock.val cv`, the restart after idle
+   in its own right (RFC 5681 section 4.1). `IdleRestartStepOk` holds from the native run:
+   `restart_after_idle` returns `true` only for a strict drop, which both `congestion::idle_restart`
+   and `cubic_idle_restart` make only when `sub0 now last_send > rto_ms` (`restart_after_idle_gap`);
+   cwnd is `min (initialWindow mss) cwnd`, ssthresh and SMSS are kept (`restart_after_idle_full_frame`);
+   the log's last text send is at or before `last_send` (`RowRecovery.last_send_sync`) and the
+   spec's RTO is at most the native one (`RowMatchesInc.rto_sync`). The record answers no
+   trigger (`Entry.isCongestion` is false on it), so a pending trigger before it is untouched.
+3. **State/frame/host/invariant closure**:
    - `ValidTraceUntimed`, `EndpointTraceUntimed`, `NoPendingEndpointObligations`, and `Inc.Ok`
-     when appending `.congestion s.clock.val cv` with `cv.cwnd < pc.cwnd` (proven **without**
-     `NotInRxOrLossReaction`, since lowering `cwnd` keeps `cv.cwnd - pc.cwnd = 0`).
+     when appending the record.
    - `HostReads` via `hostReads_append_tick_reopens`.
    - `RowMatchesInc` via `TcpLayerTopFrame.rowMatchesInc_frame` (`changed := [.congestion]`),
-     preserving `rowAvoidanceHistory` (`avoidance_sum_snoc_zero`) and `rowRepairHistory`.
+     preserving `rowAvoidanceHistory` (`avoidance_sum_snoc_zero`) and `rowRepairHistory` (a restart
+     after a repair ends its claim, as a loss or a timeout does).
    - `SlotInv`, `TcpTopRel`, `RowsInv`, `NotBeforeInv`, `DueInv`, `At`, `OnTime`
      (via `rel_of_slot_update_log` and `onTime_backoff_of_step`), plus `RecordsInv` / `RowsInvPlus`
      (via `recordsInv_after`, discharging `smssCap` unconditionally from `RowPathCong.smss_le_smssCap`).
-3. **Unconditional `CongestionStepOk` arms (`congestionStepOk_of_idleRestart`)**:
-   all non-empty-trace arms (`lastTrigger = none` is impossible once `established`), all already-answered
-   triggers (`(tr.drop (j + 1)).any isCongestion = true`), non-Source-Quench `.icmp`, empty-flight
-   `.timerExpired`, non-duplicate/open-ACK/CUBIC (including `cubicCaBounds` via
-   `cubicCaBounds_ge_of_open_ack_tail`) `.received`, and inert trigger kinds.
-
-## Exact audited gaps & formal counterexamples
-
-`IdleRestartStepResidual` isolates the only four tail-trigger cases where `(tr.drop (j + 1)).any isCongestion = false`
-and `CongestionStepOk` conflicts with `output.Conn.restart_after_idle` (plus `closing a (proj tr) = true →
-established a (proj tr) = true`, because `RowMatchesInc.syn_unacked_no_text` enforces `send_buffer.len = 0`
-for `.FinWait1 ∧ una = iss` but not for `.Closing ∧ una = iss`):
-1. `.icmp _ ic` with `ic.sourceQuench = true`: `Endpoint.lean` requires `c.cwnd = pc.cwnd`, while
-   `restart_after_idle` strictly lowers `cwnd` (`restart_after_idle_sourceQuench_ne_stepOk`).
-2. `.timerExpired _` with `earliestOutstanding a (proj (tr.take j)) ≠ none` (reachable on a ZWP
-   `.timerExpired` followed by `plan_new_text` 1-byte ZWP): `Endpoint.lean` requires `c.cwnd ≤ c.smss`,
-   while `restart_after_idle` clamps to `initialWindow mss ≥ 2 * mss` (`restart_after_idle_zwp_timer_ne_stepOk`).
-3. `.lossDetected _ _` without a following `.congestion`.
-4. `.received x _` awaiting a loss-episode / recovery / fast-retransmit `.congestion`
-   (or ending in a `repairs` reaction burst with `initialWindow pc.smss < pc.ssthresh`,
-   refuting `rowRepairHistory`: `restart_after_idle_repair_ne_repairHistory`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -561,88 +547,11 @@ theorem established_of_open_state {M Bf Rn Rw Ow : Type}
   rw [hpeer, hsynack]
   simp [hiss_lt_una]
 
-/-- `established_of_open_state` on the `TcpTopRel` route, where the CLOSING half
-is given: a row that is not CLOSING in the log is not CLOSING natively
-(`state_sync`), so it carries `ClosingNoText`. -/
-theorem established_of_open_state_of_closing {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {plan : output.Plan}
-    (hold : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (hp : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
-    (hpos : plan.text > 0#u64)
-    (four : HasFourTuple row.state)
-    (noTw : row.state ≠ .TimeWait)
-    (noSs : row.state ≠ .SynSent)
-    (noSr : row.state ≠ .SynReceived)
-    (hnotClosing : closing inc.agreed inc.proto = true → established inc.agreed inc.proto = true) :
-    established inc.agreed inc.proto = true := by
-  by_cases hcl : closing inc.agreed inc.proto = true
-  · exact hnotClosing hcl
-  · refine established_of_open_state hold hm hp hpos four noTw noSs noSr (fun hcs _ => ?_)
-    exfalso
-    have hst_cl := (hm.state_sync four).2.1
-    rw [hcs] at hst_cl
-    exact hcl (by simpa using hst_cl.symm)
-
 end PlannerState
 
-/-! ## 2. `CongestionStepOk` discharge, `IdleRestartStepResidual`, and formal counterexamples -/
+/-! ## 2. Log helpers and the native restart -/
 
-section StepAndCounterexamples
-
-/-- The minimal residual side condition isolating the four endpoint-log tail-trigger
-cases where an unresponded trigger `(j, e)` (`(tr.drop (j + 1)).any isCongestion = false`)
-prevents `CongestionStepOk` from holding unconditionally on an idle restart
-(plus `closing a (proj tr) = true → established a (proj tr) = true`, because
-`RowMatchesInc.syn_unacked_no_text` records `send_buffer.len = 0` for `.FinWait1 ∧ una = iss`
-but omits `.Closing ∧ una = iss`, and when `lastTrigger tr` is a repair `.received` whose
-following entries are all reactions including `.congestion`, keeping `rowRepairHistory`
-requires `pc.ssthresh ≤ initialWindow pc.smss`):
-1. `.icmp _ ic` with `ic.sourceQuench = true` (`c.cwnd = pc.cwnd` conflicts with `cwnd < pc.cwnd`);
-2. `.timerExpired _` with `earliestOutstanding ≠ none` (`c.cwnd ≤ c.smss` conflicts with `initialWindow`);
-3. `.lossDetected _ _` without a following `.congestion`;
-4. `.received x _` awaiting a loss-episode / recovery / fast-retransmit `.congestion`
-   (or ending in a `repairs` reaction burst with `initialWindow pc.smss < pc.ssthresh`). -/
-def IdleRestartTriggerResidual {Message : Type} (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  match lastTrigger tr with
-  | none => True
-  | some (j, e) =>
-    if (tr.drop (j + 1)).any Entry.isCongestion then
-      match e with
-      | .received x _ =>
-        repairs a (tr.take j) x = true →
-        ∀ pc, congestionNow tr = some pc → pc.ssthresh ≤ initialWindow pc.smss
-      | _ => True
-    else
-      match e with
-      | .icmp _ ic => ic.sourceQuench = false
-      | .timerExpired _ => earliestOutstanding a (proj (tr.take j)) = none
-      | .lossDetected _ _ => False
-      | .received x _ =>
-        let pre := tr.take j
-        let q := proj pre
-        if acksNew a q x then
-          (lossEpisode a pre).1 = none ∧ inRecovery a pre = false
-        else
-          !(isDuplicateAck a q x &&
-            !(decide (dupAcks a (tr.take (j + 1)) ≤ 2) && !inRecovery a pre && (lossEpisode a pre).1.isNone) &&
-            entersFastRecovery a pre x)
-      | _ => True
-
-/-- `IdleRestartTriggerResidual` with the CLOSING half: a CLOSING log is
-established. On the `RowsInvPlus` route the CLOSING half is
-`established_of_open_state` (from `RowReads.closing_no_text`), so only the
-trigger part is an input there (`idleRestartReceipt_plus`). -/
-def IdleRestartStepResidual {Message : Type} (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  (closing a (proj tr) = true → established a (proj tr) = true) ∧
-  IdleRestartTriggerResidual a tr
-
+section StepFacts
 
 private theorem takeWhile_all_true {α : Type} (p : α → Bool) (l : List α)
     (hlen : (l.takeWhile p).length = l.length) : ∀ x ∈ l, p x = true := by
@@ -813,105 +722,6 @@ private theorem lastTrigger_eq_of_nonReaction_tail {M : Type} {tr : List (Entry 
   · simp only [htw_len, show tr.length - 1 - (tr.length - (i + 1)) = i by omega, hget]; rfl
   · omega
 
-private theorem congestionNow_take_eq_of_no_cong {M : Type} (tr : List (Entry M)) {j : Nat}
-    (hlt : j < tr.length) (hdrop : (tr.drop (j + 1)).any Entry.isCongestion = false)
-    (hnoc : (tr[j]?).elim false (fun x => x.isCongestion) = false) :
-    congestionNow (tr.take j) = congestionNow tr := by
-  have hsplit : tr = tr.take j ++ tr.drop j := (List.take_append_drop j tr).symm
-  have he : tr[j]? = some (tr[j]'hlt) := List.getElem?_eq_getElem hlt
-  have hd : tr.drop j = tr[j] :: tr.drop (j + 1) := List.drop_eq_getElem_cons hlt
-  have he_nc : (tr[j]'hlt).isCongestion = false := by
-    rw [he] at hnoc; exact hnoc
-  have hnone_tail : ∀ x ∈ tr[j] :: tr.drop (j + 1), x.isCongestion = false := by
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact he_nc
-    · by_contra hne
-      have ht : (tr.drop (j + 1)).any Entry.isCongestion = true :=
-        List.any_eq_true.mpr ⟨x, hx', Bool.eq_true_of_not_eq_false hne⟩
-      rw [hdrop] at ht; cases ht
-  conv_rhs => rw [hsplit, hd]
-  unfold congestionNow
-  rw [List.reverse_append, List.filterMap_append]
-  have hrev_none : ((tr[j] :: tr.drop (j + 1)).reverse.filterMap
-      (fun x => match x with | .congestion _ c => some c | _ => none)) = [] := by
-    rw [List.filterMap_eq_nil_iff]
-    intro x hx
-    rw [List.mem_reverse] at hx
-    have hnc := hnone_tail x hx
-    cases x <;> simp [Entry.isCongestion] at hnc ⊢
-  congr 1
-  erw [hrev_none, List.nil_append]
-
-private theorem exists_rx_of_peerSyn_some {p : List Event} {ps : Rx}
-    (hps : peerSyn p = some ps) : ∃ x, .received x ∈ p := by
-  unfold peerSyn at hps
-  cases h : rxs p with
-  | nil => rw [h] at hps; simp at hps
-  | cons x _ =>
-    have hx : x ∈ rxs p := by rw [h]; simp
-    obtain ⟨ev, hev, hrx⟩ := List.mem_filterMap.mp hx
-    cases ev with
-    | received r =>
-      simp only [Event.rx?, Option.some.injEq] at hrx
-      subst hrx
-      exact ⟨r, hev⟩
-    | _ => simp [Event.rx?] at hrx
-
-private theorem lastTrigger_ne_none_of_mem_received {M : Type} :
-    ∀ (tr : List (Entry M)) {x : Rx}, .received x ∈ proj tr → lastTrigger tr ≠ none := by
-  intro tr x hx hnone
-  obtain ⟨e, he, hproj⟩ := List.mem_filterMap.mp hx
-  have hne : ∀ k (hk : k < tr.length), (tr[k]'hk).isReaction = true := by
-    unfold lastTrigger at hnone
-    set tw := tr.reverse.takeWhile Entry.isReaction with htw_def
-    change (if tw.length < tr.length then _ else none) = none at hnone
-    split at hnone
-    · rename_i hnlt
-      cases hget : tr[tr.length - 1 - tw.length]? with
-      | none =>
-        have hlen := (List.getElem?_eq_none_iff.mp hget)
-        omega
-      | some y =>
-        simp [hget] at hnone
-    · rename_i hge
-      have hlen : tw.length = tr.length := by
-        have := length_takeWhile_le_local Entry.isReaction tr.reverse
-        simp only [List.length_reverse] at this
-        rw [← htw_def] at this
-        omega
-      intro k hk
-      have hidx : tr.length - 1 - k < tw.length := by omega
-      have hprop := getElem_takeWhile_prop Entry.isReaction tr.reverse hidx
-      have hrev_val : tr.reverse[tr.length - 1 - k]'(by simp; omega) = tr[k]'hk := by
-        rw [List.getElem_reverse]; congr 1; omega
-      rwa [hrev_val] at hprop
-  cases e with
-  | received rx m =>
-    obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp he
-    have hr := hne k hk
-    rw [hget] at hr
-    cases hr
-  | wire w =>
-    cases w with
-    | received r =>
-      obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp he
-      have hr := hne k hk
-      rw [hget] at hr
-      cases hr
-    | _ => simp [Entry.event?] at hproj
-  | user _ u => cases u <;> simp [Entry.event?] at hproj
-  | _ => simp [Entry.event?] at hproj
-
-theorem lastTrigger_ne_none_of_established {M : Type} {a : Agreed} {tr : List (Entry M)}
-    (hest : established a (proj tr) = true) :
-    lastTrigger tr ≠ none := by
-  unfold established at hest
-  simp only [Bool.and_eq_true] at hest
-  obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp hest.1
-  obtain ⟨x, hx⟩ := exists_rx_of_peerSyn_some hps
-  exact lastTrigger_ne_none_of_mem_received tr hx
-
 private theorem prefixesAux_append_local {α : Type} (acc xs ys : List α) :
     prefixesAux acc (xs ++ ys) = prefixesAux acc xs ++ prefixesAux (acc ++ xs) ys := by
   induction xs generalizing acc with
@@ -1057,119 +867,7 @@ theorem cubicCaBounds_ge_of_open_ack_tail {M : Type} (a : Agreed) (tr : List (En
   simp only [↓reduceIte]
   omega
 
-theorem congestionStepOk_of_idleRestart {M : Type} {a : Agreed} {tr : List (Entry M)}
-    {pc cv : CongestionVars}
-    (hest : established a (proj tr) = true)
-    (hcn : congestionNow tr = some pc)
-    (hlt_cw : cv.cwnd < pc.cwnd)
-    (hss_eq : cv.ssthresh = pc.ssthresh)
-    (hres : IdleRestartStepResidual a tr) :
-    CongestionStepOk a tr (some pc) cv := by
-  unfold CongestionStepOk
-  cases hlt : lastTrigger tr with
-  | none => exact absurd hlt (lastTrigger_ne_none_of_established hest)
-  | some p =>
-    rcases p with ⟨j, e⟩
-    dsimp only
-    by_cases hcong : (tr.drop (j + 1)).any Entry.isCongestion = true
-    · simp only [hcong, ↓reduceIte]
-      exact ⟨Or.inl (le_of_eq hss_eq), Nat.le_of_lt hlt_cw, le_of_eq hss_eq⟩
-    · have hcongF : (tr.drop (j + 1)).any Entry.isCongestion = false :=
-        Bool.eq_false_iff.mpr hcong
-      simp only [hcongF, Bool.false_eq_true, ↓reduceIte]
-      have hres_j := hres
-      unfold IdleRestartStepResidual IdleRestartTriggerResidual at hres_j
-      rw [hlt] at hres_j
-      dsimp only at hres_j
-      have hdrop_pre := hres_j.2
-      simp only [hcongF, Bool.false_eq_true, ↓reduceIte] at hdrop_pre
-      have hjget := lastTrigger_getElem? hlt
-      have hjlt := lastTrigger_lt_of_eq_some hlt
-      have he_nr := lastTrigger_isNonReaction hlt
-      have hnoc : (tr[j]?).elim false (fun x => x.isCongestion) = false := by
-        rw [hjget]
-        cases heq : e <;> first | rfl | (rw [heq] at he_nr; cases he_nr)
-      have hcn_pre : congestionNow (tr.take j) = some pc :=
-        (congestionNow_take_eq_of_no_cong tr hjlt hcongF hnoc).trans hcn
-      cases he : e with
-      | received x m =>
-        rw [he] at hdrop_pre
-        dsimp only at hdrop_pre
-        by_cases han : acksNew a (proj (tr.take j)) x = true
-        · simp only [han, ↓reduceIte] at hdrop_pre
-          obtain ⟨hnoep, hnorec⟩ := hdrop_pre
-          refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-          simp only [han, hnoep, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hnorec]
-          cases hcub : cubicOn (tr.take j) with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            exact Nat.le_trans (Nat.le_of_lt hlt_cw) (Nat.le_add_right _ _)
-          | true =>
-            simp only [↓reduceIte]
-            split
-            · exact Nat.le_trans (Nat.le_of_lt hlt_cw) (Nat.le_add_right _ _)
-            · rename_i hnot_le
-              refine ⟨Nat.le_trans (Nat.le_of_lt hlt_cw) (Nat.le_add_right _ _), ?_⟩
-              have hlt_ss : pc.ssthresh < pc.cwnd := Nat.lt_of_not_ge hnot_le
-              have hca := cubicCaBounds_ge_of_open_ack_tail a tr (he ▸ hlt) hcongF hcub han
-                hnorec hnoep hcn_pre hlt_ss
-              omega
-        · have hanF : acksNew a (proj (tr.take j)) x = false :=
-            Bool.eq_false_iff.mpr han
-          simp only [hanF, Bool.false_eq_true, ↓reduceIte] at hdrop_pre
-          by_cases hdup : isDuplicateAck a (proj (tr.take j)) x = true
-          · simp only [hanF, Bool.false_eq_true, ↓reduceIte, hdup]
-            by_cases hstep1 :
-                (dupAcks a (tr.take (j + 1)) ≤ 2 ∧
-                  inRecovery a (tr.take j) = false ∧
-                  (lossEpisode a (tr.take j)).1 = none)
-            · have hle : dupAcks a (tr.take (j + 1)) ≤ 2 := hstep1.1
-              have hrec : inRecovery a (tr.take j) = false := hstep1.2.1
-              have hep : (lossEpisode a (tr.take j)).1 = none := hstep1.2.2
-              refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-              simp [hle, hrec, hep, Nat.le_of_lt hlt_cw]
-            · have hnot_fr : entersFastRecovery a (tr.take j) x = false := by
-                by_contra hfr
-                have hfrT := Bool.eq_true_of_not_eq_false hfr
-                have hb1F : (decide (dupAcks a (tr.take (j + 1)) ≤ 2) &&
-                      !inRecovery a (tr.take j) &&
-                      (lossEpisode a (tr.take j)).1.isNone) = false := by
-                  by_contra hne
-                  have hT := Bool.eq_true_of_not_eq_false hne
-                  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-                    Option.isNone_iff_eq_none] at hT
-                  exact hstep1 ⟨hT.1.1, hT.1.2, hT.2⟩
-                simp only [hdup, hb1F, Bool.not_false, Bool.true_and, hfrT,
-                  Bool.not_true, Bool.false_eq_true] at hdrop_pre
-              refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-              split
-              · rename_i hbad
-                exact False.elim (hstep1 hbad)
-              · split
-                · exact ⟨Nat.le_trans (Nat.le_of_lt hlt_cw) (Nat.le_add_right _ _), le_of_eq hss_eq⟩
-                · simp only [hnot_fr, Bool.false_eq_true, ↓reduceIte]
-                  exact ⟨Nat.le_of_lt hlt_cw, le_of_eq hss_eq⟩
-          · have hdupF : isDuplicateAck a (proj (tr.take j)) x = false :=
-              Bool.eq_false_iff.mpr hdup
-            refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-            simp [hanF, hdupF, Nat.le_of_lt hlt_cw, le_of_eq hss_eq]
-      | icmp _ ic =>
-        rw [he] at hdrop_pre
-        simp only at hdrop_pre
-        refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-        simp [hdrop_pre, Nat.le_of_lt hlt_cw, le_of_eq hss_eq]
-      | timerExpired _ =>
-        rw [he] at hdrop_pre
-        simp only at hdrop_pre
-        refine ⟨Or.inl (le_of_eq hss_eq), ?_⟩
-        simp [hdrop_pre, Nat.le_of_lt hlt_cw, le_of_eq hss_eq]
-      | lossDetected _ _ =>
-        rw [he] at hdrop_pre
-        exact hdrop_pre.elim
-      | _ =>
-        exact ⟨Or.inl (le_of_eq hss_eq), Nat.le_of_lt hlt_cw, le_of_eq hss_eq⟩
-
-/-! ### Full frame theorem for `output.Conn.restart_after_idle` & formal counterexamples -/
+/-! ### Full frame theorem for `output.Conn.restart_after_idle` -/
 
 private structure IdleRestartFullFrame {B E : Type} (row restarted : conn.Conn B E) : Prop where
   eq : restarted = { row with incarnation := { row.incarnation with
@@ -1320,165 +1018,60 @@ private theorem restart_after_idle_full_frame {B E : Type}
       · omega
     exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre⟩
 
-private theorem two_mul_le_initialWindow (m : Nat) : 2 * m ≤ initialWindow m := by
-  unfold initialWindow initialWindowSegments
-  split
-  · omega
-  · split <;> omega
-
-/-- **Formal Counterexample 1 (Source Quench):**
-If the last non-reaction trigger with no following `.congestion` is `.icmp ti ic`
-with `ic.sourceQuench = true`, then `output.Conn.restart_after_idle ... = ok (true, restarted)`
-strictly lowers `cwnd` (`restarted.congestion.cwnd.val < row.congestion.cwnd.val`),
-refuting `TcpProtoSpec.CongestionStepOk` (which asks `c.cwnd = pc.cwnd`). -/
-theorem restart_after_idle_sourceQuench_ne_stepOk {B E : Type}
+/-- The restart after idle lowers cwnd only after a gap longer than the RTO (RFC 5681
+section 4.1): both `congestion::idle_restart` and `cubic_idle_restart` lower cwnd only when
+`sub0 now last_send > rto_ms`, and `rto_ms` is the estimator's RTO capped at `FAR`. -/
+theorem restart_after_idle_gap {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row restarted : conn.Conn B E) (now : U64)
     (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
-    (hrun : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted))
-    {M : Type} (a : Agreed) (tr : List (Entry M)) {j ti : Nat} {ic : IcmpError M}
-    {pc : CongestionVars}
-    (hlt : lastTrigger tr = some (j, .icmp ti ic))
-    (hno_cong : (tr.drop (j + 1)).any Entry.isCongestion = false)
-    (hsq : ic.sourceQuench = true)
-    (hpc : pc.cwnd = row.incarnation.congestion.cwnd.val) :
-    ¬ CongestionStepOk a tr (some pc)
-      ⟨restarted.incarnation.congestion.cwnd.val,
-        restarted.incarnation.congestion.ssthresh.val,
-        restarted.incarnation.congestion.mss.val⟩ := by
-  have hframe := restart_after_idle_full_frame bR bM eR eM row restarted now mssBound hrun
-  have hcw_lt : restarted.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val :=
-    hframe.cwnd_lt
-  intro hstep
-  unfold CongestionStepOk at hstep
-  simp only [hlt, hno_cong, Bool.false_eq_true, ↓reduceIte, hsq] at hstep
-  have hcw_eq : restarted.incarnation.congestion.cwnd.val = pc.cwnd := hstep.2.1
+    (run : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted)) :
+    row.incarnation.last_send.val + row.incarnation.rtt.rto.val < now.val := by
+  unfold output.Conn.restart_after_idle at run
+  obtain ⟨idle, hidle, run⟩ := bind_ok_inv run
+  obtain ⟨rto, hrto, run⟩ := bind_ok_inv run
+  obtain ⟨⟨c2, cc2⟩, update, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨hred, _⟩ := Prod.mk.inj (ok_inj run)
+  obtain ⟨idle', hidle', hidlev⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec now row.incarnation.last_send
+  rw [hidle'] at hidle
+  obtain rfl := ok_inj hidle
+  obtain ⟨rto', hrto', hrtov⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM row
+  rw [hrto'] at hrto
+  obtain rfl := ok_inj hrto
+  have hgap : rto'.val < idle'.val := by
+    cases halg : row.settings.algorithm with
+    | Reno =>
+      obtain ⟨c2', hc2', hcwnd, -⟩ :=
+        TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle' rto' mssBound
+      rw [halg, hc2', bind_ok] at update
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+      have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
+        simpa [decide_eq_true_eq] using hred.symm
+      by_contra hng
+      rw [hcwnd, if_neg hng] at hlt
+      exact Nat.lt_irrefl _ hlt
+    | Cubic =>
+      obtain ⟨c2', cb2', hc2', hcwnd, -⟩ :=
+        TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion
+          row.incarnation.cc.cubic idle' rto' mssBound
+      rw [halg, hc2', bind_ok, uncurry_apply_pair] at update
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+      have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
+        simpa [decide_eq_true_eq] using hred.symm
+      by_contra hng
+      rw [hcwnd, if_neg hng] at hlt
+      exact Nat.lt_irrefl _ hlt
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  have hnow : now.val < 2 ^ 64 := now.hBounds
+  have h64 : (2 : Nat) ^ 64 = 18446744073709551616 := by norm_num
+  rw [hrtov] at hgap
+  rw [hidlev] at hgap
   omega
 
-/-- **Formal Counterexample 2 (Zero-Window-Probe `.timerExpired`):**
-If the last non-reaction trigger with no following `.congestion` is `.timerExpired ti`
-with `earliestOutstanding a (proj (tr.take j)) ≠ none` (reachable on a ZWP
-`retransmit_timeout` backoff, where `rtoCong = none`, followed by `plan_new_text`'s
-1-byte ZWP), then `output.Conn.restart_after_idle ... = ok (true, restarted)` sets
-`cwnd = initialWindow mss ≥ 2 * mss > mss` when `0 < mss ≤ 65535`, refuting
-`TcpProtoSpec.CongestionStepOk` (which asks `c.cwnd ≤ c.smss`). -/
-theorem restart_after_idle_zwp_timer_ne_stepOk {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row restarted : conn.Conn B E) (now : U64)
-    (hmss_pos : 0 < row.incarnation.congestion.mss.val)
-    (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
-    (hrun : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted))
-    {M : Type} (a : Agreed) (tr : List (Entry M)) {j ti : Nat}
-    (pc : CongestionVars)
-    (hlt : lastTrigger tr = some (j, .timerExpired ti))
-    (hno_cong : (tr.drop (j + 1)).any Entry.isCongestion = false)
-    (heo : earliestOutstanding a (proj (tr.take j)) ≠ none) :
-    ¬ CongestionStepOk a tr (some pc)
-      ⟨restarted.incarnation.congestion.cwnd.val,
-        restarted.incarnation.congestion.ssthresh.val,
-        restarted.incarnation.congestion.mss.val⟩ := by
-  have hframe := restart_after_idle_full_frame bR bM eR eM row restarted now mssBound hrun
-  have hcw_iw : restarted.incarnation.congestion.cwnd.val =
-      initialWindow row.incarnation.congestion.mss.val := hframe.cwnd_iw
-  have hmss_eq : restarted.incarnation.congestion.mss = row.incarnation.congestion.mss := hframe.mss
-  have h2m := two_mul_le_initialWindow row.incarnation.congestion.mss.val
-  intro hstep
-  unfold CongestionStepOk at hstep
-  simp only [hlt, hno_cong, Bool.false_eq_true, ↓reduceIte] at hstep
-  have hcw_smss : restarted.incarnation.congestion.cwnd.val ≤
-      restarted.incarnation.congestion.mss.val := by
-    have h2 := hstep.2
-    simp only [heo, ↓reduceIte] at h2
-    exact h2.1
-  rw [hcw_iw, hmss_eq] at hcw_smss
-  omega
-
-/-- **Formal Counterexample 3 (Open repair reaction burst):**
-If `lastTrigger tr = some (j, .received x m)` with `repairs a (tr.take j) x = true` and every
-following entry in `tr` is a reaction (so `reactionEnd tr j = tr.length`), AND
-`restarted.congestion.cwnd.val < restarted.congestion.ssthresh.val` (`restarted.state ≠ .TimeWait`),
-then appending `.congestion now cv` extends the reaction burst (`reactionEnd tr' j = tr'.length`),
-refuting `rowRepairHistory restarted inc'` (`ssthresh ≤ cwnd`). -/
-theorem restart_after_idle_repair_ne_repairHistory {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row restarted : conn.Conn B E) (now : U64)
-    (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
-    (hnotw : row.state ≠ .TimeWait)
-    (hrun : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted))
-    (hlt_ss : initialWindow row.incarnation.congestion.mss.val < row.incarnation.congestion.ssthresh.val)
-    (inc inc' : Inc Msg) {j : Nat} {x : Rx} {m : RecvMore} {t : Nat}
-    (hlog : entries inc'.log = entries inc.log ++ [.congestion t
-      ⟨restarted.incarnation.congestion.cwnd.val,
-        restarted.incarnation.congestion.ssthresh.val,
-        restarted.incarnation.congestion.mss.val⟩])
-    (hag : inc'.agreed = inc.agreed)
-    (hlt : lastTrigger (entries inc.log) = some (j, .received x m))
-    (hrep : repairs inc.agreed ((entries inc.log).take j) x = true) :
-    ¬ rowRepairHistory restarted inc' := by
-  have hframe := restart_after_idle_full_frame bR bM eR eM row restarted now mssBound hrun
-  intro hrh
-  unfold rowRepairHistory at hrh
-  dsimp only at hrh
-  rw [hlog, hag] at hrh
-  set tr := entries inc.log
-  set eIdle : Entry Msg := .congestion t ⟨restarted.incarnation.congestion.cwnd.val,
-    restarted.incarnation.congestion.ssthresh.val, restarted.incarnation.congestion.mss.val⟩
-  have hjlt := lastTrigger_lt_of_eq_some hlt
-  have hjget := lastTrigger_getElem? hlt
-  have htail := lastTrigger_reactions_after hlt
-  have hlt_len : j < (tr ++ [eIdle]).length := by simp; omega
-  have hget' : (tr ++ [eIdle])[j]? = some (.received x m) := by
-    rwa [List.getElem?_append_left hjlt]
-  have hrep' : repairs inc.agreed ((tr ++ [eIdle]).take j) x = true := by
-    rwa [List.take_append_of_le_length (Nat.le_of_lt hjlt)]
-  have hre_end : reactionEnd (tr ++ [eIdle]) j = (tr ++ [eIdle]).length := by
-    unfold reactionEnd
-    dsimp only
-    rw [List.drop_append_of_le_length (by omega)]
-    have htw : (tr.drop (j + 1) ++ [eIdle]).takeWhile Entry.isReaction =
-        tr.drop (j + 1) ++ [eIdle] :=
-      takeWhile_eq_self_of_all Entry.isReaction _ fun e' he' => by
-        rcases List.mem_append.mp he' with h1 | h2
-        · exact htail e' h1
-        · obtain rfl := List.mem_singleton.mp h2; rfl
-    rw [htw]
-    simp only [List.length_append, List.length_drop, List.length_singleton]
-    omega
-  have hprem : ∀ k, j < k → k < (tr ++ [eIdle]).length → ∀ e', (tr ++ [eIdle])[k]? = some e' →
-      (match e' with
-       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
-       | .congestion _ c' =>
-           reactionEnd (tr ++ [eIdle]) j ≤ k →
-           ∀ pc', congestionNow ((tr ++ [eIdle]).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
-       | _ => True) := by
-    intro k hk1 hk2 e' hke'
-    by_cases hkt_lt : k < tr.length
-    · have hkt_get : tr[k]? = some e' := by rwa [List.getElem?_append_left hkt_lt] at hke'
-      have hmem_drop : e' ∈ tr.drop (j + 1) := by
-        have : (tr.drop (j + 1))[k - (j + 1)]? = some e' := by
-          rw [List.getElem?_drop]; simpa [show j + 1 + (k - (j + 1)) = k by omega] using hkt_get
-        exact List.mem_of_getElem? this
-      have hre_e' := htail e' hmem_drop
-      cases e' with
-      | lossDetected _ _ | timerExpired _ => cases hre_e'
-      | congestion _ _ => exact fun hle _ _ => by omega
-      | _ => trivial
-    · have hkeq : k = tr.length := by simp at hk2; omega
-      subst hkeq
-      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hke'
-      obtain rfl := Option.some.inj hke'
-      exact fun hle _ _ => by omega
-  have hle := (hrh j x m hlt_len hget' hrep' hprem).1 (by rw [hframe.state]; exact hnotw)
-  have hss_val : restarted.incarnation.congestion.ssthresh.val = row.incarnation.congestion.ssthresh.val :=
-    congrArg UScalar.val hframe.ssthresh
-  have hcw_eq : restarted.incarnation.congestion.cwnd.val = initialWindow row.incarnation.congestion.mss.val := hframe.cwnd_iw
-  change restarted.incarnation.congestion.ssthresh.val ≤ restarted.incarnation.congestion.cwnd.val at hle
-  omega
-
-end StepAndCounterexamples
+end StepFacts
 
 /-! ## 3. `EndpointTraceUntimed`, `NoPendingEndpointObligations`, and `HostReads` -/
 
@@ -1620,32 +1213,31 @@ private theorem forall_prefixes_snoc_local {α : Type} {P : List α × α → Pr
   · exact h1 pe h
   · exact h2
 
-theorem endpointTraceUntimed_snoc_idleCongestion
+theorem endpointTraceUntimed_snoc_idleRestart
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (cv : CongestionVars)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
-    (hrecord : CongestionRecordOk (cfgOf secret) net a tr cv)
-    (hlt_pc : ∀ pc, congestionNow tr = some pc → cv.cwnd < pc.cwnd) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.congestion t cv]) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.congestion t cv]) reopened := by
-  let e : Entry M := .congestion t cv
+    (hrestart : IdleRestartStepOk cfg.rto a tr t cv) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.idleRestart t cv]) reopened ∧
+    NoPendingEndpointObligations cfg a (tr ++ [.idleRestart t cv]) reopened := by
+  let e : Entry M := .idleRestart t cv
   let tr' : List (Entry M) := tr ++ [e]
   have hproj : proj tr' = proj tr := by simp [tr', e, proj, List.filterMap_append, Entry.event?]
   have hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr') := by
     rw [hproj]; exact htr.2.2.2.2.1
-  have he_time : (Entry.congestion (Message := M) t cv).time = t := rfl
-  have hne_sent : ∀ y n, Entry.congestion (Message := M) t cv ≠ .sent y n := fun _ _ h => by cases h
-  have hne_recv : ∀ y n, Entry.congestion (Message := M) t cv ≠ .received y n := fun _ _ h => by cases h
-  have hne_user : ∀ t0 c, Entry.congestion (Message := M) t cv ≠ .user t0 c := fun _ _ h => by cases h
-  have hne_ref : ∀ t0 c er, Entry.congestion (Message := M) t cv ≠ .refused t0 c er := fun _ _ _ h => by cases h
-  have hne_rtt : ∀ t0 r, Entry.congestion (Message := M) t cv ≠ .rtt t0 r := fun _ _ h => by cases h
-  have hne_icmp : ∀ t0 ie, Entry.congestion (Message := M) t cv ≠ .icmp t0 ie := fun _ _ h => by cases h
-  have hne_loss : ∀ t0 y, Entry.congestion (Message := M) t cv ≠ .lossDetected t0 y := fun _ _ h => by cases h
-  have hne_cl : ∀ t0 c, Entry.congestion (Message := M) t cv ≠ .wire (.closed t0 c) := fun _ _ h => by cases h
-  have hne_tim : ∀ t0, Entry.congestion (Message := M) t cv ≠ .timerExpired t0 := fun _ h => by cases h
+  have he_time : (Entry.idleRestart (Message := M) t cv).time = t := rfl
+  have hne_sent : ∀ y n, Entry.idleRestart (Message := M) t cv ≠ .sent y n := fun _ _ h => by cases h
+  have hne_recv : ∀ y n, Entry.idleRestart (Message := M) t cv ≠ .received y n := fun _ _ h => by cases h
+  have hne_user : ∀ t0 c, Entry.idleRestart (Message := M) t cv ≠ .user t0 c := fun _ _ h => by cases h
+  have hne_ref : ∀ t0 c er, Entry.idleRestart (Message := M) t cv ≠ .refused t0 c er := fun _ _ _ h => by cases h
+  have hne_rtt : ∀ t0 r, Entry.idleRestart (Message := M) t cv ≠ .rtt t0 r := fun _ _ h => by cases h
+  have hne_icmp : ∀ t0 ie, Entry.idleRestart (Message := M) t cv ≠ .icmp t0 ie := fun _ _ h => by cases h
+  have hne_loss : ∀ t0 y, Entry.idleRestart (Message := M) t cv ≠ .lossDetected t0 y := fun _ _ h => by cases h
+  have hne_cl : ∀ t0 c, Entry.idleRestart (Message := M) t cv ≠ .wire (.closed t0 c) := fun _ _ h => by cases h
+  have hne_tim : ∀ t0, Entry.idleRestart (Message := M) t cv ≠ .timerExpired t0 := fun _ h => by cases h
   have htxs_eq : txs (proj tr') = txs (proj tr) := by rw [hproj]
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) := by rw [hproj]
   have hre_react : e.isReaction = true := rfl
@@ -1726,8 +1318,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
       obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.congestion t cv]) j :=
-        reactionEnd_le_snoc tr (.congestion t cv) hjlt
+      have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) j :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hjlt
       exact ⟨k, hik, by omega, tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
@@ -1768,10 +1360,10 @@ theorem endpointTraceUntimed_snoc_idleCongestion
     -- KeepAliveOk
     · exact forall_prefixes_snoc_local hKeepAlive trivial
     -- CongestionRecordsOk
-    · exact hCongRec.snoc_nonSend hne_sent (fun ti c same => by
+    · exact hCongRec.snoc_nonSend hne_sent (fun _ _ same => by cases same) (fun _ _ same => by
         cases same
-        exact hrecord)
-    -- CaPerRttOk (no `NotInRxOrLossReaction` needed: `cv.cwnd < pc.cwnd → cv.cwnd - pc.cwnd = 0`)
+        exact hrestart)
+    -- CaPerRttOk (the restart is no `.congestion` record, so it adds no growth)
     · intro i j s n r m' hij hi hj hss hout
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_recv r m')
       have hilt : i < tr.length := by omega
@@ -1806,11 +1398,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
           simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
             List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _),
             List.take_length]
-          cases hpc_now : congestionNow tr with
-          | none => rfl
-          | some pc =>
-            have hlt_zero : cv.cwnd - pc.cwnd = 0 := Nat.sub_eq_zero_of_le (Nat.le_of_lt (hlt_pc pc hpc_now))
-            simp [hlt_zero]), Nat.add_zero]
+          cases congestionNow tr <;> rfl), Nat.add_zero]
         have hflt : (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length)) =
             (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
           apply List.filter_congr
@@ -1927,8 +1515,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       rw [List.take_append_of_le_length (by omega)] at hest hfin huo hcu hup ⊢
       obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i r m' hi hact hest hfin uOff huo hcu hup
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-        reactionEnd_le_snoc tr (.congestion t cv) hilt
+      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
       exact ⟨k, tk, n, hik, by omega, by rwa [List.getElem?_append_left hklt], hn⟩
     -- SendUrgentOk
     · exact forall_prefixes_snoc_local hSendUrg trivial
@@ -2016,7 +1604,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         dsimp only at h0 ⊢
         rw [List.take_append_of_le_length (by omega)]
         have hno_ext : ∀ (noReduction : ∀ t' limit, tr[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit))),
-            ∀ t' limit, (tr ++ [Entry.congestion t cv])[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit)) := by
+            ∀ t' limit, (tr ++ [Entry.idleRestart t cv])[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit)) := by
           intro hnr t' limit hget
           by_cases hk : i + 1 < tr.length
           · rw [List.getElem?_append_left hk] at hget; exact hnr t' limit hget
@@ -2051,16 +1639,16 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         rw [List.take_append_of_le_length (by omega)] at hep ⊢
         obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-          reactionEnd_le_snoc tr (.congestion t cv) hilt
+        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+          reactionEnd_le_snoc tr (.idleRestart t cv) hilt
         exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hrep
         obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoRepairs i r m' hi hrep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-          reactionEnd_le_snoc tr (.congestion t cv) hilt
+        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+          reactionEnd_le_snoc tr (.idleRestart t cv) hilt
         exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
@@ -2069,8 +1657,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         · rw [List.getElem?_append_left hklt] at hk
           rw [List.take_append_of_le_length (by omega)] at hcub hpc
           have hre_lt : reactionEnd tr i < tr.length := by
-            have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-              reactionEnd_le_snoc tr (.congestion t cv) hilt
+            have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+              reactionEnd_le_snoc tr (.idleRestart t cv) hilt
             omega
           have hre_eq := TcpLayerTopTimersAuxRfc.reactionEnd_snoc_of_lt tr e hre_lt
           rw [hre_eq] at hrek hmid
@@ -2092,9 +1680,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
           subst hkeq
           rw [List.take_append_of_le_length (le_refl _), List.take_length] at hpc
           simp only [tr', e, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-            List.getElem?_cons_zero, Option.some.injEq, Entry.congestion.injEq] at hk
-          obtain ⟨rfl, rfl⟩ := hk
-          exact Nat.le_trans (Nat.le_of_lt (hlt_pc pc hpc)) (Nat.le_add_right _ _)
+            List.getElem?_cons_zero, Option.some.injEq, reduceCtorEq] at hk
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_recv r' m'')
         have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
         have hi'lt : i' < tr.length := by omega
@@ -2161,11 +1747,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
             simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
               List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _),
               List.take_length]
-            cases hpc_now : congestionNow tr with
-            | none => rfl
-            | some pc =>
-              have hlt_zero : cv.cwnd - pc.cwnd = 0 := Nat.sub_eq_zero_of_le (Nat.le_of_lt (hlt_pc pc hpc_now))
-              simp [hlt_zero]), Nat.add_zero]
+            cases congestionNow tr <;> rfl), Nat.add_zero]
           have hflt : (List.range tr.length).filter (fun k => decide (i' < k ∧ k ≤ tr.length)) =
               (List.range tr.length).filter (fun k => decide (i' < k ∧ k ≤ tr.length - 1)) := by
             apply List.filter_congr
@@ -2187,8 +1769,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
         rw [List.take_append_of_le_length (by omega)] at hdisj ⊢
         obtain ⟨k, tk, cv0, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-          reactionEnd_le_snoc tr (.congestion t cv) hilt
+        have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+          reactionEnd_le_snoc tr (.idleRestart t cv) hilt
         exact ⟨k, tk, cv0, pc, hik, by omega, by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_sent s n)
         rw [List.getElem?_append_left hilt] at hi
@@ -2339,7 +1921,7 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       | urgent n =>
         obtain ⟨j, y, o, hji, hire, hj, hact, hest, hfin, uOff, huo, hcu, hup, hn⟩ := hrs
         have hjlt : j < tr.length := by omega
-        have hre_le := reactionEnd_le_snoc tr (.congestion t cv) hjlt
+        have hre_le := reactionEnd_le_snoc tr (.idleRestart t cv) hjlt
         exact ⟨j, y, o, hji, by omega,
           by rwa [List.getElem?_append_left hjlt], hact,
           by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)],
@@ -2390,8 +1972,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       rw [List.take_append_of_le_length (by omega)] at hest hfin huo hcu hup ⊢
       obtain ⟨k, tk, n, hik, hkre, hk, hn⟩ := hNoUrg i r m' hi hact hest hfin uOff huo hcu hup
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-        reactionEnd_le_snoc tr (.congestion t cv) hilt
+      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
       exact ⟨k, tk, n, hik, by omega, by rwa [List.getElem?_append_left hklt], hn⟩
     · intro i ti ie hi hsoft hinf hron
       have hilt := lt_of_getElem?_snoc_ne_local hi (hne_icmp ti ie)
@@ -2416,8 +1998,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       rw [List.take_append_of_le_length (by omega)] at hep ⊢
       obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-        reactionEnd_le_snoc tr (.congestion t cv) hilt
+      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
       exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
     · intro i r m' hi hrep
       have hilt := lt_of_getElem?_snoc_ne_local hi (hne_recv r m')
@@ -2425,8 +2007,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       rw [List.take_append_of_le_length (by omega)] at hrep
       obtain ⟨k, tk, cv0, hik, hkre, hk, hle⟩ := hNoRepairs i r m' hi hrep
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-        reactionEnd_le_snoc tr (.congestion t cv) hilt
+      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
       exact ⟨k, tk, cv0, hik, by omega, by rwa [List.getElem?_append_left hklt], hle⟩
     · intro i ti y hi
       dsimp only
@@ -2436,8 +2018,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       rw [List.take_append_of_le_length (by omega)] at hdisj ⊢
       obtain ⟨k, tk, cv0, pc, hik, hkre, hk, hpc, h1, h2, h3, h4⟩ := hNoLoss2 i ti y hi hdisj
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.congestion t cv]) i :=
-        reactionEnd_le_snoc tr (.congestion t cv) hilt
+      have hre_le : reactionEnd tr i ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) i :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hilt
       exact ⟨k, tk, cv0, pc, hik, by omega, by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
     · intro i j s n r m' hij hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_recv r m')
@@ -2448,8 +2030,8 @@ theorem endpointTraceUntimed_snoc_idleCongestion
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
       obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.congestion t cv]) j :=
-        reactionEnd_le_snoc tr (.congestion t cv) hjlt
+      have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) j :=
+        reactionEnd_le_snoc tr (.idleRestart t cv) hjlt
       exact ⟨k, hik, by omega, tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp
       have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
@@ -2497,14 +2079,9 @@ theorem hostReads_append_idleRestart
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (live : ended inc.proto = false)
-    (hstep : CongestionStepOk inc.agreed (entries inc.log) (congestionNow (entries inc.log)) cv)
-    (hcap : ∀ net, network inc.pair = some net →
-      cv.smss ≤ smssCap (cfgOf secret) net inc.agreed (entries inc.log))
-    (hsmss_pc : ∀ pc, congestionNow (entries inc.log) = some pc →
-      cv.smss ≤ pc.smss ∨ pathConfirmedSinceRecord (entries inc.log) = true)
-    (hlt_pc : ∀ pc, congestionNow (entries inc.log) = some pc → cv.cwnd < pc.cwnd)
+    (hstep : IdleRestartStepOk tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened) :
-    let eIdle : Entry Msg := .congestion t cv
+    let eIdle : Entry Msg := .idleRestart t cv
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ esIdle))
@@ -2515,49 +2092,47 @@ theorem hostReads_append_idleRestart
   dsimp only
   have hmem : inc ∈ cs nm := by rw [last]; simp
   obtain ⟨net, hnet, hown, htrace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 inc hmem
-  have hrec : CongestionRecordOk (cfgOf secret) net inc.agreed (entries inc.log) cv :=
-    ⟨hstep, hcap net hnet, hsmss_pc⟩
   have ht_entries : ∀ y ∈ entries inc.log, y.time ≤ t :=
     entries_time_le_of_ev_time_le inc.log
       (TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
         (fun x hx ta hta => times (.conn nm x) (TcpLayerTopRecoverable.mem_subLog hx) ta hta) inc hmem)
-  obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_snoc_idleCongestion cfgOf secret net 0
+  obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_snoc_idleRestart cfgOf secret net 0
     tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened t cv htrace hno
-    ht_entries hrec hlt_pc
-  have hlog : entries (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).log =
-      entries inc.log ++ [.congestion t cv] := by
+    ht_entries hstep
+  have hlog : entries (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).log =
+      entries inc.log ++ [.idleRestart t cv] := by
     rw [appendOwn_entries]
     simp [entries]
-  have hproto : (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).proto = inc.proto := by
+  have hproto : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).proto = inc.proto := by
     unfold Conn.proto
-    rw [show (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).toConn.log =
-        (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).log from rfl]
+    rw [show (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).toConn.log =
+        (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).log from rfl]
     rw [show inc.toConn.log = inc.log from rfl]
     rw [hlog]
     simp [proj, List.filterMap_append, Entry.event?]
-  have hok' : (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).Ok cfgOf secret 0 tcpEndpointConfig := by
+  have hok' : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).Ok cfgOf secret 0 tcpEndpointConfig := by
     refine ⟨net, hnet, ?_, ?_⟩
     · intro ev hev
-      change ev ∈ inc.own ++ [Ev.entry (.congestion t cv)] at hev
+      change ev ∈ inc.own ++ [Ev.entry (.idleRestart t cv)] at hev
       rcases List.mem_append.mp hev with h1 | h2
       · exact hown ev h1
       · obtain rfl := List.mem_singleton.mp h2; trivial
     · rw [hlog]; exact htrace'
   have hreads' : HostReads cfgOf secret 0 tcpEndpointConfig
-      (toHostLog (l ++ [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.congestion t cv)]))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.congestion t cv)]) := by
+      (toHostLog (l ++ [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)]))
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) := by
     rw [toHostLog_append]
-    have hcl : toHostLog [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.congestion t cv)] =
-        ([Entry.congestion t cv].map (TcpLayerTopTimersTickReads.tickTag inc.pair)).map (HostEv.conn nm) :=
-      TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [.congestion t cv]
+    have hcl : toHostLog [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)] =
+        ([Entry.idleRestart t cv].map (TcpLayerTopTimersTickReads.tickTag inc.pair)).map (HostEv.conn nm) :=
+      TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [.idleRestart t cv]
     rw [hcl]
     refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl
-      [.congestion t cv] times ?_ ?_ ?_ ?_ hok'
+      [.idleRestart t cv] times ?_ ?_ ?_ ?_ hok'
     · intro e he; obtain rfl := List.mem_singleton.mp he; rfl
     · intro e he; obtain rfl := List.mem_singleton.mp he; trivial
     · intro t0 hmem'; obtain h := List.mem_singleton.mp hmem'; cases h
     · intro hend
-      change ended (Inc.appendOwn inc [Ev.entry (.congestion t cv)]).proto = true at hend
+      change ended (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).proto = true at hend
       rw [hproto, live] at hend
       cases hend
   exact ⟨hreads', hok', by rw [hlog]; exact hno', hproto⟩
@@ -2568,331 +2143,90 @@ end EndpointTracePreservation
 
 section ReceiptAndPlus
 
-private theorem entry_congestion_quiet (t : Nat) (cv : CongestionVars) :
-    TcpLayerTopTimersUserTimeout.IsNonWireTxRx (Entry.congestion (Message := Msg) t cv) :=
+private theorem entry_idleRestart_quiet (t : Nat) (cv : CongestionVars) :
+    TcpLayerTopTimersUserTimeout.IsNonWireTxRx (Entry.idleRestart (Message := Msg) t cv) :=
   ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
    (fun _ h => by cases h), (fun _ h => by cases h)⟩
 
-private theorem congestionNow_snoc_congestion {M : Type} (tr : List (Entry M)) (t : Nat)
+private theorem congestionNow_snoc_idleRestart {M : Type} (tr : List (Entry M)) (t : Nat)
     (c : CongestionVars) :
-    congestionNow (tr ++ [.congestion t c]) = some c := by
+    congestionNow (tr ++ [.idleRestart t c]) = some c := by
   simp [congestionNow, List.reverse_append]
 
-private theorem repairHist_append_idleCongestion {Bf Rn : Type}
-    {row restarted : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat} {cv : CongestionVars}
-    (hold : rowRepairHistory row inc)
-    (hlog : entries inc'.log = entries inc.log ++ [.congestion t cv])
-    (hag : inc'.agreed = inc.agreed)
-    (_hcv : cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩)
-    (hcw_iw : restarted.congestion.cwnd.val = initialWindow row.congestion.mss.val)
-    (hlt_cw : cv.cwnd < row.congestion.cwnd.val)
-    (hss_eq : restarted.congestion.ssthresh = row.congestion.ssthresh)
-    (_hmss_eq : restarted.congestion.mss = row.congestion.mss)
-    (_hst_eq : restarted.state = row.state)
-    (hpc_some : ∃ pc, congestionNow (entries inc.log) = some pc ∧
-      pc.cwnd = row.congestion.cwnd.val ∧ pc.ssthresh = row.congestion.ssthresh.val ∧
-      pc.smss = row.congestion.mss.val)
-    (hres : IdleRestartStepResidual inc.agreed (entries inc.log)) :
+/-- A restart after idle after a repair ends the repair's claim (`rowRepairHistory` reads a
+later `.idleRestart` as it reads a loss or a timeout), so the history holds after it. -/
+private theorem repairHist_append_idleRestart {Bf Rn : Type}
+    {restarted : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat} {cv : CongestionVars}
+    (hlog : entries inc'.log = entries inc.log ++ [.idleRestart t cv]) :
     rowRepairHistory restarted inc' := by
-  unfold rowRepairHistory at hold ⊢
-  dsimp only at hold ⊢
-  rw [hlog, hag]
-  set tr := entries inc.log with htr
-  let e : Entry Msg := .congestion t cv
-  let tr' := tr ++ [e]
-  intro i x0 m0 hi hget hrep hprem
-  have hiL : i < tr.length := lt_of_getElem?_snoc_ne_local hget (fun h => by cases h)
-  have hget' : tr[i]? = some (.received x0 m0) := by rwa [List.getElem?_append_left hiL] at hget
-  have hrep' : repairs inc.agreed (tr.take i) x0 = true := by
-    rwa [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
-  have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
-      (match e' with
-       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
-       | .congestion _ c' =>
-           reactionEnd tr i ≤ k →
-           ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
-       | _ => True) := by
-    intro k hk1 hk2 e' he
-    have h := hprem k hk1 (by simp [tr']; omega) e' (by rwa [List.getElem?_append_left hk2])
-    cases e' <;> try exact h
-    intro hre' pc' hpc'
-    have hre_lt : reactionEnd tr i < tr.length := Nat.lt_of_le_of_lt hre' hk2
-    have hre_eq' := TcpLayerTopTimersAuxRfc.reactionEnd_snoc_of_lt tr e hre_lt
-    exact h (by rw [hre_eq']; exact hre') pc' (by rwa [List.take_append_of_le_length (by omega)])
-  obtain ⟨hssOld, _⟩ := hold i x0 m0 hiL hget' hrep' hprem'
-  obtain ⟨pc, hpc_tr, hpc_cw, hpc_ss, hpc_mss⟩ := hpc_some
-  have hcase_lt : reactionEnd tr i < tr.length → False := by
-    intro hre_i_lt
-    have hre_i_snoc := TcpLayerTopTimersAuxRfc.reactionEnd_snoc_of_lt tr e hre_i_lt
-    have hre_le_len : reactionEnd (tr ++ [e]) i ≤ tr.length := by rw [hre_i_snoc]; omega
-    have hk_end := hprem tr.length (by omega) (by simp [tr']) e
-      (by rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl)
-    dsimp only [e] at hk_end
-    have hle := hk_end hre_le_len pc
-      (by rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]; exact hpc_tr)
-    omega
-  refine ⟨fun h => ?_, ?_⟩
-  · rcases Nat.lt_or_eq_of_le (TcpLayerTopDataRfc.reactionEnd_le_length tr i hiL) with hre_lt | hre_eq
-    · exact absurd hre_lt hcase_lt
-    · have htw_len : ((tr.drop (i + 1)).takeWhile Entry.isReaction).length = (tr.drop (i + 1)).length := by
-        unfold reactionEnd at hre_eq
-        simp only [List.length_drop] at hre_eq ⊢
-        omega
-      have htail : ∀ e' ∈ tr.drop (i + 1), e'.isReaction = true :=
-        takeWhile_all_true Entry.isReaction (tr.drop (i + 1)) htw_len
-      have hlt_tr : lastTrigger tr = some (i, .received x0 m0) :=
-        lastTrigger_eq_of_nonReaction_tail hiL hget' rfl htail
-      have hres2 := hres.2
-      unfold IdleRestartTriggerResidual at hres2
-      rw [hlt_tr] at hres2
-      dsimp only at hres2
-      cases hcong : (tr.drop (i + 1)).any Entry.isCongestion with
-      | true =>
-        simp only [hcong, ↓reduceIte] at hres2
-        have hss_iw := hres2 hrep' pc hpc_tr
-        rw [hss_eq, ← hpc_ss, hcw_iw, ← hpc_mss]
-        exact hss_iw
-      | false =>
-        simp only [hcong, Bool.false_eq_true, ↓reduceIte] at hres2
-        unfold repairs at hrep'
-        cases hep : (lossEpisode inc.agreed (tr.take i)).1 with
-        | none => rw [hep] at hrep'; cases hrep'
-        | some ep =>
-          rw [hep] at hrep'
-          simp only [Bool.and_eq_true] at hrep'
-          rw [hrep'.2] at hres2
-          simp only [↓reduceIte] at hres2
-          rw [hres2.1] at hep
-          cases hep
-  · intro i' s n hii' hi' hget2 _ _ _ _ _
-    have hi'L : i' < tr.length := lt_of_getElem?_snoc_ne_local hget2 (fun h => by cases h)
-    have hget2' : tr[i']? = some (.sent s n) := by rwa [List.getElem?_append_left hi'L] at hget2
-    exact False.elim (hcase_lt (reactionEnd_lt_of_nonReaction tr hii' hi'L hget2' rfl).2)
+  unfold rowRepairHistory
+  dsimp only
+  rw [hlog]
+  intro i x0 m0 _ hget _ hprem
+  have hiL : i < (entries inc.log).length := lt_of_getElem?_snoc_ne_local hget (fun h => by cases h)
+  exact False.elim (hprem (entries inc.log).length hiL (by simp) (.idleRestart t cv)
+    (by rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl))
 
-private theorem dupAcks_snoc_congestion {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+private theorem dupAcks_snoc_idleRestart {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cv : CongestionVars) :
-    dupAcks a (tr ++ [.congestion t cv]) = dupAcks a tr := by
+    dupAcks a (tr ++ [.idleRestart t cv]) = dupAcks a tr := by
   unfold dupAcks
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
   rfl
 
-private theorem lossEpisode_snoc_congestion {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+private theorem lossEpisode_snoc_idleRestart {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cv : CongestionVars) :
-    lossEpisode a (tr ++ [.congestion t cv]) = lossEpisode a tr := by
+    lossEpisode a (tr ++ [.idleRestart t cv]) = lossEpisode a tr := by
   unfold lossEpisode
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
   rfl
 
-private theorem rtoRecoveryPoint_snoc_congestion {M : Type} (a : Agreed) (tr : List (Entry M))
+private theorem rtoRecoveryPoint_snoc_idleRestart {M : Type} (a : Agreed) (tr : List (Entry M))
     (t : Nat) (cv : CongestionVars) :
-    rtoRecoveryPoint a (tr ++ [.congestion t cv]) = rtoRecoveryPoint a tr := by
+    rtoRecoveryPoint a (tr ++ [.idleRestart t cv]) = rtoRecoveryPoint a tr := by
   unfold rtoRecoveryPoint
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
   rfl
 
-private theorem rtoAfter_snoc_congestion (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
+private theorem rtoAfter_snoc_idleRestart (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
     (t : Nat) (cv : CongestionVars) :
-    rtoAfter p a (tr ++ [.congestion t cv]) = rtoAfter p a tr := by
+    rtoAfter p a (tr ++ [.idleRestart t cv]) = rtoAfter p a tr := by
   unfold rtoAfter
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   dsimp only [rtoStep]
-  have hp : proj (tr ++ [Entry.congestion (Message := Msg) t cv]) = proj tr := by
+  have hp : proj (tr ++ [Entry.idleRestart (Message := Msg) t cv]) = proj tr := by
     rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
   simp only [hp, Bool.and_assoc, Bool.and_not_self, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
-private theorem lastSend_snoc_congestion (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
+private theorem lastSend_snoc_idleRestart (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
     (t : Nat) (cv : CongestionVars) (y : UInt32) :
-    lastSend p a (tr ++ [.congestion t cv]) y = lastSend p a tr y := by
+    lastSend p a (tr ++ [.idleRestart t cv]) y = lastSend p a tr y := by
   unfold lastSend
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
   rfl
 
-private theorem lt32_self_false (s : UInt32) : lt32 s s = false := by
-  rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
-  simp [TcpProtoSpec.Before.lt32]
+private theorem inRecovery_snoc_idleRestart {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cv : CongestionVars) :
+    inRecovery a (tr ++ [.idleRestart t cv]) = inRecovery a tr := by
+  unfold inRecovery
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+  rfl
 
-private theorem acksNew_false_of_isDuplicateAck (a : Agreed) (p : List Event) (x : Rx)
-    (hdup : isDuplicateAck a p x = true) : acksNew a p x = false := by
-  unfold isDuplicateAck at hdup
-  simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq, beq_iff_eq] at hdup
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hact, hack⟩, hiss⟩, _⟩, _⟩, _⟩, _⟩, heq⟩, _⟩ := hdup
-  have huna : (sndState a (p ++ [.received x])).una = (sndState a p).una := by
-    change ((withPrefix (p ++ [.received x])).foldl (sndStep a) SndState.init).una = (sndState a p).una
-    rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change (sndStep a (sndState a p) (p, .received x)).una = (sndState a p).una
-    dsimp only [sndStep]
-    rw [hact, hack, hiss]
-    simp [heq, lt32_self_false]
-  unfold acksNew
-  rw [huna, lt32_self_false]
-
-private theorem inRecovery_foldl_reactions {M : Type} (a : Agreed) (pre ys : List (Entry M))
-    (hr : inRecovery a pre = true)
-    (hys : ∀ e ∈ ys, e.isReaction = true) :
-    inRecovery a (pre ++ ys) = true := by
-  induction ys generalizing pre with
-  | nil => simpa using hr
-  | cons y ys ih =>
-    rw [show pre ++ y :: ys = (pre ++ [y]) ++ ys by simp]
-    apply ih (pre ++ [y]) _ (fun e he => hys e (List.mem_cons_of_mem _ he))
-    have hyr : y.isReaction = true := hys y List.mem_cons_self
-    unfold inRecovery at hr ⊢
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    cases y with
-    | received _ _ | timerExpired _ => cases hyr
-    | congestion _ _ => simp only [hr, Bool.true_or]
-    | _ => exact hr
-
-private theorem fastRetransmitRecord_of_reaction_prefix {M : Type} (a : Agreed)
-    (tr : List (Entry M)) {j : Nat} {e : Entry M}
-    (hlt : lastTrigger tr = some (j, e)) :
-    ∀ k, j < k → k < tr.length → fastRetransmitRecord a (tr.take k) = fastRetransmitRecord a tr := by
-  intro k hk1 hk2
-  have hlt_k : lastTrigger (tr.take k) = some (j, e) := by
-    have hget := lastTrigger_getElem? hlt
-    have henr := lastTrigger_isNonReaction hlt
-    have htail := lastTrigger_reactions_after hlt
-    refine lastTrigger_eq_of_nonReaction_tail (by simp [List.length_take]; omega)
-      (by rw [List.getElem?_take, ite_eq_left hk1]; exact hget) henr ?_
-    intro e' he'
-    have hdrop : (tr.take k).drop (j + 1) = (tr.drop (j + 1)).take (k - (j + 1)) := by
-      rw [List.drop_take]
-    rw [hdrop] at he'
-    exact htail e' (List.mem_of_mem_take he')
-  unfold fastRetransmitRecord
-  rw [hlt_k, hlt]
-  cases e with
-  | received x _ | lossDetected t y =>
-    have htake : (tr.take k).take j = tr.take j := by rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt hk1)]
-    dsimp only; rw [htake]
-  | _ => rfl
-
-private theorem inRecovery_snoc_congestion_of_residual {M : Type} (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (cv : CongestionVars)
-    (hres : IdleRestartStepResidual a tr) :
-    inRecovery a (tr ++ [.congestion t cv]) = inRecovery a tr := by
-  have hunfold : inRecovery a (tr ++ [.congestion t cv]) = (inRecovery a tr || fastRetransmitRecord a tr) := by
-    unfold inRecovery
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
-    rfl
-  rw [hunfold]
-  cases hfr : fastRetransmitRecord a tr with
-  | false => simp
-  | true =>
-    suffices hrec : inRecovery a tr = true by simp [hrec]
-    cases hlt : lastTrigger tr with
-    | none =>
-      unfold fastRetransmitRecord at hfr
-      rw [hlt] at hfr
-      cases hfr
-    | some p =>
-      rcases p with ⟨j, e⟩
-      have hcong_drop : (tr.drop (j + 1)).any Entry.isCongestion = true := by
-        cases hcong : (tr.drop (j + 1)).any Entry.isCongestion with
-        | true => rfl
-        | false =>
-          exfalso
-          have hres2 := hres.2
-          unfold IdleRestartTriggerResidual at hres2
-          rw [hlt] at hres2
-          dsimp only at hres2
-          rw [hcong] at hres2
-          cases he : e with
-          | lossDetected t0 y0 => rw [he] at hres2; exact hres2
-          | received x m =>
-            rw [he] at hres2
-            dsimp only at hres2
-            unfold fastRetransmitRecord at hfr
-            rw [hlt, he] at hfr
-            dsimp only at hfr
-            have hdup : isDuplicateAck a (proj (tr.take j)) x = true := by
-              unfold entersFastRecovery at hfr
-              simp only [Bool.and_eq_true] at hfr
-              exact hfr.1.1.1
-            have han : acksNew a (proj (tr.take j)) x = false :=
-              acksNew_false_of_isDuplicateAck a (proj (tr.take j)) x hdup
-            rw [han] at hres2
-            simp only [Bool.false_eq_true, ↓reduceIte] at hres2
-            have h2 : dupAcks a (tr.take j) = 2 := by
-              unfold entersFastRecovery at hfr
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hfr
-              exact hfr.1.1.2
-            have hjlt := lastTrigger_lt_of_eq_some hlt
-            have hjget := lastTrigger_getElem? hlt
-            rw [he] at hjget
-            have htake_j1 : tr.take (j + 1) = tr.take j ++ [.received x m] := by
-              have := List.take_succ_eq_append_getElem hjlt
-              have hget_j : tr[j]'hjlt = .received x m :=
-                Option.some.inj (by rw [← List.getElem?_eq_getElem hjlt, hjget])
-              simpa [hget_j] using this
-            have hdup_j1 : dupAcks a (tr.take (j + 1)) = 3 := by
-              rw [htake_j1]
-              unfold dupAcks
-              rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-              dsimp only
-              change (if acksNew a (proj (tr.take j)) x then 0
-                else if isDuplicateAck a (proj (tr.take j)) x then dupAcks a (tr.take j) + 1
-                else dupAcks a (tr.take j)) = 3
-              rw [han, hdup, h2]
-              rfl
-            simp only [hdup, hdup_j1, show decide (3 ≤ 2) = false by decide,
-              Bool.false_and, Bool.not_false, Bool.true_and, hfr, Bool.not_true,
-              Bool.false_eq_true] at hres2
-          | _ =>
-            unfold fastRetransmitRecord at hfr
-            rw [hlt, he] at hfr
-            cases hfr
-      obtain ⟨c_ev, hmem_c, hc_is⟩ := List.any_eq_true.mp hcong_drop
-      obtain ⟨k_off, hget_off⟩ := List.mem_iff_getElem?.mp hmem_c
-      have hk_drop_lt : k_off < (tr.drop (j + 1)).length := (List.getElem?_eq_some_iff.mp hget_off).1
-      have hjlt := lastTrigger_lt_of_eq_some hlt
-      let k := j + 1 + k_off
-      have hk_lt : k < tr.length := by simp at hk_drop_lt; omega
-      have hget_k : tr[k]? = some c_ev := by
-        rw [List.getElem?_drop] at hget_off
-        simpa [k] using hget_off
-      cases c_ev with
-      | congestion tc vc =>
-        have hsplit : tr = (tr.take k ++ [.congestion tc vc]) ++ tr.drop (k + 1) := by
-          have h1 := (List.take_append_drop k tr).symm
-          have h2 : tr.drop k = tr[k] :: tr.drop (k + 1) := List.drop_eq_getElem_cons hk_lt
-          have h3 : tr[k] = .congestion tc vc :=
-            Option.some.inj (by rw [← hget_k, List.getElem?_eq_getElem hk_lt])
-          rw [h2, h3] at h1
-          simpa [List.append_assoc] using h1
-        have hr_step : inRecovery a (tr.take k ++ [.congestion tc vc]) = true := by
-          unfold inRecovery
-          rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-          change (inRecovery a (tr.take k) || fastRetransmitRecord a (tr.take k)) = true
-          rw [fastRetransmitRecord_of_reaction_prefix a tr hlt k (by omega) hk_lt, hfr, Bool.or_true]
-        rw [hsplit]
-        refine inRecovery_foldl_reactions a (tr.take k ++ [.congestion tc vc]) (tr.drop (k + 1)) hr_step ?_
-        intro e' he'
-        have he'_mem : e' ∈ tr.drop (j + 1) := by
-          obtain ⟨m', hm'⟩ := List.mem_iff_getElem?.mp he'
-          rw [List.getElem?_drop] at hm'
-          have : (tr.drop (j + 1))[k_off + 1 + m']? = some e' := by
-            rw [List.getElem?_drop]
-            simpa [k, Nat.add_assoc] using hm'
-          exact List.mem_of_getElem? this
-        exact lastTrigger_reactions_after hlt e' he'_mem
-      | _ => cases hc_is
-
-private theorem rtoAtReaction_snoc_congestion (p : RtoProfile) (a : Agreed)
+private theorem rtoAtReaction_snoc_idleRestart (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Msg)) (t : Nat) (cv : CongestionVars) {j : Nat} (hj : j < tr.length) :
-    rtoAtReaction p a (tr ++ [.congestion t cv]) j = rtoAtReaction p a tr j := by
-  have hre : (Entry.congestion (Message := Msg) t cv).isReaction = true := rfl
-  rcases reactionEnd_snoc_reaction_cases tr (.congestion t cv) hre hj with ⟨hlt, _⟩ | ⟨hend, hsucc⟩
-  · exact TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt p a tr (.congestion t cv) hlt
+    rtoAtReaction p a (tr ++ [.idleRestart t cv]) j = rtoAtReaction p a tr j := by
+  have hre : (Entry.idleRestart (Message := Msg) t cv).isReaction = true := rfl
+  rcases reactionEnd_snoc_reaction_cases tr (.idleRestart t cv) hre hj with ⟨hlt, _⟩ | ⟨hend, hsucc⟩
+  · exact TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt p a tr (.idleRestart t cv) hlt
   · unfold rtoAtReaction
-    rw [hsucc, hend, show tr.length + 1 = (tr ++ [Entry.congestion t cv]).length by simp,
+    rw [hsucc, hend, show tr.length + 1 = (tr ++ [Entry.idleRestart t cv]).length by simp,
       List.take_length, List.take_length]
-    exact congrArg RtoState.rto (rtoAfter_snoc_congestion p a tr t cv)
+    exact congrArg RtoState.rto (rtoAfter_snoc_idleRestart p a tr t cv)
 
-private theorem sentOnce_snoc_congestion (a : Agreed) (tr : List (Entry Msg))
+private theorem sentOnce_snoc_idleRestart (a : Agreed) (tr : List (Entry Msg))
     (t : Nat) (cv : CongestionVars) {i : Nat} (hi : i < tr.length) (s : Tx) :
-    sentOnce a (tr ++ [.congestion t cv]) i s ↔ sentOnce a tr i s := by
-  let e : Entry Msg := .congestion t cv
+    sentOnce a (tr ++ [.idleRestart t cv]) i s ↔ sentOnce a tr i s := by
+  let e : Entry Msg := .idleRestart t cv
   have hproj : ∀ k ≤ tr.length, proj ((tr ++ [e]).take k) = proj (tr.take k) := fun k hk => by
     rw [List.take_append_of_le_length hk]
   constructor
@@ -2924,12 +2258,12 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     (t : Nat) (cv : CongestionVars)
     (started : phase inc.agreed inc.proto ≠ .start)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.congestion t cv]) inc.start.isReopened) :
-    let eIdle : Entry Msg := .congestion t cv
+      (entries inc.log ++ [.idleRestart t cv]) inc.start.isReopened) :
+    let eIdle : Entry Msg := .idleRestart t cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     ∀ o ∈ idleRestartKept, o.Kept nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
   dsimp only
-  set eIdle : Entry Msg := .congestion t cv
+  set eIdle : Entry Msg := .idleRestart t cv
   set es : List (Entry Msg) := [eIdle]
   have hentries : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ es := by
     rw [appendOwn_entries]
@@ -2946,10 +2280,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     rfl
   have hquiet : ∀ e ∈ es, TcpLayerTopTimersUserTimeout.IsNonWireTxRx e := fun e he => by
     obtain rfl := List.mem_singleton.mp he
-    exact entry_congestion_quiet t cv
+    exact entry_idleRestart_quiet t cv
   have hstall_q : ∀ e ∈ es, TcpLayerTopTimersTickRtoRmiLog.StallQuiet e := fun e he => by
     obtain rfl := List.mem_singleton.mp he
-    exact ⟨entry_congestion_quiet t cv,
+    exact ⟨entry_idleRestart_quiet t cv,
       (fun _ _ h => by dsimp only [eIdle] at h; cases h),
       (fun _ _ h => by dsimp only [eIdle] at h; cases h),
       (fun _ _ _ h => by dsimp only [eIdle] at h; cases h)⟩
@@ -3029,8 +2363,8 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   case rxProc => simp
   case alive => simp
   case rto =>
-    exact ⟨rtoAfter_snoc_congestion tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv,
-      fun y => lastSend_snoc_congestion tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv y⟩
+    exact ⟨rtoAfter_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv,
+      fun y => lastSend_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv y⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
     obtain ⟨_, hstall, hprobes, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
@@ -3047,27 +2381,16 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       TcpLayerTopTimersTickRtoRmiLog.sentNew_append_noSent inc.agreed [eIdle] (entries inc.log)
         (fun e he => by obtain rfl := List.mem_singleton.mp he; exact fun _ _ h => by dsimp only [eIdle] at h; cases h)
     have hlro : lastReductionOffset inc.agreed (entries inc.log ++ [eIdle]) =
-        lastReductionOffset inc.agreed (entries inc.log) ∨
-        lastReductionOffset inc.agreed (entries inc.log ++ [eIdle]) =
-          some (sentNew inc.agreed (entries inc.log)) := by
+        lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      dsimp only [eIdle]
-      cases congestionNow (entries inc.log) with
-      | none => exact Or.inl rfl
-      | some pc =>
-        dsimp only
-        split_ifs
-        · exact Or.inr rfl
-        · exact Or.inl rfl
+      rfl
     have hred_imp : reducedThisWindow inc.agreed (entries inc.log) = true →
         reducedThisWindow inc.agreed (entries inc.log ++ [eIdle]) = true := by
       intro hred
       unfold reducedThisWindow at hred ⊢
-      rw [hproj_eq, hsn_s]
-      rcases hlro with hlro | hlro
-      · rw [hlro]; exact hred
-      · rw [hlro]; simp
+      rw [hproj_eq, hsn_s, hlro]
+      exact hred
     refine ⟨e1, e2, e3, e4, e5, e6, fun hred => hred_imp (e7 hred), e8, ?_, ?_⟩
     · intro hntw i x m hi hact hece hmay hred c hc hcw hmid
       have hilt : i < (entries inc.log).length :=
@@ -3079,12 +2402,10 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
         fun j hij hjl e' hj => hmid j hij (by simp; omega) e' (by rwa [List.getElem?_append_left hjl])
       obtain ⟨h1, h2⟩ := e9 hntw i x m hi hact hece hmay hred c hc hcw hmid'
       refine ⟨h1, ?_⟩
-      rw [rtoAtReaction_snoc_congestion tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
+      rw [rtoAtReaction_snoc_idleRestart tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv hilt]
       exact h2
-    · rcases hlro with hlro | hlro
-      · rw [hlro, hsn_s]
-        exact ⟨e10, e11⟩
-      · exact TcpLayerTopInv.reductionWindow_at_sent (hlro.trans (congrArg some hsn_s.symm)) e11
+    · rw [hlro, hsn_s]
+      exact ⟨e10, e11⟩
   case karnF =>
     intro Bf Rn bR bM eR eM lwB lwE rw h hft
     dsimp only [Fld.holds] at h ⊢
@@ -3094,12 +2415,12 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · obtain ⟨h1, h2, i, s, n, hi, hget, hs_at, hss, honce, hocc⟩ := k1 ha
       refine ⟨h1, h2, i, s, n, by simp; omega, by rwa [List.getElem?_append_left hi], hs_at,
         by rwa [List.take_append_of_le_length (Nat.le_of_lt hi)],
-        (sentOnce_snoc_congestion inc.agreed (entries inc.log) t cv hi s).mpr honce, hocc⟩
+        (sentOnce_snoc_idleRestart inc.agreed (entries inc.log) t cv hi s).mpr honce, hocc⟩
     · have hilt : i < (entries inc.log).length :=
         lt_of_getElem?_snoc_ne_local hget (fun h0 => by dsimp only [eIdle] at h0; cases h0)
       rw [List.getElem?_append_left hilt] at hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-      have honce0 := (sentOnce_snoc_congestion inc.agreed (entries inc.log) t cv hilt s).mp honce
+      have honce0 := (sentOnce_snoc_idleRestart inc.agreed (entries inc.log) t cv hilt s).mp honce
       rcases k2 hst hna i s n hilt hget hss honce0 y hy1 hy2 hocc with
         ⟨k, tk, rk, hik, hklt, hkt⟩ | ⟨k, e', hik, hklt, hke, hmat⟩
       · exact Or.inl ⟨k, tk, rk, hik, by simp; omega, by rwa [List.getElem?_append_left hklt]⟩
@@ -3128,14 +2449,13 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok (true, restarted))
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.congestion now.val
+      (entries inc.log ++ [.idleRestart now.val
         ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩])
-      inc.start.isReopened)
-    (hres : IdleRestartStepResidual inc.agreed (entries inc.log)) :
+      inc.start.isReopened) :
     let cv : CongestionVars := ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val,
       restarted.congestion.mss.val⟩
     let nm := slotRecordId i row
-    let eIdle : Entry Msg := .congestion now.val cv
+    let eIdle : Entry Msg := .idleRestart now.val cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := by
@@ -3143,7 +2463,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
   set cv : CongestionVars := ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val,
     restarted.congestion.mss.val⟩
   set nm := slotRecordId i row
-  set eIdle : Entry Msg := .congestion now.val cv
+  set eIdle : Entry Msg := .idleRestart now.val cv
   set esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
   set inc' := Inc.appendOwn inc [Ev.entry eIdle]
   have hstarted : phase inc.agreed inc.proto ≠ .start := by
@@ -3188,10 +2508,8 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     have hagr : inc'.agreed = inc.agreed := rfl
     have hest : established inc.agreed inc.proto = true := by
       rwa [hagr, hproto] at hest'
-    obtain ⟨⟨pc, hpc, hpc_cw, hpc_ss, hpc_mss⟩, hm1, hm2, hda1, hda2, hrec1, hrec2, hep, hrto,
+    obtain ⟨_, hm1, hm2, hda1, hda2, hrec1, hrec2, hep, hrto,
         hhas, hlast, hcongH⟩ := hrm.cong_sync four hest
-    have hlt_cw : cv.cwnd < row.congestion.cwnd.val := hframe.cwnd_lt
-    have hss_eq : restarted.congestion.ssthresh = row.congestion.ssthresh := hframe.ssthresh
     have hmss_eq : restarted.congestion.mss = row.congestion.mss := hframe.mss
     have hrec_eq : restarted.congestion.recovery = row.congestion.recovery := hframe.recovery
     have hrecpt_eq : restarted.congestion.recover = row.congestion.recover := hframe.recover
@@ -3199,17 +2517,17 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     have hre_eq : restarted.congestion.round_end = row.congestion.round_end := hframe.round_end
     have hlog_eq : entries inc'.log = entries inc.log ++ [eIdle] := hent
     have hquiet : ∀ e ∈ [eIdle], TcpLayerTopTimersUserTimeout.IsNonWireTxRx e := fun e he => by
-      obtain rfl := List.mem_singleton.mp he; exact entry_congestion_quiet now.val cv
+      obtain rfl := List.mem_singleton.mp he; exact entry_idleRestart_quiet now.val cv
     have hcn_after : congestionNow (entries inc'.log) = some cv := by
-      rw [hlog_eq]; exact congestionNow_snoc_congestion (entries inc.log) now.val cv
+      rw [hlog_eq]; exact congestionNow_snoc_idleRestart (entries inc.log) now.val cv
     have hdup_after : dupAcks inc'.agreed (entries inc'.log) = dupAcks inc.agreed (entries inc.log) := by
-      rw [hagr, hlog_eq]; exact dupAcks_snoc_congestion _ _ now.val cv
+      rw [hagr, hlog_eq]; exact dupAcks_snoc_idleRestart _ _ now.val cv
     have hrec_after : inRecovery inc'.agreed (entries inc'.log) = inRecovery inc.agreed (entries inc.log) := by
-      rw [hagr, hlog_eq]; exact inRecovery_snoc_congestion_of_residual _ _ now.val cv hres
+      rw [hagr, hlog_eq]; exact inRecovery_snoc_idleRestart _ _ now.val cv
     have hep_after : lossEpisode inc'.agreed (entries inc'.log) = lossEpisode inc.agreed (entries inc.log) := by
-      rw [hagr, hlog_eq]; exact lossEpisode_snoc_congestion _ _ now.val cv
+      rw [hagr, hlog_eq]; exact lossEpisode_snoc_idleRestart _ _ now.val cv
     have hrto_after : rtoRecoveryPoint inc'.agreed (entries inc'.log) = rtoRecoveryPoint inc.agreed (entries inc.log) := by
-      rw [hagr, hlog_eq]; exact rtoRecoveryPoint_snoc_congestion _ _ now.val cv
+      rw [hagr, hlog_eq]; exact rtoRecoveryPoint_snoc_idleRestart _ _ now.val cv
     refine ⟨⟨cv, hcn_after, rfl, rfl, rfl⟩,
       by rw [hframe.agreed, hmss_eq]; exact hm1,
       by rw [hframe.agreed, hframe.ends, hmss_eq]; exact hm2,
@@ -3235,9 +2553,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
     · unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at hcongH ⊢
       dsimp only at hcongH ⊢
       obtain ⟨hprev, havoid, hrepH⟩ := hcongH
-      refine ⟨?_, ?_,
-        repairHist_append_idleCongestion hrepH hlog_eq hagr rfl hframe.cwnd_iw hlt_cw hss_eq hmss_eq
-          hframe.state ⟨pc, hpc, hpc_cw, hpc_ss, hpc_mss⟩ hres⟩
+      refine ⟨?_, ?_, repairHist_append_idleRestart hlog_eq⟩
       · change match (lossEpisode inc'.agreed (entries inc'.log)).2 with
           | none => restarted.send_cold.prev_loss_end = 0#u64
           | some w =>
@@ -3260,9 +2576,8 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hlog_eq, hagr, List.take_append_of_le_length (Nat.le_of_lt hkL)] at hss_s
         rw [hframe.send] at hy1 hy2
         have hcold := havoid k s0 n0 hkL hget hss_s y hy1 hy2 hocc
-        have hz : cv.cwnd - pc.cwnd = 0 := Nat.sub_eq_zero_of_le (Nat.le_of_lt (by omega))
         have sums := TcpLayerTopTimersTickRtoRmiLog.avoidance_sum_snoc_zero inc.agreed (entries inc.log)
-          eIdle k (by dsimp only [eIdle]; rw [hpc]; dsimp only; split_ifs <;> first | exact hz | rfl)
+          eIdle k (by dsimp only [eIdle]; cases congestionNow (entries inc.log) <;> rfl)
         rw [hlog_eq, hagr]
         dsimp only at sums
         constructor
@@ -3273,7 +2588,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
             (congr 1
              apply List.map_congr_left
              intro j _
-             clear havoid hcold sums hrepH hprev hhas hlast hrto hep hrm hRows hres hrun
+             clear havoid hcold sums hrepH hprev hhas hlast hrto hep hrm hRows hrun
              split <;> split <;> simp_all)
         · intro hre_lt
           have oldBefore : y < row.congestion.round_end.val := by rwa [hre_eq] at hre_lt
@@ -3287,7 +2602,7 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
             (congr 1
              apply List.map_congr_left
              intro j _
-             clear havoid hcold sums hmax_le hrepH hprev hhas hlast hrto hep hrm hRows hres hrun
+             clear havoid hcold sums hmax_le hrepH hprev hhas hlast hrto hep hrm hRows hrun
              split <;> split <;> simp_all)
 
 theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
@@ -3301,19 +2616,19 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     (noSs : row.state ≠ .SynSent) (noSr : row.state ≠ .SynReceived)
     (hcs : cs (slotRecordId i row) = pre ++ [inc])
     (hcs' : cs' = TcpLayerTopTimersTickReads.csAppend cs (slotRecordId i row) pre inc
-      [Ev.entry (.congestion clk.val cv)])
-    (hinc' : inc' = Inc.appendOwn inc [Ev.entry (.congestion clk.val cv)])
+      [Ev.entry (.idleRestart clk.val cv)])
+    (hinc' : inc' = Inc.appendOwn inc [Ev.entry (.idleRestart clk.val cv)])
     (hrun : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok (true, restarted))
     (_hcv : cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩)
     (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.congestion clk.val cv)])
+      (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened) :
     SlotInv laws config key cs'
-      (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.congestion clk.val cv)])
+      (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
   have hm_bound : row.congestion.mss.val ≤ 65535 := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
@@ -3323,7 +2638,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted clk hm_bound hrun
   set nm := slotRecordId i row
-  set esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.congestion clk.val cv)]
+  set esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart clk.val cv)]
   have hid_eq : slotRecordId i restarted = nm := by dsimp only [nm]; unfold slotRecordId; rw [hframe.generation]
   have hgetLast : (cs' nm).getLast? = some inc' := by
     have hcsnm : cs' nm = pre ++ [inc'] := by
@@ -3344,12 +2659,12 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
     rw [hlast] at hlast_old
     obtain rfl := Option.some.inj hlast_old
     exact ⟨rfl, hlive, hlast, hrm_old⟩
-  have hlog' : entries inc'.log = entries inc.log ++ [.congestion clk.val cv] := by
+  have hlog' : entries inc'.log = entries inc.log ++ [.idleRestart clk.val cv] := by
     rw [hinc', appendOwn_entries]; simp [entries]
   have hproto' : inc'.proto = inc.proto := by
     unfold Conn.proto
     rw [show inc'.toConn.log = inc'.log from rfl, show inc.toConn.log = inc.log from rfl]
-    rw [show entries inc'.log = entries inc.log ++ [.congestion clk.val cv] from hlog']
+    rw [show entries inc'.log = entries inc.log ++ [.idleRestart clk.val cv] from hlog']
     simp [proj, List.filterMap_append, Entry.event?]
   have hagr' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
   have hcong_wf : CongestionWf restarted.congestion restarted.cc.cubic := by
@@ -3558,11 +2873,9 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
         ok (true, restarted))
-    (hcap : ∀ inc net, (cs (slotRecordId i row)).getLast? = some inc →
-      network inc.pair = some net →
-      row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log))
-    (hres : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      IdleRestartStepResidual inc.agreed (entries inc.log)) :
+    (hcnt : TcpLayerTopRowReads.ClosingNoText row)
+    (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      TcpLayerTopRowRecovery.LastSendLe row inc) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
@@ -3577,7 +2890,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
       (∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
         ∃ cv, cs' (slotRecordId i row) = (cs (slotRecordId i row)).dropLast ++
-          [Inc.appendOwn inc [Ev.entry (.congestion s.clock.val cv)]] ∧
+          [Inc.appendOwn inc [Ev.entry (.idleRestart s.clock.val cv)]] ∧
           cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩) := by
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
@@ -3600,7 +2913,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
   let nm := slotRecordId i row
   let cv : CongestionVars := ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val,
     restarted.congestion.mss.val⟩
-  let eIdle : Entry Msg := .congestion s.clock.val cv
+  let eIdle : Entry Msg := .idleRestart s.clock.val cv
   let esIdle : List (CallsEv Msg) := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
   let xsIdle : List (Tagged Msg) := [eIdle].map (TcpLayerTopTimersTickReads.tickTag inc.pair)
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
@@ -3614,28 +2927,30 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     simpa only [pre, hget_last] using hdl.symm
   let cs' := TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]
   let inc' := Inc.appendOwn inc [Ev.entry eIdle]
-  have hres_inc := hres inc hlast
-  have hest := established_of_open_state_of_closing hold hrm hplan hpos four noTw noSs noSr hres_inc.1
+  have hest := established_of_open_state hold hrm hplan hpos four noTw noSs noSr hcnt
   obtain ⟨⟨pc, hpc, hpc_cw, hpc_ss, hpc_mss⟩, _⟩ := hrm.cong_sync four hest
-  have hlt_cw : cv.cwnd < pc.cwnd := by rw [hpc_cw]; exact hframe.cwnd_lt
-  have hss_eq : cv.ssthresh = pc.ssthresh := by rw [hpc_ss]; exact congrArg UScalar.val hframe.ssthresh
-  have hsmss_eq : cv.smss = pc.smss := by rw [hpc_mss]; exact congrArg UScalar.val hframe.mss
-  have hstep : CongestionStepOk inc.agreed (entries inc.log) (congestionNow (entries inc.log)) cv := by
-    rw [hpc]
-    exact congestionStepOk_of_idleRestart hest hpc hlt_cw hss_eq hres_inc
-  have hlt_pc : ∀ pc0, congestionNow (entries inc.log) = some pc0 → cv.cwnd < pc0.cwnd := by
-    intro pc0 h0; rw [hpc] at h0; obtain rfl := Option.some.inj h0; exact hlt_cw
-  have hsmss_pc : ∀ pc0, congestionNow (entries inc.log) = some pc0 →
-      cv.smss ≤ pc0.smss ∨ pathConfirmedSinceRecord (entries inc.log) = true := by
-    intro pc0 h0; rw [hpc] at h0; obtain rfl := Option.some.inj h0; exact Or.inl (le_of_eq hsmss_eq)
-  have hcap' : ∀ net, network inc.pair = some net →
-      cv.smss ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) := by
-    intro net hnet
-    change restarted.congestion.mss.val ≤ _
-    rw [congrArg UScalar.val hframe.mss]
-    exact hcap inc net hlast hnet
+  have hgap := restart_after_idle_gap
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row restarted s.clock mssBound hrun_clk
+  have hrto : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+      (row.incarnation.rtt.rto.val : Rat) := (hrm.rto_sync four).1
+  have hstep : IdleRestartStepOk tcpEndpointConfig.rto inc.agreed (entries inc.log) s.clock.val cv := by
+    refine ⟨pc, hpc, ?_, ?_, ?_, ?_⟩
+    · have hlt : cv.cwnd < pc.cwnd := by rw [hpc_cw]; exact hframe.cwnd_lt
+      have hiw : cv.cwnd = initialWindow pc.smss := by rw [hpc_mss]; exact hframe.cwnd_iw
+      omega
+    · rw [hpc_ss]; exact congrArg UScalar.val hframe.ssthresh
+    · rw [hpc_mss]; exact congrArg UScalar.val hframe.mss
+    · intro t0 ht0
+      have hle0 : t0 ≤ row.incarnation.last_send.val := hsendLe inc hlast four t0 ht0
+      have hq0 : (t0 : Rat) ≤ (row.incarnation.last_send.val : Rat) := by exact_mod_cast hle0
+      have hq1 : ((row.incarnation.last_send.val + row.incarnation.rtt.rto.val : Nat) : Rat) <
+          (s.clock.val : Rat) := by exact_mod_cast hgap
+      push_cast at hq1
+      linarith
   obtain ⟨hR', hok', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
-    hRel.clock_inv.host_time_le hrm.not_ended hstep hcap' hsmss_pc hlt_pc hrm.no_pending_obl
+    hRel.clock_inv.host_time_le hrm.not_ended hstep hrm.no_pending_obl
   have hno_raw : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [eIdle]) inc.start.isReopened := by
     have hent : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ [eIdle] := by
@@ -3644,7 +2959,7 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
       (entries inc.log ++ [eIdle]) (Inc.appendOwn inc [Ev.entry eIdle]).start.isReopened
     rw [← hent]
     exact hno'
-  have hrm' := rowMatchesInc_after_idleRestart hRows hslot hrm four noTw noSs noSr mssBound hrun_clk hno_raw hres_inc
+  have hrm' := rowMatchesInc_after_idleRestart hRows hslot hrm four noTw noSs noSr mssBound hrun_clk hno_raw
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows i row back hmut restarted
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' i restarted :=
     { clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl,
@@ -3806,53 +3121,10 @@ theorem idleRestart_step {M Bf Rn Rw Ow : Type}
     obtain rfl := Option.some.inj h0
     exact ⟨cv, hsFit.2, rfl⟩⟩
 
-/-- Direct producer of `TcpLayerTopTimersOfferRow.IdleRestartReceipt` from the
-`smssCap` side condition and `IdleRestartStepResidual`. (Notice `idleRestartReceipt_plus`
-below discharges `smssCap` unconditionally from `RowsInvPlus`.) -/
-theorem idleRestartReceipt_of_residual {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
-    (hcap : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      {i : Usize} {row : conn.Conn Bf Rn} {plan : output.Plan} {inc : Inc Msg} {net : Network},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      SlotSome mem s i row →
-      output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) →
-      plan.text > 0#u64 →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      network inc.pair = some net →
-      row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log))
-    (hres : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      {i : Usize} {row : conn.Conn Bf Rn} {plan : output.Plan} {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      SlotSome mem s i row →
-      output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) →
-      plan.text > 0#u64 →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      IdleRestartStepResidual inc.agreed (entries inc.log)) :
-    TcpLayerTopTimersOfferRow.IdleRestartReceipt mem laws config key := by
-  intro s cs l h i row restarted back plan now hRel hR hRows hnb hdue hslot hmut hclk _ _ _
-    hplan hpos hrun
-  obtain ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime, _⟩ :=
-    idleRestart_step now hRel hR hRows hnb hdue hslot hmut hclk hplan hpos hrun
-      (fun inc net hlast hnet => hcap hRel hR hRows hslot hplan hpos hlast hnet)
-      (fun inc hlast => hres hRel hR hRows hslot hplan hpos hlast)
-  exact ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime⟩
-
-/-- `RowsInvPlus` version of the idle-restart receipt: `smssCap` is discharged
-from `RowPathCong.smss_le_smssCap` and `routeFree_of_kept`, and the CLOSING half
-of `IdleRestartStepResidual` from `RowReads.closing_no_text`
-(`established_of_open_state`), leaving `IdleRestartTriggerResidual` and
-preserving `RowsInvPlus` on the post-state. -/
+/-- The idle-restart receipt on `RowsInvPlus`: the restart record holds from
+`RowReads.closing_no_text` (the row is established, `established_of_open_state`)
+and `RowRecovery.last_send_sync` (the gap is measured from the log's last text
+send), and `RowsInvPlus` holds on the post-state. -/
 theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -3874,9 +3146,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     (hrun : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
-        ok (true, restarted))
-    (htrig : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      IdleRestartTriggerResidual inc.agreed (entries inc.log)) :
+        ok (true, restarted)) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key
     ∃ esIdle cs',
@@ -3895,28 +3165,13 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
     row plan hplan hpos
   have hRows := hPlus.rows
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot
-  have hres : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      IdleRestartStepResidual inc.agreed (entries inc.log) := by
-    intro inc hlast
-    obtain ⟨_, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot four hlast
-    exact ⟨fun _ => established_of_open_state hold rmi hplan hpos four noTw noSs noSr
-      (hPlus.reads hslot hlast).closing_no_text, htrig inc hlast⟩
-  have hcap : ∀ inc net, (cs (slotRecordId i row)).getLast? = some inc →
-      network inc.pair = some net →
-      row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) := by
-    intro inc net hlast hnet
-    obtain ⟨_, _, _, rmi⟩ := TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot four hlast
-    have hest := established_of_open_state hold rmi hplan hpos four noTw noSs noSr
-      (hPlus.reads hslot hlast).closing_no_text
-    have hp := hPlus.path hslot hlast
-    have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hlast
-    have hroute := TcpLayerTopRouteFree.routeFree_of_kept hRel.kept.below hRel.kept.above hR rmi.in_names inc hmem
-    exact hp.smss_le_smssCap rmi hroute four noTw noSs hest config.receive_bytes key net hnet
-  obtain ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, hcs_nm⟩ :=
-    idleRestart_step now hRel hR hRows hnb hdue hslot hmut hclk hplan hpos hrun hcap hres
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft⟩ := hold.slot_wf
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcw_bnd, _, _, _,
     inc, hlast, hrm, _⟩ := hft four
+  obtain ⟨esIdle, cs', hRel', hR', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, hcs_nm⟩ :=
+    idleRestart_step now hRel hR hRows hnb hdue hslot hmut hclk hplan hpos hrun
+      (hPlus.reads hslot hlast).closing_no_text
+      (fun _ hlast' => (hPlus.recovery hslot hlast').last_send_sync)
   have mssBound : row.congestion.mss.val ≤ 65535 := hcw_bnd.1
   have hrun_clk : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3929,8 +3184,8 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨cv, hcs_nm_eq, hcv_eq⟩ := hcs_nm inc hlast
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
   let nm := slotRecordId i row
-  let inc' := Inc.appendOwn inc [Ev.entry (.congestion s.clock.val cv)]
-  have hent' : entries inc'.log = entries inc.log ++ [.congestion s.clock.val cv] := by
+  let inc' := Inc.appendOwn inc [Ev.entry (.idleRestart s.clock.val cv)]
+  have hent' : entries inc'.log = entries inc.log ++ [.idleRestart s.clock.val cv] := by
     rw [TcpLayerTopFrame.appendOwn_entries]; simp [entries]
   have hproto' : inc'.proto = inc.proto := by
     unfold Conn.proto
@@ -3964,7 +3219,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       have hkept : TcpLayerTopRowsInvPlus.ReopenKept row restarted :=
         TcpLayerTopRowsInvPlus.ReopenKept.of_same hframe.state hframe.reopen (by rw [hframe.now])
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc hOldLast hkept (fun hOldRec => ?_)
-      have hquiet_rec : ∀ e ∈ [Entry.congestion s.clock.val cv], TcpLayerTopRowRecovery.Quiet e := fun e hm => by
+      have hquiet_rec : ∀ e ∈ [Entry.idleRestart s.clock.val cv], TcpLayerTopRowRecovery.Quiet e := fun e hm => by
         obtain rfl := List.mem_singleton.mp hm
         exact ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
       refine ⟨
@@ -3978,7 +3233,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.send]) (by rw [hframe.send]) hagr' hent' (fun _ _ h => by cases h))
           (fun oldRto => TcpLayerTopRowRecovery.rtoEst_of_same oldRto
             (by rw [hframe.state]; exact id) hframe.rtt
-            (by rw [hagr', hent', rtoAfter_snoc_congestion]))
+            (by rw [hagr', hent', rtoAfter_snoc_idleRestart]))
           (fun oldLS => TcpLayerTopRowRecovery.lastSendLe_of_same oldLS
             (by rw [hframe.state]; exact id) (by rw [hframe.eq])
             (by rw [hent']; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ hquiet_rec))
@@ -3988,7 +3243,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopRowReads.RowReads.of_same hOldRec.2.1 hframe.state hframe.keep_alive_ms
           hframe.probes_unanswered (by rw [hframe.agreed]) (by rw [hframe.ecn])
           (by rw [hframe.retrans]) (by rw [hframe.now]) hframe.challenge hagr'
-          [.congestion s.clock.val cv] hent'
+          [.idleRestart s.clock.val cv] hent'
           (TcpLayerTopRowReads.ecnMayMarkReady_of_same hframe.state (congrArg (·.iss) hframe.send) (congrArg (·.max) hframe.send))
           (by rw [hproto']; exact id)
           (fun _ hs_ss => by rw [hframe.state] at hs_ss; exact (noSs hs_ss).elim)
@@ -4037,47 +3292,17 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       exact hPlus.2 j r' hslot0
   exact ⟨esIdle, cs', hRel', hR', ⟨hRows', hrecInv'⟩, hnb', hdue', hAt, hOnTime⟩
 
-/-- Minimal `IdleRestartStepResidual` hypothesis on the `PLAN_AGAIN` (`plan.text > 0`)
-branch under `RowsInvPlus` (`smssCap` is discharged unconditionally). -/
-def IdleRestartPlusResidual {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {row restarted : conn.Conn Bf Rn} {plan : output.Plan} {now : U64}
-    {inc : Inc Msg},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
-    SlotSome mem s i row →
-    output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) →
-    plan.text > 0#u64 →
-    output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
-        ok (true, restarted) →
-    (cs (slotRecordId i row)).getLast? = some inc →
-    IdleRestartStepResidual inc.agreed (entries inc.log)
-
 end ReceiptAndPlus
 
 #print axioms plan_text_pos_open_state
 #print axioms established_of_open_state
-#print axioms established_of_open_state_of_closing
-#print axioms lastTrigger_ne_none_of_established
 #print axioms cubicCaBounds_ge_of_open_ack_tail
-#print axioms congestionStepOk_of_idleRestart
-#print axioms restart_after_idle_sourceQuench_ne_stepOk
-#print axioms restart_after_idle_zwp_timer_ne_stepOk
-#print axioms restart_after_idle_repair_ne_repairHistory
-#print axioms endpointTraceUntimed_snoc_idleCongestion
+#print axioms restart_after_idle_gap
+#print axioms endpointTraceUntimed_snoc_idleRestart
 #print axioms hostReads_append_idleRestart
 #print axioms rowMatchesInc_after_idleRestart
 #print axioms slotInv_after_idleRestart
 #print axioms idleRestart_step
-#print axioms idleRestartReceipt_of_residual
 #print axioms idleRestartReceipt_plus
 
 end TcpLayerTopTimersIdleRestart
