@@ -766,11 +766,9 @@ theorem synAckTextArriveOk_joined
   TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react synw procRow
     urgProcRow
 
-/-- Helper export: `SynRecvCrossingArm` from `SynRecvCrossingStepInputs`. -/
-theorem synRecvCrossingArm_joined
-    (inputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs) :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm :=
-  TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of inputs
+/-- Helper export: `SynRecvCrossingArm` (`TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm`). -/
+theorem synRecvCrossingArm_joined : TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm :=
+  TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm
 
 end Helpers
 

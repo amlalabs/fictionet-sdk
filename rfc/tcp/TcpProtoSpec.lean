@@ -83,7 +83,7 @@ explicitly; naming a service does not prove its implementation.
 | 2018 §8 | Other coverage cannot describe discarded old bytes | `SackBlockOk`, `SackState.reported` |
 | 2018 §8 | Retain sent data until cumulative acknowledgment | `sentOctets`, `sndStep` |
 | 3168 §6.1.1 | Send an ECN SYN reply only to an ECN offer | `SendRules` |
-| 3168 §6.1.1 | Mark data only after both sides offered ECN | `ecnMayMark`, `SendRules` |
+| 3168 §6.1.1 | Mark data only after both sides offered ECN and no non-ECN-setup SYN arrived | `ecnMayMark`, `SendRules` |
 | 3168 §6.1.1 | Maintain CWR after ever marking traffic | `cwrPending`, `SendRules` |
 | 3168 §6.1.1 | Honor CE after the required ECN exchange | `ecnRequired`, `RecvOk`, `eceOn` |
 | 3168 §6.1.1 | Handle every non-ECN synchronization form | `Segment.isNonEcnSetup`, `RecvOk` |
@@ -4511,10 +4511,15 @@ def ecnRequired (tr : List Event) : Bool :=
 sent at least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has received
 at least one ECN-setup SYN or ECN-setup SYN-ACK packet, and has sent no
 non-ECN-setup SYN or non-ECN-setup SYN-ACK packet." Only validated handshake
-SYNs (`peerSyns`) count toward negotiation. -/
+SYNs (`peerSyns`) count toward negotiation. The same section goes on: "If a
+host has received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK
+packet, then it SHOULD NOT set ECT on data packets"; a received non-ECN-setup
+handshake SYN or SYN,ACK also rules marking out. In a simultaneous open where
+our ECN-setup SYN crosses the peer's non-ECN-setup SYN and the peer's
+ECN-setup SYN,ACK follows, no data is marked. -/
 def ecnMayMark (tr : List Event) : Bool :=
   (txs tr).any (·.seg.isEcnSetup) && (peerSyns tr).any (·.isEcnSetup) &&
-  !(txs tr).any (·.seg.isNonEcnSetup)
+  !(txs tr).any (·.seg.isNonEcnSetup) && !(peerSyns tr).any (·.isNonEcnSetup)
 
 /-- ECT was set on an earlier sent segment. -/
 def ectEver (tr : List Event) : Bool := (txs tr).any (·.ect)
@@ -8521,5 +8526,22 @@ example : InWindowOk { rcvNxt := 1045, rcvWnd := 128, sentAcks := [(1040, 256)] 
     exact ⟨(1040, 256), by simp, (1045, 251), by decide +kernel, by decide +kernel⟩
   · intro _
     rfl
+
+
+/-- RFC 3168 section 6.1.1, simultaneous open: our ECN-setup SYN crosses the
+peer's non-ECN-setup SYN, then the peer's ECN-setup SYN,ACK arrives. Both
+sides sent an ECN-setup SYN or SYN,ACK and we sent no non-ECN-setup one, but
+the peer's non-ECN-setup SYN arrived, so no data is marked ("If a host has
+received at least one non-ECN-setup SYN or non-ECN-setup SYN-ACK packet,
+then it SHOULD NOT set ECT on data packets"). -/
+example :
+    let tr : List Event :=
+      [.sent (exTx (exSegment 1000 0 194)),
+       .received (exRx (exSegment 2000 0 2) 0),
+       .received (exRx (exSegment 2000 1001 82) 2001)]
+    ((txs tr).any (·.seg.isEcnSetup) && (peerSyns tr).any (·.isEcnSetup) &&
+      !(txs tr).any (·.seg.isNonEcnSetup)) = true ∧
+    ecnMayMark tr = false := by
+  decide +kernel
 
 end TcpProtoSpec

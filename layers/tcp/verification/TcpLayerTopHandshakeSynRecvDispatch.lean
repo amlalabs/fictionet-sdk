@@ -7,6 +7,7 @@ import TcpLayerCalls
 import TcpLayerTopHandshakeSynRecvEnv
 import TcpLayerTopHandshakeSynRecvTotal
 import TcpLayerTopHandshakeSynRecvAwaitedAgree
+import TcpLayerTopRowReads
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
 
@@ -97,6 +98,7 @@ def SynRecvCrossingArm : Prop :=
     row.state = .SynReceived →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+    TcpLayerTopRowReads.RowReads row inc →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA) →
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -211,6 +213,10 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hkeeps : row.incarnation.send_cold.crossing = .Awaited →
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
+    -- The row reads of a row awaiting the crossing SYN,ACK against its last log.
+    (hreads : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      TcpLayerTopRowReads.RowReads row inc)
     (hchallenge : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -352,7 +358,8 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hm)
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
-        exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq
+        exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm (hreads pending inc hm)
+          haddr hnet_of hbytes hsyns hce hce_eq
           (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
           wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hm)
     · obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
@@ -454,8 +461,9 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact synRecv_dispatch_crossing now proto dg srcA dstA net bytes syns ce segIn decoded at_ row hRel
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
     hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ => hnc) hproc
-    (fun pending => (inactive pending).elim) (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
-    hchallenge
+    (fun pending => (inactive pending).elim)
+    (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
+    (fun pending => (inactive pending).elim) hchallenge
 
 #print axioms synRecv_dispatch_crossing
 #print axioms synRecv_dispatch
