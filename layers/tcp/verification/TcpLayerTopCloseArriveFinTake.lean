@@ -866,6 +866,107 @@ def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ ed
               { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR, early.len := index } = ok c' ∧
             c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))
 
+/-- Holding a FIN preserves the lower bound on receive runs. A newly kept
+FIN is backed by the run ending at the marker. -/
+theorem finHeldBoard_early_fields (lwE : PoolProofs.Lawful eR eM)
+    {c0 c' : conn.Conn B E} {at_ edge : Nat}
+    (held : FinHeldBoard iR iM eR eM lwE c0 c' at_ edge)
+    (fits : c0.early.len.val ≤ (lwE.view c0.early.rows).val.length)
+    (above : ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view c0.early.rows) c0.early.len,
+      c0.recv.next.val < r.1)
+    (unheld : ¬ TcpLayerArrive.KeptFin c0) :
+    (∀ r ∈ TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len,
+      c'.recv.next.val < r.1) ∧
+    ((keptPeerFin c').isSome = true →
+      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len,
+        r.2 = c'.recv_cold.early_fin.val) := by
+  let rows := (lwE.view c0.early.rows).val
+  have startAbove (j : Nat) (active : j < c0.early.len.val) :
+      c0.recv.next.val < (rows[j]'(active.trans_le fits)).start.val := by
+    let board := TcpLayerSackInv.boardOf (lwE.view c0.early.rows) c0.early.len
+    have inBoard : j < board.length := by
+      simpa [board, TcpLayerSackInv.boardOf, Nat.min_eq_left fits] using active
+    have lower := above _ (List.getElem_mem (l := board) inBoard)
+    simpa [board, TcpLayerSackInv.boardOf, List.getElem_take, rows] using lower
+  rcases held with ⟨ack, ⟨shape, -⟩ | ⟨_, _, index, run, active, entry, _, _,
+    ⟨_, fin, table, count, _, size, view, shape⟩ | ⟨_, mask, _, shape⟩⟩⟩
+  · subst c'
+    have none : keptPeerFin c0 = none :=
+      (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => unheld ⟨lo, hi⟩)
+    refine ⟨above, ?_⟩
+    change (keptPeerFin c0).isSome = true → _
+    rw [none]
+    intro h
+    cases h
+  · subst c'
+    let board := TcpLayerSackInv.boardOf (lwE.view table) count
+    have short : count.val ≤ (lwE.view table).val.length := by
+      rw [view, List.length_set, size]
+      exact (Nat.succ_le_of_lt active).trans fits
+    have length : board.length = count.val := by
+      simp [board, TcpLayerSackInv.boardOf, Nat.min_eq_left short]
+    have entryAt : rows[index.val]'(active.trans_le fits) = run := by
+      have found := entry
+      change rows[index.val]? = some run at found
+      rw [List.getElem?_eq_getElem (active.trans_le fits)] at found
+      exact Option.some.inj found
+    have cut : (lwE.view table).val[index.val]? = some { run with «end» := fin } := by
+      rw [view]
+      exact List.getElem?_set_self (active.trans_le fits)
+    refine ⟨?_, fun _ => ?_⟩
+    · change ∀ r ∈ board, c0.recv.next.val < r.1
+      intro r hr
+      obtain ⟨j, bound, rfl⟩ := List.mem_iff_getElem.mp hr
+      have activeJ : j < c0.early.len.val := by
+        rw [length, size] at bound
+        omega
+      have tableIndex : j < (lwE.view table).val.length := by
+        rw [length] at bound
+        exact bound.trans_le short
+      have start : (board[j]'bound).1 = (rows[j]'(activeJ.trans_le fits)).start.val := by
+        simp only [board, TcpLayerSackInv.boardOf, List.getElem_map, List.getElem_take]
+        by_cases same : index.val = j
+        · subst j
+          have found := cut
+          rw [List.getElem?_eq_getElem tableIndex] at found
+          rw [Option.some.inj found, entryAt]
+        · have found : (lwE.view table).val[j]? = some (rows[j]'(activeJ.trans_le fits)) := by
+            rw [view, List.getElem?_set_ne (by omega)]
+            exact List.getElem?_eq_getElem (activeJ.trans_le fits)
+          rw [List.getElem?_eq_getElem tableIndex] at found
+          rw [Option.some.inj found]
+      rw [start]
+      exact startAbove j activeJ
+    · change ∃ r ∈ board, r.2 = fin.val
+      have bound : index.val < board.length := by rw [length, size]; omega
+      refine ⟨board[index.val], List.getElem_mem bound, ?_⟩
+      have tableIndex : index.val < (lwE.view table).val.length := by
+        rw [length] at bound
+        exact bound.trans_le short
+      rw [List.getElem?_eq_getElem tableIndex] at cut
+      simp only [board, TcpLayerSackInv.boardOf, List.getElem_map, List.getElem_take]
+      rw [Option.some.inj cut]
+  · subst c'
+    have none := keptPeerFin_fresh
+      { c0 with
+        incarnation.ack_owed := ack
+        incarnation.cold_mask := mask
+        incarnation.recv_cold.early_fin := seq.FAR
+        early.len := index } rfl
+    refine ⟨?_, ?_⟩
+    · intro r hr
+      obtain ⟨j, bound, rfl⟩ := List.mem_iff_getElem.mp hr
+      have activeJ : j < c0.early.len.val := by
+        simp only [TcpLayerSackInv.boardOf, List.length_map, List.length_take] at bound
+        exact (Nat.lt_of_lt_of_le bound (Nat.min_le_left _ _)).trans active
+      simpa only [TcpLayerSackInv.boardOf, List.getElem_map, List.getElem_take, rows] using
+        startAbove j activeJ
+    · intro h
+      rw [none] at h
+      cases h
+
+#print axioms finHeldBoard_early_fields
+
 /-- **The FIN tail, by case.** The FIN step on a row `Y` that is `c0` (the
 row the same segment without FIN leaves, `hwT`/`hwF` saying where its text
 ended) with any ACK bit, after text taken `whole` or not: (A) the FIN is in
