@@ -510,7 +510,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hgo : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (.Go, c2))
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
     c2.ecn.ece_owed = c.ecn.ece_owed ∧
-    (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max) ∧
+    (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
     (¬ eceCut c seg → c2.ecn.cwr_owed = c.ecn.cwr_owed ∧
       c2.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c2.ecn.timer_hold = true) ∧
@@ -620,7 +620,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       (self1.ecn.timer_hold = true → self2.ecn.timer_hold = true) ∧
       ((self1.timers.retransmit ≠ seq.FAR ∨ self1.ecn.timer_hold = true) →
         self1.timers.retransmit.val ≤ self2.timers.retransmit.val) ∧
-      (eceCut c seg → self2.ecn.cwr_owed = true ∧ self2.ecn.reduced_until = c.send.max) ∧
+      (eceCut c seg → self2.ecn.cwr_owed = true ∧ self2.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
       (¬ eceCut c seg → self2.ecn.cwr_owed = self1.ecn.cwr_owed ∧
         self2.ecn.reduced_until = self1.ecn.reduced_until) ∧
       (eceCut c seg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
@@ -632,12 +632,12 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       obtain ⟨cm, tm, cg, ecn', cb, hrun, hwf', -, hsnd, -, -, -, -, _, -, -, -, hmono, -⟩ :=
         TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
       have hcutv : eceCut c seg → self2.ecn.cwr_owed = true ∧
-          self2.ecn.reduced_until = c.send.max ∧
+          self2.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send ∧
           (c.congestion.cwnd.val ≤ c.congestion.mss.val → self2.ecn.timer_hold = true) := by
         intro hc
         obtain ⟨g1, g2⟩ := hcut1 hc
         obtain ⟨r1, r2, r3, -⟩ := rc g1 g2
-        refine ⟨r1, r2.trans e1max, fun hcw => (r3 ?_).1⟩
+        refine ⟨r1, r2.trans (TcpLayerTier1.eceDataEnd_congr e1fin e1max), fun hcw => (r3 ?_).1⟩
         have q : self1.incarnation.congestion = c.incarnation.congestion := e1cong
         rw [q]; exact hcw
       have hkeep : ¬ eceCut c seg → self2 = self1 := by
@@ -759,7 +759,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
     c2.ecn.ece_owed = c.ecn.ece_owed ∧
-    (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max) ∧
+    (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
     (¬ eceCut c seg → c2.ecn.cwr_owed = c.ecn.cwr_owed ∧
       c2.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c2.ecn.timer_hold = true) ∧

@@ -679,7 +679,7 @@ theorem arrive_handle_ece_spec {B E : Type}
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
       set c0 : conn.Conn B E :=
-        { c with incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max, timer_hold := true } }
+        { c with incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true } }
       obtain ⟨rto_v, hrto, hrtov⟩ := conn_rto_ms_spec bR bM eR eM c0
       set at_ := core.num.U64.saturating_add c.now rto_v
       have hatv : at_.val = min (c.now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val := by
@@ -763,7 +763,7 @@ theorem arrive_handle_ece_spec {B E : Type}
           (CongestionWf c.incarnation.congestion c.incarnation.cc.cubic → CongestionWf cg cb') →
           ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM
               { c with incarnation.congestion := cg,
-                       incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max },
+                       incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send },
                        incarnation.cc := { c.incarnation.cc with cubic := cb' } } = ok c' ∧
             c' = { c with
               incarnation.timers := c'.incarnation.timers, incarnation.congestion := c'.incarnation.congestion, incarnation.ecn := c'.incarnation.ecn,
@@ -785,7 +785,7 @@ theorem arrive_handle_ece_spec {B E : Type}
         intro cg cb' hcc_wf
         set c1 : conn.Conn B E := { c with
           incarnation.congestion := cg
-          incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max }
+          incarnation.ecn := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
           incarnation.cc := { c.incarnation.cc with cubic := cb' } }
         obtain ⟨c', hc', hc'eq, hdef, hsync⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM c1
         refine ⟨c', hc', ?_, fun h => ?_, hdef, fun _ => hsync, ?_, ?_, ?_, ?_, Or.inl ?_⟩

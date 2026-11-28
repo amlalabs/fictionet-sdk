@@ -273,7 +273,7 @@ theorem synRecv_go_ecn_native
        else if (TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn &&
            (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false
        else c.ecn.ece_owed) ∧
-    (eceCut c sg → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
+    (eceCut c sg → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
     (¬ eceCut c sg → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
       c'.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
