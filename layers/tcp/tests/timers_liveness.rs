@@ -1445,6 +1445,65 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     );
 }
 
+/// An expiry while waiting for the link covers the last transmitted data
+/// window, so an old echo cannot start a second reduction before new data.
+#[test]
+fn deferred_first_send_timeout_covers_the_previous_data_window() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::{Ecn, FirstHandoff};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.run(1100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    w.run(1300, &mut never);
+    let sent_end = w.a.rows[0].incarnation.send.max;
+    assert_eq!(w.a.rows[0].incarnation.send.una, sent_end);
+    assert!(w.a.rows[0].incarnation.ecn.reduced_until < sent_end);
+
+    w.a.rows[0].send(&[2; 10]).unwrap();
+    let offer = w.now + 1;
+    w.a.prepare(offer).expect("first data offer");
+    w.a.deferred(offer);
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(row.retrans.first_handoff, FirstHandoff::Deferred);
+    let expiry = row.timers.retransmit;
+    assert_ne!(expiry, FAR);
+    w.a.tick(expiry);
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(row.send.max, sent_end);
+    let before_echo = (row.congestion.cwnd, row.ecn.cwr_owed, row.ecn.timer_hold);
+    let echo = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: row.recv.next as u32,
+        acknowledgment: sent_end as u32,
+        flags: 0x50,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = encode(&BA, &echo, &[]).unwrap();
+    w.a.take(
+        &BA,
+        &header.bytes[..usize::from(header.len)],
+        Syns::Taken,
+        expiry + 1,
+    );
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(
+        (row.congestion.cwnd, row.ecn.cwr_owed, row.ecn.timer_hold),
+        before_echo
+    );
+    assert_eq!(row.ecn.reduced_until, sent_end);
+}
+
 /// An app-limited ACK leaves CUBIC at the loss window. A later ECE can
 /// hold the armed timer while the next first send still waits on the link.
 #[cfg(feature = "cubic")]

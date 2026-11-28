@@ -1804,6 +1804,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn backoff_waiting_first(&mut self, now: u64, syn: bool) {
+        // The timeout covers the last transmitted window even while the link
+        // is still holding the first send of the next window.
+        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
         self.incarnation.rtt =
             Estimator::expire(&self.incarnation.rtt_config, self.incarnation.rtt, syn);
         self.incarnation.timers.retransmit = now.saturating_add(self.rto_ms());
