@@ -19,8 +19,9 @@ the segment falls in exactly one leaf:
 * `urgFinLeaf`: URG and FIN.
 
 `synAckTextArriveOk_of`: `SynAckTextArriveOk` from the arrival of every leaf.
-The first two are proved; the other four are named inputs
-(`SynAckLeafArriveOk` of their leaf).
+The first two are proved here and taken as such; the other four are inputs
+(`SynAckLeafArriveOk` of their leaf): `finZero_arriveOk` proves the third,
+`TcpLayerTopHandshakeSynSentEstTextUrg` the URG ones.
 -/
 
 open Aeneas Aeneas.Std Result
