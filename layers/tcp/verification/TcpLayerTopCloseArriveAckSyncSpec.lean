@@ -1744,7 +1744,8 @@ private theorem accept_ack_sync_detail_spec
           ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
       AckProbeAnswer c c' ∧
-      (c.state = .Established → c.send.una.val < ack.val → AckKarnKept c c' ack) := by
+      (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
+        c.send.una.val < ack.val → AckKarnKept c c' ack) := by
     obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
@@ -1916,7 +1917,7 @@ private theorem accept_ack_sync_detail_spec
         rw [establishedRow established] at hold ⊢; exact stageHeld adv full hold),
       (fun established adv => by rw [establishedRow established]; exact stageTimers adv),
       establishedPersist, probeAnswer,
-      (fun established adv => by rw [establishedRow established]; exact stageKept adv)⟩
+      (fun hn1 hnc hnl adv => by rw [ordinaryAfterAckRow hn1 hnc hnl]; exact stageKept adv)⟩
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -2354,8 +2355,8 @@ theorem arrive_ack_with_advancing_timers
 #print axioms arrive_ack_with_advancing_timers
 
 /-- **The Karn marker an advancing ACK does not cover stays active** (RFC 6298 section 3):
-on an ESTABLISHED row with Timestamps off, `arrive_ack_with` answering `Go` for an ACK
-below the timed segment's end leaves an active marker active. -/
+on an ESTABLISHED or CLOSE-WAIT row with Timestamps off, `arrive_ack_with` answering `Go` for
+an ACK below the timed segment's end leaves an active marker active. -/
 theorem arrive_ack_with_karn_kept
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -2372,7 +2373,7 @@ theorem arrive_ack_with_karn_kept
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.rtt).Bounded)
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
-    (result : conn.Conn B E) (established : c.state = .Established)
+    (result : conn.Conn B E) (hstate : c.state = .Established ∨ c.state = .CloseWait)
     (synAcked : c.send.iss.val < c.send.una.val)
     (advancing : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
@@ -2389,7 +2390,8 @@ theorem arrive_ack_with_karn_kept
       change ¬ c.send.max.val < ack.val
       omega
     simp [below, above]
-  have notSynReceived : c.state ≠ .SynReceived := by rw [established]; intro h; cases h
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e
   have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
     rintro ⟨same, _⟩
     rw [same] at synAcked
@@ -2398,12 +2400,16 @@ theorem arrive_ack_with_karn_kept
     iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
-      (Or.inl established) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
+      (by rcases hstate with h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
   subst sameStep sameRow
-  exact kept established advancing
+  exact kept (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e)
+    (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e)
+    (by rcases hstate with h | h <;> rw [h] <;> intro e <;> cases e) advancing
 
 #print axioms arrive_ack_with_karn_kept
 
