@@ -233,8 +233,7 @@ pub const RESETS: usize = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrived {
     /// Not taken: the host holds as many resets as it can, and sends one
-    /// at the next pull; or the segment is for a SYN-SENT row whose SYN has
-    /// not gone yet. The segment is lost, as one lost on the wire.
+    /// at the next pull. The segment is lost, as one lost on the wire.
     Untaken,
     /// Not a segment `rfc/tcp` decodes: dropped.
     Dropped,
@@ -1042,9 +1041,6 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        if self.syn_sent_unsent(at) {
-            return Arrived::Untaken;
-        }
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
                 || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
@@ -1134,22 +1130,6 @@ impl<M: Memory> Tcp<M> {
             self.advice_owed = true;
         }
         closed
-    }
-
-    /// Whether row `at` is in SYN-SENT with its SYN still to go (SND.MAX =
-    /// ISS, the ISS seated or not). An active OPEN issues its SYN before
-    /// SYN-SENT exists (RFC 9293 section 3.10.1), so such a row takes no
-    /// segment; once the SYN has gone the SYN-SENT rules judge them.
-    #[cold]
-    #[inline(never)]
-    fn syn_sent_unsent(&self, at: usize) -> bool {
-        match self.rows.row(at) {
-            Some(row) => {
-                matches!(row.incarnation.state, State::SynSent)
-                    & (row.incarnation.send.max == row.incarnation.send.iss)
-            }
-            None => false,
-        }
     }
 
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
@@ -2826,6 +2806,21 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             )
         }
         State::SynSent => {
+            // A SYN-SENT row whose SYN has not gone yet (SND.MAX = ISS) takes
+            // the segment by RFC 9293 section 3.10.7.3 at once. No ACK is
+            // acceptable there: "If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send
+            // a reset (unless the RST bit is set, if so drop the segment and
+            // return) <SEQ=SEG.ACK><CTL=RST>"; "If the RST bit is set, ...
+            // Otherwise (no ACK), drop the segment and return"; on a SYN,
+            // "RCV.NXT is set to SEG.SEQ+1, IRS is set to SEG.SEQ ...
+            // Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+            // <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and send it"; "If neither of
+            // the SYN or RST bits is set, then drop the segment and return."
+            // The SYN,ACK goes at ISS, so a bare SYN seats the ISS first.
+            if row.syn_unsent() & !has(seg.flags, ACK) & !has(seg.flags, RST) & has(seg.flags, SYN)
+            {
+                seat_syn_iss(row, key, now);
+            }
             let shift = row.incarnation.agreed.receive_shift;
             row.arrive_syn_sent(
                 decoded.options.mss,

@@ -1104,35 +1104,121 @@ fn a_ends() -> Ends {
     }
 }
 
-/// RFC 9293 section 3.10.1: an active OPEN issues its SYN before SYN-SENT
-/// exists. While the SYN is still to go, an arriving SYN or ACK is not
-/// taken; once the SYN has gone, the same SYN is judged by the SYN-SENT
-/// rules.
-#[test]
-fn syn_sent_takes_nothing_before_its_syn_goes() {
+/// A, active from port 10000 to B:80, its SYN not yet gone: SYN-SENT with
+/// SND.MAX = ISS.
+fn unsent() -> Host {
     let mut a = made(1, 65536, 7);
     a.connect(0, a_ends(), 0).unwrap();
-    let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
-    let ack = bytes_of(&B_TO_A, &from_b(5000, 1, F_ACK, Summary::absent()), &[]);
-    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0), Arrived::Untaken);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
-    assert_eq!(a.owed_len, 0, "nothing answered");
     assert_eq!(
         a.rows[0].incarnation.send.max,
         a.rows[0].incarnation.send.iss
     );
-    // The ISS is seated and the SYN held by the layer below: still unsent.
+    a
+}
+
+/// As [`unsent`], with the ISS seated and the SYN held by the layer below
+/// (`Sending::Later`): still SND.MAX = ISS.
+fn deferred() -> Host {
+    let mut a = unsent();
     assert!(a.choose(0).is_some());
     a.deferred_chosen(0);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
-    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
-    a.clear_deferred();
-    let got = drain(&mut a, 0);
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN);
-    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Row(0));
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(
+        a.rows[0].incarnation.send.max,
+        a.rows[0].incarnation.send.iss
+    );
+    a
+}
+
+/// RFC 9293 section 3.10.7.3 for a SYN-SENT row whose SYN has not gone:
+/// "If the RST bit is set, ... If the ACK was acceptable, then signal to
+/// the user "error: connection reset", drop the segment, enter CLOSED
+/// state, delete TCB, and return. Otherwise (no ACK), drop the segment and
+/// return." No ACK is acceptable while nothing was sent.
+#[test]
+fn unsent_syn_sent_drops_a_reset() {
+    for mut a in [unsent(), deferred()] {
+        let rst = bytes_of(&B_TO_A, &from_b(5000, 0, F_RST, Summary::absent()), &[]);
+        assert_eq!(a.take(&B_TO_A, &rst, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        assert_eq!(a.owed_len, 0, "a reset is never answered");
+        let rst_ack = bytes_of(
+            &B_TO_A,
+            &from_b(5000, 1, F_RST | F_ACK, Summary::absent()),
+            &[],
+        );
+        assert_eq!(a.take(&B_TO_A, &rst_ack, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        assert_eq!(a.owed_len, 0, "a reset is never answered");
+        a.clear_deferred();
+        let got = drain(&mut a, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK | F_RST), F_SYN);
+    }
+}
+
+/// RFC 9293 section 3.10.7.3 for a SYN-SENT row whose SYN has not gone:
+/// "If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset (unless the RST bit
+/// is set, if so drop the segment and return) <SEQ=SEG.ACK><CTL=RST>". With
+/// nothing sent no ACK is acceptable; the row stays in SYN-SENT and its SYN
+/// still goes.
+#[test]
+fn unsent_syn_sent_resets_any_ack() {
+    for flags in [F_ACK, F_SYN | F_ACK] {
+        for mut a in [unsent(), deferred()] {
+            let ack = bytes_of(&B_TO_A, &from_b(5000, 777, flags, Summary::absent()), &[]);
+            assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0), Arrived::Row(0));
+            assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+            assert_eq!(a.owed_len, 1, "the reset is owed");
+            a.clear_deferred();
+            let got = drain(&mut a, 0);
+            assert_eq!(got.len(), 2);
+            assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK | F_RST), F_RST);
+            assert_eq!(got[0].0.fields.sequence, 777);
+            assert_eq!(got[1].0.fields.flags & (F_SYN | F_ACK | F_RST), F_SYN);
+        }
+    }
+}
+
+/// RFC 9293 section 3.10.7.3 for a SYN-SENT row whose SYN has not gone, a
+/// bare SYN: "RCV.NXT is set to SEG.SEQ+1, IRS is set to SEG.SEQ. ...
+/// Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+/// <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and send it."
+#[test]
+fn unsent_syn_sent_takes_a_bare_syn_into_syn_received() {
+    for mut a in [unsent(), deferred()] {
+        let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+        assert_eq!(a.owed_len, 0);
+        let iss = a.rows[0].incarnation.send.iss;
+        a.clear_deferred();
+        let got = drain(&mut a, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(
+            got[0].0.fields.flags & (F_SYN | F_ACK | F_RST),
+            F_SYN | F_ACK
+        );
+        assert_eq!(u64::from(got[0].0.fields.sequence), iss & 0xffff_ffff);
+        assert_eq!(got[0].0.fields.acknowledgment, 5001);
+    }
+}
+
+/// RFC 9293 section 3.10.7.3 for a SYN-SENT row whose SYN has not gone:
+/// "If neither of the SYN or RST bits is set, then drop the segment and
+/// return."
+#[test]
+fn unsent_syn_sent_drops_a_plain_segment() {
+    for mut a in [unsent(), deferred()] {
+        let plain = bytes_of(&B_TO_A, &from_b(5000, 0, 0, Summary::absent()), b"hi");
+        assert_eq!(a.take(&B_TO_A, &plain, Syns::Taken, 0), Arrived::Row(0));
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        assert_eq!(a.owed_len, 0);
+        a.clear_deferred();
+        let got = drain(&mut a, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK | F_RST), F_SYN);
+    }
 }
 
 /// Fills the host's owed resets with segments for no connection.
