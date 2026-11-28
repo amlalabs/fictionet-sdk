@@ -384,7 +384,7 @@ theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     apply hfk
     subst hkp
     have hp' : row.incarnation.send.fin = .Sent p := hp
-    rw [hp'] <;> rfl)
+    rw [hp'])
   refine ⟨s.seg.header.seq, ?_, ?_⟩
   · rw [List.mem_eraseDups]
     refine List.mem_filterMap.mpr ⟨((entries inc.log).take i, .sent s n),
