@@ -21,8 +21,8 @@ The readbacks: `advance_una_cold_fast`, `advance_una_inner_fast`,
 `adv_ack_fast_cases` (through the ACK check, ECN-Echo taken or not, with the
 SACK entry check after it), `adv_fast_congestion`. Then `cong_sync` of the
 processed row: `adv_cong_sync_partial`, `adv_cong_sync_full`, and on the
-slice `adv_cong_sync_slice_fast` and `adv_cong_sync_slice_any`, which drops
-the premise that the row was outside fast recovery.
+slice `adv_cong_sync_slice_fast` (`adv_cong_sync_slice_any`, which also
+covers the SACK entry, is in `TcpLayerTopDataGeneralGoAdvCongEntry`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -512,7 +512,8 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
     ∃ (ece : Bool) (beforeEntry afterEntry : conn.Conn B E),
       (ack.val ≤ c.congestion.recover.val → PartialAck c beforeEntry) ∧
       (c.congestion.recover.val < ack.val → FullAck c beforeEntry ack) ∧
-      beforeEntry.send.una = ack ∧ afterEntry.send = beforeEntry.send ∧
+      beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
+      afterEntry.send = beforeEntry.send ∧
       c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
         (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry ece = ok afterEntry ∧
@@ -704,8 +705,10 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
       · rw [← ok_inj h5]; exact s4
     rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
     exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
-  exact ⟨b2 && b3, self3, entered, part3, full3, advanceFrame.2.2, entry.2.1,
-    hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
+  exact ⟨b2 && b3, self3, entered, part3, full3, advanceFrame.2.2,
+    (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_keeps _ _ _ _ _ _ _ _ _ h3).2.2.2.2.2.2.trans
+      hmax2,
+    entry.2.1, hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
 
 #print axioms adv_ack_fast_cases
 
@@ -728,7 +731,7 @@ theorem adv_fast_congestion (lwE : PoolProofs.Lawful eR eM)
     (quiet : c2.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val) :
     (ack.val ≤ c.congestion.recover.val → PartialAck c c2) ∧
       (c.congestion.recover.val < ack.val → FullAck c c2 ack) := by
-  obtain ⟨ece, before, after, part, full, -, -, -, tail, same | ⟨-, entered⟩⟩ :=
+  obtain ⟨ece, before, after, part, full, -, -, -, -, tail, same | ⟨-, entered⟩⟩ :=
     adv_ack_fast_cases lwE hsacked hlim hwfc hest hiu hgo hlift hadv hle hf hcms hsum
   · subst after
     exact ⟨fun h => PartialAck.cc_right (part h) tail, fun h => FullAck.cc_right (full h) tail⟩
@@ -1560,72 +1563,6 @@ theorem adv_cong_sync_slice_fast (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hf quiet hsent hsaved
 
 #print axioms adv_cong_sync_slice_fast
-
-/-- `cong_sync` of the processed row on the ESTABLISHED, accepted, pre-FIN
-slice whose ACK advances SND.UNA to `ack`, in fast recovery or not, with or
-without a previous loss window, for either controller and either ECN
-agreement, with the segment's ECN-Echo taken or not:
-`adv_cong_sync_slice_cc`, `adv_cong_sync_slice_ece` and
-`adv_cong_sync_slice_fast` joined. `quiet`: the ACK check enters no fast
-recovery from the SACK scoreboard (RFC 6675 section 5): the final row is in
-fast recovery only when the row was and the ACK is partial. The fast recovery
-inputs `hsent` and `hsaved` are `adv_cong_sync_slice_fast`'s. -/
-theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hseg : SegRel sg x.seg)
-    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
-    (hack : x.seg.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
-    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hiu : c.send.iss.val < c.send.una.val)
-    (hact : x.d.action = .process)
-    (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
-    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
-    (quiet : c2.congestion.recovery = .Fast →
-      c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val)
-    (hsent : c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val →
-      c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
-    (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
-      (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
-        [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-          c'.congestion.mss.val⟩]))) := by
-  by_cases hF : c.congestion.recovery = .Fast
-  · exact adv_cong_sync_slice_fast lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF
-      (fun h => (quiet h).2) (hsent hF) (hsaved hF)
-  have quiet' : c2.congestion.recovery ≠ .Fast := fun h => hF (quiet h).1
-  by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
-  · exact adv_cong_sync_slice_ece lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF hE.1 hE.2
-      quiet'
-  · refine adv_cong_sync_slice_cc lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF ?_ quiet'
-    cases hk : c.agreed.ecn
-    · exact Or.inl rfl
-    · right
-      cases h2 : x.seg.header.flags.ece
-      · rfl
-      · exact absurd ⟨hk, h2⟩ hE
-
-#print axioms adv_cong_sync_slice_any
 
 end FastCongSlice
 

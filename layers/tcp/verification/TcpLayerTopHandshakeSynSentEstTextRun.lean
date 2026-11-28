@@ -1059,10 +1059,13 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
   exact ⟨hrep, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hn,
     he, by rw [hA], by rw [hA], hmatch⟩
 
-/-- As `synAck_plain_run_rowMatchesInc`, for a `<SYN,ACK>` with URG, text and no
-FIN (RFC 9293 section 3.10.7.4, sixth check: RCV.UP := max(RCV.UP,
+/-- As `synAck_plain_run_rowMatchesInc`, for a `<SYN,ACK>` with URG and no FIN
+or a FIN at or past the window our SYN offered (`finOk`; the FIN is not taken),
+with text or none (RFC 9293 section 3.10.7.4, sixth check: RCV.UP := max(RCV.UP,
 SEG.UP), the user signaled when the urgent data is not yet consumed); the
-segment's urgent field is `hurgw`. -/
+segment's urgent field is `hurgw`. Also: the IRS and RCV.NXT, the text run on
+the row before the text, and the urgent report queued (with SEG.UP - 1 octets
+of urgent data when SEG.UP is at least 2, none otherwise). -/
 theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -1094,8 +1097,10 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hfit : seg.at.val + seg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (rep, after))
     (urgSet : ((seg.flags &&& arrive.URG) != 0#u8) = true)
-    (finClear : ((seg.flags &&& arrive.FIN) != 0#u8) = false)
-    (htext : 0 < seg.text.val) (htext65 : seg.text.val < 65535)
+    (finOk : (((seg.flags &&& arrive.FIN) != 0#u8) = false ∧ x.seg.header.flags.fin = false) ∨
+      (((seg.flags &&& arrive.FIN) != 0#u8) = true ∧ x.seg.header.flags.fin = true ∧
+        min (lwB.view c.recv_buffer.storage).length 65535 ≤ seg.text.val))
+    (htext65 : seg.text.val < 65535)
     -- the log before the `<SYN,ACK>`
     (hnp : NoProc inc.proto)
     (hph : phase inc.agreed inc.proto = .synSent)
@@ -1108,7 +1113,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hurg : x.seg.header.flags.urg = true)
     (hurgw : x.seg.header.urgent.toNat = seg.urgent.val)
-    (hsyn : x.seg.header.flags.syn = true) (hfinx : x.seg.header.flags.fin = false)
+    (hsyn : x.seg.header.flags.syn = true)
     (htaken : x.taken = true) (hq : x.d.queued = [])
     (hdlen : x.seg.data.length = seg.text.val)
     (hdata : ∀ j, j < seg.text.val →
@@ -1129,9 +1134,18 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
         SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cgN rttN kact
           offered ∧
+        irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
         offered.recv.next = nxt ∧ offered.recv.edge.val - nxt.val ≤ 1073741824 ∧
         after.incarnation.congestion = offered.incarnation.congestion ∧
         after.incarnation.rtt = offered.incarnation.rtt ∧
+        arrive.Conn.arrive_text bR bM eR eM offered seg bytes = ok after ∧
+        after.recv.next.val < seq.LIMIT.val ∧
+        (2 ≤ seg.urgent.val →
+          after.reports =
+            { c.reports with
+              urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
+          after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
+        (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
         ((∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
@@ -1151,7 +1165,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     TcpLayerTopHandshakeSynSentEstFacts.synAck_offered_rowFacts bR bM eR eM c mss ws sack seg
       shift ack hst hmax1 good shiftOk hvalid hbnd lifted hheard hagree hmasked hack1 rfl hacked
       hoffered
-  obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, o_rs, -, o_early, o_rbuf, -⟩ :=
+  obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, o_mss, -, o_rs, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bR bM eR eM c mss ws sack seg shift ack
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
@@ -1207,24 +1221,39 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     have h1 := TcpLayerArrive.has_urg seg.flags
     rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
     rw [← ok_inj h1]; exact urgSet
-  have finFlag : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false := by
+  -- No FIN, or a FIN at or past the window (none of it, or the FIN alone, inside).
+  have finNat : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false ∨
+      ((TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true ∧
+        offered.recv.edge.val - offered.recv.next.val ≤ seg.text.val ∧
+        (0 < seg.text.val ∨ offered.recv.edge.val = offered.recv.next.val)) := by
     have h1 := TcpLayerArrive.has_fin seg.flags
     rw [TcpLayerTopHandshakeSynSentTake.has_spec] at h1
-    rw [← ok_inj h1]; exact finClear
+    rcases finOk with ⟨finClear, -⟩ | ⟨finSet, -, finOut⟩
+    · left; rw [← ok_inj h1]; exact finClear
+    · right
+      refine ⟨by rw [← ok_inj h1]; exact finSet, ?_, ?_⟩
+      · rw [hW]
+        have hiff := (TcpLayerTopHandshakeSynSentEstTextNative.synText_window C s seg.text.val
+          hsCases htext65).2
+        exact Nat.le_of_not_lt (fun hlt => (Nat.not_lt.mpr finOut) (hiff.mp hlt))
+      · by_cases ht : 0 < seg.text.val
+        · exact Or.inl ht
+        · right
+          have hle0 : offered.recv.next.val ≤ offered.recv.edge.val := by rw [hnextO]; exact lower
+          omega
   have hbufO : offered.recv_buffer = c.recv_buffer := o_rbuf
   have hlenO : offered.recv_buffer.len.val = 0 := by rw [hbufO, hrbuf0]; rfl
   obtain ⟨hA, hurgv, hconsv, hsigv, htsv, hefv, hnextA, hlenA, -, -, hnewA, hunackA, haoA, hrtA,
-      -⟩ :=
+      -, hrepT, hrepF⟩ :=
     TcpLayerTopHandshakeSynSentEstTextNative.arrive_text_synAck_urg lwB o_st
       (by rw [o_early]; exact hearly0)
       (by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0)
       (by rw [hbufO]; exact hrbuf0)
       (by show offered.incarnation.recv.next.val = _; rw [o_recv]; dsimp only; omega)
-      synFlag urgFlag finFlag (by rw [hbufO]; exact hwf)
+      synFlag urgFlag finNat (by rw [hbufO]; exact hwf)
       (by rw [hW, hbufO, hrbuf0]; show _ ≤ C - 0; omega)
       (by rw [hnextO]; exact lower)
-      (by show offered.incarnation.recv.edge.val < seq.LIMIT.val; rw [hlim]; omega) hfit htext
-      htextRun
+      (by show offered.incarnation.recv.edge.val < seq.LIMIT.val; rw [hlim]; omega) hfit htextRun
   set k := min seg.text.val (offered.recv.edge.val - offered.recv.next.val) with hk_def
   -- The log's reading of the same octets.
   obtain ⟨syn, hlast, hsynwin⟩ := hsynw
@@ -1232,12 +1261,33 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     rw [hk_def, hW, hdlen, hsynwin]
     exact (TcpLayerTopHandshakeSynSentEstTextNative.synText_window C s seg.text.val hsCases
       htext65).1
-  have hpos : receivePositions a' inc.proto x = TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions
-      x.seg.header.seq k := by
-    rw [hkEq]
-    exact TcpLayerTopHandshakeSynSentEstTextRecv.receivePositions_synText hnp hsyn hfinx hlast
-      (by omega)
   have hkle : k ≤ seg.text.val := Nat.min_le_left _ _
+  have hposOff : receivePositions a' inc.proto x =
+      TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions x.seg.header.seq k ∧
+      (x.seg.header.flags.fin &&
+        (TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions x.seg.header.seq k).contains
+          (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false := by
+    rcases finOk with ⟨-, hfinx⟩ | ⟨-, hfinx, finOut⟩
+    · refine ⟨?_, by rw [hfinx]; rfl⟩
+      rw [hkEq]
+      exact TcpLayerTopHandshakeSynSentEstTextRecv.receivePositions_synText hnp hsyn hfinx hlast
+        (by omega)
+    · have hlenx : x.seg.segLen = seg.text.val + 2 := by
+        show x.seg.data.length + (if x.seg.header.flags.syn then 1 else 0) +
+          (if x.seg.header.flags.fin then 1 else 0) = _
+        rw [hdlen, hsyn, hfinx]
+        rfl
+      refine ⟨?_, ?_⟩
+      · rw [hkEq]
+        have hmin : min x.seg.data.length syn.header.window.toNat =
+            min (seg.text.val + 1) syn.header.window.toNat := by
+          rw [hdlen, hsynwin]; omega
+        rw [hmin]
+        exact TcpLayerTopHandshakeSynSentEstTextRecv.receivePositions_synSeg (n := seg.text.val + 1)
+          hnp hlenx hlast (by omega)
+      · rw [hfinx, Bool.true_and, TcpLayerTopHandshakeSynSentEstTextRecv.finPosition_synText hlenx]
+        exact TcpLayerTopHandshakeSynSentEstTextRecv.contains_synTextPositions_end _ hkle (by omega)
+  obtain ⟨hpos, hnofin⟩ := hposOff
   -- The kept FIN marker stays FAR, above the edge.
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
@@ -1307,15 +1357,45 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     omega
   have hconsA : after.recv_cold.consumed.val = irs.val + 1 := by
     rw [hconsv, hnextO, hnxtv]
-  refine ⟨rfl, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hnextO,
+  -- The urgent report: `note_urgent` signals when SEG.UP passes RCV.NXT = SEG.SEQ + 1.
+  have hrepO : offered.reports = c.reports := hf.reports
+  rw [hupval, hsigO, hurgO, hnextOv, hrepO] at hrepT hrepF
+  have hrepA : (2 ≤ seg.urgent.val →
+        after.reports =
+          { c.reports with
+            urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
+        after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
+      (seg.urgent.val < 2 → after.reports = c.reports) := by
+    constructor
+    · intro h2
+      obtain ⟨r1, r2⟩ := hrepT (by
+        simp only [Bool.not_false, Bool.true_or, Bool.and_true, decide_eq_true_eq]
+        omega)
+      refine ⟨r1, ?_⟩
+      rw [r2]
+      omega
+    · intro h2
+      exact hrepF (by
+        simp only [Bool.not_false, Bool.true_or, Bool.and_true, decide_eq_false_iff_not]
+        omega)
+  have hsmss : smss.val ≤ 1460 := by
+    rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
+    exact o_mss
+  have hnextLim : after.recv.next.val < seq.LIMIT.val := by
+    rw [hnextA, hlim]
+    have hkle' : min seg.text.val (offered.recv.edge.val - offered.recv.next.val) ≤ seg.text.val :=
+      Nat.min_le_left _ _
+    omega
+  refine ⟨rfl, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv,
+    hnxtv, hnextO,
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
-    by rw [hA], by rw [hA], fun hnine => ?_⟩
+    by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2, hsmss, fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
     hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv hA hrtA htsv hefv hupv hurgA
     hsigA hconsA
     (by rw [hnextA, hnextO]) hlenA hnewA
-    hun1 hackt (haoA o_ackow) hkf hnp hph hfin0 hrs hsa0 hact hackf hsyn hfinx htaken hq
+    hun1 hackt (haoA o_ackow) hkf hnp hph hfin0 hrs hsa0 hact hackf hsyn hnofin htaken hq
     hpos (by omega) (by omega) (by omega)
     (fun j hj => hdata j (by omega)) hackw hseqw hw hwin hv hest hnoOwed hnine
 
