@@ -759,6 +759,15 @@ private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
     segSpec.isInitialSyn = true :=
   reopenTwScope_flags_facts (Bool.and_eq_true_iff.mp hcan).1 hfl
 
+/-- A reset segment cannot reopen a TIME-WAIT row. -/
+theorem reopenTwScope_false_of_rst {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg)
+    (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) : reopenTwScope row seg = false := by
+  have bit := TcpLayerArrive.has_rst seg.flags
+  rw [arrive_has_spec] at bit
+  have flag : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = true :=
+    (Result.ok_injective bit).symm.trans rst
+  simp [reopenTwScope, TcpLayerTier1.timeWaitSynScope, flag]
+
 /-- The native reset in reply to an eligible SYN acknowledges its complete
 sequence-space length. -/
 theorem reopen_reset_ack {B E : Type} {row : conn.Conn B E}
@@ -1974,7 +1983,7 @@ theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
   exact reopen_recvOk_old reads active state wire options sequence flags timestamps admitted localHost
     .replyRst (.inl ⟨fresh, .inr ⟨reopen_noSendRoom options timestamps zero, rfl⟩⟩)
 
-theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1991,7 +2000,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (hcan_all : ∀ decoded seg, ReopenInput mem s b i decoded seg →
       canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -3194,7 +3203,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl hlt_t)
         · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
   -- Assemble `ArriveObl` (`.below` left disjunct!)
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨es, hrel', ?_, honTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  refine ⟨s', es, harr, hrel', ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,
@@ -3202,30 +3211,40 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
   show t' = (tcpHostForm config.receive_bytes key).clock l now
   rw [← hnow1_clk]; exact ht'.symm
 
-/-- Dispatch a live TIME-WAIT arrival using the actual decoded reopen eligibility,
-SYN freshness, and effective MSS for that datagram. -/
-theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (target : TargetsRow mem s b i row hasFin) (timeWait : row.state = .TimeWait)
-    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
-    (notUserTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
     (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
-    (stay : (∀ decoded seg, ReopenInput mem s b i decoded seg → reopenTwScope row seg = false) →
-      ArriveObl mem laws config key s l h now b)
+    (hcan_all : ∀ decoded seg, ReopenInput mem s b i decoded seg →
+      canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_phase3_reopen_taken mem laws config key now b hrel htarg htw hnot_tw
+    hnot_ut retransmitUnarmed offerRead hcan_all).toArriveObl
+
+/-- Select the live TIME-WAIT arm from the decoded reopen guard, SYN freshness
+and effective send room. -/
+theorem timeWait_reopen_cases {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {P : Prop}
+    (target : TargetsRow mem s b i row hasFin)
+    (stay : (∀ decoded seg, ReopenInput mem s b i decoded seg → reopenTwScope row seg = false) → P)
     (stale : (∀ decoded seg, ReopenInput mem s b i decoded seg →
-        reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false) →
-      ArriveObl mem laws config key s l h now b)
+        reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false) → P)
     (noRoom : (∀ decoded seg, ReopenInput mem s b i decoded seg →
-        canReopenTw row seg = true ∧ reopenSendRoom row decoded seg = 0) →
-      ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+        canReopenTw row seg = true ∧ reopenSendRoom row decoded seg = 0) → P)
+    (reopen : (∀ decoded seg, ReopenInput mem s b i decoded seg →
+        canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) → P) : P := by
   have witness := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, _, arrival, addr, network, octets,
     decode, _, _, _, _, _⟩ := witness
@@ -3261,8 +3280,7 @@ theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
         intro otherDecoded otherSeg other
         obtain ⟨rfl, rfl⟩ := sameInput otherDecoded otherSeg other
         exact ⟨can, room⟩
-      · refine arrive_phase3_reopen mem laws config key now b rel target timeWait notDue notUserTimeout
-          retransmitUnarmed offerRead ?_
+      · apply reopen
         intro otherDecoded otherSeg other
         obtain ⟨rfl, rfl⟩ := sameInput otherDecoded otherSeg other
         exact ⟨can, Nat.pos_of_ne_zero room⟩
@@ -3270,6 +3288,34 @@ theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
     intro otherDecoded otherSeg other
     obtain ⟨_, rfl⟩ := sameInput otherDecoded otherSeg other
     exact Bool.eq_false_iff.mpr scope
+
+/-- Dispatch a live TIME-WAIT arrival using the actual decoded reopen eligibility,
+SYN freshness, and effective MSS for that datagram. -/
+theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (target : TargetsRow mem s b i row hasFin) (timeWait : row.state = .TimeWait)
+    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (notUserTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (stay : (∀ decoded seg, ReopenInput mem s b i decoded seg → reopenTwScope row seg = false) →
+      ArriveObl mem laws config key s l h now b)
+    (stale : (∀ decoded seg, ReopenInput mem s b i decoded seg →
+        reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false) →
+      ArriveObl mem laws config key s l h now b)
+    (noRoom : (∀ decoded seg, ReopenInput mem s b i decoded seg →
+        canReopenTw row seg = true ∧ reopenSendRoom row decoded seg = 0) →
+      ArriveObl mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  exact timeWait_reopen_cases target stay stale noRoom
+    (arrive_phase3_reopen mem laws config key now b rel target timeWait notDue notUserTimeout
+      retransmitUnarmed offerRead)
 
 #print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen
 #print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay
