@@ -2216,14 +2216,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let whole = if takes_text & (seg.text > 0) {
             if self.receive_window() > 0 {
-                let before = self.incarnation.recv.next;
-                let whole = self.take_text(seg, bytes, text_pos);
-                if matches!(self.incarnation.state, State::FinWait2)
-                    & (self.incarnation.recv.next > before)
-                {
-                    self.arm_fin_wait_2();
-                }
-                whole
+                self.take_text(seg, bytes, text_pos)
             } else {
                 false
             }

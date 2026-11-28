@@ -650,41 +650,51 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
     assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
 }
 
-/// In FIN-WAIT-2 the peer keeps sending text, which A still receives: the
-/// 60 s run again from each segment that brings new text, so A is deleted
-/// only once the peer has been silent for 60 s.
+/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which A still
+/// receives and the application reads. The 60 s deadline runs from the
+/// entry to FIN-WAIT-2 and new text does not restart it: a peer that
+/// trickles text cannot hold the slot, and A is deleted 60 s after it
+/// entered FIN-WAIT-2, silently (no reset).
 #[test]
-fn fin_wait_2_peer_sending_text_stays_open() {
+fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].close().unwrap();
     let stop = w.run(w.now + 100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
-    let mut last = 0;
-    for _ in 0..10 {
-        let at = w.now + 40_000;
+    let entered = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let mut heard = 0;
+    for _ in 0..4 {
+        let at = w.now + 59_000;
         let stop = w.run(at, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-        assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
-        w.b.rows[0].send(&[5; 100]).unwrap();
+        if w.a.rows[0].incarnation.state != State::FinWait2 {
+            break;
+        }
+        w.b.rows[0].send(&[5; 1]).unwrap();
         let stop = w.run(w.now + 100, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
         let got = w.a.rows[0].receive_queue();
+        heard += got;
         w.a.rows[0].consume(got);
-        last = w
-            .delivered
-            .iter()
-            .filter(|d| d.1 == Dir::BtoA && d.3 > 0)
-            .map(|d| d.0)
-            .max()
-            .unwrap();
     }
-    let stop = w.run(last + 60_000 - 1, &mut never);
-    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
-    let stop = w.run(last + 3_600_000, &mut never);
+    assert!(heard > 0, "A took the first octet in FIN-WAIT-2");
+    let stop = w.run(entered + 3_600_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
 }
 
 // ---------------------------------------------------------------------------
@@ -1398,6 +1408,11 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     w.b.rows[0].close().unwrap();
     let t_close = w.now;
     for _ in 0..240 {
+        // Once B's FIN went, B reaches FIN-WAIT-2, whose deadline new text
+        // does not restart: A's stream stops there.
+        if w.sent(Dir::BtoA).any(|s| s.t >= t_close && s.fin()) {
+            break;
+        }
         w.a.rows[0].send(&[3; 10]).unwrap();
         let q = w.b.rows[0].receive_queue();
         w.b.rows[0].consume(q);

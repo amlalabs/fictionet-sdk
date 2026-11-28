@@ -848,8 +848,9 @@ pub struct Settings {
     /// Unanswered keep-alives after which the connection is deleted, with
     /// no user timeout (Linux `tcp_keepalive_probes`).
     pub keep_alive_probes: u8,
-    /// How long FIN-WAIT-2 waits for the peer's FIN or new text, in
-    /// milliseconds, or `FAR` for ever (Linux `tcp_fin_timeout`).
+    /// How long FIN-WAIT-2 waits for the peer's FIN, in milliseconds, from
+    /// the entry to FIN-WAIT-2 (Linux `tcp_fin_timeout`; at most
+    /// `TCP_FIN_TIMEOUT_MAX_MS`). New text does not restart it.
     pub fin_timeout_ms: u64,
     /// Whether asynchronous error reports are enabled.
     pub reports: ReportSwitch,
