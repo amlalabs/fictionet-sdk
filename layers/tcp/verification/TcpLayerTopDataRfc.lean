@@ -1064,6 +1064,13 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+    | abandoned n =>
+      obtain ⟨j, x, m, hresp, hj, hact, hrstq, hposq, hleq⟩ := hsound
+      have hji := lt_of_inResponse hresp
+      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact, hrstq,
+        by rw [take_snoc_of_le (by omega)]; exact hposq,
+        by rw [take_snoc_of_le (by omega)]; exact hleq⟩
   -- Timestamp offers, challenge limits and the opening ISN
   · refine ⟨?_, hTsOffer.2.1.snoc_nonReceive (isDataUserEntry_not_received he),
       hTsOffer.2.2.snoc_nonSend (isDataUserEntry_not_sent he)⟩

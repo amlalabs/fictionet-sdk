@@ -563,7 +563,11 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         (∃ j te, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.timerExpired te) ∧
           userTimeoutExpiredAt a (tr.take j) te = true) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
-          userTimeoutExpiredAt a (tr.take j) tc = true)) :
+          userTimeoutExpiredAt a (tr.take j) tc = true)
+      | .abandoned n =>
+        ∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .toListen ∧ x.seg.header.flags.rst = true ∧
+          0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
@@ -1397,6 +1401,13 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
           exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
             by rw [getElem?_snoc_lt (by omega)]; exact hj,
             by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+      | abandoned n =>
+        obtain ⟨j, x, m, hresp, hj, hact, hrstq, hposq, hleq⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact, hrstq,
+          by rw [take_snoc_of_le (by omega)]; exact hposq,
+          by rw [take_snoc_of_le (by omega)]; exact hleq⟩
     · by_cases heqi : i = tr.length
       · subst heqi; simp at hi
         have hs := hrep_sound t r hi
@@ -1454,6 +1465,13 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
           · have hji := lt_of_inResponse hresp
             exact Or.inr ⟨j, tc, hresp, by rw [getElem?_snoc_lt hji]; exact hj,
               by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hexp⟩
+        | abandoned n =>
+          obtain ⟨j, x, m, hresp, hj, hact, hrstq, hposq, hleq⟩ := hs
+          have hji := lt_of_inResponse hresp
+          exact ⟨j, x, m, hresp,
+            by rw [getElem?_snoc_lt hji]; exact hj, hact, hrstq,
+            by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hposq,
+            by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hleq⟩
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   · exact timestampOfferOk_snoc (fun x m h => (nwr_ne_sent he x m h).elim)

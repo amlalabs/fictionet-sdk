@@ -2651,6 +2651,7 @@ theorem listen_zero_mss_readback {B E : Type}
     (passive : accepted.incarnation.opened = .Passive)
     (ordinary : accepted.reopen.from_tw = false)
     (zero : accepted.agreed.send_mss = 0#u64)
+    (emptySend : accepted.send_buffer.len = 0#usize)
     (replyRun : arrive.reset_for seg = ok reply) :
     ∃ final : conn.Conn B E,
       listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) ∧
@@ -2682,7 +2683,15 @@ theorem listen_zero_mss_readback {B E : Type}
     simp only [stampedState, TcpLayerTier1.reopen_has_saved_eq, stampedOrdinary,
       bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       stampedPassive, sameState]
-    rw [returned, bind_ok, refreshed, bind_ok]
+    have stampedEmpty : stamped.send_buffer.len = 0#usize := emptySend
+    have noQueue : ¬ (UScalar.cast .U64 stamped.send_buffer.len > 0#u64) := by
+      have hv : (UScalar.cast .U64 stamped.send_buffer.len).val = 0 := by
+        rw [UScalar.cast_val_eq, stampedEmpty]; simp
+      intro hgt
+      scalar_tac
+    rw [returned]
+    simp only [lift, bind_ok, noQueue, ↓reduceIte]
+    rw [refreshed, bind_ok]
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
     rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 rst ack syn,
       timestampOffset, bind_ok, acceptedRun, bind_ok]

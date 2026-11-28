@@ -2638,7 +2638,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     have hinj := tcpNameId_inj heq
     exact hji (congrArg fictionet_interface_streams.tcp.TcpName.row hinj)
   have hrow'_pend : rowPendingReports row' = rowPendingReports row := by
-    simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem, hpres.reports_icmp, hpres.reports_r1]
+    simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem, hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
     exact
       { key_eq := hf_k.trans hRel.clock_inv.key_eq
@@ -3335,7 +3335,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     simp [slotRecordId, hpres.generation]
   have hrow'_pend : rowPendingReports row' = rowPendingReports row := by
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hwf.reports_urg_rem,
-      hpres.reports_icmp, hpres.reports_r1]
+      hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hwf_i := hrows.slot_wf nm.row row hslot
   have hrm_row'_mpr : ∀ inc,

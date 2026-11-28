@@ -45,6 +45,8 @@ def tcp_report_of
     ok fictionet_interface_streams.tcp.TcpReport.ExcessiveRetransmission
   | conn.Report.Urgent remaining =>
     ok (fictionet_interface_streams.tcp.TcpReport.Urgent remaining)
+  | conn.Report.Abandoned octets =>
+    ok (fictionet_interface_streams.tcp.TcpReport.Abandoned octets)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull_report]: loop 0:
     Source: 'layers/tcp/src/lib.rs'

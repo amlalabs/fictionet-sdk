@@ -3066,12 +3066,18 @@ theorem take_listener_zero_mss_with_room
     TcpLayerDispatch.reset_for_spec sg wire sequence flags text textBound
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
+  have acceptedEmpty : accepted.send_buffer.len = 0#usize := by
+    obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws)
+      atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+    rw [acceptedRun] at run'
+    cases run'
+    exact facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
       rstBit ackBit synBit offsetRun acceptedRun acceptedState (opened.trans passive)
-      (by rw [reopen]; exact ordinary) zero resetRun
+      (by rw [reopen]; exact ordinary) zero acceptedEmpty resetRun
   have step :
       arrive_row_with bR bM eR eM row clocked.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.ResetAck ack, listener) := by

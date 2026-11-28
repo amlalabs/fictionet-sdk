@@ -3536,6 +3536,13 @@ theorem endpointTraceUntimed_snoc_closed_normal
       · have hji := lt_of_inResponse hir
         exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega)]⟩
+    | abandoned n =>
+      obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+      have hji := lt_of_inResponse hir
+      exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+        by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+        by rwa [take_snoc_le tr e (by omega)],
+        by rwa [take_snoc_le tr e (by omega)]⟩
   · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
   · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [e] at h)
   · exact hIsn.snoc_nonSend (fun _ _ h => by simp [e] at h)
@@ -4220,6 +4227,13 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           · have hji := lt_of_inResponse hir
             exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr1 rpt (by omega)], by rwa [getElem?_snoc_lt (by omega)],
               by rwa [take_snoc_le tr1 rpt (by omega)]⟩
+        | abandoned n =>
+          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+          have hji := lt_of_inResponse hir
+          exact ⟨j, x, m, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
+            by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+            by rwa [take_snoc_le tr1 rpt (by omega)],
+            by rwa [take_snoc_le tr1 rpt (by omega)]⟩
       · have hieq : i = tr1.length := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr2] at this; omega
         subst hieq
@@ -5649,6 +5663,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         · have hji := lt_of_inResponse hir
           exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
+      | abandoned n =>
+        obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+        have hji := lt_of_inResponse hir
+        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+          by rwa [take_snoc_le tr e (by omega)],
+          by rwa [take_snoc_le tr e (by omega)]⟩
     · refine timestampOfferOk_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
       cases h
       show tx.seg.isSynAck = false

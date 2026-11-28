@@ -1971,7 +1971,8 @@ private theorem take_report_some_of_pending {B E : Type}
   unfold conn.Conn.take_report conn.Conn.refresh_has_report at ht
   cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
     cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
-    simp [hp, hc, hu, hi, hr, conn.IcmpReport.NONE, rowPendingReports] at hne ht
+    by_cases ha : 0 < row.reports.abandoned.val <;>
+    simp [hp, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, rowPendingReports] at hne ht
 
 private theorem pull_report_loop_nothing_no_pending
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :

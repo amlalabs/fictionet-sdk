@@ -971,6 +971,13 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       · have hji := lt_of_inResponse' hir
         exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr _ (by omega)],
           by rwa [getElem?_snoc_lt (by omega)], by rwa [take_snoc_le tr _ (by omega)]⟩
+    | abandoned n =>
+      obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+      have hji := lt_of_inResponse' hir
+      exact ⟨j, x, m, by rwa [inResponse_snoc_le tr _ (by omega)],
+        by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+        by rwa [take_snoc_le tr _ (by omega)],
+        by rwa [take_snoc_le tr _ (by omega)]⟩
   · refine timestampOfferOk_snoc (fun x m h => ?_) (fun _ _ h => by cases h) hTsOffer
     obtain ⟨rfl, _⟩ := Entry.sent.inj h
     simp [Segment.isSynAck, hsyn]
@@ -1881,6 +1888,13 @@ private theorem endpoint_snoc_close_early_core
         · have hji := lt_of_inResponse' hir
           exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩
+      | abandoned n =>
+        obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+        have hji := lt_of_inResponse' hir
+        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rwa [getElem?_snoc_lt (by omega)], hact, hrstq,
+          by rwa [take_snoc_le tr e (by omega)],
+          by rwa [take_snoc_le tr e (by omega)]⟩
     · have hieq : i = tr.length := by
         have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
       subst hieq

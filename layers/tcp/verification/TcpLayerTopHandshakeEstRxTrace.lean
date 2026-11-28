@@ -1151,6 +1151,13 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           · have hji := lt_of_inResponse hir
             exact Or.inr ⟨j, tc, by rwa [inResponse_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt (by omega)], by rwa [take_append_le tr suf (by omega)]⟩
+        | abandoned n =>
+          obtain ⟨j, x, m, hir, hj, hact, hrstq, hposq, hleq⟩ := hrs
+          have hji := lt_of_inResponse hir
+          exact ⟨j, x, m, by rwa [inResponse_append_le tr suf (by omega)],
+            by rwa [getElem?_append_lt (by omega)], hact, hrstq,
+            by rwa [take_append_le tr suf (by omega)],
+            by rwa [take_append_le tr suf (by omega)]⟩
       · rw [List.getElem?_append_right (by omega)] at hi
         cases hurg_eq : urg with
         | none =>
