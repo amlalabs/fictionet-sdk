@@ -2978,8 +2978,9 @@ theorem deferredOriginRowInv_host_open_active
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := rowFacts
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj heq0)
-  obtain ⟨hfhr, _, _, _, _, _, _, _, _⟩ :=
-    TcpLayerTopRowsInvPlusHost.open_active_records_fields bR bM eR eM lwB row row0 ends eff hcl href hoa
+  have hfhr :=
+    (TcpLayerTopRowsInvPlusHost.open_active_records_fields bR bM eR eM lwB row row0 ends eff
+      hcl href hoa).2.1
   have hret_far : row0.timers.retransmit = seq.FAR := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htm, _, _, _, _, _, _, _, _,
