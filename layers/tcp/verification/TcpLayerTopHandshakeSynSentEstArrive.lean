@@ -166,6 +166,7 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   contains : RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.incarnation.rtt).estimate
     (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate
   bytes_zero : ∀ t, bytesSent inc.proto t = 0
+  stamps_off : row.agreed.stamps = .Off
 
 /-- Named: `SynSentFacts` of every quiet SYN-SENT row whose SYN was sent,
 against its record's last log. -/
@@ -515,7 +516,7 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
-      contains := fx.contains, bytes_zero := fx.bytes_zero }
+      contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
