@@ -117,6 +117,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
       TcpLayerTopRowRecovery.KarnBefore row' inc')
     (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
+    (karnAfter : TcpLayerTopRowRecovery.KarnAfter row inc →
+      TcpLayerTopRowRecovery.KarnAfter row' inc')
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (board : TcpLayerSackInv.boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
       TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
@@ -151,6 +153,7 @@ theorem rowRecords_of_append {Bf Rn : Type}
       karnBefore rtoEst
       (fun old => TcpLayerTopRowRecovery.lastSendLe_of_same old (fun four => state ▸ four) lastSend
         (by rw [log]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
+      karnAfter
   · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
       agreed es log mono (fun _ => synSent)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold state probeSeen answered effProbes)
@@ -232,6 +235,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       (by rw [agreed, log,
         (TcpLayerTopDataUserHelpers.retrans_rto_snoc_dataUser tcpEndpointConfig.rto inc.agreed
           (entries inc.log) he).2.2.2.1]))
+    (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun four => state ▸ four)
+      (by rw [agreedRow]) karn (by rw [send]) (by rw [send]) agreed log (not_sent_of_dataUser he))
     lastSend (by rw [sacked]) agreed log quiet
     (fun x hx => by
       rw [List.mem_singleton] at hx
@@ -250,7 +255,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
 
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
