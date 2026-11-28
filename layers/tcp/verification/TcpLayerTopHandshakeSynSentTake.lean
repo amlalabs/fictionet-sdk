@@ -10,9 +10,8 @@ for the host functions a segment for a `SynSent` row runs through:
   `SynSent` slot (RFC 9293 section 3.10.7.3, the unacceptable-ACK reset).
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
 * `arrive_row_with_synSent_spec`: `arrive_row_with` on a `SynSent` row whose
-  clock is already `now` and whose timers are not due runs
-  `arrive.Conn.arrive_syn_sent` (a row whose SYN is still unsent never gets
-  here: `Tcp.take_general` leaves its segments untaken).
+  SYN has gone, whose clock is already `now`, and whose timers are not due
+  runs `arrive.Conn.arrive_syn_sent` directly.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -84,11 +83,18 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
     (hnow : row.now = now)
     (hwake : seq.reached row.timers.wake now = ok false)
-    (hst : row.state = .SynSent) :
+    (hst : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
       arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift := by
+  have nonzero : row.send.max ≠ row.send.iss := by
+    intro same
+    rw [same] at sent
+    exact Nat.lt_irrefl _ sent
+  have sentRun : user.Conn.syn_unsent bR bM eR eM row = ok false := by
+    rw [syn_unsent_synSent_spec bR bM eR eM row hst]
+    cases row.incarnation.isn <;> simp [nonzero]
   cases row
   cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
@@ -98,6 +104,8 @@ theorem arrive_row_with_synSent_spec {B E : Type}
   simp only [hng, ↓reduceIte, bind_ok]
   rw [hwake, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  rw [sentRun, bind_ok]
+  simp only [has_spec, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## `arrive.Conn.arrive_syn_sent`: the branches that keep the row (RFC 9293 section 3.10.7.3) -/
 
