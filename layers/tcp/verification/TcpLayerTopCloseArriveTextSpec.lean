@@ -3364,7 +3364,7 @@ theorem hold_fin_mask (c c' : conn.Conn B E) (at_ : U64)
     (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
     (ColdMaskSound c → ColdMaskSound c') ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨rows, n, rfl, positive, within⟩ |
+  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨tbl, n, rfl, positive, within⟩ |
     ⟨n, mask, refreshed, -, -⟩
   · exact ⟨id, rfl⟩
   · have cPositive : 0 < c.early.len.val := Nat.lt_of_lt_of_le positive within
@@ -3881,7 +3881,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         replace hcms3 := hcms3 h2_cms
         have old := TcpLayerSackInv.runsInv_to_sliceRunsOk hear2
         rcases hcases3 with ⟨e, -⟩ |
-          ⟨-, -, -, index, run, hidx, hget, hend, -, ⟨hstart, rows, n, hn, hview, e⟩ | ⟨-, _, -, e⟩⟩
+          ⟨-, -, -, index, run, hidx, hget, hend, -, ⟨hstart, tbl, n, hn, hview, e⟩ | ⟨-, _, -, e⟩⟩
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
             by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact h2_cms, by rw [e]; exact h2_def,
             by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf], by rw [e]; exact h2_ecap,
@@ -3889,11 +3889,11 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
             by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, hcms3, hdef3.trans h2_def,
             by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf],
-            by rw [e]; show (lwE.view rows).val.length = _; rw [hview, List.length_set]; exact h2_ecap,
+            by rw [e]; show (lwE.view tbl).val.length = _; rw [hview, List.length_set]; exact h2_ecap,
             by rw [e, h2_sk], by rw [e]; exact h2_ed, ?_⟩
           rw [e]
           refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
-          show TcpLayerSackInv.SliceRunsOk (lwE.view rows).val n.val _ _
+          show TcpLayerSackInv.SliceRunsOk (lwE.view tbl).val n.val _ _
           rw [hview, hn]
           exact TcpLayerTopDataRunsMem.sliceRunsOk_cut old index.val run i2 hidx hget hstart hend
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],

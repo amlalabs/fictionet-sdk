@@ -728,12 +728,12 @@ def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ ed
         at_ ≤ run.end.val ∧
         (∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
           ((lwE.view c0.early.rows).val[k]'h).end.val < at_) ∧
-        ((run.start.val < at_ ∧ ∃ (fin : U64) (rows : E) (n : Usize), fin.val = at_ ∧
+        ((run.start.val < at_ ∧ ∃ (fin : U64) (tbl : E) (n : Usize), fin.val = at_ ∧
             n.val = index.val + 1 ∧
-            (lwE.view rows).val =
+            (lwE.view tbl).val =
               (lwE.view c0.early.rows).val.set index.val { run with «end» := fin } ∧
             c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-              early.rows := rows, early.len := n }) ∨
+              early.rows := tbl, early.len := n }) ∨
           (at_ ≤ run.start.val ∧ ∃ mask : U8,
             conn.Conn.refresh_cold_mask iR iM eR eM
               { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR,
@@ -808,7 +808,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
     · rw [hstep, hhold, bind_ok]
       exact limitStep_ok iR iM eR eM final hlimF
     rcases hcases with ⟨rfl, reason⟩ |
-      ⟨hlo, hhi, -, index, run, hidx, hget, hend, hbefore, ⟨hstart, rows, n, hn, hview, rfl⟩ |
+      ⟨hlo, hhi, -, index, run, hidx, hget, hend, hbefore, ⟨hstart, tbl, n, hn, hview, rfl⟩ |
         ⟨hstart, mask, hrefresh, rfl⟩⟩
     · refine Or.inl ⟨rfl, ?_⟩
       rcases reason with low | high | ⟨kept1, kept2⟩ | absent
@@ -832,7 +832,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
       have hhi' : fin.val < c0.recv.edge.val := hhi
       refine Or.inr ⟨by omega, by omega, index, run, hidx, hget, by omega,
         fun k h hk => by rw [← hfinv]; exact hbefore k h hk,
-        Or.inl ⟨by omega, fin, rows, n, hfinv, hn, hview, rfl⟩⟩
+        Or.inl ⟨by omega, fin, tbl, n, hfinv, hn, hview, rfl⟩⟩
     · have hlo' : c0.recv.next.val < fin.val := hlo
       have hhi' : fin.val < c0.recv.edge.val := hhi
       refine Or.inr ⟨by omega, by omega, index, run, hidx, hget, by omega,

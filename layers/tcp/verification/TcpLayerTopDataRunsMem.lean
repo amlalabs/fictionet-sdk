@@ -585,23 +585,23 @@ theorem hold_fin_changes_backed_board {B E : Type}
   rw [run] at run'
   obtain rfl := ok_inj run'
   rcases cases with ⟨same, -⟩ |
-    ⟨-, -, -, index, held, hidx, -, -, -, ⟨-, rows, n, hn, hview, rfl⟩ | ⟨-, _, -, rfl⟩⟩
+    ⟨-, -, -, index, held, hidx, -, -, -, ⟨-, tbl, n, hn, hview, rfl⟩ | ⟨-, _, -, rfl⟩⟩
   · exact (changed same).elim
   · left
     have hlen : index.val < (lwE.view c.early.rows).length := by omega
-    have short : n.val ≤ (lwE.view rows).length := by
-      show n.val ≤ (lwE.view rows).val.length
+    have short : n.val ≤ (lwE.view tbl).length := by
+      show n.val ≤ (lwE.view tbl).val.length
       rw [hview, List.length_set]
       omega
-    have length : (boardOf (lwE.view rows) n).length = n.val := by
+    have length : (boardOf (lwE.view tbl) n).length = n.val := by
       simp [boardOf, Nat.min_eq_left short]
-    have valid : index.val < (boardOf (lwE.view rows) n).length := by rw [length]; omega
-    have entry : (lwE.view rows).val[index.val]? = some { held with «end» := at_ } := by
+    have valid : index.val < (boardOf (lwE.view tbl) n).length := by rw [length]; omega
+    have entry : (lwE.view tbl).val[index.val]? = some { held with «end» := at_ } := by
       rw [hview]
       exact List.getElem?_set_self hlen
     obtain ⟨_, entry'⟩ := List.getElem?_eq_some_iff.mp entry
     refine ⟨rfl, index.val, valid, by rw [length, hn], ?_⟩
-    change ((boardOf (lwE.view rows) n)[index.val]'valid).2 = at_.val
+    change ((boardOf (lwE.view tbl) n)[index.val]'valid).2 = at_.val
     simp only [boardOf, List.getElem_map, List.getElem_take]
     rw [entry']
   · exact Or.inr ⟨rfl, rfl, hidx⟩
