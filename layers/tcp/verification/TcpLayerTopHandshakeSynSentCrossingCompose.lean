@@ -1133,20 +1133,32 @@ theorem resentSync_crossing {B E : Type} {row after : conn.Conn B E} {inc : Inc 
     (noAck : acksNew a inc.proto x = false) :
     TcpLayerTopRowRecovery.ResentSync after (crossingInc inc a x more) := by
   let prior : Inc Msg := { inc with agreed := a }
+  have priorLog : entries prior.log = entries inc.log := rfl
+  have priorAgreed : prior.agreed = a := rfl
+  have sendState : sndState a inc.proto = sndState inc.agreed inc.proto :=
+    TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed inc.proto noProc
+  have sameOutstanding (y : UInt32) :
+      outstanding (sndState a inc.proto) y = outstanding (sndState inc.agreed inc.proto) y :=
+    congrArg (fun state => outstanding state y) sendState
+  have nextOutstanding (y : UInt32) :
+      outstanding (sndState a (inc.proto ++ [.received x])) y =
+        outstanding (sndState a inc.proto) y :=
+    (hout y).trans (sameOutstanding y).symm
   have hprior : TcpLayerTopRowRecovery.ResentSync row prior :=
     h.of_same id rfl rfl rfl rfl rfl
       (fun y => timerResentPosition_noProc a inc.agreed (entries inc.log) noProc y)
-      (fun y => by
-        show outstanding (sndState a inc.proto) y = _
-        rw [TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc])
-  exact hprior.received_same (es := []) (fun _ => four) iss una smax resentEnd recovery rfl
-    (by rw [crossingInc_entries, List.append_nil]) (fun _ => by rw [List.append_nil])
-    (by rw [List.append_nil])
-    (fun y => by
-      show outstanding (sndState a (inc.proto ++ [.received x])) y =
-        outstanding (sndState a inc.proto) y
-      rw [hout, TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc])
-    noAck
+      sameOutstanding
+  refine hprior.received_same (inc' := crossingInc inc a x more) (x := x) (m := more)
+    (es := []) (fun _ => four) iss una smax resentEnd recovery rfl ?_ ?_ ?_ ?_ ?_
+  · rw [crossingInc_entries, List.append_nil, priorLog]
+  · intro y
+    rw [List.append_nil]
+  · rw [List.append_nil]
+  · intro y
+    rw [priorAgreed, priorLog]
+    exact nextOutstanding y
+  · rw [priorAgreed, priorLog]
+    exact noAck
 
 /-- The recovery state across a crossing `<SYN>`: timeout recovery exactly when
 the SYN-SENT row was in it. -/
@@ -1821,14 +1833,14 @@ theorem selected_crossing_recovery {B E : Type}
         (by
           show after.incarnation.send.iss.val ≤ after.incarnation.send.una.val
           rw [una, issAfter]; exact Nat.le_of_eq (congrArg UScalar.val unaIss).symm)
-      resent_sync := resentSync_crossing old four noProc issAfter una maximum
+      resent_sync := resentSync_crossing old.resent_sync four noProc issAfter una maximum
         (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_resent_end bR bM eR eM row clock mss ws
           sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound after run)
         (crossing_recovery_timeout_iff bR bM eR eM { row with now := clock } mss ws sack seg bytes
           shift shiftValue noAck noRst syn room positive shiftBound after run)
         (fun y => by
           rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc
-            action ackOff initial] <;> rfl)
+            action ackOff initial]; rfl)
         (by
           unfold acksNew
           rw [TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc (a' := a) send noProc

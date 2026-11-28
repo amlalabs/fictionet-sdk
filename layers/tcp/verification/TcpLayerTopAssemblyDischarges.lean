@@ -687,7 +687,7 @@ theorem timer_row_unsent_plus_of_minimal
         ((l ++ es) ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCR_e
-    have h := changedRows_unsent_of_emit (old := row) hslot_emit hslot'' hft_after hgl_after
+    have h := changedRows_unsent_of_emit (_old := row) hslot_emit hslot'' hft_after hgl_after
       hrm_emit' hrm_unsent' hCR_e'
     simpa only [hrec_id_after] using h
   have hC_nb : ChangedNotBefore mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -696,7 +696,7 @@ theorem timer_row_unsent_plus_of_minimal
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (old := row) hslot_emit hs_emit_clk.symm
+      (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
   have hC_due : ChangedDue mem laws s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -709,7 +709,7 @@ theorem timer_row_unsent_plus_of_minimal
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (s'' := s'') (refusal := tcpIpRefusalOf f)
-      (old := row) hslot_emit hs_emit_clk.symm
+      (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
@@ -894,7 +894,34 @@ theorem timer_row_unsent_plus_of_minimal
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
-        · exact hci.row_now_le j r0 hs_old }
+        · exact hci.row_now_le j r0 hs_old
+      row_ecn_hold_clock := fun j r0 hs0 => by
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          intro _ live held far
+          have liveBefore : row.state ≠ .TimeWait := by
+            intro tw
+            change row.incarnation.state = .TimeWait at tw
+            rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
+            · exact live (same.trans tw)
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+          have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
+          obtain ⟨_, _, timer, _, _⟩ := TcpLayerTopTimersBurstSent.sent_retransmit_timer
+            _ _ _ _ s'.clock row after s'.built ready0.rto_ge hsent
+          rcases timer with retained | allocated
+          · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
+              (retained.symm.trans far)
+          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change after.timers.retransmit.val =
+              min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
+            change after.timers.retransmit = seq.FAR at far
+            rw [far] at allocated
+            apply TcpLayerTopInv.rto_clock_near_max cap
+            omega
+        · exact hci.row_ecn_hold_clock j r0 previous }
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ [ev]) :=

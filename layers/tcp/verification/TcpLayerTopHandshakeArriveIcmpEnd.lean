@@ -2647,7 +2647,12 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le
-        · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le }
+        · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
+      row_ecn_hold_clock := fun j rj hsj => by
+        rw [hf_clk]
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact EcnHoldClock.of_closed rfl
+        · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le }
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]
@@ -3013,12 +3018,12 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       unacked_rto_armed := fun j rj c0 t0 ha heo => by
         rw [hf_clk]
         obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 (hact_other j rj c0 ha).2 heo
-        exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => by omega))⟩
+        exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_other j rj c0 ha).2 hpw hlen
-        exact ⟨fun hu => (h1 hu).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => by omega))),
-               fun hu => (h2 hu).imp id (fun h => h.imp id (fun hfar => by omega))⟩
+        exact ⟨fun hu => (h1 hu).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+               fun hu => (h2 hu).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hdue.fin_queued_progress j rj c0 (hact_other j rj c0 ha).2 hq with d1 | d2 | d3 | d4
@@ -3951,14 +3956,13 @@ theorem path_reduction_ecn_sync {B E : Type}
     rfl
   have firstSyn : peerSyn next.proto = peerSyn old.proto := by
     unfold peerSyn; rw [rx]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window, ?_, ?_, offsets, bound⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window, ?_, offsets, bound⟩
   · simpa only [ectEver, tx, negotiated] using ect
   · simpa only [ecnMayMark, tx, syn, negotiated] using mark
   · simpa only [ecnRequired, tx, syn, firstSyn, negotiated] using required
   · simpa only [eceOn, rx, ecn] using echo
   · simpa only [cwrRead, ecn] using cwr
   · simpa only [cwrRead, ectEver, tx, ecn] using pending
-  · simpa only [state, ecn, timers] using due
   · intro notTimeWait
     dsimp only
     intro i x m received process marked markable notReduced c currentRecord small noExpiry
@@ -4510,8 +4514,11 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
   · rw [rowShape] at four notSyn hasData matched
     rw [timerRead]
-    exact dueProgress
-      (pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched)
+    rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
+      ready | timer | saturated
+    · exact Or.inl (readyAfter ready)
+    · exact Or.inr (Or.inl timer)
+    · exact Or.inr (Or.inr (clockFloor saturated))
   · apply keepsOwes
     rw [rowShape] at pending
     exact pathDue.pending_reset_tracked at_ row selectedPath pending
@@ -4897,6 +4904,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
           (fun y => by
             rw [hag', hent']
+            dsimp only [e]
             exact TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
               (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
               (fun _ _ h => by cases h))
@@ -6593,7 +6601,8 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 owed_start_lt := by rw [owedRead, owedStart]; exact hRel.clock_inv.owed_start_lt
                                 turn_bound := ?_
                                 deferred_clock := ?_
-                                row_now_le := ?_ }
+                                row_now_le := ?_
+                                row_ecn_hold_clock := ?_ }
                             · intro event member time eventTime
                               rw [reductionTailCallsLog, List.mem_append] at member
                               rw [clockRead, ← timeRead]
@@ -6621,6 +6630,15 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
                               · exact Nat.le_trans
                                   (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
+                            · intro j otherRow slot
+                              rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+                                ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+                              · rw [rowRead]
+                                exact (clockedRel.clock_inv.row_ecn_hold_clock at_ row selectedPath).of_frame
+                                  (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
+                                  (by rw [rowShape]) step.clk_le
+                              · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
+                                  step.clk_le
                           have selectedLive : row.state ≠ .Closed := by
                             intro closed
                             rw [closed] at hft

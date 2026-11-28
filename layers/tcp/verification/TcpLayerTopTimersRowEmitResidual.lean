@@ -82,7 +82,7 @@ open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
 open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
-  sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
+  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersSendEndpoint (SentEndpointObl endpointTraceUntimed_and_noPending_snoc_sent)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore
@@ -2155,7 +2155,7 @@ private def sentTailExec {B E : Type}
     ok { self9 with incarnation := { self9.incarnation with resend := r9, keep_alive_owed := ka1, send := { self9.incarnation.send with fin := f } }, reset := r10 }
 
 /-- Field preservation from `self5` to `s` across Step 6 of `output.Conn.sent`. -/
-private def SentMidPres {B E : Type} (pl : output.Plan) (prev_max end1 now : U64) (self5 s : conn.Conn B E) : Prop :=
+private def SentMidPres {B E : Type} (_pl : output.Plan) (_prev_max _end1 now : U64) (self5 s : conn.Conn B E) : Prop :=
   s.incarnation.state = self5.incarnation.state ∧ s.reopen = self5.reopen ∧
   s.incarnation.send = self5.incarnation.send ∧ s.incarnation.recv = self5.incarnation.recv ∧
   s.incarnation.agreed = self5.incarnation.agreed ∧ s.incarnation.congestion = self5.incarnation.congestion ∧
@@ -4719,7 +4719,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
         rw [hcore.send_una_eq, hcur.max_val]
         exact lt_of_lt_of_le hlt_um (Nat.le_max_right _ _)
       obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-        (fun _ _ => hret) (Or.inr (Or.inl hret)) hsent
+        (fun _ => hret) (Or.inr (Or.inl hret)) hsent
       rw [hclk]
       exact Or.inr ⟨hlt_um', harm⟩
     · have hlt_um' : row'.send.una.val < row'.send.max.val := by
@@ -4835,7 +4835,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
         omega
       rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
       · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-          (fun _ _ => hret0) (Or.inr (Or.inl hret0)) hsent
+          (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
         rw [hclk]
         rcases harm with h1 | h2
         · exact Or.inr (Or.inl h1)
@@ -4871,7 +4871,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           omega
         rcases h_pure_ack_rto htxt0 hsf0 hlt0 with hret0 | hsat0 | hready'
         · obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-            (fun _ _ => hret0) (Or.inr (Or.inl hret0)) hsent
+            (fun _ => hret0) (Or.inr (Or.inl hret0)) hsent
           rw [hclk]
           rcases harm with h1 | h2
           · exact Or.inr (Or.inl h1)
@@ -5800,7 +5800,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     ⟨c10, c11⟩ hmax_ge
     (TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent inc.agreed (entries inc.log) tx more)
     (ackedStreamOffset_snoc_sent inc.agreed inc.proto tx) hnew_le hnew_rel
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- Clause 1: `ectEver → agreed.ecn = .On`
     rw [TcpLayerTopTimersSendRfc.ectEver_snoc_sent]
     intro h; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
@@ -5901,7 +5901,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     dsimp only [conn.Conn.send, conn.Conn.ecn]
     rw [hcore.send_una_eq, hpost.ecn_reduced_eq]
     exact hred_win.1
-  · -- Clause 11: `reduced_until ≤ max'`!
+  · -- `reduced_until ≤ max'`
     dsimp only [conn.Conn.send, conn.Conn.ecn]
     rw [hpost.ecn_reduced_eq]
     exact hred_win.2
@@ -7986,7 +7986,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     have masked :
         (s'.built.plan.flags &&& arrive.ACK).val =
           if s'.built.plan.flags.val.testBit 4 then 16 else 0 := by
-      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by decide, Nat.and_two_pow]
+      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by unfold arrive.ACK; decide, Nat.and_two_pow]
+      cases s'.built.plan.flags.val.testBit 4 <;> rfl
     constructor
     · intro bit zero
       have value := congrArg UScalar.val zero
@@ -7997,7 +7998,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       · exfalso
         apply nonzero
         apply UScalar.eq_of_val_eq
-        rw [masked, bit] <;> rfl
+        rw [masked, bit]; rfl
       · rfl
   have hno_rst : seg.header.flags.rst = false := hrst_bit.trans hff.no_rst
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by

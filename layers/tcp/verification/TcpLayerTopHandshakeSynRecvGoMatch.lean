@@ -988,7 +988,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
     rw [← hst']; exact h3
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
-    hc6, -, hfinal⟩ :=
+    hc6, post, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
@@ -1521,19 +1521,19 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
         hinw (by rw [hxseg]; exact hin) (by rw [hxseg]; exact hmiss) hxt h3rec h3las h3at h3now
       exact ⟨tc', htc', hs, h3las, h3now⟩
     · exact TcpLayerTopDataGeneralGo.tsSync_snoc_open_take inc.agreed inc.proto
-      (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws hon'
-      (x := x) (by rw [env.ts_now]; exact hon') htc hsync (by rw [hxseg]; exact hseg)
-      (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hrst) hact
-      htsv hinv hinw (by rw [hxseg]; exact hin) (by rw [hxseg]; exact hmiss) hxt
-      hlo recvLimit hwnd
-      (by
-        rw [hxseg]
-        show seg.segLen ≤ 65537
-        have h1 := hseg.text
-        have h2 := hseg.text_le
-        simp only [Segment.segLen, hsyn, hfin, Bool.false_eq_true, ↓reduceIte]
-        omega)
-      nxtEdge h7 h8 h3rec h3las h3at h3now h3nxt (hc4a hin h3on)
+        (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws hon'
+        (x := x) (by rw [env.ts_now]; exact hon') htc hsync (by rw [hxseg]; exact hseg)
+        (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hrst) hact
+        htsv hinv hinw (by rw [hxseg]; exact hin) (by rw [hxseg]; exact hmiss) hxt
+        hlo recvLimit hwnd
+        (by
+          rw [hxseg]
+          show seg.segLen ≤ 65537
+          have h1 := hseg.text
+          have h2 := hseg.text_le
+          simp only [Segment.segLen, hsyn, hfin, Bool.false_eq_true, ↓reduceIte]
+          omega)
+        nxtEdge h7 h8 h3rec h3las h3at h3now h3nxt (hc4a hin h3on)
   obtain ⟨s1, s2, s3, s4⟩ := hsync'
   simp only [TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
   refine ⟨fun _ => by rw [htc']; rfl, ?_, ?_, o4, ?_, ?_, ?_⟩
@@ -2715,45 +2715,47 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   -- The keep-alive bookkeeping the steps after `heard` keep.
   have k34 : c4.probes_unanswered = c3.probes_unanswered ∧ c4.last_heard = c3.last_heard ∧
       c4.keep_alive_from = c3.keep_alive_from := by
-    cases hs : c3.agreed.stamps
-    · rw [hc4b hs]; exact ⟨rfl, rfl, rfl⟩
-    · have hnext3 : c3.incarnation.recv.next.val < seq.LIMIT.val := by
-        obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec
+    cases hin : rxInWin c seg
+    · rw [hc4b (fun h => by rw [hin] at h; cases h)]; exact ⟨rfl, rfl, rfl⟩
+    · cases hs : c3.agreed.stamps
+      · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl⟩
+      · have hnext3 : c3.incarnation.recv.next.val < seq.LIMIT.val := by
+          obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c2 c2.now
+          rw [hc3] at hc3'
+          obtain rfl := TcpLayerArrive.ok_inj hc3'
+          rw [hc3eq]
+          show c2.recv.next.val < _
+          rw [hrow.1]; exact recvLimit
+        obtain ⟨c4', hc4', hform⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c2 c2.now
-        rw [hc3] at hc3'
-        obtain rfl := TcpLayerArrive.ok_inj hc3'
-        rw [hc3eq]
-        show c2.recv.next.val < _
-        rw [hrow.1]; exact recvLimit
-      obtain ⟨c4', hc4', hform⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c3 sg hnext3
-      rw [hc4a hs] at hc4'
-      obtain rfl := TcpLayerArrive.ok_inj hc4'
-      revert hform
-      cases sg.stamps with
-      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl⟩
-      | some q0 =>
-        rcases q0 with ⟨_, _⟩
-        rintro ⟨_, -, hform⟩
-        rw [hform]
-        split <;> exact ⟨rfl, rfl, rfl⟩
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c3 sg hnext3
+        rw [hc4a hin hs] at hc4'
+        obtain rfl := TcpLayerArrive.ok_inj hc4'
+        revert hform
+        cases sg.stamps with
+        | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl⟩
+        | some q0 =>
+          rcases q0 with ⟨_, _⟩
+          rintro ⟨_, -, hform⟩
+          rw [hform]
+          split <;> exact ⟨rfl, rfl, rfl⟩
   have k45 : c5.probes_unanswered = c4.probes_unanswered ∧ c5.last_heard = c4.last_heard ∧
       c5.keep_alive_from = c4.keep_alive_from := by
-    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
+    by_cases hce : rxInWin c seg = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨_, hm5, -, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } }
-      rw [hc5a hce.1 hce.2] at hm5
+      rw [hc5a hce.1 hce.2.1 hce.2.2] at hm5
       rw [TcpLayerArrive.ok_inj hm5]
       exact ⟨rfl, rfl, rfl⟩
-    · have hoff : ce = true → c4.agreed.ecn = .Off := by
-        intro hc
+    · have hoff : rxInWin c seg = true → ce = true → c4.agreed.ecn = .Off := by
+        intro hin hc
         cases he : c4.agreed.ecn
         · rfl
-        · exact absurd ⟨hc, he⟩ hce
+        · exact absurd ⟨hin, hc, he⟩ hce
       rw [hc5b hoff]
       exact ⟨rfl, rfl, rfl⟩
   have k56 : c6.probes_unanswered = c5.probes_unanswered ∧ c6.last_heard = c5.last_heard ∧
@@ -3519,7 +3521,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hxseg : x.seg = seg)
     (hdata : ∀ i, i < sg.text.val →
       seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hrwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
@@ -3542,7 +3544,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have hsnd := synRecv_go_snd_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hui hshift hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
   have hest1 := synRecv_go_established k hph hui hsynx hes hsnd
-  have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact hacc hsynx
+  have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact
+    (hverd.imp (fun h => hacc.trans h) (fun h => hacc.trans h.1)) hsynx
     (by rw [hxseg]; exact hfin) (by rw [hxseg]; exact hack) (by rw [hxseg]; exact hseg.window) hes
     hsnd
   obtain ⟨-, hrcv, hbuf, hearly⟩ := synRecv_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
@@ -3934,7 +3937,7 @@ theorem synRecv_go_procRowOk
     (hxseg : x.seg = seg)
     (hdata : ∀ i, i < sg.text.val →
       seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
-    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hrwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
     (hq : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len))
@@ -4039,7 +4042,24 @@ theorem synRecv_go_procRowOk
       idle_deadlines_exact := t_idle_exact
       rtt_min_floor := r_cfg
       timers_wake_eq := t_wake
-      owed_conn_replies := fun hne => r_ready (old_owed (synRecv_go_owed_ne hph hact hacc hes hne))
+      owed_conn_replies := fun hne => by
+        have hverd0 := hverd
+        rcases hverd0 with h0 | ⟨h0, -, -⟩
+        · exact r_ready (old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne))
+        · have hmiss : rxMissing c seg = false := by
+            cases h1 : rxMissing c seg
+            · rfl
+            · simp [rxVerd, h1] at h0
+          have hrej : rxPawsRej c seg = false := by
+            cases h1 : rxPawsRej c seg
+            · rfl
+            · simp [rxVerd, hmiss, h1] at h0
+          have hout : rxInWin c seg = false := by
+            cases h1 : rxInWin c seg
+            · rfl
+            · simp [rxVerd, hmiss, hrej, h1] at h0
+          exact Or.inl (synRecv_go_outside_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
+            hack hfin hverd hrfin hnoKept hbytes hgo hrun hout).2
       active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := by rw [hid]; exact hreact
       unacked_rto_armed := fun t0 h => by

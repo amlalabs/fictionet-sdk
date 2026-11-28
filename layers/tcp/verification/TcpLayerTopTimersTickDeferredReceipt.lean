@@ -4262,7 +4262,7 @@ private theorem deferred_backoff_rowRecords
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
           (Nat.le_of_eq (by rw [hwf.send, huna]))
-        resent_sync := hrec0.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hwf.send)
+        resent_sync := hrec0.resent_sync.timer_idle (t := now.val) (fun _ => hft) (congrArg (·.iss) hwf.send)
           (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (by rw [hwf.send_cold])
           (by rw [hwf.congestion]) (Nat.le_of_eq (by rw [huna])) heo' hag (by rw [hent]; simp) hq }
   · -- `RowReads row1 inc'`
@@ -4596,7 +4596,7 @@ private theorem deferred_backoff_branch
           reset := m15, congestion := m16, cc := m17, agreed := m18,
           send_cold := by rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
-          sacked := m24, karn := m25, resend := m26, ecn := by rw [m27, m2], probes_unanswered := m28,
+          sacked := m24, karn := m25, resend := m26, ecn := by simp [m27, m2], probes_unanswered := m28,
           last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
           challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
           nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
@@ -4840,11 +4840,15 @@ private theorem deferred_backoff_branch
           have : marked.idle = row.idle := by
             by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.idle
           exact this.symm.trans hon
+        let backed : conn.Conn Bf Rn := { marked with
+          incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
+            marked.ecn.reduced_until else marked.send.max,
+          incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
           TcpLayerTopTimersTickRow.arm_idle_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' }
+            backed
             (fun _ => by
               change marked.send.iss.val ≤ marked.send.una.val
               have : marked.send = row.send := by
@@ -4854,11 +4858,9 @@ private theorem deferred_backoff_branch
         have hkaEq : ka = ka' := congrArg (·.incarnation.keep_alive_at) heq
         have hutEq : ut = ut' := congrArg (·.incarnation.user_timeout_at) heq
         have hidEq : idleT = idleT' := congrArg (·.incarnation.timers.idle) heq
-        have hkaSame : keepAliveDeadline row1 =
-            keepAliveDeadline { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' } := by
+        have hkaSame : keepAliveDeadline row1 = keepAliveDeadline backed := by
           rw [hafter]; rfl
-        have hutSame : userTimeoutDeadline row1 =
-            userTimeoutDeadline { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' } := by
+        have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
           rw [hafter]; rfl
         exact waiting_backoff_idle_bounds hft huna hS.slot_wf.2.2.2.2.2.2.2.2.2.2.1 hutMs hidleOff
           hkaOff1 hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
