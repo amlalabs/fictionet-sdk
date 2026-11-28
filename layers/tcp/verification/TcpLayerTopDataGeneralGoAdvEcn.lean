@@ -841,6 +841,26 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The ECN branch of the congestion signal belongs to the receive, even
+after its RTT, urgent, and congestion records have been appended. -/
+theorem ece_cut_signal {c : conn.Conn B E} {sg : arrive.Seg}
+    {a : Agreed} {tr : List (Entry Msg)} {x : Rx} {m : RecvMore} {suffix : List (Entry Msg)}
+    (flags : x.seg.header.flags = Flags.ofNat sg.flags.val)
+    (processed : x.d.action = .process)
+    (quiet : ∀ e ∈ suffix, AdvQuiet e)
+    (cut : eceCut c sg) (mayMark : ecnMayMark (proj tr) = true) :
+    congestionSignal a (tr ++ Entry.received x m :: suffix) = true := by
+  have ece : x.seg.header.flags.ece = true := by
+    have block := cut.1
+    unfold eceBlock at block
+    simp only [Bool.and_eq_true] at block
+    rw [flags, ← ece_bit]
+    exact block.2
+  unfold congestionSignal
+  rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl
+    (fun e member => (quiet e member).isReaction)]
+  simp [processed, ece, mayMark, TcpLayerTopDataProcTail.take_append_head_react]
+
 /-- `RowMatchesInc.ecn_sync` of the processed row on the ESTABLISHED, accepted,
 pre-FIN slice whose ACK moves SND.UNA to `ack`, for either controller, with
 ECN on or off, the ECN-Echo taken or not, in or outside fast recovery. The
@@ -961,16 +981,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv])) = true := by
     intro hc
-    have hece : x.seg.header.flags.ece = true := by
-      have hb := hc.1
-      unfold eceBlock at hb
-      simp only [Bool.and_eq_true] at hb
-      rw [hfl, ← ece_bit]; exact hb.2
-    unfold congestionSignal
-    rw [TcpLayerTopDataProcTail.lastTrigger_append_head_react _ _ _ rfl
-        (fun e he => (headEs_advQuiet t optRtt optUrg cv e he).isReaction)]
-    have hmk : ecnMayMark (proj (entries inc.log)) = true := hmay hc
-    simp [hact, hece, hmk, TcpLayerTopDataProcTail.take_append_head_react]
+    exact ece_cut_signal hfl hact (headEs_advQuiet t optRtt optUrg cv) hc (hmay hc)
   refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
     (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
