@@ -889,9 +889,6 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.state with h | h | h <;> rw [h] <;> rfl)
-  | syn_recv_awaited_no_synack =>
-    exact Fld.off_holds .syn_recv_awaited_no_synack
-      (by rcases k.state with h | h | h <;> rw [h] <;> rfl)
 
 #print axioms close_go_rowMatchesInc
 

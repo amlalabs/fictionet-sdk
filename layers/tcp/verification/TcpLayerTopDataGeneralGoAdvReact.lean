@@ -2780,7 +2780,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | listening_eq => exact listening
     | listen_sync | syn_sent_syns | syn_recv_passive | syn_recv_reopened | syn_recv_not_resumed
     | syn_recv_listen_carried | fin_in_closing | syn_unacked_no_text | syn_ack_peer_sync | tw_una_max
-    | syn_recv_crossing_offer | syn_recv_awaited_no_synack =>
+    | syn_recv_crossing_offer =>
       simp [Fld.holds, finalState]
     | agreed_scaling_sync => exact scalingSync
     | live_sync => exact live

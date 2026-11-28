@@ -1897,7 +1897,6 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [htr', e1, e2, e3]; exact hrm.settings_reads
       crossing_offers := by rw [hproto']; exact hrm.crossing_offers
       syn_recv_crossing_offer := by rw [hproto']; exact hrm.syn_recv_crossing_offer
-      syn_recv_awaited_no_synack := by rw [hproto']; exact hrm.syn_recv_awaited_no_synack
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt
         rw [huna_eq] at hlt
