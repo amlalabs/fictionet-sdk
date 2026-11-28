@@ -930,7 +930,8 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       have adopted := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync
         hsnd1 hft' r_tw afterAcked k.una_le
       unfold zeroWindowRegime
-      rw [hsa1, decide_eq_true acked, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
+      rw [hsa1, decide_eq_true acked, Bool.true_and, Bool.true_and, Bool.eq_iff_iff,
+        decide_eq_true_eq]
       exact adopted
     · simp only [zeroWindowRegime, hsa1, decide_eq_false acked, Bool.false_and]
   have hack_x : x.seg.header.flags.ack = true := by
