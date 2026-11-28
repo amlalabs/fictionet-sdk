@@ -4260,7 +4260,7 @@ private theorem path_reduction_uncapped_frame {M Bf Rn Rw Ow : Type}
       ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (put (some actual)) j =
         if j = at_ then ok (some actual)
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
-    let clocked := { s with clock := eff }
+    let clocked : Tcp M Bf Rn Rw Ow := { s with clock := eff }
     let final : Tcp M Bf Rn Rw Ow :=
       if row.reports.pending then { clocked with rows := put (some actual), reports_owed := true }
       else { clocked with rows := put (some actual) }
