@@ -38,7 +38,11 @@ that `RowMatchesInc` does not carry:
   (`early_fin = FAR`), no data octets sent, Timestamps not yet agreed and no
   zero-window probe stall (`probe_since = FAR`), our first initial SYN with the ISS, its copies spanning at most
   SND.MAX - ISS (`our_syn`, `OurSynIss`), ECN not agreed (`ecn_off`) and the
-  open active (`active`).
+  open active (`active`);
+* outside TIME-WAIT, once the peer's FIN is taken a running delayed-ACK timer
+  has its ACK owed (`fin_ack_owed`): `arrive_fin` owes the ACK, the timer is
+  armed only for text (`text_taken_delayed`), and every write that clears the
+  ACK owed also stops the timer.
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -127,6 +131,15 @@ section 3.6.1, RFC 6191: the reopen takes a bare SYN; only SYN-SENT marks `Await
 def ReopenedSettled {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited
 
+/-- Outside TIME-WAIT, a row that took the peer's FIN and has its delayed-ACK
+timer running owes the ACK (RFC 9293 section 3.10.7.4, eighth check: the FIN is
+acknowledged). Natively `arrive_fin` sets `ack_owed`; the timer is armed only by
+`text_taken_delayed`; every `ack_owed := false` (the ACK sent, `to_listen`,
+`close_row`, the reset of a reused row) also stops the timer. -/
+def FinAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.state ≠ .TimeWait → row.recv.fin = true →
+    row.timers.ack ≠ seq.FAR → row.ack_owed = true
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -152,6 +165,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   unsent_crossing : UnsentCrossing row
   awaited_syns : AwaitedSyns row inc
   reopened_settled : ReopenedSettled row
+  fin_ack_owed : FinAckOwed row
 
 section
 variable {Bf Rn : Type}
@@ -177,6 +191,45 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   unsent_crossing st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   awaited_syns st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   reopened_settled st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  fin_ack_owed four := absurd four h
+
+/-! ## `fin_ack_owed` -/
+
+theorem finAckOwed_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) : FinAckOwed row :=
+  fun _ ntw => absurd h ntw
+
+theorem finAckOwed_of_far {row : conn.Conn Bf Rn} (h : row.timers.ack = seq.FAR) :
+    FinAckOwed row :=
+  fun _ _ _ run => absurd h run
+
+theorem finAckOwed_of_owed {row : conn.Conn Bf Rn} (h : row.ack_owed = true) : FinAckOwed row :=
+  fun _ _ _ _ => h
+
+theorem finAckOwed_of_not_fin {row : conn.Conn Bf Rn} (h : row.recv.fin = false) :
+    FinAckOwed row :=
+  fun _ _ fin => by rw [h] at fin; cases fin
+
+/-- A step from a row with a four-tuple outside TIME-WAIT that keeps the peer's
+FIN and the delayed-ACK timer and does not clear the ACK owed keeps
+`fin_ack_owed`. -/
+theorem finAckOwed_of_mono {row row' : conn.Conn Bf Rn} (old : FinAckOwed row)
+    (four : HasFourTuple row.state) (ntw : row.state ≠ .TimeWait)
+    (fin : row'.recv.fin = row.recv.fin) (ack : row'.timers.ack = row.timers.ack)
+    (owed : row.ack_owed = true → row'.ack_owed = true) : FinAckOwed row' := by
+  intro _ _ hfin hrun
+  rw [fin] at hfin
+  rw [ack] at hrun
+  exact owed (old four ntw hfin hrun)
+
+/-- A step that keeps the state, the peer's FIN and the delayed-ACK timer and
+does not clear the ACK owed keeps `fin_ack_owed`. -/
+theorem finAckOwed_of_same {row row' : conn.Conn Bf Rn} (old : FinAckOwed row)
+    (state : row'.state = row.state)
+    (fin : row'.recv.fin = row.recv.fin) (ack : row'.timers.ack = row.timers.ack)
+    (owed : row.ack_owed = true → row'.ack_owed = true) : FinAckOwed row' := by
+  intro four ntw
+  exact finAckOwed_of_mono old (by rw [← state]; exact four) (fun h => ntw (state.trans h)) fin ack
+    owed four ntw
 
 /-! ## `ka_off_probes` and `tw_probes_zero` -/
 
@@ -667,7 +720,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (unsentWnd : UnsentWnd row → UnsentWnd row')
     (unsentCrossing : UnsentCrossing row → UnsentCrossing row')
     (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
-    (reopened : ReopenedSettled row → ReopenedSettled row') :
+    (reopened : ReopenedSettled row → ReopenedSettled row')
+    (finAck : FinAckOwed row → FinAckOwed row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -685,6 +739,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   unsent_crossing := unsentCrossing old.unsent_crossing
   awaited_syns := awaitedSyns old.awaited_syns
   reopened_settled := reopened old.reopened_settled
+  fin_ack_owed := finAck old.fin_ack_owed
 
 end
 
@@ -708,3 +763,9 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.peerSynIrs_of_same
 #print axioms TcpLayerTopRowReads.ourSynIss_of_same
 #print axioms TcpLayerTopRowReads.reopenedSettled_of_same
+#print axioms TcpLayerTopRowReads.finAckOwed_of_tw
+#print axioms TcpLayerTopRowReads.finAckOwed_of_far
+#print axioms TcpLayerTopRowReads.finAckOwed_of_owed
+#print axioms TcpLayerTopRowReads.finAckOwed_of_not_fin
+#print axioms TcpLayerTopRowReads.finAckOwed_of_mono
+#print axioms TcpLayerTopRowReads.finAckOwed_of_same
