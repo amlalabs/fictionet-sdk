@@ -84,6 +84,61 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → ∀ t0, lastTextSendAt (entries inc.log) = some t0 →
     t0 ≤ row.incarnation.last_send.val
 
+/-- The deferred first-handoff facts of the row `row` against its incarnation
+`inc`, which a retransmission tick on an idle row reads.
+
+* `unheld_deferred`: with nothing outstanding and no ECN hold, an armed
+  retransmission timer of a live row (not CLOSED, LISTEN or TIME-WAIT) belongs
+  to a first segment still held by the layer below (`FirstHandoff.Deferred`).
+* `due_clean_fh`, `flight_no_handoff`, `non_live_no_handoff`: no hand-off is
+  pending before the ISS is seated, with data outstanding, or in a CLOSED,
+  LISTEN or TIME-WAIT row.
+* `syn_prefix_sync`: the deferred origin after every prefix of the log is a
+  SYN origin exactly while our SYN is unacknowledged after that prefix.
+* `idle_probe_sync`: while a hand-off waits, the deferred origin's probe clock
+  is the native `probe_since` in the zero-window regime (`seq.FAR` read as no
+  clock) and none outside it, or the origin started at the clock's last value
+  (`seq.FAR`): then the native retransmission deadline saturated to `seq.FAR`
+  (`now.saturating_add`), so no timer can read the clock. -/
+structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  unheld_deferred :
+    row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
+    row.send.una = row.send.max → row.timers.retransmit ≠ seq.FAR →
+    row.ecn.timer_hold = false → row.retrans.first_handoff = .Deferred
+  due_clean_fh :
+    row.isn = .Due → row.retrans.first_handoff = .None
+  flight_no_handoff :
+    row.send.una.val < row.send.max.val → row.retrans.first_handoff = .None
+  non_live_no_handoff :
+    (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait) →
+    row.retrans.first_handoff = .None
+  syn_prefix_sync :
+    ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked
+  idle_probe_sync :
+    HasFourTuple row.state → row.send.una = row.send.max →
+    row.retrans.first_handoff = .Deferred →
+    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
+      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
+        else none) ∨
+      (o.probe = some seq.FAR.val ∧ row.retrans.probe_since = seq.FAR ∧
+        row.timers.retransmit = seq.FAR)
+
+/-- The probe clock of a waiting hand-off whose retransmission timer is armed. -/
+theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : DeferredOriginRowInv row inc) (four : HasFourTuple row.state)
+    (idle : row.send.una = row.send.max) (held : row.retrans.first_handoff = .Deferred)
+    (armed : row.timers.retransmit ≠ seq.FAR) :
+    ∀ o, deferredRtoOrigin inc.agreed (entries inc.log) = some o →
+      o.probe = (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+        if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val
+        else none) := by
+  intro o ho
+  rcases h.idle_probe_sync four idle held o ho with typed | ⟨_, _, far⟩
+  · exact typed
+  · exact absurd far armed
+
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.
 
@@ -110,7 +165,8 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 * `karn_before`: `KarnBefore`.
 * `rto_est_sync`: `RtoEst`.
 * `last_send_sync`: `LastSendLe`.
-* `karn_after`: `KarnAfter`. -/
+* `karn_after`: `KarnAfter`.
+* `deferred_origin`: `DeferredOriginRowInv`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -151,6 +207,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   rto_est_sync : RtoEst row inc
   last_send_sync : LastSendLe row inc
   karn_after : KarnAfter row inc
+  deferred_origin : DeferredOriginRowInv row inc
 
 /-! ## Consumer forms -/
 
@@ -521,6 +578,93 @@ theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
   append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
 
+theorem prefix_snoc_cases {α : Type} {pre tr : List α} {e : α}
+    (h : pre <+: tr ++ [e]) : pre <+: tr ∨ pre = tr ++ [e] := by
+  obtain ⟨suf, hs⟩ := h
+  cases suf using List.reverseRecOn with
+  | nil =>
+    simp only [List.append_nil] at hs
+    exact Or.inr hs
+  | append_singleton suf' _ =>
+    rw [← List.append_assoc] at hs
+    exact Or.inl ⟨suf', List.append_inj_left' hs rfl⟩
+
+/-- `syn_prefix_sync` over a run of quiet entries: a quiet entry leaves both the
+deferred origin and `synAcked` unchanged. -/
+theorem syn_prefix_sync_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, Quiet e)
+    (h : ∀ pre, pre <+: tr → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked) :
+    ∀ pre, pre <+: tr ++ es → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked := by
+  induction es generalizing tr with
+  | nil => simpa only [List.append_nil] using h
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    refine ih (tr ++ [e]) (fun x hx => quiet x (List.mem_cons_of_mem e hx)) ?_
+    intro pre hpre o ho
+    rcases prefix_snoc_cases hpre with hp | rfl
+    · exact h pre hp o ho
+    · have qe := quiet e List.mem_cons_self
+      rw [deferredRtoOrigin_snoc_quiet a tr e qe] at ho
+      rw [sndState_snoc_quiet a tr e qe]
+      exact h tr (List.prefix_refl _) o ho
+
+/-- **The quiet frame of the deferred first-handoff record.** A step that keeps
+the row fields the record reads and appends only quiet entries keeps it. -/
+theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)} (h : DeferredOriginRowInv row inc)
+    (state : row'.state = row.state) (isn : row'.isn = row.isn)
+    (send : row'.send = row.send)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (probe : row'.retrans.probe_since = row.retrans.probe_since)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    DeferredOriginRowInv row' inc' where
+  unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
+    rw [handoff]; rw [state] at h1 h2 h3; rw [send] at h4; rw [retransmit] at h5
+    rw [hold] at h6
+    exact h.unheld_deferred h1 h2 h3 h4 h5 h6
+  due_clean_fh := fun hdue => by
+    rw [isn] at hdue; rw [handoff]; exact h.due_clean_fh hdue
+  flight_no_handoff := fun hfl => by
+    rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
+  non_live_no_handoff := fun hnl => by
+    rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  syn_prefix_sync := by
+    rw [agreed, log]
+    exact syn_prefix_sync_append_quiet inc.agreed (entries inc.log) es quiet h.syn_prefix_sync
+  idle_probe_sync := fun h4 huna hdef o ho => by
+    rw [agreed, log, append_quiet_of_snoc _ (deferredRtoOrigin_snoc_quiet inc.agreed) _ _ quiet]
+      at ho
+    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
+    exact h.idle_probe_sync h4 huna hdef o ho
+
+/-- The deferred first-handoff record of a row with no hand-off pending, no
+armed retransmission timer and no deferred origin in any prefix of its log. -/
+theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (handoff : row.retrans.first_handoff = .None)
+    (disarmed : row.timers.retransmit = seq.FAR ∨ row.send.una ≠ row.send.max ∨
+      row.ecn.timer_hold = true ∨
+      (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait))
+    (noOrigin : ∀ pre, pre <+: entries inc.log → deferredRtoOrigin inc.agreed pre = none) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
+    rcases disarmed with h | h | h | h | h | h
+    · exact absurd h h5
+    · exact absurd h4 h
+    · rw [h] at h6; cases h6
+    · exact absurd h h1
+    · exact absurd h h2
+    · exact absurd h h3
+  due_clean_fh := fun _ => handoff
+  flight_no_handoff := fun _ => handoff
+  non_live_no_handoff := fun _ => handoff
+  syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
+  idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+
 /-- **The quiet frame.** A step that keeps the row fields the record reads
 and appends only quiet entries to the incarnation's log keeps the record. -/
 theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -540,10 +684,11 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -614,12 +759,13 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc') :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -691,9 +837,9 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1)
     (karnBefore : KarnBefore row inc) (rtoEst : RtoEst row inc) (lastSend : LastSendLe row inc)
-    (karnAfter : KarnAfter row inc) :
+    (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc) :
     RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, origin⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1538,14 +1684,15 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
-    (karnAfter : KarnAfter row inc → KarnAfter row' inc') :
+    (karnAfter : KarnAfter row inc → KarnAfter row' inc')
+    (origin : DeferredOriginRowInv row inc → DeferredOriginRowInv row' inc') :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after⟩
+    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by

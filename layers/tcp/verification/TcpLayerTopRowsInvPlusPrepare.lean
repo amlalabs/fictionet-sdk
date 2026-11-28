@@ -402,7 +402,7 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id
+    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl
 
 /-- `TcpLayerTopTimersDeferred.walkRow` preserves `RowRecords`. -/
 theorem walkRow_rowRecords {Bf' Rn' : Type}
