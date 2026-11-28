@@ -78,6 +78,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       c'.generation = c.generation ∧
       c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧ c'.send.una = ack ∧
       c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
+      (c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧
       (c2.state ≠ .FinWait2 →
         (c'.send.fin = .None ∨ c'.send.fin = .Queued) →
         (c'.state = c2.state ∧ c'.recv.fin = c.recv.fin) ∨
@@ -198,7 +199,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
     k'.2.trans k2.2.2.2.2,
     by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
-    advancing, hin2, ?_⟩
+    advancing, hin2, h2, ?_⟩
   intro notWait2 unsent
   have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
     rw [h5state]

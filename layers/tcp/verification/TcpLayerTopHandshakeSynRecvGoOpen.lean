@@ -121,8 +121,9 @@ theorem synRecv_go_owed_sync
     Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hmono, hcap, hedge', -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
@@ -535,8 +536,9 @@ theorem synRecv_go_ecn_hold_clock
   have hst : c.state = .SynReceived := state
   have src := (synRecv_go_ecn_native state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin
     hverd hrfin hnoKept hbytes hgo hrun).2.2.2.2.2.2
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host src prior (by rw [hst]; trivial)
     (by rw [hst]; intro h; cases h) hrto hrto' hclk hnow (by rw [k.now]; exact hnow)
 
@@ -607,8 +609,9 @@ theorem synRecv_go_ecn_sync
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hntw : c.state ≠ .TimeWait := by rw [hst]; intro h; cases h
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨n1, n2, n3, n4, n5, n6, -⟩ :=
     synRecv_go_ecn_native state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
@@ -928,9 +931,10 @@ theorem synRecv_go_open_fields
   have hph := env.phase
   have hmax1 := reads.synrecv_max hst
   have fresh := reads.syn_recv_fresh hst
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  rw [hfin] at k
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   set ws : List (Entry Msg) := optCwnd (decide (eceCut c sg)) x.t with hws
   have hwsR : ∀ e ∈ ws, ReactEntry e := by
