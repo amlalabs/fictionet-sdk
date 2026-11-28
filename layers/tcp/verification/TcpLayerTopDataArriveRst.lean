@@ -528,7 +528,7 @@ private theorem incReopens_snoc_last_reset {Secret : Type}
 
 /-! ## Master `TcpTopRel` + `At` + `OnTime` theorem for accepted in-order RST -/
 
-theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
+theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -615,9 +615,14 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t rep
-    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
-    r.At t [ev1, ev2] ∧
-    OnTime r l [ev1, ev2] t t := by
+    (TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+      r.At t [ev1, ev2] ∧ OnTime r l [ev1, ev2] t t) ∧
+    ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ [ev1, ev2])) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ [ev1, ev2]) ∧
+      NotBeforeInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
+      DueInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
+      ∀ n, n ≠ nm → cs' n = cs n := by
   intro r t nm ev1 ev2
   have hrep_or : rep = .aborted ∨ rep = .refused := by
     rcases hcrep with ⟨-, h⟩ | ⟨-, h⟩
@@ -1548,10 +1553,110 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     noWireReceive.appendCalls noWireReport
   have noActiveOpen : NoActiveOpen (toHostLog [ev1, ev2]) :=
     noOpenReceive.appendCalls noOpenReport
-  exact ⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
+  exact ⟨⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩,
+    cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne]⟩
 
+/-- The reset step with the record witness hidden behind `TcpTopRel`. -/
+theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {rep : Report} {crep : conn.CloseReport}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hft : HasFourTuple row.state)
+    (hnot_tw : row.state ≠ .TimeWait)
+    (hph_ne : phase inc.agreed inc.proto ≠ .start)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrst : x.d.action = .reset)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    -- Host-state update on `s'`:
+    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_owed : s'.owed = s.owed)
+    (hs'_start : s'.owed_start = s.owed_start)
+    (hs'_len : s'.owed_len = s.owed_len)
+    (hs'_key : s'.key = s.key)
+    (hs'_turn : s'.turn = s.turn)
+    (hs'_rep : s'.reports_owed = true)
+    (hs'_adv : s'.advice_owed = s.advice_owed)
+    (hs'_dm : s'.deferred_mask = s.deferred_mask)
+    (hs'_da : s'.deferred_at = s.deferred_at)
+    (hs'_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
+    (hs'_at : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row'))
+    -- Row-field postconditions on `row'` from `arrive.Conn.reset`:
+    (hstate : row'.state = .Closed)
+    (hgen : row'.generation = row.generation)
+    (howes : row'.owes = false)
+    (hreset : row'.reset = row.reset)
+    (hadv_row : s.advice_owed = false → row'.retrans.negative_advice_owed = false)
+    (hretrans_lim : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
+    (htimers : row'.timers = conn.Timers.NONE)
+    (hut_at : row'.user_timeout_at = seq.FAR)
+    (hka_at : row'.keep_alive_at = seq.FAR)
+    (hka_owed : row'.keep_alive_owed = conn.KeepAlive.No)
+    (hrtt_cfg : row'.rtt_config = row.rtt_config)
+    (hut_ms : row'.user_timeout_ms = row.user_timeout_ms)
+    (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
+    (hidle : row'.idle = row.idle)
+    (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
+    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
+    (hreopen_tw : row'.tw_at_far = false)
+    (hcrep : (crep = .Aborted ∧ rep = .aborted) ∨ (crep = .Refused ∧ rep = .refused))
+    (hrep_ph : rep = resetReport inc.agreed inc.proto)
+    (hreports : row'.reports = { row.reports with close := crep, pending := true })
+    (hrx_edge : row'.recv.edge = row.recv.edge)
+    (hrx_next : row'.recv.next = row.recv.next)
+    (hrx_wf : RingWf (bufLaw laws) row'.recv_buffer)
+    (htx_wf : RingWf (bufLaw laws) row'.send_buffer)
+    (hrx_st : row'.recv_buffer.storage = row.recv_buffer.storage)
+    (htx_st : row'.send_buffer.storage = row.send_buffer.storage)
+    (hearly_rows : row'.early.rows = row.early.rows)
+    (hsacked_rows : row'.sacked.rows = row.sacked.rows)
+    (hearly_len : row'.early.len = 0#usize)
+    (hsacked_len : row'.sacked.len = 0#usize)
+    (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (hcold' : ColdMaskSound row')
+    (hnow' : row'.now.val ≤ s'.clock.val) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let nm := slotRecordId at_ row
+    let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
+    let ev2 : CallsEv Msg := .queueReport nm t rep
+    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    r.At t [ev1, ev2] ∧
+    OnTime r l [ev1, ev2] t t :=
+  (arrive_reset_step_with hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
+    hrst hxt hb hfits hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len
+    hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen howes
+    hreset hadv_row hretrans_lim htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle
+    hack_delay hchal hreopen_tw hcrep hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st
+    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow').1
+
+#print axioms arrive_reset_step_with
 #print axioms arrive_reset_step_rel
 
 end TcpLayerTopDataArriveRst
