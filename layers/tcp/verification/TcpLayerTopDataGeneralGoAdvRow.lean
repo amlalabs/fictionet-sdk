@@ -1748,7 +1748,12 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     pending_reset_tracked := fun hne =>
       absurd (t_reset.trans (hRows.live_no_reset at_ c hslot (by rw [hest]; intro h; cases h))) hne
     pending_report_pullable := h_pending_report_pullable
-    from_tw_clear := by rw [t_reopen]; exact w_from_tw }, ?_⟩
+    from_tw_clear := by rw [t_reopen]; exact w_from_tw
+    ecn_hold_clock := ack_hold_source_at_host
+      (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
+        hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes)
+      hHoldClock hft (by rw [hest]; intro h; cases h) o_rhi rtoRange.2 hclk hnow'
+      (by rw [k_now]; exact hnow') }, ?_⟩
   rw [hinc', hes_split]
   exact hrto.2
 

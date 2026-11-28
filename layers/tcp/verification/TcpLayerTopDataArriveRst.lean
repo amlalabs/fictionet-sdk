@@ -940,7 +940,11 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       row_now_le := fun i r0 hs' => by
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact hnow'
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega) }
+        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
+      row_ecn_hold_clock := fun i r0 hs' => by
+        rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+        · subst i; subst r0; exact EcnHoldClock.of_closed hstate
+        · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
   -- 4. `HostQueueInv`:
   have hlive_cl : row.reports.close = .None := hRows.live_no_close_report at_ row hslot hne_cl
   have hlive_rst : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
@@ -1395,7 +1399,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       rcases hdisj with hrd | hrt | hsat
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+      · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 b0 hact_i hpw hbuf
       obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (hact_to_old i r0 inc0 hact_i).2 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -1403,11 +1407,11 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
         · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
+        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega))))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.clock_mono (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i hfin
       rcases hDue.fin_queued_progress i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hfin with a | b | c | d
       · exact Or.inl a

@@ -203,6 +203,7 @@ def SynAckUrgProcRowOk : Prop :=
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
+    (hhold : row.ecn.timer_hold = false)
     (hclock : row.now.val ≤ clock.val)
     -- the native run on the row at the arrival's clock
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -929,7 +930,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
     traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
@@ -1588,7 +1589,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
     traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
