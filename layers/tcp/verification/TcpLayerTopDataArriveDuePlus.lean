@@ -300,10 +300,11 @@ private theorem rowRecords_open_calm_tick
       (r2stEq : rowI.state = row.state) (r2finEq : rowI.recv.fin = row.recv.fin)
       (r2ackEq : rowI.timers.ack = row.timers.ack) (r2owedEq : rowI.ack_owed = row.ack_owed)
       (hnow1 : row.now.val ≤ row1.now.val)
-      (rtEq : row1.timers.retransmit = row.timers.retransmit),
+      (rtEq : row1.timers.retransmit = row.timers.retransmit)
+      (cgEq : row1.congestion = row.congestion) (scEq : row1.send_cold = row.send_cold),
       RowRecords (runsLaw laws) row1 inc := by
     intro stEq sendEq recEq limEq retEq karnEq rttEq lastEq kaEq prEq paEq agEq ecnEq chEq
-      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq
+      pmEq lfsEq cmEq enEq skEq rcEq rfinEq r2stEq r2finEq r2ackEq r2owedEq hnow1 rtEq cgEq scEq
     have hissEq : row1.send.iss = row.send.iss := congrArg (·.iss) sendEq
     have hunaEq : row1.send.una = row.send.una := congrArg (·.una) sendEq
     have hmaxEq : row1.send.max = row.send.max := congrArg (·.max) sendEq
@@ -364,6 +365,9 @@ private theorem rowRecords_open_calm_tick
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
           syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           syn_recv_lost := synRecvLost_of_not_synRecv hnotSr
+          fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong stEq cgEq
+            (congrArg (·.send_mss) agEq) (congrArg (·.prev_loss_end) scEq) hunaEq hissEq
+            (congrArg (·.next) sendEq) rfl rfl
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -379,10 +383,10 @@ private theorem rowRecords_open_calm_tick
   subst hrow1
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl hle_now rfl
+      rfl rfl rfl rfl rfl hle_now rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl rfl hle_now rfl
+        rfl rfl rfl rfl rfl hle_now rfl rfl rfl
 
 /-- Preserved fields outside `TickRtoShape` needed by open-data `RowRecords`. -/
 private theorem open_rto_backoff_extra_fields
@@ -477,7 +481,7 @@ private theorem rowRecords_open_rto_backoff
     _, _, _, _, _, _, _⟩ := hinv.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, _, _,
-    hecn, hcong, _, fields, _, _, keptParts⟩ :=
+    hecn, hcong, hlossWin, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -668,6 +672,15 @@ private theorem rowRecords_open_rto_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
+      fw1_syn_cong := fun hfw hu => by
+        have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
+        obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+        have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
+        exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
+          TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
+          (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
+          Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -850,6 +863,9 @@ private theorem rowRecords_open_ecn_release
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
         syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+        fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hcong1
+          (congrArg (·.send_mss) hag1) (congrArg (·.prev_loss_end) hsc1) (congrArg (·.una) hsend1)
+          (congrArg (·.iss) hsend1) (congrArg (·.next) hsend1) (by rw [hproto]) (by rw [hproto])
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1486,6 +1502,9 @@ private theorem rowRecords_open_deferred_backoff
       seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
       syn_recv_lost := synRecvLost_of_not_synRecv hnotSr1
+      fw1_syn_cong := fw1SynCong_of_kept old.2.1.fw1_syn_cong hst1 hwf.congestion
+        (congrArg (·.send_mss) hwf.agreed) (by rw [hwf.send_cold]) huna1 hiss1
+        (congrArg (·.next) hwf.send) (by rw [hproto]) (by rw [hproto])
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [huna1, hmax1]; exact huna) }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)

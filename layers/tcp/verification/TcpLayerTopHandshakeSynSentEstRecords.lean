@@ -473,6 +473,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
           rw [hstA]
           exact conn.State.noConfusion)
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+          rw [hstA]
+          exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rw [hstA]; rintro (e | e | e) <;> cases e)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state

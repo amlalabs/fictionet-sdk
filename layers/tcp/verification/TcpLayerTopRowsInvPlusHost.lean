@@ -351,7 +351,9 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
           syn_sent := fun hs => { h2.syn_sent hs with },
           syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl,
           rto_armed := fun f hd lt => h2.rto_armed f hd lt,
-          syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same h2.syn_recv_lost rfl rfl rfl rfl rfl rfl rfl rfl },
+          syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same h2.syn_recv_lost rfl rfl rfl rfl rfl rfl rfl rfl,
+          fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same h2.fw1_syn_cong rfl rfl rfl rfl rfl rfl
+            rfl rfl rfl rfl rfl },
       { h3 with }, { h4 with }⟩,
    SavedEst.of_kept h.saved (ReopenKept.of_same rfl rfl)⟩
 
@@ -3124,7 +3126,11 @@ private theorem deferred_row_arm_step_plus
                 rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hshape]; exact huna)
                 syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same reads0.syn_recv_lost
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
-                  (by rw [hshape]) (by rw [hproto]) (by rw [hproto]) }
+                  (by rw [hshape]) (by rw [hproto]) (by rw [hproto])
+                fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same reads0.fw1_syn_cong
+                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                  (by rw [hproto]) (by rw [hproto]) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3983,7 +3989,11 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           (by rw [hpres.send]) (by rw [hpres.send]) hpres.timer_retx (by rw [hpres.rtt]) hnow_ge
         syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same reads0.syn_recv_lost
           hpres.state (by rw [hpres.congestion]) (by rw [hpres.congestion]) (by rw [hpres.send])
-          (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) }
+          (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto])
+        fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_same reads0.fw1_syn_cong
+          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.congestion])
+          (by rw [hpres.agreed]) (by rw [hpres.congestion]) (by rw [hsc]) (by rw [hpres.congestion])
+          (by rw [hpres.send]) (by rw [hproto]) (by rw [hproto]) }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6901,6 +6911,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_nil _)
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by rw [hrts_st]; simp)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
         rw [hrts_st]; rintro (e | e | e) <;> cases e)
       seat_reads := TcpLayerTopRowReads.seatReads_of_zero (by

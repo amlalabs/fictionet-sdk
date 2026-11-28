@@ -504,6 +504,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed])
       closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
+      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [stay.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw stay.state
       seat_reads := seatReads_of_tw stay.state
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
@@ -1106,6 +1107,7 @@ theorem rowReads_tw_reopen
         rw [facts.agreed_send_shift, facts.agreed_scaling]
         cases decoded.options.window_scale <;> simp
       closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
+      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [facts.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
       seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       syn_recv_fresh := synRecvFresh_of_cong

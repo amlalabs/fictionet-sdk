@@ -801,6 +801,10 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
       syn_recv_lost := synRecvLost_of_not_synRecv notSynRecv
+      fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+        (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
+          simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/

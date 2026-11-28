@@ -1249,6 +1249,10 @@ theorem selected_crossing_row_reads {B E : Type}
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
         exact conn.State.noConfusion)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+        change after.incarnation.state ≠ conn.State.FinWait1
+        rw [st]
+        exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
         intro he
