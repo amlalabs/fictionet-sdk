@@ -302,9 +302,10 @@ def SynRecvCrossingStepOk : Prop :=
 /-- The marked arm meets `ArriveObl` by its first disjunct: the host takes the
 row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
-theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
-  unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
+theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken := by
+  unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
@@ -362,9 +363,20 @@ theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
       hok
-  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
-  · intro h0; cases h0
-  · intro _ h0; cases h0
+  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+
+theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
+  unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
+    seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
+    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
+    hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
+    crossing hfin hchallenge
+  exact (synRecv_crossing_arm_taken stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads
+    haddr hnet_of hbytes hsyns hce hce_eq hunicast hack_hdr hloc_eq hret hbelow_eq hnet_pair
+    htake_arr wr hrw hnot env hseg hrep hopen hce' hgen crossing hfin hchallenge).toArriveObl
 
 #print axioms synRecv_crossing_arm
 
