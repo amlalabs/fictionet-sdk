@@ -225,7 +225,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl st)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-      rfl rfl rfl rfl
+      rfl rfl rfl rfl id
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -233,7 +233,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl st)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-        rfl rfl rfl rfl
+        rfl rfl rfl rfl id
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
@@ -541,6 +541,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
         awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
           (by rw [hstSs]; exact fun h => nomatch h) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
