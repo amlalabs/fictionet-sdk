@@ -919,6 +919,9 @@ theorem timer_row_unsent_plus_of_minimal
               min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
             change after.timers.retransmit = seq.FAR at far
             rw [far] at allocated
+            have hclk : s'.clock.val ≤ s''.clock.val := hStep.clk_le
+            have hfar : seq.FAR.val = U64.max := by
+              simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
             apply TcpLayerTopInv.rto_clock_near_max cap
             omega
         · exact hci.row_ecn_hold_clock j r0 previous }

@@ -595,12 +595,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       self1.incarnation.ecn.reduced_until.val ≤ self1.incarnation.send.una.val ∧
       self1.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd self1.incarnation.send).val := by
     intro hc
-    have hg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨
-        (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := hc.2
     have q1 : self1.incarnation.ecn = c.incarnation.ecn := e1ecn
     have q2 : self1.incarnation.send.una = c.incarnation.send.una := e1una
     rw [q1, q2, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
-    omega
+    exact ⟨Nat.le_of_not_gt (fun below => hc.2 (Or.inl below)),
+      Nat.lt_of_not_ge (fun covered => hc.2 (Or.inr covered))⟩
   have hguard1 : ¬ eceCut c seg → eceBlock c seg = true →
       (self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val) := by
@@ -925,6 +924,8 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨view, sameRtt, -, sameTimer, est2, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  obtain ⟨-, -, -, -, -, finKept, -⟩ :=
+    TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env hest hgo hlift hadv view
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
@@ -974,7 +975,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           (Nat.le_add_left _ _))]
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
-      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      ¬ eceGuard c →
       eceCut c sg := by
     intro hece hon hng
     refine ⟨?_, hng⟩
@@ -990,7 +991,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
     (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
-    (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
+    (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2]) finKept
     ?_ hoff ?_ ?_ ?_ hrto' ?_
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]

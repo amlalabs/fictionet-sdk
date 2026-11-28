@@ -2979,7 +2979,7 @@ private theorem inorder_next_after_take (x y1' y2 : conn.Conn B E) (fin wh : Boo
     (k2 : ¬ J → y1'.incarnation.recv.fin = x.incarnation.recv.fin)
     (k2f : J → y1'.incarnation.recv.fin = true)
     (k2e : y1'.incarnation.recv.edge = x.incarnation.recv.edge)
-    (hy2f : (((fin && wh) = false) ∧ (y2 = y1' ∨ ∃ rc len, y2 = { y1' with incarnation.recv_cold := rc, early.len := len })) ∨
+    (hy2f : (((fin && wh) = false) ∧ (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
         ((fin && wh) = true ∧
           ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
             (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
@@ -2989,7 +2989,7 @@ private theorem inorder_next_after_take (x y1' y2 : conn.Conn B E) (fin wh : Boo
   by_cases hj : J
   · -- The kept FIN was taken in `join_early_held`; a FIN here finds it taken.
     have hnext : y2.incarnation.recv.next = y1'.incarnation.recv.next := by
-      rcases hy2f with ⟨-, rfl | ⟨rc, len, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
+      rcases hy2f with ⟨-, rfl | ⟨_, _, _, _, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
       · rfl
       · rfl
       · have hn := (arrive_fin_next iR iM eR eM _ _ hf2).1
@@ -2999,7 +2999,7 @@ private theorem inorder_next_after_take (x y1' y2 : conn.Conn B E) (fin wh : Boo
     rw [hnext, k1]
     simp [hj]
   rcases hy2f with ⟨hc, hy⟩ | ⟨hc, ⟨hf2, hfw⟩ | ⟨rfl, hfw⟩⟩
-  · have hnext : y2.incarnation.recv.next = y1'.incarnation.recv.next := by rcases hy with rfl | ⟨rc, len, rfl⟩ <;> rfl
+  · have hnext : y2.incarnation.recv.next = y1'.incarnation.recv.next := by rcases hy with rfl | ⟨_, _, _, _, rfl⟩ <;> rfl
     have hnf : ¬ FH := fun hf => by rw [(hFH.mp hf).1] at hc; exact absurd hc (by decide)
     rw [hnext, k1]
     simp [hj, hnf]
@@ -3112,7 +3112,7 @@ theorem arrive_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
     -- The third branch keeps a FIN that came ahead of RCV.NXT; it records the FIN and shortens the held run table.
     have hy2f : ((((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false) ∧
-          (y2 = y1' ∨ ∃ rc len, y2 = { y1' with incarnation.recv_cold := rc, early.len := len })) ∨
+          (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
         (((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
           ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
             (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
@@ -3129,11 +3129,11 @@ theorem arrive_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
         have hc' : ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false := by simpa using hc
         split at hy2
         · obtain ⟨_, -, hy2⟩ := bind_ok_inv hy2
-          obtain ⟨rc, len, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hy2
-          exact Or.inl ⟨hc', Or.inr ⟨rc, len, rfl⟩⟩
+          obtain ⟨mask, rc, tbl, len, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hy2
+          exact Or.inl ⟨hc', Or.inr ⟨mask, rc, tbl, len, rfl⟩⟩
         · exact Or.inl ⟨hc', Or.inl (ok_inj hy2).symm⟩
     have hy2ns : y2.incarnation.state ≠ .SynReceived := by
-      rcases hy2f with ⟨-, rfl | ⟨_, _, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
+      rcases hy2f with ⟨-, rfl | ⟨_, _, _, _, rfl⟩⟩ | ⟨-, ⟨hf2, -⟩ | ⟨rfl, -⟩⟩
       · exact hy1ns
       · exact hy1ns
       · exact (arrive_fin_next iR iM eR eM _ _ hf2).2 hy1ns

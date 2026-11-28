@@ -2604,7 +2604,7 @@ theorem arrive_text_ecn_eq
       · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨_, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
+        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
         exact ⟨rfl, rfl⟩
       · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
   have hftw : c3.reopen.from_tw = false := by rw [h3.2, h2.2, h1.2, hno_tw]
