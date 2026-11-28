@@ -3545,36 +3545,6 @@ theorem crossing_arrived_run {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inr pending), Or.inl rfl⟩
   · exact ⟨c, crossing_arrived_inactive iR iM eR eM c sg (Or.inl state), Or.inl rfl⟩
 
-/-- The challenge-path crossing mark reads the ACK bit and the RFC 5961
-limit, then marks as `crossing_syn_ack_arrived` does. -/
-theorem crossing_challenged_eq {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg) :
-    ∃ due, conn.Conn.challenge_ack_due iR iM eR eM c = ok due ∧
-      arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg =
-        if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack && due then
-          arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c sg
-        else ok c := by
-  obtain ⟨gap, hgap, _⟩ := ok_of_spec (sub0_spec c.now c.incarnation.challenge.window_ms)
-  have due : ∃ due, conn.Conn.challenge_ack_due iR iM eR eM c = ok due := by
-    unfold conn.Conn.challenge_ack_due
-    rw [hgap, bind_ok]
-    split <;> exact ⟨_, by rw [bind_ok]⟩
-  obtain ⟨due, hdue⟩ := due
-  refine ⟨due, hdue, ?_⟩
-  unfold arrive.Conn.crossing_syn_ack_challenged
-  rw [has_ack, bind_ok]
-  cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ack <;> simp [hdue]
-
-/-- Outside an awaited crossing the challenge-path mark changes nothing. -/
-theorem crossing_challenged_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
-    arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c := by
-  obtain ⟨due, -, eq⟩ := crossing_challenged_eq iR iM eR eM c sg
-  rw [eq, crossing_arrived_inactive iR iM eR eM c sg inactive, ite_self]
-
 /-- Without the `Arrived` mark, taking the crossed SYN,ACK's options changes
 nothing. -/
 theorem crossing_syn_ack_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -3616,8 +3586,6 @@ theorem syn_ack_unsent_false {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 #print axioms crossing_arrived_inactive
 #print axioms crossing_arrived_result
 #print axioms crossing_arrived_run
-#print axioms crossing_challenged_eq
-#print axioms crossing_challenged_inactive
 #print axioms crossing_syn_ack_inactive
 #print axioms syn_ack_unsent_spec
 #print axioms syn_ack_unsent_false
@@ -3739,9 +3707,12 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
-          ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
-            conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
-            c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1)) ∧
+          ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+            (if c1.incarnation.ack_owed then
+               (if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack then
+                  (do let c2 ← arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c1 sg; ok { c2 with owes := true })
+                else ok { c1 with owes := true })
+             else ok c1) = ok c')) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
       (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
@@ -4163,9 +4134,12 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         reply = .None ∧ c'.incarnation.state = resetState) ∧
       (¬ (c.incarnation.state = .SynReceived ∧ (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true))) →
         reply = .None ∧
-        ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
-          conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
-          c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1) := by
+        ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+          (if c1.incarnation.ack_owed then
+             (if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack then
+                (do let c2 ← arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c1 sg; ok { c2 with owes := true })
+              else ok { c1 with owes := true })
+           else ok c1) = ok c') := by
     intro hv hr hnm hs
     obtain ⟨hPf, hinT⟩ := accepted_parts hv
     have h1 := hno_rst hr hnm
@@ -4198,11 +4172,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           have hrew : ({ c with incarnation.state := conn.State.SynReceived, incarnation.opened := conn.Opened.Active } : conn.Conn B E) = c := by
             rw [← hst, ← hop]
           rw [hrew] at hsh
-          obtain ⟨d0, hd0, hsh⟩ := bind_ok_inv hsh
           obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-          have hfinal : self1 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
-            split at hsh <;> rename_i ha <;> simp [ha, ← ok_inj hsh]
-          refine ⟨fun ⟨_, hp⟩ => ?_, fun _ => ⟨rfl, d0, d1, hd0, hd1, hfinal⟩⟩
+          simp only [TcpLayerArrive.has_ack, bind_ok] at hsh
+          refine ⟨fun ⟨_, hp⟩ => ?_, fun _ => ⟨rfl, d1, hd1, hsh⟩⟩
           rcases hp with hpa | htwp
           · cases hpa
           · exact absurd htwp htw_nc
@@ -4219,11 +4191,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hsh
       have hrew : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
       rw [← hst, hrew] at hsh
-      obtain ⟨d0, hd0, hsh⟩ := bind_ok_inv hsh
       obtain ⟨d1, hd1, hsh⟩ := bind_ok_inv hsh
-      have hfinal : self1 = (if d1.incarnation.ack_owed then { d1 with owes := true } else d1) := by
-        split at hsh <;> rename_i ha <;> simp [ha, ← ok_inj hsh]
-      exact ⟨fun hn => (by cases hn.1), fun _ => ⟨rfl, d0, d1, hd0, hd1, hfinal⟩⟩
+      simp only [TcpLayerArrive.has_ack, bind_ok] at hsh
+      exact ⟨fun hn => (by cases hn.1), fun _ => ⟨rfl, d1, hd1, hsh⟩⟩
   have ack_off : verdict = .accept → f.rst = false → ¬ missingTs → f.syn = false → f.ack = false →
       reply = .None ∧ c' = c := by
     intro hv hr hnm hs ha
@@ -4568,9 +4538,12 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       reply = .None ∧
         (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
-          ∃ c0 c1, arrive.Conn.crossing_syn_ack_challenged iR iM eR eM c sg = ok c0 ∧
-            conn.Conn.owe_challenge_ack iR iM eR eM c0 = ok c1 ∧
-            c' = if c1.incarnation.ack_owed then { c1 with owes := true } else c1)) ∧
+          ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
+            (if c1.incarnation.ack_owed then
+               (if (TcpProtoSpec.Flags.ofNat sg.flags.val).ack then
+                  (do let c2 ← arrive.Conn.crossing_syn_ack_arrived iR iM eR eM c1 sg; ok { c2 with owes := true })
+                else ok { c1 with owes := true })
+             else ok c1) = ok c')) ∧
     (verdict = .accept → f.rst = false → ¬ missingTs → f.syn = true → c.incarnation.state = .SynReceived →
       (c.incarnation.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true)) →
       reply = .None ∧ c'.incarnation.state = resetState) ∧
