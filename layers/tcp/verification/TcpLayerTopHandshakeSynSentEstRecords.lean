@@ -19,9 +19,9 @@ the `TcpLayerTopHandshakeSynSentAgreedCongFns` lemmas). With nothing
 outstanding after the ACK, the retransmission origin, Karn's marker range and
 the post-RTO RecoveryPoint (cleared by the ACK, RFC 6675 section 5.1) are
 empty. NewReno's recovery end (RFC 6582 section 3.2) is ISS + 1 before and
-after the ACK, and the native `recover` is ISS before (`recoverIss`) and
-after (`congestion.opened`). The deferred first-segment origin is cleared by
-the ACK, and the native hand-off marker is off (`handoffNone`). The ACK
+after the ACK, and the native `recover` is ISS before (`SynSentFresh.recover_iss`)
+and after (`congestion.opened`). The deferred first-segment origin is cleared by
+the ACK, and the native hand-off marker is off (`SynSentFresh.handoff_sent`). The ACK
 resets the Limited Transmit count (RFC 5681 section 3.2). The RTT estimator
 contains the spec's estimate after the arrival (`rtoEst`, from
 `TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync`).
@@ -221,11 +221,10 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
 /-- **The records of the ESTABLISHED row a bare `<SYN,ACK>` leaves.** From the
 SYN-SENT row's records against the old log (`old`), its match, the native run
 (`SynAckRowFacts`), the decision (a processed SYN with an acceptable ACK,
-`acksNew`), the RTT estimator's containment after the arrival (`rtoEst`), and
-two facts of the SYN-SENT row the records do not carry: the native `recover`
-is ISS (`recoverIss`, RFC 6582 section 3.2: initialized to ISS; an RTO in
-SYN-SENT sets it to SND.MAX - 1 = ISS) and no first segment is held below
-(`handoffNone`: `sent` clears the marker when our SYN goes). -/
+`acksNew`) and the RTT estimator's containment after the arrival (`rtoEst`).
+The SYN-SENT row's `SynSentFresh` gives the native `recover` at the ISS
+(`recover_iss`, RFC 6582 section 3.2) and no first segment held below once our
+SYN is out (`handoff_sent`). -/
 theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
@@ -247,15 +246,15 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (oursNe : ourSyns inc.proto ≠ [])
     (hfinR : after.recv.fin = false)
     (rtoEst : RttSpec.Precision.ContainsEstimate (RttProofs.tcp after.rtt).estimate
-      (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg none).log)).estimate)
-    (recoverIss : c.congestion.recover = c.send.iss)
-    (handoffNone : c.retrans.first_handoff = .None) :
+      (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg none).log)).estimate) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after (synAckInc inc a' x m rtt cg none) := by
   obtain ⟨oldRec, oldReads, oldPath, oldSack⟩ := old
   have fourC : HasFourTuple c.state := by rw [hst]; trivial
   have ntwC : c.state ≠ .TimeWait := by rw [hst]; intro e; cases e
   have sentC : c.send.iss.val < c.send.max.val := by omega
   have fresh := oldReads.syn_sent hst
+  have recoverIss : c.congestion.recover = c.send.iss := fresh.recover_iss
+  have handoffNone : c.retrans.first_handoff = .None := fresh.handoff_sent sentC
   have hstA : after.state = .Established := h.state
   have hnpE : NoProc (proj (entries inc.log)) := hnp
   -- the send variables of the new row
