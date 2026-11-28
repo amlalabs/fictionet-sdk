@@ -6053,12 +6053,14 @@ theorem selectedDeferredTickReceiptsPlus_of_native
       NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs)
     (restore : ∀ {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn},
+      {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
+      {closed : Bool},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s slot row →
+      Tcp.tick_row_for_take mem s slot s.clock = ok (closed, after) →
       TcpLayerTopTimersTickDeferredReceipt.TwRestoreRecords laws after cs slot row) :
     SelectedDeferredTickReceiptPlus laws config key TcpLayerTopTimersTickRtoOk.TickDeferredDue ∧
     SelectedDeferredTickReceiptPlus laws config key
@@ -6070,13 +6072,13 @@ theorem selectedDeferredTickReceiptsPlus_of_native
       TcpLayerTopTimersTickDeferredReceipt.tick_deferred_unheld_receipt_with_r2
         rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
     exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2
-      (restore rel reads rows nb due selected), installed, marker⟩
+      (restore rel reads rows nb due selected tick), installed, marker⟩
   · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
     obtain ⟨out, kept, installed⟩ :=
       TcpLayerTopTimersTickDeferredReceipt.tick_deferred_heldExpiry_receipt_with_r2
         rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
     exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2
-      (restore rel reads rows nb due selected), installed, branch.1.2⟩
+      (restore rel reads rows nb due selected tick), installed, branch.1.2⟩
 
 /-- `RowsInvPlus` upgrade of `TickDeferredReceipt`. -/
 structure TickDeferredReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -6104,12 +6106,14 @@ def ReturnTwRecordsInput (laws : TcpStorageLaws mem)
 
 /-- `TickRecordCoreResidual` extended with the `RowRecords` sub-obligation on due ticks
 `return_tw_records`: restored `TIME-WAIT` row records on R2 return from reopened
-`SynReceived`. -/
+`SynReceived`, for the state the tick of slot `i` at `clk` actually produces. -/
 structure TickRecordPlusResidual (laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop
     extends TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i r clk where
   return_tw_records :
-    ∀ {s' : Tcp M Bf Rn Rw Ow}, ReturnTwRecordsInput (mem := mem) laws s' cs i r
+    ∀ {s₀ s' : Tcp M Bf Rn Rw Ow} {closed : Bool}, SlotSome mem s₀ i r →
+      Tcp.tick_row_for_take mem s₀ i clk = ok (closed, s') →
+      ReturnTwRecordsInput (mem := mem) laws s' cs i r
 
 private theorem tick_outstanding_retransmit_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -6396,7 +6400,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 obtain ⟨out, es, kept, atNow, own, _, cs', postReads, postReadsRows, postNb, postDue,
                   off, _, timed⟩ :=
                   TcpLayerTopRowsInvPlusReturns.tick_row_out_return_tw_with_timing_plus
-                    present hH rows.2 res.return_tw_records
+                    present hH rows.2 (res.return_tw_records present tick)
                 exact ⟨out, es, kept, atNow, own, cs', postReads, postReadsRows, postNb, postDue, off, timed⟩
               · by_cases passive : r.opened = conn.Opened.Passive
                 · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
