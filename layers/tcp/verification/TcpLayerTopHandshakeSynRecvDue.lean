@@ -2309,7 +2309,7 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
 
 /-- Case A (`closed = true`): after the due `SYN-RECEIVED` tick closes `slot`,
 dispatch either to the CLOSED-port path or to a redispatched listener. -/
-theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
+theorem finish_synRecv_due_closed_case_of_control {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
@@ -2332,10 +2332,10 @@ theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
-    (hslot_s : SlotSome mem s slot row)
-    (hsr : row.state = .SynReceived) (hsent : row.send.iss.val < row.send.max.val)
+    (hsr : row.state = .SynReceived)
+    (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
+      (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hnow_le : now.val ≤ eff.val)
     (hs0_clk_eq : s0.clock = eff)
     (hs0_owed : s0.owed = s.owed) (hs0_owed_len : s0.owed_len = s.owed_len)
@@ -2425,8 +2425,7 @@ theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate listening readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
-        have control := synRecv_sent_controlOnly (proto := proto) hRel_s hslot_s hsr hsent
-          haddr hnet hbytes hdec hseg hfind_s (by simp [noRst])
+        have control := hcontrol (by simp [noRst])
         exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
           (fullBefore offered.1) hprepare control (hpublic _ _ take) hRel_after hAt' hOT'
       · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
@@ -2483,8 +2482,7 @@ theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
         have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
-        have control := synRecv_sent_controlOnly (proto := proto) hRel_s hslot_s hsr hsent
-          haddr hnet hbytes hdec hseg hfind_s resetFlag
+        have control := hcontrol resetFlag
         exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s (fullBefore full)
           hprepare control (hpublic .Untaken after untaken) hRel_after hAt' hOT'
       · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
@@ -2531,6 +2529,59 @@ theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 6: Case B — Post-tick open LISTEN row (`closed = false`) -/
 
+/-- The sent SYN supplies control classification before the timer step. -/
+theorem finish_synRecv_due_closed_case {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
+    {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {slot : Usize} {row current : conn.Conn Bf Rn}
+    (hRel_s : TcpTopRel mem laws config key s l h)
+    (hprepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
+    (hign : syn_ignored decoded.fields.flags sy net = ok false)
+    (hign_seg : syn_ignored seg.flags sy net = ok false)
+    (hunicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (hslot_s : SlotSome mem s slot row)
+    (hsr : row.state = .SynReceived) (hsent : row.send.iss.val < row.send.max.val)
+    (hnow_le : now.val ≤ eff.val)
+    (hs0_clk_eq : s0.clock = eff)
+    (hs0_owed : s0.owed = s.owed) (hs0_owed_len : s0.owed_len = s.owed_len)
+    (hs0_rows : RowsInv mem laws config key s0 cs0 (l ++ (if now > s.clock then [.clockTick now.val] else [])))
+    (hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (hslot_s0 : SlotSome mem s0 slot row)
+    (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (true, after))
+    (hframe : TickFrame mem s0 after slot)
+    (hslot_after : SlotSome mem after slot current)
+    (hclosed : current.state = .Closed)
+    (hafter_clk : after.clock = eff)
+    (heff_clk : eff.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hRel_after : TcpTopRel mem laws config key after (l ++ events) h)
+    (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
+    (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
+    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
+  finish_synRecv_due_closed_case_of_control hRel_s hprepare offerRead haddr hnet hbytes hdec hseg
+    hsy hce hign hign_seg hunicast hsr
+    (synRecv_sent_controlOnly hRel_s hslot_s hsr hsent haddr hnet hbytes hdec hseg hfind_s)
+    hnow_le hs0_clk_eq hs0_owed hs0_owed_len hs0_rows hfind_s0 hslot_s0 htick hframe hslot_after
+    hclosed hafter_clk heff_clk hRel_after hAt hOT hpublic
+
 /-- When an open tick leaves slot `slot` in `LISTEN` and the reset ring is full
 and the listener would owe a reset (`ACK` or zero-MSS `SYN`), `Tcp.take_general`
 answers `(.Untaken, after)`. -/
@@ -2575,7 +2626,7 @@ private theorem take_general_open_listen_untaken {M Bf Rn Rw Ow : Type}
 /-- Case B (`closed = false`, `current.state = .Listen`): after an R2 passive
 return keeps slot `slot` in `LISTEN`, handle all five listener outcomes directly
 through `take_general_listen_spec`. -/
-theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
+theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -2583,7 +2634,7 @@ theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
-    {slot : Usize} {row current : conn.Conn Bf Rn}
+    {slot : Usize} {current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key s l h)
     (hprepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
@@ -2597,10 +2648,9 @@ theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
     (hign_seg : syn_ignored seg.flags sy net = ok false)
     (hunicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
-    (hslot_s : SlotSome mem s slot row)
-    (hsr : row.state = .SynReceived) (hsent : row.send.iss.val < row.send.max.val)
+    (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
+      (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hs0_clk_eq : s0.clock = eff)
     (hs0_owed : s0.owed = s.owed) (hs0_owed_len : s0.owed_len = s.owed_len)
     (hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
@@ -2776,8 +2826,7 @@ theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
       have take := take_general_open_listen_untaken (laws := laws) (ce := ce)
         (by unfold Tcp.step_clock; simp [hs0_clk_eq]) hdec hseg hign_seg hfind_s0 htick
         offered.1 wouldReset opening offered.2
-      have control := synRecv_sent_controlOnly (proto := proto) hRel_s hslot_s hsr hsent haddr hnet hbytes
-        hdec hseg hfind_s (by simp [noRst])
+      have control := hcontrol (by simp [noRst])
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
         (fullBefore offered.1) hprepare control (hpublic _ _ take) hRel_after hAt' hOT'
     · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
@@ -3130,6 +3179,57 @@ theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
           rw [suffixClock] at atSuf onSuf
           exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ heff_clk hAt hOT
             arrived related atSuf onSuf
+
+/-- The sent SYN supplies control classification before the timer step. -/
+theorem finish_synRecv_due_listen_case {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {sy : Syns} {ce : Bool}
+    {slot : Usize} {row current : conn.Conn Bf Rn}
+    (hRel_s : TcpTopRel mem laws config key s l h)
+    (hprepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (hnet : network_of src dst = ok (some net))
+    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (hsy : syns_of dg = ok sy)
+    (hign : syn_ignored decoded.fields.flags sy net = ok false)
+    (hign_seg : syn_ignored seg.flags sy net = ok false)
+    (hunicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (hslot_s : SlotSome mem s slot row)
+    (hsr : row.state = .SynReceived) (hsent : row.send.iss.val < row.send.max.val)
+    (hs0_clk_eq : s0.clock = eff)
+    (hs0_owed : s0.owed = s.owed) (hs0_owed_len : s0.owed_len = s.owed_len)
+    (hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (false, after))
+    (hframe : TickFrame mem s0 after slot)
+    (hfind_after : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (hslot_after : SlotSome mem after slot current)
+    (hlistens : current.state = .Listen)
+    (hafter_clk : after.clock = eff)
+    (heff_clk : eff.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hRel_after : TcpTopRel mem laws config key after (l ++ events) h)
+    (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
+    (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
+    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
+  finish_synRecv_due_listen_case_of_control hRel_s hprepare offerRead haddr hnet hbytes hdec hseg
+    hsy hign hign_seg hunicast
+    (synRecv_sent_controlOnly hRel_s hslot_s hsr hsent haddr hnet hbytes hdec hseg hfind_s)
+    hs0_clk_eq hs0_owed hs0_owed_len hfind_s0 htick hframe hfind_after hslot_after hlistens
+    hafter_clk heff_clk hRel_after hAt hOT hpublic
 
 /-! ## Section 7: Case D — Post-tick quiet `SYN-RECEIVED` row (`closed = false`) -/
 
