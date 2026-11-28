@@ -882,7 +882,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           exact rmi_wake_set w kept
         obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
-          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI (Or.inr hdeadI) hr2 hw
+          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI f9 (Or.inr hdeadI) hr2 hw
           (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr rfl rfl
           (fun f => by unfold lastCall; rw [hlog, List.reverse_append]; rfl) hno'
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
