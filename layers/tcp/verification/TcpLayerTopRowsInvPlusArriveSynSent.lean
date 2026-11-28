@@ -5006,8 +5006,8 @@ theorem arrive_synSent_due_sent_plus_obl
 /-- Minimal typed residual for the remaining genuinely open sub-obligations of a
 `SYN-SENT` matched transport arrival over `TcpTopInvPlus`. Every quiet non-process arm
 (`.dropSilent`, `.reset`, `.replyRst` with room, `QuietSynSentFullReset`), every zero-MSS
-arm (`full`, `bare`, `synAck` abort), the quiet unsent non-RST `<ACK>` arm (when
-`OwesPrepare` holds), the due-tick `TcpTopInvPlus` thread, all due-closed closed-port arms,
+arm (`full`, `bare`, `synAck` abort), the quiet unsent non-RST `<ACK>` arm with a full reset ring and
+`OwesPrepare`, the due-tick `TcpTopInvPlus` thread, all due-closed closed-port arms,
 and the host steps / `SavedEst` / `RowPathCong` / `RowSackCong` of crossing `<SYN>` and
 bare `<SYN,ACK>` are already discharged unconditionally. -/
 structure SynSentArrivePlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -5047,6 +5047,7 @@ structure SynSentArrivePlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : 
     SlotSome mem s slot row → row.state = .SynSent →
     row.send.max.val ≤ row.send.iss.val →
     ¬ (OwesPrepare (tcpTakes mem) s now ∧
+      s.owed_len.val = ((owedLaw laws).view s.owed).length ∧
       ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR) ∧
       ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
@@ -5111,12 +5112,13 @@ theorem arrive_synSent_plus
           decode unicast syns admitted find selected state sent due process
   · have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent
     by_cases hqa : OwesPrepare (tcpTakes mem) s now ∧
+      s.owed_len.val = ((owedLaw laws).view s.owed).length ∧
         ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
           row.timers.wake < seq.FAR) ∧
         ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
         ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
-    · exact TcpLayerTopRowsInvPlusFolds.synSent_unsent_quiet_ack_arriveObl_plus H hqa.1 addresses network datagram decode unicast syns
-        admitted find selected state unsent hqa.2.1 hqa.2.2.1 hqa.2.2.2
+    · exact TcpLayerTopRowsInvPlusFolds.synSent_unsent_quiet_ack_arriveObl_plus H hqa.1 hqa.2.1 addresses network datagram decode unicast syns
+        admitted find selected state unsent hqa.2.2.1 hqa.2.2.2.1 hqa.2.2.2.2
     · exact residual.unsentRest proto dg src dst net bytes decoded sy slot row addresses network
         datagram decode unicast syns admitted find selected state unsent hqa
 

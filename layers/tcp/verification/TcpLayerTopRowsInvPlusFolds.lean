@@ -415,6 +415,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_records {M Bf Rn Rw Ow : Type}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (owe : OwesPrepare (tcpTakes mem) s now)
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -436,7 +437,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_records {M Bf Rn Rw Ow : Type}
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynSentCompose.synSent_unsent_quiet_ack_arriveObl_with rel owe addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet hreads hrows hnb hdue)
+  arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynSentCompose.synSent_unsent_quiet_ack_arriveObl_with rel owe full addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet hreads hrows hnb hdue)
 
 theorem synSent_unsent_quiet_ack_arriveObl_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -448,6 +449,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_plus {M Bf Rn Rw Ow : Type}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key s l h)
     (owe : OwesPrepare (tcpTakes mem) s now)
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -466,7 +468,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_plus {M Bf Rn Rw Ow : Type}
     (ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    synSent_unsent_quiet_ack_arriveObl_records H.toRel owe addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet reads rows notBefore due
+    synSent_unsent_quiet_ack_arriveObl_records H.toRel owe full addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet reads rows notBefore due
 
 end
 
