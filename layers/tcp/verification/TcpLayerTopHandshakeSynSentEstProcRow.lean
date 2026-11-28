@@ -354,7 +354,7 @@ theorem ite_ecn_scaling (p : Prop) [Decidable p] (a : conn.Agreed) :
 
 /-- RFC 6298 section 2.4 with RTO.min = 1 s and RTO.max = 60 s: a sample keeps
 the timeout in range. -/
-private theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
+theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
     (cfg : fictionet_core.rtt.TcpConfig) (valid : (RttProofs.config cfg).Valid)
     (sample : RttSpec.Tcp.Sample)
     (config : cfg =
