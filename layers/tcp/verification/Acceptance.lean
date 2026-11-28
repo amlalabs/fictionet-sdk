@@ -1101,15 +1101,31 @@ theorem listen_ack_reply :
     exact absurd hcl (by decide))
   (pin := 2862110479015885380)
 
+private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ackSegR := by
+  have offset : (UScalar.cast .Usize (5#u8) : Usize) = 5#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [U8.cast_Usize_val_eq]
+    scalar_tac
+  have header : (4#usize * 5#usize : Result Usize) = ok 20#usize := by
+    obtain ⟨size, run, value⟩ := TcpLayerAcceptable.ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 5#usize) (by scalar_tac))
+    have same : size = 20#usize := by scalar_tac
+    simpa only [same] using run
+  have text : (20#usize - 20#usize : Result Usize) = ok 0#usize := by
+    obtain ⟨size, run, value⟩ := TcpLayerAcceptable.ok_of_spec (Usize.sub_spec (x := 20#usize) (y := 20#usize) (by scalar_tac))
+    have same : size = 0#usize := by scalar_tac
+    simpa only [same] using run
+  simp [arrive.seg_of, dummyDecoded, emptySummary, ackSegR, offset, header, text, Std.lift, Std.bind_ok]
+
 #rfc_acceptance TcpLayerDispatch.listen_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, listenRow,
     Array.repeat 32#usize 0#u8, dummyDecoded, ackSegR, row.ends, 0#u64,
-    plainAckArr, .Reset 0#u32, listenRow, by decide, by decide, listen_ack_reply, trivial⟩)
+    plainAckArr, .Reset 0#u32, listenRow, 20#usize, by decide, rfl,
+    ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, listen_ack_reply, trivial⟩)
   (mutant fictionet_layer_tcp.listen := fun _ _ _ _ r _ _ _ _ _ _ _ => ok (.None, r))
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns listenRow (Array.repeat 32#usize 0#u8)
-      dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None
-      listenRow (by decide) (by decide) rfl).2.1 (by decide) (by decide)
+      dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
+      ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment rfl).2.1 (by decide) (by decide)
     exact absurd h.1 (by simp))
   (pin := 2389480500412817956)
 
@@ -1197,20 +1213,30 @@ theorem syn_sent_bad_ack :
   rw [hle]
   simp only [↓reduceIte, ack_reset_for, bind_ok]
 
+private theorem syn_sent_no_timestamp_offer :
+    conn.Conn.syn_timestamp_offer asRef asMut asRefRuns asMutRuns synSentRow ≠ ok true := by
+  rw [TcpLayerUser.syn_timestamp_offer_readback]
+  intro offered
+  have equal := TcpLayerArrive.ok_inj offered
+  change false = true at equal
+  cases equal
+
 #rfc_acceptance TcpLayerSynSent.arrive_syn_sent_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, synSentRow,
     { synSentRow with owes := true },
     dummyDecoded, ackSegR, sl [], 0#u8, .Reset 0#u32, testLocalCfg, testAgreed, synSentLog, badAckRx,
     by decide, by decide, rfl, rfl, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
     rfl, rfl, by decide, by simp [ackSegR, badAckRx, plainAckArr, emptyAck], by simp [ackSegR],
-    syn_sent_bad_ack, trivial⟩)
+    20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide,
+    (fun offered => (syn_sent_no_timestamp_offer offered).elim), syn_sent_bad_ack, trivial⟩)
   (mutant arrive.Conn.arrive_syn_sent := fun _ _ _ _ c _ _ _ _ _ _ => ok (.None, { c with owes := true }))
   (refutes := fun claim => by
     obtain ⟨act, hact, _, hrst, _, _⟩ := claim asRef asMut asRefRuns asMutRuns synSentRow { synSentRow with owes := true }
       dummyDecoded ackSegR (sl []) 0#u8 .None testLocalCfg testAgreed synSentLog badAckRx
       (by decide) (by decide) rfl rfl rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
       rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
-      rfl
+      20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide)
+      (fun offered => (syn_sent_no_timestamp_offer offered).elim) rfl
     have h1 : TcpProtoSpec.rstEchoAccepted testLocalCfg testAgreed synSentLog
         { badAckRx with d := { badAckRx.d with action := act } } = true := by
       cases act <;> decide
@@ -1225,7 +1251,10 @@ theorem syn_sent_bad_ack :
       cases act <;> decide
     unfold TcpProtoSpec.ActionOk at hact
     simp only [h1, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hp, hcond, hr] at hact
-    exact absurd (hrst hact).1 (by simp))
+    have reset := (hrst hact).1
+    rw [ack_reset_for] at reset
+    have impossible := TcpLayerArrive.ok_inj reset
+    cases impossible)
   (pin := 621195258152145702)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/

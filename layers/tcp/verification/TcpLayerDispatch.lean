@@ -664,8 +664,23 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B E) (len : Usize)
     (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
-    (hhdr : TcpSegmentRfc.hdrOf d.fields = arr.segment.header)
-    (hrep : TcpSegmentRfc.Rep d.options arr.segment.options)
+    (hhdr : ({
+      srcPort := UInt16.ofNat d.fields.source_port.val,
+      dstPort := UInt16.ofNat d.fields.destination_port.val,
+      seq := UInt32.ofNat d.fields.sequence.val, ack := UInt32.ofNat d.fields.acknowledgment.val,
+      dataOffset := d.fields.data_offset.val, reserved := d.fields.reserved.val,
+      flags := TcpProtoSpec.Flags.ofNat d.fields.flags.val, window := UInt16.ofNat d.fields.window.val,
+      checksum := UInt16.ofNat d.fields.checksum.val,
+      urgent := UInt16.ofNat d.fields.urgent.val } : TcpProtoSpec.Header) = arr.segment.header)
+    (optionsRead : d.options.mss.map (·.val) = arr.segment.mssValues.head? ∧
+      d.options.window_scale.map (·.val) = arr.segment.wsValues.head? ∧
+      d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
+        arr.segment.tsValues.head? ∧
+      (match d.options.sack_permitted with | .Yes => true | .No => false) = arr.segment.hasSackPermitted ∧
+      d.options.sack_len.val ≤ 4 ∧
+      ((d.options.sack.val.take d.options.sack_len.val).map (fun block =>
+        (⟨UInt32.ofNat block.left.val, UInt32.ofNat block.right.val⟩ : TcpProtoSpec.SackBlock))) =
+        arr.segment.sackValues.flatten)
     (hsg : arrive.seg_of d len = ok sg)
     (h : fictionet_layer_tcp.listen iR iM eR eM row key d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
@@ -686,7 +701,9 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
-    rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]; rfl
+    rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]
+  obtain ⟨mss, ws, stamps, permitted, sackLength, sack⟩ := optionsRead
+  have hrep : TcpSegmentRfc.Rep d.options arr.segment.options := ⟨mss, ws, stamps, permitted, sackLength, sack⟩
   obtain ⟨hmss, hts⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
   unfold fictionet_layer_tcp.listen at h
   rw [has_rst, bind_ok, ← hf] at h
