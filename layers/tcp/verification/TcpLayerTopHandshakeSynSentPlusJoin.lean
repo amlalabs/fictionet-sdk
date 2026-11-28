@@ -174,14 +174,9 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
   exact connected_synSent_of_remainder H.toRel prepare
-<<<<<<< HEAD
     (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text
       stampsOff)
     stampsOff
-=======
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text)
-    (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H)
->>>>>>> 09d19984df
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

@@ -347,15 +347,10 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel))
     (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent pathRoom
-<<<<<<< HEAD
       plusRecords)
     (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records
         TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
         fun rel reads _ => (plusRecords rel reads).2)
-=======
-      facts crossingExtra react)
-    (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H)
->>>>>>> 09d19984df
 
 end HandshakeSynSentPlus
 
