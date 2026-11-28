@@ -1219,3 +1219,6 @@ lean_lib TcpLayerTopHandshakeSynRecvDuePlus
 
 @[default_target]
 lean_lib TcpLayerTopTimersRowEmitActive
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoCong
