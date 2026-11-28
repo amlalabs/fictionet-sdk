@@ -1188,8 +1188,6 @@ lean_lib TcpLayerTopHandshakeSynSentDuePlus
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynSentPlusJoin
 
-@[default_target]
-lean_lib TcpLayerTopAssemblyPhase4Join
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinInputs
@@ -1197,8 +1195,6 @@ lean_lib TcpLayerTopCloseArrivePeerFinInputs
 @[default_target]
 lean_lib TcpLayerTopTimersRowUnsentCond
 
-@[default_target]
-lean_lib TcpLayerTopAssemblyRecordsJoin
 
 @[default_target]
 lean_lib TcpLayerTopRowsInvPlusPrepare
@@ -1212,11 +1208,7 @@ lean_lib TcpLayerTopCloseArriveDuePlus
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuietResidual
 
-@[default_target]
-lean_lib TcpLayerTopRecordsPreservedNonArrive
 
-@[default_target]
-lean_lib TcpLayerTopRecordsPreservedArriveJoin
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
