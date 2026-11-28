@@ -1255,7 +1255,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 14586620120200638836)
+  (pin := 11387824210171826431)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3577,7 +3577,7 @@ theorem plan_row_reopen_wit :
       0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
-  (pin := 8164914088194304319)
+  (pin := 10220649808678825888)
 
 def twSavedInc : conn.Incarnation :=
   { row.incarnation with
@@ -3654,7 +3654,7 @@ theorem owe_chal_tw_ok :
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 twSavedInc rfl rfl rfl
     have hst := h.2.1
     cases hst)
-  (pin := 6707834135723569464)
+  (pin := 12495823744818531279)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 

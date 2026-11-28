@@ -6817,9 +6817,9 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   cases current with
                                   | none => simp [congestionTail]
                                   | some record =>
-                                    exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial
-                                rw [neutral, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial]
-                                exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial
+                                    exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial
+                                rw [neutral, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial]
+                                exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial
                             · have lastCallRead {V : Type} (selector : UserCall → Option V) :
                                   lastCall (entries next.log) selector = lastCall (entries incPath.log) selector := by
                                 rw [entriesRead, lastCall_append]

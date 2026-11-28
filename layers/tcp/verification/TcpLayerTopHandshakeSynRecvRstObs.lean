@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynRecvRstRfc
 import TcpLayerTopTimersSendRfc
 import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopHandshakePreEstRxTrace
+import TcpProtoSpec.Progress
 
 /-! # What a reset changes in the protocol log, read by each observer
 
@@ -162,22 +163,8 @@ theorem state_flags_snoc_quiet (hrs : receiveState a (p ++ [.sent x]) = receiveS
 theorem crossingSyns_snoc_quiet : crossingSyns (p ++ [.sent x]) = crossingSyns p := by
   unfold crossingSyns; rw [ourSyns_snoc_quiet p x hq, rxs_snoc_sent]
 
-theorem crossingAckSeen_snoc_quiet : crossingAckSeen (p ++ [.sent x]) = crossingAckSeen p := by
-  unfold crossingAckSeen
-  have hnis : x.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hq.syn]
-  have hfind : (txs (p ++ [.sent x])).find? (·.seg.isInitialSyn) = (txs p).find? (·.seg.isInitialSyn) := by
-    rw [txs_snoc_sent, List.find?_append]
-    cases (txs p).find? (·.seg.isInitialSyn) <;> simp [hnis]
-  rw [hfind, rxs_snoc_sent]
-  cases (txs p).find? (·.seg.isInitialSyn) with
-  | none => rfl
-  | some ours =>
-    have hflt : (txs (p ++ [.sent x])).filter
-        (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) =
-        (txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq) := by
-      rw [txs_snoc_sent, List.filter_append]
-      simp [Segment.isSyn, hq.syn]
-    simp only [hflt]
+theorem crossingAckSeen_snoc_quiet : crossingAckSeen (p ++ [.sent x]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p x (by simp [Segment.isInitialSyn, hq.syn])
 
 theorem crossingOptionsSettled_snoc_quiet :
     crossingOptionsSettled (p ++ [.sent x]) = crossingOptionsSettled p := by

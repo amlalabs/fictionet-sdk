@@ -116,7 +116,7 @@ open TcpLayerTopCloseArrivePeerFin
    open_data_open_with_state open_data_ack_go_fields open_data_ack_always_go
    take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
    fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new
-   peer_fin_crossing_settlement_options peerFin_arrival_quiet peerFin_arrival)
+   peerFin_arrival_quiet peerFin_arrival)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
 open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
 open TcpLayerTopCloseArriveFinLog (FinInOrder bare_fin_in_order)
@@ -211,7 +211,7 @@ theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   · have hfw1 : c.state = .FinWait1 := by
       by_contra hnfw1
       exact peerFin_una_ne_iss_of_not_finWait1 hRows hslot hst hnfw1 hu
-    exact peer_fin_crossing_settlement_options hRows hslot hst hmatch0 offers
+    exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss hmatch0 offers
       (hsendShiftOff hfw1 hu) hcross hunset
   · have hiu : c.send.iss.val < c.send.una.val := by
       have hle := env.iss_le_una
