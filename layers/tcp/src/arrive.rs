@@ -310,7 +310,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.recv.urgent = self.incarnation.recv.next;
         self.incarnation.recv_cold.consumed = self.incarnation.recv.next;
         self.incarnation.last_ack_sent = self.incarnation.recv.next;
+        let syn_resent = matches!(self.incarnation.congestion.recovery, Recovery::Timeout);
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
+        if syn_resent & !acceptable_ack {
+            // A crossing SYN acknowledges nothing: a retransmission timeout of
+            // our SYN stays in force, so the SYN,ACK resends the SYN for it.
+            // The ACK of our SYN ends it, as any ACK of new data does.
+            self.incarnation.congestion.recovery = Recovery::Timeout;
+        }
         let ecn_enabled = matches!(self.incarnation.ecn.enabled, Ecn::On);
         let syn_ack_ecn = has(seg.flags, ECE) & !has(seg.flags, CWR) & acceptable_ack;
         let sim_syn_ecn = has(seg.flags, ECE) & has(seg.flags, CWR) & !acceptable_ack;
