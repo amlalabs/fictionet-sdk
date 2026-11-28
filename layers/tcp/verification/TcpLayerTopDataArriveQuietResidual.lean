@@ -2269,7 +2269,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     (fun u _ => by
       -- the open fields for the log with the optional urgent report `u`
       generalize hesdef : optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs = es
-      generalize hrestdef : ((match u with
+      generalize hrestdef : ((match (generalizing := false) u with
           | none => []
           | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)] : List (CallsEv Msg)) ++
           rs.map (reactCall (slotRecordId at_ c))) = rest
