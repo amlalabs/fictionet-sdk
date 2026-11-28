@@ -3038,7 +3038,8 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
             TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel eff proto dg src dst net bytes sy input
               decoded wireSegment slot current hRel_after hnet hdec hign hfind_after hslot_after hlistens
               wireRst wireNoAck wireSyn (by cases net <;> exact received) header
-              mssChoice scaleChoice timestampChoice inputBytes inputLocal hmeta.1 hmeta.2.2 hmeta.2.1
+              mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal hmeta.1 hmeta.2.2
+              hmeta.2.1
               inputAdmitted notGroup localUnicast below eff offsetTs final acceptedRow seg ends effective
               seqField flagsField stampsMap endsLocal endsRemote (by cases net <;> exact endsNet)
               offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl hafter_clk sameCount

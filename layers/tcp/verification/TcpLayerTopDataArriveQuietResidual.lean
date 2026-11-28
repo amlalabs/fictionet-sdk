@@ -2099,7 +2099,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
                 (ce && ecnOn c) q none) m]) := by
         simpa [headEs, optEntry] using hrb.smss_cap hestL hrr (ce && ecnOn c) none none none q
       exact TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
-        (bufLaw laws) (runsLaw laws) env hmatch0 hest hiu hgo hseg rfl hack hsyn hfin hak
+        (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn hfin hak
         hquietc hrecKept htime
         (fun _ _ hinRec hnoEp => by
           exfalso
@@ -3669,7 +3669,7 @@ private theorem adv_open_fields_local {P : Fld → Prop}
       f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
       f ≠ .listening_eq → f ≠ .phase_eq →
-      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
+      f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
       f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →

@@ -1595,7 +1595,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .settings_sync → f ≠ .path_room → f ≠ .our_syns_ws → f ≠ .rx_ack_window_sync →
         f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_owed_rst →
         f ≠ .listening_eq → f ≠ .phase_eq →
-        f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
+        f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync → f ≠ .agreed_sack_sync →
         f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
         f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
@@ -1651,13 +1651,13 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ?_ (fun hn => absurd hnp hn) hclk hnow').elim
     fun hrow hcont => ⟨himp hrow, hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
-      h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45 h46
+      h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s h40 h41 h42 h43 h44 h45 h46
       h47 h48 h49 h50 h51 h52 h53
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-        h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43
+        h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s h40 h41 h42 h43
         h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53
 
 #print axioms goStep_adv
@@ -2503,7 +2503,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro _
     rw [rowSettings.agreed]
     exact rowMatch.receive_mss_ok connected
-  obtain ⟨_, peerSyns, crossing, localSyns, _, _⟩ :=
+  obtain ⟨peerSynFirst, peerSyns, crossing, localSyns, _, _⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x noSyn
   have crossingAfter := (TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ quietProtocol).trans crossing
   have peerSynsAfter := (TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed
@@ -2520,6 +2520,17 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro _ _
     rw [rowSettings.agreed, protoAfter, peerSynsAfter]
     exact rowMatch.agreed_scaling_sync connected notSynSent
+  have sackSync : Fld.agreed_sack_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    intro _ _ _
+    rw [rowSettings.agreed, protoAfter,
+      TcpLayerTopDataGeneralGoAdvRow.cwnd_list TcpProtoSpec.peerSyn
+        (fun p _ => TcpLayerTopInv.peerSyn_snoc_nonRx_keep p _ (fun _ h => by cases h)) _ _
+        quietProtocol,
+      peerSynFirst, localSynsAfter]
+    exact rowMatch.agreed_sack_sync connected notSynSent
+      (by rw [establishedRow]; intro impossible; cases impossible)
   have agreedSync : Fld.agreed_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ final) final inc' := by
     dsimp only [Fld.holds]
@@ -2808,6 +2819,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | syn_recv_crossing_offer =>
       simp [Fld.holds, finalState]
     | agreed_scaling_sync => exact scalingSync
+    | agreed_sack_sync => exact sackSync
     | live_sync => exact live
     | state_sync => exact stateSync
     | fin_called_iff => exact finCalled
