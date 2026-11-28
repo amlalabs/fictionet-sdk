@@ -1218,7 +1218,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
             (by rw [hearly1, hn1, he1]; exact hinv_early) (by rw [hb1, hn1, he1]; exact hwin_le_rm)
             (by rw [hn1, he1]; exact hnext_le_edge) (by rw [he1]; omega) hseg
             (by rw [hn1]; exact hskip) hnk1 with
-          ⟨hsame, hwhole⟩ | ⟨ao, tm, nxt', buf', htake, -, hnxtv, hnxt_lt⟩
+          ⟨hsame, hwhole⟩ | ⟨ao, tm, nxt', buf', htake, -, hnxtv, hnxt_lt, -⟩
         · -- The FIN segment takes the text as the FIN-free one does.
           rw [hts0] at hrun0
           obtain ⟨⟨x, whole⟩, hswap, -⟩ := TcpLayerArrive.bind_ok_inv hrun0
