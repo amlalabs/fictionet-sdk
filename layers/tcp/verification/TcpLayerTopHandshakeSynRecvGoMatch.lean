@@ -2260,6 +2260,69 @@ theorem synRecv_go_fin_owes {M Rw Ow : Type}
 
 #print axioms synRecv_go_fin_owes
 
+/-- **A segment the zero-window allowance lets through leaves the processed
+SYN-RECEIVED row owing an ACK** (RFC 9293 section 3.10.7.4, first check: the
+segment is not acceptable, so "an acknowledgment should be sent in reply";
+arrive.rs, `!is_acc` at the end of `arrive_open_general_with`): the ACK is
+owed and `owes` raised (`open_tail_shape`). -/
+theorem synRecv_go_outside_owes {M Rw Ow : Type}
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {c c2 c' : conn.Conn B E}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    (hout : rxInWin c seg = false) :
+    c'.ack_owed = true ∧ c'.owes = true := by
+  have hst : c.state = .SynReceived := state
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  obtain ⟨-, -, hst', h3, -⟩ :=
+    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
+      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+  obtain ⟨_, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ :=
+    synRecv_go_ack_send state wf hgo
+  have wf0 := wf
+  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
+  have edge : c.recv.edge.val < seq.LIMIT.val := by omega
+  have recvLimit := nxtEdge.trans_lt edge
+  have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
+    rw [← hst']; exact h3
+  obtain ⟨-, _, _, _, c6, -, -, -, -, -, -, -, -, -, -, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      hlo recvLimit hwnd recvRing hruns hroom nxtEdge
+      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
+  rcases hfinal with ⟨hin, -⟩ | ⟨-, hc'z⟩
+  · rw [hout] at hin; cases hin
+  · subst hc'z; exact ⟨rfl, rfl⟩
+
+#print axioms synRecv_go_outside_owes
+
+
 open TcpLayerTopDataGeneralGoAckBuf (finAt) in
 /-- **The send buffer of the processed SYN-RECEIVED row** when the ACK covers no
 text (SEG.ACK <= the text start: only our SYN): the ACK stage drops nothing

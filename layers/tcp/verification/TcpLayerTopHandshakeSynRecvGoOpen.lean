@@ -63,9 +63,10 @@ section Owed
 
 variable {M B E Rw Ow : Type}
 
-/-- **`owed_sync` of the processed SYN-RECEIVED row.** The acceptable arrival
+/-- **`owed_sync` of the processed SYN-RECEIVED row.** The arrival
 enters ESTABLISHED (`synRecv_go_established`), so the replies owed after it are
-the old ones settled (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
+the old ones settled, and for a segment outside the window the ACK it demands,
+which the run owes (`synRecv_go_outside_owes`) (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
 still owed becomes the ACK of the peer's SYN at RCV.NXT), and the reaction
 entries owe nothing (`owedReplies_cwnd`). An owed ACK stays owed through the
 run (`hkeep`, `synRecv_go_ack_armed`) and RCV.NXT moves up to at most the
@@ -109,7 +110,7 @@ theorem synRecv_go_owed_sync
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     -- the record's new last log
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hkeep : c.ack_owed = true → c'.ack_owed = true) :
@@ -129,14 +130,38 @@ theorem synRecv_go_owed_sync
   have hest := synRecv_go_established k hph hui hsynx hes hsnd'
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   -- the arrival settles what is owed
+  -- A segment outside the window (the zero-window allowance) also demands an ACK at RCV.NXT
+  -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_outside_owes`).
+  have hz := fun hout => (synRecv_go_outside_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
+    hack hfin hverd hrfin hnoKept hbytes hgo hrun hout).1
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
-      settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) := by
-    unfold owedReplies
-    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
-      (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
+        settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ∨
+      (owedReplies inc.agreed (inc.proto ++ [.received x]) =
+        settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ++
+          [Reply.ack x.d.rcvNxt] ∧ c'.ack_owed = true) := by
+    have e : owedReplies inc.agreed (inc.proto ++ [.received x]) =
+        TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
+          (inc.proto, .received x) := by
+      unfold owedReplies
+      rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [e]
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hacc]
+    rcases hverd with h0 | ⟨h0, -, -⟩
+    · left; simp [hact, hph, hacc, h0]
+    · right
+      have hmiss : rxMissing c seg = false := by
+        cases h1 : rxMissing c seg
+        · rfl
+        · simp [rxVerd, h1] at h0
+      have hrej : rxPawsRej c seg = false := by
+        cases h1 : rxPawsRej c seg
+        · rfl
+        · simp [rxVerd, hmiss, h1] at h0
+      have hout : rxInWin c seg = false := by
+        cases h1 : rxInWin c seg
+        · rfl
+        · simp [rxVerd, hmiss, hrej, h1] at h0
+      exact ⟨by simp [hact, hph, hacc, h0], hz hout⟩
   have hset : settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) =
       (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) := by
     simp [settleOwed, entersEstablished, hph, hest]
@@ -153,7 +178,24 @@ theorem synRecv_go_owed_sync
   intro _ r hr
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
-    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1, hset] at hr
+    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hr
+  have hr' : r ∈ (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) ∨
+      (r = Reply.ack x.d.rcvNxt ∧ c'.ack_owed = true) := by
+    rcases howed1 with e | ⟨e, hz'⟩
+    · rw [e, hset] at hr; exact Or.inl hr
+    · rw [e, hset] at hr
+      rcases List.mem_append.mp hr with hr | hr
+      · exact Or.inl hr
+      · exact Or.inr ⟨List.mem_singleton.mp hr, hz'⟩
+  rcases hr' with hr | ⟨rfl, hz'⟩
+  swap
+  · -- the ACK a segment outside the window demands: owed, at RCV.NXT within the window
+    have hw0 := TcpLayerTopInv.owedWindow_self c.recv.next.val c.recv.edge.val hwnd
+    obtain ⟨h1, h2⟩ :=
+      TcpLayerTopInv.owedWindow_after_receive (UInt32.ofNat c.recv.next.val) hw0 hmono hcap'
+    refine Or.inl ⟨x.d.rcvNxt, rfl, hz', ?_, ?_⟩
+    · rw [hnxt]; exact h1
+    · rw [hnxt, hedge']; exact h2
   obtain ⟨r0, hr0, rfl⟩ := List.mem_map.mp hr
   rcases hm.owed_sync hft r0 hr0 with ⟨n, rfl, ha, -, hw⟩ | ⟨rfl, ha⟩ | ⟨rfl, -⟩
   · obtain ⟨h1, h2⟩ := TcpLayerTopInv.owedWindow_after_receive n hw hmono hcap'
