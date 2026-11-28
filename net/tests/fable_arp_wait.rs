@@ -310,3 +310,115 @@ fn arp_reply_unblocks_deferred_udp() {
     assert_eq!(&buf[..n], b"deferred-udp");
     assert_eq!(meta.endpoint.port, 40000);
 }
+
+const MAC_A: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
+const MAC_B: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0b];
+
+/// An Ethernet frame from `MAC_B` to `MAC_A`: an IPv4 datagram from
+/// 10.0.0.2 to 10.0.0.1 carrying a UDP datagram from port 9 to `port`
+/// with four octets of data and no checksum.
+fn udp_to_a(port: u16) -> Vec<u8> {
+    let mut f = Vec::new();
+    f.extend_from_slice(&MAC_A);
+    f.extend_from_slice(&MAC_B);
+    f.extend_from_slice(&[0x08, 0x00]);
+    let mut ip = [
+        0x45, 0, 0, 32, 0, 0, 0x40, 0, 64, 17, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1,
+    ];
+    let mut sum = 0u32;
+    for pair in ip.chunks(2) {
+        sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    ip[10..12].copy_from_slice(&(!(sum as u16)).to_be_bytes());
+    f.extend_from_slice(&ip);
+    f.extend_from_slice(&9u16.to_be_bytes());
+    f.extend_from_slice(&port.to_be_bytes());
+    f.extend_from_slice(&[0, 12, 0, 0, 1, 2, 3, 4]);
+    f
+}
+
+/// The ARP reply from 10.0.0.2 at `MAC_B` to 10.0.0.1 at `MAC_A`.
+fn arp_reply_to_a() -> Vec<u8> {
+    let mut f = Vec::new();
+    f.extend_from_slice(&MAC_A);
+    f.extend_from_slice(&MAC_B);
+    f.extend_from_slice(&[0x08, 0x06, 0, 1, 0x08, 0x00, 6, 4, 0, 2]);
+    f.extend_from_slice(&MAC_B);
+    f.extend_from_slice(&[10, 0, 0, 2]);
+    f.extend_from_slice(&MAC_A);
+    f.extend_from_slice(&[10, 0, 0, 1]);
+    f.resize(60, 0);
+    f
+}
+
+fn host_a(da: &mut Pipe) -> Interface {
+    let mut a = Interface::new(
+        Config::new(HardwareAddress::Ethernet(EthernetAddress(MAC_A))),
+        da,
+        Instant::ZERO,
+    );
+    a.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .unwrap();
+    });
+    a
+}
+
+/// While the Port Unreachable owed for a datagram to a closed port waits
+/// for ARP to resolve its destination, `poll_at` returns the ARP retry
+/// deadline in the future, not `now` on every poll.
+#[test]
+fn icmp_error_poll_at_while_arp_pending() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let t = Instant::from_millis(5);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1, "first poll sends ARP request");
+    let at0 = a.poll_at(t, &sa);
+    assert!(
+        at0.is_some_and(|w| w > t),
+        "poll_at must advance to the ARP retry deadline, got {at0:?} at {t:?}"
+    );
+    for _ in 1..6 {
+        let _ = a.poll(t, &mut da, &mut sa);
+        assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
+        assert_eq!(a.poll_at(t, &sa), at0, "poll_at stays at the deadline");
+    }
+    let t1 = Instant::from_millis(6);
+    let _ = a.poll(t1, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
+    let at1 = a.poll_at(t1, &sa);
+    assert!(
+        at1.is_some_and(|w| w > t1),
+        "poll_at must stay in the future a millisecond later, got {at1:?} at {t1:?}"
+    );
+}
+
+/// Once ARP resolves, the parked Port Unreachable goes out on the next poll.
+#[test]
+fn arp_reply_unblocks_deferred_icmp_error() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let t = Instant::from_millis(5);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(t, &mut da, &mut sa);
+    assert_eq!(db.rx.borrow_mut().len(), 1, "ARP request");
+    db.rx.borrow_mut().clear();
+    da.rx.borrow_mut().push_back(arp_reply_to_a());
+    let _ = a.poll(t, &mut da, &mut sa);
+    let sent = db.rx.borrow_mut().pop_front().expect("ICMP error sent");
+    assert_eq!(&sent[12..14], &[0x08, 0x00], "an IPv4 frame");
+    assert_eq!(sent[14 + 9], 1, "ICMP");
+    assert_eq!(&sent[34..36], &[3, 3], "Destination Unreachable, port");
+    assert!(
+        a.poll_at(t, &sa).is_none_or(|w| w > t),
+        "nothing left to do at once"
+    );
+}
