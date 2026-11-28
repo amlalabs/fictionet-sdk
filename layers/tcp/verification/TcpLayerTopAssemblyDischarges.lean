@@ -570,7 +570,7 @@ theorem timer_row_unsent_plus_of_minimal
   rw [ht_row at_, hr_at] at hread_mut
   obtain rfl := (ok_inj hread_mut).symm
   let row' : conn.Conn Bf Rn :=
-    TcpLayerTopTimersBurst.unsentAfterSent row after
+    TcpLayerTopTimersBurst.unsentAfterSent after
   obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 t_ref at_ row back hmut row'
   have hat_add : at_.val + (1#usize).val ≤ UScalar.max .Usize := by
     have hc := cnt.hBounds
@@ -600,7 +600,7 @@ theorem timer_row_unsent_plus_of_minimal
       TcpLayerTopTimersBurst.rowAtClock_result_same hrow_now0, hsent]
     simp only [TcpLayerTopTimersBurst.refused_after_sent_eq, hnext_turn, bind_ok]
     have countBack : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
-        (back (some (TcpLayerTopTimersBurst.unsentAfterSent row after))) = ok cnt := hcnt_t_back
+        (back (some (TcpLayerTopTimersBurst.unsentAfterSent after))) = ok cnt := hcnt_t_back
     rw [countBack, bind_ok]
     dsimp only [s_ref, s'', turn']
     split <;> rfl
@@ -699,7 +699,7 @@ theorem timer_row_unsent_plus_of_minimal
   have hrm_unsent' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpIpRefusalOf f)])
       (slotRecordId at_ after) row' inc2 :=
-    rowMatchesInc_unsent_of_emit (old := row) hrm_emit' sendBounds noSynAck
+    rowMatchesInc_unsent_of_emit hrm_emit' sendBounds noSynAck
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ [ev]) nm row' inc2 := by
     simpa only [hrec_id_after] using hrm_unsent'
   have hC_rows : ChangedRows mem laws config key s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
