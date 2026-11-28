@@ -455,7 +455,7 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   | .fresh => d.carried = []
   | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
-      d.carried = reopenCarried c.log y m
+      y.d.action = .process ∧ d.carried = reopenCarried c.log y m
   | .resumed r => ∃ b, before = some b ∧ d.carried = resumeCarried b.log c.own ∧
       d.agreed = b.agreed ∧ r = b.start.isReopened
 

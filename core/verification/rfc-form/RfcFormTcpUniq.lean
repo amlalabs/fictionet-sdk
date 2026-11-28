@@ -1785,8 +1785,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                   | listen => exact absurd (hd1_start.symm.trans hds) hli
                   | reopened =>
                     rw [hds] at hfol1 hfol2
-                    obtain ⟨x₁, y₁, m₁, hx₁, hcar1⟩ := hfol1
-                    obtain ⟨x₂, y₂, m₂, hx₂, hcar2⟩ := hfol2
+                    obtain ⟨x₁, y₁, m₁, hx₁, hact1, hcar1⟩ := hfol1
+                    obtain ⟨x₂, y₂, m₂, hx₂, hact2, hcar2⟩ := hfol2
                     obtain ⟨net_b1, hnet_b1, -, -⟩ := hOk1 c₁ List.mem_cons_self
                     obtain ⟨net_b2, hnet_b2, -, -⟩ := hOk2 c₂ List.mem_cons_self
                     have hrop1 := hRe1.1 hds net_b1 hnet_b1
@@ -1813,82 +1813,27 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       rw [hx₁', hx₂'] at hgl
                       cases hgl; rfl
                     subst hy1_eq; subst hy2_eq; subst hx_eq
-                    have hact1_and_syn : y₁.d.action = .process ∧ y₁.seg.isSyn = true := by
-                      have hev := hrop1.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₁)
-                        (by rw [hop1]; simp [withPrefix, withPrefixAux])
-                      have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      have hno_disc_and_init :
-                          (discardsSyn y₁.arrival || (y₁.seg.header.flags.syn && net_b1.localGroup)) = false ∧
-                          y₁.seg.isInitialSyn = true ∧ y₁.seg.header.flags.rst = false := by
-                        have hne : c₁.proto ≠ [] := by intro h0; rw [h0] at hx₁'; cases hx₁'
-                        obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₁.proto).resolve_left hne
-                        rw [List.concat_eq_append] at hsp
-                        have : c₁.proto.getLast? = some last := by rw [hsp]; simp
-                        rw [hx₁'] at this; cases this
-                        have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
-                          (by rw [hsp, withPrefix_snoc]; simp)
-                        have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                        cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
-                        | false =>
-                          simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                          obtain ⟨hinit_x, hrst_x, -, -⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
-                          have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
-                          exact ⟨by rw [har1, hseg]; exact hd, by rw [hseg]; exact hinit_x,
-                            by rw [hseg]; exact hrst_x⟩
-                        | true =>
-                          simp only [hd, ↓reduceIte] at hax
-                          rw [hx1_reop] at hax; cases hax
-                      have hinit := hno_disc_and_init.2.1
-                      unfold Segment.isInitialSyn at hinit
-                      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
-                      have hsyn_y : y₁.seg.header.flags.syn = true := hinit.1
-                      have hack_y : y₁.seg.header.flags.ack = false := hinit.2
-                      have hrst_y : y₁.seg.header.flags.rst = false := hno_disc_and_init.2.2
-                      rw [hno_disc_and_init.1] at ha
-                      simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
-                        established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
-                        Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
-                        hack_y, hrst_y, hsyn_y] at ha
-                      exact ⟨ha, hinit.1⟩
-                    have hact1 : y₁.d.action = .process := hact1_and_syn.1
-                    have hsyn1 : y₁.seg.isSyn = true := hact1_and_syn.2
-                    have hact2 : y₂.d.action = .process := by
-                      have hev := hrop2.2.1.2.2.2.2.2.2.2.2.2.2 ([], .received y₂)
-                        (by rw [hop2]; simp [withPrefix, withPrefixAux])
-                      have ha := hev.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      have hno_disc_and_init :
-                          (discardsSyn y₂.arrival || (y₂.seg.header.flags.syn && net_b2.localGroup)) = false ∧
-                          y₂.seg.isInitialSyn = true ∧ y₂.seg.header.flags.rst = false := by
-                        have hne : c₂.proto ≠ [] := by intro h0; rw [h0] at hx₂'; cases hx₂'
-                        obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₂.proto).resolve_left hne
-                        rw [List.concat_eq_append] at hsp
-                        have : c₂.proto.getLast? = some last := by rw [hsp]; simp
-                        rw [hx₂'] at this; cases this
-                        have hev_x := hrop2.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
-                          (by rw [hsp, withPrefix_snoc]; simp)
-                        have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                        cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b2.localGroup)) with
-                        | false =>
-                          simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                          obtain ⟨hinit_x, hrst_x, -, -⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
-                          have hseg : y₂.seg = x₁'.seg := by unfold Rx.seg; rw [har2]
-                          exact ⟨by rw [har2, hseg]; exact hd, by rw [hseg]; exact hinit_x,
-                            by rw [hseg]; exact hrst_x⟩
-                        | true =>
-                          simp only [hd, ↓reduceIte] at hax
-                          rw [hx2_reop] at hax; cases hax
-                      have hinit := hno_disc_and_init.2.1
-                      unfold Segment.isInitialSyn at hinit
-                      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
-                      have hsyn_y : y₂.seg.header.flags.syn = true := hinit.1
-                      have hack_y : y₂.seg.header.flags.ack = false := hinit.2
-                      have hrst_y : y₂.seg.header.flags.rst = false := hno_disc_and_init.2.2
-                      rw [hno_disc_and_init.1] at ha
-                      simp only [Bool.false_eq_true, ↓reduceIte, ActionOk, phase,
-                        established, peerSyn, rxs, ourSyns, txs, ourFinSeq, Option.isSome_none,
-                        Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
-                        hack_y, hrst_y, hsyn_y] at ha
-                      exact ha
+                    have hsyn1 : y₁.seg.isSyn = true := by
+                      have hne : c₁.proto ≠ [] := by intro h0; rw [h0] at hx₁'; cases hx₁'
+                      obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat c₁.proto).resolve_left hne
+                      rw [List.concat_eq_append] at hsp
+                      have : c₁.proto.getLast? = some last := by rw [hsp]; simp
+                      rw [hx₁'] at this; cases this
+                      have hev_x := hrop1.1.2.2.2.2.2.2.2.2.2.2 (init, .received x₁')
+                        (by rw [hsp, withPrefix_snoc]; simp)
+                      have hax := hev_x.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
+                      | false =>
+                        simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
+                        obtain ⟨hinit_x, -, -, -⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
+                        have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
+                        rw [hseg]
+                        unfold Segment.isInitialSyn at hinit_x
+                        simp only [Bool.and_eq_true] at hinit_x
+                        exact hinit_x.1
+                      | true =>
+                        simp only [hd, ↓reduceIte] at hax
+                        rw [hx1_reop] at hax; cases hax
                     obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁
                       ⟨hds, by rw [hcar1, reopenCarried_getLast]⟩
                     rw [hcar1, hcar2, reopenCarried_proj, reopenCarried_proj]
@@ -2908,7 +2853,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           exact hc_all ev hsub
         | reopened =>
           rw [hds] at hfol
-          obtain ⟨x0, y0, m0, -, hcar0⟩ := hfol
+          obtain ⟨x0, y0, m0, -, -, hcar0⟩ := hfol
           obtain ⟨net_c, hnet_c, -, -⟩ := hOk c List.mem_cons_self
           have hrop := hRe.1 hds net_c hnet_c
           obtain ⟨x', y', tail', hx', -, hop, ht, -, -⟩ := hrop.2.2.1

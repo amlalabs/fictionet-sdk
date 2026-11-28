@@ -528,6 +528,40 @@ def listenSynNeedsReset (cs : Nat → List (Inc Message)) (pre : List (HostEv Me
       Holds cs pre nm (.listen w) ∧
       ∃ m, s.mssValues.head? = some m ∧ m + 20 ≤ synHdrSize (tsUsedWith (tsForNewAt cs pre nm) s)
 
+/- RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
+
+      Fourth, check the SYN bit:
+
+      -  This step should be reached only if the ACK is ok, or there is
+         no ACK, and the segment did not contain a RST.
+
+   RFC 9293 §3.7.1, verbatim:
+
+   The maximum size of a segment that a TCP endpoint really sends, the
+   "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+   (that reflects the available reassembly buffer size at the remote
+   host, the EMTU_R [19]) and the largest transmission size permitted by
+   the IP layer (EMTU_S [19]):
+
+   Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+-/
+
+/-- An active-OPEN SYN-SENT connection that has not yet sent its initial `<SYN>`
+(`Phase.start`, `activeOpen`) can require a reset on an incoming `<SYN>` when
+the first decoded MSS option leaves no send room with the connection's
+Timestamps offer (RFC 9293 §3.10.7.3, §3.7.1). -/
+def synSentSynNeedsReset (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (src dst : Address) (input : SegmentIn) : Prop :=
+  ∃ s nm c evs,
+    let a : Arriving := ⟨src, dst, input, s⟩
+    input.ip.localAddress = dst ∧ a.Accepted ∧ s.isInitialSyn = true ∧
+      s.header.flags.rst = false ∧ nm ∈ names pre ∧
+      current (cs nm) (subLog nm pre).length = some (c, evs) ∧
+      ended (proj (entries evs)) = false ∧
+      phase c.agreed (proj (entries evs)) = .start ∧ activeOpen evs = true ∧
+      c.pair = a.pair ∧
+      ∃ m, s.mssValues.head? = some m ∧ m + 20 ≤ synHdrSize (tsUsedWith (tsForNewAt cs pre nm) s)
+
 /- RFC 9293 §3.9.2.2, verbatim:
 
    TCP implementations MUST act on an ICMP error message passed up from
@@ -763,7 +797,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                   p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
              ∃ w ∈ (held cs (toHostLog log)).listening,
                w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
-            listenSynNeedsReset cs (toHostLog log) src dst s) ∨
+            (listenSynNeedsReset cs (toHostLog log) src dst s ∨
+             synSentSynNeedsReset cs (toHostLog log) src dst s)) ∨
            (hdr.flags.rst = false ∧
             ∃ nm ∈ names (toHostLog log), ∃ c evs,
               current (cs nm) (subLog nm (toHostLog log)).length = some (c, evs) ∧
@@ -792,7 +827,14 @@ theorem controlOnly_of_listenSynNeedsReset {log : List (CallsEv Message)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
     (needsReset : listenSynNeedsReset cs (toHostLog log) src dst input) :
     (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
-  ⟨cs, reads, Or.inr (Or.inl (Or.inr needsReset))⟩
+  ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
+
+theorem controlOnly_of_synSentSynNeedsReset {log : List (CallsEv Message)}
+    {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (needsReset : synSentSynNeedsReset cs (toHostLog log) src dst input) :
+    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+  ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`
 log of `HostForm.form`. -/
@@ -1595,6 +1637,53 @@ theorem listener_without_offer_keeps_syn_with_send_room :
   exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
     (tsUsedWith (tsForNewAt (listenResetRecords false) (listenResetLog false) 1) listenResetDecoded)) hlimit
 
+private def activeResetOpen : Tagged Unit :=
+  ⟨some testPair, some (.active testPair),
+   .entry (.user 1 (.openActive (some listenResetDst) false none))⟩
+
+private def activeResetLog (offered : Bool) : List (HostEv Unit) :=
+  [.conn 1 activeResetOpen, .conn 1 (listenResetSetting offered)]
+
+private def activeResetRecords (offered : Bool) (nm : Nat) : List (Inc Unit) :=
+  if nm = 1 then
+    [{ start := .fresh, agreed := testAgreed, carried := [],
+       own := [activeResetOpen.ev, (listenResetSetting offered).ev], pair := testPair }]
+  else []
+
+/-- An unsent active-OPEN SYN-SENT TCB whose Timestamps offer is enabled can
+defer a peer `<SYN>` whose MSS option leaves no send room once Timestamps are
+counted (`synSentSynNeedsReset`). -/
+theorem active_start_offer_allows_deferring_syn_without_send_room :
+    synSentSynNeedsReset (activeResetRecords true) (activeResetLog true) listenResetSrc listenResetDst
+      listenResetInput := by
+  refine ⟨listenResetDecoded, 1,
+    { start := .fresh, agreed := testAgreed, carried := [],
+      own := [activeResetOpen.ev, (listenResetSetting true).ev], pair := testPair },
+    [activeResetOpen.ev, (listenResetSetting true).ev],
+    rfl, ⟨listenResetNet, rfl, (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).2 rfl⟩,
+    rfl, rfl, by decide +kernel, rfl, rfl, rfl, rfl, rfl, ⟨12, rfl, by decide +kernel⟩⟩
+
+/-- When the unsent active-OPEN SYN-SENT TCB has disabled its Timestamps offer,
+the same 12-octet MSS `<SYN>` still has send room and is rejected by
+`synSentSynNeedsReset`. -/
+theorem active_start_without_offer_keeps_syn_with_send_room :
+    ¬ synSentSynNeedsReset (activeResetRecords false) (activeResetLog false) listenResetSrc listenResetDst
+      listenResetInput := by
+  rintro ⟨s, nm, c, evs, _, ⟨net, hn, hr⟩, _, _, hnm, _, _, _, _, _, m, hm, hlimit⟩
+  have hnet : net = listenResetNet := (Option.some.inj hn).symm
+  subst net
+  have hs := (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).mp hr
+  change s = listenResetDecoded at hs
+  subst s
+  have named : nm = 1 := by
+    simp [activeResetLog, names] at hnm
+    exact hnm
+  subst nm
+  have hvalue : m = 12 := (Option.some.inj hm).symm
+  subst m
+  exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
+    (tsUsedWith (tsForNewAt (activeResetRecords false) (activeResetLog false) 1) listenResetDecoded)) hlimit
+
 /-- Positive & negative witness (`controlOnly` deferred RTO origin in `CLOSING`):
 For a `CLOSING` connection whose queued FIN was deferred by the lower layer
 (`.lowerDeferred`) so `earliestOutstanding = none`, `earliestRtoPosition`
@@ -1638,6 +1727,8 @@ end Witnesses
 #print axioms Witnesses.witness_controlOnly_deferred_rto_pos_neg
 #print axioms Witnesses.listener_offer_allows_deferring_syn_without_send_room
 #print axioms Witnesses.listener_without_offer_keeps_syn_with_send_room
+#print axioms Witnesses.active_start_offer_allows_deferring_syn_without_send_room
+#print axioms Witnesses.active_start_without_offer_keeps_syn_with_send_room
 
 #print axioms calls_allowed_projects_to_hostForm
 #print axioms calls_finished_no_defer_projects_to_hostForm

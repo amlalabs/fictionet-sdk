@@ -291,19 +291,17 @@ theorem passiveRun_valid (n : Nat) : ValidTrace peerCfgOf 0 peerNet 0 peerAgreed
         cases hended) n
 
 /-- The passive side never sends an initial <SYN>. -/
-theorem passiveRun_passive (n : Nat) : passiveOpen (pre passiveRun n) = true := by
+theorem passiveRun_passive (n : Nat) : !(ourSyns (pre passiveRun n)).any (·.isInitialSyn) = true := by
   rcases Nat.lt_or_ge n 3 with h | h
   · rw [show pre passiveRun n = pre (extend passiveLog) n from rfl, extend_pre_le passiveLog n (by simp [passiveLog]; omega)]
-    have : ∀ n < 3, passiveOpen (passiveLog.take n) = true := by decide +kernel
+    have : ∀ n < 3, !(ourSyns (passiveLog.take n)).any (·.isInitialSyn) = true := by decide +kernel
     exact this n h
   · obtain ⟨d, rfl⟩ : ∃ d, n = 3 + d := ⟨n - 3, by omega⟩
     rw [show pre passiveRun (3 + d) = pre (extend passiveLog) (passiveLog.length + d) from rfl, extend_pre_ge]
     induction d with
     | zero => simp only [tailOf, List.range_zero, List.map_nil, List.append_nil]; decide +kernel
     | succ d ih =>
-      rw [tailOf_snoc]
-      unfold passiveOpen at ih ⊢
-      rw [ourSyns_notSent _ _ rfl]
+      rw [tailOf_snoc, ourSyns_notSent _ _ rfl]
       exact ih (by omega)
 
 /-- The passive side sends the <SYN,ACK> it owes. -/
@@ -379,6 +377,15 @@ theorem in_time :
     | 2 => cases hj
     | n + 3 => simp [activeRun, extend, activeLog] at hj
 
+/-- The active side's <SYN> leaves room for data (`noSendRoom` is false for it). -/
+theorem activeRun_room (m : Nat) (x : Tx) (hx : activeRun m = .sent x)
+    (_ : x.seg.header.flags.syn = true) : noSendRoom true x.seg = false := by
+  match m with
+  | 0 => cases hx; decide +kernel
+  | 1 => cases hx
+  | 2 => cases hx; decide +kernel
+  | n + 3 => simp [activeRun, extend, activeLog] at hx
+
 /-- The passive side's <SYN,ACK> leaves room for data (`noSendRoom` is
 false for it). -/
 theorem passiveRun_room (m : Nat) (z : Tx) (hz : passiveRun m = .sent z)
@@ -416,7 +423,7 @@ third entry of each run. -/
 theorem witness :
     (∀ n, ValidTrace exWireCfgOf 0 exNet 0 agreed (pre activeRun n)) ∧
     (∀ n, ValidTrace peerCfgOf 0 peerNet 0 peerAgreed (pre passiveRun n)) ∧
-    (∀ n, passiveOpen (pre passiveRun n) = true) ∧
+    (∀ n, !(ourSyns (pre passiveRun n)).any (·.isInitialSyn) = true) ∧
     exNet.localGroup = false ∧ peerNet.localGroup = false ∧
     Carries activeRun passiveRun ∧ Carries passiveRun activeRun ∧
     (∀ t, ∃ n, t ≤ (passiveRun n).time) ∧ RepliesSent peerAgreed passiveRun ∧
@@ -424,7 +431,7 @@ theorem witness :
     (∃ n, established agreed (pre activeRun n) = true) ∧
     established agreed (pre activeRun 3) = true ∧ established peerAgreed (pre passiveRun 3) = true := by
   have hest := active_established activeRun_valid passiveRun_valid passiveRun_passive (by decide) (by decide)
-    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent passiveRun_room
+    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent activeRun_room passiveRun_room
     passiveRun_synAck_ack 0 openSyn rfl
     (by decide +kernel)
   refine ⟨activeRun_valid, passiveRun_valid, passiveRun_passive, by decide, by decide, carries_ab, carries_ba,

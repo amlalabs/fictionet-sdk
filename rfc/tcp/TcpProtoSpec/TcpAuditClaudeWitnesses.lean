@@ -577,7 +577,7 @@ theorem claude_m3_neg :
   · have h1 := h (m3FreshSyn, .user 2 (.send [65] false true)) (mem_prefixes_last _ _)
     revert h1
     decide +kernel
-  · have h1 := h ([], .received c1Syn (rMore)) (by simp [m3FreshSyn, prefixes, prefixesAux])
+  · have h1 := (h ([], .received c1Syn (rMore)) (by simp [m3FreshSyn, prefixes, prefixesAux])).1
     have h2 := h1 (by decide +kernel) rfl
     revert h2
     decide +kernel
@@ -593,11 +593,11 @@ theorem claude_m3_pos :
   · unfold SynRequiresOpenOk
     simp only [m3PassiveSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
-    exact ⟨trivial, fun _ _ => Or.inl (by decide +kernel)⟩
+    exact ⟨trivial, ⟨fun _ _ => Or.inl (by decide +kernel), fun _ _ _ => rfl⟩⟩
   · unfold SynRequiresOpenOk
     simp only [m3FreshSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq]
-    exact fun _ _ => Or.inr ⟨trivial, rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨trivial, rfl⟩), fun _ _ _ => rfl⟩
   · unfold UserCallsStateOk
     simp only [m3FreshSend, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
@@ -1888,5 +1888,171 @@ theorem sack_episode_admits_sack_at_equal :
 #print axioms sack_episode_guard_equal
 #print axioms sack_episode_guard_above
 #print axioms sack_episode_admits_sack_at_equal
+
+/-! ## Unsent active-OPEN `SYN-SENT` at `Phase.start` (RFC 9293 §3.10.1, §3.10.7.3, §3.10.7.4 MUST-11, §3.7.1) -/
+
+private def startTinySyn (mss : UInt16) (offer : Bool) (act : RxAction) : Rx :=
+  let base := mkRx 10 5000 0 fSyn 65535 (opts := [.mss mss, .timestamps 100 0]) (action := act)
+  { base with d := { base.d with timestampOffer := offer } }
+
+private def startActiveSyn (activeFlag : Bool) : Rx :=
+  { c1Syn with d := { c1Syn.d with activeOpen := activeFlag } }
+
+private def startActiveTsSyn : Rx :=
+  let base := mkRx 10 5000 0 fSyn 65535 (opts := [.timestamps 100 0]) (tsVal := some 100)
+  { base with d := { base.d with activeOpen := true } }
+
+private def startSynAckTx (withTs : Bool) : Tx :=
+  mkTx 12 1000 5001 (fSyn + fAck) (opts := if withTs then [.timestamps 12 100] else [])
+
+private def startTsRstTr (offerSet : Bool) : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .user 2 (.setTimestampOffer offerSet),
+   .received (startTinySyn 12 true .replyRst) rMore]
+
+private def startTsSynAckTr (withTs : Bool) : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .user 2 (.setTimestampOffer true),
+   .received startActiveTsSyn rMore, .sent (startSynAckTx withTs) sMore]
+
+private def startActGoodTr : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .received (startActiveSyn true) rMore,
+   .sent (startSynAckTx false) sMore]
+
+private def startActBadTr : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .received (startActiveSyn false) rMore]
+
+private def startPasBadTr : List (Entry Unit) :=
+  [.user 1 (.openPassive none), .received (startActiveSyn true) rMore]
+
+private def crossActGoodTr : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .sent openSyn sMore,
+   .received (startActiveSyn true) rMore]
+
+private def crossActBadTr : List (Entry Unit) :=
+  [.user 1 (.openActive none false none), .sent openSyn sMore,
+   .received (startActiveSyn false) rMore]
+
+private def noOpenSynSentBadTr : List (Entry Unit) :=
+  [.sent openSyn sMore]
+
+/-- Positive and negative `decide` witness for `ActionOk` at `Phase.start`
+(RFC 9293 §3.10.7.3, §3.7.1): an initial `<SYN>` with MSS 12 and Timestamps
+leaves `noSendRoom = true` when `timestampOffer = true` (`ActionOk` holds for
+`.replyRst`), whereas it leaves send room when `timestampOffer = false` or when
+MSS is 536 (rejecting `.replyRst`). -/
+theorem start_zero_mss_action_pos_neg :
+    ActionOk exWireConfig agreed [] (startTinySyn 12 true .replyRst) ∧
+    ActionOk exWireConfig agreed [] (startTinySyn 0 false .replyRst) ∧
+    ¬ ActionOk exWireConfig agreed [] (startTinySyn 12 false .replyRst) ∧
+    ¬ ActionOk exWireConfig agreed [] (startTinySyn 536 true .replyRst) := by
+  decide +kernel
+
+/-- Positive and negative witness for `TimestampOfferOk` at `Phase.start`
+(RFC 7323 §3.2, RFC 9293 §3.7.1): a `.start` reset on an initial `<SYN>` must
+record the current local Timestamps offer (`tsOfferSetting`), and an active-OPEN
+connection that processed a peer `<SYN>` before sending its own `<SYN>` still
+binds its `<SYN,ACK>` Timestamps presence to its offer at SYN acceptance. -/
+theorem start_timestamp_offer_pos_neg :
+    TimestampOfferOk agreed (startTsRstTr true) false ∧
+    ¬ TimestampOfferOk agreed (startTsRstTr false) false ∧
+    TimestampOfferOk { agreed with tsOk := true } (startTsSynAckTr true) false ∧
+    ¬ TimestampOfferOk agreed (startTsSynAckTr false) false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine ⟨fun j _ _ hj _ => ?_, fun i _ _ hi _ => ?_⟩
+    · have hlt : j < 3 := (List.getElem?_eq_some_iff.1 hj).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;>
+        simp [startTsRstTr] at hj
+    · have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;>
+        simp only [startTsRstTr, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          Option.some.injEq, reduceCtorEq, Entry.received.injEq] at hi
+      obtain ⟨rfl, rfl⟩ := hi
+      decide +kernel
+  · intro h
+    have hbad := h.2 2 _ _ rfl (Or.inr ⟨by decide +kernel, by decide +kernel, rfl⟩)
+    revert hbad
+    decide +kernel
+  · refine ⟨fun j _ _ hj _ _ s hs => ?_, fun i _ _ hi htw => ?_⟩
+    · have hlt : j < 4 := (List.getElem?_eq_some_iff.1 hj).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl <;>
+        simp only [startTsSynAckTr, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hj
+      obtain ⟨rfl, rfl⟩ := hj
+      have hs' : peerInitialSyn (proj ((startTsSynAckTr true).take 3)) =
+          some startActiveTsSyn.seg := by decide +kernel
+      rw [hs'] at hs
+      cases hs
+      decide +kernel
+    · have hlt : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;>
+        simp only [startTsSynAckTr, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          Option.some.injEq, reduceCtorEq, Entry.received.injEq] at hi
+      obtain ⟨rfl, rfl⟩ := hi
+      exact absurd htw (by decide +kernel)
+  · intro h
+    have hbad := h.1 3 _ _ rfl (by decide +kernel) (by decide +kernel)
+      startActiveTsSyn.seg (by decide +kernel)
+    revert hbad
+    decide +kernel
+
+/-- Positive and negative witness for `SynRequiresOpenOk`, `passiveOpen`, and
+`ActiveOpenSentOk` across unsent active-OPEN, simultaneous-open crossing `<SYN>`,
+and `TIME-WAIT` reopen (RFC 9293 §3.5 MUST-11, §3.10.1, §3.10.7.3, §3.6.1):
+`passiveOpen` reads solely the endpoint-linked `activeOpen` marker on `peerSyn`
+(`false` for both unsent and crossed active OPENs, `true` for `openPassive` and
+`TIME-WAIT` reopen), and `SynRequiresOpenOk` rejects mismatched `activeOpen`
+markers and initial `<SYN>` transmissions without `openActive`. -/
+theorem start_active_open_syn_pos_neg :
+    SynRequiresOpenOk agreed startActGoodTr ∧
+    passiveOpen (proj startActGoodTr) = false ∧
+    ActiveOpenSentOk exNet agreed startActGoodTr ∧
+    (phase agreed (proj startActGoodTr) == .synReceived && passiveOpen (proj startActGoodTr)) = false ∧
+    SynRequiresOpenOk agreed crossActGoodTr ∧
+    passiveOpen (proj crossActGoodTr) = false ∧
+    passiveOpen (proj m3FreshSyn) = true ∧
+    ¬ SynRequiresOpenOk agreed startActBadTr ∧
+    ¬ SynRequiresOpenOk agreed startPasBadTr ∧
+    ¬ SynRequiresOpenOk agreed crossActBadTr ∧
+    ¬ SynRequiresOpenOk agreed noOpenSynSentBadTr := by
+  refine ⟨?_, by decide +kernel, ?_, by decide +kernel, ?_, by decide +kernel, by decide +kernel, ?_, ?_, ?_, ?_⟩
+  · unfold SynRequiresOpenOk
+    simp only [startActGoodTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq_or_imp, forall_eq]
+    exact ⟨trivial, ⟨fun _ _ => Or.inr (Or.inr (by decide +kernel)), fun _ _ _ => rfl⟩,
+      fun h => absurd h (by decide +kernel)⟩
+  · intro i t l r hi _ _
+    have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
+    · exact Or.inl ⟨2, startSynAckTx false, sMore, by omega, rfl, by decide +kernel⟩
+    · simp [startActGoodTr] at hi
+    · simp [startActGoodTr] at hi
+  · unfold SynRequiresOpenOk
+    simp only [crossActGoodTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq_or_imp, forall_eq]
+    exact ⟨trivial, fun _ => rfl, ⟨fun hp => absurd hp (by decide +kernel), fun _ _ _ => rfl⟩⟩
+  · intro h
+    have h1 := (h ([.user 1 (.openActive none false none)], .received (startActiveSyn false) rMore)
+      (by simp [startActBadTr, prefixes, prefixesAux])).2 (by decide +kernel) (by decide +kernel) rfl
+    revert h1
+    decide +kernel
+  · intro h
+    have h1 := (h ([.user 1 (.openPassive none)], .received (startActiveSyn true) rMore)
+      (by simp [startPasBadTr, prefixes, prefixesAux])).2 (by decide +kernel) (by decide +kernel) rfl
+    revert h1
+    decide +kernel
+  · intro h
+    have h1 := (h ([.user 1 (.openActive none false none), .sent openSyn sMore],
+      .received (startActiveSyn false) rMore)
+      (by simp [crossActBadTr, prefixes, prefixesAux])).2 (by decide +kernel) (by decide +kernel) rfl
+    revert h1
+    decide +kernel
+  · intro h
+    have h1 := h ([], .sent openSyn sMore)
+      (by simp [noOpenSynSentBadTr, prefixes, prefixesAux]) (by decide +kernel)
+    revert h1
+    decide +kernel
+
+#print axioms start_zero_mss_action_pos_neg
+#print axioms start_timestamp_offer_pos_neg
+#print axioms start_active_open_syn_pos_neg
 
 end TcpProtoSpec.TcpAuditClaudeWitnesses
