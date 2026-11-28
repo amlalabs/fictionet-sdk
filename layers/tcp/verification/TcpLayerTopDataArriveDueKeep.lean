@@ -1116,10 +1116,10 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   | Reset q =>
     obtain ⟨s3, howe0, hs3, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
-      ends (.Reset q) tos hop present 0#u32 ecr hcap_pos hcap_ok hlen_le hstart_lt
+      ends (.Reset q) tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr hcap_pos hcap_ok hlen_le hstart_lt
     have key := owe_with_ts_rows mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
-      (back2 (some row')) ends (.Reset q) tos hop present 0#u32 ecr
+      (back2 (some row')) ends (.Reset q) tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
     rw [howe0, bind_ok] at key
     have hrows3 : s3.rows = back1 (some row') := congrArg Tcp.rows hs3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj
@@ -1130,10 +1130,10 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   | ResetAck q =>
     obtain ⟨s3, howe0, hs3, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
-      ends (.ResetAck q) tos hop present 0#u32 ecr hcap_pos hcap_ok hlen_le hstart_lt
+      ends (.ResetAck q) tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr hcap_pos hcap_ok hlen_le hstart_lt
     have key := owe_with_ts_rows mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
-      (back2 (some row')) ends (.ResetAck q) tos hop present 0#u32 ecr
+      (back2 (some row')) ends (.ResetAck q) tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
     rw [howe0, bind_ok] at key
     have hrows3 : s3.rows = back1 (some row') := congrArg Tcp.rows hs3
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj
