@@ -1831,6 +1831,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
   exact
     { hinv with
       row_now_le := Nat.le_refl _
+      row_ecn_hold_clock := hinv.row_ecn_hold_clock.of_frame rfl id rfl (by rw [h_cb])
       slot_wf := by
         have hwf := hinv.slot_wf
         refine ⟨hwf.1, hwf.2.1, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2.1, hwf.2.2.2.2.2.1,
@@ -3364,7 +3365,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by change row'.timers.retransmit = seq.FAR; exact hret))
     (TcpLayerTopRowRecovery.ResentSync.of_fresh
       (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
-      (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; rfl)
+      (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; simp [conn.SendCold.EMPTY])
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
 
@@ -3896,8 +3897,14 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
    rowReads_synSent_drop eff ow h.2.1 hss hle hact hag hlog,
    h.2.2.1.of_append (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-   h.2.2.2.of_append id rfl hlog
-     (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)⟩
+   h.2.2.2.of_same_hist id rfl
+     (fun _ => by
+       rw [hag, hlog]
+       exact TcpLayerTopRowSack.sackedBlocks_append inc.agreed (entries inc.log) [.received x m]
+         (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
+         (fun e he x' m' heq => by
+           rw [List.mem_singleton] at he; subst he; cases heq; rw [hact]; exact nofun))
+     rfl le_rfl rfl⟩
 
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}

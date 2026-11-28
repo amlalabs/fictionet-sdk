@@ -1937,7 +1937,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
                   else ok (core.num.U64.saturating_add now rto)
                 ok (es3, i52)
               else ok (es3, core.num.U64.saturating_add now rto)
-            let (i52, b16) ← if (self5a.incarnation.timers.retransmit = seq.FAR) ||
+            let (i52, b16) ← if ((self5a.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) ||
                 (at1 > self5a.incarnation.timers.retransmit) then ok (at1, true)
               else ok (self5a.incarnation.timers.retransmit, tc2a)
             ok (i52,
@@ -2202,7 +2202,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
     obtain ⟨es4, at1, hm2_eq, hes4⟩ := hm2_ex
     simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only
       [hm2_eq, bind_ok, uncurry_apply_pair]
-    have hm3_ex : ∃ i52 b16, (if (self5a.incarnation.timers.retransmit = seq.FAR) ||
+    have hm3_ex : ∃ i52 b16, (if ((self5a.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) ||
         (at1 > self5a.incarnation.timers.retransmit) then ok (at1, true)
         else ok (self5a.incarnation.timers.retransmit, tc2a)) = ok (i52, b16) := by
       split <;> exact ⟨_, _, rfl⟩
@@ -5233,6 +5233,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after ∧
+      TcpLayerTopTimersRowEmit.SentCorePreserved row after ∧
       SlotSome mem s'' at_ row' ∧
       TcpLayerTopTimersBurstSent.SentCursor row s'.built.plan after endSeq ∧
       row' = unsentAfterSent after ∧
@@ -5274,29 +5275,28 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     omega
   obtain ⟨n_slot, hn_cnt, hn_lt, hn_row⟩ := hslot
   have hslot_keep : SlotSome mem s' at_ row := ⟨n_slot, hn_cnt, hn_lt, hn_row⟩
-  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, _, _, effective, rowClock, _⟩ :=
+  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, htext, hno_syn_ack, effective, rowClock, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ hRel hprep hsel hRel'
   have preparedEq : preparedRow = row :=
     Option.some.inj (ok_inj (hprep_row.symm.trans hn_row))
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
-  have hwf := (hRows'.slot_wf at_ row hslot_keep).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  rcases hwf with ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, hedge_next, _, hedge_lt,
-    _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, hmatch_w, _⟩
-  have hmss_le : row.incarnation.congestion.mss.val ≤ 65535 := hcong.1
-  have hsend_mss_le : ((s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧
-      (s'.built.plan.flags &&& arrive.SYN) ≠ 0#u8) → row.agreed.send_mss.val ≤ 65535 := by
-    intro hsyn_ack
-    have hns : row.state ≠ .SynSent := fun hss =>
-      prepare_syn_no_syn_ack mem laws.rows s s' now hd at_ row hprep hsel hn_row hss hsyn_ack
+  have hwf := hRows'.slot_wf at_ row hslot_keep
+  obtain ⟨hring_recv, _, _, _, _, _, hsack, _, _, _, _, _, _, _, _, hfour_wf⟩ := hwf
+  obtain ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, _, _, hedge_lt,
+    _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, hmatch_w, _⟩ := hfour_wf hft
+  have hsend_mss_le : ((s'.built.plan.flags &&& arrive.ACK) != 0#u8) = true →
+      (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
+      row.agreed.send_mss.val ≤ 65535 := by
+    intro hack hsyn
+    have hns : row.state ≠ .SynSent := fun hss => hno_syn_ack ⟨hss, hack, hsyn⟩
     have hag := hmatch_w.agreed_sync hft hns
     cases hnet : row.ends.network <;> simp [hnet] at hag <;> omega
-  have hrecv_le : row.recv_buffer.len.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length :=
-    (hRows'.slot_wf at_ row hslot_keep).1.2.1
-  have hnxt_lt : row.recv.next.val < seq.LIMIT.val - 1 := by omega
-  obtain ⟨after, hsent⟩ := sent_total_of_built (TcpLayerTopTimersChosen.effNow s' now) hready hft
-    (hRows'.cold_mask_sound at_ row hslot_keep) (hRows'.slot_wf at_ row hslot_keep).2.2.2.2.2.2.1
-    htxt_le hmss_le hsend_mss_le hspan hrecv_le hrsh hedge_next hnxt_lt
+  obtain ⟨after, hsent, hcore⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
+    _ _ _ _ (bufLaw laws) (runsLaw laws) row s'.built hd.len
+    (TcpLayerTopTimersChosen.effNow s' now) hready
+    (hRows'.cold_mask_sound at_ row hslot_keep) hring_recv hsack
+    hspan htext hrsh hedge_lt hle_edge hcong.1 hsend_mss_le
   obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
     refused_chosen_row_eq_unsent_chosen mem laws.rows hz hsel hn_row (now := now)
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
@@ -5426,7 +5426,7 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         fun n hn hpos => hpos, h1.2.2.2.2.2.2.2⟩
   refine ⟨row, after, row', tos, hop, out', TcpProtoSpec.WireRoundTrip.sent net⟦row.ends.network⟧ s_w,
     endSeq, s'', hslot_keep, hready, htx_ip, hrq, hwrite, hout'_len, hencs, ?_, ?_, hdl', ?_, ?_,
-    hunsent_layer, hsent, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
+    hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
     hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2⟩
   · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq
@@ -6156,6 +6156,74 @@ private theorem unsent_sent_endpoint {Message Secret : Type}
       change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
       simpa using hpassive)) opened
 
+private theorem ecn_hold_clock_after_sent {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row after : conn.Conn B E} {built : output.Built} {beforeClock now : U64}
+    (hsent : output.Conn.sent iR iM eR eM row built now = ok after)
+    (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
+    (fourBefore : HasFourTuple row.state)
+    (lower : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
+    (prior : EcnHoldClock row beforeClock) (clockMono : beforeClock.val ≤ now.val) :
+    EcnHoldClock after now := by
+  intro _ live held far
+  have liveBefore : row.state ≠ .TimeWait := by
+    intro waiting
+    change row.incarnation.state = .TimeWait at waiting
+    rcases hcore.state_step with same | ⟨transition, _⟩ | ⟨transition, _⟩ | ⟨transition, _⟩
+    · exact live (same.trans waiting)
+    · rw [waiting] at transition; cases transition
+    · rw [waiting] at transition; cases transition
+    · rw [waiting] at transition; cases transition
+  obtain ⟨_, _, timer, _, _⟩ := TcpLayerTopTimersBurstSent.sent_retransmit_timer
+    _ _ _ _ now row after built lower hsent
+  rcases timer with retained | allocated
+  · exact (prior fourBefore liveBefore
+      (hcore.ecn_hold_eq.symm.trans held) (retained.symm.trans far)).trans clockMono
+  · change after.timers.retransmit.val = min (now.val + min row.rtt.rto.val seq.FAR.val)
+      U64.max at allocated
+    rw [far] at allocated
+    apply rto_clock_near_max cap
+    omega
+
+private theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize} {l : List (CallsEv Msg)}
+    {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {at_ : Usize} {now : U64} {row after row' : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s' at_ row) (hslot' : SlotSome mem s'' at_ row')
+    (four : HasFourTuple row.state) (lower : 1000 ≤ row.rtt.rto.val)
+    (hRows' : RowsInv mem laws config key s' cs l)
+    (hci' : ClockInv mem laws config.receive_bytes key s' l)
+    (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
+    (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
+    (hrow'_eq : row' = unsentAfterSent after)
+    (hs_cnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s''.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows)
+    (hs_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j)
+    (hclk_le : s'.clock.val ≤ (TcpLayerTopTimersChosen.effNow s' now).val) :
+    ∀ j rj, SlotSome mem s'' j rj → EcnHoldClock rj (TcpLayerTopTimersChosen.effNow s' now) := by
+  intro j rj hsj
+  by_cases hje : j = at_
+  · subst j
+    obtain ⟨_, _, _, hsj_row⟩ := hsj
+    obtain ⟨_, _, _, hslot'_row⟩ := hslot'
+    rw [hslot'_row] at hsj_row
+    obtain rfl := Option.some.inj (ok_inj hsj_row)
+    rw [hrow'_eq]
+    change EcnHoldClock after (TcpLayerTopTimersChosen.effNow s' now)
+    have hwf := (hRows'.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ := hwf
+    exact ecn_hold_clock_after_sent hsent hcore four lower cap
+      (hci'.row_ecn_hold_clock at_ row hslot) hclk_le
+  · have hsj' : SlotSome mem s' j rj := by
+      obtain ⟨c, hc, hb, hr⟩ := hsj
+      exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
+    exact (hci'.row_ecn_hold_clock j rj hsj').clock_mono hclk_le
+
 private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -6182,6 +6250,7 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerTopTimersChosen.effNow s' now) = ok after)
+    (hcore : TcpLayerTopTimersRowEmit.SentCorePreserved row after)
     (hrow'_eq : row' = unsentAfterSent after)
     (hslot' : SlotSome mem s'' at_ row')
     (hclk'' : s''.clock = TcpLayerTopTimersChosen.effNow s' now)
@@ -6486,7 +6555,7 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
           hcond.t_eq, ← hci'.clock_eq]
         exact Nat.max_eq_right hclk_le
       rw [hclk'', hlat]
-    refine ⟨hs_key.trans hci'.key_eq, hnd, hclock_eq2, ?_, ?_, ?_, ?_, ?_, hs_turn, ?_, ?_⟩
+    refine ⟨hs_key.trans hci'.key_eq, hnd, hclock_eq2, ?_, ?_, ?_, ?_, ?_, hs_turn, ?_, ?_, ?_⟩
     · intro e he ta hta
       rw [toHostLog_append, hev_log, List.mem_append, List.mem_singleton] at he
       rcases he with he | rfl
@@ -6512,6 +6581,9 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
           exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
         rw [hclk'']
         exact le_trans (hci'.row_now_le j rj hsj') hclk_le
+    · rw [hclk'']
+      exact unsent_row_hold_clocks hslot hslot' hready.live hready.rto_ge hRows' hci'
+        hsent hcore hrow'_eq hs_cnt hs_other hclk_le
   have hslot_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hslot'_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by
@@ -6787,7 +6859,7 @@ theorem timerRowUnsent_of_cond
   obtain ⟨cs, hreads', hRows', hNB', hDue'⟩ := hRel'.witness
   obtain ⟨row, after, row', tos, hop, out', seg, endSeq, s'',
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,
-    hunsent, hsent, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
+    hunsent, hsent, hcore, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
     hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key⟩ :=
     unsent_row_written now hd at_ hRel hprep hsel hRel' hz f
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows'.slot_wf at_ row hslot
@@ -6802,7 +6874,7 @@ theorem timerRowUnsent_of_cond
   let cond := hcond hslot hready htx_ip hrq hout'_len henc hseq hack hlen hsyn hfin
     hsent hslot' hcursor hrow'_eq hclk'' hcs_nm hmatch0
   obtain ⟨hRel2, hAt2, hOn2⟩ := unsent_row_rel_of_cond now hd at_ hRel' hreads' hRows' hNB' hDue'
-    hslot hready hrq hout'_len hsent hrow'_eq hslot' hclk'' hs_other hs_cnt
+    hslot hready hrq hout'_len hsent hcore hrow'_eq hslot' hclk'' hs_other hs_cnt
     hs_ow hs_os hs_ol hs_dm hs_da hs_ro hs_ao hturn hs_key hcs_nm hmatch0 cond
   exact ⟨s'', [CallsEv.unsentSeg (slotRecordId at_ row) inc.pair cond.tx cond.more (tcpIpRefusalOf f)],
     hunsent, hRel2, hAt2, hOn2⟩

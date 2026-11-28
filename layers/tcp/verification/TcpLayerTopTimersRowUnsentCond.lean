@@ -1418,7 +1418,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
-    {l' : List (CallsEv Msg)} {at_ : Usize} {old after : conn.Conn Bf Rn}
+    {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
@@ -1485,7 +1485,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
 theorem changedNotBefore_unsent_of_emit {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
-    {l' : List (CallsEv Msg)} {at_ : Usize} {old after : conn.Conn Bf Rn}
+    {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
@@ -1530,7 +1530,7 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
-    {l' : List (CallsEv Msg)} {at_ : Usize} {old after : conn.Conn Bf Rn}
+    {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
@@ -1679,7 +1679,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
            exact h2 (Or.inr ⟨hnxt, hsa⟩)
      fw1_syn_cong := fun state una => by
        obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
-       refine ⟨base, fun loss => ?_⟩
+       refine ⟨⟨base.mss_eq, base.not_fast, base.prev_loss_zero, base.iw_cap⟩, fun loss => ?_⟩
        rcases loss with lost | ⟨next, synAck⟩
        · exact small (.inl lost)
        · dsimp only [unsentAfterSent, conn.Conn.send] at next

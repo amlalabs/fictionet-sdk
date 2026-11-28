@@ -1792,6 +1792,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   subst hEq
   refine
     { row_now_le := Nat.le_refl _
+      row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hClk
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hCold
@@ -1970,19 +1971,21 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
       (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val := by
+        RtoProgressClock after s.clock := by
     cases hhold : row.ecn.timer_hold
-    · exact (rto four hhold outstanding).imp_left Or.inr
-    · have notTw : row.state ≠ .TimeWait := fun tw =>
-        (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
-      exact Or.inr (Or.inl (armed notTw hhold))
+    · exact (rto four hhold outstanding).imp Or.inr (fun armed => armed.imp id Or.inl)
+    · by_cases far : row.timers.retransmit = seq.FAR
+      · have notTw : row.state ≠ .TimeWait := fun tw =>
+          (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
+        exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
+      · exact Or.inr (Or.inl far)
   have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred after ∨ persist ≠ seq.FAR ∨
         seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val :=
     Or.inr (pArmed ⟨same, by simpa [same] using buffered⟩)
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -2029,7 +2032,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         have outstanding := (h.unacked_rto_armed inc t0 live ht0).1
         exact ⟨outstanding, retransmitProgress live outstanding⟩
       zwp_armed := fun inc _ ha _ buffered =>
-        ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id Or.inr),
+        ⟨fun same => (persistProgress same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
          fun outstanding => retransmitProgress (hback inc ha) (Nat.lt_of_lt_of_le outstanding nextBounds.2)⟩
       fin_queued_progress := fun _ _ _ => by
         by_cases outstanding : row.send.una.val < row.send.max.val
@@ -2086,6 +2089,8 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
+    (synUnheld : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      row.state = .SynSent → row.ecn.timer_hold = false)
     (synAckAck : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       (row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing) →
       row.send.una = row.send.iss → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
@@ -2126,15 +2131,17 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+        RtoProgressClock after clk := by
     cases hhold : row.ecn.timer_hold
-    · exact (rto four hhold unaLtMax).imp_left Or.inr
-    · have notTw : row.state ≠ .TimeWait := fun tw =>
-        (Nat.ne_of_lt unaLtMax) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
-      exact Or.inr (Or.inl (armed notTw hhold))
+    · exact (rto four hhold unaLtMax).imp Or.inr (fun armed => armed.imp id Or.inl)
+    · by_cases far : row.timers.retransmit = seq.FAR
+      · have notTw : row.state ≠ .TimeWait := fun tw =>
+          (Nat.ne_of_lt unaLtMax) (congrArg UScalar.val (live.2.2.tw_una_max tw))
+        exact Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTw hhold far))
+      · exact Or.inr (Or.inl far)
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -2208,8 +2215,9 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
                   omega
                 · rw [hnoAck] at ack; cases ack
         · exact Or.inr hdef
-      active_open_syn_due := fun inc ha _ _ =>
-        (retransmitProgress (hback inc ha)).imp id (fun armed => ⟨unaLtMax, armed⟩)
+      active_open_syn_due := fun inc ha syn _ =>
+        (rto four (synUnheld inc (hback inc ha).2.1 syn) unaLtMax).imp
+          (fun deferred => Or.inr deferred) (fun armed => ⟨unaLtMax, armed⟩)
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨closed, listen, syn, armed⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
         have hnoAck := noAck closed listen syn
