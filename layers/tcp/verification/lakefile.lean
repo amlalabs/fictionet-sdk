@@ -672,6 +672,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentProcess
 -- SYN-SENT: SynAckTextArriveOk from the arrival of each URG/text/FIN leaf.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextCompose
+-- SYN-SENT: the SYN,ACK arrival with URG (the urgent report), by leaf.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextUrg
 -- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
