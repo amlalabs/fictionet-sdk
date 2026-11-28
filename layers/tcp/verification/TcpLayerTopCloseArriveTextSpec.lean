@@ -2296,8 +2296,10 @@ below the window's edge (`fin_here`, arrive.rs `take_text`). So for a FIN
 segment `seg` and a segment `seg0` with the same octets and no FIN, either
 `take_text` answers the same on both, and then `whole` says the text ended
 at RCV.NXT afterwards (`whole = false`: it did not, or RCV.NXT is at the
-edge); or it is that case: `seg` is taken whole with nothing joined, RCV.NXT
-moved to the segment's end below the edge. -/
+edge, and a segment end at or past the old RCV.NXT and below the edge is
+past the new RCV.NXT: the text was held, or cut at the edge); or it is
+that case: `seg` is taken whole with nothing joined, RCV.NXT moved to the
+segment's end below the edge. -/
 theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (seg seg0 : arrive.Seg) (bytes : Slice U8) (position : U64)
     (hat : seg0.at = seg.at) (htext : seg0.text = seg.text)
@@ -2317,6 +2319,9 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         (whole = true → x.recv.next.val = position.val + seg.text.val) ∧
         (whole = false → position.val + seg.text.val ≠ x.recv.next.val ∨
           x.recv.next.val = c.recv.edge.val) ∧
+        (whole = false → c.recv.next.val ≤ position.val + seg.text.val →
+          position.val + seg.text.val < c.recv.edge.val →
+          x.recv.next.val < position.val + seg.text.val) ∧
         x.recv.next.val ≤ c.recv.edge.val) ∨
     ∃ (ao : Bool) (tm : conn.Timers) (nxt' : U64) (buf' : ring.Ring B),
       arrive.Conn.take_text iR iM eR eM c seg bytes position =
@@ -2351,9 +2356,11 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       unfold arrive.Conn.take_text at run
       simp only [hgt, ↓reduceIte, hhe, bind_ok] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      refine ⟨(fun h => by cases h), fun _ => Or.inl ?_, hnext_le⟩
-      show position.val + seg.text.val ≠ c.recv.next.val
-      omega
+      refine ⟨(fun h => by cases h), fun _ => Or.inl ?_, fun _ _ _ => ?_, hnext_le⟩
+      · show position.val + seg.text.val ≠ c.recv.next.val
+        omega
+      · show c.recv.next.val < position.val + seg.text.val
+        omega
   have hle : position.val ≤ c.recv.next.val := by
     have : ¬ (c.recv.next.val < position.val) := hgt; omega
   obtain ⟨diff, hdiff, hdiffv⟩ := sub_ok c.recv.next position hle
@@ -2378,7 +2385,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     intro whole x run
     rw [hrunS seg rfl] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-    refine ⟨fun h => ?_, fun h => Or.inl ?_, hnext_le⟩
+    refine ⟨fun h => ?_, fun h => Or.inl ?_, fun h _ _ => ?_, hnext_le⟩
     · have heq : skip = seg.text := of_decide_eq_true h
       have := congrArg UScalar.val heq
       show c.recv.next.val = position.val + seg.text.val
@@ -2386,6 +2393,10 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · have hne : ¬ skip = seg.text := of_decide_eq_false h
       have hne' : skip.val ≠ seg.text.val := fun hv => hne (UScalar.eq_of_val_eq hv)
       show position.val + seg.text.val ≠ c.recv.next.val
+      omega
+    · have hne : ¬ skip = seg.text := of_decide_eq_false h
+      have hne' : skip.val ≠ seg.text.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+      show c.recv.next.val < position.val + seg.text.val
       omega
   -- In-order text: the values `take_text` computes.
   have hsk_lt : skip.val < seg.text.val := by have : ¬ (seg.text.val ≤ skip.val) := hsk; omega
@@ -2510,13 +2521,17 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · intro whole x run
       rw [hrunS] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      refine ⟨fun h => ?_, fun h => Or.inl ?_, ?_⟩
+      refine ⟨fun h => ?_, fun h => Or.inl ?_, fun h _ _ => ?_, ?_⟩
       · have heq := congrArg UScalar.val (of_decide_eq_true h)
         show nxt1.val = position.val + seg.text.val
         omega
       · have hne : ¬ cnt = offd := of_decide_eq_false h
         have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
         show position.val + seg.text.val ≠ nxt1.val
+        omega
+      · have hne : ¬ cnt = offd := of_decide_eq_false h
+        have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+        show nxt1.val < position.val + seg.text.val
         omega
       · show nxt1.val ≤ c.recv.edge.val
         omega
@@ -2643,7 +2658,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         intro hc
         by_contra hlt
         exact hhere ⟨hc, by change nxt1.val < c.recv.edge.val; omega⟩
-      refine ⟨fun h => ?_, fun h => Or.inr ?_, hle''⟩
+      refine ⟨fun h => ?_, fun h => Or.inr ?_, fun h _ hlt => ?_, hle''⟩
       · have hc : cnt = offd := of_decide_eq_true h
         have e1 := congrArg UScalar.val hc
         have e2 := hedge_hit hc
@@ -2664,6 +2679,12 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
               rw [hmin]; exact (Nat.add_sub_cancel' hnext_le).symm
           _ = nxt1.val := hnxt1_eq.symm
           _ ≤ nxt'.val := hge'
+      · -- A FIN segment not taken whole cut by the edge: its FIN is at or past the edge.
+        have hne : ¬ cnt = offd := of_decide_eq_false h
+        have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+        clear h hne hedge_hit hhere hnot hnot0 hrunS hmid hinner
+        show nxt'.val < position.val + seg.text.val
+        omega
 
 /-- FIN retains the sender, clock and RTT. Entering TIME-WAIT clears the timers. -/
 theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
