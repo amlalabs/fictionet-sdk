@@ -183,7 +183,18 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         awaited_fresh := fun st => absurd st notSR
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR }
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR
+        syn_unseen := fun _ =>
+          TcpLayerTopRowSynUnacked.unseen_of_step
+            (rd.syn_unseen (by rw [est]; exact conn.State.noConfusion)) (fun _ => four)
+            (fun same => by rw [← send]; exact same)
+            (fun seen => by rw [← retrans]; exact seen)
+        synack_head := fun _ _ => rd.synack_head four (by rw [est]; exact conn.State.noConfusion)
+        shift_off := fun _ _ off => by
+          rw [agreed] at off ⊢
+          exact rd.shift_off four notSS0 off
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
+          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion) }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
