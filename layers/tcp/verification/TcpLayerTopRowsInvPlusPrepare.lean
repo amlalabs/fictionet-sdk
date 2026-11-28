@@ -4715,7 +4715,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         shift_off := hRd_pre.shift_off
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
-        seat_reads := hRd_pre.seat_reads
+        seat_reads := TcpLayerTopRowReads.seatReads_of_armed hRec0.2.1.seat_reads hmarked_state
+          (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
+          (congrArg (·.reduced_until) m_ecn) m_isn hseated
         syn_recv_fresh := by
           intro hsr
           have h0 := hRd_pre.syn_recv_fresh hsr
@@ -5622,8 +5624,7 @@ private theorem tick_rto_extra_preserved
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.1.trans (congrArg (·.crossing) hI_extra.2.2.2.2.2.1),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.1.trans (congrArg (·.probe_seen) hI_extra.2.2.2.2.2.2),
     by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.1.trans (congrArg (·.first_handoff) hI_extra.2.2.2.2.2.2),
-    by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.2.trans
-      (congrArg (·.largest_flight_segment) hI_extra.2.2.2.2.2.1)⟩
+    (by rw [hrow_eq, hr2_rto]; exact hrto_fields.2.2.2.2.2.trans (congrArg (·.largest_flight_segment) hI_extra.2.2.2.2.2.1))⟩
 
 /-- `RowsInvPlus` upgrade of `TickBackoffOut`. -/
 def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -7179,7 +7180,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             · have hlt := h0.1 ha
               rw [hMaxIss] at hlt
               exact absurd hlt (Nat.lt_irrefl _)
-          refine ⟨fun ha => by rw [noSynAck] at ha; cases ha, fun hl => ?_⟩
+          refine ⟨fun ha => (by rw [noSynAck] at ha; cases ha), fun hl => ?_⟩
           rw [noSynAck] at hl
           have hl' : synLost inc.proto = true := by
             rcases hl with h | ⟨_, h⟩
@@ -11086,7 +11087,7 @@ theorem heldFuturePlus :
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := inv.slot_wf
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, last, _, _⟩ :=
     live four
-  have notTimeWait := TcpLayerTopTimersTickHeldFuture.no_timeWait_of_rowReads
+  have notTimeWait := TcpLayerTopTimersTickHeldFuture.no_timeWait_of_rowReads_deferred
     (rows.reads present last) guard.1.2
   obtain ⟨out, _, kept, atNow, own, timed, cs', reads', rows', nb', due', other, recStep, _, _, _⟩ :=
     TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last

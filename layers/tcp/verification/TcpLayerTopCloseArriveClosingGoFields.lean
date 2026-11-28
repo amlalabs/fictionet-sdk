@@ -133,7 +133,7 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · refine Or.inr fun hlt => ?_
       have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack else c.send.una).val := by
         rw [hsend, h2una]
-      rw [hstay, if_pos hlt] at hu
+      rw [hstay, ite_eq_left hlt] at hu
       omega
   have hR2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [hlim] at this; exact this
   obtain ⟨pos, hposr, hposv⟩ := TcpLayerAcceptable.ok_of_spec
