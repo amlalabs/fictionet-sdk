@@ -102,6 +102,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
 -- SynSentFresh across the segment a SYN-SENT row sends (its SYN, first or again).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSynEmit
+-- SynSentFresh across the retransmission timeout of a SYN-SENT row.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusSynRto
 -- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
@@ -1105,6 +1107,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTimers
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoFields
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRtt
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
@@ -1175,6 +1178,10 @@ lean_lib TcpLayerTopTimersOfferRowResidual
 @[default_target]
 lean_lib TcpLayerTopHandshakeSynSentDuePlus
 
+-- The SYN-SENT arrival over the carried relation, the due tick's continuations the split's own.
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynSentPlusJoin
+
 @[default_target]
 lean_lib TcpLayerTopAssemblyPhase4Join
 
@@ -1183,3 +1190,21 @@ lean_lib TcpLayerTopCloseArrivePeerFinInputs
 
 @[default_target]
 lean_lib TcpLayerTopTimersRowUnsentCond
+
+@[default_target]
+lean_lib TcpLayerTopAssemblyRecordsJoin
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusPrepare
+
+@[default_target]
+lean_lib TcpLayerTopTimersRowEmitResidual
+
+@[default_target]
+lean_lib TcpLayerTopCloseArriveDuePlus
+
+@[default_target]
+lean_lib TcpLayerTopDataArriveQuietResidual
+
+@[default_target]
+lean_lib TcpLayerTopRecordsPreservedNonArrive

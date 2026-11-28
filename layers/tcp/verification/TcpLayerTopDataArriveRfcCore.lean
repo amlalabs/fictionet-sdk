@@ -509,14 +509,14 @@ theorem owedReplies_snoc_dropSilent (a : Agreed) (p : List Event) (x : Rx)
     owedReplies a (p ++ [.received x]) = owedReplies a p := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem owedReplies_snoc_replyAck (a : Agreed) (p : List Event) (x : Rx)
     (h : x.d.action = .replyAck) :
     owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem no_owed_rst_snoc_nonProcessReply (a : Agreed) (p : List Event) (x : Rx)
     (h : IsNonProcessReply x.d.action)

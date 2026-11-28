@@ -28,7 +28,7 @@ theorem owedReplies_snoc_rx_replyRst (a : Agreed) (p : List Event) (x : Rx) (o :
     (h0 : owedReplies a p = o) (hact : x.d.action = .replyRst) :
     owedReplies a (p ++ [Event.received x]) = o ++ [.rst x.seg] := by
   rw [owedReplies_snoc_rx, h0]
-  simp [owedStep, demandedReply, hact]
+  simp [owedStep, demandedReply, hact, settleOwed_of_not_process]
 
 theorem awaitingRstClose_snoc_sent (p : List Event) (tx : Tx) :
     awaitingRstClose (p ++ [.sent tx]) = false := by

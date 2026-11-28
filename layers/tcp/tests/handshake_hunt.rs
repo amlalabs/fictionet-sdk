@@ -1464,3 +1464,89 @@ fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
     assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
+
+/// RFC 6582 section 3.2 step 1: "When the TCP protocol control block is
+/// initialized, recover is set to the initial send sequence number." The
+/// ISS is chosen when the first SYN goes, so recover follows it there.
+fn assert_recover_at_iss(h: &Host, sent_iss: u32) {
+    let row = &h.rows[0].incarnation;
+    assert_eq!(fictionet_layer_tcp::wire(row.send.iss), sent_iss);
+    assert_eq!(
+        row.congestion.recover, row.send.iss,
+        "recover {} is not the ISS {}",
+        row.congestion.recover, row.send.iss
+    );
+}
+
+/// The clause checker's zero_window.a step 1: an active OPEN at 1 ms and
+/// its SYN pulled at 1 ms, in SYN-SENT.
+#[test]
+fn active_syn_seats_recover_at_iss() {
+    let (a, iss) = active(1);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert_recover_at_iss(&a, iss);
+}
+
+/// The passive side: the SYN,ACK seats the ISS, and recover with it.
+#[test]
+fn passive_syn_ack_seats_recover_at_iss() {
+    let mut b = passive_b();
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 7000,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1);
+    let got = drain(&mut b, 1);
+    assert_eq!(got.len(), 1);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert_recover_at_iss(&b, got[0].0.fields.sequence);
+}
+
+/// A SYN that reopens a TIME-WAIT row: its SYN,ACK seats the new ISS, and
+/// recover with it.
+#[test]
+fn time_wait_reopen_seats_recover_at_iss() {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    settle(&mut a, &mut b, 0);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let got = drain(&mut b, 1_000);
+    let syn_ack = got
+        .iter()
+        .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
+        .expect("a SYN,ACK answers the SYN");
+    assert_recover_at_iss(&b, syn_ack.0.fields.sequence);
+}

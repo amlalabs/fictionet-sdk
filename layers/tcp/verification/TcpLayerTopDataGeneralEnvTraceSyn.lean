@@ -301,6 +301,7 @@ private theorem owed_inv {Secret : Type}
         simp [rxs, List.filterMap_append, Event.rx?]
       unfold owedStep
       simp only [hnot_clear, Bool.false_eq_true, ↓reduceIte]
+      rw [settleOwed_of_ourSyns_nil r _ (ourSyns_take_nil hnil n)]
       cases hps : (peerSyn (p.take n)).isSome
       · -- Before the peer's SYN the phase is `start`: drop, reset, or process a SYN.
         rw [hps] at hih

@@ -72,6 +72,11 @@ theorem synSentFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
   synSentFacts_of_records ((H.2 at_ row slot).last inc (by rw [list]; simp)) state
 
+/-- `SynSentFactsOk` holds: the named row facts at the witness are its row
+records' (`synSentFacts_of_rowsInvPlus`). -/
+theorem synSentFactsOk_of_records : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
+  fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list
+
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the
 spec's cap after the arrival and its RTT entry (RFC 5681 section 2). -/
 theorem synAck_smss_le_cap {Bf Rn : Type}
@@ -202,6 +207,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
   generalize TcpLayerTier1.peerSendMss c.ends.network mss = P
   generalize c.send_cold.path_mss.val = pm at hsync ⊢
   omega
+
+#print axioms synSentFactsOk_of_records
 
 end TcpLayerTopHandshakeSynSentEstReact
 
