@@ -1062,6 +1062,9 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
         right; exact ⟨hcl0, n, by rw [hcnt]; exact hc, hlt, hat0⟩
       · left; obtain ⟨n, hc, hlt, hr⟩ := hs
         exact ⟨n, by rw [hcnt]; exact hc, hlt, by rw [hother i heq]; exact hr⟩
+  have clockLe : s.clock.val ≤ s'.clock.val := by
+    rw [hclk, hnow1]
+    exact Nat.le_max_right _ _
   have hclock'_clean : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
     refine ⟨hkey.trans hrel.clock_inv.key_eq, hkept'.allowed.2.2.2.1,
       by rw [hclk, ht_eq, hlat'],
@@ -1074,7 +1077,7 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       fun hne => by
         rw [hclk, hda, hnow1]
         have := hrel.clock_inv.deferred_clock (hdm ▸ hne); omega,
-      fun i row' hs' => ?_⟩
+      fun i row' hs' => ?_, fun i row' hs' => ?_⟩
     · rw [hto_eq] at he
       have := hrel.clock_inv.host_time_le e he ta hta
       rw [hclk, hnow1]; omega
@@ -1085,6 +1088,9 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
         by_cases hgt : now1 > row0.now
         · simp [hgt]
         · have : ¬ row0.now.val < now1.val := hgt; simp [hgt]; omega
+    · rcases hslot_rel i row' hs' with hs | ⟨row0, _, closed, rfl⟩
+      · exact (hrel.clock_inv.row_ecn_hold_clock i row' hs).clock_mono clockLe
+      · exact EcnHoldClock.of_closed closed
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     obtain ⟨ost, host, hlen_o, hrep_o, hnod_o, hab_l, hab_r⟩ := hrel.host_queue.owed_match
     obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hrel.host_queue.pending_reports_match
@@ -1345,18 +1351,18 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       rcases hor with a | b | c
       · exact Or.inl a
       · exact Or.inr (Or.inl b)
-      · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+      · exact Or.inr (Or.inr (c.clock_mono clockLe))
     · obtain ⟨ha, hb⟩ := hdue.zwp_armed i row' inc b ((hact_iff i row' inc).mp hact) hpw hpos
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
       · rcases ha heq with x | y | hrt_zwp | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
         · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-        · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
+        · exact Or.inr (Or.inr (Or.inr (z.clock_mono clockLe)))
       · rcases hb hlt with x | y | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
-        · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+        · exact Or.inr (Or.inr (z.clock_mono clockLe))
     · rcases hdue.fin_queued_progress i row' inc ((hact_iff i row' inc).mp hact) hfq with a | b | c | d
       · exact Or.inl a
       · exact Or.inr (Or.inl b)
@@ -1448,6 +1454,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row'))
+    (hr_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hr_state : row'.state = row.state)
     (hr_gen : row'.generation = row.generation)
     (hr_ends : row'.ends = row.ends)
@@ -1683,6 +1690,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     by_cases hgt : now1 > row.now
     · have : row.now.val < now1.val := hgt; simp [hgt]; omega
     · simp [hgt]
+  have clockLe : s.clock.val ≤ s'.clock.val := by
+    rw [hclk, hnow1]
+    exact Nat.le_max_right _ _
+  have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
+    old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.symm.trans hold) clockLe
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
     refine ⟨hkey.trans hclock.key_eq, hnd', by rw [hclk, ht_eq, hlat'], ?_,
       by rw [howed]; exact hclock.owed_cap_pos,
@@ -1691,7 +1703,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       by rw [howed, hstart]; exact hclock.owed_start_lt,
       fun n hc hpos => by rw [hturn]; exact hclock.turn_bound n (hcnt ▸ hc) hpos,
       fun hne => by rw [hclk, hda, hnow1]; have := hclock.deferred_clock (hdm ▸ hne); omega,
-      fun i r0 hs' => ?_⟩
+      fun i r0 hs' => ?_, fun i r0 hs' => ?_⟩
     · intro e0 he0 ta hta
       rw [hto_snoc, List.mem_append, List.mem_singleton] at he0
       rcases he0 with he0 | rfl
@@ -1702,6 +1714,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hclk]; exact hnow_le'
       · have := hclock.row_now_le i r0 hs; rw [hclk, hnow1]; omega
+    · rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact (hclock.row_ecn_hold_clock nm.row row hslot).of_frame hr_state
+          (fun hold => hr_hold ▸ hold) (congrArg (·.retransmit) hr_timers) clockLe
+      · exact (hclock.row_ecn_hold_clock i r0 hs).clock_mono clockLe
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) := by
     refine ⟨⟨ost, owedState_snoc_host host hnod_hev, by rw [hlen]; exact hlen_o,
         by rw [howed, hlen, hstart]; exact hrep_o, hnod_o, ?_, ?_⟩,
@@ -2169,13 +2185,13 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         rcases hor with a | b | c
         · exact Or.inl (hr_rod a)
         · exact Or.inr (Or.inl (by rw [hr_timers]; exact b))
-        · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
+        · exact Or.inr (Or.inr (carryRto c))
       · obtain ⟨h1, hor⟩ := hdue.unacked_rto_armed i r0 inc' t0 hact0 heo
         refine ⟨h1, ?_⟩
         rcases hor with a | b | c
         · exact Or.inl a
         · exact Or.inr (Or.inl b)
-        · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+        · exact Or.inr (Or.inr (c.clock_mono clockLe))
     · intro i r0 inc' b hact hpw hpos
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at hpw
@@ -2186,11 +2202,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
             · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr_una, hr_max]; exact w.1, by rw [hr_timers]; exact w.2⟩))
-            · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega)))
+            · exact Or.inr (Or.inr (Or.inr (carryRto z)))
           · rcases hb (by rw [← hr_una, ← hr_next]; exact hlt) with x | y | z
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
-            · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
+            · exact Or.inr (Or.inr (carryRto z))
         · exact ⟨fun _ => Or.inl (Or.inl how'), fun _ => Or.inl (Or.inl how')⟩
       · obtain ⟨ha, hb⟩ := hdue.zwp_armed i r0 inc' b hact0 hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
@@ -2198,11 +2214,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
           · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (z.clock_mono clockLe)))
         · rcases hb hlt with x | y | z
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
-          · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+          · exact Or.inr (Or.inr (z.clock_mono clockLe))
     · intro i r0 inc' hact hfq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hdue.fin_queued_progress nm.row row last hact0 (hr_fin ▸ hfq) with a | b | c | d

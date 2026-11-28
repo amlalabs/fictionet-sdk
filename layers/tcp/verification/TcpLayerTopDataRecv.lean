@@ -401,7 +401,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-              h2_cnt' h2_other' hrow'_at
+              h2_cnt' h2_other' hrow'_at rfl
               rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl
               (hnb.idle_deadlines_exact nm.row row hslot)
               (hnb.rtt_min_floor nm.row row hslot)
@@ -1039,7 +1039,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             live_dataUser_step_invs hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
               now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
               h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-              h2_cnt' h2_other' hrow'_at
+              h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
               hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
               (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
