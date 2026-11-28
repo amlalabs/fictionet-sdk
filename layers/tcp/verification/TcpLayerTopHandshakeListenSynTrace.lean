@@ -1998,7 +1998,7 @@ private theorem agree_full_spec {B E : Type}
     c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
     c'.agreed.sack =
-      (match sack_perm with
+      (match (generalizing := false) sack_perm with
        | .Yes => conn.Sack.On
        | .No => conn.Sack.Off) := by
   unfold arrive.Conn.agree at h
@@ -2068,7 +2068,7 @@ private theorem agree_full_spec {B E : Type}
   obtain ⟨sackOn, sackRead, h⟩ := bind_ok_inv h
   obtain ⟨sackMode, sackSet, h⟩ := bind_ok_inv h
   have sackFact : sackMode =
-      (match sack_perm with
+      (match (generalizing := false) sack_perm with
        | .Yes => conn.Sack.On
        | .No => conn.Sack.Off) := by
     cases sack_perm
@@ -2297,7 +2297,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
        | .Off => 0) ∧
     c'.agreed.sack =
-      (match sack_perm with
+      (match (generalizing := false) sack_perm with
        | .Yes => conn.Sack.On
        | .No => conn.Sack.Off)) ∧ c'.rtt.estimate = none ∧
     c'.settings = c.settings ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
@@ -2634,7 +2634,7 @@ theorem accept_syn_full_spec {B E : Type}
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
        | .Off => 0) ∧
     c'.agreed.sack =
-      (match sack_perm with
+      (match (generalizing := false) sack_perm with
        | .Yes => conn.Sack.On
        | .No => conn.Sack.Off) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
