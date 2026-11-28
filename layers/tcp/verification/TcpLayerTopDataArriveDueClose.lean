@@ -359,7 +359,8 @@ theorem dataDue_of_arms
       (s := start) now startRel startSlot openRow due
   cases closed with
   | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel total offerRead openRow
+    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel
+      (TcpLayerTopCloseArrivalInputs.prepare_owed total now rel) offerRead openRow
       unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
       keptRel atTime onTime
       (fun defDue reached full => deferredControl now b rel target openRow defDue reached full)

@@ -942,11 +942,9 @@ peerFin_arrival_plus_of_residuals}` directly over `TcpTopInvPlus`:
 - eliminates `timerTickRecordInputs` and `timerTickDeferredReceipt` on Phase 3, and
 - reduces `PeerFinGoInputs` to `PeerFinGoInputsResidual`. -/
 theorem closeInputs_plus_of_duePlus
-    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
-    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      HasFourTuple row.state →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      RowReads row inc)
+    (prepareTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64), TcpTopInvPlus mem laws config key s l h →
+      ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinGoInputsResidual : TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoInputsResidual)
     (tickSound : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -994,72 +992,53 @@ theorem closeInputs_plus_of_duePlus
   intro s l h now b hRelPlus h3
   have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
-  exact TcpLayerTopCloseArrivalInputs.close_arrival_inputs now b hRelPlus.toRel total
-    { time_wait_due_listener :=
-        TcpLayerTopCloseArriveTwLeaves.time_wait_due_listener hRelPlus.toRel total hoffer
+  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total
+      mem now hRelPlus.toRel pos (prepareTotal now hRelPlus)
+  exact
+    { time_wait_due := fun _ _ _ selected state due =>
+        TcpLayerTopCloseArriveTwLeaves.time_wait_due_full hRelPlus.toRel hprep hoffer
+          selected state due
       time_wait_stay :=
         TcpLayerTopCloseTwStay.time_wait_stay (twRowFacts_of_tcpTopInvPlus hRelPlus b)
       time_wait_retransmit := fun _ _ _ sel htw => by
         obtain ⟨_, _, _, _, _, _, hact⟩ := sel.active
         exact hact.2.2.2.tw_retransmit_clear htw
       time_wait_timestamp := fun _ _ _ _ _ _ _ act => act.2.2.2.settings_reads.1
-      time_wait_challenge := fun i row _ _ htw _ inc act =>
+      time_wait_challenge := fun _ row _ _ htw =>
+        let ⟨cs, hR, hRowsPlus, hNb, hDue⟩ := hRelPlus.witness
         have four : HasFourTuple row.state := by rw [htw]; trivial
-        ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2,
-          ((rowReads l (slotRecordId i row) row inc four act.2.2.2).challenge_sync four).2
-            config.receive_bytes key⟩
+        ⟨cs, hR, hRowsPlus.1, hNb, hDue, fun _ act =>
+          ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2,
+            ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2
+              config.receive_bytes key⟩⟩
+      prepare_owed := hprep
       time_wait_no_room :=
         TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room now b hRelPlus.toRel h3
       closing := fun i row hasFin sel hcl => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
-        by_cases hquiet : ¬ (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
-            row.timers.wake < seq.FAR)
-        · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b hRelPlus.toRel sel
-            (.inl hcl) hquiet
-            (closeGoStep_of_inputs_live closeGoInputs)
-            (fun hu L nm inc hm =>
-              TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live
-                (mem := mem) (laws := laws) now row L nm inc (.inl hcl) hu hm)
-            (fun L nm inc hm =>
-              have four : HasFourTuple
-                  ({ row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } :
-                    conn.Conn Bf Rn).state := by
-                show HasFourTuple row.state; rw [hcl]; trivial
-              ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
-                ((rowReads L nm
-                  { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
-                  inc four hm).challenge_sync four).2 config.receive_bytes key⟩)
-            (fun hla => absurd (hcl.symm.trans hla) (by intro h0; cases h0))
-        · have hdue := Classical.not_not.mp hquiet
-          exact closing_due_arrive_plus total closeGoInputs now b hRelPlus sel (.inl hcl)
-            ⟨hdue.1, hdue.2⟩
-            (fun _ _ _ => tickSound now hRelPlus.toRel hslot)
-            (fun _ reads rowsP _ hlast hheld hndue =>
-              noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
-            (fun _ => deferredPlus)
-            (fun hdef hr2 hfull proto dg net bytes decoded seg hb hdg hdec hseg hnrst =>
-              closingDueDeferredControl now b hRelPlus.toRel i row hasFin sel hcl hdef hr2 hfull
-                proto dg net bytes decoded seg hb hdg hdec hseg hnrst)
-      last_ack := fun i row hasFin sel hla => by
+        exact closing_due_arrive_plus hprep closeGoInputs b hRelPlus sel (.inl hcl)
+          (fun _ _ _ => tickSound now hRelPlus.toRel hslot)
+          (fun _ reads rowsP _ hlast hheld hndue =>
+            noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
+          (fun _ => deferredPlus)
+          (fun hdef hr2 hfull proto dg net bytes decoded seg hb hdg hdec hseg hnrst =>
+            closingDueDeferredControl now b hRelPlus.toRel i row hasFin sel hcl hdef hr2 hfull
+              proto dg net bytes decoded seg hb hdg hdec hseg hnrst)
+      last_ack := fun i row _ sel hla => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
-        by_cases hquiet : ¬ (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
-            row.timers.wake < seq.FAR)
-        · exact lastAck_arrival_quiet_of_rowReads_live rowReads closeGoInputs
-            now b hRelPlus.toRel sel hla hquiet
-        · have hdue := Classical.not_not.mp hquiet
-          exact lastAck_due_arrive_plus total closeGoInputs now b hRelPlus sel hla
-            ⟨hdue.1, hdue.2⟩
-            (fun _ _ _ => tickSound now hRelPlus.toRel hslot)
+        exact lastAck_due_arrive_plus hprep closeGoInputs b hRelPlus sel hla
+          (fun _ _ _ => tickSound now hRelPlus.toRel hslot)
       peer_fin := fun i row sel hopen => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
-        exact peerFin_arrival_plus_of_residuals total peerFinGoInputsResidual peerFinDeferredControl
-          now b hRelPlus sel hopen
+        exact peerFin_arrival_plus_of_residuals hprep peerFinGoInputsResidual peerFinDeferredControl
+          b hRelPlus sel hopen
           (fun _ _ _ => tickSound now hRelPlus.toRel hslot)
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
@@ -1851,8 +1830,9 @@ theorem tcp_meets_rfc_plus_minimal_leaves
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
-    closeInputs_plus_of_duePlus hprepTotal rowReads closeGoInputs peerFinGoInputsResidual
-      htickSound noUnansweredEce (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
+    closeInputs_plus_of_duePlus (fun now H => hprepTotal now H.toRel) closeGoInputs
+      peerFinGoInputsResidual htickSound noUnansweredEce
+      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
       closingDueDeferredControl peerFinDeferredControl
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start

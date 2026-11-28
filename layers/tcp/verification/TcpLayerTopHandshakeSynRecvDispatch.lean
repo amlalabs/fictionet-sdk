@@ -153,6 +153,11 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
+    (cs : Nat → List (Inc Msg))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     -- `synRecv_front`'s premises.
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -198,11 +203,13 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     -- An actively opened row not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK.
     (hnc : row.incarnation.send_cold.crossing ≠ .Awaited → ∀ inc : Inc Msg,
+      (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     -- A row awaiting the crossing SYN,ACK (see the module comment).
     (hagree : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
+      (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       passiveOpen inc.proto = false →
       TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row inc.proto ∧
@@ -212,6 +219,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
     (hchallenge : ∀ inc : Inc Msg,
+      (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
@@ -249,7 +257,6 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   -- The record's last log.
-  obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   -- The row's reset check, read when the ring is full.
@@ -326,7 +333,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           have hsx : SegRel sg x.seg := by
             show SegRel sg x.arrival.segment
             rw [hx]; exact hseg
-          obtain ⟨peerIrs, ourIss⟩ := hagree pending inc hm passive
+          obtain ⟨peerIrs, ourIss⟩ := hagree pending inc hgl hm passive
           have hun := congrArg UScalar.val env.una_iss
           have hiu := env.send_iss_una
           have hun' := env.send_una_nxt
@@ -350,11 +357,11 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
           hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hm)
+          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
       · -- Marked: `crossing_syn_ack` takes the SYN,ACK's options.
         exact hcrossing pending F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq
           (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hm)
+          wr hrw hU env hseg hrep hopen hce' hgen crossing hfin (hchallenge inc hgl hm)
     · obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
         TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -370,7 +377,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         cases passive : passiveOpen inc.proto with
         | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
         | false =>
-          rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns, hnc pending inc hm passive]
+          rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns, hnc pending inc hgl hm passive]
           simp
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
@@ -380,7 +387,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       · exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
           hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
           hloc_eq hret hbelow_eq hnet_pair htake_arr
-          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hm)
+          wr hrw hU env hseg hopen hce' hgen classified hproc (hchallenge inc hgl hm)
       · exact (pending crossing.awaited).elim
 
 /-- The ordinary dispatcher keeps its interface for a selected row that is
@@ -451,11 +458,13 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   exact synRecv_dispatch_crossing now proto dg srcA dstA net bytes syns ce segIn decoded at_ row hRel
+    cs hR hRows hNB hDue
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
-    hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ => hnc) hproc
+    hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ inc _ => hnc inc) hproc
     (fun pending => (inactive pending).elim) (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
-    hchallenge
+    (fun inc _ => hchallenge inc)
 
 #print axioms synRecv_dispatch_crossing
 #print axioms synRecv_dispatch
