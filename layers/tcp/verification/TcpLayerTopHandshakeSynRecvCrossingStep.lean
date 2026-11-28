@@ -87,22 +87,20 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
     (hsr : row.state = .SynReceived) (haw : row.incarnation.send_cold.crossing = .Awaited)
     (hphase : phase inc.agreed inc.proto = .synReceived) :
     AwaitedLog row inc.proto ∧ (row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) := by
-  obtain ⟨⟨hpass, hproc, hfirst⟩, hshift⟩ := reads.awaited_open hsr haw
+  obtain ⟨⟨hpass, hproc, hfirst, hsent⟩, hshift⟩ := reads.awaited_open hsr haw
   obtain ⟨hnosa, -⟩ := reads.crossing_awaited hsr hpass haw
   obtain ⟨hpeer, hours⟩ := reads.awaited_syns hsr hpass haw
   have hmax := reads.synrecv_max hsr
   refine ⟨⟨?_, hproc, hfirst, hnosa, hpeer, ?_, ?_⟩, hshift⟩
   · unfold crossingSyns
     rw [Bool.and_eq_true]
-    refine ⟨?_, ?_⟩
-    · unfold passiveOpen at hpass
-      simpa using hpass
-    · obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (peerSyn_isSome_of_phase hphase)
-      unfold peerSyn at hr
-      have hmem := List.mem_of_find?_eq_some hr
-      have hp := List.find?_some hr
-      simp only [Bool.and_eq_true, beq_iff_eq] at hp
-      exact List.any_eq_true.mpr ⟨r, hmem, by simp [hproc r hmem hp.2, hp.2]⟩
+    refine ⟨hsent, ?_⟩
+    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (peerSyn_isSome_of_phase hphase)
+    unfold peerSyn at hr
+    have hmem := List.mem_of_find?_eq_some hr
+    have hp := List.find?_some hr
+    simp only [Bool.and_eq_true, beq_iff_eq] at hp
+    exact List.any_eq_true.mpr ⟨r, hmem, by simp [hproc r hmem hp.2, hp.2]⟩
   · intro o ho
     obtain ⟨hseq, hle⟩ := hours o ho
     refine ⟨hseq, Nat.le_antisymm hle ?_⟩
