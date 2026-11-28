@@ -250,7 +250,7 @@ theorem rowRecovery_synRecv_nonProc
         ⟨_, hlog⟩
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
-        hsnd hno_ack }
+        (fun _ => by rw [hsnd]) hno_ack }
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -632,9 +632,9 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       resent_sync := hrec1.1.resent_sync.of_same id rfl rfl rfl rfl rfl
         (fun y => by
           rw [hag2, hent2, TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq])
-        (by
-          change sndState inc2.agreed (proj (entries inc2.log)) =
-            sndState inc1.agreed (proj (entries inc1.log))
+        (fun y => by
+          change outstanding (sndState inc2.agreed (proj (entries inc2.log))) y =
+            outstanding (sndState inc1.agreed (proj (entries inc1.log))) y
           rw [hag2, hent2, TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq]) }
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 :=
     hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2 id

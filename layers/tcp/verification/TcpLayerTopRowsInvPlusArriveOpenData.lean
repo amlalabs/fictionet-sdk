@@ -711,7 +711,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
         ⟨_, hlog⟩
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
-        hsnd hno_ack }
+        (fun _ => by rw [hsnd]) hno_ack }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}

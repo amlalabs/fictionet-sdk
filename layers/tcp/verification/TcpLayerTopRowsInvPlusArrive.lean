@@ -3793,7 +3793,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         ⟨_, hlog⟩
       resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl rfl hag
         (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
-        hsnd hno_ack }
+        (fun _ => by rw [hsnd]) hno_ack }
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
