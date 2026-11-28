@@ -164,7 +164,7 @@ structure RowEmitMinimalPlusResidual (mem : memory.Memory M Bf Rn Rw Ow)
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      TcpLayerTopInv.ClockInv mem laws config.receive_bytes key s' l →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
       (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
@@ -189,12 +189,12 @@ theorem rowEmitPlusResidual_of_minimal
     intro s' s'' cs l at_ row row' init inc hd out out' seg
     dsimp only
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
-      ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hclkInv hprep hsel
+      ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
     have hbase := (rowEmitResidual_of_minimal res.minimal).step hR hRowsP.1 hNB hDue
       hslot hslot'' hcnt hother hclk hro hao ready hfinOk hspan hnow hwr hsent hcore
-      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hclkInv hprep hsel
+      hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
     have hrec := res.records_after hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk hro hao
-      ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hclkInv hprep hsel
+      ready hfinOk hspan hnow hwr hsent hcore hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrelE hprep hsel
     exact
       { toRowEmitStepResidual := hbase
         recovery_after := hrec.1
@@ -330,7 +330,7 @@ theorem timer_row_unsent_plus_of_minimal
       hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
-    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin rel'.clock_inv ⟨_, _, prep⟩ selected
+    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩

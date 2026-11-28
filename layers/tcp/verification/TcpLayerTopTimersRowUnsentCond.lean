@@ -1978,7 +1978,7 @@ def unsentSentCond_of_emitResidual_and_recoverable {M Bf Rn Rw Ow : Type}
     subst after_e
     have hstep := res.step hR hRows hNB hDue hslot hslot_emit hcnt_emit hother_emit
       hs_emit_clk hs_emit_ro hs_emit_ao hready hfinOk0 hspan0 hrow_now0 hwr hsent' hcore_e
-      hcs_nm hmatch0 henc hseq hack hdlen hsyn hfin rel'.clock_inv ⟨_, _, prep⟩ selected
+      hcs_nm hmatch0 henc hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
     have hpair_eq := hmatch0.pair_eq hready.live
     have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
         row.send_buffer.storage = ok st :=
@@ -2246,7 +2246,7 @@ theorem timer_row_unsent_of_emitResidual {M Bf Rn Rw Ow : Type}
   -- Instantiate `res.step` on `(s', s_emit, row, after)`.
   have hstep := res.step hR hRows hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
-    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin rel'.clock_inv ⟨_, _, prep⟩ selected
+    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
