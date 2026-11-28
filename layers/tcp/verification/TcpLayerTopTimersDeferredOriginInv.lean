@@ -2880,6 +2880,8 @@ end HostCallsAndPullPreservation
 
 section Phase4Preservation
 
+variable {Bf Rn : Type}
+
 /-- **Phase 4 (`arm_deferred_first` + `deferRow`):** preserves `DeferredOriginRowInv` across both
 an unarmed no-op (`[]`) and a first deferred handoff (`[.lowerDeferred now (UInt32.ofNat plan.seq.val) ...]`). -/
 theorem deferredOriginRowInv_arm_deferred
@@ -2894,7 +2896,10 @@ theorem deferredOriginRowInv_arm_deferred
     (hzw_match : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true →
       row.send.una ≠ row.send.iss →
       (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64))
-    (hnotdue : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true → row.isn ≠ .Due) :
+    (hnotdue : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true → row.isn ≠ .Due)
+    (hfirst : TcpLayerTopTimersChosen.canArmDeferredFirst row plan = true →
+      earliestOutstanding inc.agreed inc.proto = none ∧
+      deferredRtoOrigin inc.agreed (entries inc.log) = none) :
     let es : List (Entry Msg) :=
       if TcpLayerTopTimersChosen.canArmDeferredFirst row plan then
         [.lowerDeferred now.val (UInt32.ofNat plan.seq.val) (decide (row.send.una = row.send.iss))]
@@ -2912,70 +2917,37 @@ theorem deferredOriginRowInv_arm_deferred
       TcpLayerTopFrame.appendOwn_agreed _ _
     have hlog : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
       rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry]
-    have hrun := TcpLayerTopTimersChosen.arm_deferred_first_spec bR bM eR eM row plan now
-    rw [harm] at hrun
-    simp only [hcan, ↓reduceIte] at hrun
-    let retrans' : conn.RetransLimits :=
-      { row.incarnation.retrans with
-        una_since := now
-        r1_advised := false
-        retransmissions := 0#u8
-        first_handoff := .Deferred
-        probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
-          if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
-          else row.incarnation.retrans.probe_since }
-    let base' : conn.Conn Bf Rn := { row with incarnation.retrans := retrans' }
-    obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM base'
-    obtain ⟨wk, hset, _⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
-      { base'.incarnation.timers with retransmit := core.num.U64.saturating_add now rto }
-    have hset_retrans : conn.Conn.set_retransmit bR bM eR eM base'
-        (core.num.U64.saturating_add now rto) =
-        ok { base' with incarnation.timers :=
-          { base'.incarnation.timers with retransmit := core.num.U64.saturating_add now rto, wake := wk } } := by
-      unfold conn.Conn.set_retransmit
-      rw [hset]
-    rw [show conn.Conn.rto_ms bR bM eR eM base' = ok rto from hrto, bind_ok, hset_retrans] at hrun
-    obtain rfl := ok_inj hrun.symm
-    have hcan' := hcan
-    simp only [TcpLayerTopTimersChosen.canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at hcan'
-    have huna_max : row.send.una = row.send.max := (TcpLayerTopTimersChosen.canArmDeferredFirst_origin row plan hcan).1
+    have hready := TcpLayerTopTimersChosen.canArmDeferredFirst_origin row plan hcan
     have hnot_nl : ¬ (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait) := by
-      cases hs : row.state <;> simp_all
-    have hdef_after : (TcpLayerTopTimersChosen.deferRow { base' with
-        incarnation.timers := { base'.incarnation.timers with
-          retransmit := core.num.U64.saturating_add now rto, wake := wk } }).retrans.first_handoff = .Deferred := rfl
-    have hst_after : (TcpLayerTopTimersChosen.deferRow { base' with
-        incarnation.timers := { base'.incarnation.timers with
-          retransmit := core.num.U64.saturating_add now rto, wake := wk } }).state = row.state := rfl
-    have hisn_after : (TcpLayerTopTimersChosen.deferRow { base' with
-        incarnation.timers := { base'.incarnation.timers with
-          retransmit := core.num.U64.saturating_add now rto, wake := wk } }).isn = row.isn := rfl
-    have hsend_after : (TcpLayerTopTimersChosen.deferRow { base' with
-        incarnation.timers := { base'.incarnation.timers with
-          retransmit := core.num.U64.saturating_add now rto, wake := wk } }).send = row.send := rfl
-    have hpr_after : (TcpLayerTopTimersChosen.deferRow { base' with
-        incarnation.timers := { base'.incarnation.timers with
-          retransmit := core.num.U64.saturating_add now rto, wake := wk } }).retrans.probe_since =
-        retrans'.probe_since := rfl
-    have horig : deferredRtoOrigin inc.agreed
-        (entries inc.log ++ [.lowerDeferred now.val (UInt32.ofNat plan.seq.val) (decide (row.send.una = row.send.iss))]) =
-        some { time := now.val
-               seq := UInt32.ofNat plan.seq.val
-               syn := decide (row.send.una = row.send.iss)
-               probe := if (!decide (row.send.una = row.send.iss)) && zeroWindowRegime inc.agreed inc.proto then
-                 some now.val else none } := by
-      unfold deferredRtoOrigin
-      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rfl
+      have hstate : (match row.incarnation.state with
+          | .Closed | .Listen | .TimeWait => false | _ => true) = true := by
+        simp only [canArmDeferredFirst, Bool.and_eq_true] at hcan
+        exact hcan.1.2
+      change (match row.state with
+          | .Closed | .Listen | .TimeWait => false | _ => true) = true at hstate
+      rintro (h | h | h) <;> rw [h] at hstate <;> cases hstate
+    obtain ⟨armed0, harm0, hc⟩ :=
+      TcpLayerTopTimersChosen.arm_deferred_first_fields bR bM eR eM row plan now
+    have heq : armed0 = armed := ok_inj (harm0.symm.trans harm)
+    subst armed0
+    rcases hc with hsame | ⟨_, _, deadline, wake, hrow, _, _⟩
+    · rw [hsame] at harm
+      have hdef := (TcpLayerTopTimersChosen.arm_deferred_first_count_readback
+        bR bM eR eM row row plan now hcan harm).2.2.2.2.2
+      rw [hready.2] at hdef
+      cases hdef
+    rw [hrow]
+    have horig := deferredRtoOrigin_snoc_lowerDeferred inc.agreed (entries inc.log)
+      now.val (UInt32.ofNat plan.seq.val) (decide (row.send.una = row.send.iss))
+      (hfirst hcan).1 (hfirst hcan).2
     refine
-      { unheld_deferred := fun _ _ _ _ _ _ => hdef_after
-        due_clean_fh := fun hdue => absurd (hisn_after ▸ hdue) hnd
+      { unheld_deferred := fun _ _ _ _ _ _ => rfl
+        due_clean_fh := fun hdue => absurd hdue hnd
         flight_no_handoff := fun hfl => by
-          rw [hsend_after, huna_max] at hfl
+          change row.send.una.val < row.send.max.val at hfl
+          rw [hready.1] at hfl
           exact absurd hfl (Nat.lt_irrefl _)
-        non_live_no_handoff := fun hnl => by
-          rw [hst_after] at hnl
-          exact absurd hnl hnot_nl
+        non_live_no_handoff := fun hnl => absurd hnl hnot_nl
         syn_prefix_sync := fun pre hpre o ho => by
           rw [hlog, hes_eq] at hpre
           rw [hag] at ho ⊢
@@ -2983,36 +2955,39 @@ theorem deferredOriginRowInv_arm_deferred
           · exact hinv.syn_prefix_sync pre hp o ho
           · rw [horig] at ho
             obtain rfl := Option.some.inj ho
-            have hpr : proj (entries inc.log ++ [.lowerDeferred now.val (UInt32.ofNat plan.seq.val)
-                (decide (row.send.una = row.send.iss))]) = inc.proto := by
-              unfold proj; simp [Entry.event?]
-              rfl
-            rw [hpr]
+            rw [proj_snoc_lowerDeferred]
             exact hm
         idle_probe_sync := fun _ _ _ o ho => by
           rw [hag, hlog, hes_eq, horig] at ho
           obtain rfl := Option.some.inj ho
-          dsimp only
-          rw [hsend_after, hpr_after]
+          let probe : U64 :=
+            if row.send.una != row.send.iss then
+              if row.send.window = 0#u64 then now else row.retrans.probe_since
+            else row.retrans.probe_since
+          change (if zeroWindowRegime inc.agreed inc.proto then some now.val else none) =
+            if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 then
+              if probe = seq.FAR then none else some probe.val
+            else none
           by_cases hsyn : row.send.una = row.send.iss
-          · simp [hsyn]
-          · have hne_iss : row.send.una ≠ row.send.iss := hsyn
-            have hzw_eq := hzwm hne_iss
+          · have hnotAck : (sndState inc.agreed inc.proto).synAcked = false := by
+              cases ha : (sndState inc.agreed inc.proto).synAcked <;> simp [hsyn, ha] at hm ⊢
+            have hnotZwp : zeroWindowRegime inc.agreed inc.proto = false := by
+              unfold zeroWindowRegime
+              simp [hnotAck]
+            simp [hsyn, hnotZwp]
+          · have hwEq := hzwm hsyn
             by_cases hw : row.send.window = 0#u64
-            · have hzwt : zeroWindowRegime inc.agreed inc.proto = true := hzw_eq.mpr hw
-              have hne_far : now ≠ seq.FAR := fun heq => by
+            · have hzwp := hwEq.mpr hw
+              have hfinite : now ≠ seq.FAR := fun heq => by
                 rw [heq] at hnow_far
                 exact Nat.lt_irrefl _ hnow_far
-              have hpr_eq : retrans'.probe_since = now := by
-                dsimp only [retrans']
-                simp [hsyn, hw]
-              rw [hpr_eq]
-              simp [hsyn, hzwt, hw, hne_far]
-            · have hzwf : zeroWindowRegime inc.agreed inc.proto = false := by
-                cases h : zeroWindowRegime inc.agreed inc.proto
+              have hbne := bne_iff_ne.mpr hsyn
+              simp [probe, hsyn, hbne, hw, hfinite, hzwp]
+            · have hnotZwp : zeroWindowRegime inc.agreed inc.proto = false := by
+                cases hz : zeroWindowRegime inc.agreed inc.proto
                 · rfl
-                · exact absurd (hzw_eq.mp h) hw
-              simp [hsyn, hzwf, hw] }
+                · exact absurd (hwEq.mp hz) hw
+              simp [hw, hnotZwp] }
   · have hes_eq : es = [] := by simp [es, hcan]
     rw [hes_eq]
     have hrun := TcpLayerTopTimersChosen.arm_deferred_first_spec bR bM eR eM row plan now
@@ -3020,7 +2995,10 @@ theorem deferredOriginRowInv_arm_deferred
     simp only [hcan, Bool.false_eq_true, ↓reduceIte] at hrun
     obtain rfl := ok_inj hrun.symm
     exact deferredOriginRowInv_of_fields hinv (TcpLayerTopFrame.appendOwn_agreed _ _)
-      (by simp) (fun _ h => absurd h List.not_mem_nil)
+      (by
+        rw [TcpLayerTopFrame.appendOwn_entries]
+        rfl)
+      (fun _ h => absurd h List.not_mem_nil)
       rfl rfl rfl rfl rfl rfl rfl
 
 /-- **Phase 4 (`output.Conn.tick` calm):** preserves `DeferredOriginRowInv` across any calm tick
