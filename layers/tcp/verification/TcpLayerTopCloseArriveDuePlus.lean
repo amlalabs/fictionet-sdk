@@ -1442,7 +1442,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             · -- The pacing hold expires while the first handoff remains deferred.
               let es := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
                 (endsToPair row.ends) (.ecnHoldReleased s0.clock.val)]
-              obtain ⟨out, frame, kept, atNow, own, timed, cs', reads', rows', nb', due', other, recStep,
+              obtain ⟨out, frame, kept, atNow, own, timed, ⟨cs', reads', rows', nb', due', other, recStep⟩,
                 _, _, currentSlot⟩ :=
                 tick_row_out_held_future_with_last hRel hR hRows hNB hDue rfl hslot hmut
                   ⟨release, marker⟩ hdDue hco.ne_timeWait hrun_bumped htick
@@ -1710,7 +1710,6 @@ theorem lastAck_due_tick_plus
       OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val :=
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max rel present state
   closing_due_tick_plus now rel reads rowsPlus notBefore dueBefore present (.inr state) hwake res
-    (fun _ _ hheld _ => absurd hlt hheld.1.2.2.2.2.1)
     (fun hnot => absurd hlt hnot)
 
 /-- **Post-kept-tick `CLOSING` / `LAST-ACK` arrival handler over `RowsInvPlus`:**
@@ -2662,7 +2661,6 @@ theorem lastAck_due_arrive_plus
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
   closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state) res
-    (fun _ _ _ _ _ hheld _ => absurd hlt hheld.1.2.2.2.2.1)
     (fun hnot => absurd hlt hnot)
     (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.2.2.2.2.1) (fun d => d.1.1.2.2.2.2.1)))
 

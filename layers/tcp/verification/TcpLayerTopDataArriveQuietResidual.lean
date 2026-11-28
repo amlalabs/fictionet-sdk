@@ -354,8 +354,8 @@ theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     unfold TcpLayerTopCloseArriveCcSpec.recoverySynLen
     by_cases hc : row.send.una.val = row.incarnation.send.iss.val ∧
         row.send.una.val < row.send.max.val
-    · exact Or.inl ⟨if_pos hc, hc⟩
-    · exact Or.inr ⟨if_neg hc, hc⟩
+    · exact Or.inl ⟨by simp only [hc, ↓reduceIte], hc⟩
+    · exact Or.inr ⟨by simp only [hc, ↓reduceIte], hc⟩
   have hF : ∀ p, (match row.incarnation.send.fin with
         | .Sent q => some q.val
         | _ => none) = some p →
@@ -402,7 +402,7 @@ theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
           (s.seg.header.seq + UInt32.ofNat (k - σ)) = true
         rw [hseq, ← UInt32.ofNat_add, show σ + (k - σ) = k by omega]
         exact TcpLayerTopDataGeneralGoAdvRow.outstanding_of_nat _ _ _ _ hiss hU hN h1 h2 hspan⟩
-    rw [if_pos hcond]
+    simp only [hcond, ↓reduceIte]
   · rw [hseq, UInt32.toNat_sub, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
     simp only [Nat.reducePow]
     omega
@@ -2918,7 +2918,9 @@ private theorem take_window_rk {B E : Type}
             (by change y.send.una.val ≤ y.send.iss.val; rw [una, iss]; exact unacked)
         rw [beforeSyn] at h
         rw [← ok_inj h]
-        exact ⟨by rw [retrans], outstanding⟩
+        exact ⟨by
+          change { y.retrans with probe_since := seq.FAR } = { x.retrans with probe_since := seq.FAR }
+          rw [retrans], outstanding⟩
     · rw [← ok_inj h]
       exact ⟨clock, iss, una, fun _ => ⟨retrans, outstanding⟩,
         fun _ => ⟨by rw [retrans], outstanding⟩⟩
@@ -3137,9 +3139,10 @@ theorem same_ack_retrans_walk {B E : Type}
           rw [run] at h6
           rw [← ok_inj h6]
           obtain ⟨r, o⟩ := beforeSyn unacked
+          have hr_una := congrArg conn.RetransLimits.una_since r
+          have hr_r1 := congrArg conn.RetransLimits.r1_advised r
           exact ⟨rfl, fun early => (acked early).elim, fun old new => (zw.elim old new).elim,
-            fun _ => ⟨congrArg conn.RetransLimits.una_since r, congrArg conn.RetransLimits.r1_advised r,
-              o, fun _ => rfl⟩⟩
+            fun _ => ⟨hr_una, hr_r1, o, fun _ => rfl⟩⟩
       · rename_i nonzero
         rw [← ok_inj h6]
         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at nonzero
@@ -3324,7 +3327,8 @@ theorem same_ack_retrans_sync_row {B E : Type}
     exact hout0
   have hzw0_eq : zeroWindowRegime inc.agreed (proj (entries inc.log)) =
       decide (c.send.window = 0#u64) :=
-    zeroWindowRegime_of_row_snd_sync hm.snd_sync hft hntw hiu hum
+    zeroWindowRegime_of_row_snd_sync (lwB := lwB) (lwE := lwE) (l := l) (nm := nm)
+      hm.snd_sync hft hntw hiu hum
   have hzw1_eq : zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
       decide (c'.send.window = 0#u64) := by
     rw [TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx]
@@ -3777,7 +3781,7 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
   have hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1 := by
     refine third_budget_of_gt_one (fun hgt => ?_)
-    obtain ⟨hpos, hb⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget
+    obtain ⟨hpos, hb⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget (x := x)
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe
       (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak hthird hgt
     have hissSome : (sndState inc.agreed (proj (entries inc.log))).iss.isSome = true := by
@@ -4964,7 +4968,7 @@ structure DataQuietGoLeafResidual : Prop where
       {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-      {net : Network} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+      {net : Network} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
       {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →

@@ -3278,7 +3278,7 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
     by_cases h6c : c6.state = .Closed
     · rw [hcl h6c]
     · obtain ⟨_, -, hc'⟩ := hncl h6c
-      rw [hc'] <;> rfl
+      rw [hc']
   rw [h6', h6]
   exact v5
 
@@ -5702,7 +5702,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       hack hfin hchecks.1 hchecks.2 hgo hrun samp
   have hack_owed' : c'.ack_owed = true := howes_acc.1
   have howes' : c'.owes = true := howes_acc.2
-  obtain ⟨hcms', _, hrt_ack, _, htw_far, htwf_false, hrto_fl, hpers_fl, hpers_w, hut_v, hidle_pos,
+  obtain ⟨hcms', hrt_retrans, hrt_ack, _, htw_far, htwf_false, hrto_fl, hpers_fl, hpers_w, hut_v, hidle_pos,
       hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi, hkaf, hus, hos, hlh, hps,
       hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos', hhop', hkam', hutm', hon_pr⟩ :=
     peerFin_closeWait_dup_timers hRows hNB hslot hcs_nm hmatch0 env hcw hrfin hseg hrst hsyn hack
@@ -5874,7 +5874,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hes_eq]
         exact peerFin_entry_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
           env hmatch0 (Or.inr (Or.inr (Or.inr hcw))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
-          hecn0 (fun _ => hrt_ack) hiu rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
+          hecn0 (fun _ => hrt_retrans) hiu rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
           (hclock hadv) hrto0
       · obtain ⟨hoc, hoe, hor⟩ := hpin hadv hent
         have hes_eq : es = TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt none ++
@@ -5888,7 +5888,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hes_eq]
         exact peerFin_adv_ecn_sync (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m)
           env hmatch0 (Or.inr (Or.inr (Or.inr hcw))) hseg hsyn hgo hc2tw htk.agreed htk.send htk.rtt
-          hecn0 (fun _ => hrt_ack) hiu rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
+          hecn0 (fun _ => hrt_retrans) hiu rfl hcex0 rfl hlift hadv huna_rx hrb.ecn_off_quiet
           hrb.ecn_may_mark (hclock hadv) hrto0
     · exact hecnOther hadv
   have hmatch' := peerFin_rowMatchesInc (r := r_evs) hrel hR hRows hslot hopen hcs_nm hmatch0 env
