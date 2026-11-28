@@ -2228,8 +2228,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         syn_recv_not_resumed := fun hsr => hrm.syn_recv_not_resumed (hst_eq ▸ hsr)
         syn_recv_crossing_offer := by
           rw [hinc'_proto]
-          have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
-            congrArg conn.SendCold.crossing hpres.send_cold
+          have hcross := congrArg conn.SendCold.crossing hpres.send_cold
+          change row'.send_cold.crossing = row.send_cold.crossing at hcross
           intro hsr hcr
           have hoff := (hstep.syn_opts_ok
             ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
@@ -3380,8 +3380,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [hpres.reopen]; exact hm0.syn_recv_reopened (hst_eq ▸ hsr) hre
         syn_recv_not_resumed := fun hsr => hm0.syn_recv_not_resumed (hst_eq ▸ hsr)
         syn_recv_crossing_offer := by
-          have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
-            congrArg conn.SendCold.crossing hpres.send_cold
+          have hcross := congrArg conn.SendCold.crossing hpres.send_cold
+          change row'.send_cold.crossing = row.send_cold.crossing at hcross
           intro hsr hcr
           have hoff := (hwf.syn_opts_ok
             ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
