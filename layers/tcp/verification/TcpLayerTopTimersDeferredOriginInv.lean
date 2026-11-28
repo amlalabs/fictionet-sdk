@@ -1212,7 +1212,7 @@ theorem deferredTimerRowInv_emit
       rw [hfh_kept_empty hempty]
       exact hinv.unheld_deferred h10 h20 hntw huna0 hret0 (by
         cases h : row.ecn.timer_hold with | false => rfl | true => exact absurd h (by
-          intro ht; have := hpost.ecn_hold_kept (Or.inl hempty); rw [ht, hhold'] at this; cases this))
+          intro ht; have kept := hpost.ecn_hold_kept; rw [ht, hhold'] at kept; cases kept))
     · exfalso
       have hlt_end : built.plan.seq.val < endSeq.val :=
         Nat.lt_of_le_of_ne hplan_le_end (fun h => hempty (UScalar.eq_of_val_eq h.symm))

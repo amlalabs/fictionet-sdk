@@ -5612,7 +5612,7 @@ private theorem sent_static_tup {B E : Type}
               ok (es3, i52)
             else ok (es3, core.num.U64.saturating_add now rto)
           let (i52, b16) ←
-            if («at» = seq.FAR) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
+            if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true) else ok («at», timer_changed2)
           ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 },
             es4, b16)
         else ok («at», rl1, es1, timer_changed2)

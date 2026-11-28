@@ -1351,9 +1351,7 @@ structure SentPost {B E : Type}
   ecn_ece_eq : c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed
   ecn_reduced_eq : c1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until
   ecn_hold_le : c1.incarnation.ecn.timer_hold = true → c.incarnation.ecn.timer_hold = true
-  ecn_hold_kept :
-    (end1 = b.plan.seq ∨ (c.incarnation.timers.retransmit ≠ seq.FAR ∧ c.incarnation.send.max ≠ c.incarnation.send.una)) →
-    c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
+  ecn_hold_kept : c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
   fin_eq :
     c1.incarnation.send.fin =
       if (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) then
@@ -2165,8 +2163,7 @@ private def SentMidPres {B E : Type} (pl : output.Plan) (prev_max end1 now : U64
   s.incarnation.ecn.ece_owed = self5.incarnation.ecn.ece_owed ∧
   s.incarnation.ecn.reduced_until = self5.incarnation.ecn.reduced_until ∧
   (s.incarnation.ecn.timer_hold = true → self5.incarnation.ecn.timer_hold = true) ∧
-  ((end1 = pl.seq ∨ (self5.incarnation.timers.retransmit ≠ seq.FAR ∧ prev_max ≠ self5.incarnation.send.una)) →
-    s.incarnation.ecn.timer_hold = self5.incarnation.ecn.timer_hold) ∧
+  s.incarnation.ecn.timer_hold = self5.incarnation.ecn.timer_hold ∧
   s.incarnation.timers.ack = self5.incarnation.timers.ack ∧
   s.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧
   s.incarnation.timers.idle = self5.incarnation.timers.idle ∧
@@ -2248,7 +2245,7 @@ private theorem sent_post_finish {B E : Type}
   exact ⟨self6, tc_in, hrest, h1,
     ⟨h2.trans g1, h3.trans g2, h4.trans g3, h5.trans g4, h6.trans g5,
       h7.trans g6, h8.trans g7, h9.trans g8, h10.trans g9, h11.trans g10,
-      fun ht => g11_le (h12 ▸ ht), fun hk => h12.trans (g11_kp hk),
+      fun ht => g11_le (h12 ▸ ht), h12.trans g11_kp,
       (congrArg conn.Timers.ack h13).trans g12, (congrArg conn.Timers.time_wait h13).trans g13,
       (congrArg conn.Timers.idle h13).trans g14, (congrArg conn.Timers.wake h13).trans g15,
       h14.trans g16, h16.trans g17, h17.trans g18, h18.trans g19, h19.trans g20, h20.trans g21,
@@ -2708,7 +2705,7 @@ private def sentTupStep {B E : Type}
           else
             ok (es3, core.num.U64.saturating_add now rto)
         let (i52, b16) ←
-          if («at» = seq.FAR) || (at1 > «at») then ok (at1, true)
+          if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at») then ok (at1, true)
           else ok («at», timer_changed2)
         ok (i52, { rl1 with una_since := i50, retransmissions := i51, first_handoff := fh1, r1_advised := b15 }, es4, b16)
       else ok («at», rl1, es1, timer_changed2)
@@ -2795,7 +2792,7 @@ private theorem sentTupStep_preserves {B E : Type}
           k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, k32, k33⟩ := hs6_f
         dsimp only [tupToConn, tupTc, SentMidPres]
         refine ⟨k1,
-          ⟨k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, fun ht => k12 ▸ ht, fun _ => k12,
+          ⟨k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, fun ht => k12 ▸ ht, k12,
             congrArg conn.Timers.ack k13, congrArg conn.Timers.time_wait k13,
             congrArg conn.Timers.idle k13, congrArg conn.Timers.wake k13,
             k14, k16, k17, k18, k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31,
@@ -2814,7 +2811,7 @@ private theorem sentTupStep_preserves {B E : Type}
           rw [h0v]; omega)
         dsimp only [tupToConn, tupTc, SentMidPres]
         exact ⟨hcms5,
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, fun _ => rfl,
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, id, id, id⟩,
           fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
@@ -2881,7 +2878,7 @@ private theorem sentTupStep_preserves {B E : Type}
       g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32, g33, g34, g35⟩
     refine ⟨?_,
       ⟨g1, g2, g3, g4, g5, g6, g7, g8, by rw [hes2]; exact g9, by rw [hes2]; exact g10,
-        fun ht => g11_le (by rw [← hes2]; exact ht), fun h => by rw [hes2]; exact g11_kp h,
+        fun ht => g11_le (by rw [← hes2]; exact ht), by rw [hes2]; exact g11_kp,
         g12, g13, g14, g15, hr2s.trans g16,
         g17, g18, g19, g20, g21, g22, g23, g24, g25, g26, g27, g28, g29, g30, g31, g32,
         fun hu => huna_le (g33 hu), fun hp => by rw [hps]; exact g34 hp, g35⟩,
@@ -2916,7 +2913,7 @@ private theorem sentTupStep_preserves {B E : Type}
       rw [h0v]; omega)
     dsimp only [tupToConn, tupTc, SentMidPres]
     exact ⟨hcms5,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, fun _ => rfl,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id⟩,
       fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
@@ -3524,14 +3521,8 @@ theorem sent_post_spec {B E : Type}
       ecn_hold_le := fun ht => by
         have h1 := hs6_hold_le (by rw [← hc1_ecn]; exact ht)
         rwa [hs5_ecn, hs4_ecn, hs3_ecn] at h1
-      ecn_hold_kept := fun hk => by
-        have hk' : end1 = b.plan.seq ∨
-            (self5.incarnation.timers.retransmit ≠ seq.FAR ∧ c.incarnation.send.max ≠ self5.incarnation.send.una) := by
-          rcases hk with he | ⟨hr, hm⟩
-          · exact Or.inl (hend1_eq.trans he)
-          · exact Or.inr ⟨by rw [hs5_tm_r, hs4_tm, hs3_tm]; exact hr, by rw [hs5_una, hs4_snd, hs3_una]; exact hm⟩
-        exact (congrArg conn.EcnState.timer_hold hc1_ecn).trans
-          ((hs6_hold_kp hk').trans (congrArg conn.EcnState.timer_hold (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
+      ecn_hold_kept := (congrArg conn.EcnState.timer_hold hc1_ecn).trans
+        (hs6_hold_kp.trans (congrArg conn.EcnState.timer_hold (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
       fin_eq := (congrArg conn.Sending.fin hc1_snd).trans ((congrArg conn.Sending.fin hs6_snd).trans (hs5_fin.trans ((congrArg conn.Sending.fin hs4_snd).trans hs3_fin)))
       state_eq := hc1_st.trans (hs6_st.trans (hs5_st.trans (hs4_st.trans hs3_st)))
       reopen_eq := hc1_reop.trans (hs6_reop.trans (hs5_reop.trans (hs4_reop.trans hs3_reop)))
@@ -5726,8 +5717,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     (hcore : SentCorePreserved row row')
     (_hcur : SentCursor row b.plan row' end1)
     (hpost : SentPost lwB row row' b now end1)
-    (_hsent : output.Conn.sent bR bM eR eM row b now = ok row')
-    (_hrto_ge : 1 ≤ row.incarnation.rtt.rto.val)
+    (hsent : output.Conn.sent bR bM eR eM row b now = ok row')
+    (hrto_ge : 1 ≤ row.incarnation.rtt.rto.val)
     (_hnow_eq : row.now = now)
     (_hno_rst : tx.seg.header.flags.rst = false)
     (htx_ect : tx.ect = true → row.agreed.ecn = .On)
@@ -5746,10 +5737,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       sentNew inc.agreed (entries inc.log ++ [.sent tx more]) →
       ackedStreamOffset inc.agreed inc.proto + (row.send.max.val - row.send.una.val) ≤
         sentNew inc.agreed (entries inc.log))
-    (hret_mono : row.ecn.timer_hold = true →
-      row.timers.retransmit.val ≤ row'.timers.retransmit.val)
-    (hhold_kept : row.ecn.timer_hold = true → row.state ≠ .TimeWait → row'.ecn.timer_hold = true) :
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
+    : Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
+  obtain ⟨_, _, _, _, hret_mono⟩ := sent_retransmit_timer bR bM eR eM now row row' b hrto_ge hsent
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
   have hpr : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5864,7 +5853,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     have hmono := hret_mono hth0
     dsimp only [conn.Conn.ecn]
     rw [rtoAtReaction_snoc_sent _ _ _ _ _ i hlt]
-    refine ⟨hhold_kept hth0 (hntw_imp hntw'), le_trans hle0 ?_⟩
+    refine ⟨hpost.ecn_hold_kept.trans hth0, le_trans hle0 ?_⟩
     exact_mod_cast hmono
   · -- Reduction window
     dsimp only [conn.Conn.send, conn.Conn.ecn]

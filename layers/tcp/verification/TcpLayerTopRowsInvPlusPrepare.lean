@@ -9616,7 +9616,7 @@ private theorem sent_close_arm_cms {B E : Type}
           else
             ok (es3, core.num.U64.saturating_add now rto)
         let (i52, b16) ←
-          if (s7.incarnation.timers.retransmit = seq.FAR) || (at1 > s7.incarnation.timers.retransmit) then
+          if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
             ok (at1, true)
           else ok (s7.incarnation.timers.retransmit, tc2)
         ok (i52,
@@ -9648,9 +9648,9 @@ private theorem sent_close_arm_cms {B E : Type}
         dsimp only [i52_arm, i53_arm, b16_arm, arm_rst]; split <;> rfl
       rw [hp_arm]; simp only [bind_ok, uncurry_apply_pair]
       set at2 := core.num.U64.saturating_add now rto
-      set i52 : U64 := if (s7.incarnation.timers.retransmit = seq.FAR) || (at2 > s7.incarnation.timers.retransmit) then at2 else s7.incarnation.timers.retransmit
-      set b16 : Bool := if (s7.incarnation.timers.retransmit = seq.FAR) || (at2 > s7.incarnation.timers.retransmit) then true else tc2
-      have hi52 : (if (s7.incarnation.timers.retransmit = seq.FAR) || (at2 > s7.incarnation.timers.retransmit)
+      set i52 : U64 := if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at2 > s7.incarnation.timers.retransmit) then at2 else s7.incarnation.timers.retransmit
+      set b16 : Bool := if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at2 > s7.incarnation.timers.retransmit) then true else tc2
+      have hi52 : (if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at2 > s7.incarnation.timers.retransmit)
           then ok (at2, true) else ok (s7.incarnation.timers.retransmit, tc2)) = ok (i52, b16) := by
         dsimp only [i52, b16]; split <;> rfl
       rw [hi52, bind_ok]; simp only [uncurry_apply_pair]
@@ -9669,9 +9669,9 @@ private theorem sent_close_arm_cms {B E : Type}
       set at1 : U64 := if s7.incarnation.ecn.timer_hold then s7.incarnation.timers.retransmit else core.num.U64.saturating_add now rto
       have hat1 : (if s7.incarnation.ecn.timer_hold then ok s7.incarnation.timers.retransmit else ok (core.num.U64.saturating_add now rto)) = ok at1 := by
         dsimp only [at1]; split <;> rfl
-      set i52 : U64 := if (s7.incarnation.timers.retransmit = seq.FAR) || (at1 > s7.incarnation.timers.retransmit) then at1 else s7.incarnation.timers.retransmit
-      set b16 : Bool := if (s7.incarnation.timers.retransmit = seq.FAR) || (at1 > s7.incarnation.timers.retransmit) then true else tc2
-      have hi52 : (if (s7.incarnation.timers.retransmit = seq.FAR) || (at1 > s7.incarnation.timers.retransmit)
+      set i52 : U64 := if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then at1 else s7.incarnation.timers.retransmit
+      set b16 : Bool := if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then true else tc2
+      have hi52 : (if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit)
           then ok (at1, true) else ok (s7.incarnation.timers.retransmit, tc2)) = ok (i52, b16) := by
         dsimp only [i52, b16]; split <;> rfl
       rw [hfh2, bind_ok, bind_ok]; simp only [uncurry_apply_pair]
