@@ -884,7 +884,11 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
     );
     for _ in 0..5 {
         w.a.poll(t, &mut w.da, &mut w.sa);
-        assert_eq!(w.log.borrow().len(), sent, "nothing sent while B is unresolved");
+        assert_eq!(
+            w.log.borrow().len(),
+            sent,
+            "nothing sent while B is unresolved"
+        );
         assert_eq!(w.a.poll_at(t, &w.sa), at, "poll_at stays put");
     }
     let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
@@ -900,7 +904,10 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         .iter()
         .filter(|f| f.len() >= 56 && f[0..6] == [2, 0, 0, 0, 0, 2] && f[20] == 58 && f[54] == 1)
         .count();
-    assert!(unreachable >= 1, "the Destination Unreachable errors go to B");
+    assert!(
+        unreachable >= 1,
+        "the Destination Unreachable errors go to B"
+    );
     assert!(
         w.a.poll_at(t, &w.sa).is_none_or(|x| x > t),
         "nothing left to do at once"

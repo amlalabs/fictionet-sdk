@@ -518,3 +518,30 @@ fn echo_request_while_icmp_error_waits_for_arp() {
         "nothing left to do at once"
     );
 }
+
+/// With no ARP reply, the waiting ICMP error follows the link's retries:
+/// every `poll_at` lies ahead of the poll before it, ARP asks again at each
+/// retry, and once resolution fails nothing is left to poll for.
+#[test]
+fn icmp_error_follows_arp_retries_until_failure() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let mut t = Instant::from_millis(5);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(t, &mut da, &mut sa);
+    let mut polls = 0;
+    while let Some(next) = a.poll_at(t, &sa) {
+        assert!(next > t, "poll_at {next:?} must lie ahead of {t:?}");
+        t = next;
+        let _ = a.poll(t, &mut da, &mut sa);
+        polls += 1;
+        assert!(polls < 20, "the wait must end");
+    }
+    let frames = db.rx.borrow();
+    assert!(frames.len() > 1, "ARP asked again");
+    assert!(
+        frames.iter().all(|f| f[12..14] == [0x08, 0x06]),
+        "only ARP requests went"
+    );
+}
