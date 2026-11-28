@@ -2823,27 +2823,26 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         hready.plan_facts hsent)
       hemit) hb
 
-/-- Refusal checks the selected row against the current link MTU.
+/-- A too-large refusal checks the selected row against the path MTU `pmtu`.
 A smaller MSS leaves that row ready for another preparation. -/
-private theorem refused_chosen_row_readback {M Bf Rn Rw Ow : Type}
+private theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow}
-    {now : U64} {i : Usize} {row : conn.Conn Bf Rn}
+    {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (selected : s.prepared = .Row i)
     (peek : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
-    (run : Tcp.refused_chosen mem s now = ok after) :
+    (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
     ∃ checked,
       icmp.Conn.path_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row
-        (match row.incarnation.ends.network with | .V4 .. => s.link_mtu.1 | .V6 .. => s.link_mtu.2)
-        0#u16 0#u16 = ok checked ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row pmtu 0#u16 0#u16 = ok checked ∧
       (if checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss then
         ok { s with rows := back (some checked), prepared := .Nothing }
       else Tcp.unsent_chosen mem { s with rows := back (some checked) } now) = ok after := by
-  unfold Tcp.refused_chosen at run
+  unfold Tcp.too_large_chosen at run
   rw [selected] at run
+<<<<<<< HEAD
   dsimp only at run
   unfold Tcp.link_mtu_of Tcp.too_large_chosen at run
   rw [selected] at run
@@ -2853,18 +2852,24 @@ private theorem refused_chosen_row_readback {M Bf Rn Rw Ow : Type}
     simp only [family, sizes, bind_ok, uncurry_apply_pair] at run ⊢
     simp only [selected]
     exact bind_ok_inv run
+=======
+  simp only [read, bind_ok, uncurry_apply_pair] at run
+  obtain ⟨checked, mtu, run⟩ := bind_ok_inv run
+  refine ⟨checked, mtu, ?_⟩
+  simpa only [selected] using run
+>>>>>>> rebuild/claude-fix-pmtu-repair
 
 /-- A resized refusal keeps the send and retransmit state available for a retry.
 A terminal refusal runs the same logical send bookkeeping as before. -/
-private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
+private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
+    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64} {pmtu : U32}
     (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
-    (run : Tcp.refused_chosen mem s now = ok after) :
+    (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
     retryBurst mem after < retryBurst mem s ∧
     ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
       row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
@@ -2879,7 +2884,11 @@ private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
   obtain ⟨o, back, read, edit⟩ := storage.1 s.rows i
   rw [observed] at read
   obtain rfl := ok_inj read
+<<<<<<< HEAD
   obtain ⟨checked, mtu, tail⟩ := refused_chosen_row_readback selected observed edit run
+=======
+  obtain ⟨checked, mtu, tail⟩ := too_large_chosen_row_readback selected edit run
+>>>>>>> rebuild/claude-fix-pmtu-repair
   obtain ⟨candidate, calculated, shape⟩ :=
     TcpLayerTopHandshakeIcmpSpecs.path_mtu_spec _ _ _ _ old _ _ _
   obtain rfl := ok_inj (calculated.symm.trans mtu)
@@ -2943,6 +2952,30 @@ private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
     exact unsent_chosen_row_retransmit_armed mem storage (s := mid) (old := checked)
       ⟨_, checkedCount, bound, checkedRead⟩ selected ready.rto_ge
       (fun _ held => ready.held_deadline occupied held) occupied tail
+
+/-- Refusal on a selected row is the too-large check against the row family's link MTU. -/
+private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow}
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
+    (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
+    (run : Tcp.refused_chosen mem s now = ok after) :
+    retryBurst mem after < retryBurst mem s ∧
+    ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
+      row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
+      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧ after.prepared = .Nothing) ∨
+     ((0 < s.built.plan.text.val ∨
+       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+      ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
+      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val))) := by
+  simp only [Tcp.refused_chosen, selected] at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  exact too_large_prepared_row storage selected present ready run
 
 theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

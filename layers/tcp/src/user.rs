@@ -4,6 +4,8 @@
 //! where the RFC refuses it.
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
+#[cfg(feature = "trace")]
+use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
@@ -283,8 +285,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
     /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
+<<<<<<< HEAD
     /// is sent (RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
     /// it.
+=======
+    /// is sent (RFC 9293 section 3.4.1).
+    #[cfg_attr(feature = "trace", traced(conn::seat_iss))]
+>>>>>>> rebuild/claude-fix-pmtu-repair
     pub fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
         if self.incarnation.send_cold.urgent_active {
@@ -333,6 +340,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ConnectionAlreadyExists` when the row is neither CLOSED nor LISTEN;
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
+    #[cfg_attr(feature = "trace", traced(conn::open_active))]
     pub fn open_active(&mut self, ends: Ends, now: u64) -> Result<(), CallError> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
@@ -381,6 +389,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` in LISTEN (section 3.10.1, LISTEN STATE:
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
+    #[cfg_attr(feature = "trace", traced(conn::open_passive))]
     pub const fn open_passive(&mut self, port: u16, bound: Bound) -> Result<(), CallError> {
         if let Some(e) = self.open_passive_refusal() {
             return Err(e);
@@ -450,6 +459,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ConnectionClosing` after CLOSE and in the states after this end's
     /// FIN; `ConnectionDoesNotExist` in CLOSED; `RemoteSocketUnspecified`
     /// in LISTEN.
+    #[cfg_attr(feature = "trace", traced(conn::send))]
     pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
@@ -509,6 +519,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// where the peer may be held back by it; a larger window moves with
     /// the next acknowledgment the text owes. Nothing else a pull sends
     /// changes with the room read.
+    #[cfg_attr(feature = "trace", traced(conn::consume))]
     pub fn consume(&mut self, count: usize) {
         if (count >= self.recv_buffer.len) & (self.early.len == 0) {
             self.recv_buffer.clear();
@@ -560,6 +571,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// `ConnectionDoesNotExist` in CLOSED, and `ConnectionClosing` after
     /// an earlier CLOSE.
+    #[cfg_attr(feature = "trace", traced(conn::close))]
     pub const fn close(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.close_refusal() {
             return Err(e);
@@ -614,6 +626,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// `ConnectionDoesNotExist` in CLOSED.
+    #[cfg_attr(feature = "trace", traced(conn::abort))]
     pub const fn abort(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.abort_refusal() {
             return Err(e);
@@ -658,6 +671,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Counts `count` octets the user wrote in place into the send
     /// buffer's free room (`Ring::free_mut`) as held (SEND in place).
+    #[cfg_attr(feature = "trace", traced(conn::commit))]
     pub fn commit(&mut self, count: usize) {
         self.owes = true;
         self.send_buffer.commit(count);
@@ -671,6 +685,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// As `send_refusal`; `InsufficientResources` when the room holds fewer
     /// than `count` ("If there is insufficient space to remember this
     /// buffer, simply return "error: insufficient resources"").
+    #[cfg_attr(feature = "trace", traced(conn::send_written))]
     pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
         self.send_written_urgent(count, false)
     }
@@ -681,6 +696,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// As `send_written`.
+    #[cfg_attr(feature = "trace", traced(conn::send_written_urgent))]
     pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
@@ -710,6 +726,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// `ConnectionClosing` once the peer's FIN came and every octet before
     /// it was read; `ConnectionDoesNotExist` in CLOSED.
+    #[cfg_attr(feature = "trace", traced(conn::receive_read))]
     pub fn receive_read(&mut self, count: usize) -> Result<(), CallError> {
         match self.receive() {
             Receive::Ready => {
@@ -733,6 +750,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// fewer than `data.len()` free octets.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(conn::send_data))]
     pub fn send_data(&mut self, data: &[u8], urgent: bool) -> Result<(), CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
@@ -773,6 +791,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     /// Disabling Nagle immediately schedules any buffered small send.
+    #[cfg_attr(feature = "trace", traced(conn::nagle))]
     pub const fn set_nagle(&mut self, enabled: bool) {
         self.settings.nagle = if enabled { Nagle::On } else { Nagle::Off };
         if !enabled {
@@ -782,6 +801,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Turns Nagle's algorithm off: small segments go at once, releasing any
     /// already buffered small send immediately.
+    #[cfg_attr(feature = "trace", traced(conn::nagle_off))]
     pub const fn set_nagle_off(&mut self) {
         self.settings.nagle = Nagle::Off;
         self.release_nagle();

@@ -24,7 +24,12 @@ mod output;
 mod ring;
 mod seq;
 mod stream;
+#[cfg(feature = "trace")]
+pub mod trace;
 mod user;
+
+#[cfg(feature = "trace")]
+extern crate std;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Run, Runs};
@@ -65,6 +70,8 @@ use fictionet_interface_streams::tcp::{
     TcpState,
 };
 use fictionet_interface_streams::{Call, Called, Notice};
+#[cfg(feature = "trace")]
+use fictionet_layer_tcp_trace_derive::traced;
 
 /// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
 /// in.
@@ -302,6 +309,9 @@ pub struct Tcp<M: Memory> {
     /// it, or zero where it set none: a segment IP refuses as too large
     /// recomputes its row's send MSS from it (`refused_chosen`).
     pub link_mtu: (u32, u32),
+    /// What the clause checker's recorder keeps of the host's calls.
+    #[cfg(feature = "trace")]
+    pub trace: trace::HostTrace,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -530,6 +540,7 @@ impl<M: Memory> Tcp<M> {
     /// or the owed arena has no place (a host that can hold no reset could
     /// take no segment).
     #[must_use]
+    #[cfg_attr(feature = "trace", traced(host::new))]
     pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
             return None;
@@ -561,6 +572,8 @@ impl<M: Memory> Tcp<M> {
             deferred_at: FAR,
             clock: 0,
             link_mtu: (0, 0),
+            #[cfg(feature = "trace")]
+            trace: trace::HostTrace::new(),
         })
     }
 
@@ -674,6 +687,7 @@ impl<M: Memory> Tcp<M> {
     /// number (RFC 792 quotes eight octets).
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::report))]
     pub fn report(&mut self, e: Errored<&[u8]>) {
         if e.protocol != 6 || e.bytes().len() < 2 {
             return;
@@ -799,6 +813,7 @@ impl<M: Memory> Tcp<M> {
         clippy::too_many_lines,
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
+    #[cfg_attr(feature = "trace", traced(host::take))]
     pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         let now = self.step_clock(now);
         if bytes.len() >= 20 {
@@ -961,6 +976,7 @@ impl<M: Memory> Tcp<M> {
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
     /// (RFC 3168 section 6.1).
+    #[cfg_attr(feature = "trace", traced(host::take_with_ce))]
     pub fn take_with_ce(
         &mut self,
         network: &Network,
@@ -1224,6 +1240,7 @@ impl<M: Memory> Tcp<M> {
         reason = "the walk over clear rows is a few instructions, made in every pull"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::choose))]
     pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
         let Some(len) = self.choose_len(now) else {
             return None;
@@ -1504,6 +1521,7 @@ impl<M: Memory> Tcp<M> {
     /// Chooses the next segment and writes it into the start of `out`.
     /// Its length and addresses, or `None` when nothing is owed or `out` is
     /// too short.
+    #[cfg_attr(feature = "trace", traced(host::pull, out))]
     pub fn pull(&mut self, out: &mut [u8], now: u64) -> Option<(usize, Network)> {
         let Some((len, network)) = self.choose(now) else {
             return None;
@@ -1518,6 +1536,7 @@ impl<M: Memory> Tcp<M> {
 
     /// Writes the segment `choose` chose into `out`, as long as it said,
     /// and records that it went.
+    #[cfg_attr(feature = "trace", traced(host::write_chosen, out))]
     pub fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
         let now = self.step_clock(now);
         match self.prepared {
@@ -1546,6 +1565,7 @@ impl<M: Memory> Tcp<M> {
     /// 3.8.3, R2).
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::unsent_chosen))]
     pub fn unsent_chosen(&mut self, now: u64) {
         let now = self.step_clock(now);
         match self.prepared {
@@ -1575,6 +1595,7 @@ impl<M: Memory> Tcp<M> {
     /// from the path's MTU.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::refused_chosen))]
     pub fn refused_chosen(&mut self, now: u64) {
         if let Prepared::Row(row) = self.prepared {
             let mtu = self.link_mtu_of(row);
@@ -1609,6 +1630,10 @@ impl<M: Memory> Tcp<M> {
     /// refusal is taken as `unsent_chosen` takes it.
     #[cold]
     #[inline(never)]
+<<<<<<< HEAD
+=======
+    #[cfg_attr(feature = "trace", traced(host::too_large_chosen))]
+>>>>>>> rebuild/claude-fix-pmtu-repair
     pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
@@ -1628,6 +1653,7 @@ impl<M: Memory> Tcp<M> {
     /// `Layer::unblocked`).
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::clear_deferred))]
     pub fn clear_deferred(&mut self) {
         let had_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         self.deferred_mask = 0;
@@ -1654,6 +1680,7 @@ impl<M: Memory> Tcp<M> {
     /// `turn` advances so other rows can still send.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::deferred_chosen))]
     pub fn deferred_chosen(&mut self, now: u64) {
         let now = self.step_clock(now);
         match self.prepared {
@@ -1972,6 +1999,7 @@ impl<M: Memory> Tcp<M> {
     /// As `Conn::open_active`; `InsufficientResources` when there is no
     /// such row to hold the connection; `ConnectionAlreadyExists` when
     /// another row already holds `ends`.
+    #[cfg_attr(feature = "trace", traced(host::connect))]
     pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<Name, CallError> {
         if self.rows.row(at).is_none() {
             return Err(CallError::InsufficientResources);
@@ -2004,6 +2032,7 @@ impl<M: Memory> Tcp<M> {
     /// As `Conn::open_passive`; `InsufficientResources` when there is no
     /// such row to hold the connection; `PortInUse` when another live
     /// non-SYN row already holds the port with overlapping address binding.
+    #[cfg_attr(feature = "trace", traced(host::listen))]
     pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
         if self.rows.row(at).is_none() {
             return Err(CallError::InsufficientResources);
@@ -2028,6 +2057,7 @@ impl<M: Memory> Tcp<M> {
     /// steady-state packet paths pay zero instructions.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::host_call, out))]
     pub fn host_call(
         &mut self,
         now: u64,
@@ -2279,6 +2309,7 @@ impl<M: Memory> Tcp<M> {
     /// flag), RECEIVE of the octets read in place, CLOSE, ABORT. Answered
     /// `Taken` when carried out, `Refused` with RFC 9293 section 3.10's
     /// error when refused, `Gone` when the name names no connection.
+    #[cfg_attr(feature = "trace", traced(host::call))]
     pub fn call(
         &mut self,
         now: u64,
@@ -2316,6 +2347,7 @@ impl<M: Memory> Tcp<M> {
     /// steady-state `Takes::pull` pays zero cycles when `!self.reports_owed`.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::pull_report))]
     pub fn pull_report(&mut self) -> Pulled<ToUser> {
         let count = self.rows.count();
         let mut at = 0;
@@ -2352,6 +2384,7 @@ impl<M: Memory> Tcp<M> {
     /// steady-state TX pays zero cycles when `!self.advice_owed`.
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::take_negative_advice))]
     pub fn take_negative_advice(&mut self) -> Option<Query<Address>> {
         let count = self.rows.count();
         let mut at = 0;
@@ -2375,6 +2408,7 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Runs every row's timers due at `now`.
+    #[cfg_attr(feature = "trace", traced(host::tick))]
     pub fn tick(&mut self, now: u64) {
         let now = self.step_clock(now);
         let count = self.rows.count();
@@ -2953,6 +2987,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::arrive))]
     fn arrive(
         &mut self,
         now: u64,
@@ -3025,6 +3060,7 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::takes_pull))]
     fn pull(&mut self, now: u64) -> Pulled<ToUser> {
         if !self.reports_owed {
             return Pulled::Nothing;
@@ -3052,6 +3088,7 @@ impl<M: Memory> Layer for Tcp<M> {
         reason = "the check that every row is clear is a few instructions, made in every pull"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::prepare))]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         let Some(len) = self.choose_len(now) else {
             return None;

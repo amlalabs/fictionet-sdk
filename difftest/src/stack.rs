@@ -68,6 +68,25 @@ pub enum Congestion {
     Cubic,
 }
 
+/// A setting of a TCP socket changed after it is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TcpSetting {
+    /// Nagle's algorithm on or off.
+    Nagle(bool),
+    /// The keep-alive interval (ms), or none.
+    KeepAlive(Option<u64>),
+    /// The user timeout (ms), or none.
+    Timeout(Option<u64>),
+    /// The delayed-ACK setting.
+    AckDelay(AckDelay),
+    /// The IPv4 TTL and IPv6 hop limit (`None`: the stack's default).
+    HopLimit(Option<u8>),
+    /// The congestion controller.
+    Congestion(Congestion),
+    /// Whether the socket has a timestamp clock (RFC 7323).
+    Timestamps(bool),
+}
+
 /// How a TCP socket is made.
 #[derive(Debug, Clone, Copy)]
 pub struct TcpOptions {
@@ -182,6 +201,12 @@ pub trait Stack {
     fn tcp_close(&mut self, socket: usize);
     /// ABORT.
     fn tcp_abort(&mut self, socket: usize);
+    /// Changes a setting of a socket in any state; gives whether the stack
+    /// has it per socket (a stack that fixes it at build time says no).
+    fn tcp_set(&mut self, socket: usize, setting: TcpSetting) -> bool {
+        let _ = (socket, setting);
+        false
+    }
     /// The connection state.
     fn tcp_state(&self, socket: usize) -> TcpState;
     /// Octets queued and not yet acknowledged.
