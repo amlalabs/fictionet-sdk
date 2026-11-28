@@ -2935,7 +2935,9 @@ private theorem sent_end_facts {B E : Type}
         (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
         (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0) ∧
       (end1 ≠ built.plan.seq ↔ (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)) ∧
-      (self3.incarnation.state = .Established → c.incarnation.state = .Established ∧ self3.incarnation.send.fin = c.incarnation.send.fin) := by
+      (self3.incarnation.state = .Established → c.incarnation.state = .Established ∧ self3.incarnation.send.fin = c.incarnation.send.fin) ∧
+      ((((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+        c.incarnation.state = .SynReceived → self3.incarnation.state = .FinWait1) := by
   set syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   by_cases hsf0 : syn_fin = 0#u8
   · simp only [hsf0, ↓reduceIte] at hs3
@@ -2945,7 +2947,8 @@ private theorem sent_end_facts {B E : Type}
     have hsyn0 : (((0#u8 : U8) &&& arrive.SYN) != 0#u8) = false := by unfold arrive.SYN; decide
     have hfin0 : (((0#u8 : U8) &&& arrive.FIN) != 0#u8) = false := by unfold arrive.FIN; decide
     refine ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]),
-      Or.inl (by rw [hs2_eq, hs1_eq]), by rw [hsf0, hsyn0, hfin0]; simp [he1v], ?_, ?_⟩
+      Or.inl (by rw [hs2_eq, hs1_eq]), by rw [hsf0, hsyn0, hfin0]; simp [he1v], ?_, ?_,
+      fun hf _ => by rw [hsf0, hfin0] at hf; cases hf⟩
     · constructor
       · intro hne; left; by_contra h0
         apply hne; apply UScalar.eq_of_val_eq; omega
@@ -2977,13 +2980,26 @@ private theorem sent_end_facts {B E : Type}
          (c.incarnation.state = .CloseWait ∧ self4.incarnation.state = .LastAck)) ∧
         (self4.reopen = c.reopen ∨
           (c.reopen.from_tw = true ∧ self4.reopen.from_tw = false)) ∧
-        (self4.incarnation.state = .Established → c.incarnation.state = .Established ∧ self4.incarnation.send.fin = c.incarnation.send.fin) := by
+        (self4.incarnation.state = .Established → c.incarnation.state = .Established ∧ self4.incarnation.send.fin = c.incarnation.send.fin) ∧
+        (((syn_fin &&& arrive.FIN) != 0#u8) = true →
+          c.incarnation.state = .SynReceived → self4.incarnation.state = .FinWait1) := by
       split at hs4
-      · obtain ⟨i3', _, hs4⟩ := bind_ok_inv hs4
+      next =>
+        obtain ⟨i3', _, hs4⟩ := bind_ok_inv hs4
         obtain ⟨ha1, ha2, hReopen⟩ := after_fin_sent_fields iR iM eR eM _ self4 hs4
         rw [hs2_eq, hs1_eq] at ha2
         rw [show self2.reopen = c.reopen by rw [hs2_eq, hs1_eq]] at hReopen
-        refine ⟨by rw [ha1], ha2, hReopen, ?_⟩
+        refine ⟨by rw [ha1], ha2, hReopen, ?_, fun _ synRecv => ?_⟩
+        rotate_left
+        · have finSent := TcpLayerTopTimersEmitSent.after_fin_sent_spec iR iM eR eM
+            { self2 with incarnation.send.fin := .Sent i3' }
+          have shape := ok_inj (hs4.symm.trans finSent)
+          rw [shape]
+          change (match self2.incarnation.state with
+            | .SynReceived | .Established => conn.State.FinWait1
+            | .CloseWait => conn.State.LastAck
+            | state => state) = .FinWait1
+          rw [show self2.incarnation.state = c.incarnation.state by rw [hs2_eq, hs1_eq], synRecv]
         intro established
         have finSent := TcpLayerTopTimersEmitSent.after_fin_sent_spec iR iM eR eM
           { self2 with incarnation.send.fin := .Sent i3' }
@@ -2994,13 +3010,22 @@ private theorem sent_end_facts {B E : Type}
           | .CloseWait => conn.State.LastAck
           | state => state) = .Established at established
         cases state : self2.incarnation.state <;> simp [state] at established
-      · obtain rfl := ok_inj hs4
+      next noFin =>
+        obtain rfl := ok_inj hs4
         refine ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]),
-          Or.inl (by rw [hs2_eq, hs1_eq]), ?_⟩
-        intro established
-        rw [hs2_eq, hs1_eq] at established ⊢
-        exact ⟨established, rfl⟩
-    refine ⟨hs4_f.1, hs4_f.2.1, hs4_f.2.2.1, by omega, ?_, hs4_f.2.2.2⟩
+          Or.inl (by rw [hs2_eq, hs1_eq]), ?_, fun finBit _ => ?_⟩
+        · intro established
+          rw [hs2_eq, hs1_eq] at established ⊢
+          exact ⟨established, rfl⟩
+        · exfalso
+          apply noFin
+          rw [finBit]
+          apply bne_iff_ne.mpr
+          intro zero
+          have one := from_u64_bool_val true
+          rw [zero] at one
+          simp at one
+    refine ⟨hs4_f.1, hs4_f.2.1, hs4_f.2.2.1, by omega, ?_, hs4_f.2.2.2.1, hs4_f.2.2.2.2⟩
     constructor
     · intro _; exact Or.inr hsf0
     · intro _ heq; have := congrArg UScalar.val heq; omega
@@ -3235,6 +3260,27 @@ private theorem sent_established_finish {B E : Type}
   change self6.incarnation.send.fin = c.incarnation.send.fin
   rw [armSend, preSend, cursorFin, fin]
 
+/-- The state the send's tail leaves is the state its flags step set: arming the idle
+timer, settling the timers and the final `owes` keep it. -/
+private theorem sent_finish_state {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {afterFlags afterCursor pre self6 self7 after : conn.Conn B E} {idle : Bool}
+    (cursorState : afterCursor.state = afterFlags.state)
+    (preState : pre.incarnation.state = afterCursor.state)
+    (arm : (if idle = true then alive.Conn.arm_idle iR iM eR eM pre else ok pre) = ok self6)
+    (settled : self7 = { self6 with incarnation.timers := self7.incarnation.timers })
+    (tailShape : after = { self7 with owes := after.owes }) :
+    after.incarnation.state = afterFlags.state := by
+  have armState : self6.incarnation.state = pre.incarnation.state := by
+    cases idle
+    · simp only [Bool.false_eq_true, ↓reduceIte] at arm
+      rw [← ok_inj arm]
+    · simp only [↓reduceIte] at arm
+      exact (arm_idle_spec iR iM eR eM pre self6 arm).1
+  rw [tailShape, settled]
+  exact armState.trans (preState.trans cursorState)
+
 private theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
     (if text > 0#u64 then
       if (mask &&& (conn.COLD_TX ||| conn.COLD_IW ||| conn.COLD_LIMITED)) != 0#u8 then
@@ -3415,6 +3461,8 @@ private theorem sent_walk_prefix {B E : Type}
       (c.reopen.from_tw = true ∧ self3.reopen.from_tw = false))
     (_hs3_established : self3.incarnation.state = .Established →
       c.incarnation.state = .Established ∧ self3.incarnation.send.fin = c.incarnation.send.fin)
+    (_hs3_fin : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+      c.incarnation.state = .SynReceived → self3.incarnation.state = .FinWait1)
     (_hend1_v : end1.val = built.plan.seq.val + built.plan.text.val +
       (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
       (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0))
@@ -3455,7 +3503,7 @@ private theorem sent_walk_prefix {B E : Type}
   -- Step 3: `end` + `after_fin_sent`
   obtain ⟨⟨self3, end1⟩, hs3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs3_facts := sent_end_facts iR iM eR eM c self1 self2 self3 built end1 hs1_eq hs2_eq hs3
-  obtain ⟨hs3_eq, hs3_st, hs3_reopen, hend1_v, hend1_ne, hs3_established⟩ := hs3_facts
+  obtain ⟨hs3_eq, hs3_st, hs3_reopen, hend1_v, hend1_ne, hs3_established, hs3_fin⟩ := hs3_facts
   -- Step 4: `sent_karn`
   obtain ⟨⟨st_s, st_b⟩, hst_s, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hst_eq : st_s = self3.incarnation.agreed.stamps := by
@@ -3557,7 +3605,7 @@ private theorem sent_walk_prefix {B E : Type}
     exact h
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
-    hs3_st hs3_reopen hs3_established hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
+    hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
 
 private theorem sent_tuple_last_send {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -3652,7 +3700,7 @@ theorem sent_last_send {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder
   rw [sent_after_tuple_last_send iR iM eR eM (tupToConn tuple) sent built.plan
     _ _ _ _ _ _ remainder]
   rw [sent_tuple_last_send iR iM eR eM self5 built.plan end1 old.incarnation.send.max
@@ -3730,7 +3778,7 @@ theorem sent_keeps_armed_retry {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun remainder
   have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact armed
@@ -3761,7 +3809,7 @@ theorem sent_starts_wire_retry {B E : Type}
   apply sent_walk_prefix iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
-    _newState _reopen _established _end occupied _next _max _acked _unacked tupleRun remainder
+    _newState _reopen _established _finState _end occupied _next _max _acked _unacked tupleRun remainder
   have unarmed5 : self5.incarnation.timers.retransmit = seq.FAR := by
     rw [shape5, shape4, shape3, shape2, shape1]
     exact unarmed
@@ -3796,7 +3844,10 @@ private theorem sent_walk {B E : Type}
           else c.incarnation.send_cold.iw_sent
         else c.incarnation.send_cold.iw_sent) ∧
       (1000 ≤ c.incarnation.rtt.rto.val → c1.incarnation.state = .Established →
-        c.incarnation.state = .Established ∧ c1.incarnation.send.fin = c.incarnation.send.fin)) ∧
+        c.incarnation.state = .Established ∧ c1.incarnation.send.fin = c.incarnation.send.fin) ∧
+      (1000 ≤ c.incarnation.rtt.rto.val → c.incarnation.state = .SynReceived →
+        (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+        c1.incarnation.state = .FinWait1)) ∧
     (c.incarnation.send.next.val < seq.LIMIT.val →
      c.incarnation.send.max.val < seq.LIMIT.val →
      c.incarnation.send.iss.val ≤ c.incarnation.send.una.val →
@@ -3812,7 +3863,7 @@ private theorem sent_walk {B E : Type}
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
-    hs3_st hs3_reopen hs3_established hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
+    hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
   let syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   have htup_cur := sent_tup_cursor iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun
   have htup_all := fun hrto5 =>
@@ -3958,7 +4009,15 @@ private theorem sent_walk {B E : Type}
     have afterFlags : self5.incarnation.send.fin = self3.incarnation.send.fin := by rw [hs5_eq, hs4_eq]
     exact sent_established_finish hs3_established s5_st afterFlags beforeArm.1
       beforeArm.2.2.2.2.1 hs6_op armShape.2.1 tailShape.2.1 tailShape.1 established
-  refine ⟨⟨end1, hcur, htimer, hcount, hestablished⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
+  have hfinState (hrto : 1000 ≤ c.incarnation.rtt.rto.val)
+      (synRecv : c.incarnation.state = .SynReceived)
+      (finBit : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) :
+      c1.incarnation.state = .FinWait1 := by as_aux_lemma =>
+    have beforeArm := sent_pre6_bridge now pers1 c_tup self6_cold self5
+      (htup_all (by rw [s5_rtt]; exact hrto)).1 hs6_cold_f
+    rw [sent_finish_state s5_st beforeArm.1 hs6_op tailShape.2.1 tailShape.1]
+    exact hs3_fin finBit synRecv
+  refine ⟨⟨end1, hcur, htimer, hcount, hestablished, hfinState⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
     hut_ms hidle hpf => ?_⟩
   as_aux_lemma =>
     have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
@@ -4078,10 +4137,29 @@ theorem sent_established_fin_frame {B E : Type}
     (run : output.Conn.sent iR iM eR eM c built now = ok c1)
     (rtoLower : 1000 ≤ c.incarnation.rtt.rto.val) (established : c1.incarnation.state = .Established) :
     c.incarnation.state = .Established ∧ c1.incarnation.send.fin = c.incarnation.send.fin := by
-  obtain ⟨_, _, _, _, frame⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  obtain ⟨_, _, _, _, frame, _⟩ := (sent_walk iR iM eR eM now c c1 built run).1
   exact frame rtoLower established
 
 #print axioms sent_established_fin_frame
+
+/-- **A FIN sent from SYN-RECEIVED leaves SYN-RECEIVED in the same step**
+(`layers/tcp/src/output.rs`, `Conn::sent` calls `after_fin_sent`, which moves
+SYN-RECEIVED to FIN-WAIT-1; RFC 9293 section 3.10.4, SYN-RECEIVED STATE: "If no
+SENDs have been issued and there is no pending data to send, then form a FIN
+segment and send it, and enter FIN-WAIT-1 state"): the row the send leaves is in
+FIN-WAIT-1. -/
+theorem sent_fin_leaves_synReceived {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (rtoLower : 1000 ≤ c.incarnation.rtt.rto.val) (synRecv : c.incarnation.state = .SynReceived)
+    (finBit : (((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) :
+    c1.incarnation.state = .FinWait1 := by
+  obtain ⟨_, _, _, _, _, leaves⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  exact leaves rtoLower synRecv finBit
+
+#print axioms sent_fin_leaves_synReceived
 
 /-- **The sender cursor after `output.Conn.sent`** (`layers/tcp/src/output.rs`, `Conn::sent`):
 SND.UNA, SND.NXT, SND.MAX, the window, the recovery phase, `Resend::No`, and the timer
