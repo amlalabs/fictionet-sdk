@@ -1721,7 +1721,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if matches!(self.incarnation.state, State::SynReceived)
                 & matches!(self.incarnation.opened, crate::conn::Opened::Passive)
             {
-                self.listen_again();
+                self.passive_back_to_listen();
                 return;
             }
             self.reports.close = CloseReport::Aborted;

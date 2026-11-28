@@ -933,6 +933,10 @@ impl Apps<'_> {
         let seed = subject_send_seed(&self.scenario.conns[i], self.linux);
         let side = &mut self.sides[i];
         let Some(socket) = side.socket else { return };
+        // Octets the stack took and then dropped with a connection it
+        // returned to LISTEN were never sent: the application writes them
+        // again, to the listener's next connection.
+        side.tx = side.tx.saturating_sub(stack.tcp_abandoned(socket));
         if side.aborted_in.is_some() || side.closed_in.is_some() {
             return;
         }

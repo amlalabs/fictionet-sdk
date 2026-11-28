@@ -182,7 +182,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn hard_icmp_close(&mut self) -> bool {
         let passive = matches!(self.incarnation.opened, Opened::Passive);
         if passive {
-            self.listen_again();
+            self.passive_back_to_listen();
         } else {
             self.close_row();
             self.send_buffer.clear();

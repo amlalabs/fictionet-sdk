@@ -261,6 +261,10 @@ impl Stack for Host {
         self.tcp(socket).send_queue()
     }
 
+    fn tcp_abandoned(&mut self, socket: usize) -> u64 {
+        abandoned(self.tcp_mut(socket))
+    }
+
     fn udp_socket(&mut self, port: u16) -> usize {
         let mut socket = udp::Socket::new(
             udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 64], vec![0; 262_144]),

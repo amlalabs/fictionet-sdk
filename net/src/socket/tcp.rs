@@ -15,7 +15,9 @@
 //!   state stays until the FIN goes (RFC 9293 section 3.10.4).
 //! - `send` in SYN-SENT and SYN-RECEIVED queues the data for after the
 //!   handshake (section 3.10.2: "Queue the data for transmission after
-//!   entering ESTABLISHED state"); smoltcp refuses it.
+//!   entering ESTABLISHED state"); smoltcp refuses it. When a listener's
+//!   connection returns to LISTEN, its queued octets go with it, and
+//!   `take_abandoned` gives how many.
 //! - `recv` in LISTEN, SYN-SENT and SYN-RECEIVED reads nothing (section
 //!   3.10.3: "Queue for processing after entering ESTABLISHED state");
 //!   smoltcp refuses it.
@@ -448,6 +450,19 @@ impl<'a> Socket<'a> {
     #[inline]
     pub const fn take_icmp_error(&mut self) -> Option<fictionet_interface_datagrams::IcmpMessage> {
         self.conn.incarnation.soft_error.take()
+    }
+
+    /// Takes the count of octets `send` queued in SYN-RECEIVED that went
+    /// with a connection returned to LISTEN (RFC 9293 section 3.10.7.4),
+    /// summed since the last call; zero when none. The layer reports them
+    /// (`Report::Abandoned`); smoltcp has no such call, since it takes no
+    /// data before ESTABLISHED.
+    #[inline]
+    pub const fn take_abandoned(&mut self) -> u64 {
+        let octets = self.conn.reports.abandoned;
+        self.conn.reports.abandoned = 0;
+        self.conn.refresh_has_report();
+        octets
     }
 
     /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
