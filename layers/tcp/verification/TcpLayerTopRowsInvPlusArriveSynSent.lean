@@ -24,6 +24,7 @@ import TcpLayerTopHandshakeConnRstStep
 import TcpLayerTopDataArriveRst
 import TcpLayerTopRowsInvPlusArriveOpenData
 import TcpLayerTopTimersTickResidual
+import TcpLayerTopHandshakeSynSentEstTextProcRow
 
 /-! # Carried `SYN-SENT` matched-arrival leaf (`TcpLayerTopRowsInvPlusArriveSynSent`)
 
@@ -52,8 +53,8 @@ carried invariant `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`:
 4. **Drop-in `synSent` leaf:** `arrive_synSent_plus`, matching the exact
    signature of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`'s
    `synSent` parameter; the unsent slice is
-   `TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus`, and only the
-   peer-`<SYN>` processing records (`SynSentArrivePlusResidual.proc`) stay open.
+   `TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus`; it assumes nothing beyond
+   the step's own premises, `prepare`, `tickCore` and the unheld deferred-expiry receipt.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -890,39 +891,6 @@ theorem arrive_synSent_zeroMss_synAck_plus
     (arrive_synSent_zeroMss_synAck_taken_plus H target state sent quiet controls)
 
 /-! ### Peer-`<SYN>` process arms (crossing `<SYN>` and valid `<SYN,ACK>`) over `TcpTopInvPlus` -/
-
-/-- Minimal typed inner `RowRecords` residual for the peer-`<SYN>` processing arms
-(bare `<SYN,ACK>`, and textual `<SYN,ACK>`):
-- Simultaneous-open crossing `<SYN>` (`SYN-SENT` -> `SYN-RECEIVED`) is completely
-  discharged in `arrive_synSent_crossing_taken_plus` / `arrive_synSent_crossing_plus`
-  with zero residual (via `TcpLayerTopHandshakeSynSentEstPreLog.synSent_recover_iss`,
-  `TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_recovery`,
-  `TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_row_reads`,
-  plus `RowPathCong`, `RowSackCong`, `SavedEst`, and slot writeback).
-- Bare `<SYN,ACK>` (`SYN-SENT` -> `ESTABLISHED`) is discharged in
-  `arrive_synSent_synAck_bare_taken_plus` with zero residual: the reaction is
-  `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk` and the row records across `synAckInc`
-  are `TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck`.
-- Textual `<SYN,ACK>` (`Textual sg = true`) is kept as `textTaken` (producing
-  `TakenArriveOblPlus`, which immediately yields `ArriveOblPlus` too). -/
-structure SynSentProcessPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  textTaken :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-      TcpTopInvPlus mem laws config key s l h →
-      TargetsRow mem s b at_ row hasFin →
-      row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
-        row.timers.wake < seq.FAR) →
-      (∀ {proto dg src dst net bytes decoded},
-        b = .Upward (.Transport proto dg) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-        SynSentSynAckTextGuard mem row decoded bytes) →
-      TakenArriveOblPlus mem laws config key s l h now b
 
 /-- Quiet `SYN-SENT` simultaneous-open `<SYN>` (`SYN-SENT` -> `SYN-RECEIVED`),
 as `TakenArriveOblPlus`, completely discharging host step, `RowRecovery`, `RowReads`,
@@ -1788,7 +1756,6 @@ whenever the reset ring has room (`s.owed_len.val < cap`). -/
 theorem arrive_synSent_process_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
-    (res : SynSentProcessPlusResidual mem laws config key)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -1831,7 +1798,8 @@ theorem arrive_synSent_process_taken_plus
     · obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
       obtain ⟨sg, segRun, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
       by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
-      · exact res.textTaken H target state sent quiet
+      · exact TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk synSentFactsOk_of_records
+          synAckReactOk H target state sent quiet
           (controls (fun bs d => SynSentSynAckTextGuard mem row d bs)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
               fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩)
@@ -1849,7 +1817,6 @@ theorem arrive_synSent_process_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (res : SynSentProcessPlusResidual mem laws config key)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -1872,7 +1839,7 @@ theorem arrive_synSent_process_plus
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
   · exact arriveOblPlus_of_takenArriveOblPlus
-      (arrive_synSent_process_taken_plus H res room addresses network datagram decode syns
+      (arrive_synSent_process_taken_plus H room addresses network datagram decode syns
         admitted find selected state sent quiet process)
   · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
       Nat.le_antisymm H.clock_inv.owed_len_le (Nat.le_of_not_gt room)
@@ -1894,7 +1861,8 @@ theorem arrive_synSent_process_plus
       · obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
         obtain ⟨sg, segRun, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
         by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
-        · exact arriveOblPlus_of_takenArriveOblPlus (res.textTaken H target state sent quiet
+        · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk
+            synSentFactsOk_of_records synAckReactOk H target state sent quiet
             (controls (fun bs d => SynSentSynAckTextGuard mem row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩))
@@ -1971,7 +1939,6 @@ theorem arrive_synSent_due_sent_plus_obl
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
-    (procRes : SynSentProcessPlusResidual mem laws config key)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -2139,7 +2106,7 @@ theorem arrive_synSent_due_sent_plus_obl
     · have hnoRst : ((sg.flags &&& arrive.RST) != 0#u8) = false := by rw [hsg_fl]; exact process.2.1
       have hlenEq : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
       by_cases hpos_s : 0 < s.owed_len.val
-      · have hobl := arrive_synSent_process_plus (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after) procRes
+      · have hobl := arrive_synSent_process_plus (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
           haddr hnet hbytes hdec hunicast hsy hign hfind_after hslot_after hss1 hsent1
           (by rw [hclkAfter]; exact hnotWake) process
         exact arriveOblPlus_of_open_tick_owed_pos hpos_s (prepare now H)
@@ -2151,7 +2118,7 @@ theorem arrive_synSent_due_sent_plus_obl
       · have hroom_after : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
           have h0 : after.owed_len.val = 0 := by rw [hlenEq]; omega
           rw [h0]; exact hRel_after.clock_inv.owed_cap_pos
-        have htaken := arrive_synSent_process_taken_plus (proto := proto) hPlus_after procRes hroom_after
+        have htaken := arrive_synSent_process_taken_plus (proto := proto) hPlus_after hroom_after
           haddr hnet hbytes hdec hsy hign hfind_after hslot_after hss1 hsent1
           (by rw [hclkAfter]; exact hnotWake) process
         exact arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast
@@ -2159,15 +2126,6 @@ theorem arrive_synSent_due_sent_plus_obl
           hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hPlus_after hAt hOT hpublic htaken
 
 /-! ## Section 5: Top-level drop-in `synSent` leaf for `recordsPreserved_arrive_of_leaves` -/
-
-/-- Minimal typed residual for the remaining genuinely open sub-obligations of a
-`SYN-SENT` matched transport arrival over `TcpTopInvPlus`: the peer-`<SYN>` processing
-records (`proc`). Every quiet non-process arm, every zero-MSS arm, the crossing `<SYN>`, the
-unsent slice (quiet and due-tick, `TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus`)
-and the sent due-tick thread are discharged unconditionally. -/
-structure SynSentArrivePlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  proc : SynSentProcessPlusResidual mem laws config key
 
 /-- **Drop-in `synSent` leaf for `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`:**
 discharges a decoded unicast transport arrival matching a `SYN-SENT` row over
@@ -2190,7 +2148,6 @@ theorem arrive_synSent_plus
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
-    (residual : SynSentArrivePlusResidual mem laws config key)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -2208,7 +2165,7 @@ theorem arrive_synSent_plus
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR
     · exact arrive_synSent_due_sent_plus_obl H prepare tickCore
-        residual.proc addresses network datagram decode unicast
+        addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records
       have tuple : HasFourTuple row.state := by rw [state]; trivial
@@ -2230,7 +2187,7 @@ theorem arrive_synSent_plus
             outcome)
       · exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_full_reset_plus H (prepare now H) addresses network datagram decode
           unicast syns admitted find selected state full
-      · exact arrive_synSent_process_plus H (prepare now H) residual.proc addresses network datagram
+      · exact arrive_synSent_process_plus H (prepare now H) addresses network datagram
           decode unicast syns admitted find selected state sent due process
   · exact TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus H (prepare now H)
       (fun hP hpos => prepare (effNow s now) hP hpos) unheld proto dg src dst net bytes decoded sy
