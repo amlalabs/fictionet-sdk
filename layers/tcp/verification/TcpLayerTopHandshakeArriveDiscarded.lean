@@ -239,7 +239,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
               (TcpRowsEquiv mem s_out s1 ∨
                 ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
                   (back : Option (conn.Conn Bf Rn) → Rw),
-                  mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
+                  SlotSome mem s at_ row ∧
                   row.early.len = 0#usize ∧
                   ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
                   r_buf.start = row.recv_buffer.start ∧
