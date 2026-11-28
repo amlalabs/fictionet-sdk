@@ -3404,7 +3404,8 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) ∧
     (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
-      c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
+      c'.ecn.cwr_owed = true ∧
+      c'.ecn.reduced_until = TcpLayerTier1.eceDataEnd c.send) ∧
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
     (c'.state ≠ .TimeWait → c.ecn.timer_hold = true →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
