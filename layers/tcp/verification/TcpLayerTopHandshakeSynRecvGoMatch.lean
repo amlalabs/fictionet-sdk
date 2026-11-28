@@ -2347,7 +2347,17 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     (c.idle = .On →
       c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
     c2.ack_owed = c.ack_owed ∧
-    (c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) := by
+    (c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) ∧
+    (c.send.una = c.send.iss →
+      ∃ (ack : U64) (xr : conn.Conn B E) (valid : (RttProofs.config xr.rtt_config).Valid),
+        seq.lift_seq c.send.una sg.ack = ok ack ∧ c.send.una.val < ack.val ∧
+        xr.rtt_config = c.rtt_config ∧ fictionet_core.rtt.Tcp.begin_data c.rtt = ok xr.rtt ∧
+        TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst xr sg.stamps ack c'.rtt valid ∧
+        xr.now = c.now ∧ xr.incarnation.karn = c.incarnation.karn ∧
+        xr.incarnation.agreed = c.incarnation.agreed ∧
+        xr.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -2361,7 +2371,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   -- The ACK check: `accept_ack` on the row `synAckedRow` makes.
-  obtain ⟨ack0, -, hout, hle0, hadv0⟩ :=
+  obtain ⟨ack0, hlift0, hout, hle0, hadv0⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2418,6 +2428,18 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run'
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
+  -- The RTT state after the ACK of our SYN (RFC 6298 sections 2 and 5.7).
+  obtain ⟨step7, c7, run7, synObs⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_syn_observation_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack0 inRange
+      (by rcases openedState with e | f
+          · exact Or.inl e
+          · exact Or.inr (Or.inl f))
+      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
+  obtain ⟨-, same7⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run7.symm.trans run'))
   obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, -, una2, max2, next2, mw2, -, now2,
     ends2, -, sum2, len2, -, idle2, -, -, -, ad2, -, -, pu2, -, -, -, -, -, -, -, -, -, -, ch2, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterAck⟩ := core
@@ -2605,7 +2627,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     by rw [e_send, mwA]; exact max_le maxWindow hprod,
     by rw [e_rcfg, rcfg2]; rfl, by rw [e_rtt]; exact rtt2,
     by unfold TxChecksumAndMtuOk; rw [e_ends, e_sum, e_len, ends2, sum2, len2]; exact txOk,
-    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_⟩
+    by rw [e_cong, e_cc]; exact cong2, ?_, ?_, ?_, ?_, ?_, ?_, ackOwed2, ?_, ?_⟩
   · rw [hc']
     exact ⟨fun hcold => mask6.1 hcold, mask6.2⟩
   · have hmin : min c'.recv.edge.val (c'.recv.next.val +
@@ -2709,6 +2731,13 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     rw [e_send, una2]
     simp only [show opened.send.una.val < ack0.val from advancing, ↓reduceIte]
     exact hlt
+  · -- the RTT state: the ACK stage's, kept by the receive tail
+    intro hui
+    have e_rtt' : c'.rtt = c7.rtt := by rw [same7]; exact e_rtt
+    obtain ⟨xr, valid, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := synObs hui advancing
+    refine ⟨ack0, xr, valid, hlift0, advancing, cfg, began, ?_, xnow, xkarn, xagr, xoff⟩
+    rw [e_rtt']
+    exact obs
 
 #print axioms synRecv_go_tail_rows
 
@@ -3198,12 +3227,12 @@ variable {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
 /-- The fields of `RowMatchesInc` of the processed SYN-RECEIVED row that are
-still named: the owed, keep-alive and obligation fields, the Karn and RTO
-fields, and the congestion and ECN fields. -/
+still named: the owed replies, the RTO (`TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync`
+proves it for a reaction whose first entry is the run's own RTT sample), and the
+congestion and ECN fields. -/
 structure SynRecvGoOpenFields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   owed_sync : Fld.owed_sync.holds lwB lwE l nm row inc
-  no_pending_obl : Fld.no_pending_obl.holds lwB lwE l nm row inc
   rto_sync : Fld.rto_sync.holds lwB lwE l nm row inc
   cong_sync : Fld.cong_sync.holds lwB lwE l nm row inc
   ecn_sync : Fld.ecn_sync.holds lwB lwE l nm row inc
@@ -3242,7 +3271,8 @@ and `ack_timer_unacked` (`synRecv_go_ack_fields`), `rx_urgent_sync` and
 of nothing outstanding after the ACK (`sent_before`, `retrans_sync`,
 `retrans_timer_ge_lastSend`, `last_send_rto`; SND.MAX <= ISS + 1 is the old row's
 `RowReads.synrecv_max`, `hreads`), `alive_sync` (`synRecv_go_alive_sync`, on the
-old row's `RowReads`), and the fields `SynRecvGoOpenFields` names. `hph`, `hui` and `hfin0` are the old row's
+old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
+`synRecv_go_no_pending_obl`), and the fields `SynRecvGoOpenFields` names. `hph`, `hui` and `hfin0` are the old row's
 `SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the settled send shift;
 `hsettled` the settled crossing options; `hsmb` the old row's
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
@@ -3302,6 +3332,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hinw : x.d.inWindow = rxInWin c x.seg) (hxt : x.t = c.now.val)
     (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
     (hes : ∀ e ∈ es, ReactEntry e)
+    -- no endpoint obligation pending after the arrival and its reactions
+    (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened)
     -- the fields still named
     (named : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
       (procInc inc (.received x m :: es))) :
@@ -3350,7 +3383,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have hurgent := synRecv_go_urgent_sync (l' := l ++ r) (nm' := nm) htr hm hft hfin0 hui hsmb
     env.send_span k hes hsnd hurg huact
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, r_karn⟩ :=
+    -, r_karn, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   have hkarn := synRecv_go_karn_sync (l' := l ++ r) (nm' := nm)
@@ -3370,7 +3403,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | not_pending_abort => exact logf.not_pending_abort
   | no_abort_call => exact logf.no_abort_call
   | no_owed_rst => exact logf.no_owed_rst
-  | no_pending_obl => exact named.no_pending_obl
+  | no_pending_obl => exact synRecv_go_no_pending_obl hnpo
   | sent_le_now => exact logf.sent_le_now
   | pair_eq => exact logf.pair_eq
   | phase_eq => exact logf.phase_eq
@@ -3601,7 +3634,8 @@ deadlines (`synRecv_go_ack_armed` on the old row's `DueInv.ack_deadline_armed`,
 `old_armed`, carried over the reaction by `ack_armed_react`). The slot rows come from `synRecv_go_slot_wf` and
 `synRecv_go_tail_rows` (the cold mask, unsent octets raise `owes`, which with
 nothing outstanding gives `zwp_armed` and `unsent_progress`); no endpoint
-obligation is pending (`no_pending_obl`), so no report need be pulled; the
+obligation is pending (`hnpo`, the step's endpoint trace:
+`TcpLayerTopHandshakeSynRecvGoStep.go_no_pending_synRecv`), so no report need be pulled; the
 replies owed after the arrival are owed before it (`synRecv_go_owed_ne`), so the
 old row's `DueInv.owed_conn_replies` (`old_owed`) carries over. The old row `c`
 (the slot's row with its clock step) meets the clauses given as `old_*`, against
@@ -3714,6 +3748,9 @@ theorem synRecv_go_procRowOk
     (hrest : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e))
     (hclk : clk.val ≤ s'.clock.val)
+    -- no endpoint obligation pending after the arrival and its reactions
+    (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened)
     -- the fields still named
     (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
@@ -3732,7 +3769,7 @@ theorem synRecv_go_procRowOk
     exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift hsettled old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
-      hrwnd hq htsv hinv hinw hxt hurgp hes fields
+      hrwnd hq htsv hinv hinw hxt hurgp hes hnpo fields
   obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
@@ -3815,7 +3852,10 @@ theorem synRecv_go_procRowOk
       fin_queued_ready := fun hq _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
-      pending_report_pullable := fun h => absurd fields.no_pending_obl h
+      pending_report_pullable := fun h => absurd
+        (synRecv_go_no_pending_obl (lwB := bufLaw laws) (lwE := runsLaw laws)
+          (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
+          (row := c') hnpo) h
       from_tw_clear := t_from_tw }
 
 #print axioms synRecv_go_procRowOk
