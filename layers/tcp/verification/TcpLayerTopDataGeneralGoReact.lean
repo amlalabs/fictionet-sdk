@@ -1240,7 +1240,7 @@ private theorem same_ack_tail_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     c'.karn = c2.karn ∧ c'.send = c2.send ∧ c'.agreed.stamps = c2.agreed.stamps := by
   obtain ⟨view, _, _, _, _, karn, stamps⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns
-      hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at view
   exact ⟨karn, view.2.1, stamps⟩
 
