@@ -62,8 +62,7 @@ and restored-`TIME-WAIT` continuations:
    and the forward `deferred_syn_sync` implication automatically.
 7. **`SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`,
    `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`,
-   `synRecv_unsent_route_plus`, `connected_synRecv_plus`, and
-   `connected_synRecv_plus_of_go`**:
+   `synRecv_unsent_route_plus`, and `connected_synRecv_plus`**:
    eliminates `twStay`, `hco`, `hnc`, `hchallenge`, `synRecvUnsentFresh`, and
    the global `RowReads` assumption via carried `TcpTopInvPlus`, while handing
    `TcpTopInvPlus` directly to the post-tick continuations.
@@ -2836,20 +2835,22 @@ theorem synRecvGoStepSyn_discharge : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGo
         (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival .process false [] none)
       hph htw (hact false [] none) hsyn hflags.1) rfl)
 
-/-- `TcpLayerTopHandshakeSynRecvDue.SynRecvProcArmTaken` from `SynRecvGoStep`
-(same proof as `TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
+/-- `SynRecvProcArmTakenPlus` from `SynRecvGoStep` (same proof as
+`TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
 `TakenArriveObl` directly). -/
-theorem synRecvProcArmTaken_of_go
+theorem synRecvProcArmTakenPlus_of_go
     (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) :
-    TcpLayerTopHandshakeSynRecvDue.SynRecvProcArmTaken := by
+    SynRecvProcArmTakenPlus := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
-    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
+    F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
     wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep
+  have hRel := H.toRel
+  have hRows := hRowsPlus.rows
   obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _, hg⟩ := hstep
   by_cases hgoS : step = .Go
   · obtain rfl := hg hgoS
-    obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRows hNB hDue hslot hsr hcs_nm
+    obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
       hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -2883,16 +2884,6 @@ theorem synRecvProcArmTaken_of_go
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     exact absurd (TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go (mem := mem)
       { row with now := eff } hsr timedSlot sg sack sack_len w mw wl1 ack cm h2 h3 h9 h10) hgoS
-
-/-- Lift `SynRecvProcArmTaken` into `SynRecvProcArmTakenPlus`. -/
-theorem synRecvProcArmTakenPlus_of_taken (arm : SynRecvProcArmTaken) : SynRecvProcArmTakenPlus :=
-  fun F H hR hRowsPlus => arm F H.toRel hR hRowsPlus.1
-
-/-- Lift `SynRecvGoStep` into `SynRecvProcArmTakenPlus`. -/
-theorem synRecvProcArmTakenPlus_of_go
-    (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) :
-    SynRecvProcArmTakenPlus :=
-  synRecvProcArmTakenPlus_of_taken (synRecvProcArmTaken_of_go go)
 
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
 discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
@@ -3947,7 +3938,7 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
     afterNB, afterDue, atTick, onTimeTick, outcome, .inl sent, fun _ => inputs.hprocTaken⟩
 
 /-- **Full due `SYN-RECEIVED` arrival dispatcher over `TcpTopInvPlus`:**
-matches `connected_synRecv_of_routes`'s `due` parameter verbatim, dispatching
+the `due` route of `connected_synRecv_crossing_plus_joined`, dispatching
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent_plus`. -/
 theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
@@ -4806,104 +4797,6 @@ theorem connected_synRecv_plus {M Bf Rn Rw Ow : Type}
     (fun _ _ _ hsr _ _ _ _ _ hm => synRecv_crossingOffers_of_match hsr hm)
     hproc
 
-/-- **Drop-in `TcpTopInvPlus` replacement for
-`TcpLayerTopAssemblyDischarges.connected_synRecv_live_of_rowReads`:**
-wires `SynRecvGoInputs` (`synRecvGoStep_of` + `synRecvGoStepSyn_discharge`)
-and `PrepareTotal` directly into `connected_synRecv_plus`, eliminating the
-global `rowReads` assumption and `synRecvDueTwStay`. -/
-theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64)
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
-    (savedTwRecords : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn)
-      (sv : conn.Incarnation) (pre : List (Inc Msg)) (prev inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynReceived →
-      row.reopen.from_tw = true → row.reopen.saved = some sv →
-      cs (slotRecordId slot row) = pre ++ [prev, inc] →
-      SavedTwRecords sv prev row.now.val)
-    (synRecvUnsentDue : SynRecvRoute mem laws config key s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvAwaited : SynRecvRoute mem laws config key s l h now
-      (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (synRecvDueTwOrdinary : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      TcpTopInvPlus mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      TcpLayerTopCloseSpec.isTimeWaitDue current
-        (if effNow s now > after.clock then effNow s now else after.clock) = false →
-      ¬ (current.user_timeout_at.val < seq.FAR.val ∧
-        current.user_timeout_at.val ≤
-          (if effNow s now > after.clock then effNow s now else after.clock).val) →
-      DestinationUnicast b →
-      current.incarnation.timers.retransmit = seq.FAR →
-      (∀ cs1 inc1, ActiveRowInc mem laws after cs1 l' slot current inc1 →
-        current.settings.offer_timestamps =
-          tsOfferSetting inc1.agreed (entries inc1.log) inc1.start.isReopened) →
-      (∀ cs1 inc1 c' rx clk, ActiveRowInc mem laws after cs1 l' slot current inc1 →
-        TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc1 rx →
-        TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc1 rx) →
-      (∀ decoded seg,
-        (∃ proto dg src dst net bytes sy,
-          b = .Upward (.Transport proto dg) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
-          network_of src dst = ok (some net) ∧
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
-          arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
-          syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
-          Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-            ok (some slot)) →
-        TcpLayerTopCloseArriveSpec.reopenTwScope current seg = false) →
-      ArriveObl mem laws config key after l' h (effNow s now) b)
-    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
-    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-      (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-      network_of src dst = ok (some net) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
-        (netSwap (netOf net)).localGroup) = false →
-      syns_of dg = ok sy →
-      syn_ignored decoded.fields.flags sy net = ok false →
-      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-        ok (some slot) →
-      SlotSome mem s slot row → row.state = .SynReceived →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
-    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now H.toRel pos (prepareTotal now H)
-  have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
-    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of synRecvGoInputs
-      synRecvGoStepSyn_discharge
-  exact connected_synRecv_plus H hprep synRecvUnsentDue
-    { tickInputs := tickInputs
-      savedTwRecords := savedTwRecords
-      prepareAfter := fun H_after pos =>
-        TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-          (effNow s now) H_after.toRel pos (prepareTotal (effNow s now) H_after)
-      twOrdinary := synRecvDueTwOrdinary
-      hprocTaken := synRecvProcArmTakenPlus_of_go hgo }
-    synRecvAwaited
-    (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
-
 #print axioms tcpTopInvPlus_of_rowsEquiv
 #print axioms synRecv_crossingOffers_of_match
 #print axioms synRecv_crossingTaken_of_rowsInvPlus
@@ -4932,8 +4825,6 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms synRecvTickInputs_of_synRecv_residual
 #print axioms synRecvTickInputs_of_residual
 #print axioms synRecvGoStepSyn_discharge
-#print axioms synRecvProcArmTaken_of_go
-#print axioms synRecvProcArmTakenPlus_of_taken
 #print axioms synRecvProcArmTakenPlus_of_go
 #print axioms synRecv_of_outcome_taken_plus
 #print axioms twOrdinary_of_twChallenge
@@ -4942,6 +4833,5 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms synRecv_unsent_quiet_route_plus
 #print axioms synRecv_unsent_route_plus
 #print axioms connected_synRecv_plus
-#print axioms connected_synRecv_plus_of_go
 
 end TcpLayerTopHandshakeSynRecvDuePlus
