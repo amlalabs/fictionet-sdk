@@ -4096,9 +4096,10 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       row.timers.retransmit.val ≤ row'.timers.retransmit.val)
     (hnew_octets : newOctets inc.agreed inc.proto tx.seg =
       pl.seq.val + pl.text.val - max row.send.max.val pl.seq.val)
-    (htext_max_eq : row'.send.max.val > row.send.max.val →
-      row'.ecn.reduced_until.val < row'.send.max.val ∨
-      newOctets inc.agreed inc.proto tx.seg = 0) :
+    (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤
+      (TcpLayerTier1.eceDataEnd row'.send).val)
+    (hdata_end : newOctets inc.agreed inc.proto tx.seg = 0 ∨
+      pl.seq.val + pl.text.val ≤ (TcpLayerTier1.eceDataEnd row'.send).val) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
@@ -4109,7 +4110,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       (row'.ecn.cwr_owed = true → ectEver inc2.proto = true →
         cwrPending inc2.agreed inc2.proto = true) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         reducedThisWindow inc2.agreed (entries inc2.log) = true) ∧
       (row'.state ≠ .TimeWait →
         let tr := entries inc2.log
@@ -4123,13 +4124,13 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i)
             (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
-          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+          (TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset inc2.agreed (entries inc2.log) = some off ∧
           (row'.send.una.val < row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off ∨
             ackedStreamOffset inc2.agreed inc2.proto +
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
-          (row'.send.max.val ≤ row'.ecn.reduced_until.val →
+          ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row'.ecn.reduced_until.val →
             sentNew inc2.agreed (entries inc2.log) ≤ off)) ∧
       row'.ecn.reduced_until.val ≤ row'.send.max.val := by
   intro inc2 _
@@ -4236,18 +4237,18 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       · have := hect_clear_cwr htx_ect
         rw [this] at hcl; cases hcl
   have h10 : (row.send.una.val < row.ecn.reduced_until.val ∨
-        row'.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log ++ [.sent tx more]) = some off ∧
         (row.send.una.val < row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤ off ∨
           ackedStreamOffset inc.agreed (inc.proto ++ [.sent tx]) +
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
-        (row'.send.max.val ≤ row.ecn.reduced_until.val →
+        ((TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤ off) := by
     intro hdisj
     have hdisj0 : row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val := by
-      rcases hdisj with h | h; exact Or.inl h; exact Or.inr (by omega)
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val :=
+      hdisj.imp id (fun h => Nat.le_trans hde_mono h)
     obtain ⟨off, hoff, h_u, h_m⟩ := hoff0 hdisj0
     refine ⟨off, by rw [hlro_eq]; exact hoff, fun hlt_u => ?_, fun hle_m => ?_⟩
     · rw [hack_off_eq, hsn_eq]
@@ -4257,21 +4258,16 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       · exact Or.inr ha
     · rw [hsn_eq]
       have hno_new : newOctets inc.agreed inc.proto tx.seg = 0 := by
-        by_cases hgrow : row.send.max.val < row'.send.max.val
-        · rcases htext_max_eq hgrow with hlt | h0
-          · rw [hru_eq] at hlt
-            omega
-          · exact h0
+        rcases hdata_end with h0 | hle
+        · exact h0
         · rw [hnew_octets]
-          have hle_end : pl.seq.val + pl.text.val ≤ row'.send.max.val := by
-            show pl.seq.val + pl.text.val ≤ row'.incarnation.send.max.val
-            rw [hcur.max_val, hcur.end_val]; omega
-          dsimp only [conn.Conn.send] at hgrow hle_end ⊢; omega
-      have hle_m0 : row.send.max.val ≤ row.ecn.reduced_until.val := by omega
-      have := h_m hle_m0
+          have hmax_le : row.send.max.val ≤ max row.send.max.val pl.seq.val := Nat.le_max_left _ _
+          exact Nat.sub_eq_zero_of_le
+            (Nat.le_trans hle (Nat.le_trans hle_m (Nat.le_trans hru_le0 hmax_le)))
+      have := h_m (Nat.le_trans hde_mono hle_m)
       omega
   have h7 : (row.send.una.val < row.ecn.reduced_until.val ∨
-        row'.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row'.send).val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log ++ [.sent tx more]) = true := by
     intro hdisj
     obtain ⟨off, hoff, h_u, h_m⟩ := h10 hdisj
