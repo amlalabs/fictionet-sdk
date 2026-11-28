@@ -366,3 +366,17 @@ fn clearing_forgets_the_drops() {
     assert!(runs.add(30, 31));
     assert_eq!(runs.lost_edge(mss), 10);
 }
+
+/// RFC 6675 section 4, `IsLost`: the octet rule (more than
+/// (`DupThresh` - 1) times SMSS octets) counts only with a positive SMSS.
+/// With SMSS zero, one run above SND.UNA marks no loss; three runs still do.
+#[test]
+fn zero_mss_octet_rule_marks_no_loss() {
+    let mut runs = Runs::new([Run::EMPTY; 3]);
+    assert!(runs.add(10, 20));
+    assert_eq!(runs.lost_edge(0), 0);
+    assert_eq!(runs.lost_edge(4), 10);
+    assert!(runs.add(30, 31));
+    assert!(runs.add(40, 41));
+    assert_eq!(runs.lost_edge(0), 10);
+}
