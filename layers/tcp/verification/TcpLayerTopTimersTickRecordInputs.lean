@@ -554,7 +554,8 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       have hpf := synAcked_prefix_false inc.agreed hpre (hsynIff.mpr hsyn)
       rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horigin, hpf]
       rfl
-    exact ⟨(hrec.resent_sync four).1,
+    exact ⟨fun pos start finish => (hrec.resent_sync four).1 pos start finish
+        (TcpLayerTopTimersTickRtoOk.outstanding_pos_of_row rmi four issUna flightLe start finish),
       hcnt, hstall, hsyn1, hsyn2,
       smss_le_smssCap_of_rowsInvPlus rel reads rowsPlus slot four flight last⟩
   · intro four flight hit
