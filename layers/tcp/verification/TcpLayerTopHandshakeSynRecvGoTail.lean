@@ -260,7 +260,7 @@ theorem open_tail_shape_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       exact (TcpLayerTopCloseArrivePeerFinGoRow.synced_ne
         (TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host iR iM eR eM hc6 goodIn
           bounds.1).2.1).1
-  obtain ⟨hreply, hshape, _, _, hown⟩ := htail hnc6
+  obtain ⟨hreply, hshape, _, _, hown, -⟩ := htail hnc6
   refine ⟨hreply, c3, c4, c5, c6, hc3, by rw [← hIs]; exact hc4a, by rw [← hIs]; exact hc4b,
     by rw [← hIs]; exact hc5a, by rw [← hIs]; exact hc5b, h5st, h5recv, h5buf, h5early, h5fin, hc6,
     postF, ?_⟩
