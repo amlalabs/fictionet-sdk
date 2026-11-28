@@ -985,6 +985,13 @@ pub struct Nd<M: Memory> {
     pub dest_next: usize,
 }
 
+/// The least Retrans Timer or Reachable Time an advertisement sets, in
+/// milliseconds (Linux `ndisc_router_discovery`: HZ/10).
+pub const MIN_ADVERTISED_MS: u64 = 100;
+/// The most Reachable Time an advertisement sets (RFC 4861 section 6.2.1:
+/// "MUST be no greater than 3,600,000 milliseconds").
+pub const MAX_REACHABLE_TIME_MS: u64 = 3_600_000;
+
 /// A random draw between zero and `most`, both included, from the
 /// `ChaCha20` stream `random`, uniform by rejection.
 fn draw_from(random: &mut Stream, most: u64) -> u64 {

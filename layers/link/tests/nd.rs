@@ -728,7 +728,8 @@ fn saturated_parameter_notices_do_not_postpone_resolution_completion() {
 
 #[test]
 fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
-    for retrans in [1, 5000] {
+    // 100 ms is the least Retrans Timer an advertisement sets.
+    for retrans in [100, 5000] {
         let mut l = assigned();
         let request = hop(YOU);
         l.want(3000, &request);
@@ -1887,4 +1888,45 @@ fn unresolved_na_queue_reclaims_oldest_slot_for_assigned_ns() {
         not_rs(replies).iter().any(|s| s.kind == 136),
         "expected NA reply after reclaiming unresolved NA slot"
     );
+}
+
+/// L3 (resource bounds): a Router Advertisement's Retrans Timer and
+/// Reachable Time are floored at 100 ms, as Linux floors them
+/// (ndisc_router_discovery: HZ/10), so an advertisement cannot have the
+/// host solicit every millisecond; Reachable Time is capped at RFC 4861
+/// section 6.2.1's MAX_REACHABLE_TIME, 3,600,000 ms.
+#[test]
+fn advertised_neighbour_timers_are_kept_within_bounds() {
+    let mut l = assigned();
+    let advertisement = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 1, 1, None, None),
+    );
+    l.arrive(
+        10,
+        Wire {
+            bytes: &advertisement,
+        },
+    );
+    assert_eq!(l.nd.retrans_ms, 100);
+    assert_eq!(l.nd.base_reachable_ms, 100);
+    let advertisement = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, u32::MAX, 2000, None, None),
+    );
+    l.arrive(
+        20,
+        Wire {
+            bytes: &advertisement,
+        },
+    );
+    assert_eq!(l.nd.base_reachable_ms, 3_600_000);
 }
