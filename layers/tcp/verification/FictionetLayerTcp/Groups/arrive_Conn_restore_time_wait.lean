@@ -174,14 +174,30 @@ def arrive.Conn.reset
     let self1 ←
       if b2 && b3
       then
-        arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              incarnation := { self.incarnation with state := s, opened := o }
-          }
+        do
+        let queued ← lift (UScalar.cast .U64 self.send_buffer.len)
+        let self2 ←
+          arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  { self.incarnation with state := s, opened := o }
+            }
+        if queued > 0#u64
+        then
+          let i ←
+            lift (core.num.U64.saturating_add self2.reports.abandoned queued)
+          ok
+            {
+              self2
+                with
+                reports :=
+                  { self2.reports with abandoned := i, pending := true }
+            }
+        else ok self2
       else
         do
         let b4 ←

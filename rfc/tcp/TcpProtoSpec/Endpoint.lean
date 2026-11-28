@@ -480,6 +480,13 @@ inductive Report where
   | urgent (remaining : Nat)
   /-- "error: connection aborted due to user timeout" (RFC 9293 §3.10.8). -/
   | userTimeout
+  /-- A reset returned a passively opened SYN-RECEIVED connection to LISTEN
+  (§3.10.7.4, second check: "return this connection to LISTEN state and
+  return. The user need not be informed.") while SENDs it queued (§3.10.2,
+  SYN-RECEIVED STATE: "Queue the data for transmission after entering
+  ESTABLISHED state") were unsent: `octets` of them went with it, counted
+  with those of earlier such connections on the record not yet reported. -/
+  | abandoned (octets : Nat)
 deriving DecidableEq, Repr
 
 /- RFC 9293 §3.10.1, OPEN Call, verbatim:
@@ -7626,7 +7633,11 @@ every `.report t r` must be backed by the corresponding qualifying event:
 * `.urgent n`: in the immediate reaction burst of a qualifying urgent arrival with `n = uOff - consumed`;
 * `.icmp ipv6 typ code`: in the response to a matching non-Source-Quench in-flight `.icmp` event;
 * `.excessiveRetransmission`: only when R1 has been reached on an outstanding position with probes unanswered;
-* `.userTimeout`: in the response to a user-timeout expiry or user-timeout close. -/
+* `.userTimeout`: in the response to a user-timeout expiry or user-timeout close;
+* `.abandoned n`: in the response to a peer `<RST>` that returns a passive
+  SYN-RECEIVED connection to LISTEN (`.toListen`) while its SENDs are queued,
+  `n` at least as many octets as are queued (it also counts earlier such
+  connections whose report the user has not taken). -/
 def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t (r : Report), tr[i]? = some (Entry.report t r) →
     match r with
@@ -7671,6 +7682,10 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
         userTimeoutExpiredAt a (tr.take j) te = true) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout)) ∧
         userTimeoutExpiredAt a (tr.take j) tc = true)
+    | .abandoned n =>
+      ∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧
+        x.d.action = .toListen ∧ x.seg.header.flags.rst = true ∧
+        0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n
 
 /- RFC 9293 §3.4.1, verbatim:
 

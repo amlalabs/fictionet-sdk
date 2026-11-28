@@ -970,6 +970,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   reports_urgent  : c'.reports.urgent = c.reports.urgent
   reports_icmp    : c'.reports.icmp = c.reports.icmp
   reports_r1      : c'.reports.r1 = c.reports.r1
+  reports_abandoned : c'.reports.abandoned = c.reports.abandoned
   retrans_una     : c'.retrans.una_since = c.retrans.una_since
   retrans_count   : c'.retrans.retransmissions = c.retrans.retransmissions
   retrans_r2_syn  : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
@@ -996,6 +997,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   ack_owed := rfl; last_ack_sent := rfl; last_send := rfl; tw_at_far := rfl; ts_recent := rfl
   resend := rfl; send_cold := rfl; recv_cold := rfl
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
+  reports_abandoned := rfl
   retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
@@ -1037,6 +1039,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   reports_urgent := h23.reports_urgent.trans h12.reports_urgent
   reports_icmp := h23.reports_icmp.trans h12.reports_icmp
   reports_r1 := h23.reports_r1.trans h12.reports_r1
+  reports_abandoned := h23.reports_abandoned.trans h12.reports_abandoned
   retrans_una := h23.retrans_una.trans h12.retrans_una
   retrans_count := h23.retrans_count.trans h12.retrans_count
   retrans_r2_syn := h23.retrans_r2_syn.trans h12.retrans_r2_syn

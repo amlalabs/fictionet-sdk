@@ -814,6 +814,13 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+    | abandoned n =>
+      obtain ⟨j, x, m, hresp, hj, hact, hrstq, hposq, hleq⟩ := hsound
+      have hji := lt_of_inResponse hresp
+      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact, hrstq,
+        by rw [take_snoc_of_le (by omega)]; exact hposq,
+        by rw [take_snoc_of_le (by omega)]; exact hleq⟩
 
 /-! ## `HostReads` snoc preservation for `.wire (.closed t .timeout)` -/
 

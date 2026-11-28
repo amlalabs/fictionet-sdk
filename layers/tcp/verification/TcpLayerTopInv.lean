@@ -188,7 +188,7 @@ def boundToAddr : conn.Bound → Option AddressesRoutes.Address
   | .V6 a => some (.v6 a.bv)
 
 /-- Pending reports in native drain order. The R1 report comes first when
-an abort was queued with it. -/
+an abort was queued with it; the abandoned-SEND notice comes last. -/
 def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
   let close := match row.reports.close with
     | .None => []
@@ -202,9 +202,10 @@ def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
     [.icmp row.reports.icmp.ipv6 row.reports.icmp.kind.val row.reports.icmp.code.val]
     else []
   let r1 := if row.reports.r1 then [.excessiveRetransmission] else []
+  let abandoned := if 0 < row.reports.abandoned.val then [.abandoned row.reports.abandoned.val] else []
   match row.reports.close with
-  | .Aborted => r1 ++ close ++ urgent ++ icmp
-  | _ => close ++ urgent ++ icmp ++ r1
+  | .Aborted => r1 ++ close ++ urgent ++ icmp ++ abandoned
+  | _ => close ++ urgent ++ icmp ++ r1 ++ abandoned
 
 /-- Cached incremental checksum constant and max segment length invariant
 (required by `TcpLayerCalls.take_dispatch_rfc`, `TcpLayerSegmentOut`, and

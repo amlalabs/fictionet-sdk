@@ -406,6 +406,15 @@ pub enum Report {
         /// Octets of urgent data remaining to be read.
         remaining: u64,
     },
+    /// A reset returned a passively opened connection to LISTEN (RFC 9293
+    /// section 3.10.7.4) after SEND had queued octets for it (section
+    /// 3.10.2): they went with that connection, unsent. The listener stays
+    /// open.
+    Abandoned {
+        /// Octets dropped so, over every such connection since the last
+        /// report of this kind.
+        octets: u64,
+    },
 }
 
 /// The sending side: SND.UNA, SND.NXT, the highest position sent, the send
@@ -722,6 +731,10 @@ pub struct Reports {
     pub icmp: IcmpReport,
     /// Pending excessive-retransmission (R1) report (MUST-47, SHLD-9).
     pub r1: bool,
+    /// Octets SEND queued in passively opened SYN-RECEIVED connections that
+    /// a reset returned to LISTEN (RFC 9293 sections 3.10.2, 3.10.7.4),
+    /// summed until the user takes the report (`Report::Abandoned`).
+    pub abandoned: u64,
     /// Summary flag: whether any report is pending on this row.
     pub pending: bool,
 }
@@ -734,6 +747,7 @@ impl Reports {
         urgent_remaining: 0,
         icmp: IcmpReport::NONE,
         r1: false,
+        abandoned: 0,
         pending: false,
     };
 }
@@ -1485,8 +1499,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn refresh_has_report(&mut self) {
         let cl = self.reports.close;
         let close_pending = !matches!(cl, CloseReport::None);
-        self.reports.pending =
-            close_pending | self.reports.urgent | self.reports.icmp.active | self.reports.r1;
+        self.reports.pending = close_pending
+            | self.reports.urgent
+            | self.reports.icmp.active
+            | self.reports.r1
+            | (self.reports.abandoned > 0);
     }
 
     /// Takes the next pending upward report from this row, if any.
@@ -1534,6 +1551,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.reports.r1 = false;
             self.refresh_has_report();
             return Some(Report::ExcessiveRetransmission);
+        }
+        if self.reports.abandoned > 0 {
+            let octets = self.reports.abandoned;
+            self.reports.abandoned = 0;
+            self.refresh_has_report();
+            return Some(Report::Abandoned { octets });
         }
         self.reports.pending = false;
         None

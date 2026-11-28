@@ -360,6 +360,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reports.urgent = false;
         self.reports.icmp = IcmpReport::NONE;
         self.reports.r1 = false;
+        self.reports.abandoned = 0;
         self.reports.pending = false;
         let mss = Self::mss_for(&ends.network);
         self.incarnation.agreed.receive_mss = mss.0;

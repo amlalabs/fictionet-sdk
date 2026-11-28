@@ -51,7 +51,7 @@ def conn.Conn.refresh_has_report
             self.reports
               with
               pending :=
-                ((((¬
+                (((((¬
                   b)
                   ||
                   self.reports.urgent)
@@ -59,6 +59,10 @@ def conn.Conn.refresh_has_report
                   self.reports.icmp.active)
                   ||
                   self.reports.r1)
+                  ||
+                  (self.reports.abandoned
+                  >
+                  0#u64))
           }
     }
 
@@ -134,9 +138,27 @@ def conn.Conn.take_report
                     { self with reports := { self.reports with r1 := false } }
                 ok (some conn.Report.ExcessiveRetransmission, self1)
               else
-                ok (none,
-                  { self with reports := { self.reports with pending := false }
-                  })
+                if self.reports.abandoned > 0#u64
+                then
+                  let self1 ←
+                    conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self
+                          with
+                          reports := { self.reports with abandoned := 0#u64 }
+                      }
+                  ok (some (conn.Report.Abandoned self.reports.abandoned),
+                    self1)
+                else
+                  ok (none,
+                    {
+                      self
+                        with
+                        reports := { self.reports with pending := false }
+                    })
         else
           let self1 ←
             conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
@@ -202,8 +224,22 @@ def conn.Conn.take_report
                   { self with reports := { self.reports with r1 := false } }
               ok (some conn.Report.ExcessiveRetransmission, self1)
             else
-              ok (none,
-                { self with reports := { self.reports with pending := false } })
+              if self.reports.abandoned > 0#u64
+              then
+                let self1 ←
+                  conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        reports := { self.reports with abandoned := 0#u64 }
+                    }
+                ok (some (conn.Report.Abandoned self.reports.abandoned), self1)
+              else
+                ok (none,
+                  { self with reports := { self.reports with pending := false }
+                  })
       else
         let self1 ←
           conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst

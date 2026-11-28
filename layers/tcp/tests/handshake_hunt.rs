@@ -1735,6 +1735,7 @@ fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 }
 
+<<<<<<< HEAD
 /// RFC 6582 section 3.2 step 1: "When the TCP protocol control block is
 /// initialized, recover is set to the initial send sequence number." The
 /// ISS is chosen when the first SYN goes, so recover follows it there.
@@ -1819,4 +1820,139 @@ fn time_wait_reopen_seats_recover_at_iss() {
         .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
         .expect("a SYN,ACK answers the SYN");
     assert_recover_at_iss(&b, syn_ack.0.fields.sequence);
+=======
+/// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
+/// connection was initiated with a passive OPEN, then return this connection
+/// to the LISTEN state and return." A bare SYN inside the receive window
+/// (not the first SYN again) sends the row back to LISTEN and is not taken
+/// as a new connection attempt: nothing is sent in reply, and the ACK that
+/// completes the first handshake finds a listener, which resets it
+/// (section 3.10.7.2, an ACK in LISTEN).
+#[test]
+fn passive_syn_received_in_window_syn_returns_to_listen_without_reply() {
+    let mut b = passive_b();
+    let irs = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    let iss = got[0].0.fields.sequence;
+    let forged = from_a(irs.wrapping_add(1000), 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &forged, Syns::Taken, 1);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    let after = drain(&mut b, 1);
+    assert!(
+        after.is_empty(),
+        "the SYN that sent the row back to LISTEN is not answered: {:?}",
+        after
+            .iter()
+            .map(|(d, _)| (d.fields.flags, d.fields.sequence, d.fields.acknowledgment))
+            .collect::<Vec<_>>()
+    );
+    let ack = from_a(
+        irs.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+}
+
+/// RFC 9293 section 3.10.2, SEND in SYN-RECEIVED: "Queue the data for
+/// transmission after entering ESTABLISHED state"; section 3.10.7.4,
+/// second check, SYN-RECEIVED: a reset returns a connection from a passive
+/// OPEN to LISTEN, and "The user need not be informed". The octets SEND
+/// queued go with that connection, so the user is told
+/// (`Report::Abandoned`), apart from the listener's own close reports. The
+/// shape of DST seed 34012 (lwIP peer): our SYN,ACK is lost, the
+/// application writes, the peer's SYN again gets the first check's ACK, and
+/// the peer, still in SYN-SENT, resets at RCV.NXT. The notice waits through
+/// the next connection on the listener, adds a second abandoned
+/// connection's octets, and survives that connection's own close report.
+#[test]
+fn passive_syn_received_reset_reports_queued_send() {
+    let mut b = passive_b();
+    let irs: u32 = 1_419_372_320;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let lost = drain(&mut b, 0);
+    assert_eq!(lost.len(), 1);
+    assert_eq!(lost[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert_eq!(b.rows[0].send(&[7u8; 4096]), Ok(4096));
+    let again = from_a(irs, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, 2_750_000);
+    let _ = drain(&mut b, 2_750_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 2_750_262);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(
+        b.rows[0].send_buffer.len, 0,
+        "the queued octets are dropped"
+    );
+    assert!(b.rows[0].reports.pending);
+    assert_eq!(b.rows[0].reports.abandoned, 4096);
+    // A second connection on the listener before the user looks: it too
+    // queues SENDs and is reset in SYN-RECEIVED.
+    let irs2 = irs.wrapping_add(5000);
+    let next = from_a(irs2, 0, F_SYN, Summary::absent());
+    assert_eq!(
+        b.take(&A_TO_B, &next, Syns::Taken, 2_750_300),
+        Arrived::Row(0)
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let _ = drain(&mut b, 2_750_300);
+    assert_eq!(b.rows[0].send(&[8u8; 100]), Ok(100));
+    let rst2 = from_a(irs2.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst2, Syns::Taken, 2_750_400);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].reports.abandoned, 4196);
+    // A third connection is established and reset by its peer: its own
+    // abort report does not erase the notice.
+    let irs3 = irs.wrapping_add(9000);
+    let third = from_a(irs3, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &third, Syns::Taken, 2_750_500);
+    let got = drain(&mut b, 2_750_500);
+    let iss = got[0].0.fields.sequence;
+    let ack = from_a(
+        irs3.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    let _ = b.take(&A_TO_B, &ack, Syns::Taken, 2_750_600);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    let rst3 = from_a(irs3.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst3, Syns::Taken, 2_750_700);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        b.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    assert_eq!(
+        b.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Abandoned { octets: 4196 })
+    );
+    assert_eq!(b.rows[0].take_report(), None);
+    assert!(!b.rows[0].reports.pending);
+}
+
+/// RFC 9293 section 3.10.7.4, second check, SYN-RECEIVED, passive OPEN:
+/// with no SEND queued nothing is lost, and the user is not told ("The user
+/// need not be informed").
+#[test]
+fn passive_syn_received_reset_without_queued_send_reports_nothing() {
+    let mut b = passive_b();
+    let irs: u32 = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let _ = drain(&mut b, 0);
+    let rst = from_a(irs.wrapping_add(1), 0, F_RST, Summary::absent());
+    let _ = b.take(&A_TO_B, &rst, Syns::Taken, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert!(!b.rows[0].reports.pending);
+    assert_eq!(b.rows[0].take_report(), None);
+>>>>>>> rebuild/claude-tcp-fix-synrecv-reset-report
 }

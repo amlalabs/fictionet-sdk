@@ -40,6 +40,7 @@ structure conn.Reports where
   urgent_remaining : Std.U64
   icmp : conn.IcmpReport
   r1 : Bool
+  abandoned : Std.U64
   pending : Bool
 
 end fictionet_layer_tcp
