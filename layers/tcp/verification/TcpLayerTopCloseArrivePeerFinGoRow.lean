@@ -544,7 +544,7 @@ theorem arrive_text_reports {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : S
   | false =>
     have hnf : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c seg = false := by
       simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, urgFlag, hu, Bool.false_and]
-    exact ⟨fun h0 => by rw [hnf] at h0; cases h0, fun _ => textQuiet hu⟩
+    exact ⟨fun h0 => (by rw [hnf] at h0; cases h0), fun _ => textQuiet hu⟩
   | true =>
     obtain ⟨c1, hc1, out1⟩ := textUrg hu hfin hopen
     obtain ⟨c1', hc1', -, -, -, -, hrep_t, hrep_f⟩ :=
