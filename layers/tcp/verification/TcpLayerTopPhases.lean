@@ -36,7 +36,7 @@ Supplied here by checked producers:
 Named arguments, each with the module that produces it:
 
 * `icmpArrive`: ICMP error arrivals. Producer
-  `TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl`, which waits on
+  `TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`, which waits on
   `TcpLayerTopHandshakeArriveIcmp`.
 * `handshakeTransport`: Phase 1 transport arrivals. Producer
   `TcpLayerTopHandshakeArrivalRoute.arrive_transport_of_decoded` with
