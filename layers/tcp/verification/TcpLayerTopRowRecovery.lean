@@ -957,6 +957,62 @@ theorem ResentSync.timer_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     exact ⟨fun on => by simp at on, fun t => absurd t notT⟩
   · intro t; rw [recovery] at t; exact absurd t notT
 
+/-- **A received segment that acknowledges nothing, on a row with nothing
+outstanding** (TIME-WAIT, an idle connection), then quiet entries: the timeout bit
+stays off, and the row keeps its send variables, native end and recovery state. -/
+theorem ResentSync.received_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : ResentSync row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (idle : row.send.max.val ≤ row.send.una.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (quiet : ∀ e ∈ es, Quiet e)
+    (noAck : acksNew inc.agreed (proj (entries inc.log)) x = false) :
+    ResentSync row' inc' := by
+  intro hf
+  have four0 := four hf
+  have bit := h.bit_off four0 idle
+  have notT := h.not_timeout four0 idle
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  refine ResentSync.of_idle (by rw [una, smax]; exact idle)
+    (by rw [resentEnd, smax]; exact (h four0).2.1)
+    (by rw [resentEnd, smax, iss]; exact (h four0).2.2.1) ?_ (by rw [recovery]; exact notT) hf
+  rw [agreed, hlog, timerResentPosition_append_quiet _ _ _ quiet,
+    timerResentPosition_snoc_received_bit _ _ _ _ _ noAck]
+  exact bit
+
+/-- A run of reaction entries (quiet entries, loss detections) leaves the
+timeout bit off: a loss detection clears it, a quiet entry keeps it. -/
+theorem timerResentPosition_bit_append_reaction (a : Agreed) (y : UInt32) :
+    ∀ (tr es : List (Entry Msg)), (∀ e ∈ es, Quiet e ∨ ∃ t z, e = .lossDetected t z) →
+      (timerResentPosition a tr y).1 = false → (timerResentPosition a (tr ++ es) y).1 = false
+  | tr, [], _, h => by simpa using h
+  | tr, e :: es, q, h => by
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    refine timerResentPosition_bit_append_reaction a y (tr ++ [e]) es
+      (fun x hx => q x (List.mem_cons_of_mem e hx)) ?_
+    rcases q e List.mem_cons_self with hq | ⟨t, z, rfl⟩
+    · rw [timerResentPosition_snoc_quiet a tr e hq y]; exact h
+    · unfold timerResentPosition
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      all_goals rfl
+
+/-- A fresh log of quiet entries then one received segment: no timeout bit. -/
+theorem timerResentPosition_bit_quiet_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    (m : RecvMore) (q : ∀ e ∈ tr, Quiet e) (y : UInt32) :
+    (timerResentPosition a (tr ++ [.received x m]) y).1 = false := by
+  have h0 : timerResentPosition a tr y = (false, false) := by
+    have := timerResentPosition_append_quiet a [] tr q y
+    rw [List.nil_append, timerResentPosition_nil] at this
+    exact this
+  rw [TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_received]
+  simp [h0]
+
 theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
   append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
