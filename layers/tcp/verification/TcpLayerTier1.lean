@@ -430,7 +430,7 @@ private theorem hold_fin_loop_exact {B E : Type}
               back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }), j, index, ?_, rfl⟩⟩⟩
           · unfold holdFinLoop arrive.Conn.hold_fin_loop
             simp only [live, reach, starts, ↓reduceIte, lwE.as_ref, bind_ok, hr, hmut,
-              uncurry_apply_pair, Slice.index_mut_usize, step]
+              uncurry_apply_pair, Slice.index_mut_usize, bind_tc_ok, step]
             try rfl
           · rw [hback _ (Slice.set_length _ _ _), Slice.set_val_eq]
         · have starts' : at_.val ≤ r.start.val := by
