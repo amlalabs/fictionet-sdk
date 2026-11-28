@@ -2959,14 +2959,14 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun h => by rw [hinc_proto] at h; simp [cwrPending, withPrefix, withPrefixAux] at h),
            (fun h _ => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
            (fun h => by
-             rw [hr'_una, hr'_max, hr'_ecn] at h
+             rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
            (fun _ _ _ _ hi => by
              have received := List.mem_of_getElem? hi
              rw [hinc_log, List.mem_singleton] at received
              cases received),
            (fun h => by
-             rw [hr'_una, hr'_max, hr'_ecn] at h
+             rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
            (by rw [hr'_ecn]; simp [conn.EcnState.OFF])⟩
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr

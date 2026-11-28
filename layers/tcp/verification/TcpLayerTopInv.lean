@@ -1735,7 +1735,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →
       cwrPending inc.agreed inc.proto = true) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
     (row.state ≠ .TimeWait →
       let tr := entries inc.log
@@ -1749,13 +1749,13 @@ structure RowMatchesInc {Bf Rn : Type}
         min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
           (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
-        row.send.max.val ≤ row.ecn.reduced_until.val) →
+        (TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
         (row.send.una.val < row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off ∨
           ackedStreamOffset inc.agreed inc.proto +
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
-        (row.send.max.val ≤ row.ecn.reduced_until.val →
+        ((TcpLayerTier1.eceDataEnd row.send).val ≤ row.ecn.reduced_until.val →
           sentNew inc.agreed (entries inc.log) ≤ off)) ∧
     row.ecn.reduced_until.val ≤ row.send.max.val
   owed_sync         : HasFourTuple row.state →
@@ -2112,24 +2112,74 @@ theorem or_cold_rx_deferred (m : U8) :
 
 /-- The last two clauses of `RowMatchesInc.ecn_sync` (the reduction window's
 offsets and `reduced_until ≤ SND.MAX`, RFC 3168 section 6.1.2) carry to a row
-with the same SND.UNA, SND.MAX and `reduced_until` and a log with the same
-last reduction offset, new data sent and data acknowledged. -/
-theorem reductionWindow_keep {M : Type} {una max ru una' max' ru' : Nat} {a a' : Agreed}
+with the same SND.UNA, data end (`TcpLayerTier1.eceDataEnd`), SND.MAX and
+`reduced_until` and a log with the same last reduction offset, new data sent
+and data acknowledged. -/
+theorem reductionWindow_keep {M : Type} {una de max ru una' de' max' ru' : Nat} {a a' : Agreed}
     {tr tr' : List (Entry M)} {p p' : List Event}
-    (h : ((una < ru ∨ max ≤ ru) →
+    (h : ((una < ru ∨ de ≤ ru) →
       ∃ off, lastReductionOffset a tr = some off ∧
         (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
-        (max ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max)
+        (de ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max)
     (hl : lastReductionOffset a' tr' = lastReductionOffset a tr)
     (hs : sentNew a' tr' = sentNew a tr) (hk : ackedStreamOffset a' p' = ackedStreamOffset a p)
-    (hu : una' = una) (hm : max' = max) (hr : ru' = ru) :
-    ((una' < ru' ∨ max' ≤ ru') →
+    (hu : una' = una) (hm : max' = max) (hr : ru' = ru) (hd : de' = de) :
+    ((una' < ru' ∨ de' ≤ ru') →
       ∃ off, lastReductionOffset a' tr' = some off ∧
         (una' < ru' → sentNew a' tr' ≤ off ∨ ackedStreamOffset a' p' + (ru' - una') ≤ off) ∧
-        (max' ≤ ru' → sentNew a' tr' ≤ off)) ∧ ru' ≤ max' := by
-  subst hu hm hr
+        (de' ≤ ru' → sentNew a' tr' ≤ off)) ∧ ru' ≤ max' := by
+  subst hu hm hr hd
   rw [hl, hs, hk]
   exact h
+
+/-- The old (SND.MAX) form of the reduction window clauses of
+`RowMatchesInc.ecn_sync` from the data-end form: the data end is at most
+SND.MAX (`TcpLayerTier1.eceDataEnd_le_max`). -/
+theorem reductionWindow_of_dataEnd {M : Type} {una de max ru : Nat} {a : Agreed}
+    {tr : List (Entry M)} {p : List Event} (hde : de ≤ max)
+    (h7 : (una < ru ∨ de ≤ ru) → reducedThisWindow a tr = true)
+    (h9 : (una < ru ∨ de ≤ ru) →
+      ∃ off, lastReductionOffset a tr = some off ∧
+        (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
+        (de ≤ ru → sentNew a tr ≤ off)) :
+    ((una < ru ∨ max ≤ ru) → reducedThisWindow a tr = true) ∧
+    ((una < ru ∨ max ≤ ru) →
+      ∃ off, lastReductionOffset a tr = some off ∧
+        (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
+        (max ≤ ru → sentNew a tr ≤ off)) := by
+  have hg : (una < ru ∨ max ≤ ru) → (una < ru ∨ de ≤ ru) :=
+    fun g => g.imp id (fun hm => Nat.le_trans hde hm)
+  refine ⟨fun g => h7 (hg g), fun g => ?_⟩
+  obtain ⟨off, hoff, h1, h2⟩ := h9 (hg g)
+  exact ⟨off, hoff, h1, fun hm => h2 (Nat.le_trans hde hm)⟩
+
+/-- Clauses 7 and 9 of `RowMatchesInc.ecn_sync` in their SND.MAX form, for
+readers of the old guard (`reductionWindow_of_dataEnd`). -/
+theorem RowMatchesInc.ecn_window_old {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state) :
+    ((row.send.una.val < row.ecn.reduced_until.val ∨
+        row.send.max.val ≤ row.ecn.reduced_until.val) →
+      reducedThisWindow inc.agreed (entries inc.log) = true) ∧
+    ((row.send.una.val < row.ecn.reduced_until.val ∨
+        row.send.max.val ≤ row.ecn.reduced_until.val) →
+      ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
+        (row.send.una.val < row.ecn.reduced_until.val →
+          sentNew inc.agreed (entries inc.log) ≤ off ∨
+          ackedStreamOffset inc.agreed inc.proto +
+            (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
+        (row.send.max.val ≤ row.ecn.reduced_until.val →
+          sentNew inc.agreed (entries inc.log) ≤ off)) := by
+  obtain ⟨_, _, _, _, _, _, h7, _, h9, _⟩ := hm.ecn_sync hft
+  exact reductionWindow_of_dataEnd (TcpLayerTier1.eceDataEnd_le_max row.send) h7 h9
+
+/-- The `handle_ece` guard on SND.MAX gives the guard on the data end. -/
+theorem ecnGuard_of_max {una ru : Nat} {send : conn.Sending}
+    (g : una < ru ∨ send.max.val ≤ ru) : una < ru ∨ (TcpLayerTier1.eceDataEnd send).val ≤ ru :=
+  g.imp id (fun hm => Nat.le_trans (TcpLayerTier1.eceDataEnd_le_max send) hm)
 
 /-- A receive, a send and a user call are no reductions (`lastReductionOffset`). -/
 theorem lro_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) :
@@ -2177,39 +2227,41 @@ theorem sentNew_snoc_user_kept {M : Type} (a : Agreed) (tr : List (Entry M)) (t 
 /-- The reduction-window clause of `RowMatchesInc.ecn_sync` holds of any row
 when the log's last reduction is at the data sent so far (a reduction just
 recorded, nothing sent since: RFC 3168 section 6.1.2). -/
-theorem reductionWindow_at_sent {M : Type} {una max ru : Nat} {a : Agreed}
+theorem reductionWindow_at_sent {M : Type} {una de max ru : Nat} {a : Agreed}
     {tr : List (Entry M)} {p : List Event}
     (hl : lastReductionOffset a tr = some (sentNew a tr)) (hru : ru ≤ max) :
-    ((una < ru ∨ max ≤ ru) →
+    ((una < ru ∨ de ≤ ru) →
       ∃ off, lastReductionOffset a tr = some off ∧
         (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
-        (max ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max :=
+        (de ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max :=
   ⟨fun _ => ⟨_, hl, fun _ => Or.inl (Nat.le_refl _), fun _ => Nat.le_refl _⟩, hru⟩
 
 /-- The last two clauses of `RowMatchesInc.ecn_sync` across a send (RFC 3168
 section 6.1.2): SND.UNA, `reduced_until`, the last reduction and the data
-acknowledged are kept, SND.MAX grows by at least the new data sent, and new
-data goes out only while the data acknowledged plus the octets in flight is
-at most the data sent before (no FIN in flight). -/
-theorem reductionWindow_send {M : Type} {una max ru max' : Nat} {a : Agreed}
+acknowledged are kept, SND.MAX and the data end (`TcpLayerTier1.eceDataEnd`)
+do not shrink, the new data sent is at most the octets the data end passes
+the old SND.MAX by (none once a FIN is out), and new data goes out only while
+the data acknowledged plus the octets in flight is at most the data sent
+before. -/
+theorem reductionWindow_send {M : Type} {una de max ru de' max' : Nat} {a : Agreed}
     {tr tr' : List (Entry M)} {p p' : List Event}
-    (h : ((una < ru ∨ max ≤ ru) →
+    (h : ((una < ru ∨ de ≤ ru) →
       ∃ off, lastReductionOffset a tr = some off ∧
         (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
-        (max ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max)
-    (hmax : max ≤ max')
+        (de ≤ ru → sentNew a tr ≤ off)) ∧ ru ≤ max)
+    (hmax : max ≤ max') (hde : de ≤ de')
     (hl : lastReductionOffset a tr' = lastReductionOffset a tr)
     (hk : ackedStreamOffset a p' = ackedStreamOffset a p)
-    (hN : sentNew a tr' ≤ sentNew a tr + (max' - max))
+    (hN : sentNew a tr' ≤ sentNew a tr + (de' - max))
     (hrel : sentNew a tr < sentNew a tr' →
       ackedStreamOffset a p + (max - una) ≤ sentNew a tr) :
-    ((una < ru ∨ max' ≤ ru) →
+    ((una < ru ∨ de' ≤ ru) →
       ∃ off, lastReductionOffset a tr' = some off ∧
         (una < ru → sentNew a tr' ≤ off ∨ ackedStreamOffset a p' + (ru - una) ≤ off) ∧
-        (max' ≤ ru → sentNew a tr' ≤ off)) ∧ ru ≤ max' := by
+        (de' ≤ ru → sentNew a tr' ≤ off)) ∧ ru ≤ max' := by
   obtain ⟨h, hru⟩ := h
   refine ⟨fun hg => ?_, Nat.le_trans hru hmax⟩
-  obtain ⟨off, hoff, h1, h2⟩ := h (hg.imp id (fun hm => Nat.le_trans hmax hm))
+  obtain ⟨off, hoff, h1, h2⟩ := h (hg.imp id (fun hm => Nat.le_trans hde hm))
   refine ⟨off, by rw [hl]; exact hoff, fun hu => ?_, fun hm => ?_⟩
   · rw [hk]
     by_cases hnew : sentNew a tr < sentNew a tr'
@@ -2221,8 +2273,8 @@ theorem reductionWindow_send {M : Type} {una max ru max' : Nat} {a : Agreed}
     · rcases h1 hu with hs | ha
       · exact Or.inl (Nat.le_trans (Nat.le_of_not_lt hnew) hs)
       · exact Or.inr ha
-  · have hs := h2 (Nat.le_trans hmax hm)
-    have h0 : max' - max = 0 := Nat.sub_eq_zero_of_le (Nat.le_trans hm hru)
+  · have hs := h2 (Nat.le_trans hde hm)
+    have h0 : de' - max = 0 := Nat.sub_eq_zero_of_le (Nat.le_trans hm hru)
     rw [h0, Nat.add_zero] at hN
     exact Nat.le_trans hN hs
 
@@ -2390,7 +2442,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (eceOn pProto = true ↔ sv.ecn.ece_owed = true) ∧
   (cwrPending prev.agreed pProto = true → sv.ecn.cwr_owed = true) ∧
   (sv.ecn.cwr_owed = true → ectEver pProto = true → cwrPending prev.agreed pProto = true) ∧
-  ((sv.send.max.val ≤ sv.ecn.reduced_until.val → reducedThisWindow prev.agreed pTr = true ∧
+  (((TcpLayerTier1.eceDataEnd sv.send).val ≤ sv.ecn.reduced_until.val →
+      reducedThisWindow prev.agreed pTr = true ∧
     ∃ off, lastReductionOffset prev.agreed pTr = some off ∧ sentNew prev.agreed pTr ≤ off) ∧
     sv.ecn.reduced_until.val ≤ sv.send.max.val) ∧
   (match urgentEndOffset pTr with
