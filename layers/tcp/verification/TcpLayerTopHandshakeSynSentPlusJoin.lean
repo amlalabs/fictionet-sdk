@@ -46,7 +46,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopRel mem laws config key after l' h →
+      TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -82,7 +82,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent
     { tickInputs := tickInputs
       noFast := noFast
-      prepareAfter := fun Ha pos => prepareAfter Ha.toRel pos
+      prepareAfter := prepareAfter
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ Ha clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
           process =>
@@ -115,7 +115,7 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopRel mem laws config key s0 l0 h0 →
+      (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (unsent : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -166,13 +166,13 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-      now H.toRel pos (prepareTotal now H.toRel)
+      now H.toRel pos (prepareTotal now H)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopRel mem laws config key after l' h →
+      TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
-    fun {after _} hRel hpos =>
+    fun {after _} hPlus hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
-        (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
+        (effNow s now) hPlus.toRel hpos (prepareTotal (effNow s now) hPlus)
   exact connected_synSent_of_remainder H.toRel prepare
     (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text
       stampsOff)

@@ -1637,7 +1637,6 @@ theorem closing_due_kept_plus
     {rows : Rw} {after1 : Tcp M Bf Rn Rw Ow} {cT0 : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs1 : Nat → List (Inc Msg)}
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (unicast : DestinationUnicast b)
     (relS : TcpTopRel mem laws config key { s with rows := rows } l h)
     (observed : ∃ proto dg src dst decoded,
@@ -1698,7 +1697,6 @@ theorem closing_due_kept_plus
   have hce_eq : ce = dgCeBit dg :=
     Result.ok_injective (hce.symm.trans (ce_of_eq_dgCeBit haddr hnet))
   subst hce_eq
-  have hdue1 : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val := due
   -- Extract `cT0.now = now1`, `cT0.ends = row.ends`, and `rowTick cT0 now1 = ok cT0`
   have slotC : SlotSome mem (stepped start now) i row := by rw [hstepped]; exact hslot
   obtain ⟨oC, backC, hreadC, hmutC⟩ := laws.rows.1 (stepped start now).rows i
@@ -1717,47 +1715,100 @@ theorem closing_due_kept_plus
     have h1 : row.now.val ≤ start.clock.val := relS.clock_inv.row_now_le i row hslot
     have h2 : now1.val = max now.val start.clock.val := effNow_val start now
     omega
+  have htwA : row.incarnation.tw_at_far = false :=
+    (hNbA.time_wait_only i row hslot (IsCloseOrOpenState.of_closing state).ne_timeWait).2
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
       now1 hnsA hwfA.2.1 hwfA.1 a26.1 a17 a18
-  have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 cT := by
-    unfold TickRun
-    simp only [show ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl hdue1, ↓reduceIte]
-    exact htc
-  have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row cT backC hmutC hrun
-  rw [(IsCloseOrOpenState.of_closing state).backToListen_false cT.state] at htickC
-  simp only [Bool.false_eq_true, ↓reduceIte] at htickC
-  obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
-  obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC cT
-  have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows i = ok (some cT) := by
-    rw [hafter]
-    show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) i = ok (some cT)
-    rw [hrdC]; simp
-  have hcurSlot := curSlot
-  obtain ⟨-, -, -, hcur⟩ := hcurSlot
-  rw [hrow1] at hcur
-  have hcTeq : cT = cT0 := Option.some.inj (ok_inj hcur)
-  subst cT
+  have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false :=
+    fun r' => (IsCloseOrOpenState.of_closing state).backToListen_false r'.state
   have state1 : cT0.state = .Closing ∨ cT0.state = .LastAck := curState ▸ state
   have h4t1 : HasFourTuple cT0.state := (IsCloseOrOpenState.of_closing state1).four
-  have premA : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises row :=
-    TcpLayerTopTimersTickCloseRow.tick_premises
-      (slotInv_of_invs relS.clock_inv relS.host_queue hRowsA hNbA hDueA hslot) h4tA
-  have prem1 : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises cT0 :=
-    TcpLayerTopTimersTickCloseRow.tick_premises
-      (slotInv_of_invs rel1.clock_inv rel1.host_queue rows1 nb1 due1 curSlot) h4t1
-  have htick_raw : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 = ok cT0 :=
-    (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row now1).symm.trans htc
-  obtain ⟨hnow1, hrowTick1⟩ := TcpLayerTopCloseArriveClosingDueSurvive.rowTick_after_tick
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row cT0 now1 premA prem1 state hleA hwakeA hdue1 htick_raw curState
+  have ⟨hnow1, hends1, hrowTick1⟩ :
+      cT0.now = now1 ∧ cT0.ends = row.ends ∧
+      TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 now1 = ok cT0 := by
+    by_cases hdue1 : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val
+    · have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 cT := by
+        unfold TickRun
+        simp only [show ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+          (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl hdue1, ↓reduceIte]
+        exact htc
+      have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row cT backC hmutC hrun
+      rw [hbl_row cT] at htickC
+      simp only [Bool.false_eq_true, ↓reduceIte] at htickC
+      obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
+      obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC cT
+      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows i = ok (some cT) := by
+        rw [hafter]
+        show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some cT)) i = ok (some cT)
+        rw [hrdC]; simp
+      have hcurSlot := curSlot
+      obtain ⟨-, -, -, hcur⟩ := hcurSlot
+      rw [hrow1] at hcur
+      have hcTeq : cT = cT0 := Option.some.inj (ok_inj hcur)
+      subst cT
+      have premA : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises row :=
+        TcpLayerTopTimersTickCloseRow.tick_premises
+          (slotInv_of_invs relS.clock_inv relS.host_queue hRowsA hNbA hDueA hslot) h4tA
+      have prem1 : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises cT0 :=
+        TcpLayerTopTimersTickCloseRow.tick_premises
+          (slotInv_of_invs rel1.clock_inv rel1.host_queue rows1 nb1 due1 curSlot) h4t1
+      have htick_raw : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 = ok cT0 :=
+        (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row now1).symm.trans htc
+      obtain ⟨hnow1', hrowTick1'⟩ := TcpLayerTopCloseArriveClosingDueSurvive.rowTick_after_tick
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row cT0 now1 premA prem1 state hleA hwakeA hdue1 htick_raw curState
+      exact ⟨hnow1', hendsT, hrowTick1'⟩
+    · let rowNow : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
+      have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 rowNow := by
+        unfold TickRun
+        have hnot : ¬ ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+            (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
+          rintro (h0 | ⟨-, h0⟩)
+          · exact hdue1 h0
+          · rw [htwA] at h0; cases h0
+        simp only [hnot, ↓reduceIte]; rfl
+      have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row rowNow backC hmutC hrun
+      rw [hbl_row rowNow] at htickC
+      simp only [Bool.false_eq_true, ↓reduceIte] at htickC
+      obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
+      obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC rowNow
+      have hrow1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row after1.rows i = ok (some rowNow) := by
+        rw [hafter]
+        show mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backC (some rowNow)) i = ok (some rowNow)
+        rw [hrdC]; simp
+      obtain ⟨-, -, -, hcur⟩ := curSlot
+      rw [hrow1] at hcur
+      obtain rfl := Option.some.inj (ok_inj hcur)
+      have hnow_eq : rowNow.now = now1 := by
+        show (if now1 > row.now then now1 else row.now) = now1
+        by_cases hgt : now1 > row.now
+        · simp only [hgt, ↓reduceIte]
+        · have hnotlt : ¬ (row.now.val < now1.val) := hgt
+          simp only [hgt, ↓reduceIte]
+          exact UScalar.eq_of_val_eq (by omega)
+      have hng : ¬ (now1 > rowNow.now) := by rw [hnow_eq]; exact Nat.lt_irrefl _
+      have hcond : ((rowNow.incarnation.timers.wake <= now1) &&
+          (rowNow.incarnation.timers.wake < seq.FAR)) = false := by
+        apply Bool.eq_false_iff.mpr
+        intro h0
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at h0
+        exact hdue1 ⟨h0.1, h0.2⟩
+      refine ⟨hnow_eq, rfl, ?_⟩
+      unfold TcpLayerTopDataGeneralRowWith.rowTick
+      dsimp only
+      rw [hcond]
+      simp [hng]
   -- Extract segment, record, and `RowRecords` facts on `(after1, cs1, L1, cT0)`
   let L1 : List (CallsEv Msg) := l ++ events
   have hL1 : (tcpHostForm config.receive_bytes key).clock L1 now1 = now1.val := by
@@ -1784,7 +1835,6 @@ theorem closing_due_kept_plus
   obtain ⟨rs, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot rows1 curSlot hst6 hmatch
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers rows1 reads1 curSlot hst6
       hlast hmatch hco)
-  have hends1 : cT0.ends = row.ends := hendsT
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem start net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4tA
   rw [← hends1] at hdp_eq hsp_eq hnet_m
@@ -2344,22 +2394,22 @@ private theorem phase3_public_take_general_plus
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)
 
-/-- **Full due `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
-discharges both closing ticks and state-keeping ticks from `TcpTopInvPlus`, `PrepareTotal`,
-`TickRecordSoundResidual`, `NoUnansweredOneSmssEce`, `TickDeferredPlusReceipt`,
-`deferredControl`, and `CloseGoInputs` — eliminating `challengeCountOk`,
-`unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`, and
-`timerTickDeferredReceipt`. -/
+/-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
+discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
+`prepare`, `TickRecordSoundResidual`, `NoUnansweredOneSmssEce`, `TickDeferredPlusReceipt`,
+`deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
+`challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
+and `timerTickDeferredReceipt`. -/
 theorem closing_due_arrive_plus
-    (total : PrepareTotal mem laws config key)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl)
+    {now : U64}
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs i row (effNow s now))
@@ -2395,62 +2445,131 @@ theorem closing_due_arrive_plus
       selected.target (.inl (close_state_closing state)) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
-  have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
-      row.timers.wake.val < seq.FAR.val := due
-  obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
-    keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
-    closing_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot state
-      hwakeStart (res cs reads rowsPlus) (noUnansweredEce cs reads rowsPlus) deferred
-  cases closed with
-  | true =>
-    have currentClosed : current.state = .Closed := isClosed.mp rfl
-    obtain ⟨_, sameRows, _, _, steppedRel, _, _, _, _, _, _⟩ :=
+  by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
+  · have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
+        row.timers.wake.val < seq.FAR.val := due
+    obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
+      keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
+      closing_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot state
+        hwakeStart (res cs reads rowsPlus) (noUnansweredEce cs reads rowsPlus) deferred
+    cases closed with
+    | true =>
+      have currentClosed : current.state = .Closed := isClosed.mp rfl
+      obtain ⟨_, sameRows, _, _, steppedRel, _, _, _, _, _, _⟩ :=
+        TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
+          startNb startDue
+      have steppedSlot : SlotSome mem (stepped start now) i row := by
+        unfold SlotSome
+        rw [show (stepped start now).rows = start.rows from sameRows]
+        exact startSlot
+      have closes : ClosingTickCloses row (effNow start now) :=
+        (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
+      refine finish_closing_after_closing_tick rel prepare offerRead state unicast startRel observed
+        startTarget publicRun step tick frame currentSlot currentClosed keptPlus.toRel atTime onTime ?_
+      intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
+      obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
+      · rw [dec0] at dec'
+        injection (Result.ok_injective dec') with sameDec
+        subst sameDec
+        exact closing_due_controlOnly (h := h) (proto := proto') startRel state
+          (idle_close_control_guard startRel startSlot idle)
+          addr' net' data' dec0 segOf' startFind startSlot noRst'
+      · rw [dec0] at dec'
+        injection (Result.ok_injective dec') with sameDec
+        subst sameDec
+        exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
+          addr' net' data' dec0 segOf' startFind startSlot noRst'
+      · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg'
+          input' data' dec' segOf' noRst'
+    | false =>
+      have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
+      have sameState : current.state = row.state := stateOf.resolve_right notClosed
+      exact closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
+        step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
+        atTime onTime closeGoInputs
+  · obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads, steppedRows,
+      steppedNb, steppedDue, atClock, onTimeClock⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
         startNb startDue
+    rw [← clockTime] at atClock onTimeClock
+    have steppedRec : RecordsInv laws (stepped start now) cs :=
+      recordsInv_of_rows_eq startRowsPlus.2 sameRows
     have steppedSlot : SlotSome mem (stepped start now) i row := by
       unfold SlotSome
       rw [show (stepped start now).rows = start.rows from sameRows]
       exact startSlot
-    have closes : ClosingTickCloses row (effNow start now) :=
-      (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
-    refine finish_closing_after_closing_tick rel total offerRead state unicast startRel observed
-      startTarget publicRun step tick frame currentSlot currentClosed keptPlus.toRel atTime onTime ?_
-    intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
-    obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-    · rw [dec0] at dec'
-      injection (Result.ok_injective dec') with sameDec
-      subst sameDec
-      exact closing_due_controlOnly (h := h) (proto := proto') startRel state
-        (idle_close_control_guard startRel startSlot idle)
-        addr' net' data' dec0 segOf' startFind startSlot noRst'
-    · rw [dec0] at dec'
-      injection (Result.ok_injective dec') with sameDec
-      subst sameDec
-      exact closing_due_controlOnly (h := h) (proto := proto') startRel state (.inl outstanding)
-        addr' net' data' dec0 segOf' startFind startSlot noRst'
-    · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg'
-        input' data' dec' segOf' noRst'
-  | false =>
-    have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
-    have sameState : current.state = row.state := stateOf.resolve_right notClosed
-    exact closing_due_kept_plus now b state due unicast startRel observed startTarget publicRun
-      step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
-      atTime onTime closeGoInputs
+    obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 (stepped start now).rows i
+    have hmut' : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (stepped start now).rows i =
+        ok (some row, back) := by
+      obtain ⟨_, _, _, hr⟩ := steppedSlot
+      rw [hrd] at hr
+      rw [hmut, ok_inj hr]
+    let now1 : U64 := effNow start now
+    let row0 : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
+    have htwA : row.incarnation.tw_at_far = false :=
+      (steppedNb.time_wait_only i row steppedSlot (IsCloseOrOpenState.of_closing state).ne_timeWait).2
+    have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row0 := by
+      unfold TickRun
+      have hnot : ¬ ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+          (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
+        rintro (h0 | ⟨-, h0⟩)
+        · exact due h0
+        · rw [htwA] at h0; cases h0
+      simp only [hnot, ↓reduceIte]; rfl
+    let after1 : Tcp M Bf Rn Rw Ow :=
+      raiseFlags row0 { stepped start now with rows := back (some row0) }
+    have hcl_false : stateClosed row0.state = false := by
+      rcases state with h0 | h0 <;> (change stateClosed row.state = false; rw [h0]; rfl)
+    have htick : Tcp.tick_row_for_take mem (stepped start now) i now1 = ok (false, after1) := by
+      rw [tick_row_for_take_spec mem (stepped start now) i now1 row row0 back hmut' hrun,
+        (IsCloseOrOpenState.of_closing state).backToListen_false row0.state]
+      simp only [Bool.false_eq_true, ↓reduceIte, hcl_false]; rfl
+    have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row0) hmut'
+    have frame : TickFrame mem (stepped start now) after1 i := tickFrame_of_slotUpdate hup rfl rfl
+    have curSlot : SlotSome mem after1 i row0 := slotSome_of_slotUpdate hup steppedSlot
+    have hle : row.now.val ≤ row0.now.val := by
+      change row.now.val ≤ (if now1 > row.now then now1 else row.now).val
+      split
+      · rename_i hg; have : row.now.val < now1.val := hg; omega
+      · exact le_refl _
+    have hclk : row0.now.val ≤ (stepped start now).clock.val := by
+      change (if now1 > row.now then now1 else row.now).val ≤ (stepped start now).clock.val
+      have := steppedRel.clock_inv.row_now_le i row steppedSlot
+      split
+      · rw [sameClock]
+      · exact this
+    obtain ⟨rel1, rows1, nb1, due1⟩ :=
+      TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records steppedRel steppedReads
+        steppedRows steppedNb steppedDue steppedSlot hup
+        TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
+        rfl rfl rfl rfl rfl rfl rfl rfl
+        (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
+        (fun hold => TcpLayerTopTimersTickFrame.slotInv_host
+          (TcpLayerTopTimersTickNow.slotInv_now_bump hold hle hclk) hup.clock
+          TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao)
+    have rec1 : RecordsInv laws after1 cs :=
+      TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
+        hup.count hup.other hup.at_row
+    exact closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
+      step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
+      atClock onTimeClock closeGoInputs
 
-/-- **Full due `LAST-ACK` arrival over `TcpTopInvPlus`:**
+/-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
 requires **zero** `TickDeferredPlusReceipt`, **zero** `NoUnansweredOneSmssEce`, **zero**
-`deferredControl`, **zero** `challengeCountOk`, **zero** `unaIssCrossingOffers`, and **zero**
-`lastAckFinAckedLog`. -/
+`deferredControl`, **zero** `PrepareTotal`, **zero** `rowReads`, **zero** `challengeCountOk`,
+**zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
 theorem lastAck_due_arrive_plus
-    (total : PrepareTotal mem laws config key)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl)
+    {now : U64}
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .LastAck)
-    (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs i row (effNow s now)) :
@@ -2459,7 +2578,7 @@ theorem lastAck_due_arrive_plus
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
-  closing_due_arrive_plus total closeGoInputs now b relPlus selected (.inr state) due res
+  closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state) res
     (fun _ _ _ _ _ hheld _ => absurd hlt hheld.1.2.2.2.2.1)
     (fun hnot => absurd hlt hnot)
     (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.2.2.2.2.1) (fun d => d.1.1.2.2.2.2.1)))
@@ -3099,11 +3218,12 @@ ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTop
 `RowsInvPlus`), sends a closing tick to `arrive_open_tick_closed`, and hands a state-keeping
 tick directly to `PeerFinKeptPlusArm`. -/
 theorem peerFin_due_arrive_plus
-    (total : PrepareTotal mem laws config key)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64}
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (deferredControl : PeerFinDeferredControl mem laws config key)
     (kept : PeerFinKeptPlusArm mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl)
+    (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -3141,7 +3261,7 @@ theorem peerFin_due_arrive_plus
       hwakeStart (res cs reads rowsPlus) (noUnansweredEce cs reads rowsPlus) deferred
   cases closed with
   | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel total offerRead openRow
+    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
       unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
       (fun defDue reached full => deferredControl now b rel selected openRow defDue reached full)
@@ -3154,14 +3274,15 @@ theorem peerFin_due_arrive_plus
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
 `peerFin_due_arrive_plus` and `peerFinKeptPlus_of_inputsResidual`, **eliminating `peerFinDue`**,
-`challengeCountOk`, `unaIssCrossingOffers`, `timerTickRecordInputs`, and
+`PrepareTotal`, `challengeCountOk`, `unaIssCrossingOffers`, `timerTickRecordInputs`, and
 `timerTickDeferredReceipt` completely. -/
 theorem peerFin_arrival_plus_of_residuals
-    (total : PrepareTotal mem laws config key)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64}
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (finRes : PeerFinGoInputsResidual)
     (deferredControl : PeerFinDeferredControl mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl)
+    (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
@@ -3180,8 +3301,8 @@ theorem peerFin_arrival_plus_of_residuals
   peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes)
     (fun hdue =>
-      peerFin_due_arrive_plus total deferredControl (peerFinKeptPlus_of_inputsResidual finRes)
-        now b relPlus selected openRow ⟨hdue.1, hdue.2⟩ tickRes noUnansweredEce deferred)
+      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes)
+        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ tickRes noUnansweredEce deferred)
 
 end PeerFinDuePlus
 

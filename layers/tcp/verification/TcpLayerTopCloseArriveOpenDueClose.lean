@@ -357,7 +357,7 @@ theorem finish_open_after_closing_tick {M Bf Rn Rw Ow : Type}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     (four : HasFourTuple row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
@@ -442,7 +442,6 @@ theorem finish_open_after_closing_tick {M Bf Rn Rw Ow : Type}
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have prepare := prepare_owed total now rel
   have atTime' : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) events := by
     rw [← clockBefore]
@@ -874,7 +873,7 @@ theorem arrive_open_tick_closed {M Bf Rn Rw Ow : Type}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
@@ -930,7 +929,7 @@ theorem arrive_open_tick_closed {M Bf Rn Rw Ow : Type}
     rw [show (stepped start now).rows = start.rows from sameRows]
     exact startSlot
   have closes := open_tick_closes steppedRel steppedSlot openRow tick rfl
-  refine finish_open_after_closing_tick rel total offerRead four unicast startRel observed
+  refine finish_open_after_closing_tick rel prepare offerRead four unicast startRel observed
     startTarget publicRun step tick frame currentSlot closed kept atTime onTime ?_
   intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
   obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes

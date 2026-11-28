@@ -503,7 +503,7 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
@@ -588,7 +588,6 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have prepare := prepare_owed total now rel
   have atTime' : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) events := by
     rw [← clockBefore]
@@ -1316,7 +1315,7 @@ theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
   rw [sameClock] at atTick onTimeTick
   rw [← clockTime] at atClock onTimeClock
   have guard := idle_close_control_guard startRel startSlot idle
-  refine finish_closing_after_closing_tick rel total offerRead state unicast startRel observed
+  refine finish_closing_after_closing_tick rel (prepare_owed total now rel) offerRead state unicast startRel observed
     startTarget publicRun step tickRun frame currentSlot currentClosed
     (events := clockEvents ++ tickEvents)
     (by simpa only [List.append_assoc] using kept)
@@ -1412,7 +1411,7 @@ theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
   have currentClosed : current.state = .Closed := closedIff.mp rfl
   rw [sameClock] at atTick onTimeTick
   rw [← clockTime] at atClock onTimeClock
-  refine finish_closing_after_closing_tick rel total offerRead state unicast startRel observed
+  refine finish_closing_after_closing_tick rel (prepare_owed total now rel) offerRead state unicast startRel observed
     startTarget publicRun step tickRun frame currentSlot currentClosed
     (events := clockEvents ++ tickEvents)
     (by simpa only [List.append_assoc] using kept)
@@ -1543,7 +1542,7 @@ theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
     have currentClosed : current.state = .Closed := closedIff.mp rfl
     rw [sameClock] at atTick onTimeTick
     rw [← clockTime] at atClock onTimeClock
-    refine finish_closing_after_closing_tick rel total offerRead state unicast startRel observed
+    refine finish_closing_after_closing_tick rel (prepare_owed total now rel) offerRead state unicast startRel observed
       startTarget publicRun step tickRun frame currentSlot currentClosed
       (events := clockEvents ++ tickEvents)
       (by simpa only [List.append_assoc] using kept)
