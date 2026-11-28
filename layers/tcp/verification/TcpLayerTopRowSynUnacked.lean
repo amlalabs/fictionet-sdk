@@ -27,7 +27,8 @@ from what a step changes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -142,8 +143,8 @@ theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
     cases e <;>
       first
         | rfl
-        | (simp [Event.tx?] at he)
-        | (simp [Event.rx?] at hr)
+        | exact absurd he (by simp [Event.tx?])
+        | exact absurd hr (by simp [Event.rx?])
         | exact absurd rfl (hc _ _)
   have hfin : ourFinSeq p = none → ourFinSeq (p ++ [e]) = none := by
     intro h
@@ -151,7 +152,7 @@ theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
     cases e <;>
       first
         | rfl
-        | (simp [Event.tx?] at he)
+        | exact absurd he (by simp [Event.tx?])
   intro hm
   rw [howed] at hm ⊢
   exact ⟨hfin (old hm).1, (old hm).2⟩
@@ -201,18 +202,20 @@ theorem head_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
     rw [ResetProgress.owedReplies_append]
     unfold owedStep
     simp only [hrst, Bool.false_eq_true, ↓reduceIte]
+    try rfl
   intro hm
   rw [hstep] at hm ⊢
   cases ho : owedReplies a p with
   | nil => rw [ho] at hm; cases hm
   | cons r rest =>
-    rw [ho] at hm hfin hrest old
+    rw [ho] at hm hfin hrest
     have hin : Reply.synAck ∈ rest := by
       simp only at hm
       split at hm
       · exact List.mem_of_mem_filter hm
       · exact hm
-    obtain ⟨hnone, hhd⟩ := old (List.mem_cons_of_mem _ hin)
+    obtain ⟨hnone, hhd⟩ := old (by rw [ho]; exact List.mem_cons_of_mem _ hin)
+    rw [ho] at hhd
     simp only [List.head?_cons, Option.some.injEq] at hhd
     subst hhd
     have hna : Reply.synAck.isAck = false := rfl
