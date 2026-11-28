@@ -390,18 +390,45 @@ theorem peerSyns_any_append (p es : List Event) (f : Segment → Bool)
   rw [hr, hw, List.find?_append, List.findSome?_append, Option.map_or]
   exact any_filterMap_or _ _ _ _ f h
 
-/-- Events appended with no SYN sent keep `ecnMayMark`. -/
+private theorem peerSyns_snoc_sent' (p : List Event) (x : Tx) :
+    peerSyns (p ++ [.sent x]) = peerSyns p := by
+  unfold peerSyns
+  have hr : rxs (p ++ [.sent x]) = rxs p := by simp [rxs, List.filterMap_append, Event.rx?]
+  rw [hr, TcpProtoSpec.Progress.withPrefix_append]
+  have hfs : ∀ (f : List Event × Event → Option Segment), f (p, Event.sent x) = none →
+      (withPrefix p ++ [(p, Event.sent x)]).findSome? f = (withPrefix p).findSome? f := fun f hf => by
+    rw [List.findSome?_append]
+    cases (withPrefix p).findSome? f <;> simp [hf]
+  dsimp only
+  rw [hfs _ rfl]
+
+/-- Segments sent with no SYN keep `ecnMayMark`. Only sent events: a received
+non-ECN-setup SYN would rule marking out (RFC 3168 section 6.1.1). -/
 theorem ecnMayMark_append (p es : List Event) (noSyn : ∀ x ∈ txs es, x.seg.isSyn = false)
+    (sentOnly : ∀ e ∈ es, ∃ t, e = .sent t)
     (h : ecnMayMark p = true) : ecnMayMark (p ++ es) = true := by
-  unfold ecnMayMark at h ⊢
-  have ht : txs (p ++ es) = txs p ++ txs es := by simp [txs, List.filterMap_append]
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h ⊢
-  obtain ⟨⟨setup, peer⟩, nonSetup⟩ := h
-  rw [ht, List.any_append, List.any_append]
-  refine ⟨⟨by rw [setup, Bool.true_or], peerSyns_any_append p es _ peer⟩, ?_⟩
-  rw [nonSetup, Bool.false_or, List.any_eq_false]
-  intro x mem
-  simp [Segment.isNonEcnSetup, noSyn x mem]
+  induction es generalizing p with
+  | nil => simpa using h
+  | cons e es ih =>
+    obtain ⟨t, rfl⟩ := sentOnly _ (List.mem_cons_self ..)
+    have ht : t.seg.isSyn = false := noSyn t (by simp [txs, Event.tx?])
+    have h1 : ecnMayMark (p ++ [.sent t]) = true := by
+      unfold ecnMayMark at h ⊢
+      have htx : txs (p ++ [.sent t]) = txs p ++ [t] := by
+        simp [txs, List.filterMap_append, Event.tx?]
+      have hn : t.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, ht]
+      have hsyn : t.seg.header.flags.syn = false := ht
+      have he : t.seg.isEcnSetup = false := by
+        simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, Segment.isEcnSetupSynAck,
+          Segment.isInitialSyn, Segment.isSynAck, hsyn]
+      rw [peerSyns_snoc_sent', htx, List.any_append, List.any_append]
+      simp only [List.any_cons, List.any_nil, hn, he, Bool.or_false]
+      exact h
+    have e2 : p ++ Event.sent t :: es = (p ++ [.sent t]) ++ es := by simp
+    rw [e2]
+    refine ih (p ++ [.sent t]) (fun x hx => noSyn x ?_) (fun e he => sentOnly e (List.mem_cons_of_mem _ he)) h1
+    simp only [txs, List.filterMap_cons, Event.tx?] at hx ⊢
+    exact List.mem_cons_of_mem _ hx
 
 theorem ecnMayMark_of_mono {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.ecn = conn.Ecn.On →
