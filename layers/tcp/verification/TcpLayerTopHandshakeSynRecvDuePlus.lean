@@ -818,7 +818,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSr]; exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
           (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
-        seat_reduced := TcpLayerTopRowReads.seatReduced_of_sent
+        seat_reads := TcpLayerTopRowReads.seatReads_of_sent
           (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
@@ -1204,7 +1204,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_tw htw1
-      seat_reduced := TcpLayerTopRowReads.seatReduced_of_tw htw1 }
+      seat_reads := TcpLayerTopRowReads.seatReads_of_tw htw1 }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 
@@ -1451,12 +1451,18 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [hstSr]; exact conn.State.noConfusion))
       (fun _ => TcpLayerTopRowReads.synAckAck_of_max (by rw [hsend]; exact hmaxIss))
-      (fun hold => TcpLayerTopRowReads.seatReduced_of_same hold hstate (by rw [hsend])
+      (fun hold => TcpLayerTopRowReads.seatReads_of_same hold hstate (by rw [hsend])
         (by rw [hsend]) (by
           rw [hrow1, hr2]
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl))
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        (by
+          rw [hrow1, hr2]
+          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+          · rfl
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        (congrArg (·.first_handoff) hretrans))
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

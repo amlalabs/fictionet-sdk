@@ -74,7 +74,8 @@ that `RowMatchesInc` does not carry:
   first segment sent answers it. The retransmission-denied branch of the offer,
   which owes no ACK, reads that no <SYN,ACK> is owed;
 * a SYN-SENT or SYN-RECEIVED row with SND.MAX = ISS has no ECN reduction in
-  force (`seat_reduced`, `SeatReduced`), which seating its ISS reads.
+  force and, while its ISS is still to be chosen, no first-segment handoff
+  pending below (`seat_reads`, `SeatReads`): seating its ISS reads both.
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -282,14 +283,19 @@ def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
     Reply.synAck ∈ owedReplies inc.agreed inc.proto →
     row.send.max = row.send.iss ∨ row.ack_owed = true
 
-/-- A SYN-SENT or SYN-RECEIVED row whose SYN has not gone has no ECN reduction in
-force: `start_sending` sets the ECN state off (`reduced_until = 0`), seating the
-ISS leaves it, and `reduced_until` is written only on an ECN-Echo ACK, at fast
-retransmit and at an RTO with data outstanding (RFC 3168 section 6.1.2), none of
-which a row with SND.MAX = ISS takes. -/
-def SeatReduced {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+/-- What seating the ISS reads off a SYN-SENT or SYN-RECEIVED row whose SYN has
+not gone. No ECN reduction is in force: `start_sending` sets the ECN state off
+(`reduced_until = 0`), seating the ISS leaves it, and `reduced_until` is written
+only on an ECN-Echo ACK, at fast retransmit and at an RTO with data outstanding
+(RFC 3168 section 6.1.2), none of which a row with SND.MAX = ISS takes. And while
+the ISS is still to be chosen (`Isn::Due`) no first segment waits below TCP:
+OPEN and the accepted SYN start with `FirstHandoff::None`, and the handoff is
+armed only on a segment `prepare` just built, after `plan_row` seated the ISS. -/
+def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   (row.state = .SynSent ∨ row.state = .SynReceived) →
-    row.send.max = row.send.iss → row.ecn.reduced_until.val < seq.CYCLE.val
+    row.send.max = row.send.iss →
+    row.ecn.reduced_until.val < seq.CYCLE.val ∧
+      (row.isn = .Due → row.retrans.first_handoff = .None)
 
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
@@ -327,7 +333,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   shift_off : ShiftOff row
   closing_no_text : ClosingNoText row
   synack_ack : SynAckAckOwed row inc
-  seat_reduced : SeatReduced row
+  seat_reads : SeatReads row
 
 section
 variable {Bf Rn : Type}
@@ -364,7 +370,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synack_ack st _ := absurd (show HasFourTuple row.state by
     rcases st with st | st | st <;> rw [st] <;> trivial) h
-  seat_reduced st := absurd (show HasFourTuple row.state by
+  seat_reads st := absurd (show HasFourTuple row.state by
     rcases st with st | st <;> rw [st] <;> trivial) h
 
 /-! ## `syn_unseen` and `synack_head` -/
@@ -438,7 +444,7 @@ theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rw [agreed, proto]
   exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old (state ▸ four) (state ▸ ntw))
 
-/-! ## `synack_ack` and `seat_reduced` -/
+/-! ## `synack_ack` and `seat_reads` -/
 
 /-- A row outside SYN-RECEIVED, FIN-WAIT-1 and CLOSING. -/
 theorem synAckAck_of_state {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -582,50 +588,84 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
   · rw [hack_s.1, horigOwed]
     exact h
 
-theorem seatReduced_of_lt {row : conn.Conn Bf Rn}
-    (h : row.ecn.reduced_until.val < seq.CYCLE.val) : SeatReduced row := fun _ _ => h
+theorem seatReads_of_lt {row : conn.Conn Bf Rn}
+    (h : row.ecn.reduced_until.val < seq.CYCLE.val)
+    (handoff : row.retrans.first_handoff = .None) : SeatReads row :=
+  fun _ _ => ⟨h, fun _ => handoff⟩
 
-/-- A row with no ECN reduction recorded (`EcnState::OFF`). -/
-theorem seatReduced_of_zero {row : conn.Conn Bf Rn} (h : row.ecn.reduced_until = 0#u64) :
-    SeatReduced row := fun _ _ => by
+/-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
+handoff pending (`start_sending`). -/
+theorem seatReads_of_zero {row : conn.Conn Bf Rn} (h : row.ecn.reduced_until = 0#u64)
+    (handoff : row.retrans.first_handoff = .None) : SeatReads row := by
   have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  refine seatReads_of_lt ?_ handoff
   rw [h, hc]
   simp
 
-theorem seatReduced_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
-    SeatReduced row := fun st => by rcases st with st | st <;> rw [st] at h <;> cases h
+theorem seatReads_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
+    SeatReads row := fun st => by rcases st with st | st <;> rw [st] at h <;> cases h
 
-theorem seatReduced_of_sent {row : conn.Conn Bf Rn} (h : row.send.max ≠ row.send.iss) :
-    SeatReduced row := fun _ hm => absurd hm h
+theorem seatReads_of_sent {row : conn.Conn Bf Rn} (h : row.send.max ≠ row.send.iss) :
+    SeatReads row := fun _ hm => absurd hm h
 
-theorem seatReduced_of_state {row : conn.Conn Bf Rn}
-    (h : row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) : SeatReduced row := by
+theorem seatReads_of_state {row : conn.Conn Bf Rn}
+    (h : row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) : SeatReads row := by
   intro st _
   rcases st with st | st
   · exact absurd st h.1
   · exact absurd st h.2
 
-theorem seatReduced_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
-    SeatReduced row :=
-  seatReduced_of_state ⟨fun st => h (by rw [st]; trivial), fun st => h (by rw [st]; trivial)⟩
+theorem seatReads_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    SeatReads row :=
+  seatReads_of_state ⟨fun st => h (by rw [st]; trivial), fun st => h (by rw [st]; trivial)⟩
 
-/-- A step that keeps the state and the ECN reduction and moves SND.MAX off ISS
-only where it was off. -/
-theorem seatReduced_of_mono {row row' : conn.Conn Bf Rn} (old : SeatReduced row)
+/-- A step that keeps the state and the ECN reduction, moves SND.MAX off ISS
+only where it was off, and leaves no handoff pending on a row still to seat its
+ISS where the old row had none. -/
+theorem seatReads_of_mono {row row' : conn.Conn Bf Rn} (old : SeatReads row)
     (state : row'.state = row.state)
     (unsent : row'.send.max = row'.send.iss → row.send.max = row.send.iss)
-    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until) : SeatReduced row' := by
+    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (handoff : (row.isn = .Due → row.retrans.first_handoff = .None) →
+      row'.isn = .Due → row'.retrans.first_handoff = .None) : SeatReads row' := by
   intro st hm
   rw [state] at st
+  obtain ⟨hr, hh⟩ := old st (unsent hm)
+  refine ⟨?_, handoff hh⟩
   rw [reduced]
-  exact old st (unsent hm)
+  exact hr
 
-/-- A step that keeps the state, the send sequence and the ECN reduction. -/
-theorem seatReduced_of_same {row row' : conn.Conn Bf Rn} (old : SeatReduced row)
+/-- A step that keeps the state, the send sequence, the ECN reduction, the ISS
+choice and the first-segment handoff. -/
+theorem seatReads_of_same {row row' : conn.Conn Bf Rn} (old : SeatReads row)
     (state : row'.state = row.state)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until) : SeatReduced row' :=
-  seatReduced_of_mono old state (fun hm => by rw [max, iss] at hm; exact hm) reduced
+    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (isn : row'.isn = row.isn)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff) : SeatReads row' :=
+  seatReads_of_mono old state (fun hm => by rw [max, iss] at hm; exact hm) reduced
+    (fun h hd => by
+      rw [handoff]
+      exact h (by rw [← isn]; exact hd))
+
+/-- The handoff armed on the segment `prepare` just built: the row's ISS is
+seated or its SYN has gone (`plan_row` seats an unsent ISS before planning), so
+the new handoff is on no row still to seat its ISS. -/
+theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} (old : SeatReads row)
+    (state : row'.state = row.state)
+    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
+    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (isn : row'.isn = row.isn)
+    (seated : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
+      row.send.max ≠ row.send.iss) : SeatReads row' := by
+  intro st hm
+  rw [state] at st
+  rw [max, iss] at hm
+  refine ⟨?_, fun hd => ?_⟩
+  · rw [reduced]
+    exact (old st hm).1
+  · rw [isn] at hd
+    exact absurd hm (seated hd st)
 
 /-! ## `shift_off` -/
 
@@ -1479,7 +1519,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (shiftOff : ShiftOff row → ShiftOff row')
     (closingNoText : ClosingNoText row → ClosingNoText row')
     (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
-    (seatReduced : SeatReduced row → SeatReduced row') :
+    (seatReads : SeatReads row → SeatReads row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1507,7 +1547,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   shift_off := shiftOff old.shift_off
   closing_no_text := closingNoText old.closing_no_text
   synack_ack := synAckAck old.synack_ack
-  seat_reduced := seatReduced old.seat_reduced
+  seat_reads := seatReads old.seat_reads
 
 end
 
@@ -1521,8 +1561,9 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synAckAck_of_noRx
 #print axioms TcpLayerTopRowReads.synAckAck_of_synced
 #print axioms TcpLayerTopRowReads.synAckAck_of_sent
-#print axioms TcpLayerTopRowReads.seatReduced_of_same
-#print axioms TcpLayerTopRowReads.seatReduced_of_not_four
+#print axioms TcpLayerTopRowReads.seatReads_of_same
+#print axioms TcpLayerTopRowReads.seatReads_of_armed
+#print axioms TcpLayerTopRowReads.seatReads_of_not_four
 #print axioms TcpLayerTopRowReads.awaitedOpen_of_same
 #print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
 #print axioms TcpLayerTopRowReads.awaitedLogOk_append

@@ -1185,7 +1185,7 @@ theorem selected_crossing_row_reads {B E : Type}
         rw [st]
         exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
-      seat_reduced := TcpLayerTopRowReads.seatReduced_of_sent (by
+      seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
         intro he
         have hv := congrArg UScalar.val he
         omega) }

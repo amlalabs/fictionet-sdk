@@ -240,7 +240,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       TcpLayerTopRowReads.ClosingNoText row')
     (synAckAck : TcpLayerTopRowReads.SynAckAckOwed row inc →
       TcpLayerTopRowReads.SynAckAckOwed row' inc')
-    (seat : TcpLayerTopRowReads.SeatReduced row → TcpLayerTopRowReads.SeatReduced row') :
+    (seat : TcpLayerTopRowReads.SeatReads row → TcpLayerTopRowReads.SeatReads row') :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   have htx : txs inc'.proto = txs inc.proto := by
@@ -347,7 +347,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (closingNoText : TcpLayerTopRowReads.ClosingNoText row →
       TcpLayerTopRowReads.ClosingNoText row')
-    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until) :
+    (reduced : row'.ecn.reduced_until = row.ecn.reduced_until)
+    (isn : row'.isn = row.isn) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed h state send congestion retrans sendCold agreedRow ends ka
     probes ece clock challenge synSent probeSeen answered effProbes crossing awaited karnBefore
@@ -361,8 +362,8 @@ theorem rowRecords_of_append {Bf Rn : Type}
         rw [log] at hm
         exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
       (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
-    (fun old => TcpLayerTopRowReads.seatReduced_of_same old state (by rw [send]) (by rw [send])
-      reduced)
+    (fun old => TcpLayerTopRowReads.seatReads_of_same old state (by rw [send]) (by rw [send])
+      reduced isn (by rw [retrans]))
 
 /-- A SEND or RECEIVE call, answered or refused, is quiet. -/
 theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
@@ -410,7 +411,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
     (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (closingNoText : TcpLayerTopRowReads.ClosingNoText row →
-      TcpLayerTopRowReads.ClosingNoText row') :
+      TcpLayerTopRowReads.ClosingNoText row')
+    (isn : row'.isn = row.isn) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -444,7 +446,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       subst hx
       exact not_path_of_dataUser he)
     (fun hm => by rw [hproto]; exact hm) recvNext recvEdge recvIrs fromTw recvFin ackTimer ackOwed
-    lastAck offer tsBytes tsBytesAt closingNoText (by rw [ecn])
+    lastAck offer tsBytes tsBytesAt closingNoText (by rw [ecn]) isn
 
 /-! ## A step that moves only clocks -/
 
@@ -458,7 +460,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-    rfl rfl rfl rfl id rfl
+    rfl rfl rfl rfl id rfl rfl
 
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

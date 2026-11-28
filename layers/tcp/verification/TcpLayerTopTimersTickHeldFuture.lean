@@ -639,6 +639,12 @@ theorem rowRecords_of_held_future
     rw [hrow1, hready]
     change rowI.ecn.reduced_until = row.ecn.reduced_until
     rw [f12]
+  have hisn : row1.isn = row.isn := by
+    rw [hrow1, hready]
+    change rowI.isn = row.isn
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc :=
     rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -665,8 +671,8 @@ theorem rowRecords_of_held_future
         (by rw [hsend]) (by rw [hbuf]))
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate id (by rw [hsend]) (by rw [hsend])
         hackm (by rw [hsend]))
-      (fun o => TcpLayerTopRowReads.seatReduced_of_same o hstate (by rw [hsend]) (by rw [hsend])
-        hred)
+      (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
+        hred hisn (by rw [hretrans]))
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
