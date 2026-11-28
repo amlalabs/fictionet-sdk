@@ -1686,7 +1686,7 @@ theorem crossingOffers_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   exact old four e c st
 
 /-- `syn_recv_crossing_offer` for a row with the same state, crossing marker and
-pinned Timestamps offer against a log with the same SYNs of ours. -/
+pinned Timestamps offer against a log with the same SYNs of ours and peer OPEN marker. -/
 theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {p p' : List TcpProtoSpec.Event}
     (old : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
@@ -1695,7 +1695,8 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         TcpLayerUser.connSynTimestampOffer row)
     (state : row'.state = row.state) (crossing : row'.send_cold.crossing = row.send_cold.crossing)
     (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
-    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p) :
+    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p)
+    (passive : TcpProtoSpec.passiveOpen p' = TcpProtoSpec.passiveOpen p) :
     row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
       TcpProtoSpec.passiveOpen p' = false →
       (TcpProtoSpec.ourSyns p').any (fun s => !s.tsValues.isEmpty) =
@@ -1703,8 +1704,7 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   intro hsr hcr hpo
   rw [state] at hsr
   rw [crossing] at hcr
-  unfold TcpProtoSpec.passiveOpen at hpo
-  rw [ours] at hpo
+  rw [passive] at hpo
   rw [ours, offer]
   exact old hsr hcr hpo
 
