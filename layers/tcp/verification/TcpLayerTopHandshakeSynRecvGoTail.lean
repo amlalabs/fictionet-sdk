@@ -34,6 +34,8 @@ buffers").
   split over the same segment without its FIN (`arrive_text_fin_board`): the
   FIN taken in order, the text whole at the receive edge, or the FIN offered
   to `hold_fin`.
+* `arrive_fin_unsent_state`: the peer's FIN taken with our FIN unsent enters
+  CLOSE-WAIT from ESTABLISHED and CLOSING from FIN-WAIT-1, never TIME-WAIT.
 * `synRecv_ack_row`: on a SYN-RECEIVED row, `accept_ack` on the row
   `synAckedRow` makes keeps the receiving side and leaves ESTABLISHED,
   FIN-WAIT-1 or FIN-WAIT-2: the two facts about `c2` that `open_tail_shape`
@@ -463,6 +465,79 @@ theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     hpost0, hnk0, hcase, a13⟩
 
 #print axioms open_tail_shape_fin
+
+/-- **The peer's FIN with our FIN unsent** (RFC 9293 section 3.10.7.4, eighth
+check): `arrive_fin` on a row in ESTABLISHED or FIN-WAIT-1 that has not taken
+the peer's FIN, whose result has our FIN not sent (`None` or `Queued`), keeps
+the send side and enters CLOSE-WAIT from ESTABLISHED ("Enter the CLOSE-WAIT
+state") and CLOSING from FIN-WAIT-1 ("If our FIN has been ACKed ... enter
+TIME-WAIT ...; otherwise, enter the CLOSING state"): our FIN is not sent, so
+no ACK covers it and TIME-WAIT is not entered. -/
+theorem arrive_fin_unsent_state {x c6 : conn.Conn B E}
+    (hst : x.state = .Established ∨ x.state = .FinWait1)
+    (hfresh : x.recv.fin = false) (hlim : x.recv.next.val < seq.LIMIT.val)
+    (run : arrive.Conn.arrive_fin iR iM eR eM x = ok c6)
+    (hfin0 : c6.send.fin = .None ∨ c6.send.fin = .Queued) :
+    c6.send = x.send ∧ (x.state = .Established → c6.state = .CloseWait) ∧
+      (x.state = .FinWait1 → c6.state = .Closing) := by
+  obtain ⟨c', run', -, first⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM x hlim
+  rw [run] at run'
+  obtain rfl := TcpLayerArrive.ok_inj run'
+  obtain ⟨_, _, _, _, _, est, wait1, -⟩ := first hfresh
+  rcases hst with hE | hW
+  · have hne : x.state ≠ .FinWait1 := by rw [hE]; intro h; cases h
+    obtain ⟨off, on⟩ := est hE
+    cases idle : x.idle
+    · have e := off idle
+      subst e
+      exact ⟨rfl, fun _ => rfl, fun h => absurd h hne⟩
+    · obtain ⟨_, _, e, -⟩ := on idle
+      subst e
+      exact ⟨rfl, fun _ => rfl, fun h => absurd h hne⟩
+  · have hne : x.state ≠ .Established := by rw [hW]; intro h; cases h
+    obtain ⟨unsent, sent⟩ := wait1 hW
+    cases hxf : x.send.fin with
+    | Sent at' =>
+      exfalso
+      obtain ⟨acked, pending⟩ := sent at' hxf
+      by_cases done : x.send.una.val > at'.val
+      · obtain ⟨_, e, -⟩ := acked done
+        subst e
+        have h' : x.send.fin = .None ∨ x.send.fin = .Queued := hfin0
+        rw [hxf] at h'
+        rcases h' with h | h <;> cases h
+      · obtain ⟨off, on⟩ := pending done
+        cases idle : x.idle
+        · have e := off idle
+          subst e
+          have h' : x.send.fin = .None ∨ x.send.fin = .Queued := hfin0
+          rw [hxf] at h'
+          rcases h' with h | h <;> cases h
+        · obtain ⟨_, _, e, -⟩ := on idle
+          subst e
+          have h' : x.send.fin = .None ∨ x.send.fin = .Queued := hfin0
+          rw [hxf] at h'
+          rcases h' with h | h <;> cases h
+    | None =>
+      obtain ⟨off, on⟩ := unsent (Or.inl hxf)
+      cases idle : x.idle
+      · have e := off idle
+        subst e
+        exact ⟨rfl, fun h => absurd h hne, fun _ => rfl⟩
+      · obtain ⟨_, _, e, -⟩ := on idle
+        subst e
+        exact ⟨rfl, fun h => absurd h hne, fun _ => rfl⟩
+    | Queued =>
+      obtain ⟨off, on⟩ := unsent (Or.inr hxf)
+      cases idle : x.idle
+      · have e := off idle
+        subst e
+        exact ⟨rfl, fun h => absurd h hne, fun _ => rfl⟩
+      · obtain ⟨_, _, e, -⟩ := on idle
+        subst e
+        exact ⟨rfl, fun h => absurd h hne, fun _ => rfl⟩
+
+#print axioms arrive_fin_unsent_state
 
 end Tail
 
