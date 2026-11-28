@@ -1059,9 +1059,9 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       fun h => ?_, fun hc hfl1 => ?_⟩
     · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-      have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
-          (TcpLayerTier1.eceDataEnd s1.incarnation.send).val ≤ s1.incarnation.ecn.reduced_until.val) := hng
-      obtain ⟨r1, r2, -⟩ := rc (by omega) (by omega)
+      obtain ⟨r1, r2, -⟩ := rc
+        (Nat.le_of_not_gt fun h => hng (Or.inl h))
+        (Nat.lt_of_not_ge fun h => hng (Or.inr h))
       exact ⟨r1, r2.trans (TcpLayerTier1.eceDataEnd_congr e1fin e1max)⟩
     · have hg : eceGuard c := by
         by_contra hng; exact hnc ⟨hbc, hng⟩
@@ -1073,9 +1073,9 @@ theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : B
       · exact Or.inr ⟨⟨hbc, fun g => hng (hguard1.mpr g)⟩, by rw [← e1cong]; exact hcw⟩
     · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
           (TcpLayerTier1.eceDataEnd s1.send).val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-      have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
-          (TcpLayerTier1.eceDataEnd s1.incarnation.send).val ≤ s1.incarnation.ecn.reduced_until.val) := hng
-      obtain ⟨-, -, hfloor, -⟩ := rc (by omega) (by omega)
+      obtain ⟨-, -, hfloor, -⟩ := rc
+        (Nat.le_of_not_gt fun h => hng (Or.inl h))
+        (Nat.lt_of_not_ge fun h => hng (Or.inr h))
       obtain ⟨hhold, rto, hrto1, hset, hkeep⟩ := hfloor
         (by rw [show s1.incarnation.congestion = c.congestion from e1cong]; exact hfl1)
       rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto1
