@@ -795,19 +795,9 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
-<<<<<<< HEAD
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
+      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
-    id rfl rfl rfl rfl
-=======
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-<<<<<<< HEAD
-    rfl rfl rfl rfl
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-=======
-    rfl rfl rfl rfl id
->>>>>>> rebuild/claude-tcp-16-idle-restart
+    id rfl rfl rfl rfl id
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3440,24 +3430,15 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
-      awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
-=======
+      awaited_quiet := awaitedQuiet_of_not_awaited notAwaited
       syn_unseen := synUnseen_of_probe_false (by change row'.retrans.probe_seen = false; exact hprobe_seen)
       synack_head := synackHead_of_head (by
         unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
         rw [hproto']
-        exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-      shift_off := fun _ _ off => hshiftOff off }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+        exact TcpLayerTopRowSynUnacked.head_single_received _ _)
+      shift_off := fun _ _ off => hshiftOff off
       closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion) }
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3731,12 +3712,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rfl rfl
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos rfl rfl
           (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]))
-<<<<<<< HEAD
-        rfl rfl id id st)
-=======
-        rfl rfl id st)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-    (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
+        rfl rfl id id id st)    (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
       unfold TcpLayerTopRowReads.effProbeAny
       rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
       simp))
@@ -3749,24 +3725,15 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun oldFA => TcpLayerTopRowReads.finAckOwed_of_same oldFA rfl rfl rfl id)
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
     (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
-=======
     id
     (fun hdh => by
       unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hdh ⊢
       rw [hag, hproto]
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
     (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
     (fun oldN => TcpLayerTopRowReads.closingNoText_of_same oldN rfl rfl rfl rfl)
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

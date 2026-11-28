@@ -3439,108 +3439,6 @@ theorem peerFin_arrival_plus {M Bf Rn Rw Ow : Type}
   · exact peerFin_arrival_quiet_plus now b relPlus selected openRow quiet goPlus
   · exact onDue (Classical.not_not.mp quiet)
 
-/-! ## Section 5: Drop-in `TcpTopRel` & `TcpLayerTopAssemblyDischarges` producers -/
-
-<<<<<<< HEAD
-section AssemblyProducers
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- Quiet peer-`<FIN>` arrival over `TcpTopRel`, discharging `CrossingOffers` via
-`RowMatchesInc.crossing_offers` and reducing `PeerFinGoInputs` to `PeerFinGoInputsResidual`. -/
-theorem peerFin_arrival_quiet_of_inputsResidual
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
-    (openRow : IsOpenDataState row.state)
-    (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (res : PeerFinGoInputsResidual)
-    (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val) :
-    ArriveObl mem laws config key s l h now b :=
-  peerFin_arrival_quiet now b rel selected openRow quiet
-    (peerFinGoStep_of_inputsResidual res)
-    (fun _ _ _ _ hm => hm.crossing_offers (open_data_has_four_tuple openRow))
-    challenge
-
-/-- Due peer-`<FIN>` arrival over `TcpTopRel`, eliminating `peerFinKept` via
-`TcpLayerTopDataCloseDueCompose.peerFinDue_of_inputs` and `unaIssCrossingOffers` via
-`TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live`, and reducing
-`PeerFinGoInputs` to `PeerFinGoInputsResidual`. -/
-theorem peerFinDue_of_inputsResidual
-    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
-    (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    (res : PeerFinGoInputsResidual)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
-      ∀ i row,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true →
-        IsOpenDataState row.state →
-        (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR) →
-        ArriveObl mem laws config key s l h now b :=
-  TcpLayerTopDataCloseDueCompose.peerFinDue_of_inputs total challengeCountOk
-    (peerFinGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
-    timerTickRecordInputs timerTickDeferredReceipt peerFinDeferredControl
-
-/-- Full (quiet + due) peer-`<FIN>` arrival over `TcpTopRel`, eliminating `peerFinKept`
-and `unaIssCrossingOffers`, and reducing `PeerFinGoInputs` to `PeerFinGoInputsResidual`. -/
-theorem peerFin_arrival_of_inputsResidual
-    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
-    (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    (res : PeerFinGoInputsResidual)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
-    (openRow : IsOpenDataState row.state) :
-    ArriveObl mem laws config key s l h now b :=
-  peerFin_arrival now b rel selected openRow
-    (peerFinGoStep_of_inputsResidual res)
-    (fun _ _ _ _ hm => hm.crossing_offers (open_data_has_four_tuple openRow))
-    (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
-      challengeCountOk L nm { row with now := arrivalClock s now } inc hm⟩)
-    (fun hdue =>
-      peerFinDue_of_inputsResidual total challengeCountOk res timerTickRecordInputs
-        timerTickDeferredReceipt peerFinDeferredControl now b rel
-        ⟨i, row, true, selected.target, .inr ⟨openRow, rfl⟩⟩ i row selected openRow hdue)
-
-end AssemblyProducers
-=======
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 
 #print axioms peerFin_go_acks_new
 #print axioms peerFin_isDuplicateAck_false
@@ -3568,11 +3466,6 @@ end AssemblyProducers
 #print axioms peerFinGoPlusStep_of_inputsResidual
 #print axioms peerFin_arrival_quiet_plus
 #print axioms peerFin_arrival_plus
-<<<<<<< HEAD
-#print axioms peerFin_arrival_quiet_of_inputsResidual
-#print axioms peerFinDue_of_inputsResidual
-#print axioms peerFin_arrival_of_inputsResidual
-=======
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+
 
 end TcpLayerTopCloseArrivePeerFinInputs

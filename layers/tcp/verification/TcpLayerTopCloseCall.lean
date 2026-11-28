@@ -707,7 +707,8 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.user t .close])
-    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (smax : row'.send.max = row.send.max)
     (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
     (recvFin : row'.recv.fin = row.recv.fin) (ackTimer : row'.timers.ack = row.timers.ack)
@@ -721,15 +722,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-<<<<<<< HEAD
-<<<<<<< HEAD
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-=======
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
->>>>>>> rebuild/claude-tcp-16-idle-restart
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -801,8 +794,6 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
   · intro st
     rw [iss, smax]
     exact old.synrecv_max (sr' st)
-<<<<<<< HEAD
-<<<<<<< HEAD
   · intro st aw
     obtain ⟨hlog, hsh⟩ := old.awaited_open (sr' st) (marker ▸ aw)
     rw [hproto]
@@ -814,17 +805,22 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     exact TcpLayerTopRowReads.awaitedQuiet_of_same old.awaited_quiet
       (st.trans (sr' st).symm) marker (by rw [hproto, passiveOpen_snoc_closeRequested])
       (congrArg (·.ece_owed) ecn) (by rw [hproto, ectEver_snoc_closeRequested]) st
-=======
+  · intro _ _ huna
+    rw [una, iss] at huna
+    rw [retrans]
+    exact old.syn_unseen tw0 four0 huna
+  · intro _ _
+    unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+    rw [agreed, hproto]
+    exact TcpLayerTopRowSynUnacked.head_append_noRx inc.proto [.closeRequested t]
+      (by simp [Event.rx?]) (old.synack_head four0 tw0)
   · intro _ _ off
     rw [agreedRow] at off ⊢
     exact old.shift_off four0 ss0 off
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
   · intro st
     exfalso
     rw [state] at st
     rcases sync with h | h | h <;> rw [h] at st <;> simp [TcpLayerTopCloseSpec.finQueuedState] at st
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -866,7 +862,7 @@ private theorem rowRecords_snoc_close
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
-      answered marker agreed log iss smax next edge recvIrs fromTw recvFin ackTimer ackOwed
+      answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
       lastAck offer tsBytes tsBytesAt
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
