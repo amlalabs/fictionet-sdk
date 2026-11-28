@@ -56,7 +56,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus obs clockRel' clockReads
         ⟨clockRows, recordsInv_of_rows_eq records sameRows⟩ clockNb clockDue
     exact ⟨baseRel.kept, baseRel.clock_inv, baseRel.host_queue,
-      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.no_wire_close⟩
+      ⟨cs, clockReads, baseRows, baseNb, baseDue⟩, baseRel.no_wire_close, baseRel.open_first⟩
 
 /-- **The carried selected-row arrival.** `arrive_selected_of_general_step_unicast` whose
 step receives the carried relation of the state it starts from. -/
