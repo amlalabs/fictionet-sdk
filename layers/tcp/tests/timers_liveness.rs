@@ -612,24 +612,163 @@ fn fin_into_answered_zero_window_stays_open() {
 }
 
 // ---------------------------------------------------------------------------
+// FIN-WAIT-2.
+// ---------------------------------------------------------------------------
+
+/// A closes, its FIN is acknowledged, and B never sends its own FIN nor
+/// anything else. As Linux deletes an orphaned FIN-WAIT-2 connection after
+/// `tcp_fin_timeout` (60 s; net/ipv4/tcp_input.c `tcp_rcv_state_process`,
+/// FIN-WAIT-1 case, and the FIN-WAIT-2 minisock of tcp_minisocks.c), A is
+/// deleted 60 s after it entered FIN-WAIT-2, silently (no reset).
+#[test]
+fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    assert_eq!(w.b.rows[0].incarnation.state, State::CloseWait);
+    let entered = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(entered + 60_000 - 1, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let stop = w.run(entered + 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+}
+
+/// In FIN-WAIT-2 the peer keeps sending text, which A still receives: the
+/// 60 s run again from each segment that brings new text, so A is deleted
+/// only once the peer has been silent for 60 s.
+#[test]
+fn fin_wait_2_peer_sending_text_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let mut last = 0;
+    for _ in 0..10 {
+        let at = w.now + 40_000;
+        let stop = w.run(at, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+        w.b.rows[0].send(&[5; 100]).unwrap();
+        let stop = w.run(w.now + 100, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        let got = w.a.rows[0].receive_queue();
+        w.a.rows[0].consume(got);
+        last = w
+            .delivered
+            .iter()
+            .filter(|d| d.1 == Dir::BtoA && d.3 > 0)
+            .map(|d| d.0)
+            .max()
+            .unwrap();
+    }
+    let stop = w.run(last + 60_000 - 1, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let stop = w.run(last + 3_600_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+}
+
+// ---------------------------------------------------------------------------
 // Keep-alives and the user timeout.
 // ---------------------------------------------------------------------------
 
-/// Keep-alives on, peer silent: keep-alives go at the interval and never
-/// close the connection by themselves (MUST-29); no busy poll.
+/// Keep-alives on, peer silent, no user timeout: as Linux does
+/// (`tcp_keepalive_timer`, net/ipv4/tcp_timer.c), the first keep-alive
+/// goes after the idle interval, the next ones every
+/// `tcp_keepalive_intvl` (75 s), and the connection is deleted when the
+/// timer after the `tcp_keepalive_probes`th (9th) unanswered one expires.
+/// No busy poll, no reset.
 #[test]
-fn keep_alive_silent_peer_no_user_timeout() {
+fn keep_alive_silent_peer_no_user_timeout_closes_after_linux_probes() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].set_keep_alive(10_000);
     let t0 = w.now;
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
     let ka: Vec<u64> = w
         .sent(Dir::AtoB)
         .filter(|s| s.t > t0)
         .map(|s| s.t)
         .collect();
-    assert!(ka.len() > 100, "{ka:?}");
+    assert_eq!(ka.len(), 9, "{ka:?}");
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    for p in ka.windows(2) {
+        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+    }
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
+    assert_eq!(closed_at, Some(ka[8] + 75_000), "{ka:?}");
+}
+
+/// A keep-alive goes only once nothing was heard for the interval in force
+/// (RFC 9293 section 3.8.4, MUST-26), as Linux's `tcp_keepalive_timer`
+/// checks before each probe: raising the interval after an unanswered
+/// keep-alive moves the next one to the new interval after the peer was
+/// last heard, past `tcp_keepalive_intvl`.
+#[test]
+fn keep_alive_after_raised_interval_waits_for_it() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(heard + 10_001, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.probes_unanswered, 1);
+    w.a.rows[0].set_keep_alive(200_000);
+    let stop = w.run(heard + 400_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0)
+        .map(|s| s.t)
+        .collect();
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    assert_eq!(ka[1], heard + 200_000, "{ka:?}");
+    assert_eq!(ka[2], heard + 275_000, "{ka:?}");
+}
+
+/// Keep-alives on and answered: the connection stays open for hours.
+#[test]
+fn keep_alive_answered_peer_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let stop = w.run(t0 + 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(w.sent(Dir::AtoB).filter(|s| s.t > t0).count() > 100);
     assert_eq!(w.a.rows[0].incarnation.state, State::Established);
 }
 

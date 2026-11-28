@@ -1540,6 +1540,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.incarnation.state {
             State::FinWait1 => {
                 self.incarnation.state = State::FinWait2;
+                self.arm_fin_wait_2();
                 if self.idle_on() {
                     self.arm_idle();
                 }
@@ -2174,7 +2175,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         let whole = if takes_text & (seg.text > 0) {
             if self.receive_window() > 0 {
-                self.take_text(seg, bytes, text_pos)
+                let before = self.incarnation.recv.next;
+                let whole = self.take_text(seg, bytes, text_pos);
+                if matches!(self.incarnation.state, State::FinWait2)
+                    & (self.incarnation.recv.next > before)
+                {
+                    self.arm_fin_wait_2();
+                }
+                whole
             } else {
                 false
             }

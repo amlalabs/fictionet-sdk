@@ -1657,6 +1657,9 @@ fn configured_listener() -> Host {
         TcpSetting::R2Ms(45_000),
         TcpSetting::UserTimeoutMs(40_000),
         TcpSetting::KeepAliveMs(30_000),
+        TcpSetting::KeepAliveIntvlMs(11_000),
+        TcpSetting::KeepAliveProbes(4),
+        TcpSetting::FinTimeoutMs(25_000),
         TcpSetting::Reports(false),
         TcpSetting::Tos(0x28),
         TcpSetting::HopLimit(TcpHopLimit::Set(37)),
@@ -1682,6 +1685,9 @@ fn assert_lifecycle_settings(
         r2_ms,
         user_timeout_ms,
         keep_alive_ms,
+        keep_alive_intvl_ms,
+        keep_alive_probes,
+        fin_timeout_ms,
         reports,
         tos,
         hop_limit,
@@ -1700,6 +1706,9 @@ fn assert_lifecycle_settings(
     assert_eq!(r2_ms, 45_000);
     assert_eq!(user_timeout_ms, 40_000);
     assert_eq!(keep_alive_ms, 30_000);
+    assert_eq!(keep_alive_intvl_ms, 11_000);
+    assert_eq!(keep_alive_probes, 4);
+    assert_eq!(fin_timeout_ms, 25_000);
     assert_eq!(reports, ReportSwitch::Off);
     assert_eq!(tos, 0x28);
     assert_eq!(hop_limit, Some(37));

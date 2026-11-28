@@ -732,6 +732,8 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
     let mut c_host = make_host(1, RESETS, 14);
     let mut d_host = make_host(1, RESETS, 15);
     establish_pair(&mut c_host, &mut d_host, 0, 16001, 80, 10);
+    // FIN-WAIT-2 must outlast the jump to FAR - 100 for TIME-WAIT to start.
+    c_host.rows[0].set_fin_timeout(FAR);
     c_host.rows[0].close().expect("c close");
     settle(&mut c_host, &mut d_host, 10);
     d_host.rows[0].close().expect("d close");
@@ -1851,6 +1853,7 @@ fn reg_keep_alive_repeat_and_timeout_floor_by_rto() {
 
     // Very short keep-alive interval (10 ms) < RTO (1000 ms).
     a.rows[0].set_keep_alive(10);
+    a.rows[0].set_keep_alive_intvl(10);
     a.rows[0].set_user_timeout(50);
     let rto = a.rows[0].rto_ms();
     assert!(rto >= 1_000);
@@ -2475,6 +2478,7 @@ fn reg_keepalive_timeout_with_nothing_outstanding_reports_aborted() {
     let mut b = make_host(1, RESETS, 73);
     establish_pair(&mut a, &mut b, 0, 19018, 80, 100);
     a.rows[0].set_keep_alive(1000);
+    a.rows[0].set_keep_alive_intvl(1000);
     a.rows[0].set_user_timeout(2500);
     assert_eq!(
         a.rows[0].incarnation.send.max,
@@ -3425,6 +3429,7 @@ fn pending_first_timeout_updates_the_keep_alive_deadline() {
     let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
     let interval = old_rto + old_rto / 2;
     a.rows[0].set_keep_alive(interval);
+    a.rows[0].set_keep_alive_intvl(interval);
     let probe = a.rows[0].incarnation.keep_alive_at;
     let mut out = [0u8; 256];
     a.pull(&mut out, probe).expect("first keep-alive sent");
@@ -3458,6 +3463,7 @@ fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
     let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
     let interval = old_rto + old_rto / 2;
     a.rows[0].set_keep_alive(interval);
+    a.rows[0].set_keep_alive_intvl(interval);
     let mut out = [0u8; 256];
     let first_probe = a.rows[0].incarnation.keep_alive_at;
     a.pull(&mut out, first_probe)

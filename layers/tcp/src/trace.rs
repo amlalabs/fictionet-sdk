@@ -312,6 +312,9 @@ pub fn setting(s: &TcpSetting) -> String {
         TcpSetting::Cubic(on) => format!("cubic {}", u8::from(on)),
         TcpSetting::AckDelayMs(ms) => format!("ackdelay {ms}"),
         TcpSetting::KeepAliveMs(ms) => format!("keepalive {ms}"),
+        TcpSetting::KeepAliveIntvlMs(ms) => format!("keepaliveintvl {ms}"),
+        TcpSetting::KeepAliveProbes(n) => format!("keepaliveprobes {n}"),
+        TcpSetting::FinTimeoutMs(ms) => format!("fintimeout {ms}"),
         TcpSetting::UserTimeoutMs(ms) => format!("usertimeout {ms}"),
         TcpSetting::R2Ms(ms) => format!("r2 {ms}"),
         TcpSetting::R1Ms(ms) => format!("r1 {ms}"),
@@ -328,11 +331,14 @@ pub fn setting(s: &TcpSetting) -> String {
 #[must_use]
 pub fn settings(s: &Settings) -> String {
     format!(
-        "{} {} {} {} {} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
         u8::from(matches!(s.nagle, crate::Nagle::On)),
         s.r2_ms,
         s.user_timeout_ms,
         s.keep_alive_ms,
+        s.keep_alive_intvl_ms,
+        s.keep_alive_probes,
+        s.fin_timeout_ms,
         u8::from(matches!(s.reports, crate::ReportSwitch::On)),
         s.tos,
         s.hop_limit

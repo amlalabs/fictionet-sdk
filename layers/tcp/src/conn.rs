@@ -284,7 +284,9 @@ pub struct Timers {
     pub retransmit: u64,
     /// The persist timer (RFC 9293 section 3.8.6.1).
     pub persist: u64,
-    /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4).
+    /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4); in FIN-WAIT-2,
+    /// when it gives up on the peer (Linux `tcp_fin_timeout`, which Linux
+    /// also keeps on its time-wait timer).
     pub time_wait: u64,
     /// A delayed acknowledgment is due (section 3.8.6.3).
     pub ack: u64,
@@ -340,7 +342,8 @@ pub enum CloseReport {
     None,
     /// Closed normally via FIN handshake or TIME-WAIT completion.
     Normal,
-    /// Aborted via peer RST or R2 timeout.
+    /// Aborted via peer RST, R2 timeout, unanswered keep-alives or the
+    /// FIN-WAIT-2 timeout.
     Aborted,
     /// Refused: a peer RST in SYN-RECEIVED reached from SYN-SENT (RFC 9293
     /// §3.10.7.4).
@@ -381,7 +384,8 @@ impl IcmpReport {
 pub enum Report {
     /// Normal close (FIN handshake or TIME-WAIT completion; MUST-12).
     ClosedNormally,
-    /// Aborted (peer RST or R2 timeout; MUST-12).
+    /// Aborted (peer RST, R2 timeout, unanswered keep-alives or the
+    /// FIN-WAIT-2 timeout; MUST-12).
     Aborted,
     /// "connection refused": a peer RST in SYN-RECEIVED reached from
     /// SYN-SENT (RFC 9293 §3.10.7.4).
@@ -838,6 +842,15 @@ pub struct Settings {
     pub user_timeout_ms: u64,
     /// The keep-alive interval in milliseconds, or `FAR` for off.
     pub keep_alive_ms: u64,
+    /// The time between unanswered keep-alives, in milliseconds (Linux
+    /// `tcp_keepalive_intvl`).
+    pub keep_alive_intvl_ms: u64,
+    /// Unanswered keep-alives after which the connection is deleted, with
+    /// no user timeout (Linux `tcp_keepalive_probes`).
+    pub keep_alive_probes: u8,
+    /// How long FIN-WAIT-2 waits for the peer's FIN or new text, in
+    /// milliseconds, or `FAR` for ever (Linux `tcp_fin_timeout`).
+    pub fin_timeout_ms: u64,
     /// Whether asynchronous error reports are enabled.
     pub reports: ReportSwitch,
     /// Per-connection Diffserv / TOS octet.
@@ -865,6 +878,9 @@ impl Settings {
         r2_ms: DEFAULT_R2_MS,
         user_timeout_ms: FAR,
         keep_alive_ms: FAR,
+        keep_alive_intvl_ms: TCP_KEEPALIVE_INTVL_MS,
+        keep_alive_probes: TCP_KEEPALIVE_PROBES,
+        fin_timeout_ms: TCP_FIN_TIMEOUT_MS,
         reports: ReportSwitch::On,
         tos: 0,
         hop_limit: None,
@@ -1061,6 +1077,15 @@ pub const DEFAULT_R2_MS: u64 = 180_000;
 pub const MIN_R2_SYN_MS: u64 = 180_000;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
+/// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
+/// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
+pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
+/// Linux's default `tcp_keepalive_intvl`, in milliseconds
+/// (`TCP_KEEPALIVE_INTVL`, `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_INTVL_MS: u64 = 75_000;
+/// Linux's default `tcp_keepalive_probes` (`TCP_KEEPALIVE_PROBES`,
+/// `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_PROBES: u8 = 9;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;
@@ -1222,6 +1247,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             TcpSetting::R1Ms(_) => {}
             TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
             TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
+            TcpSetting::KeepAliveIntvlMs(ms) => self.set_keep_alive_intvl(ms),
+            TcpSetting::KeepAliveProbes(n) => self.set_keep_alive_probes(n),
+            TcpSetting::FinTimeoutMs(ms) => self.set_fin_timeout(ms),
             TcpSetting::Reports(on) => self.set_reports(on),
             TcpSetting::Tos(tos) => self.set_tos(tos),
             TcpSetting::HopLimit(hl) => match hl {

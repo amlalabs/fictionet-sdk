@@ -1,11 +1,25 @@
 //! Keep-alives (RFC 9293 section 3.8.4, RFC 1122 section 4.2.3.6) and the
-//! user timeout (RFC 9293 section 3.9.1.1): the row's idle timer.
+//! user timeout (RFC 9293 section 3.9.1.1): the row's idle timer; and the
+//! FIN-WAIT-2 timeout.
 //!
 //! A keep-alive is `<SEQ=SND.NXT-1><ACK=RCV.NXT><CTL=ACK>` with no data
 //! (SHLD-12). It goes only with keep-alives on (MUST-24, off by default,
 //! MUST-25), with nothing outstanding and no segment heard for an interval
-//! (MUST-26), the interval the user's (MUST-27). An unanswered keep-alive
-//! never closes the connection by itself (MUST-29).
+//! (MUST-26), the interval the user's (MUST-27). The ones after the first
+//! go every `keep_alive_intvl_ms`, and with no user timeout the connection
+//! is deleted when the timer after the `keep_alive_probes`th unanswered one
+//! expires, as Linux's `tcp_keepalive_timer` does (`net/ipv4/tcp_timer.c`;
+//! `tcp_keepalive_intvl` 75 s, `tcp_keepalive_probes` 9). At least two go
+//! unanswered first, so no specific probe is taken as a dead connection
+//! (MUST-29).
+//!
+//! RFC 9293 gives FIN-WAIT-2 no timer. Linux deletes an orphaned
+//! connection that waited `tcp_fin_timeout` (60 s, at least 3.5 RTO,
+//! `tcp_fin_time` in `include/net/tcp.h`) there for the peer's FIN, silently
+//! (`net/ipv4/tcp_input.c` FIN-WAIT-1 case, `tcp_minisocks.c` FIN-WAIT-2
+//! minisock). Here RECEIVE still works after CLOSE, so the wait runs again
+//! from each segment that brings new text: only a peer silent for that
+//! long is given up on.
 //!
 //! The user timeout runs while something is outstanding, from no earlier
 //! than the first transmission of the oldest octet outstanding: "If data is
@@ -25,7 +39,7 @@
 use crate::assemble::Run;
 use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, max64, min64, reached};
+use crate::seq::{FAR, arm, max64, min64, reached};
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 
@@ -113,12 +127,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 .keep_alive_from
                 .saturating_add(self.settings.keep_alive_ms);
             if self.incarnation.probes_unanswered > 0 {
-                max64(
-                    by_idle,
-                    self.incarnation
-                        .keep_alive_from
-                        .saturating_add(self.rto_ms()),
-                )
+                // Nothing heard for the interval (MUST-26), as Linux checks
+                // before each probe, and `tcp_keepalive_intvl`, at least an
+                // RTO, after the last one.
+                let by_heard = self
+                    .incarnation
+                    .last_heard
+                    .saturating_add(self.settings.keep_alive_ms);
+                let by_probe = self
+                    .incarnation
+                    .keep_alive_from
+                    .saturating_add(max64(self.settings.keep_alive_intvl_ms, self.rto_ms()));
+                max64(by_heard, by_probe)
             } else {
                 by_idle
             }
@@ -324,25 +344,96 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return true;
             }
         }
-        if reached(self.incarnation.keep_alive_at, now) {
-            self.keep_alive_due(now);
+        if reached(self.incarnation.keep_alive_at, now) && self.keep_alive_due(now) {
+            return true;
         }
         self.arm_idle();
         false
     }
 
-    /// The keep-alive timer expired at `now`: a keep-alive is owed when
-    /// the connection is synchronized and nothing is outstanding, its FIN
-    /// included; else the timer starts again.
-    const fn keep_alive_due(&mut self, now: u64) {
+    /// The keep-alive timer expired at `now`: when the connection is
+    /// synchronized and nothing is outstanding, its FIN included, the
+    /// connection is deleted after `keep_alive_probes` unanswered
+    /// keep-alives with no user timeout, and else a keep-alive is owed;
+    /// otherwise the timer starts again. Answers whether it was deleted.
+    const fn keep_alive_due(&mut self, now: u64) -> bool {
         let eligible = matches!(
             self.incarnation.state,
             State::Established | State::CloseWait | State::FinWait2
         );
         if eligible & (self.incarnation.send.max == self.incarnation.send.una) {
+            if (self.settings.user_timeout_ms == FAR)
+                & (self.incarnation.probes_unanswered >= self.settings.keep_alive_probes)
+            {
+                self.delete_timed_out();
+                return true;
+            }
             self.incarnation.keep_alive_owed = KeepAlive::Owed;
-            return;
+            return false;
         }
         self.incarnation.keep_alive_from = now;
+        false
+    }
+
+    /// The connection is deleted for a timeout with nothing to send (the
+    /// FIN-WAIT-2 timer or unanswered keep-alives), with no reset, as Linux's
+    /// FIN-WAIT-2 minisock is: the application is told it was aborted, and
+    /// its data is dropped.
+    pub(crate) const fn delete_timed_out(&mut self) {
+        self.reports.close = crate::conn::CloseReport::Aborted;
+        self.reports.pending = true;
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.sacked.clear();
+        self.close_row();
+    }
+
+    /// Sets the time between unanswered keep-alives to `interval_ms`.
+    /// Finite values are clamped to `[1, MAX_IDLE_MS]`.
+    pub const fn set_keep_alive_intvl(&mut self, interval_ms: u64) {
+        self.settings.keep_alive_intvl_ms = clamp_idle_ms(interval_ms);
+        if self.idle_on() {
+            self.arm_idle();
+        }
+    }
+
+    /// Sets how many unanswered keep-alives delete the connection, clamped
+    /// to `[2, 127]`: at least two, so no specific probe is taken as a dead
+    /// connection (MUST-29), and at most Linux's `MAX_TCP_KEEPCNT`.
+    pub const fn set_keep_alive_probes(&mut self, probes: u8) {
+        self.settings.keep_alive_probes = if probes < 2 {
+            2
+        } else if probes > 127 {
+            127
+        } else {
+            probes
+        };
+    }
+
+    /// FIN-WAIT-2 waits from now (`self.now`) for the peer's FIN or new
+    /// text: `fin_timeout_ms`, at least 3.5 RTO (Linux `tcp_fin_time`).
+    pub(crate) const fn arm_fin_wait_2(&mut self) {
+        let ms = self.settings.fin_timeout_ms;
+        self.incarnation.timers.time_wait = if ms == FAR {
+            FAR
+        } else {
+            let rto = self.rto_ms();
+            let floor = rto
+                .saturating_add(rto)
+                .saturating_add(rto)
+                .saturating_add(rto - rto / 2);
+            arm(self.now, max64(ms, floor))
+        };
+        self.incarnation.timers.settle();
+    }
+
+    /// Sets how long FIN-WAIT-2 waits for the peer, `FAR` for ever. A row
+    /// in FIN-WAIT-2 waits that long from now.
+    pub const fn set_fin_timeout(&mut self, timeout_ms: u64) {
+        self.settings.fin_timeout_ms = timeout_ms;
+        if matches!(self.incarnation.state, State::FinWait2) {
+            self.arm_fin_wait_2();
+        }
     }
 }

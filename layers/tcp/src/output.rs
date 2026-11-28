@@ -1605,6 +1605,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
+        if matches!(self.incarnation.state, State::FinWait2)
+            & reached(self.incarnation.timers.time_wait, now)
+        {
+            self.delete_timed_out();
+            return;
+        }
         if self.idle_due(now) {
             return;
         }
