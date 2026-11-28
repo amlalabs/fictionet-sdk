@@ -3613,25 +3613,18 @@ theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hsr ⟨Nat.le_of_not_gt hsent, hwake⟩
 
-/-- **Unsent `SYN-RECEIVED` route over `TcpTopInvPlus`:** upgrades
-`TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
-discharging BOTH `hfresh` (`RowReads.unsent_wnd` + `RowReads.unsent_crossing`)
-and `hchallenge` (`RowReads.challenge_sync`) unconditionally from `TcpTopInvPlus`. -/
-theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
+/-- The arrival route for an unsent SYN-RECEIVED row with no due wake. -/
+theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (due : SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
     SynRecvRoute mem laws config key s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val) := by
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
-    syns ignore find selected state unsent
-  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
-  · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      unicast syns ignore find selected state wake
+    syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have hRows := hRowsPlus.1
@@ -3750,6 +3743,28 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
       (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr wr hrw hU uenv
       prepare hrec_raw inputBytes hseg hopen hO
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm)
+
+/-- **Unsent `SYN-RECEIVED` route over `TcpTopInvPlus`:** upgrades
+`TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
+discharging BOTH `hfresh` (`RowReads.unsent_wnd` + `RowReads.unsent_crossing`)
+and `hchallenge` (`RowReads.challenge_sync`) unconditionally from `TcpTopInvPlus`. -/
+theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (due : SynRecvRoute mem laws config key s l h now
+      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val) := by
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns ignore find selected state unsent
+  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+  · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
+      unicast syns ignore find selected state wake
+  · exact synRecv_unsent_quiet_route_plus H prepare proto dg src dst net bytes decoded sy
+      slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩
 
 /-- **Full `SYN-RECEIVED` Phase 1 arrival over `TcpTopInvPlus`:** wires
 `connected_synRecv_of_routes_of_tcpTopInvPlus`, `synRecv_unsent_route_plus`,
@@ -3921,6 +3936,7 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms twOrdinary_of_twChallenge
 #print axioms arrive_synRecv_due_sent_plus
 #print axioms synRecv_due_arrive_plus
+#print axioms synRecv_unsent_quiet_route_plus
 #print axioms synRecv_unsent_route_plus
 #print axioms connected_synRecv_plus
 #print axioms connected_synRecv_plus_of_go
