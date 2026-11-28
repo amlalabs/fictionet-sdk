@@ -5776,23 +5776,27 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent] at h
     simp only [Bool.and_eq_true, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
       Bool.or_eq_true, Bool.not_eq_true'] at h
-    rcases h.1.1 with h0 | h1
-    · apply c2
+    by_cases hx : tx.seg.isEcnSetup = true
+    · exact htx_ecn_setup hx
+    · have hx' : tx.seg.isEcnSetup = false := by simpa using hx
+      apply c2
       unfold ecnMayMark
       simp only [Bool.and_eq_true, Bool.not_eq_true']
-      exact ⟨⟨h0, h.1.2⟩, by
+      rcases h.1.1.1 with h0 | h1
+      · refine ⟨⟨⟨h0, h.1.1.2⟩, ?_⟩, h.2⟩
         cases ha : (txs inc.proto).any (fun x => x.seg.isNonEcnSetup)
         · rfl
-        · rw [ha] at h; simp at h⟩
-    · exact htx_ecn_setup h1
+        · rw [ha] at h; simp at h
+      · rw [hx'] at h1; cases h1
   · -- Clause 3: `ecnRequired → agreed.ecn = .On`
-    intro h; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
+    intro h g; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
+    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent] at g
     unfold ecnRequired at h
     rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent] at h
     simp only [Bool.and_eq_true, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
       Bool.or_eq_true] at h
     rcases h.1 with h0 | h1
-    · exact c3 (by unfold ecnRequired; simp [h0, h.2])
+    · exact c3 (by unfold ecnRequired; simp [h0, h.2]) g
     · exact htx_ecn_setup h1
   · -- Clause 4: `eceOn ↔ ece_owed`
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]
