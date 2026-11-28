@@ -4389,7 +4389,7 @@ theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
 
 #print axioms write_chosen_established_fin_frame
 
-/-- The actual refusal preserves the timer-resend frontier and retains or arms
+/-- The actual refusal keeps the send callback’s timer-resend frontier and retains or arms
 the retransmission timer through the engine's loss bookkeeping. -/
 theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
@@ -4403,17 +4403,28 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
     (run : Tcp.unsent_chosen mem s now = ok s') :
     ∃ row, SlotSome mem s' i row ∧ row.incarnation.rtt = old.rtt ∧
-      row.incarnation.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      old.send_cold.timer_resent_end.val ≤ row.incarnation.send_cold.timer_resent_end.val ∧
       (row.incarnation.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row.incarnation.rtt.rto.val) := by
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, next, read, sent, clock, rows, _⟩ :=
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
-  let row := unsentAfterSent old next
+  let row := unsentAfterSent next
   obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
     (effNow s now) (rowAtClock (effNow s now) old) next s.built rto_lower heldArmed (Or.inl occupied) sent
+  obtain ⟨endSeq, cursor⟩ :=
+    sent_cursor _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) next s.built sent
+  have frontier : old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val := by
+    change old.send_cold.timer_resent_end.val ≤ next.send_cold.timer_resent_end.val
+    rw [cursor.before_clock.resent_end]
+    split
+    · unfold TcpLayerTopTimersEmitSent.timerResentEndAfter
+      split
+      · exact Nat.le_max_left _ _
+      · exact le_rfl
+    · exact le_rfl
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
-  refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, rfl, ?_⟩
+  refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, frontier, ?_⟩
   · rw [rows]
     exact sameCount.trans counted
   · rw [rows, readBack]
@@ -4455,8 +4466,7 @@ theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
   · rw [rows, readBack]
     simp
 
-/-- Refusal restores the timer-resend frontier, while publishing the same
-initial count that its actual sent callback computed. -/
+/-- Refusal publishes the initial count from the actual send callback. -/
 theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
@@ -4470,7 +4480,7 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
         s.built (effNow s now) = ok after ∧
       SlotSome mem s' i row ∧ SentCursor old s.built.plan after endSeq ∧
-      row = unsentAfterSent old after ∧
+      row = unsentAfterSent after ∧
       row.incarnation.send_cold.iw_sent = if s.built.plan.text > 0#u64 then
         if (old.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
           if (old.cold_mask &&& conn.COLD_IW) != 0#u8
@@ -4481,7 +4491,7 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
   obtain ⟨count, counted, bound, observed⟩ := present
   obtain ⟨back, after, read, sent, _, rows, _⟩ :=
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
-  let row := unsentAfterSent old after
+  let row := unsentAfterSent after
   obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
     (effNow s now) (rowAtClock (effNow s now) old) after s.built rto_lower sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
