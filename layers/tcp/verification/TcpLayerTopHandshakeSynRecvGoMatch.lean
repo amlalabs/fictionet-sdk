@@ -3137,6 +3137,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | kept_fin_backed => exact hkept
   | rx_urgent_floor => exact hrxfloor
   | crossing_offers => exact logf.crossing_offers
+  | syn_recv_crossing_offer =>
+    exact Fld.off_holds .syn_recv_crossing_offer
+      (by rcases k.state with h | h | h <;> rw [h] <;> rfl)
 
 #print axioms synRecv_go_rowMatchesInc
 
