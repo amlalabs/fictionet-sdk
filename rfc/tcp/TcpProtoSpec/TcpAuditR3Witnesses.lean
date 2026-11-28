@@ -2184,7 +2184,7 @@ owed (RFC 7323 §4.1). -/
 theorem f1_ts_echo_recent : RttSamplingPossible agreedTs f1NegTsTr 4 6 :=
   ⟨fun hts => absurd hts (by decide +kernel), fun _ =>
     ⟨f1TsAckAll, rMore, rfl, (1030, 1020), by decide +kernel, 5, f1TsRetx1, sMore, by omega, rfl,
-      by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
+      by decide +kernel, by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
 
 /-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
@@ -2230,7 +2230,7 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
     ¬ RttSamplingPossible agreedTs (f1TsEchoTr t echo) 4 6 := by
   intro h
   have prefix6 : (f1TsEchoTr t echo).take 6 = f1NegTsTr.take 6 := rfl
-  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ :=
+  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, -, hle, hage, v, hv, heq⟩ :=
     h.2 (by rw [prefix6]; decide +kernel)
   obtain ⟨rfl, rfl⟩ : x = f1TsAckEcho t echo ∧ m = rMore := by
     simp only [f1TsEchoTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
@@ -4862,5 +4862,111 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
 #print axioms nonreducing_ipv4_mtu_report_does_not_authorize_reduction
 #print axioms legacy_ipv4_mtu_allows_different_reductions
 #print axioms legacy_ipv4_mtu_rejects_unsafe_reductions
+
+
+/-! ### The TSval of a reset (RFC 7323 §5.2, §5.4)
+
+Inside a connection using Timestamps a reset carries the timestamp clock as
+every other segment does; TSval 0 is allowed on the reset that closes the
+connection and while no Timestamps are in use. `exWireConfig`'s clock reads `t`
+at time `t`. -/
+
+/-- The Timestamps handshake of `f1NegTsTr`: SYN, SYN,ACK and ACK, all with
+Timestamps (`agreedTs`). -/
+private def rstTsPre : List Event :=
+  [.sent f1TsSyn, .received f1TsSynAck, .sent f1TsAck]
+
+/-- A SYN with Timestamps <77, 11> in the window of the ESTABLISHED connection:
+it closes with a reset (`rstClose`, RFC 9293 §3.10.7.4 fourth check). -/
+private def rstTsCloseRx : Rx :=
+  mkRx 40 5001 0 fSyn 5001 (action := .rstClose) (opts := [.timestamps 77 11])
+
+/-- `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` with Timestamps <0, 77>. -/
+private def rstTsCloseTx : Tx :=
+  mkTx 41 0 5002 (fRst + fAck) (window := 0) (opts := [.timestamps 0 77])
+
+/-- **Positive, the closing reset:** with Timestamps in use, the reset that
+closes the connection may carry TSval 0. -/
+theorem rst_tsval_zero_closing_pos :
+    SendRules net exWireConfig agreedTs (rstTsPre ++ [.received rstTsCloseRx]) rstTsCloseTx := by
+  have h1 : rstTsCloseTx.loc.held = fun _ => false := rfl
+  have h2 : rstTsCloseTx.seg.sackValues = [] := rfl
+  have h4 : owedReplies agreedTs (rstTsPre ++ [.received rstTsCloseRx]) =
+      [.rst rstTsCloseRx.seg] := by
+    decide +kernel
+  have h3 : rstTsCloseTx.seg.tsValues = [(0, 77)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inr ⟨rfl, Or.inr (Or.inl (by decide +kernel)), rfl⟩,
+         fun _ => Or.inr ⟨rfl, by decide +kernel⟩⟩)
+
+/-- ESTABLISHED, this side's own reset `<SEQ=SND.NXT><CTL=RST>` (ABORT, §3.10.5)
+at 30 ms with Timestamps <`v`, 0>. -/
+private def rstTsInsideTx (v : UInt32) : Tx :=
+  mkTx 30 1001 0 fRst (window := 0) (opts := [.timestamps v 0])
+
+/-- **Negative, inside a connection using Timestamps:** the reset with TSval 0
+while the clock reads 30 breaks `SendRules`. -/
+theorem rst_tsval_zero_inside_neg :
+    ¬ SendRules net exWireConfig agreedTs rstTsPre (rstTsInsideTx 0) := by
+  intro h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hts, -⟩ := h
+  have h3 : (rstTsInsideTx 0).seg.tsValues = [(0, 0)] := rfl
+  rcases (hts (0, 0) (by rw [h3]; exact List.mem_singleton_self _)).1 with clock | ⟨-, outside, -⟩
+  · revert clock; decide +kernel
+  · revert outside; decide +kernel
+
+/-- **Positive, inside a connection using Timestamps:** the same reset with the
+clock's value, TSval 30, meets `SendRules`. -/
+theorem rst_tsval_clock_inside_pos :
+    SendRules net exWireConfig agreedTs rstTsPre (rstTsInsideTx 30) := by
+  have h1 : (rstTsInsideTx 30).loc.held = fun _ => false := rfl
+  have h2 : (rstTsInsideTx 30).seg.sackValues = [] := rfl
+  have h4 : owedReplies agreedTs rstTsPre = [] := by decide +kernel
+  have h3 : (rstTsInsideTx 30).seg.tsValues = [(30, 0)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inl (by decide +kernel), fun h => absurd h (by decide +kernel)⟩)
+
+/-- ESTABLISHED without Timestamps (`v21EstabPre`, `agreed`): this side's own reset
+at 20 ms with Timestamps <0, 0>. -/
+private def rstNoTsTx : Tx :=
+  mkTx 20 5001 0 fRst (window := 0) (opts := [.timestamps 0 0])
+
+/-- **Positive, no Timestamps in use:** a connection that agreed no Timestamps may
+send its reset with TSval 0. -/
+theorem rst_tsval_zero_no_timestamps_pos :
+    SendRules net exWireConfig agreed v21EstabPre rstNoTsTx := by
+  have h1 : rstNoTsTx.loc.held = fun _ => false := rfl
+  have h2 : rstNoTsTx.seg.sackValues = [] := rfl
+  have h4 : owedReplies agreed v21EstabPre = [] := by decide +kernel
+  have h3 : rstNoTsTx.seg.tsValues = [(0, 0)] := rfl
+  simp only [SendRules, h1, h2, h3, h4, Bool.false_eq_true, implies_true,
+    List.not_mem_nil, IsEmpty.forall_iff, true_and]
+  and_intros
+  all_goals first
+    | decide +kernel
+    | (intro q hq
+       rw [List.mem_singleton] at hq
+       subst hq
+       exact ⟨Or.inr ⟨rfl, Or.inr (Or.inr (by decide +kernel)), rfl⟩,
+         fun h => absurd h (by decide +kernel)⟩)
+
+#print axioms rst_tsval_zero_closing_pos
+#print axioms rst_tsval_zero_inside_neg
+#print axioms rst_tsval_clock_inside_pos
+#print axioms rst_tsval_zero_no_timestamps_pos
 
 end TcpProtoSpec.TcpAuditR3Witnesses

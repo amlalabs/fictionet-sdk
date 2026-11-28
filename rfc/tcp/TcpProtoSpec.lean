@@ -6522,7 +6522,12 @@ encoding.
   included (RFC 7323 §3.2 "the TSopt MUST be sent in every non-<RST>
   segment for the duration of the connection").
 * TSval: the clock's value at the time of sending (§3.2 "the current value of
-  the timestamp clock"); an <RST> may instead carry zero (§5.2).
+  the timestamp clock"). An <RST> may instead carry zero (§5.2) when it is
+  sent once the connection is over (`ended`), as the reset that closes it
+  (`awaitingRstClose`), or while the connection does not use Timestamps
+  (`tsOkNow` false: before both SYNs carried one, or never); inside a
+  connection using Timestamps a reset's TSval is the timestamp clock as well
+  (§5.4).
 * TSecr with ACK set: TS.Recent as the log leaves it (§3.2 "MUST echo a
   recently received TSval", §4.3 rule 3); an <RST> may instead echo a TSval
   of the segment it answers (§5.2). The one case with no TSval to echo is a
@@ -6610,7 +6615,9 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
         (ourSyns p).any (fun o => o.isInitialSyn && !o.tsValues.isEmpty) = true)) ∧
   (tsOkNow a p = true → f.rst = false → s.tsValues ≠ []) ∧
   (∀ q ∈ s.tsValues,
-      (q.1 = cfg.tsValue net s.header.srcPort s.header.dstPort x.t ∨ (f.rst = true ∧ q.1 = 0)) ∧
+      (q.1 = cfg.tsValue net s.header.srcPort s.header.dstPort x.t ∨
+        (f.rst = true ∧ (ended p = true ∨ awaitingRstClose p = true ∨ tsOkNow a p = false) ∧
+          q.1 = 0)) ∧
       (f.ack = true →
         (match tsState a p with
          | some c => q.2 = c.st.tsRecent
