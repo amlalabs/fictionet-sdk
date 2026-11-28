@@ -1136,7 +1136,7 @@ theorem arrive_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
       · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        obtain ⟨_, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
+        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
         exact Keeps.of_kc rfl
       · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
   have k : Keeps c c3 := ((Keeps.of_kc h1).trans h2).trans h3

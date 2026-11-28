@@ -40,8 +40,10 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
   that has not taken the peer's FIN and keeps none, what `arrive_text` leaves
   against the row the same segment without its FIN (`finFree`) leaves: the
   FIN taken in order (held runs cleared), whole at the receive edge (an ACK
-  owed), or not in order (`fin_tail_cases`: the FIN-free row, or the FIN kept
-  with the run table cut at it, `TcpLayerTier1.hold_fin_exact`). The text
+  owed), or not in order (`fin_tail_cases`, `FinHeldBoard`: the FIN-free row;
+  the FIN kept with the first held run reaching it cut at it and the later
+  runs dropped; or, when that run starts at or past the FIN, it and the
+  later runs dropped and no FIN kept, `TcpLayerTier1.hold_fin_exact`). The text
   step reads the FIN only for `fin_here`
   (`TcpLayerTopCloseArriveTextSpec.take_text_fin_split`).
 -/
@@ -704,6 +706,41 @@ theorem finStep_edge (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
   simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_self, ↓reduceIte, hc,
     Bool.false_eq_true]
 
+/-- (C) of the FIN tail: what `hold_fin` leaves for a FIN at the place `at`
+offered to the FIN-free row `c0` (any ACK bit `ao`), `edge` the window's
+edge. Either the row `c0` up to its ACK bit, since `at` is at or below
+RCV.NXT, at or past the edge, or past every active held run; or, above
+RCV.NXT and below the edge, at the first active held run `run` that reaches
+`at` (every earlier one ends below it): when `run` starts below `at`, the FIN
+is kept at `at`, `run` cut at it and the later runs dropped; when it starts
+at or past `at`, it and the later runs are dropped, no FIN is kept (`FAR`)
+and the cold summary is refreshed. -/
+def FinHeldBoard (lwE : PoolProofs.Lawful eR eM) (c0 c' : conn.Conn B E) (at_ edge : Nat) :
+    Prop :=
+  ∃ ao : Bool,
+    (c' = { c0 with incarnation.ack_owed := ao } ∧
+      (at_ ≤ c0.recv.next.val ∨ edge ≤ at_ ∨
+        ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
+          ((lwE.view c0.early.rows).val[k]'h).end.val < at_)) ∨
+    (c0.recv.next.val < at_ ∧ at_ < edge ∧
+      ∃ (index : Usize) (run : assemble.Run),
+        index.val < c0.early.len.val ∧ (lwE.view c0.early.rows).val[index.val]? = some run ∧
+        at_ ≤ run.end.val ∧
+        (∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
+          ((lwE.view c0.early.rows).val[k]'h).end.val < at_) ∧
+        ((run.start.val < at_ ∧ ∃ (fin : U64) (rows : E) (n : Usize), fin.val = at_ ∧
+            n.val = index.val + 1 ∧
+            (lwE.view rows).val =
+              (lwE.view c0.early.rows).val.set index.val { run with «end» := fin } ∧
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
+              early.rows := rows, early.len := n }) ∨
+          (at_ ≤ run.start.val ∧ ∃ mask : U8,
+            conn.Conn.refresh_cold_mask iR iM eR eM
+              { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := seq.FAR,
+                early.len := index } = ok c' ∧
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.cold_mask := mask,
+              incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))
+
 /-- **The FIN tail, by case.** The FIN step on a row `Y` that is `c0` (the
 row the same segment without FIN leaves, `hwT`/`hwF` saying where its text
 ended) with any ACK bit, after text taken `whole` or not: (A) the FIN is in
@@ -734,22 +771,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
       (c0.recv.next.val = pos.val + sg.text.val ∧ c0.recv.next.val = c.recv.edge.val ∧
         c' = { c0 with incarnation.ack_owed := true }) ∨
       ((pos.val + sg.text.val ≠ c0.recv.next.val ∨ c0.recv.next.val = c.recv.edge.val) ∧
-        ∃ ao : Bool,
-          (c' = { c0 with incarnation.ack_owed := ao } ∧
-            (pos.val + sg.text.val ≤ c0.recv.next.val ∨
-              c.recv.edge.val ≤ pos.val + sg.text.val ∨
-              ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
-                ((lwE.view c0.early.rows).val[k]'h).end.val ≠ pos.val + sg.text.val)) ∨
-          ∃ (fin : U64) (n index : Usize),
-            fin.val = pos.val + sg.text.val ∧
-            c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-              early.len := n } ∧
-            c0.recv.next.val < fin.val ∧ fin.val < c.recv.edge.val ∧
-            index.val < c0.early.len.val ∧ n.val = index.val + 1 ∧
-            (∀ h : index.val < (lwE.view c0.early.rows).length,
-              ((lwE.view c0.early.rows).val[index.val]'h).end = fin) ∧
-            ∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
-              ((lwE.view c0.early.rows).val[k]'h).end ≠ fin)) := by
+        FinHeldBoard iR iM eR eM lwE c0 c' (pos.val + sg.text.val) c.recv.edge.val)) := by
   obtain ⟨ao, rfl⟩ : ∃ ao : Bool, Y = { c0 with incarnation.ack_owed := ao } := ⟨_, hY⟩
   have hlim0 : c0.recv.next.val < seq.LIMIT.val := by omega
   have he : c0.recv.edge.val = c.recv.edge.val := by rw [hedge0]
@@ -779,10 +801,16 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
       { c0 with incarnation.ack_owed := ao } sg pos hfin hfit
     obtain ⟨final, hhold, hcases⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE
       { c0 with incarnation.ack_owed := ao } fin hlen0
-    rcases hcases with ⟨rfl, reason⟩ | ⟨n, index, rfl, hlo, hhi, -, hidx, hn, hend, hbefore⟩
-    · refine ⟨{ c0 with incarnation.ack_owed := ao }, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, Or.inl ⟨rfl, ?_⟩⟩)⟩
-      · rw [hstep, hhold, bind_ok]
-        exact limitStep_ok iR iM eR eM { c0 with incarnation.ack_owed := ao } hlim0
+    obtain ⟨_, _, _, _, hframe⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM
+      { c0 with incarnation.ack_owed := ao } final fin hhold
+    have hlimF : final.recv.next.val < seq.LIMIT.val := by rw [hframe]; exact hlim0
+    refine ⟨final, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, ?_⟩)⟩
+    · rw [hstep, hhold, bind_ok]
+      exact limitStep_ok iR iM eR eM final hlimF
+    rcases hcases with ⟨rfl, reason⟩ |
+      ⟨hlo, hhi, -, index, run, hidx, hget, hend, hbefore, ⟨hstart, rows, n, hn, hview, rfl⟩ |
+        ⟨hstart, mask, hrefresh, rfl⟩⟩
+    · refine Or.inl ⟨rfl, ?_⟩
       rcases reason with low | high | ⟨kept1, kept2⟩ | absent
       · left
         have low' : fin.val ≤ c0.recv.next.val := low
@@ -797,16 +825,19 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
             c0.recv_cold.early_fin.val < c0.recv.edge.val) := hnk0
         omega
       · right; right
-        intro k h hk hv
-        exact absent k h hk (UScalar.eq_of_val_eq (by rw [hv, hfinv]))
-    · refine ⟨{ c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-          early.len := n }, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, Or.inr ?_⟩)⟩
-      · rw [hstep, hhold, bind_ok]
-        exact limitStep_ok iR iM eR eM
-          { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-            early.len := n } hlim0
+        intro k h hk
+        rw [← hfinv]
+        exact absent k h hk
+    · have hlo' : c0.recv.next.val < fin.val := hlo
       have hhi' : fin.val < c0.recv.edge.val := hhi
-      exact ⟨fin, n, index, hfinv, rfl, hlo, by omega, hidx, hn, hend, hbefore⟩
+      refine Or.inr ⟨by omega, by omega, index, run, hidx, hget, by omega,
+        fun k h hk => by rw [← hfinv]; exact hbefore k h hk,
+        Or.inl ⟨by omega, fin, rows, n, hfinv, hn, hview, rfl⟩⟩
+    · have hlo' : c0.recv.next.val < fin.val := hlo
+      have hhi' : fin.val < c0.recv.edge.val := hhi
+      refine Or.inr ⟨by omega, by omega, index, run, hidx, hget, by omega,
+        fun k h hk => by rw [← hfinv]; exact hbefore k h hk,
+        Or.inr ⟨by omega, mask, hrefresh, rfl⟩⟩
 
 /-- **N1: what `arrive_text` leaves on the board for a FIN segment** (URG
 allowed, no SYN) on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that has
@@ -818,10 +849,7 @@ segment without its FIN leaves (`TcpLayerTopDataProcText`'s
   with RCV.NXT at `at`; the peer's FIN taken, the held runs cleared;
 * (B) whole at the receive edge: the FIN-free row, an ACK owed;
 * (C) not in order (`at` is not RCV.NXT of `c0`, or RCV.NXT is at the edge):
-  the FIN-free row (any ACK bit), unchanged since `at` is at or below RCV.NXT,
-  at or past the edge, or no held run ends at it; or the FIN kept at `at`,
-  above RCV.NXT and below the edge, the run table cut after the first held
-  run ending at it. -/
+  `FinHeldBoard`. -/
 theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
@@ -852,23 +880,8 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
             c0.recv.next.val = c.recv.edge.val) ∧
-          ∃ ao : Bool,
-            (c' = { c0 with incarnation.ack_owed := ao } ∧
-              (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c0.recv.next.val ∨
-                c.recv.edge.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∨
-                ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
-                  ((lwE.view c0.early.rows).val[k]'h).end.val ≠
-                    TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)) ∨
-            ∃ (fin : U64) (n index : Usize),
-              fin.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
-              c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
-                early.len := n } ∧
-              c0.recv.next.val < fin.val ∧ fin.val < c.recv.edge.val ∧
-              index.val < c0.early.len.val ∧ n.val = index.val + 1 ∧
-              (∀ h : index.val < (lwE.view c0.early.rows).length,
-                ((lwE.view c0.early.rows).val[index.val]'h).end = fin) ∧
-              ∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
-                ((lwE.view c0.early.rows).val[k]'h).end ≠ fin)) := by
+          FinHeldBoard iR iM eR eM lwE c0 c'
+            (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val)) := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
   obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)

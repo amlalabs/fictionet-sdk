@@ -463,7 +463,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     · split at hs3
       · -- A FIN not taken in order: hold_fin preserves the sender and receive cursor.
         obtain ⟨_, -, hs3⟩ := bind_ok_inv hs3
-        obtain ⟨_, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hs3
+        obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hs3
         exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by show s2.incarnation.recv.next.val ≤ _; omega⟩
       · rw [← ok_inj hs3]
         exact ⟨ps2.1, ps2.2.2.1, Or.inl ps2.2.1, by omega⟩

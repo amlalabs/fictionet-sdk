@@ -266,95 +266,246 @@ theorem refresh_cold_mask_eq {B E : Type}
   obtain ⟨mask, rfl⟩ := hmask
   exact ⟨mask, hd⟩
 
-private theorem hold_fin_scan (kept at_ : U64) (len : Usize) (rows : Slice assemble.Run) :
-    ∀ (fuel : Nat) (i : Usize) (result : U64 × Usize), len.val - i.val ≤ fuel →
-      arrive.Conn.hold_fin_loop kept len at_ rows i = ok result →
-      result = (kept, len) ∨
-        ∃ n index held, result = (at_, n) ∧ 0 < n.val ∧ n.val ≤ len.val ∧
-          n.val = index.val + 1 ∧ Slice.index_usize rows index = ok held ∧ held.end = at_ := by
+/-- `hold_fin`'s scan over the held runs of the row `c`, from index `i` (the
+translated loop takes the row's fields one by one). -/
+abbrev holdFinLoop {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (at_ : U64) (i : Usize) : Result (conn.Conn B E) :=
+  arrive.Conn.hold_fin_loop iR iM eR eM c.incarnation.state
+      c.incarnation.ack_owed c.incarnation.idle c.incarnation.resend
+      c.incarnation.keep_alive_owed c.incarnation.ts_recent
+      c.incarnation.cold_mask c.incarnation.has_rx_ack_window
+      c.incarnation.last_rx_ack_window c.incarnation.last_ack_sent
+      c.incarnation.last_send c.incarnation.ends
+      c.incarnation.tx_base_sum c.incarnation.tx_max_len
+      c.incarnation.agreed c.incarnation.timers c.incarnation.send
+      c.incarnation.recv.next c.incarnation.recv.edge
+      c.incarnation.recv.irs c.incarnation.recv.urgent
+      c.incarnation.recv.unacknowledged c.incarnation.recv.fin
+      c.incarnation.congestion c.incarnation.rtt
+      c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
+      c.incarnation.probes_unanswered c.incarnation.probe_answered
+      c.incarnation.last_heard c.incarnation.keep_alive_from
+      c.incarnation.outstanding_since c.incarnation.keep_alive_at
+      c.incarnation.user_timeout_at c.incarnation.soft_error
+      c.incarnation.retrans c.incarnation.karn c.incarnation.challenge
+      c.incarnation.ecn c.incarnation.send_cold
+      c.incarnation.recv_cold.consumed
+      c.incarnation.recv_cold.urgent_signaled
+      c.incarnation.recv_cold.early_last
+      c.incarnation.recv_cold.ts_recent_at
+      c.incarnation.recv_cold.sack_recent
+      c.incarnation.recv_cold.sack_recent_len
+      c.incarnation.recv_cold.early_fin c.incarnation.cc
+      c.incarnation.tw_at_far c.settings c.owes c.changed
+      c.now c.bound c.reset c.generation c.reports c.reopen
+      c.sacked c.send_buffer c.recv_buffer c.early at_ i
+
+/-- The scan's outcomes, by shape: the row unchanged; the FIN kept at `at_`
+with the run table rewritten and cut after the run that reaches it; or the
+runs from the first one reaching `at_` dropped, no FIN kept and the cold
+summary refreshed. -/
+private theorem hold_fin_loop_cases {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (at_ : U64) :
+    ∀ (fuel : Nat) (i : Usize) (c' : conn.Conn B E), c.early.len.val - i.val ≤ fuel →
+      holdFinLoop iR iM eR eM c at_ i = ok c' →
+      c' = c ∨
+        (∃ (rows : E) (n : Usize),
+          c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := rows,
+            early.len := n } ∧
+          0 < n.val ∧ n.val ≤ c.early.len.val) ∨
+        ∃ (n : Usize) (mask : U8),
+          conn.Conn.refresh_cold_mask iR iM eR eM
+            { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := n } = ok c' ∧
+          c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR,
+            early.len := n } ∧
+          n.val < c.early.len.val := by
   intro fuel
   induction fuel with
   | zero =>
-    intro i result remaining run
-    have done : ¬ i < len := fun h => by
-      have : i.val < len.val := h
+    intro i c' left run
+    have done : ¬ i < c.early.len := fun h => by
+      have : i.val < c.early.len.val := h
       omega
-    unfold arrive.Conn.hold_fin_loop at run
-    simp only [done, ↓reduceIte] at run
+    unfold holdFinLoop arrive.Conn.hold_fin_loop at run
+    rw [if_neg done] at run
     exact Or.inl (ok_inj run).symm
   | succ fuel ih =>
-    intro i result remaining run
-    unfold arrive.Conn.hold_fin_loop at run
-    split at run
-    · rename_i live
-      have below : i.val < len.val := live
-      obtain ⟨held, read, run⟩ := bind_ok_inv run
-      split at run
-      · rename_i endAt
+    intro i c' left run
+    unfold holdFinLoop arrive.Conn.hold_fin_loop at run
+    by_cases live : i < c.early.len
+    · rw [if_pos live] at run
+      have below : i.val < c.early.len.val := live
+      obtain ⟨_, -, run⟩ := bind_ok_inv run
+      obtain ⟨r, -, run⟩ := bind_ok_inv run
+      by_cases reach : r.end >= at_
+      · rw [if_pos reach] at run
+        by_cases starts : r.start < at_
+        · rw [if_pos starts] at run
+          obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
+          obtain ⟨⟨_, _⟩, -, run⟩ := bind_ok_inv run
+          obtain ⟨j, step, run⟩ := bind_ok_inv run
+          have next : j.val = i.val + 1 := add_ok_val step
+          exact Or.inr (Or.inl ⟨_, j, (ok_inj run).symm, by omega, by omega⟩)
+        · rw [if_neg starts] at run
+          have run' : conn.Conn.refresh_cold_mask iR iM eR eM
+              { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := i } = ok c' := run
+          obtain ⟨mask, refreshed⟩ := refresh_cold_mask_eq iR iM eR eM
+            { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := i }
+          have same := run'
+          rw [refreshed] at same
+          exact Or.inr (Or.inr ⟨i, mask, run', (ok_inj same).symm, below⟩)
+      · rw [if_neg reach] at run
         obtain ⟨j, step, run⟩ := bind_ok_inv run
         have next : j.val = i.val + 1 := add_ok_val step
-        exact Or.inr ⟨j, i, held, (ok_inj run).symm, by omega, by omega, by simpa using next,
-          read, endAt⟩
-      · obtain ⟨j, step, run⟩ := bind_ok_inv run
-        have next : j.val = i.val + 1 := add_ok_val step
-        exact ih j result (by omega) run
-    · exact Or.inl (ok_inj run).symm
+        exact ih j c' (by omega) run
+    · rw [if_neg live] at run
+      exact Or.inl (ok_inj run).symm
 
-/-- A retained FIN keeps the prefix ending at its backing run. An ignored
-FIN leaves the row unchanged. -/
+/-- The scan read exactly, from index `i` with every earlier active run
+ending below the FIN: the row unchanged when no active run reaches `at_`;
+else, at the first active run `run` reaching it, either that run starts
+below `at_` and is cut at it (the FIN kept, the later runs dropped), or it
+starts at or after `at_` and it and the later runs are dropped (no FIN kept,
+the cold summary refreshed). -/
+private theorem hold_fin_loop_exact {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (at_ : U64)
+    (fits : c.early.len.val ≤ (lwE.view c.early.rows).length) :
+    ∀ (fuel : Nat) (i : Usize), c.early.len.val - i.val ≤ fuel →
+      (∀ k (h : k < (lwE.view c.early.rows).length), k < i.val →
+        ((lwE.view c.early.rows).val[k]'h).end.val < at_.val) →
+      ∃ c', holdFinLoop iR iM eR eM c at_ i = ok c' ∧
+        ((c' = c ∧ ∀ k (h : k < (lwE.view c.early.rows).length), k < c.early.len.val →
+            ((lwE.view c.early.rows).val[k]'h).end.val < at_.val) ∨
+          ∃ (index : Usize) (run : assemble.Run),
+            index.val < c.early.len.val ∧ (lwE.view c.early.rows).val[index.val]? = some run ∧
+            at_.val ≤ run.end.val ∧
+            (∀ k (h : k < (lwE.view c.early.rows).length), k < index.val →
+              ((lwE.view c.early.rows).val[k]'h).end.val < at_.val) ∧
+            ((run.start.val < at_.val ∧ ∃ (rows : E) (n : Usize), n.val = index.val + 1 ∧
+                (lwE.view rows).val =
+                  (lwE.view c.early.rows).val.set index.val { run with «end» := at_ } ∧
+                c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := rows,
+                  early.len := n }) ∨
+              (at_.val ≤ run.start.val ∧ ∃ mask : U8,
+                conn.Conn.refresh_cold_mask iR iM eR eM
+                  { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := index } =
+                    ok c' ∧
+                c' = { c with incarnation.cold_mask := mask,
+                  incarnation.recv_cold.early_fin := seq.FAR, early.len := index }))) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro i left before
+    have done : ¬ i < c.early.len := fun h => by
+      have : i.val < c.early.len.val := h
+      omega
+    refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
+    unfold holdFinLoop arrive.Conn.hold_fin_loop
+    rw [if_neg done]
+    try rfl
+  | succ fuel ih =>
+    intro i left before
+    by_cases live : i < c.early.len
+    · have below : i.val < c.early.len.val := live
+      obtain ⟨r, hr, selected⟩ := ok_of_spec
+        (Slice.index_usize_spec (lwE.view c.early.rows) i (by omega))
+      have hget : (lwE.view c.early.rows).val[i.val]? = some r := by
+        rw [selected]
+        exact List.getElem?_eq_getElem _
+      have bound := c.early.len.hBounds
+      have one : (1#usize : Usize).val = 1 := rfl
+      obtain ⟨j, step, index⟩ := ok_of_spec
+        (UScalar.add_spec (x := i) (y := 1#usize) (by
+          rw [UScalar.max_def]
+          omega))
+      by_cases reach : r.end >= at_
+      · have reach' : at_.val ≤ r.end.val := reach
+        by_cases starts : r.start < at_
+        · have starts' : r.start.val < at_.val := starts
+          obtain ⟨back, hmut, hback⟩ := lwE.as_mut c.early.rows
+          refine ⟨{ c with incarnation.recv_cold.early_fin := at_,
+              early.rows := back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }),
+              early.len := j }, ?_,
+            Or.inr ⟨i, r, below, hget, reach', before, Or.inl ⟨starts',
+              back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }), j, index, ?_, rfl⟩⟩⟩
+          · unfold holdFinLoop arrive.Conn.hold_fin_loop
+            simp only [live, reach, starts, ↓reduceIte, lwE.as_ref, bind_ok, hr, hmut,
+              Slice.index_mut_usize, step]
+            try rfl
+          · rw [hback _ (Slice.set_length _ _ _), Slice.set_val_eq]
+        · have starts' : at_.val ≤ r.start.val := by
+            have : ¬ r.start.val < at_.val := starts
+            omega
+          obtain ⟨mask, refreshed⟩ := refresh_cold_mask_eq iR iM eR eM
+            { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := i }
+          refine ⟨_, ?_, Or.inr ⟨i, r, below, hget, reach', before, Or.inr ⟨starts', mask,
+            refreshed, rfl⟩⟩⟩
+          unfold holdFinLoop arrive.Conn.hold_fin_loop
+          simp only [live, reach, starts, ↓reduceIte, lwE.as_ref, bind_ok, hr]
+          exact refreshed
+      · have short : r.end.val < at_.val := by
+          have : ¬ at_.val ≤ r.end.val := reach
+          omega
+        obtain ⟨c', run, cases⟩ := ih j (by omega) (by
+          intro k h hk
+          by_cases earlier : k < i.val
+          · exact before k h earlier
+          · have same : k = i.val := by omega
+            subst same
+            rw [← selected]
+            exact short)
+        refine ⟨c', ?_, cases⟩
+        unfold holdFinLoop arrive.Conn.hold_fin_loop
+        simp only [live, reach, ↓reduceIte, lwE.as_ref, bind_ok, hr, step]
+        exact run
+    · have done : ¬ i.val < c.early.len.val := live
+      refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
+      unfold holdFinLoop arrive.Conn.hold_fin_loop
+      rw [if_neg live]
+      try rfl
+
+/-- `hold_fin`'s outcomes, by shape: the row unchanged; the FIN kept at `at_`
+with the run table rewritten and cut to `n` runs; or held runs dropped down
+to `n`, no FIN kept and the cold summary refreshed. -/
 theorem hold_fin_cases {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (at_ : U64)
     (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
-    c' = c ∨ ∃ n : Usize,
-      c' = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
-        0 < n.val ∧ n.val ≤ c.early.len.val := by
+    c' = c ∨
+      (∃ (rows : E) (n : Usize),
+        c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := rows,
+          early.len := n } ∧
+        0 < n.val ∧ n.val ≤ c.early.len.val) ∨
+      ∃ (n : Usize) (mask : U8),
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := n } = ok c' ∧
+        c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR,
+          early.len := n } ∧
+        n.val < c.early.len.val := by
   unfold arrive.Conn.hold_fin at run
   split at run
   · exact Or.inl (ok_inj run).symm
-  · obtain ⟨rows, _, run⟩ := bind_ok_inv run
-    obtain ⟨result, scan, run⟩ := bind_ok_inv run
-    rcases hold_fin_scan _ _ _ rows _ _ result (Nat.le_refl _) scan with same | kept
-    · rw [same] at run
-      exact Or.inl (ok_inj run).symm
-    · obtain ⟨n, _, _, actual, positive, within, _⟩ := kept
-      rw [actual] at run
-      exact Or.inr ⟨n, (ok_inj run).symm, positive, within⟩
+  · exact hold_fin_loop_cases iR iM eR eM c at_ c.early.len.val 0#usize c' (Nat.sub_le _ _) run
 
 theorem hold_fin_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (at_ : U64)
     (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
-    ∃ rc len, c' = { c with incarnation.recv_cold := rc, early.len := len } := by
-  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨n, rfl, _, _⟩
-  · exact ⟨_, _, rfl⟩
-  · exact ⟨_, n, rfl⟩
-
-
-/-- A successful store either keeps the original row or retains the exact
-prefix ending at the native run whose right endpoint is the FIN. -/
-theorem hold_fin_reads_backing_run {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwE : PoolProofs.Lawful eR eM) {c final : conn.Conn B E} {at_ : U64}
-    (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok final) :
-    final = c ∨ ∃ n index held,
-      final = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
-      n.val ≤ c.early.len.val ∧ n.val = index.val + 1 ∧
-      Slice.index_usize (lwE.view c.early.rows) index = ok held ∧ held.end = at_ := by
-  unfold arrive.Conn.hold_fin at run
-  split at run
-  · exact Or.inl (ok_inj run).symm
-  · rw [lwE.as_ref, bind_ok] at run
-    obtain ⟨result, scan, run⟩ := bind_ok_inv run
-    rcases hold_fin_scan _ _ _ _ _ _ result (Nat.le_refl _) scan with same | stored
-    · rw [same] at run
-      exact Or.inl (ok_inj run).symm
-    · obtain ⟨n, index, held, same, _, within, retained, read, endAt⟩ := stored
-      rw [same] at run
-      exact Or.inr ⟨n, index, held, (ok_inj run).symm, within, retained, read, endAt⟩
+    ∃ mask rc rows len, c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold := rc,
+      early.rows := rows, early.len := len } := by
+  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨rows, n, rfl, _, _⟩ |
+    ⟨n, mask, -, rfl, _⟩
+  · exact ⟨_, _, _, _, rfl⟩
+  · exact ⟨_, _, rows, n, rfl⟩
+  · exact ⟨mask, _, _, n, rfl⟩
 
 /-- Receiving a FIN at or after the active marker leaves the earlier marker
 and its run table in place. -/
@@ -369,10 +520,10 @@ theorem hold_fin_keeps_earlier {B E : Type}
   change (c.incarnation.recv_cold.early_fin ≤ at_) at earlier
   simp [pending, earlier]
 
-#print axioms hold_fin_reads_backing_run
 #print axioms hold_fin_keeps_earlier
 
-/-- The stored-FIN scan only indexes the active early-run entries. -/
+/-- `hold_fin` succeeds whenever the run table's length fits its storage,
+and keeps the state. -/
 theorem hold_fin_returns {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -382,110 +533,18 @@ theorem hold_fin_returns {B E : Type}
   unfold arrive.Conn.hold_fin
   split
   · exact ⟨_, rfl, rfl⟩
-  · rw [lwE.as_ref, bind_ok]
-    have scan : ∀ fuel : Nat, ∀ i : Usize, c.early.len.val - i.val ≤ fuel →
-        ∃ mark, arrive.Conn.hold_fin_loop c.incarnation.recv_cold.early_fin c.early.len at_
-          (lwE.view c.early.rows) i = ok mark := by
-      intro fuel
-      induction fuel with
-      | zero =>
-        intro i left
-        unfold arrive.Conn.hold_fin_loop
-        have done : ¬ i < c.early.len := fun h => by
-          have below : i.val < c.early.len.val := h
-          omega
-        simp only [done, ↓reduceIte]
-        exact ⟨_, rfl⟩
-      | succ fuel ih =>
-        intro i left
-        unfold arrive.Conn.hold_fin_loop
-        split
-        · rename_i live
-          have below : i.val < c.early.len.val := live
-          obtain ⟨r, run, _⟩ := ok_of_spec
-            (Slice.index_usize_spec (lwE.view c.early.rows) i (by omega))
-          rw [run, bind_ok]
-          have bound := c.early.len.hBounds
-          obtain ⟨j, step, index⟩ := ok_of_spec
-            (UScalar.add_spec (x := i) (y := 1#usize) (by
-              rw [UScalar.max_def]
-              have one : (1#usize : Usize).val = 1 := rfl
-              omega))
-          split
-          · rw [step, bind_ok]
-            exact ⟨_, rfl⟩
-          · rw [step, bind_ok]
-            apply ih j
-            have one : (1#usize : Usize).val = 1 := rfl
-            omega
-        · exact ⟨_, rfl⟩
-    obtain ⟨⟨mark, len⟩, run⟩ := scan _ 0#usize (Nat.le_refl _)
-    rw [run, bind_ok]
-    exact ⟨_, rfl, rfl⟩
+  · obtain ⟨c', run, cases⟩ := hold_fin_loop_exact bR bM lwE c at_ fits c.early.len.val 0#usize
+      (Nat.sub_le _ _) (fun k _ hk => by have zero : (0#usize : Usize).val = 0 := rfl; omega)
+    refine ⟨c', run, ?_⟩
+    rcases cases with ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩ <;> rfl
 
-/-- The stored-FIN scan read exactly: it stops at the first active run that
-ends at the FIN, or reaches the table's length when none does. -/
-private theorem hold_fin_scan_exact (kept at_ : U64) (len : Usize) (rows : Slice assemble.Run)
-    (fits : len.val ≤ rows.length) :
-    ∀ (fuel : Nat) (i : Usize), len.val - i.val ≤ fuel →
-      (∀ k (h : k < rows.length), k < i.val → (rows.val[k]'h).end ≠ at_) →
-      ∃ result, arrive.Conn.hold_fin_loop kept len at_ rows i = ok result ∧
-        ((result = (kept, len) ∧
-            ∀ k (h : k < rows.length), k < len.val → (rows.val[k]'h).end ≠ at_) ∨
-          ∃ n index : Usize, result = (at_, n) ∧ index.val < len.val ∧ n.val = index.val + 1 ∧
-            (∀ h : index.val < rows.length, (rows.val[index.val]'h).end = at_) ∧
-            ∀ k (h : k < rows.length), k < index.val → (rows.val[k]'h).end ≠ at_) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro i left before
-    have done : ¬ i < len := fun h => by
-      have below : i.val < len.val := h
-      omega
-    unfold arrive.Conn.hold_fin_loop
-    simp only [done, ↓reduceIte]
-    exact ⟨_, rfl, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
-  | succ fuel ih =>
-    intro i left before
-    unfold arrive.Conn.hold_fin_loop
-    by_cases live : i < len
-    · have below : i.val < len.val := live
-      simp only [live, ↓reduceIte]
-      obtain ⟨r, run, selected⟩ := ok_of_spec
-        (Slice.index_usize_spec rows i (by omega))
-      rw [run, bind_ok]
-      have bound := len.hBounds
-      obtain ⟨j, step, index⟩ := ok_of_spec
-        (UScalar.add_spec (x := i) (y := 1#usize) (by
-          rw [UScalar.max_def]
-          have one : (1#usize : Usize).val = 1 := rfl
-          omega))
-      have one : (1#usize : Usize).val = 1 := rfl
-      by_cases endAt : r.end = at_
-      · simp only [endAt, ↓reduceIte]
-        rw [step, bind_ok]
-        exact ⟨_, rfl, Or.inr ⟨j, i, rfl, below, by omega,
-          fun h => by rw [← endAt, selected], before⟩⟩
-      · simp only [endAt, ↓reduceIte]
-        rw [step, bind_ok]
-        apply ih j (by omega)
-        intro k h hk
-        by_cases earlier : k < i.val
-        · exact before k h earlier
-        · have same : k = i.val := by omega
-          subst same
-          intro hend
-          apply endAt
-          rw [selected]
-          exact hend
-    · simp only [live, ↓reduceIte]
-      have done : ¬ i.val < len.val := live
-      exact ⟨_, rfl, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
-
-/-- **`hold_fin` read exactly.** A FIN at `at_` is kept (its place recorded,
-the run table cut after the first active run ending at it) exactly when it
-lies above RCV.NXT and below the window's edge, no kept FIN lies at or
-before it, and an active run ends at it; otherwise the row is unchanged. -/
+/-- **`hold_fin` read exactly.** A FIN at `at_` at or below RCV.NXT, at or past
+the window's edge, at or after a kept FIN, or past every active held run
+leaves the row unchanged. Otherwise, at the first active run `run` that
+reaches `at_` (every earlier one ends below it): when `run` starts below
+`at_`, it is cut at `at_`, the later runs dropped and the FIN kept at `at_`;
+when it starts at or after `at_`, it and the later runs are dropped, no FIN
+is kept (`FAR`) and the cold summary is refreshed. -/
 theorem hold_fin_exact {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -497,17 +556,26 @@ theorem hold_fin_exact {B E : Type}
             (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
               c.incarnation.recv_cold.early_fin.val ≤ at_.val) ∨
             ∀ k (h : k < (lwE.view c.early.rows).length), k < c.early.len.val →
-              ((lwE.view c.early.rows).val[k]'h).end ≠ at_)) ∨
-        ∃ n index : Usize,
-          final = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
-          c.incarnation.recv.next.val < at_.val ∧ at_.val < c.incarnation.recv.edge.val ∧
+              ((lwE.view c.early.rows).val[k]'h).end.val < at_.val)) ∨
+        (c.incarnation.recv.next.val < at_.val ∧ at_.val < c.incarnation.recv.edge.val ∧
           ¬ (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
               c.incarnation.recv_cold.early_fin.val ≤ at_.val) ∧
-          index.val < c.early.len.val ∧ n.val = index.val + 1 ∧
-          (∀ h : index.val < (lwE.view c.early.rows).length,
-            ((lwE.view c.early.rows).val[index.val]'h).end = at_) ∧
-          ∀ k (h : k < (lwE.view c.early.rows).length), k < index.val →
-            ((lwE.view c.early.rows).val[k]'h).end ≠ at_) := by
+          ∃ (index : Usize) (run : assemble.Run),
+            index.val < c.early.len.val ∧ (lwE.view c.early.rows).val[index.val]? = some run ∧
+            at_.val ≤ run.end.val ∧
+            (∀ k (h : k < (lwE.view c.early.rows).length), k < index.val →
+              ((lwE.view c.early.rows).val[k]'h).end.val < at_.val) ∧
+            ((run.start.val < at_.val ∧ ∃ (rows : E) (n : Usize), n.val = index.val + 1 ∧
+                (lwE.view rows).val =
+                  (lwE.view c.early.rows).val.set index.val { run with «end» := at_ } ∧
+                final = { c with incarnation.recv_cold.early_fin := at_, early.rows := rows,
+                  early.len := n }) ∨
+              (at_.val ≤ run.start.val ∧ ∃ mask : U8,
+                conn.Conn.refresh_cold_mask iR iM eR eM
+                  { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := index } =
+                    ok final ∧
+                final = { c with incarnation.cold_mask := mask,
+                  incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))) := by
   obtain ⟨final, run, _⟩ := hold_fin_returns iR iM lwE c at_ fits
   refine ⟨final, run, ?_⟩
   unfold arrive.Conn.hold_fin at run
@@ -532,21 +600,18 @@ theorem hold_fin_exact {B E : Type}
       omega
     have notKept' : ¬ (c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val ∧
         c.incarnation.recv_cold.early_fin.val ≤ at_.val) := fun ⟨a, b⟩ => notKept ⟨a, b⟩
-    rw [lwE.as_ref, bind_ok] at run
-    obtain ⟨result, scan, run⟩ := bind_ok_inv run
-    obtain ⟨result', scan', cases⟩ := hold_fin_scan_exact c.incarnation.recv_cold.early_fin at_
-      c.early.len (lwE.view c.early.rows) fits c.early.len.val 0#usize (Nat.sub_le _ _)
-      (fun k _ hk => by have zero : (0#usize : Usize).val = 0 := rfl; omega)
-    rw [scan'] at scan
-    obtain rfl := ok_inj scan
-    rcases cases with ⟨same, absent⟩ | ⟨n, index, same, below, succ, endAt, before⟩
-    · rw [same] at run
-      left
-      exact ⟨(ok_inj run).symm, Or.inr (Or.inr (Or.inr absent))⟩
-    · rw [same] at run
-      right
-      exact ⟨n, index, (ok_inj run).symm, low', high', notKept', below, succ, endAt, before⟩
+    obtain ⟨c', run', cases⟩ := hold_fin_loop_exact iR iM lwE c at_ fits c.early.len.val 0#usize
+      (Nat.sub_le _ _) (fun k _ hk => by have zero : (0#usize : Usize).val = 0 := rfl; omega)
+    have run'' : holdFinLoop iR iM eR eM c at_ 0#usize = ok final := run
+    rw [run'] at run''
+    obtain rfl := ok_inj run''
+    rcases cases with ⟨same, absent⟩ | scanned
+    · exact Or.inl ⟨same, Or.inr (Or.inr (Or.inr absent))⟩
+    · exact Or.inr ⟨low', high', notKept', scanned⟩
 
+#print axioms hold_fin_cases
+#print axioms hold_fin_frame
+#print axioms hold_fin_returns
 #print axioms hold_fin_exact
 
 /-- A successful cold-mask refresh changes only its summary byte. -/
