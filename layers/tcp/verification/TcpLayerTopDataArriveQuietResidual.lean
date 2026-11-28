@@ -3730,9 +3730,10 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
     unfold eceBlock ecnOn
     rw [hon, ece_bit, ← hfl]
     simp [hece]
-  refine adv_ecn_sync_row hm hft hest hestL hact hsyn env.snd_una
+  refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
+    (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
-    (by rw [tagr, agr2]) (vst.trans est2) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
+    (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
     ?_ hoff ?_ ?_ ?_ ?_ (by rw [hlog]; exact hrto') ?_
   · rw [tc4, hcex, hfl, wecn]
