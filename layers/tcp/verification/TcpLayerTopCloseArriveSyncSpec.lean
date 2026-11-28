@@ -430,9 +430,12 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
 /-- The stall clock is unchanged until the local SYN has been acknowledged. -/
 theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
     (unacked : c.send.una.val ≤ c.send.iss.val) :
-    alive.Conn.zwp_acked iR iM eR eM c = ok c := by
+    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c with incarnation.cold_mask := cm } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with incarnation.cold_mask := cm } := by
   unfold alive.Conn.zwp_acked
-  exact if_pos (show c.send.una ≤ c.send.iss from unacked)
+  rw [if_pos (show c.send.una ≤ c.send.iss from unacked)]
+  exact refresh_cold_mask_spec iR iM eR eM c
 
 /-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
 theorem zwp_acked_spec (c : conn.Conn B E)
@@ -477,12 +480,13 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       (d.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       d.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
-      (ColdMaskSound c → ColdMaskSound d) := by
+      ColdMaskSound d := by
   by_cases acked : c.send.iss.val < c.send.una.val
   · obtain ⟨cm, run, deferred, sound⟩ := zwp_acked_spec iR iM eR eM c acked
-    exact ⟨_, run, rfl, deferred, rfl, fun _ => sound⟩
-  · exact ⟨c, zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked),
-      rfl, rfl, rfl, id⟩
+    exact ⟨_, run, rfl, deferred, rfl, sound⟩
+  · obtain ⟨cm, run, deferred, sound⟩ :=
+      zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked)
+    exact ⟨_, run, rfl, deferred, rfl, sound⟩
 
 /-- Total spec for 2H `arrive.Conn.reset` in any non-`SynReceived` state. -/
 theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :

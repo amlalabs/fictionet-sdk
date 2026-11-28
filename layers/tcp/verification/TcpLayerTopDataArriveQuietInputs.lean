@@ -1192,7 +1192,7 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       c'.probe_answered = .Yes := by
     intro hw0 hps0
     rw [t_pa]
-    exact hzero2 rfl (by rw [← t_send]; exact hw0) hps0
+    exact hzero2 rfl (by rw [← t_send]; exact hiu') (by rw [← t_send]; exact hw0) hps0
   have hzwp := TcpLayerTopDataGeneralGoProcProbe.zwp_of_probeSync hreads.probe_sync hft
     hans' hzero' hwnd
   have hack_x : x.seg.header.flags.ack = true := by

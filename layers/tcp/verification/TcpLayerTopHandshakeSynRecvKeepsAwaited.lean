@@ -305,7 +305,7 @@ theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM
     Kc d = Kc x := by
   unfold alive.Conn.zwp_acked at h
   split at h
-  · rw [← ok_inj h]
+  · exact refresh_cold_mask_kc iR iM eR eM _ d h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     exact (refresh_cold_mask_kc iR iM eR eM _ d h :)
 

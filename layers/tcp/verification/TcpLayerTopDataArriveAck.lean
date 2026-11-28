@@ -366,7 +366,7 @@ theorem alive_zwp_acked_spec {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
-      (ColdMaskSound c → ColdMaskSound c') :=
+      ColdMaskSound c' :=
   TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec bR bM eR eM c
 
 theorem alive_heard_spec {B E : Type}
