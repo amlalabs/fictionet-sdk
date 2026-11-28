@@ -453,6 +453,44 @@ theorem tx_tsval_spec (c : conn.Conn B E) :
   have h1 : c.send_cold.ts_offset.val < 2 ^ 32 := c.send_cold.ts_offset.hBounds
   omega
 
+/-- A connection's timestamp clock, reduced to the wire width. -/
+def txTimestampValue (c : conn.Conn B E) : U32 :=
+  let time := UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val
+  UScalar.ofNatCore time.toNat (by
+    rw [UScalarTy.U32_numBits_eq]
+    exact time.toNat_lt)
+
+theorem tx_tsval_value (c : conn.Conn B E) :
+    conn.Conn.tx_tsval iR iM eR eM c = ok (txTimestampValue c) := by
+  obtain ⟨tv, htv, hclock⟩ := tx_tsval_spec iR iM eR eM c
+  have hval := congrArg UInt32.toNat hclock
+  rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (show tv.val < 4294967296 from tv.hBounds)] at hval
+  have same : tv = txTimestampValue c := by
+    apply UScalar.eq_of_val_eq
+    simpa only [txTimestampValue, UScalar.ofNatCore_val_eq] using hval
+  rw [htv, same]
+
+/-- The clock value in a reset from a row using Timestamps. -/
+def negotiatedResetTimestampValue (c : conn.Conn B E) : U32 :=
+  match c.incarnation.agreed.stamps with
+  | .Off => 0#u32
+  | .On => txTimestampValue c
+
+theorem reset_tsval_spec (c : conn.Conn B E) :
+    conn.Conn.reset_tsval iR iM eR eM c = ok (negotiatedResetTimestampValue c) := by
+  have same (s : conn.Stamps) (h : c.incarnation.agreed.stamps = s) :
+      { c with incarnation.agreed.stamps := s } = c := by rw [← h]
+  unfold conn.Conn.reset_tsval negotiatedResetTimestampValue
+  cases h : c.incarnation.agreed.stamps
+  · simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  · simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, same _ h, tx_tsval_value]
+
+/-- Resets outside a connection use zero. -/
+def resetTimestampValue (c : conn.Conn B E) : U32 :=
+  match c.incarnation.state with
+  | .Closed | .Listen => 0#u32
+  | _ => negotiatedResetTimestampValue c
+
 /-- `Conn::abort` (RFC 9293 section 3.10.5), in every state. In CLOSED it is
 refused with "connection does not exist" and changes nothing. Elsewhere the row is CLOSED (`close_row`), its send and
 receive buffers and early runs flushed, and in the states of `AbortSends` the

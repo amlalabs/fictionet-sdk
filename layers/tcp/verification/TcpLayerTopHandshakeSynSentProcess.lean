@@ -403,6 +403,20 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
     12 < row.send_cold.path_mss.val
 
+/-- The selected SYN-SENT row still has Timestamps disabled. -/
+theorem synSent_stamps_off {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    {at_ : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent) :
+    row.agreed.stamps = .Off := by
+  obtain ⟨cs, _, rows, _, _, records⟩ := H.witness_records
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, _, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  exact (((records at_ row slot).last inc last).2.1.syn_sent state).stamps_off
+
 /-! ## The split -/
 
 /-- The leaves' `controls` premise from the one decoded segment: every
@@ -497,6 +511,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
           (pathRoom rel selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
+          (synSent_stamps_off H selected state)
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
         Nat.le_antisymm rel.clock_inv.owed_len_le (Nat.le_of_not_gt room)
       exact arrive_synSent_zeroMss_full rel prepare addresses network datagram decode unicast syns
@@ -677,7 +692,8 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
     { tickInputs := tickInputs
       prepareAfter := prepareAfter
       processOwedPos := afterTick.processOwedPos
-      processTakenEmptyQueue := afterTick.processTakenEmptyQueue }
+      processTakenEmptyQueue := afterTick.processTakenEmptyQueue
+      stampsOff := synSent_stamps_off H }
   have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast

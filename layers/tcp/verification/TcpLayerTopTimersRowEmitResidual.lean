@@ -94,7 +94,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
   emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
   rowSackCong_after_emit RowEmitStepResidual RowEmitResidual rowEmitInputs_of_residual
-  timer_row_emit_of_residual recordsInv_after_emit)
+  timer_row_emit_of_residual)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -8124,10 +8124,16 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
-    RecordsInv laws s'' cs' :=
-  recordsInv_after_emit H hold hcore hpost.path_mss_eq
-    (congrArg congestion.Congestion.mss hpost.congestion_eq)
-    hrec_new hrd_new (reopenKept_after_emit hcore hpost)
+    RecordsInv laws s'' cs' := by
+  have last : (cs (slotRecordId at_ row)).getLast? = some inc := by
+    rw [H.cs_nm]; simp
+  obtain ⟨recovery, reads, path, sack⟩ := (hold at_ row H.slot).last inc last
+  exact recordsInv_after H hold
+    ⟨hrec_new recovery, hrd_new reads,
+      rowPathCong_after_emit path hcore hpost.path_mss_eq
+        (congrArg congestion.Congestion.mss hpost.congestion_eq),
+      rowSackCong_after_emit sack hcore⟩
+    (reopenKept_after_emit hcore hpost)
 
 end ValidSentAndMinimalResidual
 

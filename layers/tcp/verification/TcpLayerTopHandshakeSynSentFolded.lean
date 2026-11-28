@@ -134,7 +134,8 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome) :
+      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -423,6 +424,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
+        stampsOff
     have endMatch : ends = row.ends :=
       TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
         sourceEq.symm destEq.symm))
@@ -498,7 +500,10 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       matched.no_pending_obl phaseStarted flightBound matched.path_room
       (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
         netSwap, TcpSegmentRfc.netOf]) rfl
-      challenge receive rfl ackTrue notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+      challenge receive rfl ackTrue
+      (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+        (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
+      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl pendingAtUna noPending
@@ -506,7 +511,10 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
-      rfl ackTrue notCrossing clock.symm reading ports returnRoute dispatch challenge receive
+      rfl ackTrue
+      (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+        (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
+      notCrossing clock.symm reading ports returnRoute dispatch challenge receive
       (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
       older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
       (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])
@@ -847,7 +855,9 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (remainder : SynSentRemainder mem laws config key s l h now) :
+    (remainder : SynSentRemainder mem laws config key s l h now)
+    (stampsOff : ∀ {at_ : Usize} {row : conn.Conn Bf Rn},
+      SlotSome mem s at_ row → row.state = .SynSent → row.agreed.stamps = .Off) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -886,7 +896,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
         syns, ignore, find, selected, rfl⟩
     obtain ⟨action, outcome⟩ := quiet.2.2
-    refine arrive_synSent_quiet (outcome := action) rel target state quiet.1 quiet.2.1 ?_
+    refine arrive_synSent_quiet (outcome := action) rel target state quiet.1 quiet.2.1 ?_ (stampsOff selected state)
     intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
     have sameDatagram : dg' = dg := by cases transport; rfl
     subst dg'
