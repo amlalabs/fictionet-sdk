@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralGoAdvCongRecovery
+import TcpLayerTopTimersTickRtoOk
 
 /-! # The SACK entry on an advancing ACK (`TcpLayerTopDataGeneralGoAdvCongEntry`)
 
@@ -271,7 +272,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
   · have hgt : c.congestion.recover.val < ack.val := by
       by_contra h
       exact hnp ⟨hf, by omega⟩
-    obtain ⟨ece, x, d, -, full, xuna, xmax, -, -, tail, branch⟩ :=
+    obtain ⟨ece, x, d, -, full, -, xuna, xmax, -, -, tail, branch⟩ :=
       adv_ack_fast_cases lwE hsacked hlim hwfc hest hiu hgo hlift hadv hle hf hcms (hsum hf)
     obtain ⟨f1, f2, f3, f4, f5, -, -, f8, f9, -⟩ := full hgt
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ :=
@@ -622,7 +623,7 @@ theorem adv_cong_sync_entry
     rw [hlossE]
     intro ep hep
     obtain rfl := Option.some.inj hep
-    refine ⟨?_, ?_, ?_, ?_, hbudget, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, hbudget, ?_, ?_⟩
     · show (sndState inc.agreed (proj pre)).nxt = _
       rw [hnxtP, hrecover]
       congr 1
@@ -632,9 +633,8 @@ theorem adv_cong_sync_entry
       exact TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hlt) (by omega)
     · rw [hrecover]; omega
     · rw [hrecover, hmax]; omega
-    · rw [hsent]; exact Nat.zero_le _
     · intro hpos; omega
-    · intro i s n _ hget _ hle _
+    · intro i s n _ hget _ hle _ _
       exfalso
       obtain ⟨hi', -⟩ := sent_index_before hRS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hle
@@ -918,6 +918,19 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms adv_cong_sync_slice_entry
 
+end EntryCongSlice
+
+section HostCongSlice
+
+open TcpProtoSpec
+open TcpLayerTopFrame (Fld)
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerSackInv (RunsInv)
+open TcpLayerTopDataHostBurst TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+
 /-- `cong_sync` of the processed row on the ESTABLISHED, accepted, pre-FIN
 slice whose ACK advances SND.UNA to `ack`, in fast recovery or not, with or
 without a previous loss window, for either controller and either ECN
@@ -926,29 +939,35 @@ not (`advEntered`, RFC 6675 section 5): without the entry the record's
 reaction is the congestion record of the row's values
 (`adv_cong_sync_slice_cc`, `adv_cong_sync_slice_ece`,
 `adv_cong_sync_slice_fast`), with it `entryReaction`
-(`adv_cong_sync_slice_entry`). Named inputs: in fast recovery `hsent` (a
-partial ACK keeps the round's send count) and `hsaved` (the saved loss
-flight's bound); on the entry `hbudget` and `hfresh`. -/
-theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+(`adv_cong_sync_slice_entry`). In fast recovery the saved loss flight's bound
+is read from the record's valid log (`valid`, `saved_flight_from_log`); the
+round's send count after a partial ACK is the native one, kept or ended.
+Named inputs: on the entry `hbudget` and `hfresh`. -/
+theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv_buffer)
-    (hruns : RunsInv lwE c.early c.recv.next.val
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (hwf : RingWf (bufLaw laws) c.recv_buffer)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length -
+          c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
@@ -957,9 +976,6 @@ theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hact : x.d.action = .process)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
-    (hsent : c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val →
-      c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
-    (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
     (hbudget : advEntered c c2 ack → c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
         (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
@@ -968,33 +984,43 @@ theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
         [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
     (¬ advEntered c c2 ack →
-      Fld.cong_sync.holds lwB lwE l' nm' c'
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
           [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
             c'.congestion.mss.val⟩])))) ∧
     (advEntered c c2 ack →
-      Fld.cong_sync.holds lwB lwE l' nm' c'
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
           entryReaction c' t reduced)))) := by
-  refine ⟨fun hno => ?_, fun hent => adv_cong_sync_slice_entry lwB lwE env hm hwf hruns hroom
-    hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift
-    hadv huna' hent hsaved (hbudget hent) (hfresh hent)⟩
+  have hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821 := by
+    intro hF
+    have hft : HasFourTuple c.state := by rw [hest]; trivial
+    have hestL : established inc.agreed inc.proto = true := by
+      have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
+        have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
+        rw [hss.2.2.2.1]; exact decide_eq_true hiu
+      unfold established; rw [env.peer_syn, hsynA]; rfl
+    exact TcpLayerTopTimersTickRtoOk.saved_flight_from_log hm valid hft hestL hF
+  refine ⟨fun hno => ?_, fun hent => adv_cong_sync_slice_entry (bufLaw laws) (runsLaw laws) env hm
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu
+    hact hlift hadv huna' hent hsaved (hbudget hent) (hfresh hent)⟩
   have quiet : c2.congestion.recovery = .Fast →
       c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val := by
     intro h2
     by_contra hn
     exact hno ⟨h2, hn⟩
   by_cases hF : c.congestion.recovery = .Fast
-  · exact adv_cong_sync_slice_fast lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF
-      (fun h => (quiet h).2) (hsent hF) (hsaved hF)
+  · exact adv_cong_sync_slice_fast (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hF (fun h => (quiet h).2) (hsaved hF)
   have quiet' : c2.congestion.recovery ≠ .Fast := fun h => hF (quiet h).1
   by_cases hE : c.agreed.ecn = .On ∧ x.seg.header.flags.ece = true
-  · exact adv_cong_sync_slice_ece lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF hE.1 hE.2
-      quiet'
-  · refine adv_cong_sync_slice_cc lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack
-      hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna' hF ?_ quiet'
+  · exact adv_cong_sync_slice_ece (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hF hE.1 hE.2 quiet'
+  · refine adv_cong_sync_slice_cc (bufLaw laws) (runsLaw laws) env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv huna'
+      hF ?_ quiet'
     cases hk : c.agreed.ecn
     · exact Or.inl rfl
     · right
@@ -1004,6 +1030,6 @@ theorem adv_cong_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
 
 #print axioms adv_cong_sync_slice_any
 
-end EntryCongSlice
+end HostCongSlice
 
 end TcpLayerTopDataGeneralGoAdvCongCc
