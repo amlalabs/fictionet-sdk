@@ -3964,6 +3964,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   · simpa only [cwrRead, ecn] using cwr
   · simpa only [cwrRead, ectEver, tx, ecn] using pending
   · intro notTimeWait
+    dsimp only
     intro i x m received process marked markable notReduced c currentRecord small noExpiry
     rw [state] at notTimeWait
     rw [agreement] at notReduced ⊢
