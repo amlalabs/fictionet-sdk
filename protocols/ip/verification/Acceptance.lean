@@ -26,6 +26,8 @@ import Ipv6FragmentOf
 import Ipv6EncodeChain
 import Ipv6Encoder
 import IpCodec
+import IpExtCodec
+import IpIcmpExtRecvWitnesses
 
 /-! # RFC acceptance: the IP, IPv6 and ICMP codecs
 
@@ -1008,17 +1010,139 @@ not covered. -/
   FictionetSpec.Ip.v4IsZeroBroadcast => IpAddress.zero_broadcast4_rfc
   FictionetSpec.Ip.v6IsAllNodes => IpAddress.all_nodes6_rfc
 
-/-! The optional extensions (`IpExtWireSpec`), listed as optional, not
-implemented (later, not never): nothing in the stack sends them. RFC 4303
-ESP plaintext: the stack has no ESP transform (`layers/ip` treats ESP as a
-Next Header value). RFC 4884 extension structures: the stack sends ICMP
-errors without them, which RFC 4884 section 5 allows ("Any ICMP
-implementation can send a message that does not include extensions").
-Receiving them is core and stays in `IpWireSpec`. -/
+/-- An ESP dummy packet carrying `[42, 43]` with trailer `[0, 59]` (`EspPlaintextEncodes`). -/
+def espDummy : Slice U8 :=
+  sl [0#u8, 0#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8, 42#u8, 43#u8, 0#u8, 59#u8]
+
+#rfc_acceptance IpExtCodec.esp_plaintext_valid_spec
+  (witness := ⟨espDummy, 0#usize, by simp [espDummy, Slice.length], false, true, 0, 4,
+    ⟨[42, 43], [], 59⟩, [42, 43, 0, 59], [0, 0, 1, 0, 0, 0, 0, 1], [42, 43, 0, 59],
+    by unfold EspPlaintextEncodes; decide +kernel, rfl, Nat.le_refl _,
+    by decide +kernel, trivial⟩)
+  (mutant ipv6.esp_valid := fun _ _ => ok false)
+  (refutes := fun claim => by
+    have h := claim espDummy 0#usize (by simp [espDummy, Slice.length]) false true 0 4
+      ⟨[42, 43], [], 59⟩ [42, 43, 0, 59] [0, 0, 1, 0, 0, 0, 0, 1] [42, 43, 0, 59]
+      (by unfold EspPlaintextEncodes; decide +kernel) rfl (Nat.le_refl _) (by decide +kernel)
+    rw [WP.spec_ok] at h
+    exact Bool.false_ne_true (h.mpr (by decide +kernel)))
+  (pin := 2878130544871472093)
+
+/-- The unsealed body of `IcmpExtRecv.extension` (version 2, zero checksum field, one 8-octet object). -/
+def extUnsealed : Slice U8 :=
+  sl [32#u8, 0#u8, 0#u8, 0#u8, 0#u8, 8#u8, 1#u8, 1#u8, 222#u8, 173#u8, 190#u8, 239#u8]
+
+#rfc_acceptance IpExtCodec.icmp_extension_seal
+  (witness := ⟨FictionetSpec.Ip.IcmpExtRecv.extension, extUnsealed, by decide,
+    by simp [FictionetSpec.Ip.IcmpExtRecv.extension], by decide +kernel, trivial⟩)
+  (mutant icmp.seal4 := fun m => ok (true, m))
+  (refutes := fun claim => by
+    have h := claim FictionetSpec.Ip.IcmpExtRecv.extension extUnsealed (by decide)
+      (by simp [FictionetSpec.Ip.IcmpExtRecv.extension]) (by decide +kernel)
+    rw [WP.spec_ok] at h
+    have hv := h.2.2.2
+    revert hv
+    simp [extUnsealed, ChecksumVerifies, toWire]
+    decide +kernel)
+  (pin := 14037276630356365147)
+
+/-- The multi-part ICMPv4 Time Exceeded witness of `IpIcmpExtRecvWitnesses` as a slice. -/
+def extTimeExceeded4 : Slice U8 :=
+  sl (FictionetSpec.Ip.IcmpExtRecv.timeExceeded4.map fun (b : UInt8) => (⟨b.toBitVec⟩ : U8))
+    (by decide +kernel)
+
+def extBase4 : Bytes :=
+  withChecksum ([11, 0, 0, 0, 0, 0, 0, 0] ++ FictionetSpec.Ip.IcmpExtRecv.original4) 2
+
+theorem extTimeExceeded4_encodes :
+    Icmp4ExtendedEncodes (.timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original4)
+      FictionetSpec.Ip.IcmpExtRecv.extension
+      (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) extTimeExceeded4.val) 20 := by
+  have hwire : List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) extTimeExceeded4.val =
+      FictionetSpec.Ip.IcmpExtRecv.timeExceeded4 := by decide +kernel
+  rw [hwire]
+  refine ⟨Nat.le_refl 20, extBase4, FictionetSpec.Ip.IcmpExtRecv.extensionStructure,
+    ?_, by decide +kernel,
+    ⟨by decide, by simp [FictionetSpec.Ip.IcmpExtRecv.extension], Or.inl (by decide +kernel)⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
+  unfold Icmp4Encodes
+  refine ⟨fun err => by
+      cases err <;> simp only [Icmp4HasError, ChecksumVerifies] <;> decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
+
+#rfc_acceptance IpExtCodec.icmp4_extended_decode
+  (witness := ⟨extTimeExceeded4, .timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original4,
+    FictionetSpec.Ip.IcmpExtRecv.extension, 20, extTimeExceeded4_encodes, trivial⟩)
+  (mutant icmp.read_v4 := fun _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim extTimeExceeded4 (.timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original4)
+      FictionetSpec.Ip.IcmpExtRecv.extension 20 extTimeExceeded4_encodes
+    rw [WP.spec_ok] at h
+    obtain ⟨_, hh, -⟩ := h
+    cases hh)
+  (pin := 4723486023377248104)
+
+def router6U128 : U128 := ⟨FictionetSpec.Ip.IcmpExtRecv.router6⟩
+def host6U128 : U128 := ⟨FictionetSpec.Ip.IcmpExtRecv.host6⟩
+
+/-- The multi-part ICMPv6 Time Exceeded witness of `IpIcmpExtRecvWitnesses` as a slice. -/
+def extTimeExceeded6 : Slice U8 :=
+  sl (FictionetSpec.Ip.IcmpExtRecv.timeExceeded6.map fun (b : UInt8) => (⟨b.toBitVec⟩ : U8))
+    (by decide +kernel)
+
+def extBase6 : Bytes :=
+  (withChecksum (pseudoHeader6 FictionetSpec.Ip.IcmpExtRecv.router6
+    FictionetSpec.Ip.IcmpExtRecv.host6 56 nhIcmpv6 ++
+    ([3, 0, 0, 0, 0, 0, 0, 0] ++ FictionetSpec.Ip.IcmpExtRecv.original6)) 42).drop 40
+
+theorem extTimeExceeded6_encodes :
+    Icmp6ExtendedEncodes router6U128.bv host6U128.bv
+      (.timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original6)
+      FictionetSpec.Ip.IcmpExtRecv.extension
+      (List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) extTimeExceeded6.val) 40 := by
+  have hwire : List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) extTimeExceeded6.val =
+      FictionetSpec.Ip.IcmpExtRecv.timeExceeded6 := by decide +kernel
+  have hr6 : router6U128.bv = FictionetSpec.Ip.IcmpExtRecv.router6 := rfl
+  have hh6 : host6U128.bv = FictionetSpec.Ip.IcmpExtRecv.host6 := rfl
+  rw [hwire, hr6, hh6]
+  refine ⟨Nat.le_refl 40, extBase6, FictionetSpec.Ip.IcmpExtRecv.extensionStructure,
+    ?_, by decide +kernel,
+    ⟨by decide, by simp [FictionetSpec.Ip.IcmpExtRecv.extension], Or.inl (by decide +kernel)⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
+  unfold Icmp6Encodes
+  refine ⟨fun err => by
+      cases err <;> simp only [Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies] <;>
+        decide +kernel,
+    by decide +kernel, by decide +kernel,
+    by intro _; decide +kernel,
+    by intro h; revert h; decide +kernel,
+    by intro h; revert h; decide +kernel,
+    by intro _; decide +kernel,
+    by intro h; revert h; decide +kernel⟩
+
+#rfc_acceptance IpExtCodec.icmp6_extended_decode
+  (witness := ⟨router6U128, host6U128, extTimeExceeded6,
+    .timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original6,
+    FictionetSpec.Ip.IcmpExtRecv.extension, 40, extTimeExceeded6_encodes, trivial⟩)
+  (mutant icmp.read_v6 := fun _ _ _ => ok (.Err .Checksum))
+  (refutes := fun claim => by
+    have h := claim router6U128 host6U128 extTimeExceeded6
+      (.timeExceeded 0 FictionetSpec.Ip.IcmpExtRecv.original6)
+      FictionetSpec.Ip.IcmpExtRecv.extension 40 extTimeExceeded6_encodes
+    rw [WP.spec_ok] at h
+    obtain ⟨_, hh, -⟩ := h
+    cases hh)
+  (pin := 11756394477098034031)
+
+/-! The optional extensions (`IpExtWireSpec`), covered by `IpExtCodec`
+(`ipv6::esp_valid` on ESP plaintexts, `icmp::seal4` on extension structures,
+and `icmp::read_v4` / `icmp::read_v6` backwards-compatible reception of
+multi-part ICMPv4 and ICMPv6 errors). -/
 #rfc_coverage (spec := IpExtWireSpec)
-  FictionetSpec.Ip.EspPlaintextEncodes => not covered
-  FictionetSpec.Ip.IcmpExtensionEncodes => not covered
-  FictionetSpec.Ip.Icmp4ExtendedEncodes => not covered
-  FictionetSpec.Ip.Icmp6ExtendedEncodes => not covered
+  FictionetSpec.Ip.EspPlaintextEncodes => IpExtCodec.esp_plaintext_valid_spec
+  FictionetSpec.Ip.IcmpExtensionEncodes => IpExtCodec.icmp_extension_seal
+  FictionetSpec.Ip.Icmp4ExtendedEncodes => IpExtCodec.icmp4_extended_decode
+  FictionetSpec.Ip.Icmp6ExtendedEncodes => IpExtCodec.icmp6_extended_decode
 
 end IpAcceptance

@@ -1446,11 +1446,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hbudget : advEntered c c2 ack → c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
-        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1)
-    (hfresh : advEntered c c2 ack → ∀ i ep, i ≤ (entries inc.log).length →
-      (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-      (lossEpisode inc.agreed ((entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) ++
-        [Entry.lossDetected t (UInt32.ofNat c'.send.una.val)])).1 ≠ some ep) :
+        (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
@@ -1479,7 +1475,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (optUrg := optUrg) (reduced := reduced)
     (laws := laws) env hmatch0 valid hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hlift hadv
-    huna' hbudget hfresh
+    huna' hbudget
 
 private theorem adv_open_fields {P : Fld → Prop}
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
@@ -1765,7 +1761,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (reduced := false)
     hR hRows hslot hcs_nm hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin
     hverd hbytes rfl hlift hadv huna'
-    (fun hent => absurd hent hno_ent) (fun hent => absurd hent hno_ent)).1 hno_ent
+    (fun hent => absurd hent hno_ent)).1 hno_ent
   have hecn := TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_sync_slice_nocut
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
@@ -2358,7 +2354,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
 (`go_slice_third_duplicate_step`), `newreno`, `limited_sync`, `smss_le_smssCap`,
 `alive_sync`, `ecn_off_quiet`, `old_ack_deadlines`, `w_rtt_contained`, `karn_sync`,
 `ack_allowance_sync`, `owed_sync`, and `retrans_timer_ge_lastSend`, leaving only
-`hbudget`, `hfresh_ep`, `hclock`, `hretrans`, and `hrtimer_armed`. -/
+`hbudget`, `hclock`, `hretrans`, and `hrtimer_armed`. -/
 theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -2412,13 +2408,6 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
       c'.send_cold.ep_seg_budget.val ≤
         max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
-    (hfresh_ep :
-      let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
-      ∀ i ep, i ≤ (entries inc.log).length →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (lossEpisode inc.agreed ((entries inc.log ++ [Entry.received x m]) ++
-          [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)])).1 ≠ some ep)
     (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hretrans :
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
@@ -2570,7 +2559,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice_third (bufLaw laws) (runsLaw laws)
       env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack
       hgo hrun hest hrfin hnoKept hfin hverd hbytes oldSynAcked rfl hak hthird (ecnOn c) hnewreno
-      hbudget hfresh_ep
+      hbudget
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     show Fld.karn_sync.holds _ _ _ _ _ (procInc inc (Entry.received x m :: lossSuffix c c' c.now.val (ecnOn c)))
     rw [← hc2]

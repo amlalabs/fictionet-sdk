@@ -8,8 +8,8 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
-public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
+public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 @[expose] public section
