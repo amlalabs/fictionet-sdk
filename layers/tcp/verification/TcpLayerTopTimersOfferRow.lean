@@ -1602,7 +1602,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       cases hact : row.incarnation.send_cold.urgent_active with
       | false =>
         simp only [conn.Conn.send_cold, hact, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨fun h => Bool.noConfusion h, by simpa [hact] using hu.2⟩
+        exact ⟨False.elim, by simpa [hact] using hu.2⟩
       | true =>
         have hu1 : row.incarnation.send_cold.urgent.val = row.incarnation.send.iss.val + 1 + off :=
           hu.1 hact
