@@ -64,8 +64,11 @@ pub struct Layout {
     /// Octets of every row's buffers together, for a caller that cuts them
     /// from one buffer.
     pub buffer_bytes: usize,
-    /// Places of each of a row's two run tables.
+    /// Places of each row's scoreboard.
     pub runs: usize,
+    /// Places of each row's early-text map ([`held_places_for`] its
+    /// receive buffer).
+    pub held: usize,
     /// Places of every row's two run tables together, for a caller that
     /// cuts them from one arena.
     pub run_places: usize,
@@ -99,21 +102,30 @@ pub const fn layout(config: &Config) -> Layout {
         send_bytes: config.send_bytes,
         buffer_bytes: sat_mul_usize(config.connections, per_row),
         runs: config.runs,
-        run_places: sat_mul_usize(sat_mul_usize(config.connections, 2), config.runs),
+        held: held_places_for(config.receive_bytes),
+        run_places: sat_mul_usize(
+            config.connections,
+            config
+                .runs
+                .saturating_add(held_places_for(config.receive_bytes)),
+        ),
         owed: config.resets,
     }
 }
 
-/// The most runs a buffer of `bytes` octets can need.
-///
-/// Every run and every hole between two runs is at least one segment, and
-/// 536 octets is RFC 9293's default send MSS (section 3.7.1), so a buffer
-/// of `bytes` octets holds no more runs than this when segments are at
-/// least that size. A segment that would make one more run is dropped, as
-/// one lost on the way.
+/// The runs a scoreboard for a send buffer of `bytes` octets keeps: one
+/// per two segments of 536 octets. A range past them is dropped and
+/// remembered as dropped, which only makes the sender resend more.
 #[must_use]
 pub const fn runs_for(bytes: usize) -> usize {
     bytes / (2 * 536) + 1
+}
+
+/// The places of the early-text map for a receive buffer of `bytes`
+/// octets: one bit per octet, two words to a place.
+#[must_use]
+pub const fn held_places_for(bytes: usize) -> usize {
+    bytes / 128 + 1
 }
 
 /// One value of each arena of `M`, handed to the host once, when it is
@@ -150,7 +162,7 @@ where
             if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
                 return false;
             }
-            if row.early.capacity() < layout.runs {
+            if row.early.bits() <= rx_cap as u64 {
                 return false;
             }
             if row.sacked.capacity() < layout.runs {

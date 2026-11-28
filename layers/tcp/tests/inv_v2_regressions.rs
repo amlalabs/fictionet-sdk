@@ -44,7 +44,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -815,7 +815,7 @@ fn reg_f1_sack_options_subtracted_from_segment_mss() {
                 Conn::closed(
                     vec![0; need.receive_bytes],
                     vec![0; need.send_bytes],
-                    vec![Run::EMPTY; need.runs],
+                    vec![Run::EMPTY; need.held],
                     vec![Run::EMPTY; need.runs],
                 )
             })
@@ -3035,7 +3035,7 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -5252,7 +5252,7 @@ fn make_large_host_2h() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })

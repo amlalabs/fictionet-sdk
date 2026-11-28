@@ -50,7 +50,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -1128,7 +1128,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.owed, 3);
     assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
     assert_eq!(need.runs, 5);
-    assert_eq!(need.run_places, 2 * 2 * 5);
+    assert_eq!(need.run_places, 2 * (5 + 9));
     let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
         (0..n)
             .map(|_| {
@@ -1141,7 +1141,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
             })
             .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
     };
-    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 5, 5);
+    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 9, 5);
     let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
@@ -1158,9 +1158,9 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert!(!make(rows(2, 1024, 512), 2));
     assert!(!make(rows(2, 1023, 512), 3));
     assert!(!make(rows(2, 1024, 511), 3));
-    assert!(make(tables(2, 1024, 512, 6, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 4, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 5, 4), 3));
+    assert!(make(tables(2, 1024, 512, 10, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 8, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 9, 4), 3));
     assert!(!make(tables(2, 1024, 512, 0, 0), 3));
     let none = Config {
         resets: 0,
@@ -1197,7 +1197,7 @@ fn resets_owed_fill_the_owed_arena() {
         rows: vec![Conn::closed(
             vec![0; 4096],
             vec![0; 4096],
-            vec![Run::EMPTY; runs_for(4096)],
+            vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(4096)],
             vec![Run::EMPTY; runs_for(4096)],
         )],
         owed: vec![NO_RESET; 2],
@@ -1964,14 +1964,15 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
     blocks
 }
 
-/// The run tables hold as many runs as their arenas have places (RFC 9293
-/// section 3.10.7.4, RFC 2018 section 4). A receiver with tables of 64
-/// places keeps 40 runs of early text, each apart from the next, and its
-/// acknowledgment reports the newest first. With tables of 4 places the
-/// fifth new run is dropped, as a segment lost on the way, while text that
-/// joins a run it holds is still taken.
+/// The early text held is a map of the receive buffer, so every run the
+/// buffer has room for is kept (RFC 9293 section 3.10.7.4; RFC 2018
+/// section 8: reneging is "discouraged"), whatever the scoreboard's size.
+/// A receiver keeps 40 runs of early text, each apart from the next, and
+/// its acknowledgment reports the newest first (RFC 2018 section 4). With
+/// a scoreboard of 4 places the fifth new run is kept too, and text that
+/// joins two runs it holds is taken.
 #[test]
-fn run_tables_hold_as_many_runs_as_their_arenas() {
+fn early_text_is_held_for_every_run_the_buffer_has_room_for() {
     let up = Network::V4 {
         source: A,
         destination: B,
@@ -1988,10 +1989,15 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         b.rows[0].incarnation.recv.next, next,
         "nothing is in order yet"
     );
-    for (k, run) in b.rows[0].early.rows[..40].iter().enumerate() {
+    let top = b.rows[0].incarnation.recv.edge;
+    let mut from = next;
+    for k in 0..40 {
+        let run = b.rows[0].early.run_from(from, top).expect("a run");
         let start = next + 20 * (2 * k as u64 + 1);
         assert_eq!((run.start, run.end), (start, start + 20), "run {k}");
+        from = run.end;
     }
+    assert!(b.rows[0].early.run_from(from, top).is_none());
     let (n, _) = b.pull(&mut out, 3).unwrap();
     let blocks = sack_blocks(&out[..n]);
     let newest = seq_of(&segments[79]);
@@ -2018,20 +2024,18 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
     }
     assert_eq!(b.rows[0].early.len, 4);
     b.take(&up, &segments[9], Syns::Taken, 3);
-    assert_eq!(
-        b.rows[0].early.len, 4,
-        "evicting the highest run keeps the table at capacity"
-    );
+    assert_eq!(b.rows[0].early.len, 5, "the fifth run is kept");
     let (n, _) = b.pull(&mut out, 3).unwrap();
     let newest = seq_of(&segments[9]);
     assert_eq!(
         sack_blocks(&out[..n])[0],
         (newest, newest.wrapping_add(20)),
-        "RFC 2018 §8: first SACK block reports the newest segment after evicting highest run"
+        "RFC 2018 §4: the first SACK block reports the newest segment"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
-    assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");
-    let run = b.rows[0].early.rows[0];
+    assert_eq!(b.rows[0].early.len, 4, "text joining two runs is taken");
+    let top = b.rows[0].incarnation.recv.edge;
+    let run = b.rows[0].early.run_from(next, top).expect("a run");
     assert_eq!((run.start, run.end), (next + 20, next + 80));
 }
 
@@ -2326,7 +2330,7 @@ fn cubic_rfc9438_fixed_point() {
     let mut conn = Conn::closed(
         vec![0; 4096],
         vec![0; 4096],
-        vec![Run::EMPTY; runs_for(4096)],
+        vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(4096)],
         vec![Run::EMPTY; runs_for(4096)],
     );
     assert_eq!(conn.settings.algorithm, Algorithm::Reno);

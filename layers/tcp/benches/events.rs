@@ -52,7 +52,7 @@ fn host(seed: u32) -> Host {
         rows: vec![Conn::closed(
             vec![0; 65536],
             vec![0; 65536],
-            vec![Run::EMPTY; runs_for(65536)],
+            vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(65536)],
             vec![Run::EMPTY; runs_for(65536)],
         )],
         owed: vec![NO_RESET; RESETS],

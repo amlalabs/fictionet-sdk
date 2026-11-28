@@ -34,7 +34,7 @@ fn made(connections: usize, bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -362,10 +362,9 @@ fn pair_with_receiver_of(bytes: usize, now: u64) -> (Host, Host) {
 }
 
 /// Nanoseconds per out-of-order one-octet segment at a receiver with
-/// `bytes` octet buffers whose table of held runs is full: the table is
-/// filled with a one-octet run every four octets, then each measured
-/// segment makes a new run near the bottom (the highest is evicted). The
-/// best of three passes.
+/// `bytes` octet buffers holding many runs: runs_for(bytes) + 8 one-octet
+/// runs every four octets, then each measured segment makes a new run near
+/// the bottom. The best of three passes.
 fn out_of_order_cost(bytes: usize) -> f64 {
     let mut best = f64::MAX;
     for _ in 0..3 {
@@ -385,7 +384,7 @@ fn out_of_order_cost(bytes: usize) -> f64 {
             let _ = b.take(&A_TO_B, &one(4 + 4 * k), Syns::Taken, 1_001);
             while b.pull(&mut out, 1_001).is_some() {}
         }
-        assert_eq!(b.rows[0].early.len, runs as usize, "the table is full");
+        assert_eq!(b.rows[0].early.len, runs as usize + 8, "every run is held");
         let measured: Vec<Vec<u8>> = (0..4_000).map(|k| one(2 + 4 * k)).collect();
         let t = std::time::Instant::now();
         for s in &measured {

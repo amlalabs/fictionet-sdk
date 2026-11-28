@@ -11,6 +11,7 @@ use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
+use crate::held::Held;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -580,16 +581,8 @@ pub struct RecvCold {
     pub consumed: u64,
     /// Whether the application has been signaled for the current urgent span.
     pub urgent_signaled: bool,
-    /// Index in `early` of the most recently inserted/merged run, for RFC
-    /// 2018 section 4 first-SACK-block ordering.
-    pub early_last: usize,
     /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
     pub ts_recent_at: u64,
-    /// Lifted start positions of the most recently reported first SACK blocks,
-    /// newest first (RFC 2018 section 4).
-    pub sack_recent: [u64; 4],
-    /// Number of valid entries in `sack_recent` (`0..=4`).
-    pub sack_recent_len: usize,
     /// Lifted position of a FIN that came ahead of RCV.NXT right after
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
@@ -605,10 +598,7 @@ impl RecvCold {
     pub const EMPTY: Self = Self {
         consumed: CYCLE,
         urgent_signaled: false,
-        early_last: 0,
         ts_recent_at: 0,
-        sack_recent: [0; 4],
-        sack_recent_len: 0,
         early_fin: FAR,
         invalid_ack_at: FAR,
     };
@@ -1020,8 +1010,8 @@ pub struct Conn<B, E> {
     pub send_buffer: Ring<B>,
     /// Received application text and storage for early text.
     pub recv_buffer: Ring<B>,
-    /// Runs of early text held in the receive buffer.
-    pub early: Runs<E>,
+    /// The early text held in the receive buffer, one bit per octet.
+    pub early: Held<E>,
     /// What the clause checker's recorder keeps of the row's own calls.
     #[cfg(feature = "trace")]
     pub trace: crate::trace::ConnTrace,
@@ -1220,7 +1210,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             reopen: ReopenState::NONE,
             send_buffer: Ring::new(tx),
             recv_buffer: Ring::new(rx),
-            early: Runs::new(early),
+            early: Held::new(early),
             sacked: Runs::new(sacked),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
@@ -1654,6 +1644,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[must_use]
     pub fn room(&self) -> u64 {
         self.recv_buffer.room() as u64
+    }
+
+    /// One past the last position the early-text map can hold: the room
+    /// past RCV.NXT, at most one less than the map's bits.
+    #[must_use]
+    pub fn held_top(&self) -> u64 {
+        self.incarnation.recv.next + min64(self.room(), self.early.bits() - 1)
     }
 
     /// The least the right edge of the offered window moves by (RFC 9293

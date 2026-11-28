@@ -289,7 +289,7 @@ mod direct {
             let mut conn = Conn::closed(
                 vec![0; TCP_BUF],
                 vec![0; TCP_BUF],
-                vec![Run::EMPTY; runs_for(TCP_BUF)],
+                vec![Run::EMPTY; fictionet_layer_tcp::held_places_for(TCP_BUF)],
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
             );
             conn.settings.ack_delay_ms = 0;

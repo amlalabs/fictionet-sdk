@@ -61,7 +61,7 @@ fn made() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.held],
                 vec![Run::EMPTY; need.runs],
             )
         })

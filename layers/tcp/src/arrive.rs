@@ -2287,14 +2287,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             n
         } else {
             let count = min64(count as u64, self.fin_room()) as usize;
-            self.write_uncovered(self.incarnation.recv.next, &bytes[from..from + count]);
+            let old = self.incarnation.recv.next;
+            self.write_uncovered(old, &bytes[from..from + count]);
             self.recv_buffer.extend(count);
             self.incarnation.recv.next += count as u64;
             let fin_here = has(seg.flags, FIN)
                 & (count == offered)
                 & (self.incarnation.recv.next < self.incarnation.recv.edge);
             if !fin_here {
-                self.join_early_held();
+                self.join_early_held(old);
             }
             count
         };
@@ -2313,60 +2314,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let base = self.incarnation.recv.next;
         let end_pos = start_pos + data.len() as u64;
         let mut cur = start_pos;
-        let mut i = 0;
-        let len = self.early.len;
-        while (i < len) & (cur < end_pos) {
-            let run = self.early.rows.as_ref()[i];
-            if run.end <= cur {
-                i += 1;
-            } else if run.start >= end_pos {
+        while cur < end_pos {
+            let z = self.early.find(cur, end_pos - cur, false);
+            if z >= end_pos {
                 break;
-            } else {
-                if cur < run.start {
-                    let off = (cur - base) as usize;
-                    let d_from = (cur - start_pos) as usize;
-                    let d_to = (run.start - start_pos) as usize;
-                    self.recv_buffer.write_at(off, &data[d_from..d_to]);
-                }
-                if run.end > cur {
-                    cur = run.end;
-                }
-                i += 1;
             }
+            let o = self.early.find(z, end_pos - z, true);
+            let off = (z - base) as usize;
+            let d_from = (z - start_pos) as usize;
+            let d_to = (o - start_pos) as usize;
+            self.recv_buffer.write_at(off, &data[d_from..d_to]);
+            cur = o;
         }
-        if cur < end_pos {
-            let off = (cur - base) as usize;
-            let d_from = (cur - start_pos) as usize;
-            self.recv_buffer.write_at(off, &data[d_from..]);
-        }
-    }
-
-    /// Records `start` as the most recently reported first-SACK block start
-    /// (RFC 2018 section 4), deduplicating any entry already inside `[start, end)`.
-    const fn record_sack_recent(&mut self, start: u64, end: u64) {
-        let mut next = [0u64; 4];
-        next[0] = start;
-        let mut out = 1usize;
-        let mut i = 0usize;
-        let len = self.incarnation.recv_cold.sack_recent_len;
-        while (i < len) & (i < 4) & (out < 4) {
-            let old = self.incarnation.recv_cold.sack_recent[i];
-            if !((start <= old) & (old < end)) {
-                next[out] = old;
-                out += 1;
-            }
-            i += 1;
-        }
-        self.incarnation.recv_cold.sack_recent = next;
-        self.incarnation.recv_cold.sack_recent_len = out;
     }
 
     /// Text that came ahead of RCV.NXT: written at its place in the
     /// buffer's room, as much as the window and room hold, and recorded;
     /// answered at once with an ACK (RFC 5681 section 4.2: "an immediate
-    /// duplicate ACK"). When the run table is full, evicts the highest run
-    /// (RFC 2018 section 8) so the newest segment is held and reported in the
-    /// first SACK block (RFC 2018 section 4).
+    /// duplicate ACK"). The map holds every octet of the room, so nothing
+    /// reported held is dropped (RFC 2018 section 8), and the run holding
+    /// the segment becomes the first SACK block (RFC 2018 section 4).
     #[cold]
     #[inline(never)]
     fn hold_early(&mut self, at: usize, text: usize, bytes: &[u8], position: u64) {
@@ -2375,56 +2342,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let window = self.receive_window();
         let room = self.room();
         let limit = min64(min64(window, room), self.fin_room());
+        let limit = min64(limit, self.early.bits() - 1);
         if offset >= limit {
             return;
         }
         let count = min64(text as u64, limit - offset);
         let count_usize = count as usize;
-        if self.early.len == 0 {
-            if let Some(idx) = self.early.add_at(position, position + count) {
-                self.incarnation.recv_cold.early_last = idx;
-                let run = self.early.rows.as_ref()[idx];
-                self.record_sack_recent(run.start, run.end);
-                self.recv_buffer
-                    .write_at(offset as usize, &bytes[at..at + count_usize]);
-                self.refresh_cold_mask();
-            }
-        } else {
-            self.write_uncovered(position, &bytes[at..at + count_usize]);
-            let added = if let Some(idx) = self.early.add_at(position, position + count) {
-                Some(idx)
-            } else {
-                self.evict_highest_run();
-                self.early.add_at(position, position + count)
-            };
-            if let Some(idx) = added {
-                self.incarnation.recv_cold.early_last = idx;
-                let run = self.early.rows.as_ref()[idx];
-                self.record_sack_recent(run.start, run.end);
-                self.refresh_cold_mask();
-            }
-        }
-    }
-
-    /// A full run table drops its highest run (RFC 2018 section 8
-    /// reneging). A FIN kept at that run's end is forgotten with it, so the
-    /// peer resends both.
-    #[cold]
-    #[inline(never)]
-    fn evict_highest_run(&mut self) {
-        let last = self.early.len - 1;
-        if self.early.rows.as_ref()[last].end == self.incarnation.recv_cold.early_fin {
-            self.incarnation.recv_cold.early_fin = FAR;
-        }
-        self.early.len = last;
+        self.early.clean();
+        self.write_uncovered(position, &bytes[at..at + count_usize]);
+        let next = self.incarnation.recv.next;
+        let top = self.held_top();
+        self.early.hold(next, top, position, position + count);
+        self.refresh_cold_mask();
     }
 
     #[cold]
     #[inline(never)]
-    fn join_early_held(&mut self) {
+    fn join_early_held(&mut self, old: u64) {
         self.incarnation.ack_owed = true;
         let next = self.incarnation.recv.next;
-        let end = self.early.reached(next);
+        let top = self.held_top();
+        let end = self.early.reached(old, next, top);
         if end > next {
             self.recv_buffer.extend((end - next) as usize);
             self.incarnation.recv.next = end;
@@ -2463,15 +2401,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (at <= next) | (at >= self.incarnation.recv.edge) | ((next <= kept) & (kept <= at)) {
             return;
         }
-        let rows = self.early.rows.as_ref();
-        let mut i = 0;
-        while i < self.early.len {
-            if rows[i].end == at {
-                self.incarnation.recv_cold.early_fin = at;
-                self.early.len = i + 1;
-                return;
-            }
-            i += 1;
+        let top = self.held_top();
+        if self.early.end_at(next, top, at) {
+            self.incarnation.recv_cold.early_fin = at;
+            self.refresh_cold_mask();
         }
     }
 
