@@ -1,5 +1,6 @@
 import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersRetransmit
+import TcpLayerTopTimersRowEmitInputs
 
 /-! # Offer-Row Residual Analysis and Minimal Gap
 
@@ -308,20 +309,17 @@ section MinimalGap
 
 /-- Strictly reduced residual isolating only what `RowsInv` + `NotBeforeInv` +
 `DueInv` + `RowMatchesInc` leave open in `OfferRowResidual`:
-1. `rto_gap`: flight-timer arming when `row.owes = true ∨ ¬ HasFourTuple row.state`.
+1. `rto_gap`: flight-timer arming on four-tuple rows when `row.owes = true`.
 2. `seat_reduced`: `row.ecn.reduced_until.val < seq.CYCLE.val` only when
    `seq.CYCLE.val < row.send.iss.val` or `reducedThisWindow = true`.
-3. `seat_urgent_matched`: only `0 < off` and the buffer-size guard
-   `U64.max - seq.LIMIT.val < row.send_buffer.len.val` (the `ourSyns` and bounded
-   `seq.LIMIT + off` parts are discharged).
-4. `seat_urgent_unmatched`: off-trace artifact from `OfferRowResidual`
-   quantifying over arbitrary `inc` not matching the slot's last incarnation.
-5. `denied_syn_next`: restricted to `¬ HasFourTuple row.state` or
+3. `denied_syn_next`: restricted to `¬ HasFourTuple row.state` or
    `row.send.una = row.send.iss` in `{.SynReceived, .FinWait1, .Closing}`
-   (all post-SYN states and `iss < una` rows are discharged). -/
+   (all post-SYN states and `iss < una` rows are discharged).
+Both `seat_urgent_matched` and `seat_urgent_unmatched` are completely discharged
+by the active-guarded `RowMatchesInc.urgent_sync` and `RingWf` in `RowsInv.slot_wf`. -/
 structure OfferRowGap {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc? : Option (Inc Msg))
     (clk : U64) : Prop where
-  rto_gap : (row.owes = true ∨ ¬ HasFourTuple row.state) →
+  rto_gap : HasFourTuple row.state → row.owes = true →
     row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
     row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
@@ -330,19 +328,6 @@ structure OfferRowGap {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc? : Option (Inc
     ∀ matched, inc? = some matched →
       (seq.CYCLE.val < row.send.iss.val ∨ reducedThisWindow matched.agreed (entries matched.log) = true) →
       row.ecn.reduced_until.val < seq.CYCLE.val
-  seat_urgent_matched : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-    row.send.max = row.send.iss →
-    ∀ matched off, inc? = some matched →
-      urgentEndOffset (entries matched.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      0 < off ∧ (U64.max - seq.LIMIT.val < row.send_buffer.len.val → seq.LIMIT.val + off ≤ U64.max)
-  seat_urgent_unmatched : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-    row.send.max = row.send.iss →
-    ∀ (inc : Inc Msg) (off : Nat), inc? ≠ some inc →
-      urgentEndOffset (entries inc.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      0 < off ∧ seq.LIMIT.val + off ≤ U64.max ∧
-      (ourSyns inc.proto ≠ [] → ackedStreamOffset inc.agreed inc.proto < off)
   denied_syn_next : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     row.send.una.val < row.send.max.val →
     (¬ HasFourTuple row.state ∨
@@ -377,15 +362,6 @@ theorem offerRowResidual_of_gap
         Bool.eq_false_iff.mpr fun hr => hcond (Or.inr hr)
       have hlt := seat_reduced_lt_iss_of_not_reduced mem hrows hslot hfour hmax hlast hnotRed
       omega
-  seat_urgent := fun hisn hst hmax inc off hurg hval => by
-    have hfour : HasFourTuple row.state := synOrRecv_hasFourTuple hst
-    by_cases hmatch : (cs (slotRecordId i row)).getLast? = some inc
-    · obtain ⟨hpos, hlim_big⟩ := hgap.seat_urgent_matched hisn hst hmax inc off hmatch hurg hval
-      refine ⟨hpos, ?_, (seat_urgent_acked_of_rowsInv mem hrows hslot hfour hmax hmatch off).2⟩
-      by_cases hbuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val
-      · exact seat_urgent_limit_of_buf_bound mem hrows hslot hfour hmax hmatch hurg hbuf
-      · exact hlim_big (Nat.lt_of_not_le hbuf)
-    · exact hgap.seat_urgent_unmatched hisn hst hmax inc off hmatch hurg hval
   denied_syn_next := fun hdef huna hnotZwp hr1 hnotSyn => by
     by_cases hfour : HasFourTuple row.state
     · by_cases hiss_eq : row.send.una = row.send.iss
@@ -1773,6 +1749,217 @@ theorem denied_syn_next_synRecv_native_counterexample
       simp only [hr1Cond]
       exact hnext_eq
 
+/-- Concrete check for zero-octet urgent `SEND` followed by `user.Conn.seat_iss`:
+calling `send_written_urgent` with `0` bytes and `urgent = true` on a `SynSent`
+row (`send_buffer.len = 0`, `isn = .Due`, `send.max = send.iss`) leaves
+`urgent_active = false`, and seating any fresh 32-bit `iss` (`start = seq.CYCLE + iss`)
+via `user.Conn.seat_iss` keeps `urgent_active = false`, rebases `send.iss := start`,
+and preserves `RowMatchesInc` (in particular `urgent_sync` when
+`urgentEndOffset (entries inc.log) = some 0`). -/
+theorem seat_iss_zero_urgent_preserves_urgent_sync
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {net : Network} {cfg : LocalConfig}
+    (row : conn.Conn B E) (inc : Inc Msg) (iss : U32)
+    (hRing : RingWf lwB row.send_buffer)
+    (hEmpty : row.send_buffer.len = 0#usize)
+    (hFin : row.incarnation.send.fin = .None)
+    (hSynSent : row.state = .SynSent)
+    (hDue : row.incarnation.isn = .Due)
+    (hUnaIss : row.incarnation.send.una = row.incarnation.send.iss)
+    (hMaxIss : row.incarnation.send.max = row.incarnation.send.iss)
+    (hRed : row.incarnation.ecn.reduced_until.val < seq.CYCLE.val)
+    (hShape : ShapeOk (entries inc.log))
+    (hEvOk : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (hMatchAfterSend : ∀ row1,
+      user.Conn.send_written_urgent bR bM eR eM row 0#usize true =
+        ok (core.result.Result.Ok (), row1) →
+      RowMatchesInc lwB lwE l nm row1 inc) :
+    ∃ row1 seated start,
+      user.Conn.send_written_urgent bR bM eR eM row 0#usize true =
+        ok (core.result.Result.Ok (), row1) ∧
+      seq.CYCLE + (core.convert.num.FromU64U32.from iss) = ok start ∧
+      user.Conn.seat_iss bR bM eR eM row1 iss = ok seated ∧
+      seated.incarnation.send.iss = start ∧
+      seated.incarnation.send_cold.urgent_active = false ∧
+      RowMatchesInc lwB lwE l nm seated inc := by
+  obtain ⟨row1, hsend, hisn1, hst1, hsend1, hurgent1⟩ :=
+    send_written_urgent_zero_inactive bR bM eR eM lwB row hRing hEmpty hFin hSynSent
+  have hi_val : (core.convert.num.FromU64U32.from iss).val = iss.val := by
+    simp [core.convert.num.FromU64U32.from]
+  have hcyc_val : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hu64_val : U64.max = 2 ^ 64 - 1 := u64_max_eq
+  have hiss_bound : iss.val < 2 ^ 32 := by
+    have := iss.hBounds
+    simpa [UScalarTy.numBits] using this
+  have hadd_ok : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ U64.max := by omega
+  obtain ⟨start, hstart_ok, hstart_val⟩ :=
+    U64.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hadd_ok
+  have hseat_ok : user.Conn.seat_iss bR bM eR eM row1 iss = ok
+      { row1 with
+        incarnation :=
+          { row1.incarnation with
+            send := { row1.incarnation.send with
+              iss := start, una := start, next := start, max := start, wl2 := start },
+            congestion := { row1.incarnation.congestion with recover := start },
+            isn := conn.Isn.Seated } } := by
+    unfold user.Conn.seat_iss
+    simp only [lift, bind_ok, hstart_ok, hurgent1, Bool.false_eq_true, ↓reduceIte]
+  have hbuf1 : row1.send_buffer.len.val ≤ U64.max - seq.LIMIT.val := by
+    have hsb_len : row1.send_buffer.len = 0#usize := by
+      unfold user.Conn.send_written_urgent at hsend
+      have hne_c : ¬ (row.incarnation.state = conn.State.Closed) := by rw [hSynSent]; decide
+      have hne_l : ¬ (row.incarnation.state = conn.State.Listen) := by rw [hSynSent]; decide
+      simp only [hne_c, hne_l, hFin, Bool.false_eq_true, ↓reduceIte, bind_ok] at hsend
+      obtain ⟨r1, hr1, hsend'⟩ := TcpLayerScoreboard.bind_ok_inv hsend
+      have hr1_len : r1.len = 0#usize := by
+        unfold ring.Ring.commit at hr1
+        have hroom : (0#usize).val ≤ (lwB.view row.send_buffer.storage).length - row.send_buffer.len.val :=
+          Nat.zero_le _
+        have hlen_val : r1.len.val = row.send_buffer.len.val + (0#usize).val := by
+          have := TcpLayerTopDataRing.ring_commit_spec lwB hRing hroom
+          obtain ⟨r1', hr1', hlen', _⟩ := this
+          rw [hr1] at hr1'
+          cases TcpLayerScoreboard.ok_inj hr1'
+          exact hlen'
+        exact UScalar.eq_of_val_eq (by rw [hlen_val, hEmpty]; rfl)
+      obtain ⟨_, _, _, hsend''⟩ := TcpLayerScoreboard.bind_ok_inv hsend'
+      -- Extract `row1.send_buffer` directly from the remaining `if urgent` branch.
+      cases hrem : (if row.incarnation.send.una >=
+          core.num.U64.saturating_add row.incarnation.send.iss 1#u64
+          then ok row.incarnation.send.una
+          else ok (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) with
+      | ok _ =>
+        simp only [lift, bind_ok, ↓reduceIte] at hsend'
+        obtain ⟨_, hrow_eq⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hsend')
+        rw [← hrow_eq]
+        exact hr1_len
+      | fail _ => simp at hrem
+      | div => simp at hrem
+    rw [hsb_len]
+    have h0 : (0#usize).val = 0 := rfl
+    omega
+  have hred1 : row1.incarnation.ecn.reduced_until.val < seq.CYCLE.val := by
+    unfold user.Conn.send_written_urgent at hsend
+    have hne_c : ¬ (row.incarnation.state = conn.State.Closed) := by rw [hSynSent]; decide
+    have hne_l : ¬ (row.incarnation.state = conn.State.Listen) := by rw [hSynSent]; decide
+    simp only [hne_c, hne_l, hFin, Bool.false_eq_true, ↓reduceIte, bind_ok] at hsend
+    obtain ⟨r1, _, hsend'⟩ := TcpLayerScoreboard.bind_ok_inv hsend
+    simp only [lift, bind_ok, ↓reduceIte] at hsend'
+    obtain ⟨_, hrow_eq⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hsend')
+    rw [← hrow_eq]
+    exact hRed
+  have hm1 := hMatchAfterSend row1 hsend
+  let seated : conn.Conn B E :=
+    { row1 with
+      incarnation :=
+        { row1.incarnation with
+          send := { row1.incarnation.send with
+            iss := start, una := start, next := start, max := start, wl2 := start },
+          congestion := { row1.incarnation.congestion with recover := start },
+          isn := conn.Isn.Seated } }
+  have hrmi_seated : RowMatchesInc lwB lwE l nm seated inc :=
+    TcpLayerTopTimersOfferRow.rmi_seat_syn_iss hm1 hShape hEvOk (Or.inl hst1)
+      (by rw [hsend1]; exact hUnaIss) (by rw [hsend1]; exact hMaxIss)
+      (by omega) (by omega) (Nat.le_refl _) hred1 hbuf1
+      (by
+        dsimp only [seated]
+        simp only [hurgent1, Bool.false_eq_true, ↓reduceIte])
+  exact ⟨row1, seated, start, hsend, hstart_ok, hseat_ok, rfl, hurgent1, hrmi_seated⟩
+
+/-- Concrete check for nonzero active urgent data through `user.Conn.seat_iss`
+and emission (`TcpLayerTopTimersRowEmitInputs.emitSendLocal`):
+seating a fresh 32-bit `iss` (`start = seq.CYCLE + iss`) on a `SynSent` or
+`SynReceived` row with `urgent_active = true`, `urgentEndOffset = some off`,
+and `RingWf` preserves `urgent_active = true`, rebases
+`seated.send_cold.urgent.val = start.val + 1 + off`, preserves `RowMatchesInc`
+(including `urgent_sync`), and yields `sndUp = some (UInt32.ofNat (start.val + 1 + off))`
+on non-SYN emission at any `planSeq ∈ [start, start + 1 + off)`. -/
+theorem seat_iss_nonzero_urgent_preserves_urgent_sync_and_emit
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {net : Network} {cfg : LocalConfig}
+    (row : conn.Conn B E) (inc : Inc Msg) (iss : U32) (off : Nat)
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hRing : RingWf lwB row.send_buffer)
+    (hState : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hUnaIss : row.incarnation.send.una = row.incarnation.send.iss)
+    (hMaxIss : row.incarnation.send.max = row.incarnation.send.iss)
+    (hRed : row.incarnation.ecn.reduced_until.val < seq.CYCLE.val)
+    (hShape : ShapeOk (entries inc.log))
+    (hEvOk : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (hUrgOff : urgentEndOffset (entries inc.log) = some off)
+    (hUrgAct : row.incarnation.send_cold.urgent_active = true) :
+    ∃ seated start,
+      seq.CYCLE + (core.convert.num.FromU64U32.from iss) = ok start ∧
+      user.Conn.seat_iss bR bM eR eM row iss = ok seated ∧
+      seated.incarnation.send.iss = start ∧
+      seated.incarnation.send_cold.urgent_active = true ∧
+      seated.incarnation.send_cold.urgent.val = start.val + 1 + off ∧
+      RowMatchesInc lwB lwE l nm seated inc ∧
+      ∀ (planSeq : U64) (seg : TcpProtoSpec.Segment),
+        seg.header.flags.syn = false →
+        start.val ≤ planSeq.val →
+        planSeq.val < start.val + 1 + off →
+        (TcpLayerTopTimersRowEmitInputs.emitSendLocal inc.agreed inc.proto seated planSeq seg).sndUp =
+          some (UInt32.ofNat (start.val + 1 + off)) := by
+  have hfour : HasFourTuple row.state := synOrRecv_hasFourTuple hState
+  have hi_val : (core.convert.num.FromU64U32.from iss).val = iss.val := by
+    simp [core.convert.num.FromU64U32.from]
+  have hcyc_val : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hlim_val : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have hu64_val : U64.max = 2 ^ 64 - 1 := u64_max_eq
+  have hiss_bound : iss.val < 2 ^ 32 := by
+    have := iss.hBounds
+    simpa [UScalarTy.numBits] using this
+  have hadd_ok : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ U64.max := by omega
+  obtain ⟨start, hstart_ok, hstart_val⟩ :=
+    U64.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hadd_ok
+  have hbuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val := by
+    have hle : row.send_buffer.len.val ≤ Usize.max / 2 := Nat.le_trans hRing.2.1 hRing.1
+    have husize : Usize.max ≤ U64.max := by
+      rw [Usize.max_def, U64.max_def]
+      rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, U64.numBits, h]
+    omega
+  have hsub0 : seq.sub0 row.incarnation.send_cold.urgent
+      (core.num.U64.saturating_add row.incarnation.send.iss 1#u64) =
+      ok (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+        (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) := by
+    unfold seq.sub0
+    rfl
+  let seated : conn.Conn B E :=
+    { row with
+      incarnation :=
+        { row.incarnation with
+          send := { row.incarnation.send with
+            iss := start, una := start, next := start, max := start, wl2 := start },
+          congestion := { row.incarnation.congestion with recover := start },
+          isn := conn.Isn.Seated,
+          send_cold :=
+            { row.incarnation.send_cold with
+              urgent := core.num.U64.saturating_add
+                (core.num.U64.saturating_add start 1#u64)
+                (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+                  (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) } } }
+  have hseat_ok : user.Conn.seat_iss bR bM eR eM row iss = ok seated := by
+    unfold user.Conn.seat_iss
+    simp only [lift, bind_ok, hstart_ok, hUrgAct, ↓reduceIte, hsub0, seated]
+  have hrmi_seated : RowMatchesInc lwB lwE l nm seated inc :=
+    TcpLayerTopTimersOfferRow.rmi_seat_syn_iss hm hShape hEvOk hState hUnaIss hMaxIss
+      (by omega) (by omega) (Nat.le_refl _) hRed hbuf
+      (by
+        dsimp only [seated]
+        simp only [hUrgAct, ↓reduceIte])
+  have hurg_seated : seated.incarnation.send_cold.urgent.val = start.val + 1 + off := by
+    have hu := hrmi_seated.urgent_sync hfour
+    rw [hUrgOff] at hu
+    exact hu.1 hUrgAct
+  refine ⟨seated, start, hstart_ok, hseat_ok, rfl, hUrgAct, hurg_seated, hrmi_seated, ?_⟩
+  intro planSeq seg hnsyn hlo hhi
+  unfold TcpLayerTopTimersRowEmitInputs.emitSendLocal
+  have huna_s : seated.incarnation.send.una.val = start.val := rfl
+  simp only [hUrgAct, hnsyn, Bool.not_false, Bool.and_true, huna_s, hurg_seated, hlo, hhi,
+    and_self, decide_true, ↓reduceIte]
+
 end NativeCounterexamples
 
 #print axioms seat_reduced_le_max
@@ -1790,5 +1977,7 @@ end NativeCounterexamples
 #print axioms seat_reduced_obstructed_of_inv
 #print axioms seat_urgent_zero_native_counterexample
 #print axioms denied_syn_next_synRecv_native_counterexample
+#print axioms seat_iss_zero_urgent_preserves_urgent_sync
+#print axioms seat_iss_nonzero_urgent_preserves_urgent_sync_and_emit
 
 end TcpLayerTopTimersOfferRowResidual

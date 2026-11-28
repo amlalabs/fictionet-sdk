@@ -941,7 +941,7 @@ theorem slotInv_planned_nothing
     (h : SlotInv laws config key cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
@@ -971,7 +971,7 @@ theorem slotInv_planned_nothing
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
         row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
     cases held : row.ecn.timer_hold
-    · exact (rto held outstanding).imp_left deferredReady
+    · exact (rto four held outstanding).imp_left deferredReady
     · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
       obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
@@ -1102,7 +1102,7 @@ theorem offer_tail_planned_nothing_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let after := { s with rows := back (some { row with owes := false }) }
@@ -1154,7 +1154,7 @@ theorem offer_planned_nothing_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
@@ -1188,10 +1188,11 @@ theorem offer_planned_nothing_records
       exact Nat.le_max_left _ _
     unfold effNow
     exact ite_eq_right (Nat.not_lt_of_ge clockGe)
-  have nextRto (hold : row.ecn.timer_hold = false) (flight : row.send.una.val < row.send.max.val) :
+  have nextRto (four : HasFourTuple row.state) (hold : row.ecn.timer_hold = false)
+      (flight : row.send.una.val < row.send.max.val) :
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨ row.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ (stepped s now).clock.val + max 1000 row.rtt.rto.val :=
-    (rto hold flight).imp_right (fun timer => timer.imp_right
+    (rto four hold flight).imp_right (fun timer => timer.imp_right
       (fun saturated => saturated.trans (Nat.add_le_add_right clockAdvance _)))
   obtain ⟨_, rel', rows', notBefore', due', _, _⟩ :=
     offer_tail_planned_nothing_records mem now nextRel nextReads nextRows nextNotBefore nextDue
