@@ -1682,7 +1682,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
         inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival bare hdata hobs noProc traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names; rw [list] at hrecs

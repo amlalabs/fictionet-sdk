@@ -2118,7 +2118,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       h_receive_shift_sync h_pre_sync_clean rtoRange
       ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
-      sendSpace h_slot_wf h_owed_conn_replies hclk hnow' hready
+      sendSpace h_slot_wf h_owed_conn_replies hclk hnow'
+        (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))

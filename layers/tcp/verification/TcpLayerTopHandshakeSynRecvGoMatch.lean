@@ -3927,7 +3927,8 @@ theorem synRecv_go_procRowOk
     -- the fields still named
     (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
-      (procInc inc (.received x m :: es))) :
+      (procInc inc (.received x m :: es)))
+    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
@@ -4030,7 +4031,8 @@ theorem synRecv_go_procRowOk
         (synRecv_go_no_pending_obl (lwB := bufLaw laws) (lwE := runsLaw laws)
           (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
           (row := c') hnpo) h
-      from_tw_clear := t_from_tw }
+      from_tw_clear := t_from_tw
+      ecn_hold_clock := hecn_hold_clock }
 
 #print axioms synRecv_go_procRowOk
 
