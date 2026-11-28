@@ -44,8 +44,7 @@ Discharges the residual obligations of `TcpLayerTopTimersRowEmitInputs.RowEmitSt
 4. **Section 4 (`TouchedFields`):**
    * `emitRealChangedParts_same` & `emit_obs_kept_all`: frame decomposition over `emitChangedParts`
      and all preserved observables (`live`, `obl`, `calls`, `rcv`, `sack`, `cong`, `loss`, `rto`).
-   * `rto_sync_after_emit`, `last_send_rto_after_emit`, `ecn_sync_after_emit` (using
-     `TcpLayerTopInv.reductionWindow_send` for clauses 10 & 11), `rcv_sync_after_emit`, and
+   * `rto_sync_after_emit`, `last_send_rto_after_emit`, `rcv_sync_after_emit`, and
      `rowMatchesInc_after_emit_of_minimal` (discharging 45 of 62 `RowMatchesInc` fields via
      `rowMatchesInc_frame`, isolating the remaining 16 write-affected fields in `EmitTouchedResidual`).
 
@@ -1318,6 +1317,168 @@ theorem prepare_row_no_rst_bit {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (hslot : SlotSome mem s' at_ row) :
     s'.built.plan.flags.val.testBit 2 = false :=
   (prepare_row_flag_facts laws now hd at_ row prep selected hslot).no_rst
+
+/-- The IP TOS byte `prepare` puts in `hd.requested` for a selected row is the native
+`conn.Conn.tx_tos` of that row's planned segment (the cold path through `tx_ip_fields`; with
+`COLD_TX` clear the row's TOS setting is zero and ECN is off, so `tx_tos` is zero too). -/
+theorem prepare_row_tx_tos {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (hRows : RowsInv mem laws config key s' cs l)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (hslot : SlotSome mem s' at_ row) :
+    ∃ tos : U8,
+      conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos ∧
+      hd.requested.tos = tos := by
+  have hcms := (hRows.cold_mask_sound at_ row hslot).1
+  have ⟨_, _, _, hslot_row⟩ := hslot
+  have hprep := prep
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    ok (some hd, s') at hprep
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  obtain ⟨⟨o, s1⟩, _, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
+  cases o with
+  | none => cases (Prod.mk.inj (ok_inj hprep)).1
+  | some len =>
+    cases hp1 : s1.prepared with
+    | Nothing => simp only [hp1] at hprep; cases (Prod.mk.inj (ok_inj hprep)).1
+    | Reset =>
+      simp only [hp1] at hprep
+      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
+      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
+      obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
+      rw [hp1] at selected; cases selected
+    | Row ridx =>
+      simp only [hp1] at hprep
+      obtain ⟨o1, ho1, hprep⟩ := bind_ok_inv hprep
+      cases o1 with
+      | none => cases (Prod.mk.inj (ok_inj hprep)).1
+      | some row1 =>
+        simp only [lift, bind_ok] at hprep
+        obtain ⟨⟨b_out, reqTos, reqHop⟩, hbo, hprep⟩ := bind_ok_inv hprep
+        simp only [uncurry_apply_pair] at hprep
+        obtain ⟨rq, hsend, hprep⟩ := bind_ok_inv hprep
+        obtain ⟨hhd, hs'_eq⟩ := Prod.mk.inj (ok_inj hprep)
+        obtain rfl := Option.some.inj hhd
+        have hb_eq : b_out = s1.built := by
+          split at hbo
+          · obtain ⟨_, _, hbo⟩ := bind_ok_inv hbo; exact (Prod.mk.inj (ok_inj hbo)).1.symm
+          · exact (Prod.mk.inj (ok_inj hbo)).1.symm
+        have hs1_eq : s1 = s' := (by rw [← hs'_eq, hb_eq, ← hp1] : s' = s1).symm
+        subst s1
+        have hridx : ridx = at_ := Prepared.Row.inj (hp1.symm.trans selected)
+        subst ridx
+        have hrow1_eq : row1 = row := Option.some.inj (ok_inj (ho1.symm.trans hslot_row))
+        subst row1
+        have hrq : rq.tos = reqTos := by
+          unfold send_of_with at hsend
+          obtain ⟨⟨_, _⟩, _, hsend⟩ := bind_ok_inv hsend
+          simp only [uncurry_apply_pair] at hsend
+          obtain ⟨_, _, hsend⟩ := bind_ok_inv hsend
+          obtain rfl := ok_inj hsend
+          rfl
+        have htos_hop : ∃ tos : U8, reqTos = tos ∧
+            conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst
+              row s'.built.plan.seq s'.built.plan.text s'.built.plan.flags = ok tos := by
+          by_cases hct : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = true
+          · simp only [hct, ↓reduceIte] at hbo
+            obtain ⟨⟨_, _⟩, htxf, hbo⟩ := bind_ok_inv hbo
+            obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
+            unfold tx_ip_fields at htxf
+            obtain ⟨i_tos, hitos, htxf⟩ := bind_ok_inv htxf
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htxf)
+            exact ⟨i_tos, rfl, hitos⟩
+          · have hct_f : ((row.incarnation.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
+              Bool.eq_false_iff.mpr hct
+            simp only [hct_f, Bool.false_eq_true, ↓reduceIte] at hbo
+            obtain ⟨_, hp_eq⟩ := Prod.mk.inj (ok_inj hbo)
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
+            have hzero : (row.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
+              have heq0 : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 :=
+                bne_eq_false_iff_eq.mp hct_f
+              simpa [UScalar.val_and] using congrArg UScalar.val heq0
+            have hnct : coldTx row = false := by
+              cases hc : coldTx row
+              · rfl
+              · exact absurd hzero (hcms hc)
+            have htos0 : row.settings.tos = 0#u8 := by
+              by_contra hne_t
+              have : coldTx row = true := by
+                unfold coldTx
+                have hb : (row.tos != 0#u8) = true := bne_iff_ne.mpr hne_t
+                simp [hb]
+              rw [hnct] at this; cases this
+            have hecn0 : row.incarnation.agreed.ecn = .Off := by
+              cases he : row.incarnation.agreed.ecn with
+              | Off => rfl
+              | On =>
+                exfalso
+                have : coldTx row = true := by
+                  unfold coldTx
+                  change (_ || _ || _ || (match row.incarnation.agreed.ecn with | .On => true | .Off => false) ||
+                    _ || _ || _ || _ || _ || _ || _ || _ || _ || _) = true
+                  simp [he]
+                rw [hnct] at this; cases this
+            refine ⟨0#u8, rfl, ?_⟩
+            unfold conn.Conn.tx_tos
+            simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
+            rfl
+        obtain ⟨tos, hrt, htx⟩ := htos_hop
+        exact ⟨tos, htx, hrq.trans hrt⟩
+
+/-- `htx_ect` for the emitted segment: the `Tx.ect` bit `rowEmitStepResidual_of_minimal` builds
+from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed. With ECN off
+`tx_tos` keeps the Diffserv bits only (`tx_tos_ecn_rfc`), so the ECN field is Not-ECT. -/
+theorem prepare_row_tx_ect {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (row : conn.Conn Bf Rn)
+    (hRows : RowsInv mem laws config key s' cs l)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (selected : s'.prepared = .Row at_)
+    (hslot : SlotSome mem s' at_ row) :
+    ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = true →
+      row.agreed.ecn = .On := by
+  intro hect
+  obtain ⟨tos, htx, heq⟩ := prepare_row_tx_tos now hd at_ row hRows prep selected hslot
+  rw [heq] at hect
+  change row.incarnation.agreed.ecn = .On
+  cases hecn : row.incarnation.agreed.ecn with
+  | On => rfl
+  | Off =>
+    exfalso
+    have htos := (TcpLayerSackEcn.tx_tos_ecn_rfc _ _ _ _ row _ _ _ tos htx).1 hecn
+    have key : ∀ n : Nat, n.testBit 0 = false → n.testBit 1 = false → n % 4 = 0 := by
+      intro n h0 h1
+      have e0 : n.testBit 0 = (n % 2 == 1) := by
+        simp [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod]
+      have e1 : n.testBit 1 = ((n / 2) % 2 == 1) := by
+        simp [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod]
+      rw [e0, beq_eq_false_iff_ne] at h0
+      rw [e1, beq_eq_false_iff_ne] at h1
+      omega
+    have hmod : tos.val % 4 = 0 := by
+      rw [htos, UScalar.val_and]
+      have h252 : (252#u8 : U8).val = 252 := rfl
+      rw [h252]
+      apply key
+      · rw [Nat.testBit_and]; have : (252 : Nat).testBit 0 = false := rfl; rw [this, Bool.and_false]
+      · rw [Nat.testBit_and]; have : (252 : Nat).testBit 1 = false := rfl; rw [this, Bool.and_false]
+    rw [hmod] at hect
+    simp at hect
 
 /-- On any prepared row carrying text (`0 < built.plan.text.val`), `PreparedRowReady.plan_origin`
 alone already discharges `no_rst_bit`. -/
@@ -5040,7 +5201,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
 
 end PostSlot
 
-/-! ## Section 4: Extended `Obs.Kept`, `ecn_sync` via `reductionWindow_send`, and `RowMatchesInc` Frame (`TouchedFields`) -/
+/-! ## Section 4: Extended `Obs.Kept` and `RowMatchesInc` Frame (`TouchedFields`) -/
 
 section TouchedFields
 
@@ -5389,46 +5550,6 @@ theorem lastSend_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)
       else lastSend p a tr y := by
   unfold lastSend
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
-private theorem reactionEnd_snoc_sent {M : Type} (tr : List (Entry M)) (x : Tx) (m : SendMore)
-    (i : Nat) (hi : i < tr.length) :
-    reactionEnd (tr ++ [.sent x m]) i = reactionEnd tr i := by
-  unfold reactionEnd
-  dsimp only
-  rw [List.drop_append_of_le_length (by omega)]
-  have htw : ∀ (xs : List (Entry M)),
-      (xs ++ [Entry.sent x m]).takeWhile Entry.isReaction = xs.takeWhile Entry.isReaction := by
-    intro xs
-    induction xs with
-    | nil => rfl
-    | cons e es ih =>
-      simp only [List.cons_append, List.takeWhile_cons]
-      cases Entry.isReaction e
-      · rfl
-      · simp [ih]
-  rw [htw]
-
-private theorem length_takeWhile_le_local {α : Type} (p : α → Bool) :
-    ∀ (l : List α), (l.takeWhile p).length ≤ l.length
-  | [] => Nat.le_refl 0
-  | x :: xs => by
-    simp only [List.takeWhile_cons, List.length_cons]
-    cases p x
-    · exact Nat.zero_le _
-    · simp only [List.length_cons]; exact Nat.succ_le_succ (length_takeWhile_le_local p xs)
-
-private theorem rtoAtReaction_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (x : Tx) (m : SendMore) (i : Nat) (hi : i < tr.length) :
-    rtoAtReaction p a (tr ++ [.sent x m]) i = rtoAtReaction p a tr i := by
-  unfold rtoAtReaction
-  rw [reactionEnd_snoc_sent tr x m i hi]
-  have hle : reactionEnd tr i ≤ tr.length := by
-    unfold reactionEnd
-    dsimp only
-    have h1 := length_takeWhile_le_local Entry.isReaction (tr.drop (i + 1))
-    simp only [List.length_drop] at h1
-    omega
-  rw [List.take_append_of_le_length hle]
 
 /-- **100% unconditional `ReopenKept`** across `output.Conn.sent`. -/
 theorem reopenKept_after_emit {B E : Type}
@@ -5848,170 +5969,6 @@ theorem finSent_lt_max {Bf Rn : Type}
   simp only [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_one, Nat.reducePow] at hv
   unfold textStart at hat
   omega
-
-/-- **Discharge of `RowMatchesInc.ecn_sync` across `Layer.emit`**, using
-`TcpLayerTopInv.reductionWindow_send` for the reduction window. -/
-theorem ecn_sync_after_emit {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
-    {b : output.Built} {now end1 : U64}
-    {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
-    (hcore : SentCorePreserved row row')
-    (_hcur : SentCursor row b.plan row' end1)
-    (hpost : SentPost lwB row row' b now end1)
-    (hsent : output.Conn.sent bR bM eR eM row b now = ok row')
-    (hrto_ge : 1000 ≤ row.incarnation.rtt.rto.val)
-    (_hnow_eq : row.now = now)
-    (_hno_rst : tx.seg.header.flags.rst = false)
-    (htx_ect : tx.ect = true → row.agreed.ecn = .On)
-    (htx_ecn_setup : tx.seg.isEcnSetup = true → row.agreed.ecn = .On)
-    (hcwr_clear : row.ecn.cwr_owed = true → row'.ecn.cwr_owed = false →
-      !tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
-        !isProbe inc.agreed inc.proto tx.seg = true)
-    (hcwr_kept : row'.ecn.cwr_owed = true → (ectEver inc.proto = true ∨ tx.ect = true) →
-      (!tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
-        !isProbe inc.agreed inc.proto tx.seg) = false ∧
-      cwrPending inc.agreed inc.proto = true)
-    (hmax_ge : row.send.max.val ≤ row'.send.max.val)
-    (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤ (TcpLayerTier1.eceDataEnd row'.send).val)
-    (hnew_le : sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤
-      sentNew inc.agreed (entries inc.log) +
-        ((TcpLayerTier1.eceDataEnd row'.send).val - row.send.max.val))
-    (hnew_rel : sentNew inc.agreed (entries inc.log) <
-      sentNew inc.agreed (entries inc.log ++ [.sent tx more]) →
-      ackedStreamOffset inc.agreed inc.proto + (row.send.max.val - row.send.una.val) ≤
-        sentNew inc.agreed (entries inc.log))
-    : Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
-  obtain ⟨_, _, _, _, hret_mono⟩ := sent_retransmit_timer bR bM eR eM now row row' b hrto_ge hsent
-  dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
-  have hpr : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
-    rw [appendOwn_proto]; rfl
-  have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log = entries inc.log ++ [.sent tx more] := by
-    rw [appendOwn_entries]; rfl
-  rw [hpr, hent]
-  intro hft'
-  have hft : HasFourTuple row.state := hcore.hasFourTuple_iff.mp hft'
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c9, c10, c11⟩ := hrm0.ecn_sync hft
-  have hntw_imp : row'.state ≠ .TimeWait → row.state ≠ .TimeWait :=
-    fun h => (sentCore_four_not_tw hcore hft' h).2
-  have hred_win := TcpLayerTopInv.reductionWindow_send
-    (una := row.send.una.val) (de := (TcpLayerTier1.eceDataEnd row.send).val)
-    (max := row.send.max.val) (ru := row.ecn.reduced_until.val)
-    (de' := (TcpLayerTier1.eceDataEnd row'.send).val)
-    (max' := row'.send.max.val) (a := inc.agreed)
-    (tr := entries inc.log) (tr' := entries inc.log ++ [.sent tx more])
-    (p := inc.proto) (p' := inc.proto ++ [.sent tx])
-    ⟨c10, c11⟩ hmax_ge hde_mono
-    (TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent inc.agreed (entries inc.log) tx more)
-    (ackedStreamOffset_snoc_sent inc.agreed inc.proto tx) hnew_le hnew_rel
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · -- Clause 1: `ectEver → agreed.ecn = .On`
-    rw [TcpLayerTopTimersSendRfc.ectEver_snoc_sent]
-    intro h; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
-    rcases Bool.or_eq_true_iff.mp h with h0 | h1
-    · exact c1 h0
-    · exact htx_ect h1
-  · -- Clause 2: `ecnMayMark → agreed.ecn = .On`
-    intro h; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
-    unfold ecnMayMark at h
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent] at h
-    simp only [Bool.and_eq_true, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-      Bool.or_eq_true, Bool.not_eq_true'] at h
-    by_cases hx : tx.seg.isEcnSetup = true
-    · exact htx_ecn_setup hx
-    · have hx' : tx.seg.isEcnSetup = false := by simpa using hx
-      apply c2
-      unfold ecnMayMark
-      simp only [Bool.and_eq_true, Bool.not_eq_true']
-      rcases h.1.1.1 with h0 | h1
-      · refine ⟨⟨⟨h0, h.1.1.2⟩, ?_⟩, h.2⟩
-        cases ha : (txs inc.proto).any (fun x => x.seg.isNonEcnSetup)
-        · rfl
-        · rw [ha] at h; simp at h
-      · rw [hx'] at h1; cases h1
-  · -- Clause 3: `ecnRequired → agreed.ecn = .On`
-    intro h g; dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq]
-    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent] at g
-    unfold ecnRequired at h
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent] at h
-    simp only [Bool.and_eq_true, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-      Bool.or_eq_true] at h
-    rcases h.1 with h0 | h1
-    · exact c3 (by unfold ecnRequired; simp [h0, h.2]) g
-    · exact htx_ecn_setup h1
-  · -- Clause 4: `eceOn ↔ ece_owed`
-    rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]
-    dsimp only [conn.Conn.ecn]; rw [hpost.ecn_ece_eq]; exact c4
-  · -- Clause 5: `cwrPending → cwr_owed`
-    rw [TcpLayerTopTimersSendRfc.cwrPending_snoc_sent]
-    intro hcp
-    by_cases hclr : (!tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
-        !isProbe inc.agreed inc.proto tx.seg) = true
-    · rw [hclr] at hcp; cases hcp
-    · have hcf : (!tx.seg.header.flags.syn && newData inc.agreed inc.proto tx.seg &&
-          !isProbe inc.agreed inc.proto tx.seg) = false := Bool.eq_false_iff.mpr hclr
-      rw [hcf] at hcp
-      have hc0 : row.ecn.cwr_owed = true := c5 hcp
-      cases hc1 : row'.ecn.cwr_owed
-      · exact absurd (hcwr_clear hc0 hc1) hclr
-      · rfl
-  · -- Clause 6: `cwr_owed → ectEver → cwrPending`
-    rw [TcpLayerTopTimersSendRfc.ectEver_snoc_sent, TcpLayerTopTimersSendRfc.cwrPending_snoc_sent]
-    intro hc1 hect'
-    obtain ⟨hcf, hcp0⟩ := hcwr_kept hc1 (Bool.or_eq_true_iff.mp hect')
-    rw [hcf]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hcp0
-  · -- Clause 7: `(una < reduced_until ∨ dataEnd' ≤ reduced_until) → reducedThisWindow = true`
-    intro hg
-    dsimp only [conn.Conn.send, conn.Conn.ecn] at hg
-    rw [hcore.send_una_eq, hpost.ecn_reduced_eq] at hg
-    obtain ⟨off, hoff, h1, h2⟩ := hred_win.1 hg
-    unfold reducedThisWindow
-    rw [hoff]
-    dsimp only
-    rcases hg with hu | hm
-    · rcases h1 hu with hs | ha
-      · exact decide_eq_true (Or.inr hs)
-      · exact decide_eq_true (Or.inl (by
-          have : ackedStreamOffset inc.agreed (proj (entries inc.log ++ [.sent tx more])) =
-              ackedStreamOffset inc.agreed (inc.proto ++ [.sent tx]) := by
-            rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; rfl
-          rw [this]
-          dsimp only [conn.Conn.send, conn.Conn.ecn] at ha
-          omega))
-    · exact decide_eq_true (Or.inr (h2 hm))
-  · -- ECE timer hold lower bound
-    intro hntw' i x m hi hproc hece hmay hnotred c hc hcwnd hnotim
-    have hlt : i < (entries inc.log).length := by
-      have hlen : i < (entries inc.log).length + 1 := by
-        have := (List.getElem?_eq_some_iff.mp hi).1; simpa using this
-      by_contra hge
-      have heq : i = (entries inc.log).length := by omega
-      subst heq
-      rw [List.getElem?_append_right (le_refl _)] at hi; simp at hi
-    rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hmay hnotred hc
-    have hnotim0 : ∀ j, i < j → j < (entries inc.log).length →
-        ∀ e', (entries inc.log)[j]? = some e' →
-          e'.ecnHoldExpiry? = none := by
-      intro j hij hjl e' he'
-      exact hnotim j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact he')
-    obtain ⟨hth0, hle0⟩ := c9 (hntw_imp hntw') i x m hi hproc hece hmay hnotred c hc hcwnd hnotim0
-    have hmono := hret_mono hth0
-    dsimp only [conn.Conn.ecn]
-    rw [rtoAtReaction_snoc_sent _ _ _ _ _ i hlt]
-    refine ⟨hpost.ecn_hold_kept.trans hth0, le_trans hle0 ?_⟩
-    exact_mod_cast hmono
-  · -- Reduction window
-    dsimp only [conn.Conn.send, conn.Conn.ecn]
-    rw [hcore.send_una_eq, hpost.ecn_reduced_eq]
-    exact hred_win.1
-  · -- `reduced_until ≤ max'`
-    dsimp only [conn.Conn.send, conn.Conn.ecn]
-    rw [hpost.ecn_reduced_eq]
-    exact hred_win.2
 
 /-- **100% unconditional `rcv_sync` discharge** across `Layer.emit` (using `emitSendLocal_receiveState_snoc`,
 `sentAcks_snoc_sent`, and `SentPost.ack_set` / `SentPost.ack_clear`), given the reachability bound
@@ -8362,7 +8319,8 @@ end ValidSentAndMinimalResidual
 #print axioms rto_sync_after_emit
 #print axioms last_send_rto_after_emit
 #print axioms finSent_lt_max
-#print axioms ecn_sync_after_emit
+#print axioms prepare_row_tx_tos
+#print axioms prepare_row_tx_ect
 #print axioms rcv_sync_after_emit
 #print axioms rowMatchesInc_after_emit_of_minimal
 #print axioms options_ts_of_syn_ack
