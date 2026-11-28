@@ -749,7 +749,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (Or.inr (Or.inl hin))
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm)
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
-    hce_back (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
+    (fun h0 _ => hce_back h0) (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 
 /-- The urgent report from the actual text stage, carried through the final
 write to `owes`, with the endpoint meaning of its exact remaining count: the

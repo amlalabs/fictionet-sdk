@@ -388,8 +388,14 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
         have ho := hout hlt
         have hsl := stalledSince_snoc_drop hact inc.agreed (entries inc.log) m _ ho
         have hpt := probeTransmissions_snoc_drop hact inc.agreed (entries inc.log) m _ ho
+        have hsndD : sndState inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
+            sndState inc.agreed (proj (entries inc.log)) := by
+          rw [proj_snoc_rx, sndState_snoc_np (ne_process_of_drop hact)]
         obtain ⟨r1, r0, r2, r3⟩ := hm.retrans_sync h hlt
-        refine ⟨by rw [hent, hsl]; exact r1, r0, fun hw => by rw [hent, hpt]; exact r2 hw, ?_⟩
+        refine ⟨by rw [hent, hsl]; exact r1, r0, fun hw => by
+          rw [hent, TcpLayerTopInv.rtoProbeSince_snoc_received_np _ _ x m _
+            (ne_process_of_drop hact) hsndD hpt]
+          exact r2 hw, ?_⟩
         intro hadv hrep
         rw [hent, hset.2.2.2.2.2.1] at hrep
         obtain ⟨k, t, hst, hre, hk⟩ := r3 hadv hrep

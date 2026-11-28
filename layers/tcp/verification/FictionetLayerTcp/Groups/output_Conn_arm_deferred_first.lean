@@ -121,32 +121,56 @@ def output.Conn.arm_deferred_first
                               }
                         }
                   }
-              let i4 ← lift (core.num.U64.saturating_add now i3)
-              let deadline := if self.incarnation.ecn.timer_hold
-                then self.incarnation.timers.retransmit else i4
-              conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self
-                    with
-                    incarnation :=
-                      {
-                        self.incarnation
-                          with
-                          state := s,
-                          retrans :=
-                            {
-                              self.incarnation.retrans
-                                with
-                                una_since := now,
-                                probe_since := i2,
-                                retransmissions := 0#u8,
-                                first_handoff := conn.FirstHandoff.Deferred,
-                                r1_advised := false
-                            }
-                      }
-                } deadline
+              let deadline ← lift (core.num.U64.saturating_add now i3)
+              if self.incarnation.ecn.timer_hold
+              then
+                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s,
+                            retrans :=
+                              {
+                                self.incarnation.retrans
+                                  with
+                                  una_since := now,
+                                  probe_since := i2,
+                                  retransmissions := 0#u8,
+                                  first_handoff := conn.FirstHandoff.Deferred,
+                                  r1_advised := false
+                              }
+                        }
+                  } self.incarnation.timers.retransmit
+              else
+                conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s,
+                            retrans :=
+                              {
+                                self.incarnation.retrans
+                                  with
+                                  una_since := now,
+                                  probe_since := i2,
+                                  retransmissions := 0#u8,
+                                  first_handoff := conn.FirstHandoff.Deferred,
+                                  r1_advised := false
+                              }
+                        }
+                  } deadline
             else
               ok
                 {

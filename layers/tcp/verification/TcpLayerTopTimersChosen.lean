@@ -96,7 +96,8 @@ theorem arm_deferred_first_spec
               withClock _ state] <;>
             by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
             by_cases window : row.incarnation.send.window = 0#u64 <;>
-            simp [syn, window, bind_ok]
+            by_cases held : row.incarnation.ecn.timer_hold = true <;>
+            simp [syn, window, held, bind_ok]
         · simp [full, timer, mark, position, bind_ok, keepHandoff _ mark]
     · simp [full, timer]
   · simp [full]

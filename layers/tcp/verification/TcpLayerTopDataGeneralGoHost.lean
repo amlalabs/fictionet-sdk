@@ -2185,6 +2185,16 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 
 #print axioms go_slice_slot_rest
 
+/-- The text stage changes the reports only by the urgent report
+(`ArriveTextOpenPost`): the close report stays, with or without URG. -/
+theorem reports_close_of_notify {r r' : conn.Reports} {b : Bool} {P : Prop}
+    (hon : b = true →
+      r' = { r with urgent := true, urgent_remaining := r'.urgent_remaining, pending := true } ∧ P)
+    (hoff : b = false → r' = r) : r'.close = r.close := by
+  cases b with
+  | false => exact congrArg conn.Reports.close (hoff rfl)
+  | true => exact congrArg conn.Reports.close (hon rfl).1
+
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in
 open TcpLayerSackInv (boardOf) in
@@ -2218,7 +2228,6 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hurg : arv.segment.header.flags.urg = false)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -2234,7 +2243,10 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     c'.state = .Established ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
-    c'.ends = c.ends ∧ c'.reports = c.reports ∧ c'.generation = c.generation ∧
+    c'.ends = c.ends ∧
+    (c'.reports.close = c.reports.close ∧
+      (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧
+    c'.generation = c.generation ∧
     ((bufLaw laws).view c'.recv_buffer.storage).length =
       ((bufLaw laws).view c.recv_buffer.storage).length ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
@@ -2271,19 +2283,26 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
   have h6tso : c6.send_cold = c5.send_cold := by rw [hpost'.1]
   have h6ends : c6.ends = c5.ends := by rw [hpost'.1]
   have h6gen : c6.generation = c5.generation := by rw [hpost'.1]
-  have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
-  obtain ⟨htext, -, -, -, -, -, hnot, htake⟩ := hpost'
-  have h6rep : c6.reports = c5.reports :=
-    hnot (by
+  obtain ⟨htext, -, -, -, -, hnotify, hnot, htake⟩ := hpost'
+  have h6close : c6.reports.close = c5.reports.close := reports_close_of_notify hnotify hnot
+  have h6rep : arv.segment.header.flags.urg = false → c6.reports = c5.reports := fun hurg => by
+    have hurg' : (Flags.ofNat sg.flags.val).urg = false := by rw [← hseg.flags]; exact hurg
+    exact hnot (by
       rw [TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags) hurg']
       rfl)
   have h6len : ((bufLaw laws).view c6.recv_buffer.storage).length =
       ((bufLaw laws).view c5.recv_buffer.storage).length := by
     dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake
     exact htake.2.2.1
-  obtain ⟨-, -, -, -, -, -, hdef, -, -⟩ := go_slice_row (bufLaw laws) (runsLaw laws)
-    (t := c.now.val) hk hpost hurg' hncl (Nat.le_refl _)
   obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  have hdef : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have hdef6 : (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c5.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake
+      exact htake.2.2.2.2.2.2.2.2.2.1
+    rw [hc']
+    exact hdef6.trans hk.2.2.2.2.2.2.2.2.2.1
   obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
@@ -2301,7 +2320,9 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     by rw [hc']; show c6.settings.r2_ms = _; rw [h6settings]; exact h5r2,
     by rw [hc']; show c6.retrans.r2_syn_ms = _; rw [h6retrans]; exact h5r2s,
     by rw [hc']; show c6.send_cold.ts_offset = _; rw [h6tso]; exact h5tso,
-    by rw [hc']; exact h6ends.trans h5ends, by rw [hc']; exact h6rep.trans h5rep,
+    by rw [hc']; exact h6ends.trans h5ends,
+    ⟨by rw [hc']; exact h6close.trans (congrArg conn.Reports.close h5rep),
+      fun hurg => by rw [hc']; exact (h6rep hurg).trans h5rep⟩,
     by rw [hc']; exact h6gen.trans h5gen,
     by rw [hc']; show ((bufLaw laws).view c6.recv_buffer.storage).length = _; rw [h6len, h5buffer],
     fun hf => ?_, fun hlt => ?_, unaNext, nextMax,
@@ -2397,7 +2418,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, hasWindow, window, settings, received⟩ :=
     go_slice_tail_owes_general hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-      hest hrfin hnoKept hfin hverd hurg hce_back hbytes hdata samp hsamp
+      hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
@@ -2407,7 +2428,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hwf.2.2.2.2.2.2.2.1 room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
       hfin hverd hak hbytes hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1
       hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 outstanding
-  exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports, generation,
+  exact ⟨ready, state, agreed, reset, r2, r2syn, tsOffset, ends, reports.2 hurg, generation,
     capacity, finOwes, textOwes, unaNext, nextMax, now, fin, hasWindow, window,
     iss, una, maxSeq, buffer, rtt, settings, urgent, received⟩
 

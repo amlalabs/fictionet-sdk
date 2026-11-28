@@ -492,7 +492,9 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c5.keep_alive_owed = .No ∧ c5.keep_alive_from = c2.now ∧ c5.last_heard = c2.now ∧
-      IdleClauses c5) := by
+      IdleClauses c5) ∧
+    c5.ecn.ece_owed =
+      (if (isAcc && ce && ecnB c2.agreed.ecn) = true then true else (tailEcn c2 sg).ece_owed) := by
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, h3ack, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
@@ -614,7 +616,7 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
       rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rcases h5 with ⟨e, h'⟩ | ⟨e, cm, h', -⟩ <;> rw [h'] <;>
       rcases h4 with h'' | ⟨v, t, h''⟩ <;> rw [h''] <;> rw [hc3e]
   · obtain ⟨t, ht⟩ := hcold4
@@ -646,6 +648,34 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v35.keep_alive_owed.trans k1, v35.keep_alive_from.trans k2, v35.last_heard.trans k3,
       hcl.congr v35⟩
+  · -- the ECN-Echo debt: set by a CE mark on an acceptable segment with ECN on, else `<CWR>`'s step
+    have hagr4 : c4.agreed = c2.agreed := by
+      rcases h4 with h | ⟨v, t, h⟩ <;> rw [h] <;> rw [hc3e]
+    by_cases hce : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
+    · have hb : (isAcc && ce && ecnB c2.agreed.ecn) = true := by
+        rw [← hagr4, hce.1, hce.2.1, hce.2.2] <;> rfl
+      simp only [hb, ↓reduceIte]
+      obtain ⟨mask, hm5, -, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+        { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+      rw [hc5a hce.1 hce.2.1 hce.2.2] at hm5
+      obtain rfl := TcpLayerArrive.ok_inj hm5
+      rfl
+    · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := by
+        intro hA hc
+        cases he : c4.agreed.ecn
+        · rfl
+        · exact absurd ⟨hA, hc, he⟩ hce
+      have hb : (isAcc && ce && ecnB c2.agreed.ecn) = false := by
+        cases hA : isAcc
+        · rfl
+        · cases hc : ce
+          · rfl
+          · rw [← hagr4, hoff hA hc] <;> rfl
+      simp only [hb, Bool.false_eq_true, ↓reduceIte]
+      rw [hc5b hoff]
+      show (tailEcn c4 sg).ece_owed = (tailEcn c2 sg).ece_owed
+      unfold tailEcn
+      rw [hagr4, hecn4]
 
 #print axioms pre_text_shape_any
 
@@ -736,7 +766,10 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       owes := c'.owes
       changed := c'.changed } ∧
      c'.recv_cold = { c2.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } ∧
-     c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed }) := by
+     c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } ∧
+     c'.ecn.ece_owed =
+      (if (rxInWin c s && ce && ecnB c2.agreed.ecn) = true then true
+       else (tailEcn c2 sg).ece_owed)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -773,7 +806,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       exact hin
     · right
       exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
-  obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
+  obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
   -- The ACK check: CLOSING or LAST-ACK kept, or CLOSING to TIME-WAIT; the receive side kept.
@@ -819,7 +852,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
   -- `heard`, the Timestamps step and the ECN steps.
-  obtain ⟨hc5s, hcold5, hecn5, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
+  obtain ⟨hc5s, hcold5, hecn5, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on, h5ece⟩ :=
     pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have k52 : c5.state = c2.state ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt ∧
@@ -867,7 +900,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     kc.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
-    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_⟩
+    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
     exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
       kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
@@ -920,6 +953,16 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
     rw [e]
     exact hecn5
+  · -- the ECN-Echo debt: an IP CE mark counts only on a segment the receive test accepts
+    have hAcc : isAcc = rxInWin c s := by
+      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [hW] at hW'
+      obtain rfl := TcpLayerArrive.ok_inj hW'
+      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+    have e : c'.ecn = c5.ecn := by
+      rw [hc']
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [e, h5ece, hAcc]
 
 #print axioms close_tail_any
 

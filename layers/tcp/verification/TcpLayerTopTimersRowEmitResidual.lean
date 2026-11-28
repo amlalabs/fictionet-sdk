@@ -3919,6 +3919,9 @@ theorem changedRows_after_emit {M Bf Rn Rw Ow : Type}
       est_fin_none := fun hest' => by
         obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
         dsimp only [conn.Conn.send]; rw [hfeq]; exact hRows.est_fin_none at_ row hslot hest
+      est_recv_fin := fun hest' => by
+        obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
+        dsimp only [conn.Conn.recv]; rw [hcore.recv_fin_eq]; exact hRows.est_recv_fin at_ row hslot hest
       rx_shift_eq := by rw [hcore.recv_buffer_eq]; exact hRows.rx_shift_eq at_ row hslot
       retrans_limits_wf := hpost.r2_syn_ms_eq.trans (hRows.retrans_limits_wf at_ row hslot)
       syn_una_iss_sync := fun _ => by

@@ -1313,6 +1313,191 @@ theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock 
     RtoProgressClock row clock :=
   Or.inr ⟨held, prior four live held far⟩
 
+/-! ## The zero-window probe clock (`rtoProbeSince`) across one log entry
+
+`RowMatchesInc.retrans_sync` reads the probe clock as the spec's `rtoProbeSince`:
+the probe clock of a first segment the layer below deferred, else the time of
+the first zero-window probe. These lemmas carry it across entries. -/
+
+section ProbeClock
+
+variable {M : Type}
+
+/-- The probe clock depends only on the deferred origin and the probe count. -/
+theorem rtoProbeSince_congr {a a' : Agreed} {tr tr' : List (Entry M)} {y : UInt32}
+    (horigin : deferredRtoOrigin a' tr' = deferredRtoOrigin a tr)
+    (hprobe : probeTransmissions a' tr' y = probeTransmissions a tr y) :
+    rtoProbeSince a' tr' y = rtoProbeSince a tr y := by
+  unfold rtoProbeSince
+  rw [horigin, hprobe]
+
+/-- An entry that is no received segment, no lower-layer deferral and no close
+keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_keep (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (hr : ∀ x m, e ≠ .received x m) (hd : ∀ t y s, e ≠ .lowerDeferred t y s)
+    (hc : ∀ t c, e ≠ .wire (.closed t c)) :
+    deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | received x m => exact absurd rfl (hr x m)
+  | lowerDeferred t y s => exact absurd rfl (hd t y s)
+  | wire w =>
+    cases w with
+    | closed t c => exact absurd rfl (hc t c)
+    | _ => rfl
+  | _ => rfl
+
+/-- The same over several entries. -/
+theorem deferredRtoOrigin_append_keep (a : Agreed) (tr es : List (Entry M))
+    (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+      (∀ t c, e ≠ .wire (.closed t c))) :
+    deferredRtoOrigin a (tr ++ es) = deferredRtoOrigin a tr := by
+  induction es using List.reverseRecOn with
+  | nil => rw [List.append_nil]
+  | append_singleton pre e ih =>
+    have he := hes e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc, deferredRtoOrigin_snoc_keep a _ e he.1 he.2.1 he.2.2]
+    exact ih (fun z hz => hes z (List.mem_append_left _ hz))
+
+/-- An entry that keeps the deferred origin and the probe count keeps the probe clock. -/
+theorem rtoProbeSince_snoc_keep (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32)
+    (hr : ∀ x m, e ≠ .received x m) (hd : ∀ t y s, e ≠ .lowerDeferred t y s)
+    (hc : ∀ t c, e ≠ .wire (.closed t c))
+    (hprobe : probeTransmissions a (tr ++ [e]) y = probeTransmissions a tr y) :
+    rtoProbeSince a (tr ++ [e]) y = rtoProbeSince a tr y :=
+  rtoProbeSince_congr (deferredRtoOrigin_snoc_keep a tr e hr hd hc) hprobe
+
+/-- A received segment that keeps the oldest outstanding position and is no
+processed ACK in the zero-window regime keeps the deferred origin. -/
+theorem deferredRtoOrigin_snoc_received_keep (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore)
+    (hsame : earliestOutstanding a (proj (tr ++ [.received x m])) = earliestOutstanding a (proj tr))
+    (hquiet : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = false) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  rw [hsame, hquiet]
+  simp
+
+/-- A received segment that is not processed keeps the deferred origin when it
+keeps the sending state. -/
+theorem deferredRtoOrigin_snoc_received_np (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (hnp : x.d.action ≠ .process)
+    (hsnd : sndState a (proj (tr ++ [.received x m])) = sndState a (proj tr)) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
+  refine deferredRtoOrigin_snoc_received_keep a tr x m (by unfold earliestOutstanding; rw [hsnd]) ?_
+  have hb : (x.d.action == .process) = false := by
+    cases hx : x.d.action <;> first | exact absurd hx hnp | rfl
+  simp [hb]
+
+/-- A segment that the layer below sent keeps the probe clock when it keeps the
+probe count. -/
+theorem rtoProbeSince_snoc_sent (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore)
+    (y : UInt32) (hprobe : probeTransmissions a (tr ++ [.sent x m]) y = probeTransmissions a tr y) :
+    rtoProbeSince a (tr ++ [.sent x m]) y = rtoProbeSince a tr y :=
+  rtoProbeSince_congr (deferredRtoOrigin_snoc_sent a tr x m) hprobe
+
+/-- A received segment that is not processed and keeps the sending state keeps
+the probe clock when it keeps the probe count. -/
+theorem rtoProbeSince_snoc_received_np (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (y : UInt32) (hnp : x.d.action ≠ .process)
+    (hsnd : sndState a (proj (tr ++ [.received x m])) = sndState a (proj tr))
+    (hprobe : probeTransmissions a (tr ++ [.received x m]) y = probeTransmissions a tr y) :
+    rtoProbeSince a (tr ++ [.received x m]) y = rtoProbeSince a tr y :=
+  rtoProbeSince_congr (deferredRtoOrigin_snoc_received_np a tr x m hnp hsnd) hprobe
+
+/-- After a processed ACK in the zero-window regime no deferred origin carries
+a probe clock. -/
+theorem deferredProbe_snoc_received_zw (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (y : UInt32)
+    (h : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = true) :
+    ((deferredRtoOrigin a (tr ++ [.received x m])).filter (fun o => o.seq == y)).bind (·.probe) =
+      none := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize List.foldl _ none (prefixes tr) = prev
+  dsimp only
+  split
+  · rfl
+  · split
+    · rfl
+    · cases prev with
+      | none => rfl
+      | some o =>
+        simp only [Option.map, Option.filter]
+        split <;> rfl
+
+/-- After a processed ACK in the zero-window regime the probe count restarts. -/
+theorem probeTransmissions_snoc_received_zw (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (y : UInt32)
+    (h : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = true) :
+    probeTransmissions a (tr ++ [.received x m]) y = (0, none) := by
+  unfold probeTransmissions
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize List.foldl _ (0, none) (prefixes tr) = prev
+  dsimp only
+  rw [h, Bool.or_true]
+  rfl
+
+/-- After a processed ACK in the zero-window regime the probe clock is off. -/
+theorem rtoProbeSince_snoc_received_zw (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (y : UInt32)
+    (h : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = true) :
+    rtoProbeSince a (tr ++ [.received x m]) y = none := by
+  unfold rtoProbeSince
+  dsimp only
+  rw [deferredProbe_snoc_received_zw a tr x m y h, probeTransmissions_snoc_received_zw a tr x m y h]
+  rfl
+
+/-- After entries that keep the deferred origin, a probe clock that is off
+stays off when the probe count is kept. -/
+theorem rtoProbeSince_append_keep (a : Agreed) (tr es : List (Entry M)) (y : UInt32)
+    (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ t y s, e ≠ .lowerDeferred t y s) ∧
+      (∀ t c, e ≠ .wire (.closed t c)))
+    (hprobe : probeTransmissions a (tr ++ es) y = probeTransmissions a tr y) :
+    rtoProbeSince a (tr ++ es) y = rtoProbeSince a tr y :=
+  rtoProbeSince_congr (deferredRtoOrigin_append_keep a tr es hes) hprobe
+
+/-- Two entries, neither a received segment, a lower-layer deferral nor a close,
+keep the probe clock when they keep the probe count. -/
+theorem rtoProbeSince_append2_keep (a : Agreed) (tr : List (Entry M)) (e1 e2 : Entry M) (y : UInt32)
+    (h1 : (∀ x m, e1 ≠ .received x m) ∧ (∀ t y s, e1 ≠ .lowerDeferred t y s) ∧
+      (∀ t c, e1 ≠ .wire (.closed t c)))
+    (h2 : (∀ x m, e2 ≠ .received x m) ∧ (∀ t y s, e2 ≠ .lowerDeferred t y s) ∧
+      (∀ t c, e2 ≠ .wire (.closed t c)))
+    (hprobe : probeTransmissions a (tr ++ [e1, e2]) y = probeTransmissions a tr y) :
+    rtoProbeSince a (tr ++ [e1, e2]) y = rtoProbeSince a tr y :=
+  rtoProbeSince_append_keep a tr [e1, e2] y (fun e he => by
+    rcases List.mem_cons.mp he with rfl | he
+    · exact h1
+    · rcases List.mem_cons.mp he with rfl | he
+      · exact h2
+      · cases he) hprobe
+
+/-- A received segment that moves the oldest outstanding position clears the
+deferred origin: the probe clock is the probe count's. -/
+theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x : Rx)
+    (m : RecvMore) (y : UInt32)
+    (hmoved : ((earliestOutstanding a (proj tr)).isSome &&
+      earliestOutstanding a (proj (tr ++ [.received x m])) != earliestOutstanding a (proj tr)) = true) :
+    rtoProbeSince a (tr ++ [.received x m]) y = (probeTransmissions a (tr ++ [.received x m]) y).2 := by
+  have hnone : deferredRtoOrigin a (tr ++ [.received x m]) = none := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [ite_eq_left hmoved]
+  unfold rtoProbeSince
+  rw [hnone]
+  rfl
+
+end ProbeClock
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1654,7 +1839,7 @@ structure RowMatchesInc {Bf Rn : Type}
       some row.retrans.una_since.val ∧
     (row.idle = conn.Idle.On → row.outstanding_since = row.retrans.una_since) ∧
     (row.send.window = 0#u64 →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+      rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)) ∧
     (row.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries inc.log) = true →
@@ -2306,6 +2491,10 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reports.close = conn.CloseReport.None
   est_fin_none : ∀ i row, SlotSome mem s i row →
     row.state = .Established → row.send.fin = .None
+  /-- An ESTABLISHED row has not taken the peer's FIN: `arrive_fin` (arrive.rs) is the
+  only `recv.fin := true` and moves ESTABLISHED to CLOSE-WAIT in the same call. -/
+  est_recv_fin : ∀ i row, SlotSome mem s i row →
+    row.state = .Established → row.recv.fin = false
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val

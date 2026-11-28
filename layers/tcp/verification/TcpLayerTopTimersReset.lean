@@ -428,6 +428,7 @@ private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
       est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
+      est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
       syn_una_iss_sync := fun i row hs hft => hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs) hft
@@ -1259,6 +1260,10 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
           simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hRows.est_fin_none j r0 hs0
+      est_recv_fin := fun j r' hs' => by
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
+          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hRows.est_recv_fin j r0 hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
@@ -2221,6 +2226,10 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
         · intro established; cases established
         · exact hRows.est_fin_none j r' hs0
+      est_recv_fin := fun j r' hs' => by
+        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
+        · intro established; cases established
+        · exact hRows.est_recv_fin j r' hs0
       rx_shift_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0

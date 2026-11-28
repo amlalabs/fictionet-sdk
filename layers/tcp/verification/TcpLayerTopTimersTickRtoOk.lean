@@ -276,10 +276,11 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   case stall =>
     refine ⟨by rw [hproj, sndState_cw]; rfl, ?_⟩
     intro y outstandingY
-    obtain ⟨_, stall, probes, _⟩ :=
+    obtain ⟨_, stall, _, _⟩ :=
       stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
         (fun _ member => stallQuiet_of_backoff member) outstandingY
-    exact ⟨stall, probes, fun k same =>
+    exact ⟨stall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) (fun _ member => stallQuiet_of_backoff member) outstandingY, fun k same =>
       sameStall_append inc.agreed _ es y k (fun _ member => backoff_nonTxRx member) same⟩
   case pfx => exact ⟨es, rfl⟩
   case pathRoom =>
@@ -704,10 +705,12 @@ theorem retrans_sync_backoff {row : conn.Conn Bf Rn} {now : U64}
     change TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) y = true
     exact outstanding_una_of _ _ _ (by rw [iss]; rfl) una sentMax outstanding flight
   obtain ⟨oldStall, oldWhen, oldProbe, oldReport⟩ := hrm.retrans_sync four outstanding
-  obtain ⟨_, stall, probes, _⟩ := stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
+  obtain ⟨_, stall, _, _⟩ := stall_append tcpEndpointConfig inc.agreed y t es (entries inc.log)
     (fun _ mem => stallQuiet_of_backoff mem) out
+  have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+    (entries inc.log) (fun _ mem => stallQuiet_of_backoff mem) out
   refine ⟨stall.trans oldStall, oldWhen,
-    fun zero => (congrArg Prod.snd probes).trans (oldProbe zero), ?_⟩
+    fun zero => probes.trans (oldProbe zero), ?_⟩
   intro advised enabled
   have reportsKept : reportsOn tcpEndpointConfig (entries inc.log ++ es) =
       reportsOn tcpEndpointConfig (entries inc.log) := by
@@ -1518,9 +1521,11 @@ theorem timer_resend_cursor_of_write_chosen
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, kept⟩ :=
-    timer_resend_cursor_of_sent prior sound planned planCursor permitted sent
+    timer_resend_cursor_of_sent (old := TcpLayerTopTimersBurst.rowAtClock
+      (TcpLayerTopTimersChosen.effNow s now) old) prior sound (planned.at_clock _)
+      (planCursor.at_clock _) permitted sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
-  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, kept⟩
+  refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor.before_clock, kept⟩
   · rw [rows]
     exact sameCount.trans counted
   · rw [rows, readBack]
@@ -2416,6 +2421,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
     est_fin_none := by simpa only [state, fin] using slot.est_fin_none
+    est_recv_fin := by simpa only [state, recvFin] using slot.est_recv_fin
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [fields.syn_limit_eq] using slot.retrans_limits_wf

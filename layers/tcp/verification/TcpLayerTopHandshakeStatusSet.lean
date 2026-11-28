@@ -2531,7 +2531,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hinc'_entries, hpres.send]
           refine ⟨by rw [stalledSince_snoc_user _ _ _ _ _ hnc_uc hout, hpres.retrans_una]; exact r1,
             fun hon => hstep.out_sync hft hlt hon,
-            by rw [probeTransmissions_snoc_user _ _ _ _ _ hnc_uc hout, hstep.retrans_probe]; exact r3,
+            by
+              rw [TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h)
+                (by intro _ _ _ h; cases h) (by intro _ _ h; cases h)
+                (probeTransmissions_snoc_user _ _ _ _ _ hnc_uc hout), hstep.retrans_probe]
+              exact r3,
             fun hadv hrep_on => ?_⟩
           have hadv0 : row.retrans.r1_advised = true := hpres.retrans_r1_adv hadv
           have hrep_row' : row'.settings.reports = conn.ReportSwitch.On := by
@@ -2734,6 +2738,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.state, hpres.send]; exact hrows.est_fin_none i row hslot
           · exact hrows.est_fin_none j rj hsj
+        est_recv_fin := fun j rj hsj => by
+          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin i row hslot
+          · exact hrows.est_recv_fin j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq i row hslot
@@ -3641,6 +3649,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
             · exact hrows.est_fin_none j rj hsj
+          est_recv_fin := fun j rj hsj => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin nm.row row hslot
+            · exact hrows.est_recv_fin j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq nm.row row hslot

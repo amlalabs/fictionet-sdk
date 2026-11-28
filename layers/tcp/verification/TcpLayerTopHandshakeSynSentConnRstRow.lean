@@ -442,7 +442,10 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         have hpt := probeTransmissions_snoc_np hne inc.agreed (entries inc.log) m _ ho
         obtain ⟨r1, r0, r2, r3⟩ := hm.retrans_sync h hlt
         refine ⟨by rw [hent, hrto2.1 _ ho1, hsl]; exact r1, r0,
-          fun hw => by rw [hent, hrto2.2.1 _ ho1, hpt]; exact r2 hw, ?_⟩
+          fun hw => by
+            rw [hent, TcpLayerTopInv.rtoProbeSince_snoc_sent _ _ tx more _ (hrto2.2.1 _ ho1),
+              TcpLayerTopInv.rtoProbeSince_snoc_received_np _ _ x m _ hne hsnd1 hpt]
+            exact r2 hw, ?_⟩
         intro hadv hrep
         rw [hent, hset2.2.2.2.2.2.1, hset1.2.2.2.2.2.1] at hrep
         obtain ⟨k, t0, hst, hre, hk⟩ := r3 hadv hrep

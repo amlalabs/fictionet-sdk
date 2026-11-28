@@ -657,6 +657,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 est_fin_none := fun i row hslot established => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
                   cases established
+                est_recv_fin := fun i row hslot established => by
+                  rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
+                  cases established
                 rx_shift_eq := fun i row hslot =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 retrans_limits_wf := fun i row hslot => by

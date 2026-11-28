@@ -63,7 +63,8 @@ theorem proc_probe_answer
     (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hpa : c'.probe_answered = c2.probe_answered)
-    (hwin : c'.send.window = c2.send.window) :
+    (hwin : c'.send.window = c2.send.window)
+    (acked : c2.send.iss.val < c2.send.una.val) :
     (c'.probe_answered = c.probe_answered ∨
       (c'.probe_answered = .Yes ∧ c.retrans.probe_seen = true)) ∧
     (c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) := by
@@ -72,7 +73,7 @@ theorem proc_probe_answer
       c seg sack sack_len hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize hgo
   rw [hpa, hwin]
-  exact ⟨hans, hzero rfl⟩
+  exact ⟨hans, hzero rfl acked⟩
 
 #print axioms proc_probe_answer
 
@@ -102,6 +103,7 @@ theorem proc_zwp
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     (hpa : c'.probe_answered = c2.probe_answered)
     (hwin : c'.send.window = c2.send.window)
+    (acked : c2.send.iss.val < c2.send.una.val)
     (hold : ProbeSync c inc) (hft : HasFourTuple c.state)
     (hwnd : adoptedZero inc.agreed (inc.proto ++ [.received x]) = true ↔
       c'.send.window = 0#u64) :
@@ -111,7 +113,7 @@ theorem proc_zwp
           effProbeSent inc.agreed inc.proto) = true) := by
   obtain ⟨hans, hzero⟩ := proc_probe_answer lwB lwE hstate hcms hsend_buf hsacked hiss_lo
     hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
-    hgo hpa hwin
+    hgo hpa hwin acked
   exact zwp_of_probeSync hold hft hans hzero hwnd
 
 #print axioms proc_zwp

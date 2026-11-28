@@ -1507,7 +1507,6 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
-    (hurg : arv.segment.header.flags.urg = false)
     -- the ACK `arrive_ack_with` selects advances SND.UNA
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hadv : c.send.una.val < ack.val)
@@ -2609,6 +2608,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       live_no_reset := fun _ => stateFacts.no_reset
       live_no_close_report := fun _ => stateFacts.no_close_report
       est_fin_none := fun _ => stateFacts.send_fin_none
+      est_recv_fin := fun _ => pending
       rx_shift_eq := stateFacts.receive_capacity_shift
       retrans_limits_wf := stateFacts.syn_retry_limit
       syn_una_iss_sync := fun _ => ⟨by simp [finalState], fun equal =>

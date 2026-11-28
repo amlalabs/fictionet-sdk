@@ -352,7 +352,13 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     have hout' : outstanding (sndState a' (proj (entries inc.log))) y = true := by rw [hS']; exact hout
     refine ⟨?_, ?_, fun k hk => ?_⟩
     · rw [hrr.1 y hout', ← TcpLayerTopAgreedSameUserTimers.stalledSince_same _ _ F.same_entries]
-    · rw [hrr.2.1 y hout', ← TcpLayerTopAgreedSameUserTimers.probeTransmissions_same _ _ F.same_entries]
+    · have hsndA : sndState a' (proj (entries inc.log ++ [Entry.received x m])) =
+          sndState a' (proj (entries inc.log)) := by
+        rw [TcpLayerTopDataRfcRx.proj_snoc_received]; exact F.snd'.trans hS'.symm
+      rw [TcpLayerTopInv.rtoProbeSince_snoc_received_np a' _ x m y hne hsndA (hrr.2.1 y hout')]
+      exact TcpLayerTopInv.rtoProbeSince_congr
+        (TcpLayerTopAgreedSameUserTimers.deferredRtoOrigin_same _ _ F.same_entries).symm
+        (TcpLayerTopAgreedSameUserTimers.probeTransmissions_same _ _ F.same_entries y).symm
     · exact hrr.2.2.1 y k hout'
         ((TcpLayerTopAgreedSameRttRules.sameStall_same _ _ F.same_entries y k _).mp hk)
   · -- pfx
