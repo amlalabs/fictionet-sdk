@@ -725,3 +725,35 @@ fn a_full_cache_holds_requests_back_for_a_bounded_time_on_a_busy_link() {
         "within the period from the pair not kept, not later: {asked_at}"
     );
 }
+
+/// L5 (resource bounds): an ARP packet whose sender hardware address is the
+/// broadcast, zero, a group address or this link's own is neither learned
+/// nor answered: no neighbour is reached at such an address (Linux drops
+/// ARP from its own address and never resolves to a group address).
+#[test]
+fn an_arp_sender_with_no_individual_or_with_our_address_is_not_learned() {
+    for bad in [BROADCAST, [0; 6], [1, 0, 0x5e, 0, 0, 1], OURS] {
+        let mut l = link();
+        let req = padded(BROADCAST, PEER, 0x0806, &arp(1, bad, YOU, [0; 6], ME));
+        let _ = l.arrive(5, Wire { bytes: &req });
+        assert_eq!(l.lookup(YOU, 5), None, "{bad:?} learned");
+        assert!(drain(&mut l, 5).is_empty(), "{bad:?} answered");
+    }
+}
+
+/// L5 (resource bounds): within a second of being learned or refreshed, a
+/// neighbour's link address is not replaced by another (Linux
+/// neigh/default/locktime, one second), so two answers racing for one
+/// address do not flip the entry; after it, RFC 826's merge replaces it.
+#[test]
+fn within_a_second_a_learned_link_address_is_not_replaced() {
+    let mut l = link();
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    l.arrive(0, Wire { bytes: &reply });
+    let other = [2, 0, 0, 0, 0, 7];
+    let late = padded(OURS, other, 0x0806, &arp(2, other, YOU, OURS, ME));
+    l.arrive(999, Wire { bytes: &late });
+    assert_eq!(l.lookup(YOU, 999), Some(PEER));
+    l.arrive(1_000, Wire { bytes: &late });
+    assert_eq!(l.lookup(YOU, 1_000), Some(other));
+}

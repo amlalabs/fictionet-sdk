@@ -330,6 +330,11 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
     if at >= size { at - size } else { at }
 }
 
+/// How long a held neighbour's link address is kept from being replaced
+/// by another after its last update, in milliseconds (Linux
+/// `neigh/default/locktime`, one second).
+pub const LOCK_MS: u64 = 1_000;
+
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
     /// `address`, its random draws (Neighbor Discovery's delays and
@@ -667,7 +672,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// RFC 826's merge at `now`: when `address` is held, its link address
-    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1);
+    /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
+    /// unless it was updated less than [`LOCK_MS`] ago with another;
     /// otherwise, when `insert`, the triplet is added, in the address's own
     /// place or a free one. Answers whether it was held (the merge flag).
     /// With no place free the triplet is not kept here, though RFC 826's
@@ -681,6 +687,12 @@ impl<M: Memory> Link<M> {
         let mut at = self.place_of(address);
         if self.held(at, now) {
             let n = &mut self.neighbours.as_mut()[at];
+            // Within a second of its last update a held link address is not
+            // replaced by another (Linux neigh locktime, one second).
+            let updated = n.until.saturating_sub(self.keep_ms);
+            if (n.link != link) & (now < updated.saturating_add(LOCK_MS)) {
+                return true;
+            }
             n.link = link;
             n.until = until;
             if now > u64::MAX - self.keep_ms {
@@ -791,6 +803,12 @@ impl<M: Memory> Link<M> {
             return;
         }
         let sender_link = six(p, decoded.sender_hardware.start);
+        // No neighbour answers at a group (broadcast included) or zero
+        // address, and ARP from this link's own address is its own or a
+        // spoof (Linux drops it): none is learned or answered.
+        if ((sender_link[0] & 1) != 0) | (sender_link == [0; 6]) | (sender_link == self.address) {
+            return;
+        }
         let sender = be32(p, decoded.sender_protocol.start);
         let target = be32(p, decoded.target_protocol.start);
         if self.arp_group4(sender) || self.arp_group4(target) {
