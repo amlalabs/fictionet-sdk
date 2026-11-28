@@ -8,16 +8,13 @@ Discharges every clause of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual
 and `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
 that follows from `TcpTopInvPlus` (`RowsInvPlus` + `NotBeforeInv` + `DueInv` +
 `ClockInv`), isolates every genuinely missing invariant into minimal residuals with
-formal counterexamples, and exports drop-in composers into
-`TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs`.
+formal counterexamples.
 
 ## 1. Audit of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual`
 
 1. **`backoff_since_lt_far` (clock finiteness):**
-   * **Non-ZWP (`rtoZwp r = false`) — 100% DISCHARGED (`rtoSince_lt_far_of_not_zwp`):**
-     `rtoSince r = r.retrans.una_since`, and `RowsInv.slot_wf` + `ClockInv.row_now_le` +
-     `effNow_val` give `r.retrans.una_since.val ≤ r.now.val ≤ s.clock.val ≤ (effNow s now).val < seq.FAR.val`
-     on every `TickRtoBackoff r (effNow s now)`.
+   * **Non-ZWP (`rtoZwp r = false`) — DISCHARGED (`RowRecovery.una_since_far`):** a stall
+     clock at `seq.FAR` has no timer armed, and a backoff fires an armed timer.
    * **ZWP (`rtoZwp r = true`) — UNGUARDED COUNTEREXAMPLE (`zwp_probe_since_far_counterexample`):**
      Both initial rows and rows after `alive.Conn.zwp_acked` have `r.retrans.probe_since = seq.FAR`
      with `rtoZwp r = true` and `TickRtoBackoff r clk` satisfied (`rtoSince r = seq.FAR`), and native
@@ -47,8 +44,7 @@ formal counterexamples, and exports drop-in composers into
    `deferredRtoOrigin = some ⟨t, y, false, some t⟩` (so `.bind (·.probe) = some t ≠ none`) even
    though `rtoStallSince` matches `some probe_since.val`. `rtoStallSince_of_zwp_deferred_sync` and
    `TickRecordSoundResidual` relax `deferred_probe_none` to `p = none ∨ (probe_since ≠ FAR ∧ p = some probe_since.val)`.
-5. **`deferred_syn_sync`:** genuine residual (both conjuncts on `deferredRtoOrigin` during `una < max`
-   are unpinned by `RowMatchesInc` and `RowRecovery`).
+5. **`deferred_syn_sync`:** DISCHARGED (`RowRecovery.deferred_origin.syn_prefix_sync`).
 
 ## 2. Audit of `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
 
@@ -57,11 +53,9 @@ formal counterexamples, and exports drop-in composers into
    `RowRecovery.handoff_sync` discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = UInt32.ofNat row.send.una.val ∧ o.time = row.retrans.una_since.val`;
    `RowsInv.slot_wf` + `ClockInv.row_now_le` discharge `row.retrans.una_since.val < seq.FAR.val`
    whenever `s.clock.val < seq.FAR.val`.
-3. **Genuinely missing from `TcpTopInvPlus` (`DeferredOriginResidual`):**
-   * `unheld_deferred` (note: newly landed `DueInv` proves progress/arming lower bounds, not the
-     converse `retrans.first_handoff = .Deferred`; witness `unheld_deferred_not_implied_by_records`).
-   * `origin_syn_probe` (`o.syn` and `o.probe` on `deferredRtoOrigin`) and `deferred_syn_prefix`
-     (witness `origin_syn_probe_not_implied_by_handoff_sync`).
+3. **The rest — DISCHARGED (`deferredOriginFacts_of_rowsInvPlus`):** `unheld_deferred`,
+   the origin's `syn` and `probe`, and the syn prefix are read from
+   `RowRecovery.deferred_origin` and `RowRecovery.una_since_far`, proved at every step.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -77,7 +71,6 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus (RowRecords RowsInvPlus RecordsInv)
 open TcpLayerTopTimersChosen (effNow effNow_val)
 open TcpLayerTopTimersOfferRow (DueOfferReceipt IdleRestartReceipt)
-open TcpLayerTopTimersOfferRowInputs (OfferRowResidual dueOffer_of_tick_inputs)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRtoShape (TickRtoBackoff RtoR2Hit)
 open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince)
@@ -88,8 +81,6 @@ open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResent
 open TcpLayerTopTimersTickRecordInputs
 open TcpLayerTopTimersTickDeferredReceipt
 open TcpLayerTopTimersRowEmit (RowEmitInputs)
-open TcpLayerTopTimersPrepareCompose (prepareStep_of_live_inputs phaseFourTimers_of_live_inputs
-  prepareStep_of_plus_inputs phaseFourTimers_of_plus_inputs)
 open TcpLayerTopPhases (PrepareStep)
 open TcpLayerTopAssembly (Phase4Timers)
 
@@ -600,7 +591,9 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           syn_unseen := hrec.2.1.syn_unseen
           synack_head := hrec.2.1.synack_head
           shift_off := hrec.2.1.shift_off
-          closing_no_text := hrec.2.1.closing_no_text }
+          closing_no_text := hrec.2.1.closing_no_text
+          synack_ack := hrec.2.1.synack_ack
+          seat_reads := hrec.2.1.seat_reads }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
     · exact ⟨hrec.2.2.2.sack_board⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
@@ -721,10 +714,6 @@ theorem deferredHostInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     ⟨rowsPlus.recovery slot last, deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last⟩
 
 end DeferredOriginSection
-
-
-/-! ## Section 4: Drop-in composers into `TcpLayerTopTimersPrepareCompose` -/
-
 
 #print axioms rtoSince_lt_far_of_zwp
 #print axioms rtoStallSince_of_zwp_deferred_sync

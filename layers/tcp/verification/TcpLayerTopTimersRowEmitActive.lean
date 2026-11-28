@@ -12,6 +12,8 @@ import TcpLayerTopFrame
 import TcpLayerTopCloseLog
 import TcpLayerTier1
 import Endpoints
+import TcpProtoSpec.Replies
+import TcpProtoSpec.Progress
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
 
@@ -60,10 +62,8 @@ and `RowReads` preservation across a prepared-row `Layer.emit` step:
      `retrans_timer_ge_lastSend_after_emit`;
    - `tx_tos_ect_iff`, `ecn_sync_after_emit` (all 11 `RowMatchesInc.ecn_sync` conjuncts).
 
-6. **Section 6 (`owed_sync`, `cong_sync`, `SendRules` Wire Core, `RowReads`, & Obstruction Witness):**
-   - `owed_sync_after_emit` plus formal counterexample witness
-     `owed_sync_synAck_then_ack_obstruction` showing `owedStep` on `[.synAck, .ackData]`
-     retains `.ackData` when a `SYN-ACK` clears `ack_owed`;
+6. **Section 6 (`owed_sync`, `cong_sync`, `SendRules` Wire Core, and `RowReads`):**
+   - `owed_sync_after_emit` derives queue order and covered ACKs from a valid send;
    - `cong_sync_preserved_after_emit`: all preserved `RowMatchesInc.cong_sync` clauses
      (including `rowPreviousLoss`, `rowAvoidanceHistory`, `rowRepairHistory`, and
      `RoundSync` outside active episode data sends);
@@ -646,15 +646,7 @@ theorem agreedOk_after_emit_nonSyn {v : IpVersion} {r : Nat} {p : List Event} {a
   have hca : crossingAckSeen (p ++ [.sent tx]) = crossingAckSeen p := by
     have hnis : tx.seg.isInitialSyn = false := by
       unfold Segment.isInitialSyn; unfold Segment.isSyn at hns; rw [hns]; rfl
-    unfold crossingAckSeen
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.rxs_snoc_sent,
-      List.find?_append]
-    simp only [List.find?_cons, List.find?_nil, hnis, Option.or_none]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      simp only [List.filter_append, List.filter_cons, List.filter_nil, hns, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, List.append_nil]
+    exact TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p tx hnis
   have hcos : crossingOptionsSettled (p ++ [.sent tx]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hca, hos, hpss]
   unfold AgreedOk at hag ⊢
@@ -1433,8 +1425,7 @@ theorem crossing_offers_after_emit {Bf Rn : Type}
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hsyn_not_initial_if_cs : crossingSyns (inc.proto ++ [.sent tx]) = true →
-      crossingSyns inc.proto = true)
-    (htx_syn_len : tx.seg.isSyn = true → tx.seg.segLen ≤ 1) :
+      crossingSyns inc.proto = true) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state → established inc2.agreed inc2.proto = false →
       crossingSyns inc2.proto = true → crossingOptionsSettled inc2.proto = false →
@@ -1460,52 +1451,10 @@ theorem crossing_offers_after_emit {Bf Rn : Type}
       obtain ⟨hs_map, _⟩ := List.mem_filter.mp hs
       obtain ⟨t, ht, hseg⟩ := List.mem_map.mp hs_map
       refine List.any_eq_true.mpr ⟨t, ht, by rw [hseg]; exact hsi⟩
-    have hfind_some : ∃ ours, (txs inc.proto).find? (·.seg.isInitialSyn) = some ours := by
-      cases hf : (txs inc.proto).find? (·.seg.isInitialSyn) with
-      | some o => exact ⟨o, rfl⟩
-      | none =>
-        exfalso
-        obtain ⟨x, hx, hxi⟩ := List.any_eq_true.mp htx_init
-        exact absurd hxi (by simpa using List.find?_eq_none.mp hf x hx)
-    obtain ⟨ours, hours⟩ := hfind_some
-    have hours_mem : ours ∈ txs inc.proto := List.mem_of_find?_eq_some hours
-    have hours_init : ours.seg.isInitialSyn = true := by simpa using List.find?_some hours
-    have hours_syn : ours.seg.isSyn = true := by
-      unfold Segment.isInitialSyn at hours_init; exact (Bool.and_eq_true _ _ |>.mp hours_init).1
-    have hours_len : 1 ≤ ours.seg.segLen := by
-      unfold Segment.segLen; unfold Segment.isSyn at hours_syn; rw [hours_syn]; simp; omega
-    have hfold_ge : ∀ (xs : List Tx) (acc : Nat),
-        (ours ∈ xs → 1 ≤ xs.foldl (fun n t => max n t.seg.segLen) acc) := by
-      intro xs
-      induction xs with
-      | nil => intro _ h; cases h
-      | cons x xs ih =>
-        intro acc hmem
-        simp only [List.foldl_cons]
-        have hmono : ∀ (ys : List Tx) (a : Nat), a ≤ ys.foldl (fun n t => max n t.seg.segLen) a := by
-          intro ys; induction ys with
-          | nil => intro a; exact Nat.le_refl a
-          | cons y ys ihy =>
-            intro a; simp only [List.foldl_cons]
-            exact Nat.le_trans (Nat.le_max_left a _) (ihy _)
-        rcases List.mem_cons.mp hmem with rfl | hrest
-        · exact Nat.le_trans (Nat.le_trans hours_len (Nat.le_max_right acc _)) (hmono xs _)
-        · exact ih _ hrest
-    unfold crossingAckSeen
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.rxs_snoc_sent,
-      List.find?_append, hours, Option.some_or]
-    dsimp only
-    rw [List.filter_append, List.filter_cons, List.filter_nil]
-    cases hts : (tx.seg.isSyn && (tx.seg.header.seq == ours.seg.header.seq)) with
-    | false => simp
-    | true =>
-      have hsyn_t : tx.seg.isSyn = true := (Bool.and_eq_true _ _ |>.mp hts).1
-      have hle1 : tx.seg.segLen ≤ 1 := htx_syn_len hsyn_t
-      have hge1 : 1 ≤ List.foldl (fun n t => max n t.seg.segLen) 0
-          (List.filter (fun t => t.seg.isSyn && (t.seg.header.seq == ours.seg.header.seq)) (txs inc.proto)) :=
-        hfold_ge _ 0 (List.mem_filter.mpr ⟨hours_mem, by simp [hours_syn]⟩)
-      simp only [↓reduceIte, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rw [Nat.max_eq_left (Nat.le_trans hle1 hge1)]
+    apply TcpProtoSpec.Progress.crossingAckSeen_snoc_of _ _ _
+      (TcpProtoSpec.Progress.ourSynAcked_snoc_sent _ _)
+    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, List.any_append, htx_init]
+    rfl
   have hcos0 : crossingOptionsSettled inc.proto = false := by
     unfold crossingOptionsSettled at hcos' ⊢
     rw [hca_eq, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent,
@@ -4150,7 +4099,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           reducedThisWindow inc2.agreed (tr.take i) = false →
           ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
           (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-            match e' with | .timerExpired _ => False | _ => True) →
+            e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc2.agreed tr i ≤
             (row'.timers.retransmit.val : Rat)) ∧
@@ -4376,28 +4325,25 @@ private theorem owedStep_sent_no_rst (a : Agreed) (o : List Reply) (p : List Eve
       | r :: rest => rest.filter (fun q => !r.coalesces tx.seg q) := by
   unfold TcpProtoSpec.owedStep; dsimp only; rw [hno_rst]; rfl
 
-/-- **`RowMatchesInc.owed_sync` discharge** across a non-RST `Layer.emit`:
-holds whenever `owedReplies` has no `.ack`/`.ackData` queued behind a `.synAck` head
-(and no second `.synAck` when `send.next` advances from `send.iss`). -/
+/-- A valid non-RST send answers the queue head. A SYN-ACK covers each
+ordinary ACK behind it because its wire acknowledgment is RCV.NXT. -/
 theorem owed_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
-    {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    {inc : Inc Msg} {tx : Tx} {more : SendMore} {net : Network} {cfg : LocalConfig}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
-    (hcore : SentCorePreserved row row')
     (hno_rst : tx.seg.header.flags.rst = false)
-    (hno_ack_after_synAck : ∀ rest, owedReplies inc.agreed inc.proto = .synAck :: rest →
-      (∀ r ∈ rest, r = .synAck → row'.send.next = row'.send.iss) ∧
-      (row'.ack_owed = false → ∀ r ∈ rest, r.isAck = false))
-    (hno_synAck_after_ack : ∀ r0 rest, owedReplies inc.agreed inc.proto = r0 :: rest →
-      r0.isAck = true → ∀ r ∈ rest, r = .synAck → row'.send.next = row'.send.iss) :
+    (valid : ∀ pe ∈ withPrefix (inc.proto ++ [.sent tx]), EventOk net cfg inc.agreed pe)
+    (wireAck : tx.seg.header.flags.ack = true →
+      tx.seg.header.ack = UInt32.ofNat row.recv.next.val) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       ∀ r ∈ owedReplies inc2.agreed inc2.proto,
-        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true) ∨
+        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true ∧
+          le32 n (UInt32.ofNat row'.recv.edge.val) = true) ∨
         (r = .ackData ∧ row'.ack_owed = true) ∨
         (r = .synAck ∧ row'.send.next = row'.send.iss) := by
   intro inc2 _ r hr
@@ -4405,56 +4351,45 @@ theorem owed_sync_after_emit {Bf Rn : Type}
   have hag2 : inc2.agreed = inc.agreed := rfl
   rw [hproto2, hag2, TcpLayerTopTimersSendRfc.owedReplies_snoc_sent,
     owedStep_sent_no_rst _ _ _ _ hno_rst] at hr
+  have validPre : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe := fun pe mem =>
+    valid pe (by rw [TcpProtoSpec.HostCalls.Uniq.withPrefix_snoc]; exact List.mem_append_left _ mem)
+  have sentOk : SendOk net cfg inc.agreed inc.proto tx :=
+    (valid (inc.proto, .sent tx) (by rw [TcpProtoSpec.HostCalls.Uniq.withPrefix_snoc]; simp)).2.2.2.2.2.2
+  have ordered := TcpProtoSpec.Replies.owedSynAck_ordered inc.proto validPre
+  have disjoint := (TcpProtoSpec.Replies.owedHandshakeReplies_disjoint inc.proto validPre).2
   cases ho : owedReplies inc.agreed inc.proto with
   | nil => rw [ho] at hr; cases hr
-  | cons r0 rest =>
-    rw [ho] at hr
+  | cons head rest =>
+    rw [ho] at hr ordered
     dsimp only at hr
-    have hnrst0 : ∀ o, Reply.rst o ∉ owedReplies inc.agreed inc.proto := hrm0.no_owed_rst
-    have hrn_eq : row'.recv.next = row.recv.next := hcore.recv_next_eq
-    cases hr0 : r0 with
-    | rst o =>
-      exact absurd (ho ▸ hr0 ▸ List.mem_cons_self) (hnrst0 o)
-    | ack n0 =>
-      simp only [hr0, Reply.coalesces] at hr
-      obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
-      rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact Bool.noConfusion hnotAck
-      · exact Bool.noConfusion hnotAck
-      · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
-    | ackData =>
-      simp only [hr0, Reply.coalesces] at hr
-      obtain ⟨hmem, hnotAck⟩ := List.mem_filter.mp hr
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hmem)
-      rcases hr_old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact Bool.noConfusion hnotAck
-      · exact Bool.noConfusion hnotAck
-      · exact Or.inr (Or.inr ⟨rfl, hno_synAck_after_ack r0 rest (ho.trans (by rw [hr0])) (by rw [hr0]; rfl) .synAck hmem rfl⟩)
+    have notReset : ∀ o, Reply.rst o ∉ head :: rest := by
+      rw [← ho]
+      exact hrm0.no_owed_rst
+    have noSynAck : Reply.synAck ∉ rest := by
+      intro mem
+      obtain ⟨seg, eq⟩ := (List.pairwise_cons.mp ordered).1 .synAck mem rfl
+      exact notReset seg (eq ▸ List.mem_cons_self)
+    obtain ⟨mem, kept⟩ := List.mem_filter.mp hr
+    have old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ mem)
+    cases head with
+    | rst seg => exact False.elim (notReset seg List.mem_cons_self)
+    | ack n0 | ackData =>
+      rcases old with ⟨n, rfl, _, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · exact Bool.noConfusion kept
+      · exact Bool.noConfusion kept
+      · exact False.elim (noSynAck mem)
     | synAck =>
-      obtain ⟨hr, _⟩ := List.mem_filter.mp hr
-      obtain ⟨hsyn_ok, hack_ok⟩ := hno_ack_after_synAck rest (ho.trans (by rw [hr0]))
-      have hr_old := hrm0.owed_sync hft r (ho ▸ List.mem_cons_of_mem _ hr)
-      rcases hr_old with ⟨n, rfl, _, hle⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · cases hao' : row'.ack_owed with
-        | true => exact Or.inl ⟨n, rfl, rfl, by rw [hrn_eq]; exact hle⟩
-        | false =>
-          have hbad := hack_ok hao' (.ack n) hr
-          exact Bool.noConfusion hbad
-      · cases hao' : row'.ack_owed with
-        | true => exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-        | false =>
-          have hbad := hack_ok hao' .ackData hr
-          exact Bool.noConfusion hbad
-      · exact Or.inr (Or.inr ⟨rfl, hsyn_ok .synAck hr rfl⟩)
-
-/-- A SYN-ACK can cover ordinary ACKs. The ACK completing an active open
-has its own sequence rule, so a queue `[.synAck, .ackData]` still retains
-`.ackData` after the SYN-ACK is sent. -/
-theorem owed_sync_synAck_then_ack_obstruction (a : Agreed) (p : List Event) (tx : Tx)
-    (hno_rst : tx.seg.header.flags.rst = false) :
-    TcpProtoSpec.owedStep a [.synAck, .ackData] (p, .sent tx) = [.ackData] := by
-  rw [owedStep_sent_no_rst a [.synAck, .ackData] p tx hno_rst]; rfl
+      rcases old with ⟨n, rfl, _, covers⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+      · have reply := sentOk.2.1.2.2.1
+        rw [ho] at reply
+        rcases reply with ⟨syn, ack, _, fin⟩ | ⟨rst, _⟩ | ⟨rst, _⟩
+        · simp [Reply.coalesces, syn, ack, hno_rst, fin, wireAck ack, covers] at kept
+        · rw [hno_rst] at rst
+          cases rst
+        · rw [hno_rst] at rst
+          cases rst
+      · exact False.elim (disjoint (ho ▸ List.mem_cons_self) (ho ▸ List.mem_cons_of_mem _ mem))
+      · exact False.elim (noSynAck mem)
 
 /-- **`RowMatchesInc.cong_sync` preservation** across `Layer.emit`
 (covers all 11 conjuncts of `cong_sync`, including `congestionNow`, `mss` bounds, `dupAcks`,
@@ -4678,7 +4613,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
     have hprem0 : ∀ k, i < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd (entries inc.log) i ≤ k →
              ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -5022,7 +4957,6 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hcur : SentCursor row pl row' end1)
     (hiss_le_max : row.send.iss.val ≤ row.send.max.val)
     (hno_init_syn_in_synRecv : row.state = .SynReceived → tx.seg.isInitialSyn = false)
-    (htx_syn_len : tx.seg.isSyn = true → tx.seg.segLen ≤ 1)
     (htx_no_ect_synRecv : row.state = .SynReceived → tx.ect = false)
     (hka_off : HasFourTuple row'.state → row'.keep_alive_ms = seq.FAR → row'.probes_unanswered = 0#u8)
     (htw_pr : row'.state = .TimeWait → row'.probes_unanswered = 0#u8)
@@ -5056,7 +4990,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
-    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrst : tx.seg.header.flags.rst = false)
+    (hseat : TcpLayerTopRowReads.SeatReads row') :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5081,50 +5017,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append]
     cases hsyn : tx.seg.isSyn <;> simp [hsyn, hnis]
   have hca_eq_sr : row.state = .SynReceived →
-      crossingAckSeen (inc.proto ++ [.sent tx]) = crossingAckSeen inc.proto := by
-    intro hsr
-    have hnis := hno_init_syn_in_synRecv hsr
-    unfold crossingAckSeen
-    rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.rxs_snoc_sent,
-      List.find?_append]
-    simp only [List.find?_cons, List.find?_nil, hnis, Option.or_none]
-    cases hf : (txs inc.proto).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      dsimp only
-      have hours_mem : ours ∈ txs inc.proto := List.mem_of_find?_eq_some hf
-      have hours_init : ours.seg.isInitialSyn = true := by simpa using List.find?_some hf
-      have hours_syn : ours.seg.isSyn = true := by
-        unfold Segment.isInitialSyn at hours_init; exact (Bool.and_eq_true _ _ |>.mp hours_init).1
-      have hours_len : 1 ≤ ours.seg.segLen := by
-        unfold Segment.segLen; unfold Segment.isSyn at hours_syn; rw [hours_syn]; simp; omega
-      have hfold_ge : ∀ (xs : List Tx) (acc : Nat),
-          (ours ∈ xs → 1 ≤ xs.foldl (fun n t => max n t.seg.segLen) acc) := by
-        intro xs; induction xs with
-        | nil => intro _ h; cases h
-        | cons x xs ih =>
-          intro acc hmem
-          simp only [List.foldl_cons]
-          have hmono : ∀ (ys : List Tx) (a : Nat), a ≤ ys.foldl (fun n t => max n t.seg.segLen) a := by
-            intro ys; induction ys with
-            | nil => intro a; exact Nat.le_refl a
-            | cons y ys ihy =>
-              intro a; simp only [List.foldl_cons]
-              exact Nat.le_trans (Nat.le_max_left a _) (ihy _)
-          rcases List.mem_cons.mp hmem with rfl | hrest
-          · exact Nat.le_trans (Nat.le_trans hours_len (Nat.le_max_right acc _)) (hmono xs _)
-          · exact ih _ hrest
-      rw [List.filter_append, List.filter_cons, List.filter_nil]
-      cases hts : (tx.seg.isSyn && (tx.seg.header.seq == ours.seg.header.seq)) with
-      | false => simp
-      | true =>
-        have hsyn_t : tx.seg.isSyn = true := (Bool.and_eq_true _ _ |>.mp hts).1
-        have hle1 : tx.seg.segLen ≤ 1 := htx_syn_len hsyn_t
-        have hge1 : 1 ≤ List.foldl (fun n t => max n t.seg.segLen) 0
-            (List.filter (fun t => t.seg.isSyn && (t.seg.header.seq == ours.seg.header.seq)) (txs inc.proto)) :=
-          hfold_ge _ 0 (List.mem_filter.mpr ⟨hours_mem, by simp [hours_syn]⟩)
-        simp only [↓reduceIte, List.foldl_append, List.foldl_cons, List.foldl_nil]
-        rw [Nat.max_eq_left (Nat.le_trans hle1 hge1)]
+      crossingAckSeen (inc.proto ++ [.sent tx]) = crossingAckSeen inc.proto := fun hsr =>
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_sent _ tx (hno_init_syn_in_synRecv hsr)
   refine
     { ka_off_probes := hka_off
       tw_probes_zero := htw_pr
@@ -5212,7 +5106,15 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_snoc_sent
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
-      closing_no_text := hclosing_no_text }
+      closing_no_text := hclosing_no_text
+      synack_ack := fun st _ hm => by
+        have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
+        have ntw' : row'.state ≠ .TimeWait := by
+          rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
+        rw [hag2, hproto2] at hm
+        exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
+          (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+      seat_reads := hseat }
 
 end OwedCongSendRulesAndRowReads
 
@@ -5255,7 +5157,6 @@ end OwedCongSendRulesAndRowReads
 #print axioms tx_tos_ect_iff
 #print axioms ecn_sync_after_emit
 #print axioms owed_sync_after_emit
-#print axioms owed_sync_synAck_then_ack_obstruction
 #print axioms cong_sync_preserved_after_emit
 #print axioms sendRules_wire_options_and_ecn
 #print axioms rowReads_after_emit_of_core

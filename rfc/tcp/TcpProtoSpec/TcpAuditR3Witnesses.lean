@@ -5168,4 +5168,63 @@ theorem rst_tsval_zero_no_timestamps_pos :
 #print axioms rst_tsval_clock_inside_pos
 #print axioms rst_tsval_zero_no_timestamps_pos
 
+/-! ## RFC 6298 §5.7: `lastSend` takes the re-initialised RTO
+
+The run of `layers/tcp/tests/closing_syn_unacked.rs`
+(`closing_ack_of_our_syn_after_short_syn_timeouts`): the peer's SYN at 0, our
+SYN,ACK at 0, 1000 and 3000 (RTO 1000, 2000, 4000; both expiries happen with
+an RTO under 3 s, so `shortSyn`), CLOSE at 3500 sends our FIN at ISS+1 with
+the RTO at 4000, the peer's FIN at ACK = ISS at 3600, and the peer's ACK of our
+SYN alone (ACK = ISS+1) at 3700. That ACK completes the handshake, the RTO is
+re-initialised to 3000 (§5.7), and the FIN's retransmission is governed by it:
+`lastSend` of ISS+1 is `(3500, 4000)` before the ACK and `(3500, 3000)` after,
+so the native restart at 3700 + 3000 is no earlier than 3500 + 3000. A later
+ACK that does not complete the handshake leaves it. -/
+
+def s57PeerSyn : Rx := mkRx 0 5000 0 fSyn 5001
+def s57SynAck (t : Nat) : Tx := mkTx t 1000 5001 fSynAck
+def s57Fin : Tx := mkTx 3500 1001 5001 fAckFin
+def s57PeerFin : Rx := mkRx 3600 5001 1000 fAckFin 5002
+def s57FinAck : Tx := mkTx 3600 1002 5002 fAck
+def s57PeerAck : Rx := mkRx 3700 5002 1001 fAck 5002
+def s57PeerDup : Rx := mkRx 3800 5002 1001 fAck 5002
+
+def s57Tr : List (Entry Unit) :=
+  [.received s57PeerSyn (rMore),   -- 0
+   .sent (s57SynAck 0) (sMore),     -- 1 (RTO 1000)
+   .timerExpired 1000,              -- 2 (RTO 2000, short SYN timeout)
+   .sent (s57SynAck 1000) (sMore),  -- 3
+   .timerExpired 3000,              -- 4 (RTO 4000)
+   .sent (s57SynAck 3000) (sMore),  -- 5
+   .user 3500 .close,               -- 6
+   .sent s57Fin (sMore),            -- 7 (our FIN at ISS+1, RTO 4000)
+   .received s57PeerFin (rMore),    -- 8 (ACK = ISS: CLOSING)
+   .sent s57FinAck (sMore),         -- 9
+   .received s57PeerAck (rMore),    -- 10 (ACK = ISS+1: handshake completes)
+   .received s57PeerDup (rMore)]    -- 11 (a later ACK)
+
+/-- **§5.7 positive:** the ACK that completes the handshake re-initialises the
+RTO to 3000 and our outstanding FIN's `lastSend` takes it, keeping the send
+time; the native timer restart 3700 + 3000 is no earlier. -/
+theorem s57_lastSend_reinit :
+    synRtoReinit rtoStd agreed (s57Tr.take 10) (.received s57PeerAck (rMore)) = true ∧
+    (rtoAfter rtoStd agreed (s57Tr.take 11)).rto = 3000 ∧
+    lastSend rtoStd agreed (s57Tr.take 11) 1001 = some (3500, 3000) ∧
+    (3500 : Rat) + 3000 ≤ 3700 + 3000 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- **§5.7 negative:** before the completing ACK the FIN's `lastSend` carries the
+RTO at its transmission (4000), and an ACK that does not complete the
+handshake (the peer's FIN at ACK = ISS, the later ACK) does not re-initialise
+anything. -/
+theorem s57_lastSend_no_reinit :
+    lastSend rtoStd agreed (s57Tr.take 10) 1001 = some (3500, 4000) ∧
+    synRtoReinit rtoStd agreed (s57Tr.take 8) (.received s57PeerFin (rMore)) = false ∧
+    synRtoReinit rtoStd agreed (s57Tr.take 11) (.received s57PeerDup (rMore)) = false ∧
+    lastSend rtoStd agreed s57Tr 1001 = some (3500, 3000) := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+#print axioms s57_lastSend_reinit
+#print axioms s57_lastSend_no_reinit
+
 end TcpProtoSpec.TcpAuditR3Witnesses

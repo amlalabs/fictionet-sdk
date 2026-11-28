@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
 import TcpLayerTopHandshakePreEstRxTrace
+import TcpProtoSpec.Progress
 
 /-! # SYN-SENT: the Agreed values a processed peer SYN fixes (`AgreedOk`)
 
@@ -119,17 +120,12 @@ theorem crossingOptionsSettled_snoc_initialSyn {p : List Event} {x : Rx} (hp : N
     unfold Segment.isInitialSyn at hi; unfold Segment.isSynAck at hsa
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi hsa
     rw [hi.2] at hsa; cases hsa.2
-  have hcas : crossingAckSeen (p ++ [.received x]) = false := by
-    unfold crossingAckSeen
-    split
-    · rfl
-    · dsimp only
-      rw [rxs_snoc_rx, List.any_eq_false]
-      intro r hr h
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
+  have hcas : crossingAckSeen (p ++ [.received x]) = false :=
+    TcpProtoSpec.Progress.crossingAckSeen_false_of _ (fun r hr hpr => by
+      rw [rxs_snoc_rx] at hr
       rcases List.mem_append.mp hr with hr | hr
-      · exact hp r hr h.1.1.1
-      · rw [List.mem_singleton] at hr; subst hr; rw [hack] at h; exact absurd h.1.1.2 (by decide)
+      · exact absurd hpr (hp r hr)
+      · rw [List.mem_singleton] at hr; subst hr; exact hack)
   unfold crossingOptionsSettled
   rw [hcas, ourSyns_snoc_rx, hno_sa]
   rfl

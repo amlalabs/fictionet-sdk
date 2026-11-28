@@ -302,6 +302,296 @@ private theorem removeAnsweredRst_split (s : Segment) (q : Reply) (rest : List R
       · exact .inr (.inr ⟨rest', rfl⟩)
 
 omit hv in
+private theorem removeAnsweredRst_sublist {seg : Segment} {before after : List Reply}
+    (step : removeAnsweredRst seg before = some after) : List.Sublist after before := by
+  induction before generalizing after with
+  | nil => simp [removeAnsweredRst] at step
+  | cons head rest ih =>
+    have keepsHead (kept : (removeAnsweredRst seg rest).map (head :: ·) = some after) :
+        List.Sublist after (head :: rest) := by
+      obtain ⟨tail, run, rfl⟩ := Option.map_eq_some_iff.mp kept
+      exact .cons_cons head (ih run)
+    cases head with
+    | rst original =>
+      by_cases clears : RstFormOk original seg
+      · simp [removeAnsweredRst, clears] at step
+        subst after
+        exact List.sublist_cons_self (.rst original) rest
+      · exact keepsHead (by simpa only [removeAnsweredRst, clears, ↓reduceIte] using step)
+    | ack _ | ackData | synAck => exact keepsHead step
+
+omit hv in
+private theorem owedStep_sent_sublist {a : Agreed} {pre : List Event} {tx : Tx}
+    (old : List Reply) : List.Sublist (owedStep a old (pre, .sent tx)) old := by
+  by_cases reset : tx.seg.header.flags.rst = true
+  · simp only [owedStep, reset, ↓reduceIte]
+    cases removed : removeAnsweredRst tx.seg old with
+    | some rest => exact removeAnsweredRst_sublist removed
+    | none =>
+      cases old with
+      | nil => exact .slnil
+      | cons head rest =>
+        change List.Sublist (if head.isAck then rest.filter (fun q => !q.isAck) else rest) (head :: rest)
+        split
+        · exact List.filter_sublist.trans (List.sublist_cons_self head rest)
+        · exact List.sublist_cons_self head rest
+  · simp only [owedStep, reset]
+    cases old with
+    | nil => exact .slnil
+    | cons head rest => exact List.filter_sublist.trans (List.sublist_cons_self head rest)
+
+omit hv in
+private theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
+    {old : List Reply} {ev : Event} {q : Reply}
+    (handshake : q = .synAck ∨ q = .ackData)
+    (member : q ∈ owedStep a old (pre, ev)) :
+    q ∈ old ∨ ∃ rx, ev = .received rx ∧ demandedReply a pre rx = some q := by
+  cases ev with
+  | received rx =>
+    by_cases flushed :
+        (rx.d.action == .reset || rx.d.action == .toListen || rx.d.action == .reopen) = true
+    · simp [owedStep, flushed] at member
+    · simp only [owedStep, flushed] at member
+      cases demanded : demandedReply a pre rx with
+      | none =>
+        rw [demanded] at member
+        rcases mem_settleOwed member with kept | ⟨converted, _⟩
+        · exact Or.inl kept
+        · rcases handshake with rfl | rfl <;> cases converted
+      | some reply =>
+        rw [demanded] at member
+        by_cases closes : (rx.d.action == .rstClose) = true
+        · simp only [closes, ↓reduceIte] at member
+          obtain rfl := List.mem_singleton.mp member
+          exact Or.inr ⟨rx, rfl, demanded⟩
+        · simp only [closes] at member
+          rcases List.mem_append.mp member with kept | added
+          · rcases mem_settleOwed kept with oldReply | ⟨converted, _⟩
+            · exact Or.inl oldReply
+            · rcases handshake with rfl | rfl <;> cases converted
+          · obtain rfl := List.mem_singleton.mp added
+            exact Or.inr ⟨rx, rfl, demanded⟩
+  | sent tx => exact Or.inl ((owedStep_sent_sublist old).subset member)
+  | closed _ _ => simp [owedStep] at member
+  | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
+  | closeRequested _ => exact Or.inl member
+
+omit hv in
+private theorem demandedHandshake_firstPeerSyn {net cfg a pre rx q}
+    (valid : RecvOk net cfg a pre rx) (handshake : q = .synAck ∨ q = .ackData)
+    (demanded : demandedReply a pre rx = some q) :
+    peerSyn pre = none ∧ peerSyn (pre ++ [.received rx]) = some rx := by
+  have processed : rx.d.action = .process := by
+    cases action : rx.d.action <;> try rfl
+    all_goals
+      rcases handshake with rfl | rfl <;> simp [demandedReply, action] at demanded
+  have before : phase a pre = .start ∨ phase a pre = .synSent := by
+    cases hp : phase a pre with
+    | start => exact Or.inl rfl
+    | synSent => exact Or.inr rfl
+    | synReceived | synchronized =>
+      simp only [demandedReply, processed, hp] at demanded
+      split at demanded <;> rcases handshake with rfl | rfl <;> simp at demanded
+  have noneYet : peerSyn pre = none := by
+    cases found : peerSyn pre with
+    | none => rfl
+    | some syn =>
+      unfold phase at before
+      rw [found] at before
+      split at before <;> simp at before
+  have syn : rx.seg.header.flags.syn = true := by
+    have action := valid.2.2.2.2.2.2.2.1
+    split at action
+    · rw [processed] at action
+      cases action
+    · by_contra! noSyn
+      rcases before with hp | hp <;>
+        simp only [ActionOk, hp, processed, noSyn] at action <;>
+        repeat' first | split at action | contradiction
+  refine ⟨noneYet, ?_⟩
+  unfold peerSyn rxs at noneYet ⊢
+  rw [List.filterMap_append, List.find?_append, noneYet]
+  simp [Event.rx?, Segment.isSyn, syn, processed]
+
+omit hv in
+/-- Handshake replies are queued by the first processed peer SYN. -/
+theorem owedHandshakeReplies_disjoint {net : Network} {cfg : LocalConfig} {a : Agreed}
+    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe) :
+    (peerSyn tr = none → ∀ q ∈ owedReplies a tr, q ≠ .synAck ∧ q ≠ .ackData) ∧
+    (Reply.synAck ∈ owedReplies a tr → Reply.ackData ∉ owedReplies a tr) := by
+  induction tr using List.reverseRecOn with
+  | nil => simp [owedReplies, withPrefix, withPrefixAux]
+  | append_singleton pre ev ih =>
+    have before := ih (fun pe member => valid pe (by
+      rw [withPrefix_append]
+      exact List.mem_append_left _ member))
+    have validLast := valid (pre, ev) (by rw [withPrefix_append]; simp)
+    have oldOrFirst (q : Reply) (handshake : q = .synAck ∨ q = .ackData)
+        (member : q ∈ owedReplies a (pre ++ [ev])) :
+        q ∈ owedReplies a pre ∨
+          (peerSyn pre = none ∧ (peerSyn (pre ++ [ev])).isSome = true) := by
+      rw [owedReplies_append] at member
+      rcases owedStep_handshake_mem handshake member with old | ⟨rx, rfl, demanded⟩
+      · exact Or.inl old
+      · have step := demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 handshake demanded
+        exact Or.inr ⟨step.1, by rw [step.2]; rfl⟩
+    constructor
+    · intro noPeer q member
+      have oldNoPeer : peerSyn pre = none := by
+        cases read : peerSyn pre with
+        | none => rfl
+        | some rx =>
+          unfold peerSyn rxs at read noPeer
+          rw [List.filterMap_append, List.find?_append, read] at noPeer
+          cases noPeer
+      constructor <;> intro same <;> subst q
+      · rcases oldOrFirst _ (Or.inl rfl) member with old | ⟨_, first⟩
+        · exact (before.1 oldNoPeer _ old).1 rfl
+        · rw [noPeer] at first
+          cases first
+      · rcases oldOrFirst _ (Or.inr rfl) member with old | ⟨_, first⟩
+        · exact (before.1 oldNoPeer _ old).2 rfl
+        · rw [noPeer] at first
+          cases first
+    · intro synAck ackData
+      have synAckSource := owedStep_handshake_mem (Or.inl rfl)
+        (by rw [← owedReplies_append]; exact synAck)
+      have ackDataSource := owedStep_handshake_mem (Or.inr rfl)
+        (by rw [← owedReplies_append]; exact ackData)
+      rcases synAckSource with oldSyn | ⟨rx, rfl, newSyn⟩
+      · rcases ackDataSource with oldAck | ⟨rx, rfl, newAck⟩
+        · exact before.2 oldSyn oldAck
+        · exact (before.1
+            (demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 (Or.inr rfl) newAck).1
+            _ oldSyn).1 rfl
+      · rcases ackDataSource with oldAck | ⟨other, same, newAck⟩
+        · exact (before.1
+            (demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 (Or.inl rfl) newSyn).1
+            _ oldAck).2 rfl
+        · obtain rfl := Event.received.inj same
+          rw [newSyn] at newAck
+          cases newAck
+
+omit hv in
+private theorem demandedAck_hasPeerSyn {net cfg a pre rx n}
+    (valid : RecvOk net cfg a pre rx) (demanded : demandedReply a pre rx = some (.ack n)) :
+    peerSyn pre ≠ none := by
+  intro noPeer
+  have before : phase a pre = .start ∨ phase a pre = .synSent := by
+    unfold phase established
+    rw [noPeer]
+    simp only [Option.isSome_none, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+    split <;> simp
+  cases ha : rx.d.action with
+  | replyAck =>
+    have action := valid.2.2.2.2.2.2.2.1
+    split at action
+    · rw [ha] at action
+      cases action
+    · rcases before with hp | hp <;>
+        simp only [ActionOk, hp, ha] at action <;>
+        repeat' first | split at action | contradiction
+      all_goals rcases action with h | ⟨_, h⟩ <;> cases h
+  | process =>
+    rcases before with hp | hp <;> simp only [demandedReply, ha, hp] at demanded
+    · cases demanded
+    · repeat' first | split at demanded | contradiction
+      all_goals cases demanded
+  | dropSilent | replyRst | rstClose | reset | toListen | reopen =>
+    simp [demandedReply, ha] at demanded
+
+omit hv in
+/-- At most one SYN-ACK is owed, and only resets can precede it. -/
+theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
+    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe) :
+    (owedReplies a tr).Pairwise
+      (fun earlier later => later = .synAck → ∃ seg, earlier = .rst seg) := by
+  let ordered := fun earlier later : Reply => later = .synAck → ∃ seg, earlier = .rst seg
+  change (owedReplies a tr).Pairwise ordered
+  suffices inv : (peerSyn tr = none → ∀ q ∈ owedReplies a tr, ∃ seg, q = .rst seg) ∧
+      (owedReplies a tr).Pairwise ordered from inv.2
+  induction tr using List.reverseRecOn with
+  | nil => simp [owedReplies, withPrefix, withPrefixAux]
+  | append_singleton pre ev ih =>
+    have validPre : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe member =>
+      valid pe (by rw [withPrefix_append]; exact List.mem_append_left _ member)
+    have before := ih validPre
+    have validLast := valid (pre, ev) (by rw [withPrefix_append]; simp)
+    have noPeerBefore (noPeer : peerSyn (pre ++ [ev]) = none) : peerSyn pre = none := by
+      cases found : peerSyn pre with
+      | none => rfl
+      | some syn =>
+        unfold peerSyn rxs at found noPeer
+        rw [List.filterMap_append, List.find?_append, found] at noPeer
+        cases noPeer
+    rw [owedReplies_append]
+    cases ev with
+    | sent tx =>
+      have sub := owedStep_sent_sublist (a := a) (pre := pre) (tx := tx) (owedReplies a pre)
+      exact ⟨fun noPeer q mem => before.1 (noPeerBefore noPeer) q (sub.subset mem), before.2.sublist sub⟩
+    | closed _ _ => simp [owedStep]
+    | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
+    | closeRequested _ => exact ⟨fun noPeer => before.1 (noPeerBefore noPeer), before.2⟩
+    | received rx =>
+      have recvOk : RecvOk net cfg a pre rx := validLast.2.2.2.2.2.2
+      let kept := settleOwed a pre rx (owedReplies a pre)
+      have keptOrdered : kept.Pairwise ordered := by
+        unfold kept settleOwed
+        split
+        · apply List.pairwise_map.mpr
+          apply List.Pairwise.imp _ before.2
+          intro earlier later _ same
+          cases later <;> cases same
+        · exact before.2
+      have keptResets (noPeer : peerSyn pre = none) : ∀ q ∈ kept, ∃ seg, q = .rst seg := by
+        intro q member
+        unfold kept settleOwed at member
+        split at member
+        · obtain ⟨original, originalMem, rfl⟩ := List.mem_map.mp member
+          obtain ⟨seg, rfl⟩ := before.1 noPeer original originalMem
+          exact ⟨seg, rfl⟩
+        · exact before.1 noPeer q member
+      have demandedReset {q} (demanded : demandedReply a pre rx = some q)
+          (noPeer : peerSyn (pre ++ [.received rx]) = none) : ∃ seg, q = .rst seg := by
+        cases q with
+        | rst seg => exact ⟨seg, rfl⟩
+        | ack n => exact False.elim (demandedAck_hasPeerSyn recvOk demanded (noPeerBefore noPeer))
+        | synAck | ackData =>
+          have step := demandedHandshake_firstPeerSyn recvOk (by simp) demanded
+          rw [step.2] at noPeer
+          cases noPeer
+      by_cases flushed :
+          (rx.d.action == .reset || rx.d.action == .toListen || rx.d.action == .reopen) = true
+      · simp [owedStep, flushed]
+      · simp only [owedStep, flushed]
+        cases demanded : demandedReply a pre rx with
+        | none => exact ⟨fun noPeer => keptResets (noPeerBefore noPeer), keptOrdered⟩
+        | some reply =>
+          by_cases closes : (rx.d.action == .rstClose) = true
+          · change (peerSyn (pre ++ [.received rx]) = none → ∀ q ∈
+                (if (rx.d.action == .rstClose) = true then [reply] else kept ++ [reply]),
+                ∃ seg, q = .rst seg) ∧
+              (if (rx.d.action == .rstClose) = true then [reply] else kept ++ [reply]).Pairwise ordered
+            rw [ite_eq_left closes]
+            refine ⟨?_, List.pairwise_singleton _ _⟩
+            intro noPeer q member
+            obtain rfl := List.mem_singleton.mp member
+            exact demandedReset demanded noPeer
+          · simp only [closes]
+            change (_ → ∀ q ∈ kept ++ [reply], ∃ seg, q = .rst seg) ∧
+              (kept ++ [reply]).Pairwise ordered
+            refine ⟨?_, List.pairwise_append.mpr ⟨keptOrdered, List.pairwise_singleton _ _, ?_⟩⟩
+            · intro noPeer q member
+              rcases List.mem_append.mp member with old | added
+              · exact keptResets (noPeerBefore noPeer) q old
+              · obtain rfl := List.mem_singleton.mp added
+                exact demandedReset demanded noPeer
+            · intro earlier mem later thisReply synAck
+              have same := (List.mem_singleton.mp thisReply).symm.trans synAck
+              exact keptResets (demandedHandshake_firstPeerSyn recvOk (Or.inl rfl)
+                (demanded.trans (congrArg some same))).1 earlier mem
+
+omit hv in
 /-- The segment discharges the head and any later reply it also covers. -/
 theorem owed_after_head_send (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply) (rest : List Reply)
     (ho : owedReplies a (pre r k) = q :: rest) (hrep : ReplyOk a (pre r k) x.seg q) :
@@ -742,6 +1032,8 @@ theorem idleRun_answered :
         | synAck | rst _ => cases hcov
       exact .inr ⟨rfl, k, x, q', hk, hx, hq', hr⟩
 
+#print axioms owedHandshakeReplies_disjoint
+#print axioms owedSynAck_ordered
 #print axioms owed_grow
 #print axioms owed_answered
 #print axioms arrival_answered

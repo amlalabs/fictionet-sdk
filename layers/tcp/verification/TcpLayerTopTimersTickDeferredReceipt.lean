@@ -857,14 +857,14 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True) →
+          e'.ecnHoldExpiry? = none) →
         (r.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) →
       (∀ i r m', (tr ++ [e])[i]? = some (.received r m') → r.d.action = .process →
         r.seg.header.flags.ece = true → ecnMayMark (proj ((tr ++ [e]).take i)) = true →
         reducedThisWindow a ((tr ++ [e]).take i) = false →
         ∀ c, congestionNow ((tr ++ [e]).take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < (tr ++ [e]).length → ∀ e', (tr ++ [e])[j]? = some e' →
-          match e' with | .timerExpired _ => False | _ => True) →
+          e'.ecnHoldExpiry? = none) →
         (r.t : Rat) + rtoAtReaction cfg.rto a (tr ++ [e]) i ≤ (t : Rat)) := by
     intro hold i r m' hi ha hece hmay hred c hc hcw hno
     have hilt : i < tr.length := by
@@ -1541,6 +1541,12 @@ private theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       has_rx_ack_window := rfl, last_rx_ack_window := rfl, ts_recent := rfl, last_ack_sent := rfl,
       timers_ack := rfl, timers_time_wait := rfl, timers_persist := rfl, ack_owed := rfl,
       owes := rfl }
+
+/-- The ready row keeps the ISS choice. -/
+private theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
+    (h : DeferredReady row rowI ready now) : ready.isn = row.isn := by
+  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> rfl
 
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
 private theorem tick_deferred_unheld_shape_exact
@@ -3728,6 +3734,8 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   timers_wake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
     (min row1.timers.ack.val (min row1.timers.time_wait.val
       (min row1.timers.persist.val row1.timers.idle.val)))
+  isn : row1.isn = row.isn
+  first_handoff : row1.retrans.first_handoff = row.retrans.first_handoff
 
 /-- Observations kept by a waiting deferred backoff (identical to `backoffKept` without
 `.listenCarried`, so `.SynSent` where `phase = .start` is covered directly and
@@ -4326,6 +4334,13 @@ private theorem deferred_backoff_rowRecords
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hwf.state
         (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
         (by rw [hwf.send_buffer]))
+      (fun old => TcpLayerTopRowReads.synAckAck_of_step old hwf.state
+        (fun h => by rw [hag, hproto] at h; exact h)
+        (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
+        (congrArg (·.una) hwf.send))
+      (fun old => TcpLayerTopRowReads.seatReads_of_same old hwf.state
+        (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) (by rw [hwf.ecn]) hwf.isn
+        hwf.first_handoff)
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
@@ -4517,6 +4532,11 @@ private theorem deferred_backoff_branch
       obtain ⟨m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18,
         m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36,
         m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49⟩ := hmarkedEq
+      have mIsn : marked.isn = row.isn := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact ready_isn hready
+      have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
+          exact congrArg (·.first_handoff) rr.retrans
       have hackRowRto : rowRto.timers.ack = row.timers.ack ∧ rowRto.ack_owed = row.ack_owed ∧
           rowRto.timers.persist = row.timers.persist := by
         rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
@@ -4550,7 +4570,7 @@ private theorem deferred_backoff_branch
           keep_alive_owed := m49, timers_ack_cases := hackFacts.1, ack_owed_imp := hackFacts.2.1,
           ack_owed_mono := hackFacts.2.2,
           timers_persist_cases := hpers.imp id (fun h0 => h0.trans hackRowRto.2.2),
-          timers_wake_eq := hw }
+          timers_wake_eq := hw, isn := mIsn, first_handoff := mFh }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
       · rw [hwf.cold_mask]

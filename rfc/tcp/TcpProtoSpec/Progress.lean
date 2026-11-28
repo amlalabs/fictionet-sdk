@@ -38,6 +38,111 @@ theorem withPrefix_append (tr : List Event) (e : Event) :
     withPrefix (tr ++ [e]) = withPrefix tr ++ [(tr, e)] := by
   simp [withPrefix, ZeroWindow.withPrefixAux_append]
 
+/-! ## The acknowledged-SYN latch and `crossingAckSeen` after one more event -/
+
+/-- Any agreement: `ourSynAcked` reads none of it (`ourSynAcked_eq`). -/
+private def anyAgreed : Agreed := ⟨0, 0, 0, false, true⟩
+
+theorem ourSynAcked_snoc_sent (tr : List Event) (t : Tx) :
+    ourSynAcked (tr ++ [.sent t]) = ourSynAcked tr := by
+  rw [ourSynAcked_eq anyAgreed, ourSynAcked_eq anyAgreed, ZeroWindow.sndState_append]
+  generalize sndState anyAgreed tr = st
+  simp only [sndStep]
+  by_cases h1 : (t.seg.header.flags.rst || keepAliveForm st t.seg) = true
+  · simp only [h1, ↓reduceIte]
+  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+    cases st.iss with
+    | none => dsimp only; split_ifs <;> rfl
+    | some _ => rfl
+
+/-- A received segment that is not processed leaves the latch. -/
+theorem ourSynAcked_snoc_np (tr : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
+    ourSynAcked (tr ++ [.received x]) = ourSynAcked tr := by
+  rw [ourSynAcked_eq anyAgreed, ourSynAcked_eq anyAgreed, ZeroWindow.sndState_append]
+  have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
+  simp [sndStep, h1]
+
+/-- An event that is neither a segment sent nor one received leaves the latch. -/
+theorem ourSynAcked_snoc_other (tr : List Event) (e : Event) (ht : e.tx? = none)
+    (hr : e.rx? = none) : ourSynAcked (tr ++ [e]) = ourSynAcked tr := by
+  rw [ourSynAcked_eq anyAgreed, ourSynAcked_eq anyAgreed, ZeroWindow.sndState_append]
+  cases e <;> simp_all [sndStep, Event.tx?, Event.rx?]
+
+/-- The latch stays set. -/
+theorem ourSynAcked_snoc_of (tr : List Event) (e : Event) (h : ourSynAcked tr = true) :
+    ourSynAcked (tr ++ [e]) = true := by
+  cases e with
+  | sent t => rw [ourSynAcked_snoc_sent]; exact h
+  | received x =>
+    rw [ourSynAcked_eq anyAgreed] at h ⊢
+    rw [ZeroWindow.sndState_append]
+    simp only [sndStep]
+    split_ifs <;> simp_all
+  | _ => rw [ourSynAcked_snoc_other _ _ rfl rfl]; exact h
+
+/-- No processed ACK, no acknowledged SYN. -/
+theorem ourSynAcked_false_of (tr : List Event)
+    (h : ∀ r ∈ rxs tr, r.d.action = .process → r.seg.header.flags.ack = false) :
+    ourSynAcked tr = false := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton pre e ih =>
+    have ih' := ih (fun r hr => h r (by
+      unfold rxs at hr ⊢; rw [List.filterMap_append]; exact List.mem_append_left _ hr))
+    cases e with
+    | sent t => rw [ourSynAcked_snoc_sent]; exact ih'
+    | received x =>
+      by_cases hp : x.d.action = .process
+      · have hack := h x (by simp [rxs, List.filterMap_append, Event.rx?]) hp
+        rw [ourSynAcked_eq anyAgreed] at ih' ⊢
+        rw [ZeroWindow.sndState_append]
+        simp only [sndStep]
+        split_ifs <;> simp_all
+      · rw [ourSynAcked_snoc_np _ _ hp]; exact ih'
+    | _ => rw [ourSynAcked_snoc_other _ _ rfl rfl]; exact ih'
+
+/-- No processed ACK, no `crossingAckSeen`. -/
+theorem crossingAckSeen_false_of (tr : List Event)
+    (h : ∀ r ∈ rxs tr, r.d.action = .process → r.seg.header.flags.ack = false) :
+    crossingAckSeen tr = false := by
+  unfold crossingAckSeen; rw [ourSynAcked_false_of tr h]; simp
+
+/-- `crossingAckSeen` after an event that sends no initial SYN and leaves the
+latch. -/
+theorem crossingAckSeen_snoc_of (tr : List Event) (e : Event)
+    (htx : (txs (tr ++ [e])).any (·.seg.isInitialSyn) = (txs tr).any (·.seg.isInitialSyn))
+    (hs : ourSynAcked (tr ++ [e]) = ourSynAcked tr) :
+    crossingAckSeen (tr ++ [e]) = crossingAckSeen tr := by
+  unfold crossingAckSeen; rw [htx, hs]
+
+/-- `crossingAckSeen` stays true. -/
+theorem crossingAckSeen_mono_snoc (tr : List Event) (e : Event) (h : crossingAckSeen tr = true) :
+    crossingAckSeen (tr ++ [e]) = true := by
+  unfold crossingAckSeen at h ⊢
+  rw [Bool.and_eq_true] at h ⊢
+  refine ⟨?_, ourSynAcked_snoc_of tr e h.2⟩
+  have htx : txs (tr ++ [e]) = txs tr ++ (e.tx?).toList := by
+    cases e <;> simp [txs, List.filterMap_append, Event.tx?]
+  rw [htx, List.any_append, h.1]; rfl
+
+/-- `crossingAckSeen` after an event that is neither sent nor received. -/
+theorem crossingAckSeen_snoc_other (tr : List Event) (e : Event) (ht : e.tx? = none)
+    (hr : e.rx? = none) : crossingAckSeen (tr ++ [e]) = crossingAckSeen tr := by
+  apply crossingAckSeen_snoc_of _ _ _ (ourSynAcked_snoc_other tr e ht hr)
+  simp [txs, List.filterMap_append, ht]
+
+/-- `crossingAckSeen` after a sent segment that is not an initial SYN. -/
+theorem crossingAckSeen_snoc_sent (tr : List Event) (t : Tx) (h : t.seg.isInitialSyn = false) :
+    crossingAckSeen (tr ++ [.sent t]) = crossingAckSeen tr := by
+  apply crossingAckSeen_snoc_of _ _ _ (ourSynAcked_snoc_sent tr t)
+  simp [txs, List.filterMap_append, Event.tx?, h]
+
+/-- `crossingAckSeen` after a received segment that is not processed. -/
+theorem crossingAckSeen_snoc_np (tr : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
+    crossingAckSeen (tr ++ [.received x]) = crossingAckSeen tr := by
+  apply crossingAckSeen_snoc_of _ _ _ (ourSynAcked_snoc_np tr x hne)
+  simp [txs, List.filterMap_append, Event.tx?]
+
 /-! ## The first crossing SYN,ACK -/
 
 /-- The entry `peerSyns` reads as the peer's handshake <SYN,ACK>. -/
@@ -136,8 +241,9 @@ theorem peerSyns_quiet : peerSyns (tr ++ [e]) = peerSyns tr := by
   rw [rxs_quiet he, withPrefix_append, List.findSome?_append]
   cases e <;> simp_all [Quiet, txOrClose, Event.rx?]
 
-theorem crossingAckSeen_quiet : crossingAckSeen (tr ++ [e]) = crossingAckSeen tr := by
-  simp [crossingAckSeen, txs_quiet he, rxs_quiet he]
+theorem crossingAckSeen_quiet : crossingAckSeen (tr ++ [e]) = crossingAckSeen tr :=
+  crossingAckSeen_snoc_other tr e (by cases e <;> simp_all [Quiet, txOrClose, Event.tx?])
+    (by cases e <;> simp_all [Quiet, txOrClose, Event.rx?])
 
 theorem agreedOk_quiet (v : IpVersion) (r : Nat) (a : Agreed) :
     AgreedOk v r (tr ++ [e]) a ↔ AgreedOk v r tr a := by

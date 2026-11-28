@@ -265,7 +265,7 @@ def record (smss : Nat) : CongestionVars := { cwnd := 4 * smss, ssthresh := 6553
 segment that the sender can transmit"): the audit's record of SMSS 8960,
 the peer's MSS, on a 1480-octet path is rejected. -/
 theorem coldaudit_row3_smss_above_path_rejected :
-    ¬ CongestionRecordsOk pathCfg net tsAgreed (tsBase ++ [.congestion 11 (record 8960)]) := by
+    ¬ CongestionRecordsOk pathCfg rtoStd net tsAgreed (tsBase ++ [.congestion 11 (record 8960)]) := by
   intro h
   have := (h.1 (tsBase, .congestion 11 (record 8960)) (mem_prefixes_last _ _)).2.1
   revert this
@@ -291,7 +291,7 @@ MTU change. Under the SMSS definition of RFC 5681 §2, when the path drops
 below the recorded SMSS,
 data sent with no new congestion record is rejected. -/
 theorem rfc1191_6_4_stale_smss_rejected :
-    ¬ CongestionRecordsOk pathCfg net tsAgreed (dropped ++ [.sent smallData sMore]) := by
+    ¬ CongestionRecordsOk pathCfg rtoStd net tsAgreed (dropped ++ [.sent smallData sMore]) := by
   intro h
   obtain ⟨k, t', c, hik, hkj, hk⟩ :=
     h.2.2.2 4 12 1280 rfl (record 1448) rfl (by decide +kernel) 5 smallData sMore (by omega) rfl

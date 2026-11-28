@@ -109,6 +109,31 @@ impl Congestion {
         out.repair = repair;
         out
     }
+
+    /// SMSS lowered to `mss` before any data is sent (in SYN-RECEIVED,
+    /// with only the SYN,ACK sent): cwnd stays within the initial window
+    /// of the new SMSS, and at one SMSS when it was one SMSS, after a lost
+    /// SYN or SYN,ACK (RFC 5681 section 3.1: "IW, the initial value of
+    /// cwnd, MUST be set using the following guidelines as an upper
+    /// bound"; "if the SYN or SYN/ACK is lost, the initial window used by
+    /// a sender after a correctly transmitted SYN MUST be one segment
+    /// consisting of at most SMSS bytes").
+    #[must_use]
+    pub const fn lowered_before_data(self, mss: u64) -> Self {
+        let mut out = self;
+        out.mss = mss;
+        if self.cwnd <= self.mss {
+            out.cwnd = min64(self.cwnd, mss);
+            return out;
+        }
+        // cwnd = min(cwnd, segments * mss), the product formed only when it
+        // is at most cwnd.
+        let segments = initial_window_segments(mss);
+        if mss <= self.cwnd / segments {
+            out.cwnd = segments * mss;
+        }
+        out
+    }
 }
 
 /// An ACK that moves SND.UNA from `una` to `ack`, acknowledging `bytes`

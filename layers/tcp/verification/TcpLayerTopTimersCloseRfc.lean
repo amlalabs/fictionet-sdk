@@ -261,7 +261,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
   | .r2ToListen =>
       (userTimeoutExpiredAt a tr t = false ∧
@@ -277,7 +277,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reducedThisWindow a (tr.take i) = false →
         ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True)) →
+          (e'.ecnHoldExpiry? = none)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))) ∧
       phase a (proj tr) = .synReceived ∧
       passiveOpen (proj tr) = true
@@ -766,15 +766,16 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         by_cases hklt : k < tr.length
         · rw [List.getElem?_append_left hklt] at hk
           have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-              (match e' with | .timerExpired _ => False | _ => True) :=
+              (e'.ecnHoldExpiry? = none) :=
             fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
           exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
         · cases kind with
           | timeWaitDone | idleUserTimeout | idleKeepAlive =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
-            have hm := List.mem_of_getElem? hk
+            obtain ⟨w, hw, hexpiry⟩ := Option.bind_eq_some_iff.mp hk
+            have hm := List.mem_of_getElem? hw
             simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
-            rcases hm with h | h <;> cases h
+            rcases hm with rfl | rfl <;> cases hexpiry
           | r2Timeout =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
             have hsub0 : k - tr.length = 0 := by
@@ -783,15 +784,15 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
               | succ d =>
                 rw [h] at hk
                 cases d with
-                | zero => simp [es, timerCloseEntries] at hk
+                | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
                 | succ d' =>
                   cases d' with
-                  | zero => simp [es, timerCloseEntries] at hk
-                  | succ _ => simp [es, timerCloseEntries] at hk
+                  | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
+                  | succ _ => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
             have hkeq : k = tr.length := by omega
             subst hkeq
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
-              Option.some.injEq, Entry.timerExpired.injEq] at hk
+              Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
             exact hcond.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
@@ -803,12 +804,12 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
               | succ d =>
                 rw [h] at hk
                 cases d with
-                | zero => simp [es, timerCloseEntries] at hk
-                | succ _ => simp [es, timerCloseEntries] at hk
+                | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
+                | succ _ => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
             have hkeq : k = tr.length := by omega
             subst hkeq
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
-              Option.some.injEq, Entry.timerExpired.injEq] at hk
+              Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
             exact hcond.1.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
@@ -1030,7 +1031,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         rw [hre_i] at hrek hmid
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ j → ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro j hij hjk e' hj
@@ -1061,7 +1062,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         rw [range_filter_append_none tr.length es.length _ (fun k h1 _ => by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' => reactionEnd tr i ≤ k → ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
              | _ => True) := by
           intro k hik hkh e' hk

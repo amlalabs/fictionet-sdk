@@ -2,6 +2,7 @@ import TcpLayerTopDataRfcLossHost
 import TcpLayerTopDataRfcTick
 import TcpLayerTopDataProcSnd
 import RttSpec
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` observer snoc lemmas for reaction, loss, and ECN burst entries (`TcpLayerTopDataProcBurstObs`)
 
@@ -101,8 +102,8 @@ theorem cwndReduced_proto_obs (a : Agreed) (p : List Event) (t : Nat) :
     unfold peerSyns; rw [hrx, withPrefix_snoc, List.findSome?_append]; simp
   have hcs : crossingSyns (p ++ [.cwndReduced t]) = crossingSyns p := by
     unfold crossingSyns; rw [hos, hrx]
-  have hcas : crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [htx, hrx]
+  have hcas : crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
   have hac : activeClose a (p ++ [.cwndReduced t]) = activeClose a p := by
     unfold activeClose; rw [withPrefix_snoc, List.find?_append]
     simp only [List.find?_cons, List.find?_nil, Option.or_none]
