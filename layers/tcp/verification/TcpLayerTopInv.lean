@@ -357,6 +357,301 @@ structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Group 1 (`RowsInv`): Per-slot state, SACK scoreboard, FIN, and `HostReads` link -/
 
+/-! ### The loss episode's recovery round (RFC 5681 section 4.3)
+
+RFC 5681 section 4.3: "until all lost segments in the window of data in
+question are repaired, the number of segments transmitted in each RTT MUST be
+no more than half the number of outstanding segments when the loss was
+detected". The native row counts the sends of the current round in
+`ep_seg_sent` against `ep_seg_budget`, and ends a round (`ep_round_check`) at
+an ACK past the round's last send (`ep_last_seq`, sent at `ep_last_at`), at
+a SACK block over it, or, with SACK repair, one smoothed RTT after it. The
+log reads the round per send: the round from a send ends at the first
+processed ACK after it that `roundEnds` reads, and `RoundSync` bounds the
+sends counted since a send whose round is still open. NewReno's partial-ACK
+retransmissions (RFC 6582 section 3.2 step 3, "retransmit the first
+unacknowledged segment") are not in the count: native sends them whatever
+the round has counted. -/
+
+/-- `tr[k]` is a send the native round counts: a stream send with octets
+while a loss episode runs. -/
+def episodeDataSend (a : Agreed) (tr : List (Entry Msg)) (k : Nat) : Bool :=
+  match tr[k]? with
+  | some (.sent z _) =>
+      streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
+        (lossEpisode a (tr.take k)).1.isSome
+  | _ => false
+
+/-- A partial-ACK retransmission (RFC 6582 section 3.2 step 3): without SACK,
+a send that starts at an outstanding position after an ACK of new data in the
+same loss episode. -/
+def partialAckResend (a : Agreed) (tr : List (Entry Msg)) (k : Nat) : Bool :=
+  match tr[k]? with
+  | some (.sent z _) =>
+      !sackAgreed (proj (tr.take k)) &&
+        outstanding (sndState a (proj (tr.take k))) z.seg.header.seq &&
+        (List.range k).any fun j =>
+          match tr[j]? with
+          | some (.received y _) =>
+              acksNew a (proj (tr.take j)) y && (lossEpisode a (tr.take j)).1.isSome &&
+                lossEpisodeStart a (tr.take j) == lossEpisodeStart a (tr.take k)
+          | _ => false
+  | _ => false
+
+/-- The sends from `i` on that the round's budget counts: episode data sends
+that are not partial-ACK retransmissions. -/
+def roundCount (a : Agreed) (tr : List (Entry Msg)) (i : Nat) : Nat :=
+  ((List.range tr.length).filter fun k =>
+    decide (i ≤ k) && episodeDataSend a tr k && !partialAckResend a tr k).length
+
+/-- The log's smoothed RTT in ms, at least one (RFC 6298 SRTT; `recoveryRoundBound`
+takes `max 1` the same way), one before any sample. -/
+def roundTripOf (a : Agreed) (tr : List (Entry Msg)) : Rat :=
+  max 1 (((rtoAfter tcpEndpointConfig.rto a tr).estimate.map Prod.fst).getD 0)
+
+/-- The received entry `tr[j]` ends the round from `i`: a processed ACK, and
+with SACK any (a SACK block can hold the round's last send, and the round
+ends one smoothed RTT after it), or one of new data (the native round ends
+at an ACK past its last send, and with SACK repair one smoothed RTT after
+it by the estimate this ACK's own sample updates), or one a smoothed RTT
+(by the estimate before it) after an episode data send of the round. -/
+def roundEnds (a : Agreed) (tr : List (Entry Msg)) (i j : Nat) : Bool :=
+  match tr[j]? with
+  | some (.received y _) =>
+      y.d.action == .process && y.seg.header.flags.ack &&
+        (sackAgreed (proj (tr.take j)) || acksNew a (proj (tr.take j)) y ||
+          (List.range j).any fun k =>
+            decide (i ≤ k) && episodeDataSend a tr k &&
+              match tr[k]? with
+              | some (.sent z _) =>
+                  decide (((z.t : Nat) : Rat) + roundTripOf a (tr.take j) ≤ ((y.t : Nat) : Rat))
+              | _ => false)
+  | _ => false
+
+/-- No received entry after `i` ends the round from `i`. -/
+def RoundOpen (a : Agreed) (tr : List (Entry Msg)) (i : Nat) : Prop :=
+  ∀ j, i < j → j < tr.length → roundEnds a tr i j = false
+
+/-- The native round's last send, starting at `seq` and sent at `at_`, is the
+log's latest episode data send. -/
+def RoundLast (a : Agreed) (tr : List (Entry Msg)) (seq at_ : Nat) : Prop :=
+  ∃ L z n, L < tr.length ∧ tr[L]? = some (.sent z n) ∧ episodeDataSend a tr L = true ∧
+    (∀ k, L < k → k < tr.length → episodeDataSend a tr k = false) ∧
+    z.seg.header.seq = UInt32.ofNat seq ∧ z.t = at_
+
+/-- The episode `ep`'s rounds against the native count `sent` and budget
+`budget`: from every send of the episode that still occupies a position in
+`[una, max)` and whose round is open, the counted sends are at most both. -/
+def RoundSync (a : Agreed) (tr : List (Entry Msg)) (ep : LossEpisode)
+    (una max sent budget : Nat) : Prop :=
+  ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+    streamSend a (proj (tr.take i)) s.seg = true →
+    (lossEpisode a (tr.take i)).1 = some ep →
+    (∃ y : Nat, una ≤ y ∧ y < max ∧ occupies s.seg (UInt32.ofNat y) = true) →
+    RoundOpen a tr i → roundCount a tr i ≤ sent ∧ roundCount a tr i ≤ budget
+
+/-! #### The round across appended entries -/
+
+section RoundAppend
+
+variable {a : Agreed} {tr es : List (Entry Msg)}
+
+theorem any_range_congr {n : Nat} {p q : Nat → Bool} (h : ∀ k, k < n → p k = q k) :
+    (List.range n).any p = (List.range n).any q := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.any_eq_true, List.mem_range]
+  constructor
+  · rintro ⟨k, hk, hp⟩; exact ⟨k, hk, by rw [← h k hk]; exact hp⟩
+  · rintro ⟨k, hk, hq⟩; exact ⟨k, hk, by rw [h k hk]; exact hq⟩
+
+theorem episodeDataSend_append_lt {k : Nat} (hk : k < tr.length) :
+    episodeDataSend a (tr ++ es) k = episodeDataSend a tr k := by
+  unfold episodeDataSend
+  rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
+
+theorem partialAckResend_append_lt {k : Nat} (hk : k < tr.length) :
+    partialAckResend a (tr ++ es) k = partialAckResend a tr k := by
+  unfold partialAckResend
+  rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
+  cases tr[k]? with
+  | none => rfl
+  | some e =>
+    cases e <;> try rfl
+    dsimp only
+    congr 1
+    apply any_range_congr
+    intro j hjk
+    rw [List.getElem?_append_left (Nat.lt_trans hjk hk),
+      List.take_append_of_le_length (Nat.le_of_lt (Nat.lt_trans hjk hk))]
+
+theorem episodeDataSend_append_ge (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {k : Nat}
+    (hk : tr.length ≤ k) : episodeDataSend a (tr ++ es) k = false := by
+  unfold episodeDataSend
+  cases h : (tr ++ es)[k]? with
+  | none => rfl
+  | some e =>
+    rw [List.getElem?_append_right hk] at h
+    cases e with
+    | sent z n => exact absurd rfl (hes _ (List.mem_of_getElem? h) z n)
+    | _ => rfl
+
+theorem roundCount_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) (i : Nat) :
+    roundCount a (tr ++ es) i = roundCount a tr i := by
+  unfold roundCount
+  rw [List.length_append, List.range_add, List.filter_append, List.length_append]
+  have hz : ((List.range es.length).map (tr.length + ·)).filter (fun k =>
+      decide (i ≤ k) && episodeDataSend a (tr ++ es) k && !partialAckResend a (tr ++ es) k) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro k hk
+    obtain ⟨j, -, rfl⟩ := List.mem_map.mp hk
+    have hz := episodeDataSend_append_ge (a := a) (tr := tr) (es := es) hes (k := tr.length + j)
+      (Nat.le_add_right _ _)
+    simp [hz]
+  rw [hz, List.length_nil, Nat.add_zero]
+  congr 1
+  apply List.filter_congr
+  intro k hk
+  have hk' := List.mem_range.mp hk
+  rw [episodeDataSend_append_lt hk', partialAckResend_append_lt hk']
+
+theorem roundEnds_append_lt {i j : Nat} (hj : j < tr.length) :
+    roundEnds a (tr ++ es) i j = roundEnds a tr i j := by
+  unfold roundEnds
+  rw [List.getElem?_append_left hj, List.take_append_of_le_length (Nat.le_of_lt hj)]
+  cases tr[j]? with
+  | none => rfl
+  | some e =>
+    cases e <;> try rfl
+    dsimp only
+    congr 2
+    apply any_range_congr
+    intro k hkj
+    rw [episodeDataSend_append_lt (Nat.lt_trans hkj hj),
+      List.getElem?_append_left (Nat.lt_trans hkj hj)]
+
+theorem RoundOpen.of_append {i : Nat} (h : RoundOpen a (tr ++ es) i) : RoundOpen a tr i := by
+  intro j hij hj
+  rw [← roundEnds_append_lt (es := es) hj]
+  exact h j hij (by rw [List.length_append]; omega)
+
+/-- The round's last send across entries with no episode data send. -/
+theorem RoundLast.append_quiet {seq at_ : Nat}
+    (hq : ∀ k, tr.length ≤ k → episodeDataSend a (tr ++ es) k = false)
+    (h : RoundLast a tr seq at_) : RoundLast a (tr ++ es) seq at_ := by
+  obtain ⟨L, z, n, hL, hget, hdata, hlast, hseq, ht⟩ := h
+  refine ⟨L, z, n, by rw [List.length_append]; omega, by rw [List.getElem?_append_left hL]; exact hget,
+    by rw [episodeDataSend_append_lt hL]; exact hdata, fun k hLk hk => ?_, hseq, ht⟩
+  by_cases hkt : k < tr.length
+  · rw [episodeDataSend_append_lt hkt]; exact hlast k hLk hkt
+  · exact hq k (Nat.le_of_not_lt hkt)
+
+theorem RoundLast.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat}
+    (h : RoundLast a tr seq at_) : RoundLast a (tr ++ es) seq at_ :=
+  h.append_quiet fun _ hk => episodeDataSend_append_ge hes hk
+
+theorem RoundLast.of_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat}
+    (h : RoundLast a (tr ++ es) seq at_) : RoundLast a tr seq at_ := by
+  obtain ⟨L, z, n, -, hget, hdata, hlast, hseq, ht⟩ := h
+  have hLt : L < tr.length := by
+    by_contra hn
+    rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
+    exact hes _ (List.mem_of_getElem? hget) z n rfl
+  rw [List.getElem?_append_left hLt] at hget
+  rw [episodeDataSend_append_lt hLt] at hdata
+  refine ⟨L, z, n, hLt, hget, hdata, fun k hLk hk => ?_, hseq, ht⟩
+  rw [← episodeDataSend_append_lt (es := es) hk]
+  exact hlast k hLk (by rw [List.length_append]; omega)
+
+theorem RoundLast.append_iff (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {seq at_ : Nat} :
+    RoundLast a (tr ++ es) seq at_ ↔ RoundLast a tr seq at_ :=
+  ⟨RoundLast.of_append hes, RoundLast.append hes⟩
+
+/-- The rounds across entries that send nothing, with SND.UNA not lowered, SND.MAX
+not raised, and the count and budget not lowered. -/
+theorem RoundSync.append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
+    {una una' max max' sent sent' budget budget' : Nat}
+    (h : RoundSync a tr ep una max sent budget) (hu : una ≤ una') (hm : max' ≤ max)
+    (hs : sent ≤ sent') (hb : budget ≤ budget') :
+    RoundSync a (tr ++ es) ep una' max' sent' budget' := by
+  intro i s n hi hget hss hep hocc hopen
+  have hit : i < tr.length := by
+    by_contra hn
+    rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
+    exact hes _ (List.mem_of_getElem? hget) s n rfl
+  rw [List.getElem?_append_left hit] at hget
+  rw [List.take_append_of_le_length (Nat.le_of_lt hit)] at hss hep
+  obtain ⟨y, hy1, hy2, hy3⟩ := hocc
+  obtain ⟨c1, c2⟩ := h i s n hit hget hss hep ⟨y, by omega, by omega, hy3⟩ hopen.of_append
+  rw [roundCount_append hes]
+  exact ⟨by omega, by omega⟩
+
+/-- The rounds when every round from a send of the old log has ended in the new
+one: nothing is open, for any count and budget. -/
+theorem RoundSync.ended {tr' : List (Entry Msg)} {ep : LossEpisode}
+    {una max sent budget : Nat}
+    (hold : ∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) → i < tr.length ∧
+      ∃ j, i < j ∧ j < tr'.length ∧ roundEnds a tr' i j = true) :
+    RoundSync a tr' ep una max sent budget := by
+  intro i s n hi hget _ _ _ hopen
+  obtain ⟨-, j, hij, hj, hend⟩ := hold i s n hi hget
+  rw [hopen j hij hj] at hend
+  cases hend
+
+/-- A processed ACK of new data, or any processed ACK with SACK, appended after
+the log ends the round from every earlier position. -/
+theorem roundEnds_at_arrival {x : Rx} {m : RecvMore} {rest : List (Entry Msg)} (i : Nat)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hend : sackAgreed (proj tr) = true ∨ acksNew a (proj tr) x = true) :
+    roundEnds a (tr ++ Entry.received x m :: rest) i tr.length = true := by
+  unfold roundEnds
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+    List.take_left' rfl]
+  simp only [hact, hack, beq_self_eq_true, Bool.true_and]
+  rcases hend with h | h <;> simp [h]
+
+/-- The round conjuncts of `cong_sync`'s episode part across entries that send
+nothing, with the count and the round's last send kept, SND.UNA not lowered,
+SND.MAX kept and the budget not lowered. -/
+theorem round_part_append (hes : ∀ e ∈ es, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
+    {una una' max max' sent sent' budget budget' lastSeq lastAt : Nat}
+    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq lastAt)
+    (h2 : RoundSync a tr ep una max sent budget)
+    (hu : una ≤ una') (hm : max' = max) (hs : sent' = sent) (hb : budget ≤ budget') :
+    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ es) lastSeq lastAt) ∧
+      RoundSync a (tr ++ es) ep una' max' sent' budget' := by
+  subst hm hs
+  exact ⟨fun hpos => ⟨(h1 hpos).1, (h1 hpos).2.append hes⟩,
+    h2.append hes hu (Nat.le_refl _) (Nat.le_refl _) hb⟩
+
+/-- The round conjuncts after a processed ACK of new data, or any processed ACK
+with SACK: every round from the old log ends at it, and the count either is
+kept or ends the round (zero). -/
+theorem round_part_at_arrival {x : Rx} {m : RecvMore} {rest : List (Entry Msg)}
+    (hrest : ∀ e ∈ rest, ∀ s n, e ≠ .sent s n) {ep : LossEpisode}
+    {una' max max' sent sent' budget' lastSeq lastAt : Nat}
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hend : sackAgreed (proj tr) = true ∨ acksNew a (proj tr) x = true)
+    (h1 : sent > 0 → lastSeq < max ∧ RoundLast a tr lastSeq lastAt)
+    (hm : max' = max) (hs : sent' = sent ∨ sent' = 0) :
+    (sent' > 0 → lastSeq < max' ∧ RoundLast a (tr ++ Entry.received x m :: rest) lastSeq lastAt) ∧
+      RoundSync a (tr ++ Entry.received x m :: rest) ep una' max' sent' budget' := by
+  have hes : ∀ e ∈ Entry.received x m :: rest, ∀ s n, e ≠ .sent s n := by
+    intro e he s n
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · exact hrest e he s n
+  subst hm
+  refine ⟨fun hpos => ?_, RoundSync.ended (tr := tr) fun i s n hi hget => ?_⟩
+  · have hpos' : sent > 0 := by rcases hs with hs | hs <;> omega
+    exact ⟨(h1 hpos').1, (h1 hpos').2.append hes⟩
+  · have hit : i < tr.length := by
+      by_contra hn
+      rw [List.getElem?_append_right (Nat.le_of_not_lt hn)] at hget
+      exact hes _ (List.mem_of_getElem? hget) s n rfl
+    exact ⟨hit, tr.length, hit, by simp, roundEnds_at_arrival i hact hack hend⟩
+
+end RoundAppend
+
 /-- The lifted sequence positions for the previous loss window. Its end is
 within 2^31 of SND.UNA: it is SND.MAX, or one loss flight past SND.MAX at a
 timeout, and both spans are bounded by the peer window. Outside a loss
@@ -1098,22 +1393,10 @@ structure RowMatchesInc {Bf Rn : Type}
       row.send.una.val ≤ row.congestion.recover.val + 1 ∧
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
-      row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
-      ∀ i s n, i < (entries inc.log).length →
-        (entries inc.log)[i]? = some (.sent s n) →
-        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
-        (lossEpisode inc.agreed ((entries inc.log).take i)).1 = some ep →
-        (∃ y : Nat, row.send.una.val ≤ y ∧ y < row.send.max.val ∧
-          occupies s.seg (UInt32.ofNat y) = true) →
-        (((List.range (entries inc.log).length).filter fun k =>
-          decide (i ≤ k) &&
-          (match (entries inc.log)[k]? with
-           | some (.sent z _) =>
-               streamSend inc.agreed (proj ((entries inc.log).take k)) z.seg &&
-               decide (0 < z.seg.segLen) &&
-               (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
-           | _ => false)).length) ≤ row.send_cold.ep_seg_sent.val) ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val ∧
+        RoundLast inc.agreed (entries inc.log) row.send_cold.ep_last_seq.val row.send_cold.ep_last_at.val) ∧
+      RoundSync inc.agreed (entries inc.log) ep row.send.una.val row.send.max.val
+        row.send_cold.ep_seg_sent.val row.send_cold.ep_seg_budget.val) ∧
     ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
         row.send.una.val ≤ row.congestion.recover.val + 1) ∧
       (∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
@@ -1717,22 +2000,10 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     sv.send.max.val ≤ sv.congestion.recover.val + 1 ∧
     sv.congestion.recover.val + 1 ≤ sv.send.max.val ∧
     sv.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
-    sv.send_cold.ep_seg_sent.val ≤ sv.send_cold.ep_seg_budget.val ∧
-    (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_last_seq.val < sv.send.max.val) ∧
-    ∀ i s n, i < pTr.length →
-      pTr[i]? = some (.sent s n) →
-      streamSend prev.agreed (proj (pTr.take i)) s.seg = true →
-      (lossEpisode prev.agreed (pTr.take i)).1 = some ep →
-      (∃ y : Nat, sv.send.max.val ≤ y ∧ y < sv.send.max.val ∧
-        occupies s.seg (UInt32.ofNat y) = true) →
-      (((List.range pTr.length).filter fun k =>
-        decide (i ≤ k) &&
-        (match pTr[k]? with
-         | some (.sent z _) =>
-             streamSend prev.agreed (proj (pTr.take k)) z.seg &&
-             decide (0 < z.seg.segLen) &&
-             (lossEpisode prev.agreed (pTr.take k)).1.isSome
-         | _ => false)).length) ≤ sv.send_cold.ep_seg_sent.val) ∧
+    (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_last_seq.val < sv.send.max.val ∧
+      RoundLast prev.agreed pTr sv.send_cold.ep_last_seq.val sv.send_cold.ep_last_at.val) ∧
+    RoundSync prev.agreed pTr ep sv.send.max.val sv.send.max.val
+      sv.send_cold.ep_seg_sent.val sv.send_cold.ep_seg_budget.val) ∧
   ((rtoRecoveryPoint prev.agreed pTr ≠ none →
       sv.send.max.val ≤ sv.congestion.recover.val + 1) ∧
     (∀ rp, rtoRecoveryPoint prev.agreed pTr = some rp →
