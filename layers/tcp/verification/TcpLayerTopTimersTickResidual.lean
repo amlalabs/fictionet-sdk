@@ -567,7 +567,8 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           non_live_no_handoff := (hrec.1.deferred_origin f).non_live_no_handoff
           syn_prefix_sync := (hrec.1.deferred_origin f).syn_prefix_sync
           idle_probe_sync := (hrec.1.deferred_origin f).idle_probe_sync },
-        hrec.1.una_since_far⟩
+        hrec.1.una_since_far,
+        hrec.1.flight_cover⟩
     · exact
         { ka_off_probes := hrec.2.1.ka_off_probes
           tw_probes_zero := hrec.2.1.tw_probes_zero

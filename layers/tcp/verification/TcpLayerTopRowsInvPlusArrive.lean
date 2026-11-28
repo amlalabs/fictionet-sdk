@@ -3903,7 +3903,9 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
       deferred_origin := fun f => (old.deferred_origin f).snoc_received rfl rfl rfl rfl rfl rfl hag
         hlog hdef_eq
-      una_since_far := old.una_since_far }
+      una_since_far := old.una_since_far
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
+        ⟨_, hlog⟩ }
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

@@ -342,7 +342,10 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
-    ⟨{ h1 with deferred_origin := fun f => { h1.deferred_origin f with } },
+    ⟨{ h1 with
+          deferred_origin := fun f => { h1.deferred_origin f with },
+          flight_cover := TcpLayerTopRowRecovery.flightCover_of_same h1.flight_cover id rfl rfl rfl
+            ⟨[], (List.append_nil _).symm⟩ },
       { h2 with
           syn_sent := fun hs => { h2.syn_sent hs with },
           syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl,
@@ -3855,6 +3858,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e))
       (fun old => old.of_same (fun hf => hpres.state ▸ hf) (by rw [hpres.send]) (by rw [hpres.send])
         hkept.first_handoff hpres.retrans_una hpres.timer_retx)
+      (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun hf => hpres.state ▸ hf)
+        hpres.send (by rw [hsc]) hagreed ⟨_, hlog⟩)
   · refine
       { ka_off_probes := fun hft hka => by
           rcases hkept.ka_off_probes hka with hka0 | h0
@@ -6795,7 +6800,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           rcases TcpLayerTopRowRecovery.prefix_snoc_cases (tr := []) hpre with hp | rfl
           · rw [List.prefix_nil.mp hp]; rfl
           · rfl)
-      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret' }
+      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret'
+      flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle (Nat.le_of_eq (by
+        change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max])) }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hr'_prb

@@ -496,7 +496,8 @@ theorem arrive_synSent_synAck_past_records {M Bf Rn Rw Ow : Type}
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fx.recovery.deferred_origin,
-          una_since_far := fx.recovery.una_since_far }
+          una_since_far := fx.recovery.una_since_far
+          flight_cover := fx.recovery.flight_cover }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
@@ -1243,7 +1244,8 @@ theorem arrive_synSent_synAck_finIn_records {M Bf Rn Rw Ow : Type}
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fx.recovery.deferred_origin,
-          una_since_far := fx.recovery.una_since_far }
+          una_since_far := fx.recovery.una_since_far
+          flight_cover := fx.recovery.flight_cover }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
