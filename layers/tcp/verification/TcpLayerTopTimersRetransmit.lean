@@ -477,7 +477,10 @@ def WaitingBackoff {B E : Type}
     rtt.short_syn_timeout =
       (marked.rtt.short_syn_timeout || decide (marked.send.una = marked.send.iss)) ∧
     deadline.val = min (now.val + rtt.rto.val) seq.FAR.val ∧
-    let backed := { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+    let backed := { marked with
+      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
+        marked.ecn.reduced_until else marked.send.max,
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
     (marked.incarnation.idle = .Off ∧ after = backed) ∨
     (marked.incarnation.idle = .On ∧ ∃ ka ut idle wake,
       alive.Conn.arm_idle bR bM eR eM backed = ok after ∧
@@ -504,7 +507,11 @@ private theorem retransmit_rto_waiting {B E : Type}
   let syn : Bool := decide (marked.send.una = marked.send.iss)
   obtain ⟨rtt, expiry, rttBounded, rttValue, rttFloor, rttCap, rttShort⟩ :=
     rtt_expire_spec marked.rtt_config marked.rtt syn cfg valid bounded floor cap
-  obtain ⟨rto, rtoRead, rtoValue⟩ := conn_rto_ms_spec bR bM eR eM { marked with incarnation.rtt := rtt }
+  obtain ⟨rto, rtoRead, rtoValue⟩ := conn_rto_ms_spec bR bM eR eM
+    { marked with
+      incarnation.rtt := rtt
+      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
+        marked.ecn.reduced_until else marked.send.max }
   change rto.val = min rtt.rto.val seq.FAR.val at rtoValue
   have far : 60000 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
   rw [Nat.min_eq_left (le_trans rttCap far)] at rtoValue
@@ -517,7 +524,10 @@ private theorem retransmit_rto_waiting {B E : Type}
   have same := ok_inj selected
   subst actual
   let backed : conn.Conn B E :=
-    { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
+    { marked with
+      incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
+        marked.ecn.reduced_until else marked.send.max,
+      incarnation.timers.retransmit := deadline, incarnation.rtt := rtt }
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
@@ -526,7 +536,7 @@ private theorem retransmit_rto_waiting {B E : Type}
         let active ← alive.Conn.idle_on bR bM eR eM backed
         if active then alive.Conn.arm_idle bR bM eR eM backed else ok backed) := by
     unfold output.Conn.backoff_waiting_first
-    rw [expiry, bind_ok, rtoRead, bind_ok]
+    rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok, expiry, bind_ok, rtoRead, bind_ok]
     simp only [lift, bind_ok]
     rfl
   by_cases off : marked.incarnation.idle = .Off

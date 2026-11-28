@@ -1370,6 +1370,7 @@ theorem retransmit_timeout_clears_sack_rfc
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
     · simp only [waiting, ite_true, output.Conn.backoff_waiting_first] at h
+      rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h

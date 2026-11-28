@@ -40,6 +40,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTier1
 
+/-- A deferred retry covers the transmitted end once the SYN has gone. -/
+theorem waiting_first_ecn_read {B E : Type} (row : conn.Conn B E) :
+    (if row.incarnation.send.max != row.incarnation.send.iss then
+      ok { row.ecn with reduced_until := row.send.max }
+    else ok row.ecn) =
+    ok { row.ecn with reduced_until := if row.send.max = row.send.iss then
+      row.ecn.reduced_until else row.send.max } := by
+  by_cases unsent : row.send.max = row.send.iss <;> simp [unsent]
+
 open TcpLayerUser (connSynTimestampOffer syn_timestamp_offer_readback)
 
 /-! ## Basic Aeneas and arithmetic helpers -/
@@ -882,6 +891,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       fun hp => hcond (hcond_iff.mpr hp)
     by_cases empty : cleared.incarnation.send.max = cleared.incarnation.send.una
     · rw [ite_eq_left empty, output.Conn.backoff_waiting_first] at h
+      rw [waiting_first_ecn_read, bind_ok] at h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
