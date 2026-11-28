@@ -4376,6 +4376,43 @@ private theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs 
     rw [hc'pr, hk6.2.2.2.1, h5pr, h4pr,
       (alive_heard_probes_unanswered (mem := mem) hc3a).2 (hidle2.trans hoff0), hpr2]
 
+/-- **A FIN-WAIT-2 row has not taken the peer's FIN** (RFC 9293 section 3.10.7.4,
+eighth check, FIN-WAIT-2 STATE: "Enter the TIME-WAIT state"): the matched log
+has this side's FIN acknowledged (`ourFinAcked`) and is neither TIME-WAIT nor
+LAST-ACK (`state_sync`); with the peer's FIN taken (`rcv_sync`), it would be
+TIME-WAIT when this side closed first and LAST-ACK otherwise. -/
+theorem peerFin_finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hfw2 : c.state = .FinWait2) :
+    c.recv.fin = false := by
+  have hft : HasFourTuple c.state := by rw [hfw2]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hfw2]; intro h; cases h
+  obtain ⟨htw, -, hla, hofa⟩ := hmatch0.state_sync hft
+  have htw' : TcpProtoSpec.timeWait inc.agreed inc.proto = false := by
+    have h0 := htw; rw [hfw2] at h0; exact h0
+  have hla' : TcpProtoSpec.lastAck inc.agreed inc.proto = false := by
+    have h0 := hla; rw [hfw2] at h0; exact h0
+  have hofa' : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
+    have h0 := hofa; rw [hfw2] at h0; exact h0
+  have hos : (TcpProtoSpec.ourFinSeq inc.proto).isSome = true := by
+    unfold TcpProtoSpec.ourFinAcked at hofa'
+    cases h0 : TcpProtoSpec.ourFinSeq inc.proto with
+    | none => rw [h0] at hofa'; cases hofa'
+    | some _ => rfl
+  obtain ⟨-, -, -, -, -, hp, -⟩ := hmatch0.rcv_sync hft hnss
+  cases hrf : c.recv.fin with
+  | false => rfl
+  | true =>
+    rw [hrf] at hp
+    unfold TcpProtoSpec.timeWait at htw'
+    unfold TcpProtoSpec.lastAck at hla'
+    rw [hofa', hp] at htw'
+    rw [hos, hp] at hla'
+    cases hac : TcpProtoSpec.activeClose inc.agreed inc.proto <;> simp [hac] at htw' hla'
+
+#print axioms peerFin_finWait2_recv_fin
+
 /-- On `FinWait2`, `ourFinAcked = true` forces `c.send.una = c.send.max` (hence every incoming
 ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val < c.send.una.val`
 and `c.send_buffer.len = 0`). -/
@@ -8655,7 +8692,9 @@ structure PeerFinGoLeafResidual : Prop where
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
           rs ∧
         ProcRowOk mem laws config key s' l' at_ c' inc'
-  /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. -/
+  /-- Remaining non-bare / non-`CloseWait`-dup peer-`<FIN>` `.Go` sub-cases. The urgent
+  report is the run's (`urgentReport c c' sg`); the reports it leaves (kept, or `UrgentSet`)
+  are proved in `peerFinGoInputsResidual_of_leaf` (`peerFin_go_host`). -/
   other_fin :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -8731,7 +8770,8 @@ structure PeerFinGoLeafResidual : Prop where
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
-      ∃ (q : List UInt32) (optUrg : Option Nat)
+      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
+      ∃ (q : List UInt32)
         (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
         let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
         let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
@@ -8765,9 +8805,6 @@ structure PeerFinGoLeafResidual : Prop where
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)
           rs ∧
-        (optUrg = none →
-          c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
-        (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
         HasFourTuple c'.state ∧
         ProcRowOk mem laws config key s' l' at_ c' inc'
 
@@ -8884,7 +8921,50 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       exact peerFin_finWait2_procRowOk hrel hR hRows hNB hslot hfw2 hfresh hnoKept hroom hcs_nm
         hmatch0 env offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg
         htext0 hpos hchecks hact hgo hrun hlift hack_le hready hclk_le hpr_off hsub
-  other_fin := leaf.other_fin
+  other_fin := by
+    intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+      bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow
+      hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
+      hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey hturn
+      hrepo hadvo hdm hda hcnt hother hat
+    obtain ⟨q, optCong, emitCwndRed, rs, hrq, hurg_ok, hurg_new, hreact, hrs, hstep, hfour', hok⟩ :=
+      leaf.other_fin hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec
+        hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin
+        hchecks hingress hact hgo hrun hlift hlo hhi htv hcw hbare hclk howed hstart hlen hkey
+        hturn hrepo hadvo hdm hda hcnt hother hat
+    -- The row has not taken the peer's FIN and takes text: ESTABLISHED (`est_recv_fin`),
+    -- FIN-WAIT-1 (`RowReads.recv_fin_state`), FIN-WAIT-2 (`peerFin_finWait2_recv_fin`);
+    -- CLOSE-WAIT has taken it (`RowReads.recv_fin_state`), which `hcw` excludes.
+    have hpre : c.recv.fin = false ∧
+        (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2) := by
+      cases hs : c.state with
+      | Established => exact ⟨hRows.est_recv_fin at_ c hslot hs, Or.inl rfl⟩
+      | FinWait1 => exact ⟨hrec.2.1.recv_fin_state.2 hs, Or.inr (Or.inl rfl)⟩
+      | FinWait2 => exact ⟨peerFin_finWait2_recv_fin hmatch0 hs, Or.inr (Or.inr rfl)⟩
+      | CloseWait => exact (hcw ⟨hs, hrec.2.1.recv_fin_state.1 hs⟩).elim
+      | _ => exact absurd hst (by rw [hs]; simp [IsOpenDataState])
+    have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+    have hr' : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
+    have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
+    have hack' : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+    -- RCV.NXT of the processed row is below `seq.LIMIT` (`ProcRowOk.slot_wf`).
+    have hbound : c'.recv.next.val < seq.LIMIT.val := by
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hne', -, -, hedge', -⟩ :=
+        hok.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hfour'
+      omega
+    have hcap : c.recv_buffer.len.val ≤ Usize.max / 2 := by
+      have hrw := (hRows.slot_wf at_ c hslot).1
+      have := hrw.1
+      have := hrw.2.1
+      omega
+    obtain ⟨-, -, -, hreports⟩ := TcpLayerTopCloseArrivePeerFinGoRow.peerFin_go_host
+      (bufLaw laws) (runsLaw laws) env hst hr' hchecks.1 hchecks.2 hsyn' hack' hgo hrun hbound
+    obtain ⟨hnone, hsome, -⟩ := hreports hcap hpre.1 hpre.2
+    exact ⟨q, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg, optCong, emitCwndRed, rs, hrq,
+      hurg_ok, hurg_new, hreact, hrs, hstep,
+      fun h0 => ⟨congrArg conn.Reports.pending (hnone h0),
+        by unfold rowPendingReports; rw [hnone h0]⟩,
+      hsome, hfour', hok⟩
 
 /-- Drop-in `PeerFinGoPlusStep` from `PeerFinGoLeafResidual`. -/
 theorem peerFinGoPlusStep_of_leaf (leaf : PeerFinGoLeafResidual) : PeerFinGoPlusStep :=
