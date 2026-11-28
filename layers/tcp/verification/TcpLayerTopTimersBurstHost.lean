@@ -1064,36 +1064,34 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨a_ag, c_cc, _, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
+      obtain ⟨⟨a_ag, c_cc, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have mssFrame : a_ag.send_mss = row.agreed.send_mss := by
-        have keep (p q : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
+        have keep (p q : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings) :
             p = q → p.1.send_mss = q.1.send_mss :=
-          congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings =>
+          congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
             x.1.send_mss)
         split at hac
         · obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
         · obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
-          obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
-          simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
           exact (keep _ _ (ok_inj hac)).symm
       have settingsTailSame : settingsTail = row.settings := by
-        have keep (p : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings)
-            (q : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
-            p = q → p.2.2.2.2.2 = q.2.2.2.2.2 := congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings =>
-              x.2.2.2.2.2)
+        have keep (p : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings)
+            (q : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings) :
+            p = q → p.2.2.2.2 = q.2.2.2.2 := congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
+              x.2.2.2.2)
         split at hac
         · obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
         · obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
-          obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
-          simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac

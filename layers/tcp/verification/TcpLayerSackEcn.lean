@@ -1386,7 +1386,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have he' := ok_inj he
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨p1, p2⟩, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨ag, cg, b3, ru, cc', _⟩, hcong, h⟩ := bind_ok_inv h
+      obtain ⟨⟨ag, cg, b3, cc', _⟩, hcong, h⟩ := bind_ok_inv h
       obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hself1
       obtain ⟨rtt', -, h⟩ := bind_ok_inv h
@@ -1417,7 +1417,7 @@ theorem retransmit_timeout_clears_sack_rfc
       obtain ⟨⟨_, _⟩, -, hcong⟩ := bind_ok_inv hcong
       have hpair := ok_inj hcong
       simp only [Prod.mk.injEq] at hpair
-      exact ⟨hpair.2.2.1.symm, hpair.2.2.2.1.symm⟩
+      exact ⟨hpair.2.2.1.symm, rfl⟩
 
 /-! ## 6. `tx_tos_ecn_rfc` (RFC 3168 §6.1.4) -/
 
