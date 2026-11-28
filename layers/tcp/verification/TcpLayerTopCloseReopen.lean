@@ -600,7 +600,7 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
           exact hph (phase_start_of_peerSyn_none_ourSyns_nil c.agreed c.proto hps_c hos_c)
         | reopened =>
           simp only [hst] at hcar_match
-          obtain ⟨x, y_rx, m0, hblast, hcy⟩ := hcar_match
+          obtain ⟨x, y_rx, m0, hblast, ⟨_, hcy⟩⟩ := hcar_match
           have hpair_eq : c.pair = b.pair := by
             rcases hplink with h | ⟨h, _⟩
             · exact h
@@ -829,7 +829,7 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
               exact ih m (by omega) p hpm ev (mem_of_mem_listenCarried hcar) ta hta
             | reopened =>
               simp only [hst] at hcm
-              obtain ⟨x, y, m0, hplast, hby⟩ := hcm
+              obtain ⟨x, y, m0, hplast, ⟨_, hby⟩⟩ := hcm
               rw [hby, reopenCarried, List.mem_append, List.mem_singleton] at hcar
               rcases hcar with hsetting | rfl
               · exact ih m (by omega) p hpm ev (List.mem_filter.mp hsetting).1 ta hta
