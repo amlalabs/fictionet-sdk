@@ -278,6 +278,24 @@ theorem seqState_ackedStreamOffset {net : Network} {cfg : LocalConfig} {a : Agre
       simp only [Entry.event?, Option.toList_none, List.append_nil, Nat.add_zero] at hev ⊢
       exact ih hshapeL hev
 
+/-- **Before our SYN is acknowledged no stream octet is**: on a log whose
+entries are entered with their values and each correct after the ones before,
+an unacknowledged SYN (`synAcked = false`) leaves the acknowledged stream offset
+at 0 (`seqState_ackedStreamOffset`, `HasIss.uZero`). -/
+theorem ackedStreamOffset_zero_of_synAcked_false {net : Network} {cfg : LocalConfig}
+    {a : Agreed} (tr : List (Entry Msg)) (hshape : ShapeOk tr)
+    (hev : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
+    (hsa : (sndState a (proj tr)).synAcked = false) :
+    ackedStreamOffset a (proj tr) = 0 := by
+  rcases seqState_ackedStreamOffset tr hshape hev with ⟨-, -, -, h0⟩ | ⟨_, U, -, hi, hU⟩
+  · exact h0
+  · have hU0 := hi.uZero hsa
+    rw [hsa] at hU
+    simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hU
+    omega
+
+#print axioms ackedStreamOffset_zero_of_synAcked_false
+
 /-- The acknowledged stream offset of a record whose row has not sent its FIN:
 SND.UNA - ISS - 1 once the SYN is acknowledged (`textStart row - (ISS + 1)`). -/
 theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
