@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The fields of `RowMatchesInc`, one by one (`TcpLayerTopFrameFields`)
 
-`RowMatchesInc lwB lwE l nm row inc` is a structure of 62 fields. A step that
+`RowMatchesInc lwB lwE l nm row inc` is a structure of 63 fields. A step that
 changes a row or appends to its record's log re-proves the structure; most of
 its fields read nothing the step changed. The frame (`TcpLayerTopFrame`) lets a
 step prove only the fields it touches. For that it needs the fields as data:
@@ -95,6 +95,8 @@ inductive Fld where
   | rx_urgent_floor
   /-- Unsettled crossing SYNs carry our window scale offer and, with timestamps, both offers. -/
   | crossing_offers
+  /-- Until a crossing settles, our SYNs' Timestamps option is the pinned offer. -/
+  | syn_recv_crossing_offer
   deriving DecidableEq, Repr
 
 section
@@ -522,6 +524,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (row.agreed.stamps = .On →
       (peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
+  | .syn_recv_crossing_offer => row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+    passiveOpen inc.proto = false →
+    (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -544,7 +549,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
-      h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers
+      h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer
       ]
   · intro h
     exact ⟨
@@ -564,7 +569,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
-      h Fld.crossing_offers
+      h Fld.crossing_offers, h Fld.syn_recv_crossing_offer
       ⟩
 
 /-- Field `f` of a match. -/

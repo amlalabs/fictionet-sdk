@@ -119,6 +119,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowReads
 -- Producers and frames for the awaited crossing row reads.
 @[default_target] lean_lib TcpLayerTopRowReadsAwaited
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvKeepsAwaited
 -- Producers and frames for the SYN-RECEIVED SND.MAX <= ISS + 1 row read.
 @[default_target] lean_lib TcpLayerTopRowReadsSynRecvMax
 
@@ -1210,3 +1211,18 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 @[default_target]
 lean_lib TcpLayerTopRecordsPreservedNonArrive
+
+@[default_target]
+lean_lib TcpLayerTopRecordsPreservedArriveJoin
+
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinResidual
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvDuePlus
+
+@[default_target]
+lean_lib TcpLayerTopTimersRowEmitActive
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeSynRecvGoCong

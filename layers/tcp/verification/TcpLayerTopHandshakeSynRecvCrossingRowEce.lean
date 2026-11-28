@@ -120,23 +120,22 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       · exact Or.inl rfl
     obtain ⟨-, hos⟩ := aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst
       hunsent hm hpass hsyn
-    obtain ⟨c0, hc0, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.crossing_challenged_run
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hiss
-    obtain ⟨-, -, h3⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_syn_recv_spec
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst
-    obtain ⟨c2, hc2, hrun⟩ := h3 (by rw [hft]; intro h; cases h.1) hop c0 hc0
-    rw [hrun] at hos
-    obtain rfl := ok_inj hos
+    obtain ⟨c2, hc2, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst (by rw [hft]; intro h; cases h.1) hop hiss
     obtain ⟨c2', hc2', sent, ch, he2, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec
-      iR iM eR eM c0
+      iR iM eR eM c
     rw [hc2] at hc2'
     obtain rfl := ok_inj hc2'
-    have hc0e : c0.incarnation.ecn = c.incarnation.ecn := by
-      rcases hor with rfl | ⟨-, -, -, -, -, -, -, -, -, rfl⟩ <;> rfl
-    have hc2e : c2.incarnation.ecn = c.incarnation.ecn := by rw [he2]; exact hc0e
-    split
-    · exact hc2e
-    · exact hc2e
+    have hc2e : c2.incarnation.ecn = c.incarnation.ecn := by simp only [he2]
+    rcases hor with hrun | ⟨-, -, -, -, -, hrun⟩
+    · rw [hrun] at hos
+      obtain rfl := ok_inj hos
+      split
+      · exact hc2e
+      · exact hc2e
+    · rw [hrun] at hos
+      obtain rfl := ok_inj hos
+      exact hc2e
 
 #print axioms crossing_run_ecn
 

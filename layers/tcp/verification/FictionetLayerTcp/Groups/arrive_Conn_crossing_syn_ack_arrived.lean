@@ -2,12 +2,19 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Crossing
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
+public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
+public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -139,5 +146,94 @@ def arrive.Conn.crossing_syn_ack_arrived
               }
         }
   else ok { self with incarnation := { self.incarnation with state := s } }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_syn]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.arrive_open_syn
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
+  Result (conn.Conn B E)
+  := do
+  let (s, b) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, false)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  if b
+  then
+    let b1 ← conn.ReopenState.has_saved self.reopen
+    if self.reopen.from_tw && b1
+    then
+      arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    else
+      let (o, b2) ←
+        match self.incarnation.opened with
+        | conn.Opened.Active => ok (conn.Opened.Active, false)
+        | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+      if b2
+      then
+        arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation := { self.incarnation with state := s, opened := o }
+          }
+      else
+        let self1 ←
+          conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  { self.incarnation with state := s, opened := o }
+            }
+        if self1.incarnation.ack_owed
+        then
+          let b3 ← arrive.has seg.flags arrive.ACK
+          if b3
+          then
+            let self2 ←
+              arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1 seg
+            ok { self2 with owes := true }
+          else ok { self1 with owes := true }
+        else ok self1
+  else
+    let self1 ←
+      conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    if self1.incarnation.ack_owed
+    then
+      let b1 ← arrive.has seg.flags arrive.ACK
+      if b1
+      then
+        let self2 ←
+          arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self1 seg
+        ok { self2 with owes := true }
+      else ok { self1 with owes := true }
+    else ok self1
 
 end fictionet_layer_tcp
