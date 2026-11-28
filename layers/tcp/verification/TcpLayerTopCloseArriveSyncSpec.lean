@@ -435,7 +435,7 @@ theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { inactive with incarnation.cold_mask := cm } := by
   unfold alive.Conn.zwp_acked
-  rw [if_pos (show c.send.una ≤ c.send.iss from unacked)]
+  rw [ite_eq_left (show c.send.una ≤ c.send.iss from unacked)]
   exact refresh_cold_mask_spec iR iM eR eM { c with incarnation.retrans.probe_since := seq.FAR }
 
 /-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
@@ -463,7 +463,7 @@ theorem zwp_acked_spec (c : conn.Conn B E)
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   refine ⟨cm, ?_, hdef, hsound⟩
   unfold alive.Conn.zwp_acked
-  rw [if_neg (show ¬ c.send.una ≤ c.send.iss from Nat.not_le_of_gt acked)]
+  rw [ite_eq_right (show ¬ c.send.una ≤ c.send.iss from Nat.not_le_of_gt acked)]
   have ha : (if c.incarnation.retrans.probe_seen then ok conn.Answered.Yes else ok c.incarnation.probe_answered) =
       ok (if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered) := by
     split <;> rfl
