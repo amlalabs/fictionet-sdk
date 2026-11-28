@@ -1545,6 +1545,9 @@ impl<M: Memory> Tcp<M> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
+                    if now > conn.now {
+                        conn.now = now;
+                    }
                     conn.sent(&self.built, now);
                 }
                 // The row after it is looked at first next: a row that
@@ -1574,6 +1577,9 @@ impl<M: Memory> Tcp<M> {
             }
             Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row) {
+                    if now > conn.now {
+                        conn.now = now;
+                    }
                     let timer_resent_end = conn.incarnation.send_cold.timer_resent_end;
                     conn.sent(&self.built, now);
                     // A refused SEND advances TCP state without resending its bytes.
