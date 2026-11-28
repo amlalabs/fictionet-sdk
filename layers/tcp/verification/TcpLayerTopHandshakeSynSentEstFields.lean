@@ -1613,8 +1613,8 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   · simp only [ecnMayMark, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
       TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn, List.any_cons,
       List.any_nil, Bool.or_false, Bool.and_eq_true] at he
-    obtain ⟨t, ht, hte⟩ := List.any_eq_true.mp he.1.1
-    exact hon t ht hte he.1.2
+    obtain ⟨t, ht, hte⟩ := List.any_eq_true.mp he.1.1.1
+    exact hon t ht hte he.1.1.2
   · simp only [ecnRequired, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
       TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn, List.any_cons,
       List.any_nil, Bool.or_false, Bool.and_eq_true] at he

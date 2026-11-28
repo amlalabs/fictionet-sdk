@@ -1095,6 +1095,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowStep
 -- SYN-RECEIVED: the crossing SYN,ACK keeps the ECN-Echo bit; ProcRowOk from the run.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowEce
+-- SYN-RECEIVED: ProcRowOk of the crossing arm's final row with the ECN, Window Scale and awaited-row inputs read.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowArm
 -- SYN-RECEIVED: SynRecvCrossingStepOk from the log and row halves and their named inputs.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected

@@ -1252,7 +1252,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     have hm1 : TcpProtoSpec.ecnMayMark (inc.proto ++ [.received x]) = TcpProtoSpec.ecnMayMark inc.proto :=
       (TcpLayerTopDataArriveRfcCore.ecn_observers_snoc_nonProcess inc.agreed inc.proto x hx_ne hnc).2.1
     rw [hproto]
-    refine ecnMayMark_append (inc.proto ++ [.received x]) [.sent tx] ?_ (hm1.trans hm)
+    refine ecnMayMark_append (inc.proto ++ [.received x]) [.sent tx] ?_
+      (fun e he => ⟨tx, List.mem_singleton.mp he⟩) (hm1.trans hm)
     intro y hy
     simp [txs, Event.tx?] at hy
     subst hy
