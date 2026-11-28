@@ -186,7 +186,7 @@ theorem rowSackCong_of_now_bump {Bf Rn : Type}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (h : RowSackCong lwE row inc) :
     RowSackCong lwE { row with now := now' } inc :=
-  ⟨h.sack_board⟩
+  ⟨h.sack_board, h.sack_right, h.sack_above, h.sack_hist⟩
 
 /-- Moving a row's clock forward preserves `SavedEst` against the same record list. -/
 theorem savedEst_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}

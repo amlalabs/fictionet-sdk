@@ -1,5 +1,6 @@
 import TcpLayerTopInv
 import TcpProtoSpec.SendStream
+import TcpProtoSpec.ZeroWindow
 
 /-! # Lemmas for the SACK history clause: merged intervals, counting, offsets
 
@@ -371,6 +372,109 @@ theorem sackAgreed_of_mem_history {Message : Type} (a : Agreed) :
       · exact old hb
     | _ => exact old hb
 
+/-- Without SACK agreed on the log the history is empty. -/
+theorem sackedBlocks_nil_of_not_agreed {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (h : sackAgreed (proj tr) = false) : sackedBlocksSinceRto a tr = [] := by
+  cases hH : sackedBlocksSinceRto a tr with
+  | nil => rfl
+  | cons blk t =>
+    have ha := sackAgreed_of_mem_history a tr blk (by rw [hH]; exact List.mem_cons_self)
+    rw [h] at ha
+    cases ha
+
+/-- A log of one arrival has sent no SYN, so SACK is not agreed on it. -/
+theorem sackAgreed_received (rx : Rx) : sackAgreed [Event.received rx] = false := rfl
+
+/-! ## The history across an arrival -/
+
+/-- A block ending in `(U, M]` does not end past `M`. -/
+theorem lt32_ofNat_false_of_off_le {U M : Nat} (v : UInt32) (hUM : U ≤ M)
+    (hspan : M - U < 2147483648) (h : seqOff U v ≤ M - U) :
+    lt32 (UInt32.ofNat M) v = false := by
+  cases hl : lt32 (UInt32.ofNat M) v
+  · rfl
+  · exfalso
+    obtain ⟨h0, h1⟩ := (lt32_base_iff M v).mp hl
+    have hv : v.toNat < 4294967296 := v.toBitVec.isLt
+    rw [seqOff_eq] at h0 h1 h
+    omega
+
+/-- `v ≤ M` in sequence space: `M < v` is false. -/
+theorem lt32_ofNat_false_of_le32 {M : Nat} (v : UInt32) (h : le32 v (UInt32.ofNat M) = true) :
+    lt32 (UInt32.ofNat M) v = false := by
+  cases hl : lt32 (UInt32.ofNat M) v
+  · rfl
+  · exfalso
+    rw [TcpProtoSpec.SendStream.lt32_iff] at hl
+    rw [TcpProtoSpec.SendStream.le32_iff] at h
+    have hv : v.toNat < 4294967296 := v.toBitVec.isLt
+    have hm : (UInt32.ofNat M).toNat < 4294967296 := (UInt32.ofNat M).toBitVec.isLt
+    rw [UInt32.toNat_sub] at hl h
+    simp only [Nat.reducePow] at hl h
+    omega
+
+/-- An arrival that is not a processed ACK leaves SND.UNA. -/
+theorem sndState_una_snoc_rx_of_not (a : Agreed) (p : List Event) (x : Rx)
+    (hp : ¬ (x.d.action == .process && x.seg.header.flags.ack) = true) :
+    (sndState a (p ++ [.received x])).una = (sndState a p).una := by
+  rw [TcpProtoSpec.ZeroWindow.sndState_append]
+  unfold sndStep
+  dsimp only
+  have hc : ¬ ((x.d.action == .process && x.seg.header.flags.ack &&
+      (sndState a p).iss.isSome) = true) := by
+    intro h
+    apply hp
+    simp only [Bool.and_eq_true] at h ⊢
+    exact h.1
+  rw [if_neg hc]
+  split <;> rfl
+
+/-- An arrival leaves SND.NXT. -/
+theorem sndState_nxt_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
+    (sndState a (p ++ [.received x])).nxt = (sndState a p).nxt := by
+  rw [TcpProtoSpec.ZeroWindow.sndState_append]
+  unfold sndStep
+  dsimp only
+  split
+  · rfl
+  · split <;> rfl
+
+/-- **An ACK to SND.MAX empties the history.** Every block of the history
+before it ends in `(U, M]`, every block it adds ends at or before SND.NXT =
+`M`, and the ACK brings SND.UNA from `U` to `M`: no block ends past the new
+SND.UNA (RFC 6675 section 4: the cumulative ACK covers them). -/
+theorem sackedBlocks_ack_to_max {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) {U M : Nat} (hUM : U < M) (hspan : M - U < 2147483648)
+    (hold : ∀ blk ∈ sackedBlocksSinceRto a tr, seqOff U blk.right ≤ M - U)
+    (hu : (sndState a (proj tr)).una = UInt32.ofNat U)
+    (hu' : (sndState a (proj tr ++ [.received x])).una = UInt32.ofNat M)
+    (hnxt : (sndState a (proj tr)).nxt = UInt32.ofNat M) :
+    sackedBlocksSinceRto a (tr ++ [.received x m]) = [] := by
+  rw [sackedBlocksSinceRto_snoc]
+  unfold sackHistStep
+  dsimp only
+  by_cases hp : (x.d.action == .process && x.seg.header.flags.ack) = true
+  · rw [if_pos hp]
+    apply List.filter_eq_nil_iff.mpr
+    intro b hb
+    rw [hu']
+    rcases List.mem_append.mp hb with hb | hb
+    · rw [lt32_ofNat_false_of_off_le b.right (Nat.le_of_lt hUM) hspan (hold b hb)]
+      exact Bool.false_ne_true
+    · split at hb
+      · have hv := (List.mem_filter.mp hb).2
+        simp only [Bool.and_eq_true] at hv
+        rw [hnxt] at hv
+        rw [lt32_ofNat_false_of_le32 b.right hv.2]
+        exact Bool.false_ne_true
+      · cases hb
+  · exfalso
+    have hsame := sndState_una_snoc_rx_of_not a (proj tr) x hp
+    rw [hu', hu] at hsame
+    have h2 := congrArg UInt32.toNat hsame
+    rw [TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32] at h2
+    omega
+
 /-! ## `IsLost` from the native edge against the SACK history
 
 The native loss edge (`lost_edge_suffix`) above SND.UNA names a suffix of
@@ -613,6 +717,8 @@ end TcpLayerTopRowSackMerge
 #print axioms TcpLayerTopRowSackMerge.seqOff_rebase
 #print axioms TcpLayerTopRowSackMerge.sackLost_filter_iff
 #print axioms TcpLayerTopRowSackMerge.sackAgreed_of_mem_history
+#print axioms TcpLayerTopRowSackMerge.sackedBlocks_ack_to_max
+#print axioms TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
 #print axioms TcpLayerTopRowSackMerge.lost_of_history
 #print axioms TcpLayerTopRowSackMerge.sackIsLost_of_history
 #print axioms TcpLayerTopRowSackMerge.sack_lost_of_edge

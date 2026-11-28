@@ -3103,10 +3103,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           exact hpath0.mss_path (hft.mp hf) hntw hfar
         path_floor := fun hf hntw => by
           rw [hscold]; rw [hstate] at hntw; exact hpath0.path_floor (hft.mp hf) hntw }
-  · exact
-      { sack_board := fun hf => by
-          rw [hsacked]
-          exact hsack0.sack_board (hft.mp hf) }
+  · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
+      (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked])
 
 private theorem deferRow_cold_bit_local (m : U8) :
     ((m ||| conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
@@ -4713,11 +4711,14 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           path_floor := fun hf hntw => by
             rw [m_sc]
             exact hp0.path_floor (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) }
+    have m_send : marked.send = row.send := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have hSack_after : RowSackCong (runsLaw laws) marked inc2 :=
       TcpLayerTopRowSack.RowSackCong.of_append hRec0.2.2.2
         (fun hf => hmarked_state ▸ hf) (by rw [m_sack]) rfl htr_entry
         (fun e he _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
         (fun e he _ _ => by simp only [List.mem_singleton] at he; subst he; dsimp only [entry]; exact nofun)
+        (congrArg (·.una) m_send) (Nat.le_of_eq (by rw [m_send])) (by rw [m_sack])
     have ⟨_, _, _, hat_s''⟩ := written
     have hRec_after : RecordsInv laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''
@@ -5424,10 +5425,20 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               rw [g_sc]; rw [g_st] at hntw
               exact hpath0.path_floor hft hntw }
       · -- `RowSackCong (runsLaw laws) row1 inc'`
-        refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_ }
-        rw [g_sack] at hrn
-        obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
-        exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
+                 sack_right := fun _ blk hb => ?_
+                 sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
+                 sack_hist := fun _ blk hb => ?_ }
+        · rw [g_sack] at hrn
+          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
+          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
+        · rw [g_sack] at hrn
+          obtain ⟨hlo, hhi⟩ := hsack_wf.within rn hrn
+          exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+        · rw [hinc'_ag, hinc'_ent, TcpLayerTopRowSack.sackedBlocks_timeout] at hb
+          cases hb
   exact ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', ⟨rows', hRecords'⟩,
     notBefore', due', off, gen, slot1, lastLog⟩
 
@@ -6127,6 +6138,15 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             exact hpath0.path_floor four hntw }
     · -- 4. `RowSackCong (runsLaw laws) row after`
       exact TcpLayerTopRowSack.RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
+        (fun _ => by
+          rw [show after.agreed = inc.agreed from rfl, hafter_ent_assoc,
+            TcpLayerTopRowSack.sackedBlocks_append _ _ tail
+              (fun e he t => (htail_quiet e he).2.1 t)
+              (fun e he x m heq => by
+                have hq := (htail_quiet e he).1
+                subst heq
+                simp [Entry.event?] at hq),
+            TcpLayerTopRowSack.sackedBlocks_timeout])
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
     containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step
@@ -7147,8 +7167,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           rw [hsc_pm]; rw [hSeatNowEq] at hntw
           exact hpath0.path_floor four0 hntw }
   · exact
-      { sack_board := fun _ => by
-          rw [hSeatNowEq]; exact hsack0.sack_board four0 }
+      hsack0.of_hist_nil (fun _ => four0) (by subst hSeatNowEq; rfl)
+        (fun four => hsack0.hist_nil_of_una_eq_max four (by rw [huna_max0]))
+        (fun _ => hsack0.hist_nil_of_una_eq_max four0 (by rw [huna_max0]))
 
 /-- `OfferRowInputs` extended with `seatNoHandoff` (`row.isn = .Due → first_handoff = .None`). -/
 structure OfferRowPlusInputs (row : conn.Conn Bf Rn) (clk : U64) : Prop
@@ -7453,6 +7474,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         have hnone := (hquiet e he).2.2.1
         subst heq
         simp [Entry.event?] at hnone)
+      (by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq])) (by rw [hrest_eq])
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
@@ -10555,7 +10577,11 @@ theorem timer_row_emit_plus
     exact TcpLayerTopRowsInvPlus.recordsInv_after hStep hRowsP.2
       ⟨hstepP.recovery_after recovery, hstepP.reads_after reads,
         TcpLayerTopTimersRowEmitInputs.rowPathCong_after_emit path hcore hpm_eq hcm_eq,
-        TcpLayerTopTimersRowEmitInputs.rowSackCong_after_emit sack hcore⟩
+        TcpLayerTopTimersRowEmitInputs.rowSackCong_after_emit sack hcore (by
+          obtain ⟨_, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
+          show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
+          rw [cur.max_val]
+          exact Nat.le_max_right _ _)⟩
       hReopKept
   -- Prove `HostQueueInv`.
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match

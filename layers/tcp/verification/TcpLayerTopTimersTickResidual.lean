@@ -570,7 +570,8 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           syn_recv_fresh := hrec.2.1.syn_recv_fresh
           rto_armed := hrec.2.1.rto_armed }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
-    · exact ⟨hrec.2.2.2.sack_board⟩
+    · exact ⟨hrec.2.2.2.sack_board, hrec.2.2.2.sack_right, hrec.2.2.2.sack_above,
+        hrec.2.2.2.sack_hist⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
   obtain ⟨m2, rec2, c2, b2⟩ := keepAll r.send.max
   refine ⟨m1, rec1, c1, b1, m2, rec2, c2, b2, ?_⟩

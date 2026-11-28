@@ -1395,7 +1395,19 @@ theorem rowRecords_tw_noRoom
    rowReads_tw_noRoom old.2.1 htw R hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max,
    RowPathCong.of_idle (fun _ => R.state),
-   RowSackCong.of_empty (by rw [R.sacked]; rfl)⟩
+   RowSackCong.of_empty (by rw [R.sacked]; rfl) (fun _ => by
+     show sackedBlocksSinceRto inc.agreed (entries (rstInc inc x m tx more).log) = []
+     rw [rstInc_entries, TcpLayerTopRowSack.sackedBlocks_append inc.agreed _ _
+       (fun e he t h => by
+         simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
+         rcases he with rfl | rfl <;> cases h)
+       (fun e he x' m' h => by
+         simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
+         rcases he with rfl | rfl
+         · cases h
+           exact hx_ne
+         · cases h)]
+     exact old.2.2.2.hist_nil_of_una_eq_max (by rw [htw]; trivial) (by rw [huna_max]))⟩
 
 /-- `LastRecords` preserved across `RestoreRow row c` onto `init ++ [rstInc inc x m tx more]`. -/
 theorem lastRecords_tw_noRoom
@@ -1627,17 +1639,27 @@ theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
     exact settingsCarried_proj old
   rw [hpre, List.nil_append]
 
-/-- Unconditional `RowSackCong` for the reopened `SYN-RECEIVED` row (`c'.sacked.len = 0`). -/
+/-- `RowSackCong` for the reopened `SYN-RECEIVED` row: `c'.sacked.len = 0`, and the
+new log (the carried settings, then the SYN) has an empty SACK history (it has sent
+no SYN, so SACK is not agreed on it). -/
 theorem rowSackCong_tw_reopen
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {live c' : conn.Conn Bf Rn} {now1 : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
-    {cNew : Inc Msg}
-    (facts : ReopenNativeFacts lwB live c' decoded seg ends now1) :
-    RowSackCong lwE c' cNew :=
-  RowSackCong.of_empty (by rw [facts.sacked]; rfl)
+    {old : List (Ev Msg)} {y_syn : Rx} {m : RecvMore} {cNew : Inc Msg}
+    (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
+    RowSackCong lwE c' cNew := by
+  refine RowSackCong.of_empty (by rw [facts.sacked]; rfl) (fun _ => ?_)
+  apply TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed
+  rw [(reopen_cNew_proto old y_syn m cNew hc hown).1, TcpProtoSpec.SendStream.proj_append,
+    show proj ((entries old).filter Entry.setting) = [] by
+      rw [← TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
+      exact settingsCarried_proj old,
+    List.nil_append]
+  rfl
 
 /-- Unconditional `RowPathCong` for the reopened `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
 theorem rowPathCong_tw_reopen
@@ -1845,7 +1867,7 @@ theorem rowRecords_tw_reopen
   ⟨rowRecovery_tw_reopen facts hhandoff hc hown,
    rowReads_tw_reopen facts hhandoff window hc hown,
    rowPathCong_tw_reopen facts hc hown,
-   rowSackCong_tw_reopen facts⟩
+   rowSackCong_tw_reopen facts hc hown⟩
 
 /-- `LastRecords` for the reopened `SYN-RECEIVED` row against
 `pre ++ [extendLast inc (.entry (.received x_reop m)), cNew]`, combining `rowRecords_tw_reopen`
@@ -2027,17 +2049,43 @@ theorem rowPathCong_closing_to_timeWait {c' : conn.Conn Bf Rn} {inc' : Inc Msg}
     RowPathCong c' inc' :=
   RowPathCong.of_idle (fun _ => htw)
 
-/-- `RowSackCong` holds automatically for `CLOSING -> TIME-WAIT` once our FIN is acknowledged
-(`c'.send.una = c'.send.max` forces `c'.sacked.len.val = 0` via `RunsInv`). -/
+/-- `RowSackCong` for `CLOSING -> TIME-WAIT` once our FIN is acknowledged
+(`c'.send.una = c'.send.max` forces `c'.sacked.len.val = 0` via `RunsInv`; the ACK
+to SND.MAX empties the SACK history, `sackedBlocks_ack_to_max`, and the reactions
+after it are no arrival). -/
 theorem rowSackCong_closing_to_timeWait
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
-    {c' : conn.Conn Bf Rn} {inc' : Inc Msg}
+    {row c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    {es : List (Entry Msg)}
+    (oldSack : RowSackCong lwE row inc) (four : HasFourTuple row.state)
     (hsacked : TcpLayerSackInv.RunsInv lwE c'.sacked c'.send.una.val c'.send.max.val)
-    (huna_max : c'.send.una = c'.send.max) :
+    (huna_max : c'.send.una = c'.send.max)
+    (hadv : row.send.una.val < row.send.max.val)
+    (hflight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
+    (hu' : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una =
+      UInt32.ofNat row.send.max.val)
+    (hnxt' : (sndState inc.agreed (proj (entries inc.log) ++ [.received x])).nxt =
+      UInt32.ofNat row.send.max.val)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (hreact : ∀ e ∈ es, Reaction e) :
     RowSackCong lwE c' inc' := by
   rw [huna_max] at hsacked
-  exact RowSackCong.of_empty (runs_len_zero_of_eq hsacked)
+  refine RowSackCong.of_empty (runs_len_zero_of_eq hsacked) (fun _ => ?_)
+  have hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he t h => by
+    rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+  have hr : ∀ e ∈ es, ∀ x' m', e = .received x' m' → x'.d.action ≠ .process :=
+    fun e he x' m' h => by
+      rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+  rw [hag, hlog,
+    show entries inc.log ++ Entry.received x m :: es = (entries inc.log ++ [Entry.received x m]) ++ es
+      by simp,
+    TcpLayerTopRowSack.sackedBlocks_append _ _ es hq hr]
+  exact TcpLayerTopRowSackMerge.sackedBlocks_ack_to_max inc.agreed (entries inc.log) x m hadv
+    (by omega) (fun blk hb => (oldSack.sack_right four blk hb).2) hu hu'
+    ((TcpLayerTopRowSackMerge.sndState_nxt_snoc_rx _ _ _).symm.trans hnxt')
 
 /-- `RowRecovery` across `CLOSING -> TIME-WAIT` when an in-range ACK advances `SND.UNA` to
 `SND.MAX` (acknowledging our FIN) with reaction entries `es`. -/
@@ -2389,7 +2437,8 @@ theorem rowRecords_closing_to_timeWait
       hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
       (huna_max'.trans hsmax.symm),
    rowPathCong_closing_to_timeWait htw,
-   rowSackCong_closing_to_timeWait hsacked (huna_max'.trans hsmax.symm)⟩
+   rowSackCong_closing_to_timeWait old.2.2.2 (by rw [hcl]; trivial) hsacked
+      (huna_max'.trans hsmax.symm) hadv hflight hu hu' hnxt' hag hlog hreact⟩
 
 /-- `LastRecords` across `CLOSING -> TIME-WAIT` onto `init ++ [inc']`. -/
 theorem lastRecords_closing_to_timeWait

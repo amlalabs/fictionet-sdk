@@ -1660,7 +1660,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
+       ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
   · exact
       ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
@@ -1695,7 +1695,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
+       ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
 `row' = unsentAfterSent row after`,
@@ -1718,7 +1718,8 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
       RowRecovery after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row after) :
+    (hkept : ReopenKept row after)
+    (hmax : row.send.max.val ≤ after.send.max.val) :
     RecordsInv laws s'' cs' := by
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
@@ -1727,7 +1728,7 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
   have hrec_after : RowRecords (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore⟩
+      rowSackCong_after_emit hs0 hcore hmax⟩
   exact recordsInv_after H hold
     ((rowRecords_unsentAfterSent row after _).mpr hrec_after)
     hkept
