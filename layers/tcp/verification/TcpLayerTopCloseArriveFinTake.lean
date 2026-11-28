@@ -460,13 +460,17 @@ theorem urgStep_frame (c : conn.Conn B E) (seg : arrive.Seg) (hcms : ColdMaskSou
     ∃ c1, urgStep iR iM eR eM c seg = ok c1 ∧
       c1.recv.next = c.recv.next ∧ c1.recv.edge = c.recv.edge ∧ c1.recv_buffer = c.recv_buffer ∧
       c1.early = c.early ∧ c1.recv.fin = c.recv.fin ∧ c1.state = c.state ∧
-      c1.recv_cold.early_fin = c.recv_cold.early_fin ∧ ColdMaskSound c1 := by
+      c1.recv_cold.early_fin = c.recv_cold.early_fin ∧ ColdMaskSound c1 ∧
+      ∃ (cm : U8) (up : U64) (reps : conn.Reports) (rcold : conn.RecvCold),
+        c1 = { c with
+          incarnation.cold_mask := cm, incarnation.recv := { c.recv with urgent := up },
+          reports := reps, incarnation.recv_cold := rcold } := by
   unfold urgStep
   simp only [TcpLayerArrive.has_urg, bind_ok]
   by_cases hu : (((TcpProtoSpec.Flags.ofNat seg.flags.val).urg && true) &&
       decide (¬ c.incarnation.recv.fin = true)) = true
   · simp only [hu, ↓reduceIte]
-    obtain ⟨_, _, _, _, run, _, sound, _⟩ := TcpLayerTopCloseArriveTextSpec.note_urgent_total_spec
+    obtain ⟨cm, up, reps, rcold, run, _, sound, _⟩ := TcpLayerTopCloseArriveTextSpec.note_urgent_total_spec
       iR iM eR eM { c with incarnation := { c.incarnation with state := c.state } } seg
       c.incarnation.recv.next hlim hbuf hcms
     rw [run]
@@ -474,9 +478,10 @@ theorem urgStep_frame (c : conn.Conn B E) (seg : arrive.Seg) (hcms : ColdMaskSou
     have frame := TcpLayerArrive.note_urgent_frame iR iM eR eM _ _ seg _ run
     have kept := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ _ seg _ run
     exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2.1, frame.2.2.2.2.2,
-      kept, sound⟩
+      kept, sound, cm, up, reps, rcold, rfl⟩
   · simp only [hu, ↓reduceIte]
-    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms⟩
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, c.cold_mask, c.recv.urgent, c.reports,
+      c.recv_cold, rfl⟩
 
 /-- `note_urgent` reads no flag of the segment. -/
 theorem note_urgent_flags (c : conn.Conn B E) (seg : arrive.Seg) (f : U8) (base : U64) :
@@ -704,6 +709,32 @@ theorem finStep_edge (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
   simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_self, ↓reduceIte, hc,
     Bool.false_eq_true]
 
+/-- The row `x` is `c` with only what `arrive_text` writes on an open row
+changed (the first part of `TcpLayerTopDataProcText.ArriveTextOpenPost`): the
+ACK bit, the changed bit, the cold mask, the timers, the reports, the cold
+receive fields, RCV.NXT, the urgent pointer, the unacknowledged count, the
+receive ring and the held runs. -/
+def TextFrame (c x : conn.Conn B E) : Prop :=
+  x = { c with
+    incarnation.ack_owed := x.ack_owed
+    changed := x.changed
+    incarnation.cold_mask := x.cold_mask
+    incarnation.timers := x.timers
+    reports := x.reports
+    incarnation.recv_cold := x.recv_cold
+    incarnation.recv := { c.recv with
+      next := x.recv.next
+      urgent := x.recv.urgent
+      unacknowledged := x.recv.unacknowledged }
+    recv_buffer := x.recv_buffer
+    early := x.early }
+
+/-- A row that is `c0` up to its ACK bit keeps `c0`'s `TextFrame`. -/
+theorem textFrame_ack {c c0 x : conn.Conn B E} (h : TextFrame c c0)
+    (hx : x = { c0 with incarnation.ack_owed := x.ack_owed }) : TextFrame c x := by
+  obtain ⟨a, rfl⟩ : ∃ a : Bool, x = { c0 with incarnation.ack_owed := a } := ⟨_, hx⟩
+  exact (congrArg (fun y : conn.Conn B E => { y with incarnation.ack_owed := a }) h).trans rfl
+
 /-- (C) of the FIN tail: what `hold_fin` leaves for a FIN at the place `at`
 offered to the FIN-free row `c0` (any ACK bit `ao`), `edge` the window's
 edge. Either the row `c0` up to its ACK bit, since `at` is at or below
@@ -762,7 +793,8 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
     ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c' ∧
         x.recv.next.val = pos.val + sg.text.val ∧ x.recv.next.val < c.recv.edge.val ∧
         x.recv.edge = c.recv.edge ∧ x.recv.fin = false ∧ x.state = c.state ∧
-        c'.recv.fin = true ∧ c'.early.len = 0#usize) ∨
+        c'.recv.fin = true ∧ c'.early.len = 0#usize ∧
+        x = { c0 with incarnation.ack_owed := x.ack_owed }) ∨
       (c0.recv.next.val = pos.val + sg.text.val ∧ c0.recv.next.val = c.recv.edge.val ∧
         c' = { c0 with incarnation.ack_owed := true }) ∨
       ((pos.val + sg.text.val ≠ c0.recv.next.val ∨ c0.recv.next.val = c.recv.edge.val) ∧
@@ -783,7 +815,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
       exact ⟨_, hfr, hnextT, hroom, hedge0, hfresh0, hst0,
         (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
         (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame
-          (c := { c0 with incarnation.ack_owed := ao }) hstate0 hfresh0 hlim0 hfr).2.1⟩
+          (c := { c0 with incarnation.ack_owed := ao }) hstate0 hfresh0 hlim0 hfr).2.1, rfl⟩
     · have hshut : ¬ ({ c0 with incarnation.ack_owed := ao } : conn.Conn B E).recv.next.val <
           ({ c0 with incarnation.ack_owed := ao } : conn.Conn B E).recv.edge.val := by
         show ¬ c0.recv.next.val < c0.recv.edge.val; omega
@@ -871,7 +903,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           x.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           x.recv.next.val < c.recv.edge.val ∧
           x.recv.edge = c.recv.edge ∧ x.recv.fin = false ∧ x.state = c.state ∧
-          c'.recv.fin = true ∧ c'.early.len = 0#usize) ∨
+          c'.recv.fin = true ∧ c'.early.len = 0#usize ∧ TextFrame c x) ∨
         (c0.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
@@ -926,7 +958,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
-  obtain ⟨c1, hc1, hn1, he1, hb1, hearly1, hf1, hs1, hk1, hcms1⟩ :=
+  obtain ⟨c1, hc1, hn1, he1, hb1, hearly1, hf1, hs1, hk1, hcms1, cm1, up1, reps1, rcold1, hc1e⟩ :=
     urgStep_frame iR iM eR eM c sg hcms (by omega) hbuf
   have hc1' : urgStep iR iM eR eM c (finFree sg) = ok c1 := by rw [urgStep_finFree]; exact hc1
   rw [hc1, bind_ok] at hstages
@@ -972,7 +1004,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           pos.val + sg.text.val < c.recv.edge.val → c0.recv.next.val < pos.val + sg.text.val)) ∨
       (∃ X : conn.Conn B E, textStage iR iM eR eM c1 sg bytes pos = ok (X, true) ∧
         X.recv.next.val = pos.val + sg.text.val ∧ X.recv.next.val < c.recv.edge.val ∧
-        X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state) := by
+        X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state ∧ TextFrame c X) := by
     by_cases htx : sg.text > 0#usize
     · by_cases hopen : c1.recv.next.val < c1.recv.edge.val
       · have hts := textStage_open iR iM eR eM c1 sg bytes pos htx hopen
@@ -1010,7 +1042,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           have hXs : X.state = c1.state := by rw [hX]
           exact Or.inr ⟨X, by simp only [hts, htake, bind_ok, uncurry_apply_pair], by rw [hXn, hnxtv],
             by rw [hXn, ← he1]; exact hnxt_lt, by rw [hXe, he1], by rw [hXf, hf1]; exact hfresh,
-            by rw [hXs, hs1]⟩
+            by rw [hXs, hs1], by unfold TextFrame; rw [hX, hc1e]⟩
       · -- A closed window: nothing taken.
         have hshut : c1.recv.edge.val ≤ c1.recv.next.val := by omega
         have hts := textStage_shut iR iM eR eM c1 sg bytes pos htx hshut
@@ -1041,12 +1073,12 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         exact Or.inl ⟨_, false, hts, rfl, (fun h => by cases h),
           fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega),
           fun _ h1 _ => by show c1.recv.next.val < pos.val + sg.text.val; omega⟩
-  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs⟩
+  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs, hXT⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
     refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
-    rcases hcases with hA | hB | ⟨hne, hheld⟩
-    · exact Or.inl hA
+    rcases hcases with ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | hB | ⟨hne, hheld⟩
+    · exact Or.inl ⟨x, a1, a2, a3, a4, a5, a6, a7, a8, textFrame_ack heq0 a9⟩
     · exact Or.inr (Or.inl hB)
     · refine Or.inr (Or.inr ⟨hne, fun h1 h2 => ?_, hheld⟩)
       cases whole with
@@ -1064,7 +1096,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     exact ⟨X, hfr, hXn, hXlt, hXe, hXf, hXs,
       (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
       (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame (c := X) hstateX hXf
-        (by omega) hfr).2.1⟩
+        (by omega) hfr).2.1, hXT⟩
 
 end conn
 
