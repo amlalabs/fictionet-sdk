@@ -53,7 +53,7 @@ theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc in
       cfgPath rb key (rowIpVersion row) inc'.proto =
         min (cfgPath rb key (rowIpVersion row) inc.proto) (room - rowIpHeader row)) :
     RowPathCong row' inc' := by
-  obtain ⟨pmss, smss, cmss, owes, hp, -, hc, -, -, -, -, -, shape⟩ := w
+  obtain ⟨pmss, smss, cmss, owes, hp, -, hc, -, -, -, -, -, _, shape⟩ := w
   have hst : row'.state = row.state := by rw [shape]
   have hen : row'.ends.network = row.ends.network := by rw [shape]
   have hag : row'.agreed.stamps = row.agreed.stamps := by rw [shape]
@@ -104,7 +104,7 @@ theorem path_mtu_row_path {Bf Rn : Type}
       cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
         simp only [hn, hs] at w ⊢ <;> exact w
     have big : rowIpHeader row + 20 + rowOptions row < reported.val := by
-      obtain ⟨pmss, smss, cmss, owes, hp, -, -, -, -, -, -, -, shape⟩ := w'
+      obtain ⟨pmss, smss, cmss, owes, hp, -, -, -, -, -, -, -, _, shape⟩ := w'
       have : row'.send_cold.path_mss = pmss := by rw [shape]
       rw [this, hp] at fl1
       have ho : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
@@ -209,7 +209,7 @@ theorem RowPathCong.cap_after_write {Bf Rn : Type}
   have hroute0 : routeOptionFloor net (entries inc.log) = 0 := by
     simp [routeOptionFloor, hroute.1, hroute.2]
   rw [smssCap_append_icmp_path_reduction, hroute0]
-  obtain ⟨pmss, smss, cmss, owes, -, -, hc, -, -, -, -, -, shape⟩ := w
+  obtain ⟨pmss, smss, cmss, owes, -, -, hc, -, -, -, -, -, _, shape⟩ := w
   have hcm : row'.congestion.mss = cmss := by rw [shape]
   rw [hcm, hc]
   generalize (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) = ts at hts ⊢
@@ -259,7 +259,7 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
       cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
     rw [← path.path_sync four live rb key]
     exact Nat.le_min.mpr ⟨learnedFit, initialFit⟩
-  obtain ⟨_, _, mss, _, _, _, mssRead, _, _, _, _, _, shape⟩ := write
+  obtain ⟨_, _, mss, _, _, _, mssRead, _, _, _, _, _, _, shape⟩ := write
   have afterRead : after.congestion.mss = mss := by rw [shape]
   rw [afterRead, mssRead] at cut
   have lower : room - rowIpHeader row - 20 - rowOptions row < row.congestion.mss.val := by
@@ -277,7 +277,7 @@ theorem RowPathCong.path_min_after_write {Bf Rn : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) :
     min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
       min (cfgPath rb key (rowIpVersion row) inc.proto) (room - rowIpHeader row) - fixedHeaderLen := by
-  obtain ⟨mss, _, _, _, mssRead, _, _, _, _, _, _, _, shape⟩ := write
+  obtain ⟨mss, _, _, _, mssRead, _, _, _, _, _, _, _, _, shape⟩ := write
   have written : after.send_cold.path_mss = mss := by rw [shape]
   rw [written, mssRead]
   have sync := path.path_sync four live rb key
