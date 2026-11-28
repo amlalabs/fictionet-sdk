@@ -565,28 +565,29 @@ theorem advancing_ack_urgent_sync_of_offset {Bf Rn : Type}
     intro hold
     simp only at hold ⊢
     obtain ⟨hu, hiff⟩ := hold
-    refine ⟨hu, ?_⟩
     rw [hold_off] at hiff
     by_cases hge : ack >= c.send_cold.urgent
     · have hgev : c.send_cold.urgent.val ≤ ack.val := hge
       cases hua : c.send_cold.urgent_active
       · rw [hua] at hiff
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_iff, Nat.not_lt] at hiff ⊢
-        omega
-      · simp only [Bool.true_and, hge, decide_true, ↓reduceIte, Bool.false_eq_true, false_iff,
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
+      · have hu' := hu hua
+        simp only [Bool.true_and, hge, decide_true, ↓reduceIte, Bool.false_eq_true, false_iff,
           Nat.not_lt]
-        omega
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
     · have hltv : ack.val < c.send_cold.urgent.val := by
         have : ¬ (c.send_cold.urgent.val ≤ ack.val) := hge
         omega
       cases hua : c.send_cold.urgent_active
       · rw [hua] at hiff
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, false_iff, Nat.not_lt] at hiff ⊢
-        omega
-      · rw [hua] at hiff
+        exact ⟨fun h => Bool.noConfusion h, by omega⟩
+      · have hu' := hu hua
+        rw [hua] at hiff
         simp only [Bool.true_and, hge, decide_false, Bool.false_eq_true, ↓reduceIte, true_iff]
           at hiff ⊢
-        omega
+        exact ⟨fun _ => hu', by omega⟩
 
 /-- `urgent_sync` of the processed row of an advancing ACK. The run clears the urgent flag
 exactly when the ACK reaches SND.UP (`advance_una_cold`), and the acknowledged stream offset,
