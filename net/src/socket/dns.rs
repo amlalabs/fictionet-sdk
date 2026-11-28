@@ -644,8 +644,13 @@ fn dispatch(
             sock.record_attempt(slot, local.port);
             let socket = &mut kept[place].socket;
             socket.set_hop_limit(sock.hop_limit);
+            let server = IpEndpoint::new(ip_from_engine(remote), remote.port);
+            // Only the server's datagrams are queued on the query's port:
+            // datagrams from anywhere else never take the room its reply
+            // needs.
+            socket.take_only_from(server);
             let to = UdpMetadata {
-                endpoint: IpEndpoint::new(ip_from_engine(remote), remote.port),
+                endpoint: server,
                 local_address: Some(ip_from_engine(local)),
                 meta: PacketMeta::default(),
             };

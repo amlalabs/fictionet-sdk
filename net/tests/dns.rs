@@ -1877,3 +1877,48 @@ fn bindings_are_reused_after_completion_and_cancellation() {
         t += 10;
     }
 }
+
+/// Datagrams that arrive in the same poll as a lookup's reply never cost
+/// it the reply: junk from the server's address with the wrong ID, and
+/// datagrams from anywhere else, all queued ahead of the reply on the
+/// lookup's port.
+#[test]
+fn junk_in_the_same_poll_does_not_lose_the_reply() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x5151_0001);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let qh = start(&mut host, h, "flood.example", DnsQueryType::A);
+    let _ = host.poll_at_ms(0);
+    let sent = host.take_sent();
+    assert_eq!(sent.len(), 1);
+    let (_, _, src_port, _, payload) = parse_v4_udp(&sent[0]);
+    let txid = txid_of(payload);
+    let qname = payload[12..payload.len() - 4 - 11].to_vec();
+    for k in 0..8u16 {
+        let junk = build_dns_reply(
+            txid.wrapping_add(1 + k),
+            0x8180,
+            &qname,
+            1,
+            &[(&[0xc0, 0x0c], 1, 60, &[6, 6, 6, 6])],
+        );
+        host.inbound
+            .borrow_mut()
+            .push_back(ipv4_udp(SERVER1_V4, CLIENT_V4, 53, src_port, &junk));
+        host.inbound
+            .borrow_mut()
+            .push_back(ipv4_udp(SPOOF_V4, CLIENT_V4, 53, src_port, &junk));
+    }
+    let good = build_dns_reply(
+        txid,
+        0x8180,
+        &qname,
+        1,
+        &[(&[0xc0, 0x0c], 1, 60, &[1, 2, 3, 4])],
+    );
+    host.deliver_v4(10, SERVER1_V4, CLIENT_V4, 53, src_port, &good);
+    let addrs = host.dns_mut(h).get_query_result(qh).unwrap();
+    assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
+}

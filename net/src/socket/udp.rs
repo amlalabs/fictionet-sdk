@@ -285,6 +285,14 @@ impl<'a> Socket<'a> {
         }
     }
 
+    /// Takes datagrams only from `remote` from now on (RFC 8085 section
+    /// 5.1): a datagram from any other address or port is dropped before
+    /// it is queued.
+    #[cfg(feature = "socket-dns")]
+    pub(crate) const fn take_only_from(&mut self, remote: IpEndpoint) {
+        self.row.remote = Some((address_of(remote.addr), remote.port));
+    }
+
     /// Unbinds the socket and empties its buffers.
     #[allow(
         clippy::missing_const_for_fn,

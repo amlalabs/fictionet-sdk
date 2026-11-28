@@ -981,15 +981,18 @@ impl Interface {
             let stack = &mut self.stack;
             rx.consume(|frame| stack.deliver_frame(sockets, frame));
             received = true;
-        }
-        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-        if received && sockets.has_aux() {
-            received |= sockets.aux_replies(
-                timestamp,
-                self.hardware,
-                self.inner.draw,
-                self.stack.last_now(),
-            );
+            // The DHCPv4 and DNS sockets take each datagram as it comes,
+            // so what else arrives in the poll never fills their queues
+            // before a reply they wait for.
+            #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
+            if sockets.has_aux() {
+                received |= sockets.aux_replies(
+                    timestamp,
+                    self.hardware,
+                    self.inner.draw,
+                    self.stack.last_now(),
+                );
+            }
         }
         let changed = if self.stack.is_ip_medium() {
             self.egress_loop::<D, true, true>(timestamp, device, sockets, received)
