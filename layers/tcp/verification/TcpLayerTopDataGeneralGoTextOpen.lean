@@ -773,9 +773,9 @@ theorem advancing_ack_text_stage {B E : Type}
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   obtain ⟨noReply, _, input, output, textInput, finalTimer, finalNow, finalRtt, entered, finalState, outputSound, finalRecv,
-    finalRing, finalEarly, finalCold, finalHost, finalAck, finalOwes⟩ := tail rfl
+    finalRing, finalEarly, finalCold, finalHost, finalAck, finalOwes, -⟩ := tail rfl
   obtain ⟨inputTimer, inputNow, inputRtt, inputRecv, inputState, inputRing, inputRuns, inputCold,
-    inputHost, inputMask⟩ :=
+    inputHost, inputMask, -⟩ :=
     entered (by rw [recv]; exact env.next_lim)
   have hr := inputRecv.trans recv
   obtain ⟨buffer, early⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM _ _

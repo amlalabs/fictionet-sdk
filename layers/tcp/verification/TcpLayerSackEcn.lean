@@ -2545,7 +2545,8 @@ private theorem take_text_ecn_eq
       rw [← (Prod.mk.inj (ok_inj h)).2]
       exact ⟨h2.1.trans h1.1, (by rw [h2.2]; exact h1.2)⟩
 
-private theorem arrive_text_ecn_eq
+/-- Text processing preserves ECN on a row without a saved TIME-WAIT incarnation. -/
+theorem arrive_text_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
