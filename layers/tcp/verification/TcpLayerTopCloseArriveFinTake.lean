@@ -844,7 +844,8 @@ segment without its FIN leaves (`TcpLayerTopDataProcText`'s
   with RCV.NXT at `at`; the peer's FIN taken, the held runs cleared;
 * (B) whole at the receive edge: the FIN-free row, an ACK owed;
 * (C) not in order (`at` is not RCV.NXT of `c0`, or RCV.NXT is at the edge):
-  `FinHeldBoard`. -/
+  `FinHeldBoard`; an `at` from the old RCV.NXT below the edge is then past
+  RCV.NXT of `c0` (the text was held). -/
 theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
@@ -875,6 +876,9 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
         ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
             c0.recv.next.val = c.recv.edge.val) ∧
+          (c.recv.next.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val →
+            TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val < c.recv.edge.val →
+            c0.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) ∧
           FinHeldBoard iR iM eR eM lwE c0 c'
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val)) := by
   have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
@@ -936,6 +940,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     rw [hn1', he1', hk1']
     exact hnk
   have hle1 : c1.recv.next.val ≤ c.recv.edge.val := by rw [hn1]; exact hnext_le_edge
+  have hn1v : c1.recv.next.val = c.recv.next.val := by rw [hn1]
   -- The FIN-free run's row after its text step is `c0`.
   have hzero : ∀ (x : conn.Conn B E) (whole : Bool),
       textStage iR iM eR eM c1 (finFree sg) bytes pos = ok (x, whole) →
@@ -962,7 +967,9 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         Y = { c0 with incarnation.ack_owed := Y.ack_owed } ∧
         (whole = true → c0.recv.next.val = pos.val + sg.text.val) ∧
         (whole = false → pos.val + sg.text.val ≠ c0.recv.next.val ∨
-          c0.recv.next.val = c.recv.edge.val)) ∨
+          c0.recv.next.val = c.recv.edge.val) ∧
+        (whole = false → c.recv.next.val ≤ pos.val + sg.text.val →
+          pos.val + sg.text.val < c.recv.edge.val → c0.recv.next.val < pos.val + sg.text.val)) ∨
       (∃ X : conn.Conn B E, textStage iR iM eR eM c1 sg bytes pos = ok (X, true) ∧
         X.recv.next.val = pos.val + sg.text.val ∧ X.recv.next.val < c.recv.edge.val ∧
         X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state) := by
@@ -987,11 +994,12 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsw).symm
           have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (whole, x) :=
             hsame.trans htk0
-          obtain ⟨hwT, hwF, hxle⟩ := hwhole whole x htk
+          obtain ⟨hwT, hwF, hwN, hxle⟩ := hwhole whole x htk
           have hxle' : x.recv.next.val ≤ c.recv.edge.val := by rw [← he1]; exact hxle
           obtain rfl := hzero x whole (by simp only [hts0, htk0, bind_ok, uncurry_apply_pair]) hxle'
           exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok, uncurry_apply_pair], rfl, hwT,
-            fun h => by rw [← he1]; exact hwF h⟩
+            fun h => by rw [← he1]; exact hwF h,
+            fun h h1 h2 => hwN h (by rw [hn1v]; exact h1) (by rw [he1]; exact h2)⟩
         · -- `fin_here`: the FIN is in order right after the text.
           obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask, incarnation.timers := tm, incarnation.recv := { c1.recv with next := nxt', unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 }, recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
             ⟨_, rfl⟩
@@ -1009,7 +1017,8 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         have hts0 := textStage_shut iR iM eR eM c1 (finFree sg) bytes pos htx hshut
         have he1v := congrArg UScalar.val he1
         obtain rfl := hzero c1 false hts0 hle1
-        exact Or.inl ⟨c0, false, hts, rfl, (fun h => by cases h), fun _ => Or.inr (by omega)⟩
+        exact Or.inl ⟨c0, false, hts, rfl, (fun h => by cases h), fun _ => Or.inr (by omega),
+          fun _ _ _ => by omega⟩
     · -- No text: the FIN at the segment's place.
       have htext0 : sg.text = 0#usize := by
         apply UScalar.eq_of_val_eq
@@ -1024,16 +1033,27 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         have hpv : pos.val = c1.recv.next.val := congrArg UScalar.val hp
         obtain rfl := hzero _ true hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
         exact Or.inl ⟨_, true, hts, rfl,
-          fun _ => by show c1.recv.next.val = pos.val + sg.text.val; omega, fun h => by cases h⟩
+          fun _ => by show c1.recv.next.val = pos.val + sg.text.val; omega, (fun h => by cases h),
+          fun h => by cases h⟩
       · rw [ite_eq_right hp] at hts hts0
         have hpv : pos.val ≠ c1.recv.next.val := fun h => hp (UScalar.eq_of_val_eq h)
         obtain rfl := hzero _ false hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
         exact Or.inl ⟨_, false, hts, rfl, (fun h => by cases h),
-          fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega)⟩
-  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs⟩
+          fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega),
+          fun _ h1 _ => by show c1.recv.next.val < pos.val + sg.text.val; omega⟩
+  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF, hwN⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs⟩
   · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
       hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
-    exact ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', hcases⟩
+    refine ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', ?_⟩
+    rcases hcases with hA | hB | ⟨hne, hheld⟩
+    · exact Or.inl hA
+    · exact Or.inr (Or.inl hB)
+    · refine Or.inr (Or.inr ⟨hne, fun h1 h2 => ?_, hheld⟩)
+      cases whole with
+      | true =>
+        have e := hwT rfl
+        omega
+      | false => exact hwN rfl h1 h2
   · obtain ⟨c', hfr, htl⟩ := finTail_fin iR iM eR eM X
       (by show X.recv.next.val < X.recv.edge.val; rw [hXe]; exact hXlt)
       hXf (by omega)
