@@ -22,9 +22,11 @@ octets of urgent data (`synAckUrg`).
   `urgFinPast_arriveOk`: the `<SYN,ACK>` with URG and no FIN, with text
   (`urgTextLeaf`) or none (`urgZeroLeaf`), or with a FIN at or past the window
   our SYN offered (not taken).
-* `synAckTextArriveOk_of_urgFin`, `synAckTextArriveOk_of_urgFinIn`:
-  `SynAckTextArriveOk` with the URG and FIN leaf an input, or only its part
-  with the FIN inside the window (`leafArriveOk_split`).
+* `arrive_synSent_synAck_urgFinIn`, `urgFinIn_arriveOk`: URG and a FIN inside
+  the window, the row to CLOSE-WAIT.
+* `synAckTextArriveOk_of_leaves`: `SynAckTextArriveOk` from all six leaves
+  (`synAckTextArriveOk_of_urgFin` / `_of_urgFinIn`: with the URG and FIN leaf,
+  or its part inside the window, an input; `leafArriveOk_split`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -942,6 +944,578 @@ theorem urgFinPast_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk)
   urgPast_arriveOk_of (P := fun win sg => urgFinLeaf win sg ∧ win ≤ sg.text.val)
     (fun _ _ h => ⟨h.1.1, Or.inr h.2⟩) facts react synw procRow
 
+/-! ## URG and a FIN inside the window -/
+
+/-- URG and a FIN, the text and the FIN inside the window `win`. -/
+def urgFinInLeaf (win : Nat) (sg : arrive.Seg) : Prop :=
+  ((sg.flags &&& arrive.URG) != 0#u8) = true ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = true ∧
+  sg.text.val < win
+
+/-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
+acknowledges it and carries URG and a FIN, its text and FIN inside the window
+our SYN offered (RFC 9293 section 3.10.7.3, first, second and fourth checks,
+then section 3.10.7.4, sixth to eighth checks): RCV.UP moves to SEG.SEQ +
+SEG.UP and the user is signalled of SEG.UP - 1 octets of urgent data when
+SEG.UP is at least 2, the text is queued, the FIN taken, and the row moves to
+CLOSE-WAIT; the record's log takes the processed arrival, its reactions and
+the urgent report. `facts`, `react`, `synw` and `procRow` are the named
+inputs. -/
+theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckLeafGuard mem row decoded bytes
+        (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    ArriveObl mem laws config key s l h now b := by
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
+  intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
+    unicast synsRead _ baseObservation baseRel clock selected
+  obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
+    input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
+  have sameDatagram : packet = dg := by
+    have equal := input.symm.trans hb
+    cases equal
+    rfl
+  subst packet
+  rw [addresses] at addr
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addr)
+  rw [netRead] at netSel
+  obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj netSel)
+  rw [datagram] at data
+  obtain rfl := TcpLayerArrive.ok_inj data
+  rw [synsRead] at syns
+  obtain rfl := TcpLayerArrive.ok_inj syns
+  have fourTuple : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := baseRel.witness
+  obtain ⟨inc, last, matched, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
+  obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
+  obtain ⟨_, len65, off5, dataFits, _⟩ :=
+    TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
+  obtain ⟨sg, segment, _, ackBits, flags, _, _, atEq, textEq, _⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
+  have notIgnored : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact ignore
+  obtain ⟨ackSet, noRst, synSet, goodAll, ⟨v, room0, positive⟩, textAll⟩ :=
+    controls hb addresses netRead datagram decode
+  rw [← flags] at ackSet noRst synSet
+  obtain ⟨urgSet, finSet, hfinIn⟩ := textAll sg segment
+  obtain ⟨spec, received, header, optionsRep, _, _, _, _, _, textLen, stampsEq,
+    flagSpec, specSeq, specAck, specWindow, sourcePort, destPort⟩ :=
+    decode_received_ok_spec_facts decode segment
+  have wireAck : spec.header.flags.ack = ((sg.flags &&& arrive.ACK) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.ACK 4 (by simp [arrive.ACK])
+  have wireRst : spec.header.flags.rst = ((sg.flags &&& arrive.RST) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.RST 2 (by simp [arrive.RST])
+  have wireSyn : spec.header.flags.syn = ((sg.flags &&& arrive.SYN) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.SYN 1 (by simp [arrive.SYN])
+  have wireUrg : spec.header.flags.urg = ((sg.flags &&& arrive.URG) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.URG 5 (by simp [arrive.URG])
+  have wireFin : spec.header.flags.fin = ((sg.flags &&& arrive.FIN) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.FIN 0 (by simp [arrive.FIN])
+  have wireEce : spec.header.flags.ece = ((sg.flags &&& arrive.ECE) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.ECE 6 (by simp [arrive.ECE])
+  have wireCwr : spec.header.flags.cwr = ((sg.flags &&& arrive.CWR) != 0#u8) := by
+    rw [flagSpec]; exact wire_bit sg.flags arrive.CWR 7 (by simp [arrive.CWR])
+  have specAckOn : spec.header.flags.ack = true := wireAck.trans ackSet
+  have specRstOff : spec.header.flags.rst = false := wireRst.trans noRst
+  have specSynOn : spec.header.flags.syn = true := wireSyn.trans synSet
+  have specUrgOn : spec.header.flags.urg = true := wireUrg.trans urgSet
+  obtain ⟨destEq, sourceEq, networkMatch⟩ :=
+    find_for_conn_ends mem base net _ _ at_ row find slot fourTuple
+  have reverseNetwork : NetMatches net row.ends.network := by
+    cases first : net <;> cases second : row.ends.network <;>
+      rw [first, second] at networkMatch <;> unfold NetMatches at networkMatch ⊢ <;>
+      first | exact False.elim networkMatch | exact ⟨networkMatch.2.symm, networkMatch.1.symm⟩
+  obtain ⟨_, _, _, addrRead, matchedNet, _, _, families⟩ := dg_addresses_ok dg
+  rw [addresses] at addrRead
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addrRead)
+  rw [netRead] at matchedNet
+  obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj matchedNet)
+  have source : (TcpSegmentRfc.netOf net).localAddress = toAddr src := by
+    rcases families with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> rfl
+  obtain ⟨remoteAddr, localAddr, pairNetwork⟩ :=
+    pair_addrs_and_network_of_match families reverseNetwork
+  have pair := matched.pair_eq fourTuple
+  rw [pair] at remoteAddr localAddr pairNetwork
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
+    TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
+  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+    nativeTime.trans (Nat.max_comm _ _)
+  have callTime : nativeClock.val = t := by
+    rw [clockAtMax, baseRel.clock_inv.clock_eq]
+    exact clock
+  let c : conn.Conn Bf Rn := { row with now := nativeClock }
+  let x : Rx := crossingRx c t (tcpOcts bytes.val)
+    (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
+  let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
+  have reading : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
+    rw [hb, remoteAddr, localAddr]
+    refine (below_transport_exact h proto dg addresses netRead datagram).trans ?_
+    simp only [Rx.input, x, crossingRx, m, dgArrival, source]
+  have ports : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address := by
+    refine ⟨?_, ?_, localAddr.symm⟩
+    · show spec.header.dstPort = inc.pair.localSocket.port
+      rw [← pair, destPort, ← destEq]
+      cases row.ends.network <;> rfl
+    · show spec.header.srcPort = inc.pair.remoteSocket.port
+      rw [← pair, sourcePort, ← sourceEq]
+      cases row.ends.network <;> rfl
+  obtain ⟨noIgnore, localAdmitted⟩ := syn_ignored_false_facts synsRead notIgnored flagSpec
+  have heldPair := (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff reads rows inc.pair).mpr
+    ⟨at_, row, slot, fourTuple, pair⟩
+  have dispatch : Lookup.Dispatch (held cs (toHostLog (l ++ prelude))) inc.pair x.arrival (.tcb inc.pair) :=
+    ⟨by
+      unfold Lookup.discardsIngress discardsBroadcast
+      refine Bool.or_eq_false_iff.mpr ⟨?_, noIgnore⟩
+      show (dgArrival dg net spec).broadcastDestination = false
+      unfold dgArrival
+      cases net <;> exact unicast, rfl, heldPair⟩
+  have bound := (rows.slot_wf at_ row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  obtain ⟨cycle, _, unaNext, nextMax, maxLimit, _, _, _, _, shiftBound, _, _, _, _, _, _,
+    rttValid, rttBounded, _⟩ := bound
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  obtain ⟨rfin0, rbuf0, maxBound, shiftWanted, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
+  have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
+  have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
+  have oldClock : row.now.val ≤ nativeClock.val :=
+    (baseRel.clock_inv.row_now_le at_ row slot).trans (by rw [clockAtMax]; exact Nat.le_max_right _ _)
+  have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
+    rintro ⟨due, finite⟩
+    have dueTime : row.timers.wake.val ≤ nativeClock.val := due
+    rw [callTime] at dueTime
+    exact quiet ⟨dueTime, finite⟩
+  have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_) :=
+    TcpLayerTopDataTake.find_for_congr mem base _ net _ _ rfl (fun _ => rfl) _ find
+  have notTimeWait : row.state ≠ .TimeWait := by
+    rw [state]
+    intro impossible
+    cases impossible
+  have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+    rintro ⟨_, flag⟩
+    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot notTimeWait).2
+    rw [twFar] at flag
+    cases flag
+  have room : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock, owes := true }
+      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok v := by
+    rw [TcpLayerTopHandshakeSynSentZeroMss.send_mss_for_frame, stampsEq,
+      TcpLayerTopHandshakeSynSentZeroMss.isSome_map]
+    exact room0
+  have roomAll : ∀ w, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { c with owes := true }
+      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok w → w ≠ 0#u64 := by
+    intro w hw
+    have hw' : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := nativeClock, owes := true }
+        decoded.options.mss (core.option.Option.is_some sg.stamps) = ok w := hw
+    rw [room] at hw'
+    obtain rfl := TcpLayerArrive.ok_inj hw'
+    exact positive
+  -- The lifted ACK.
+  obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
+  have good : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
+    goodAll ack (by rw [← ackBits]; exact lifted)
+  have hgood := good
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
+  have ackVal : ack.val = row.send.iss.val + 1 := by
+    have h1 : row.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
+    have h2 : ack.val ≤ row.send.max.val := Nat.le_of_not_lt hgood.2
+    omega
+  have accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    rw [una]
+    constructor
+    · show row.send.iss.val < ack.val
+      omega
+    · show ack.val ≤ row.send.max.val
+      omega
+  -- The native run.
+  have hwf := (rows.slot_wf at_ row slot).1
+  obtain ⟨fx, sackCong⟩ := facts baseRel reads rows slot state sent list matched
+  obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
+  have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
+  have htext65 : sg.text.val < 65535 := by omega
+  have hfit : sg.at.val + sg.text.val ≤ bytes.length := by rw [atEq, textEq]; omega
+  have textual : TcpLayerTopHandshakeSynSentEstText.Textual sg = true := by
+    unfold TcpLayerTopHandshakeSynSentEstText.Textual
+    simp [finSet]
+  have specFinOn : spec.header.flags.fin = true := wireFin.trans finSet
+  obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
+    TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
+      (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
+      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good accepts noRst synSet room
+      positive shiftBound rttValid rttBounded rfin0 early0 fx.early_far hwf hlt hfit textual
+  -- The SYN-SENT row facts and log facts.
+  have fxc : SynSentFacts c inc :=
+    { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,
+      no_owed := fx.no_owed, ts_bytes_small := fx.ts_bytes_small,
+      ts_bytes_at_le := fx.ts_bytes_at_le.trans oldClock, prev_loss_zero := fx.prev_loss_zero,
+      ece_clear := fx.ece_clear, hold_clear := fx.hold_clear, early_far := fx.early_far,
+      recovery :=
+        { newreno_sync := fx.recovery.newreno_sync, limited_sync := fx.recovery.limited_sync,
+          retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
+          handoff_sync := fx.recovery.handoff_sync,
+          syn_resent_timeout := fx.recovery.syn_resent_timeout,
+          karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
+          last_send_sync := fx.recovery.last_send_sync }
+      contains := fx.contains, bytes_zero := fx.bytes_zero }
+  have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
+      c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
+  have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
+  have phaseEq := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
+  have incMember : inc ∈ cs (slotRecordId at_ row) := by rw [list]; simp
+  obtain ⟨net0, hnet0, _, traceOld⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc incMember
+  rw [pairNetwork] at hnet0
+  obtain rfl := Option.some.inj hnet0
+  have eventsOld := traceOld.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+  have noProc : NoProc inc.proto :=
+    TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none eventsOld noPeer
+  have noProcE : NoProc (proj (entries inc.log)) := noProc
+  have hfin0 : ourFinSeq inc.proto = none :=
+    TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none matched state sent maxBound una
+      traceOld
+  have hrs := TcpLayerTopHandshakeSynSentEstPreLog.receivedStream_nil_of_noProc traceOld noProcE
+  have hcn := TcpLayerTopHandshakeSynSentEstPreLog.congestionNow_none_of_noProc traceOld noProcE
+  have hnoLoss := TcpLayerTopHandshakeSynSentEstPreLog.no_lossDetected_of_noProc traceOld noProcE
+  have hrp := TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint fx.recovery state sent
+    maxBound una
+  have hsa0 := TcpLayerTopHandshakeSynSentEstNoProc.sentAcks_nil_of_noProc _ _ _ _ eventsOld noProc
+    inc.agreed
+  have hs : SynSentSnd c inc :=
+    TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matchedC state sent maxBound una
+  -- The native row and its match.
+  have hshiftC : row.agreed.receive_shift.val =
+      tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length :=
+    shiftWanted.trans (rows.rx_shift_eq at_ row slot).symm
+  -- The processed `<SYN,ACK>`.
+  have hackmod : ack.val % 4294967296 = sg.ack.val := by
+    have hl : ack.val = TcpLayerAcceptable.lifted row.send.una.val sg.ack.val := by
+      obtain ⟨ack', lifted', hv⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
+      rw [lifted] at lifted'
+      obtain rfl := TcpLayerArrive.ok_inj lifted'
+      exact hv
+    rw [hl]
+    have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+    have hsb : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
+    exact TcpLayerTopDataProcPos.lifted_mod_eq _ _ (by rw [una]; omega) hsb
+  have hackw : x.seg.header.ack = UInt32.ofNat ack.val := by
+    show spec.header.ack = _
+    rw [specAck]
+    apply UInt32.toNat_inj.mp
+    simp only [UInt32.toNat_ofNat']
+    omega
+  -- The log before the arrival, the decision and the agreement.
+  have hc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have hiss' : (sndState inc.agreed inc.proto).iss = some (sndState inc.agreed inc.proto).una := by
+    rw [hs.iss, hs.una]
+  have hnxt' : (sndState inc.agreed inc.proto).nxt = (sndState inc.agreed inc.proto).una + 1 := by
+    rw [hs.nxt, hs.una]
+  have hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una + 1 := by
+    rw [hackw, hs.una, ackVal, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ]
+  let net' := TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)
+  have admitted : (discardsSyn x.arrival || (x.seg.header.flags.syn && net'.localGroup)) = false := by
+    have kept : discardsSyn x.arrival = false := noIgnore
+    have unicastSyn : (x.seg.header.flags.syn && net'.localGroup) = false := localAdmitted
+    rw [kept, unicastSyn]
+    rfl
+  have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
+    cases values <;> simp [OptionChoice]
+  have mssChoice : OptionChoice spec.mssValues (decoded.options.mss.map (·.val)) := by
+    rw [optionsRep.mss]
+    exact choice spec.mssValues
+  have wsHead : decoded.options.window_scale.map (·.val) = spec.wsValues.head? := optionsRep.ws
+  have tsChoice : OptionChoice spec.tsValues (decoded.options.timestamps.map fun ts =>
+      (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
+    change OptionChoice spec.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
+    rw [optionsRep.ts]
+    exact choice spec.tsValues
+  have tsHead : decoded.options.timestamps.map TcpSegmentRfc.tsPair = spec.tsValues.head? :=
+    optionsRep.ts
+  have stampsSome : sg.stamps.isSome = !spec.tsValues.isEmpty := by
+    rw [stampsEq, Option.isSome_map]
+    have h0 := congrArg Option.isSome tsHead
+    rw [Option.isSome_map] at h0
+    rw [h0]
+    cases spec.tsValues <;> rfl
+  let a' : Agreed := synAckSpecAgreed c decoded.options.mss decoded.options.window_scale
+    row.agreed.receive_shift sg
+  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+    TcpLayerTopHandshakeSynSentEstRecvRow.recvOk_synAck_snd net' _ a' x hs noProc phaseEq ackVal
+      hackw rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOn received admitted
+      (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
+  have oursNe : ourSyns inc.proto ≠ [] := by
+    intro syns
+    have ph := phaseEq
+    unfold phase at ph
+    rw [syns] at ph
+    split at ph
+    · cases ph
+    · split at ph
+      · cases ph
+      · simp at ph
+  have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
+    fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
+      eventsOld noProc o member
+  have agreedOk : AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
+      (inc.proto ++ [.received x]) a' :=
+    TcpLayerTopHandshakeSynSentEstBurst.synAck_agreedOk net'.version _ c decoded.options.mss
+      decoded.options.window_scale row.agreed.receive_shift sg noProc rfl specSynOn oursNe
+      (fun o member => ⟨hinit o member,
+        by rw [(matched.syn_sent_syns state o member).1, shiftWanted]; rfl,
+        (matched.syn_sent_syns state o member).2.1⟩)
+      mssChoice (peerSendMss_default reverseNetwork) wsHead (by rw [shiftWanted]; rfl) stampsSome
+  have hest : established a' (inc.proto ++ [.received x]) = true :=
+    TcpLayerTopHandshakeSynSentEstBurst.synAck_established inc.agreed a' noProc rfl specSynOn
+      specAckOn hiss' hnxt' hak
+  have hacks : acksNew a' inc.proto x = true :=
+    TcpLayerTopHandshakeSynSentEstBurst.synAck_acksNew inc.agreed a' noProc rfl specAckOn hiss'
+      hnxt' hak
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      a' (entries inc.log) x := by
+    simp [ChallengeArrivalOk, x, crossingRx]
+  have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ x.t := by
+    intro e member te recorded
+    have before := baseRel.clock_inv.host_time_le e member te recorded
+    show te ≤ t
+    rw [← callTime, clockAtMax]
+    exact Nat.le_trans before (Nat.le_max_right _ _)
+  have entryTimes : ∀ e ∈ entries inc.log, e.time ≤ x.t :=
+    TcpLayerTopRecoverable.entries_time_le_of_hostReads reads hostTimes matched.in_names inc
+      incMember
+  have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx reads matched.in_names
+    incMember ⟨ports.1, ports.2.1⟩
+  have hloc : m.localAddress = net'.localAddress :=
+    ports.2.2.trans (localAddress_of_network pairNetwork)
+  have hcap : ∀ cap, (tcpLocalConfigOf config.receive_bytes key).maxSndWndCap = some cap →
+      (sndState a' (inc.proto ++ [.received x])).maxWnd ≤ cap :=
+    fun cap hcap => by simp [tcpLocalConfigOf] at hcap
+  -- The reactions.
+  obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
+  have htsHead : x.seg.tsValues.head? =
+      sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) := by
+    show spec.tsValues.head? = _
+    rw [← tsHead, stampsEq, Option.map_map]
+    rfl
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+    react (m := m) (a' := a') (x := x) matchedC state sent maxBound una fxc noProc traceOld ackSet
+      lifted good arrival hdata rfl rfl specAckOn hackw callTime.symm htsHead
+  let cg := congOf after
+  obtain ⟨htr', -⟩ :=
+    TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none
+      (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
+      inc.start.isReopened traceOld matched.no_pending_obl noPeer
+  have validNew : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 a'
+      (inc.proto ++ [.received x]) :=
+    TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx (tcpLocalConfigOf config.receive_bytes)
+      key net' 0 a' inc.proto x htr'.2.2.2.2.1
+      (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj entryTimes) matched.not_ended
+      matched.not_awaiting_rst
+      (by rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.pendingAbort_agreed a' inc.agreed noProc];
+          exact matched.not_pending_abort)
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.lastAck_false a' noProc)
+      (TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false a' noProc) hports hcap agreedOk
+      receive
+  -- No CLOSE and no FIN of ours before the `<SYN,ACK>`.
+  have finNone : row.send.fin = .None :=
+    TcpLayerTopHandshakeSynSentDropRow.fin_none_of_synSent state matched
+      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      traceOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have noClose : ∀ t, Event.closeRequested t ∉ inc.proto := by
+    apply matched.no_close_requested_of_fin_none fourTuple finNone
+    intro t wire
+    have record := reads.1 _ matched.in_names
+    obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin record
+      (List.mem_of_getLast? last) wire
+    exact baseRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
+  have hac : activeClose a' (inc.proto ++ [.received x]) = false := by
+    rw [TcpLayerTopCloseArriveRfc.activeClose_snoc_received]
+    exact TcpLayerTopCloseArriveRfc.activeClose_false_of_ourFinSeq_none a' inc.proto hfin0 noClose
+  have htaken : x.taken = true := rfl
+  have hws : OptionChoice x.seg.wsValues (decoded.options.window_scale.map (·.val)) := by
+    show OptionChoice spec.wsValues _
+    rw [wsHead]
+    exact choice _
+  have htsv : x.d.tsVal = sg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
+    show decoded.options.timestamps.map _ = _
+    rw [stampsEq, Option.map_map]
+    rfl
+  have hwin : x.seg.header.window.toNat = sg.window.val := by
+    show spec.header.window.toNat = _
+    rw [specWindow, UInt16.toNat_ofNat']
+    have := sg.window.hBounds
+    simp only [UScalar.size_def, UScalarTy.U16_numBits_eq] at this
+    omega
+  have hflags : x.seg.isEcnSetupSynAck =
+      (((sg.flags &&& arrive.ECE) != 0#u8) && !((sg.flags &&& arrive.CWR) != 0#u8)) := by
+    show (spec.header.flags.syn && spec.header.flags.ack && spec.header.flags.ece &&
+      !spec.header.flags.cwr) = _
+    rw [specSynOn, specAckOn, wireEce, wireCwr]
+    rfl
+  have hdlen : x.seg.data.length = sg.text.val := textLen.symm
+  obtain ⟨-, -, hdataX, hurgw⟩ :=
+    TcpLayerTopDataGeneralGo.segRel_of_take decode segment received optionsRep
+  have hurgx : x.seg.header.urgent.toNat = sg.urgent.val := hurgw
+  have hw : peerWindow x.seg 0 = (core.convert.num.FromU64U16.from sg.window).val := by
+    unfold peerWindow
+    simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte,
+      core.convert.num.FromU64U16.from_val_eq]
+    exact hwin
+  let urg := synAckUrg sg.urgent.val
+  let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
+    synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
+  obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+      hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, matchOf⟩ :=
+    TcpLayerTopHandshakeSynSentEstTextRun.synAck_urgFin_run_rowMatchesInc (lwB := bufLaw laws)
+      (lwE := runsLaw laws) (l := l ++ prelude) (es := es) (m := m) (rtt := rtt) (cg := cg)
+      (urg := urg) (x := x) (a' := a')
+      matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded
+      ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgSet
+      finSet htext65 hfinIn noProc phaseEq hfin0 hrs hsa0 hac ⟨syn, hlastSyn, hsynWin⟩ rfl
+      specAckOn specSynOn specFinOn htaken rfl hdlen (fun j hj => hdataX j hj) hackw specSeq hw
+      specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
+  obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
+    (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
+    (fun hl => fx.recovery.syn_resent_timeout state
+      (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc hinit hl))
+    ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],
+      by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
+  -- The urgent report (RFC 9293 section 3.10.7.4, sixth check).
+  have phaseA : phase a' (proj (entries inc.log)) = .synSent := by
+    show phase a' inc.proto = .synSent
+    rw [← TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' noProc]
+    exact phaseEq
+  have urgFacts := synAckUrg_trace (a' := a') (x := x) noProcE phaseA hrs specUrgOn
+  rw [hurgx] at urgFacts
+  -- The log after the arrival.
+  obtain ⟨traceNew, noPendNew⟩ := TcpLayerTopHandshakeSynSentEstHost.synAck_trace
+    (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
+    (entries inc.log) inc.start.isReopened x m rtt cg urg traceOld matched.no_pending_obl noPeer
+    phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
+    matched.no_abort_call hnoLoss entryTimes rfl challenge hloc rfl hports hcap agreedOk receive
+    hest hcgIw hcgSl hcgSmss hrttSome hrttNone urgFacts.1 urgFacts.2
+  have hlas : UInt32.ofNat nxt.val = x.seg.header.seq + 1 := by
+    show _ = spec.header.seq + 1
+    rw [specSeq, hnxtv, hirsv, hc]
+    apply UInt32.toNat_inj.mp
+    simp only [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_one]
+    omega
+  have heq : offered.send.una = offered.send.max := by
+    show offered.incarnation.send.una = offered.incarnation.send.max
+    rw [hf.send]
+    apply UScalar.eq_of_val_eq
+    show ack.val = row.send.max.val
+    omega
+  have hobsO := hobs
+  have hrttA' : after.rtt = offered.rtt := hrttA
+  rw [hrttA'] at hobsO
+  have hnine := TcpLayerTopHandshakeSynSentEstTextRun.synAck_nine (l' := (l ++ prelude) ++ es)
+    (rtt := rtt) (cg := cg) (urg := urg) (m := m) matchedC state hs maxEq una
+    fxc.ts_bytes_small fxc.ts_bytes_at_le fx.prev_loss_zero fx.ece_clear fx.hold_clear hdata
+    (notBefore.rtt_min_floor at_ row slot).2 hf ackVal (by rw [hnextO]) hedgeO heq
+    ⟨by show after.incarnation.congestion.cwnd.val = _; rw [hcongA],
+      by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
+      by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
+    hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
+    hacks rfl specAckOn specSynOn rfl callTime.symm hws htsv hlas hackw hwin hflags
+  have matchedAfter := matchOf hnine
+  -- The host fields `arrive_text` keeps, and the urgent report it queued.
+  obtain ⟨frame, -⟩ := TcpLayerTopCloseArrivePeerFinGoRow.arrive_text_host _ _ _ _ textRun
+    (by show TcpLayerTopCloseArrivePeerFinGoRow.Synced offered.incarnation.state = true
+        rw [hf.state]; rfl) nextLim
+  have repNone : urg = none → after.reports = row.reports := fun hn => repSmall (synAckUrg_none hn)
+  have repSome : ∀ n, urg = some n →
+      after.reports =
+        { row.reports with
+          urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
+      after.reports.urgent_remaining.val = n := by
+    intro n hn
+    obtain ⟨h2, rfl⟩ := synAckUrg_some hn
+    exact repBig h2
+  -- The row clauses and the row-level half.
+  let afterHost : Tcp M Bf Rn Rw Ow :=
+    { base with
+      clock := nativeClock
+      rows := rowsFinal
+      reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
+      advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
+  have traceAll : ∀ n, network inc.pair = some n →
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened :=
+    fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
+  have rowClauses := procRow (s' := afterHost)
+    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
+    traceAll matchedAfter
+  have hstart : inc.start = .fresh ∨ inc.start = .listen := by
+    have hrecs := reads.1 _ matched.in_names
+    rw [list] at hrecs
+    exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
+  have out := synAck_urgProcOut (s' := afterHost)
+    (t := r.clock (l ++ prelude) effective) a' reads
+    matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
+    specSynOn ports dispatch
+    traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (frame.generation.trans hf.generation)
+    (frame.ends.trans hf.ends) (Or.inr closeWait)
+    (by
+      rw [frame.clock]
+      show offered.now.val ≤ _
+      rw [clock, hf.now]
+      exact callTime.le)
+    (frame.deferred.trans hf.cold_deferred) repNone repSome
+    (frame.advice.trans (by
+      show offered.incarnation.retrans.negative_advice_owed = _
+      rw [hf.retrans]))
+    rowClauses
+  have repEq : afterHost.reports_owed =
+      (base.reports_owed || row.reports.pending || after.reports.pending) := by
+    show (after.reports.pending || (row.reports.pending || base.reports_owed)) = _
+    cases after.reports.pending <;> cases row.reports.pending <;> cases base.reports_owed <;> rfl
+  have advEq : afterHost.advice_owed = base.advice_owed := by
+    show (row.retrans.negative_advice_owed || base.advice_owed) = _
+    cases hadv : base.advice_owed
+    · rw [baseRel.host_queue.advice_owed_sound hadv at_ row slot]
+      rfl
+    · simp
+  obtain ⟨related, atTime, onTime⟩ :=
+    TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := b) (now := effective) baseRel
+      reads rows notBefore due slot fourTuple list matched reading out clockAtMax rfl rfl rfl rfl rfl
+      repEq advEq rfl rfl count other atRow
+  rw [clock] at atTime onTime
+  exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
+
+/-- `arrive_synSent_synAck_urgFinIn` as the arrival of its leaf. -/
+theorem urgFinIn_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    SynAckLeafArriveOk (fun win sg => urgFinLeaf win sg ∧ sg.text.val < win) :=
+  fun rel target state sent quiet controls =>
+    arrive_synSent_synAck_urgFinIn rel target state sent quiet
+      (fun hb ha hn hd hdec => by
+        obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
+        exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
+          obtain ⟨⟨hu, hf⟩, hlt⟩ := g6 sg hsg
+          exact ⟨hu, hf, hlt⟩⟩)
+      facts react synw procRow
+
 /-! ## The composition -/
 
 /-- The arrival of a leaf `P` from the arrivals of its parts where `Q win sg`
@@ -1027,6 +1601,15 @@ theorem synAckTextArriveOk_of_urgFinIn (facts : SynSentFactsOk) (react : SynAckR
             obtain ⟨hl, hq⟩ := g6 sg hsg
             exact ⟨hl, by omega⟩⟩)))
 
+
+/-- `SynAckTextArriveOk` from the arrivals of all six leaves, the named inputs
+`facts`, `react`, `synw`, `procRow` (no URG) and `urgProcRow` (URG). -/
+theorem synAckTextArriveOk_of_leaves (facts : SynSentFactsOk) (react : SynAckReactOk)
+    (synw : SynWindowOk) (procRow : SynAckTextProcRowOk) (urgProcRow : SynAckUrgProcRowOk) :
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  synAckTextArriveOk_of_urgFinIn facts react synw procRow urgProcRow
+    (urgFinIn_arriveOk facts react synw urgProcRow)
+
 end TcpLayerTopHandshakeSynSentEstTextUrg
 
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckUrg_none
@@ -1045,3 +1628,6 @@ end TcpLayerTopHandshakeSynSentEstTextUrg
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.leafArriveOk_split
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFin
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFinIn
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.arrive_synSent_synAck_urgFinIn
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgFinIn_arriveOk
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves
