@@ -588,17 +588,17 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
     by_cases hiu : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
-        hrfin (Or.inl hiu) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
+        hrfin (Or.inl hiu) hshift hseg hrst hsyn hack (Or.inl hverd) hxa hact hgo hrun hes0
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
       by_cases hadv' : c.send.una.val < c'.send.una.val
       · exact TcpLayerTopCloseArriveClosingGoMatch.close_go_snd_sync_syn lwB lwE env hm hst hrfin
-          hui hiss_max hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0 hadv'
+          hui hiss_max hshift hseg hrst hsyn hack (Or.inl hverd) hxa hact hgo hrun hes0 hadv'
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
           hrfin (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
             TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
               htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
-          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
+          hshift hseg hrst hsyn hack (Or.inl hverd) hxa hact hgo hrun hes0
   have hsnew := hsnd1 hft' (by
     have := congrArg UScalar.val k.iss
     have := congrArg UScalar.val k.max
@@ -827,7 +827,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         by_cases hsa : c.send.iss.val < c.send.una.val
         · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := [])
             (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin (Or.inl hsa) hshift hseg hrst hsyn hack
-            hverd hxa hact hgo hrun hnotw hes0
+            (Or.inl hverd) hxa hact hgo hrun hes0
         · have hui : c.send.una = c.send.iss :=
             UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
           have hadv : c.send.una.val < c'.send.una.val := by
@@ -836,7 +836,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             omega
           exact TcpLayerTopCloseArriveClosingGoMatch.close_go_snd_sync_syn (es := [])
             (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hui hiss_max hshift hseg hrst hsyn
-            hack hverd hxa hact hgo hrun hnotw hes0 hadv
+            hack (Or.inl hverd) hxa hact hgo hrun hes0 hadv
       have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw hsa'
         k.una_le
       exact zwp_of_probeSync hps hft hans (hzero hsa') hwnd hntw
