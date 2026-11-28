@@ -1218,7 +1218,7 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, -, -, -, -, -, -, hdef, howed,
-    hfinowes⟩ :=
+    hfinowes, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨hsend, hstate, -⟩ :=
