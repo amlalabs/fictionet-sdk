@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynSentCrossingProcRow
 import TcpLayerTopRowsInvPlusAccept
 import TcpLayerTopRowReadsAwaited
 import TcpLayerTopHandshakeSynRecvCrossingRowArm
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -1574,6 +1575,31 @@ theorem selected_crossing_recovery {B E : Type}
     change after.incarnation.karn = row.incarnation.karn
     rw [marker, active off]
   obtain ⟨estimate, lastSend, origin, rto⟩ := timers
+  have hfh : after.retrans.first_handoff = .None := by
+    rw [retrans]
+    exact (old.deferred_origin four).flight_no_handoff (by rw [unaIss]; exact sent)
+  have deferred : TcpLayerTopRowRecovery.DeferredOriginRowInv after result := by
+    refine
+      { unheld_deferred := fun _ _ _ h4 _ _ => by
+          rw [una, maximum, unaIss] at h4
+          exact absurd (congrArg UScalar.val h4) (Nat.ne_of_lt sent)
+        due_clean_fh := fun _ => hfh
+        flight_no_handoff := fun _ => hfh
+        non_live_no_handoff := fun _ => hfh
+        syn_prefix_sync := ?_
+        idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
+    show ∀ pre, pre <+: entries (crossingInc inc a x more).log → ∀ o,
+      deferredRtoOrigin a pre = some o → o.syn = !(sndState a (proj pre)).synAcked
+    rw [crossingInc_entries]
+    refine TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received a _ x more ?_
+    intro pre hpre o ho
+    have hnp' : NoProc (proj pre) :=
+      TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefix noProc
+        (by obtain ⟨r, hr⟩ := hpre; exact ⟨r, hr⟩)
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc inc.agreed a hnp']
+      at ho
+    rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
+    exact (old.deferred_origin four).syn_prefix_sync pre hpre o ho
   refine
     { newreno_sync := ?_
       limited_sync := ?_
@@ -1588,7 +1614,8 @@ theorem selected_crossing_recovery {B E : Type}
       karn_before := crossing_karn_before old.karn_before state noProc oldOff keepMarker una maximum
       rto_est_sync := estimate
       last_send_sync := lastSend
-      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum }
+      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum
+      deferred_origin := fun _ => deferred }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same

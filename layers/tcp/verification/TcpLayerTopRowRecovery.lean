@@ -203,7 +203,7 @@ theorem UnaSinceFar.of_armed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Un
 * `rto_est_sync`: `RtoEst`.
 * `last_send_sync`: `LastSendLe`.
 * `karn_after`: `KarnAfter`.
-* `deferred_origin`: `DeferredOriginRowInv`.
+* `deferred_origin`: with a four-tuple, `DeferredOriginRowInv`.
 * `una_since_far`: `UnaSinceFar`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
@@ -245,7 +245,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   rto_est_sync : RtoEst row inc
   last_send_sync : LastSendLe row inc
   karn_after : KarnAfter row inc
-  deferred_origin : DeferredOriginRowInv row inc
+  deferred_origin : HasFourTuple row.state → DeferredOriginRowInv row inc
   una_since_far : UnaSinceFar row
 
 /-! ## Consumer forms -/
@@ -774,7 +774,7 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (sinceFar : UnaSinceFar row → UnaSinceFar row') :
     RowRecovery row' inc' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin,
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
@@ -853,7 +853,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin,
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four' f)),
     sinceFar h.una_since_far⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
@@ -929,7 +929,7 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (karnAfter : KarnAfter row inc) (origin : DeferredOriginRowInv row inc)
     (sinceFar : UnaSinceFar row) :
     RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, origin, sinceFar⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore, rtoEst, lastSend, karnAfter, fun _ => origin, sinceFar⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -1783,7 +1783,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, karnBefore h.karn_before, rtoEst h.rto_est_sync,
-    lastSend h.last_send_sync, karnAfter h.karn_after, origin h.deferred_origin,
+    lastSend h.last_send_sync, karnAfter h.karn_after, fun f => origin (h.deferred_origin (four f)),
     sinceFar h.una_since_far⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
