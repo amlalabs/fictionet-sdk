@@ -2776,7 +2776,9 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken
-      (x := x) F hRel hR hRows hNB hDue hslot hsr hpassive hnotw hcs_nm hm
+      (x := x) F hRel hR hRows hNB hDue hslot hsr
+      (((hRowsPlus.2 at_ row hslot).last inc hlast).2.1.synrecv_max hsr)
+      hpassive hnotw hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
   | toListenRestore hnone hrecv hreopen hrow =>

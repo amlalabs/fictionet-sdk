@@ -3170,6 +3170,7 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
+    (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
@@ -3353,7 +3354,7 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken
-      (x := x) F hRel hR hRows hNB hDue hslot hsr hpassive hnotw hcs_nm hm
+      (x := x) F hRel hR hRows hNB hDue hslot hsr sendMax hpassive hnotw hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
   | toListenRestore hnone hrecv hreopen hrow =>
@@ -3660,6 +3661,12 @@ structure SynRecvDueInputs {M Bf Rn Rw Ow : Type}
       current.incarnation.challenge.window_ms.val
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row. -/
   hprocTaken : SynRecvProcArmTaken
+  /-- The selected row still has only its SYN,ACK in flight after the tick. -/
+  sendMax : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    {slot : Usize} {current : conn.Conn Bf Rn},
+    TcpTopRel mem laws config key after l' h →
+    SlotSome mem after slot current → current.state = .SynReceived →
+    current.send.max.val ≤ current.send.iss.val + 1
 
 /-- `TickRecordInputsCs` counterpart of `SynRecvDueInputs`. -/
 structure SynRecvDueInputsCs {M Bf Rn Rw Ow : Type}
@@ -3762,6 +3769,11 @@ structure SynRecvDueInputsCs {M Bf Rn Rw Ow : Type}
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
       current.incarnation.challenge.window_ms.val
   hprocTaken : SynRecvProcArmTaken
+  sendMax : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+    {slot : Usize} {current : conn.Conn Bf Rn},
+    TcpTopRel mem laws config key after l' h →
+    SlotSome mem after slot current → current.state = .SynReceived →
+    current.send.max.val ≤ current.send.iss.val + 1
 
 /-- **Main theorem (`TickRecordInputsCs` form, sent `<SYN,ACK>`):** a decoded unicast transport
 segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has already been sent and whose timer
@@ -4117,7 +4129,8 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
               (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen' with
               ⟨classified, _⟩ | crossing
           · exact synRecv_of_outcome_taken F hRel_after hR_after hRows_after hNB_after hDue_after
-              hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
+              hslot_after hsr1 (inputs.sendMax hRel_after hslot_after hsr1) hcs_nm' hm'
+              haddr hnet hbytes hsy ceRead ceEq hunicast
               (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr_after
               wr hrw hU env' hsegRel' ordinary hopen' hce' hgen' classified
               inputs.hprocTaken (inputs.hchallenge hRel_after hslot_after hsr1 hm')
@@ -4150,7 +4163,8 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
       hco := inputs.hco
       hnc := inputs.hnc
       hchallenge := inputs.hchallenge
-      hprocTaken := inputs.hprocTaken }
+      hprocTaken := inputs.hprocTaken
+      sendMax := inputs.sendMax }
 
 /-- **Wrapper matching `connected_synRecv_of_routes`'s `due` parameter verbatim:**
 dispatches unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
