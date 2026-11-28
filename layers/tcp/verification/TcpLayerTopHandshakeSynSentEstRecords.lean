@@ -116,28 +116,34 @@ theorem effProbeAny_snoc_rx (a : Agreed) {p : List Event} (h : NoProc p) (x : Rx
 
 /-! ## The new log -/
 
-theorem estTail_quiet (t : Nat) (rtt : Option Nat) (cg : CongestionVars) :
-    ∀ e ∈ TcpLayerTopHandshakeEstRxTrace.estTail Msg t rtt cg none, Quiet e := by
+theorem estTail_quiet (t : Nat) (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat) :
+    ∀ e ∈ TcpLayerTopHandshakeEstRxTrace.estTail Msg t rtt cg urg, Quiet e := by
   intro e he
-  have hq : ∀ e' : Entry Msg, (e' = Entry.congestion t cg ∨ ∃ r, e' = Entry.rtt t r) → Quiet e' := by
-    rintro e' (rfl | ⟨r, rfl⟩) <;>
+  have hq : ∀ e' : Entry Msg, (e' = Entry.congestion t cg ∨ (∃ r, e' = Entry.rtt t r) ∨
+      ∃ n, e' = Entry.report t (.urgent n)) → Quiet e' := by
+    rintro e' (rfl | ⟨r, rfl⟩ | ⟨n, rfl⟩) <;>
       exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   apply hq
-  cases rtt with
-  | none =>
-    simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he
-    exact Or.inl he
-  | some r =>
-    simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he
-    rcases he with he | he
-    · exact Or.inr ⟨r, he⟩
+  cases rtt <;> cases urg <;>
+    simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.nil_append, List.cons_append,
+      List.append_nil, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+  · exact Or.inl he
+  · rcases he with he | he
     · exact Or.inl he
+    · exact Or.inr (Or.inr ⟨_, he⟩)
+  · rcases he with he | he
+    · exact Or.inr (Or.inl ⟨_, he⟩)
+    · exact Or.inl he
+  · rcases he with he | he | he
+    · exact Or.inr (Or.inl ⟨_, he⟩)
+    · exact Or.inl he
+    · exact Or.inr (Or.inr ⟨_, he⟩)
 
 theorem synAck_entries (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) (rtt : Option Nat)
-    (cg : CongestionVars) :
-    entries (synAckInc inc a' x m rtt cg none).log =
+    (cg : CongestionVars) (urg : Option Nat) :
+    entries (synAckInc inc a' x m rtt cg urg).log =
       (entries inc.log ++ [.received x m]) ++
-        TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg none := by
+        TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg := by
   rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
     TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
   simp
@@ -227,7 +233,7 @@ The SYN-SENT row's `SynSentFresh` gives the native `recover` at the ISS
 SYN is out (`handoff_sent`). -/
 theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
-    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
@@ -246,8 +252,8 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (oursNe : ourSyns inc.proto ≠ [])
     (hfinR : after.recv.fin = false)
     (rtoEst : RttSpec.Precision.ContainsEstimate (RttProofs.tcp after.rtt).estimate
-      (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg none).log)).estimate) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE after (synAckInc inc a' x m rtt cg none) := by
+      (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg urg).log)).estimate) :
+    TcpLayerTopRowsInvPlus.RowRecords lwE after (synAckInc inc a' x m rtt cg urg) := by
   obtain ⟨oldRec, oldReads, oldPath, oldSack⟩ := old
   have fourC : HasFourTuple c.state := by rw [hst]; trivial
   have ntwC : c.state ≠ .TimeWait := by rw [hst]; intro e; cases e
@@ -278,10 +284,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     rw [h.congestion]
     split <;> exact ⟨hc0m, hc0r⟩
   -- the log after the arrival
-  have hE' := synAck_entries inc a' x m rtt cg
-  have tailQ := estTail_quiet x.t rtt cg
+  have hE' := synAck_entries inc a' x m rtt cg urg
+  have tailQ := estTail_quiet x.t rtt cg urg
   have hsnd := TcpLayerTopHandshakeSynSentEstFields.sndState_synAckInc (a' := a') (m := m)
-    (rtt := rtt) (cg := cg) (urg := none) hs hnp hact hackf hack hackw
+    (rtt := rtt) (cg := cg) (urg := urg) hs hnp hact hackf hack hackw
   rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto] at hsnd
   have hunaS : (sndState a' (proj (entries inc.log) ++ [.received x])).una =
       UInt32.ofNat (c.send.iss.val + 1) := by
@@ -295,7 +301,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     rw [hs.nxt, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ]
   have hacksE : acksNew a' (proj (entries inc.log)) x = true := hacks
   -- RowRecovery
-  have recovery : RowRecovery after (synAckInc inc a' x m rtt cg none) := by
+  have recovery : RowRecovery after (synAckInc inc a' x m rtt cg urg) := by
     -- NewReno's recovery end is ISS + 1 before and after the ACK
     have hendOld : newRenoRecoveryEnd inc.agreed (entries inc.log) =
         some (UInt32.ofNat (c.send.iss.val + 1)) := by
@@ -313,7 +319,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         some (UInt32.ofNat (c.send.iss.val + 1)) := by
       rw [← newRenoRecoveryEnd_eqA inc.agreed a' hnpE]
       exact hendOld
-    have hendNew : newRenoRecoveryEnd a' (entries (synAckInc inc a' x m rtt cg none).log) =
+    have hendNew : newRenoRecoveryEnd a' (entries (synAckInc inc a' x m rtt cg urg).log) =
         some (UInt32.ofNat (c.send.iss.val + 1)) := by
       rw [hE', TcpLayerTopRowRecovery.append_quiet_of_snoc _
           (TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_quiet a') _ _ tailQ,
@@ -335,7 +341,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
         cases he
     · intro _ _ _ _
-      show limitedSent a' (entries (synAckInc inc a' x m rtt cg none).log) ≤ _
+      show limitedSent a' (entries (synAckInc inc a' x m rtt cg urg).log) ≤ _
       rw [hE', TcpLayerTopRowRecovery.append_quiet_of_snoc _
           (TcpLayerTopRowRecovery.limitedSent_snoc_quiet a') _ _ tailQ]
       unfold limitedSent
@@ -403,7 +409,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       exfalso
       omega
   -- RowReads
-  have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg none) := by
+  have reads : TcpLayerTopRowReads.RowReads after (synAckInc inc a' x m rtt cg urg) := by
     have notSR : after.state ≠ .SynReceived := by rw [hstA]; intro e; cases e
     refine
       { ka_off_probes := ?_, tw_probes_zero := ?_, ecn_off_quiet := ?_, ecn_may_mark := ?_,
@@ -438,7 +444,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [h.ecn]
       exact fresh.ece_clear
     · intro _ _ hon
-      show ecnMayMark (synAckInc inc a' x m rtt cg none).proto = true
+      show ecnMayMark (synAckInc inc a' x m rtt cg urg).proto = true
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
       exact synAck_ecnMayMark hm hst fresh.ecn_off h hon hnp hact hsyn hflags oursNe
     · intro st
@@ -475,12 +481,12 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         exact hans (hpa ▸ hy)
   -- RowPathCong
   have hsc : after.send_cold = c.send_cold := h.send_cold
-  have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg none) := by
+  have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg urg) := by
     refine ⟨fun _ _ rb key => ?_, fun _ _ _ => ?_, fun _ _ => ?_⟩
     · have hv : TcpLayerTopRowPath.rowIpVersion after = TcpLayerTopRowPath.rowIpVersion c := by
         unfold TcpLayerTopRowPath.rowIpVersion
         rw [show after.ends = c.ends from h.ends]
-      have hp : ∀ v, TcpLayerTopRowPath.cfgPath rb key v (synAckInc inc a' x m rtt cg none).proto =
+      have hp : ∀ v, TcpLayerTopRowPath.cfgPath rb key v (synAckInc inc a' x m rtt cg urg).proto =
           TcpLayerTopRowPath.cfgPath rb key v inc.proto := by
         intro v
         unfold TcpLayerTopRowPath.cfgPath
@@ -510,7 +516,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     · rw [hsc]
       exact oldPath.path_floor fourC ntwC
   -- RowSackCong
-  have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg none) :=
+  have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
     oldSack.of_append (fun _ => fourC) (by rw [show after.sacked = c.sacked from h.sacked])
       (TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries)
       (fun e he t => by

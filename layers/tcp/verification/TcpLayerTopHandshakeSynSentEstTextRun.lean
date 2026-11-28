@@ -1146,6 +1146,15 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+        offered.recv.fin = false ∧
+        after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
+        after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
+        after.probes_unanswered = offered.probes_unanswered ∧ after.ecn = offered.ecn ∧
+        after.challenge = offered.challenge ∧ after.probe_answered = offered.probe_answered ∧
+        after.karn = offered.karn ∧
+        after.incarnation.last_send = offered.incarnation.last_send ∧
+        after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
+        after.retrans = offered.retrans ∧ after.recv.fin = false ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1391,7 +1400,14 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     hnxtv, hnextO,
     by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
-    by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2, hsmss, fun hnine => ?_⟩
+    by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2, hsmss,
+    by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA]; show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
+    fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
     hsent hmax1 huna0 hearly0 hrfin0 hf good o_recv o_early hnxtv hA hrtA htsv hefv hupv hurgA
     hsigA hconsA
@@ -1404,7 +1420,9 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
 /-- As `synAck_plain_run_rowMatchesInc`, for a `<SYN,ACK>` with FIN and no URG
 whose text and FIN fit the window our SYN offered (`hfinIn`; RFC 9293 section
 3.10.7.4, eighth check): the row `after` is CLOSE-WAIT. `hac`: no CLOSE was
-called and no FIN of ours sent before the `<SYN,ACK>`. -/
+called and no FIN of ours sent before the `<SYN,ACK>`. Also: the text and the
+FIN change only the receive side, the receive buffer, the timers and the ACK
+owed of the row before the text (`offered`), and owe the ACK. -/
 theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -1479,6 +1497,14 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.retrans = offered.retrans ∧
         (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧ smss.val ≤ 1460 ∧
+        offered.recv.fin = false ∧
+        after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
+        after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
+        after.probes_unanswered = offered.probes_unanswered ∧ after.ecn = offered.ecn ∧
+        after.challenge = offered.challenge ∧ after.probe_answered = offered.probe_answered ∧
+        after.karn = offered.karn ∧
+        after.incarnation.last_send = offered.incarnation.last_send ∧
+        after.sacked = offered.sacked ∧ after.ack_owed = true ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1623,6 +1649,10 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], by rw [hA], hdefA,
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
+    by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
@@ -1720,6 +1750,15 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+        offered.recv.fin = false ∧
+        after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
+        after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
+        after.probes_unanswered = offered.probes_unanswered ∧ after.ecn = offered.ecn ∧
+        after.challenge = offered.challenge ∧ after.probe_answered = offered.probe_answered ∧
+        after.karn = offered.karn ∧
+        after.incarnation.last_send = offered.incarnation.last_send ∧
+        after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
+        after.retrans = offered.retrans ∧ after.ack_owed = true ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1909,6 +1948,12 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2,
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
+    by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA] <;> rfl,
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (bytes := bytes) (mid := mid)
