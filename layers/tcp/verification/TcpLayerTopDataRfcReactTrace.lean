@@ -342,7 +342,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
               by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hocc,
               hdt, by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hso⟩
           · right
-            exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hts, hticks⟩
+            exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact tsOkNow_append_of_true _ hts,
+              hticks⟩
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
   -- 10. RttPerRttOk (discharged cleanly via reactionEnd_snoc_reaction_lt!)
