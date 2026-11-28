@@ -3,6 +3,7 @@ import TcpLayerTopCloseArriveClosingGoTimers
 import TcpLayerTopCloseArriveClosingGoRow
 import TcpLayerTopCloseArriveFinAckRfc
 import TcpLayerTopRowReads
+import TcpLayerTopRowPeerFinSynAcked
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -744,11 +745,12 @@ ACK moved to TIME-WAIT (`hnotw`). The fields come from
 `TcpLayerTopCloseArriveClosingGoMatch` (`close_go_log_fields`,
 `close_go_recv_fields`, `close_go_state_fields`, `close_go_send_fields`,
 `close_go_ack_allowance`, `snd_sync` by `close_go_snd_sync` when ISS <
-SND.UNA and `close_go_snd_sync_syn` when the ACK of our SYN advances SND.UNA),
-this module (`crossing_offers`, `settings_reads`, and `sent_before` by
-`close_go_sent_before` from the endpoint trace `htr`) and the named inputs: the
-Snd.Wind.Shift in force (`hshift`), `snd_sync` when SND.UNA = ISS stays
-(`hsndStay`), the old row's facts `close_go_state_fields` and
+SND.UNA or SND.UNA = ISS stays (the log's send window is set,
+`wnd_isSome_of_peerFin`), and `close_go_snd_sync_syn` when the ACK of our SYN
+advances SND.UNA), this module (`crossing_offers`, `settings_reads`, and
+`sent_before` by `close_go_sent_before` from the endpoint trace `htr`) and the
+named inputs: the Snd.Wind.Shift in force (`hshift`), the old row's facts
+`close_go_state_fields` and
 `close_go_send_fields` take (`hiss_max`, `hsmb`, `hfinpos`, `hfin_flight`:
 `close_fin_flight`), no keep-alive owed in TIME-WAIT (`hkao`), and the fields
 of `CloseGoOpenFields`. -/
@@ -785,11 +787,12 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
-    (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
-      Fld.snd_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
     (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
     RowMatchesInc lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hnss : c.state ≠ .SynSent := by
+    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
   have hno_syn : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
@@ -799,14 +802,18 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hsa : c.send.iss.val < c.send.una.val
-    · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin hsa
-        hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
+    · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
+        (Or.inl hsa) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
       by_cases hadv : c.send.una.val < c'.send.una.val
       · exact close_go_snd_sync_syn lwB lwE env hm hst hrfin hui hiss_max hshift hseg hrst hsyn
           hack hverd hxa hact hgo hrun hnotw hes hadv
-      · exact hsndStay hui (UScalar.eq_of_val_eq (by have := k.una_ge; omega))
+      · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
+          (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
+            TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
+              htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
+          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
   obtain ⟨sf1, sf2, sf3⟩ := close_go_state_fields (l' := l ++ r) (nm' := nm) (m := m) lwB lwE
     env hm hst hrfin hseg hrst hsyn hack hverd hxa hgo hrun hnotw hes hq hsnd hiss_max
     hfin_flight hkao
@@ -1211,8 +1218,8 @@ pulled. The timer clauses derive the RTO range after the ACK of our SYN.
 The old row's reads (`hreads`) give its running delayed-ACK timer an ACK owed
 (`close_finAck_of_reads`). Snd.Wind.Shift in force while SND.UNA = ISS is the
 row's by the settled crossing options (`close_shift_of_settled`), and
-`sent_before` comes from the record's endpoint trace. Named inputs: `hsndStay`
-(`snd_sync` when SND.UNA = ISS stays) and the fields of `CloseGoOpenFields`. -/
+`sent_before` comes from the record's endpoint trace. Named inputs: the fields
+of `CloseGoOpenFields`. -/
 theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l r : List (CallsEv Msg)}
@@ -1248,9 +1255,6 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- named inputs
     (hreads : TcpLayerTopRowReads.RowReads c inc)
-    (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
-      Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
-        (procInc inc (Entry.received x m :: es)))
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es))) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
@@ -1310,7 +1314,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (List.mem_of_getLast? hlast)
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
     hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hnxt hq hle hiss_max
-    hsmb hfinpos hfin_flight hkao hshift hsndStay named
+    hsmb hfinpos hfin_flight hkao hshift named
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'

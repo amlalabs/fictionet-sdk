@@ -94,7 +94,7 @@ open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkM
   changedRows_unsent_of_emit changedNotBefore_unsent_of_emit changedDue_unsent_of_emit
   recordsInv_after_unsent)
 open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmitPlusStepResidual
-  TickRecordPlusResidual TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
+  TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
   prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
   dueOfferPlus_of_plus_inputs timerResetColdFallback_plus timer_row_emit_plus
@@ -1160,7 +1160,7 @@ theorem prepareStepPlusHz_of_minimal
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s i row →
-      TickRecordPlusResidual (mem := mem) laws cs i row (effNow s now))
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
     (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1242,7 +1242,7 @@ theorem phaseFourTimersPlusHz_of_minimal
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s i row →
-      TickRecordPlusResidual (mem := mem) laws cs i row (effNow s now))
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key)
     (offerResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1810,7 +1810,7 @@ theorem tcp_meets_rfc_discharged
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
       SlotSome mem s i row →
-      TickRecordPlusResidual (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row (effNow s now))
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row (effNow s now))
     (offerGap : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
@@ -1850,15 +1850,6 @@ theorem tcp_meets_rfc_discharged
       (by
         intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
         exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-      (by
-        intro s after cs l h slot row closed rel reads rows nb due selected tick
-        have invariant : TcpTopInvPlus mem laws config key s l h :=
-          ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, nb, due⟩,
-            rel.no_wire_close, rel.open_first⟩
-        have heff : effNow s s.clock = s.clock := by
-          unfold effNow; simp
-        exact (tickResidual s.clock invariant reads rows selected).return_tw_records selected
-          (by rw [heff]; exact tick))
   have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key :=
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
@@ -1888,7 +1879,7 @@ theorem tcp_meets_rfc_discharged
       SlotSome mem s i row →
       TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now) := by
     intro _ _ _ _ now _ _ H reads rowsP slot
-    exact (tickResidual now H reads rowsP slot).toTickRecordCoreResidual
+    exact tickResidual now H reads rowsP slot
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=

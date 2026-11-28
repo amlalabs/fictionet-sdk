@@ -167,7 +167,8 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     exact Nat.mod_eq_of_lt hw_lt
   rw [hackv] at hupd hkeep hrange
   exact snd_sync_go (es := []) (aw := sg.ack.val) (wv := sg.window.val) hm hft
-    (by rw [hest]; intro h; cases h) (by simp) hiss_max hsa hU env.una_le_max env.flight_le
+    (by rw [hest]; intro h; cases h) (by simp) hiss_max (Or.inl hsa) hU env.una_le_max
+    env.flight_le
     env.max_window_le hshift hwnd_some hact (by rw [hxseg]; exact hack)
     (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2
     (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)

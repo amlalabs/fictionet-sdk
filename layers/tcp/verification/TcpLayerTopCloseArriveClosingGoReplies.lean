@@ -570,8 +570,8 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   -- SND.UNA of the log with the receive appended
   have hes0 : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => by cases h
   have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) :=
-    TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst hrfin hiu
-      hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
+    TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst hrfin
+      (Or.inl hiu) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
   have hnew := (hsnd1 hft' (by
     have := congrArg UScalar.val k.iss
     have := congrArg UScalar.val k.max
@@ -787,7 +787,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           (procInc inc [Entry.received x m]) := by
         by_cases hsa : c.send.iss.val < c.send.una.val
         · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := [])
-            (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hsa hshift hseg hrst hsyn hack
+            (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin (Or.inl hsa) hshift hseg hrst hsyn hack
             hverd hxa hact hgo hrun hnotw hes0
         · have hui : c.send.una = c.send.iss :=
             UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
