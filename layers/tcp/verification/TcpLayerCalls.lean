@@ -2880,5 +2880,7 @@ structure SegRel (sg : arrive.Seg) (s : Segment) : Prop where
   text : sg.text.val = s.data.length
   stamps : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head?
   text_le : sg.text.val ≤ 65535
+  /-- The urgent pointer (RFC 9293 section 3.1, SEG.UP). -/
+  urgent : s.header.urgent.toNat = sg.urgent.val
 
 end TcpLayerTopDataGeneralRxBridge

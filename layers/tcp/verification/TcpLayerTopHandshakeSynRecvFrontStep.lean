@@ -47,11 +47,12 @@ theorem segRel_of_front_fields (decoded : fictionet_proto_tcp.segment.Decoded)
     (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
     (hseq : sg.seq = decoded.fields.sequence) (hack : sg.ack = decoded.fields.acknowledgment)
     (hflags : sg.flags = decoded.fields.flags) (hwin : sg.window = decoded.fields.window)
+    (hurg : sg.urgent = decoded.fields.urgent)
     (htext : sg.text.val = (Slice.len bytes).val - 4 * decoded.fields.data_offset.val)
     (hstamp : sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo)))
     (hlimit : sg.text.val ≤ 65535) :
     TcpLayerTopDataGeneralRxBridge.SegRel sg seg := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hlimit⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hlimit, ?_⟩
   · rw [hheader, hflags]
   · rw [hheader, hseq]
   · rw [hheader, hack]
@@ -65,6 +66,8 @@ theorem segRel_of_front_fields (decoded : fictionet_proto_tcp.segment.Decoded)
   · have vals : seg.tsValues = seg.options.filterMap TcpSegmentRfc.tsOf := rfl
     rw [vals, ← hrep.ts, hstamp]
     cases decoded.options.timestamps <;> rfl
+  · rw [hheader, hurg]
+    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
 
 theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
