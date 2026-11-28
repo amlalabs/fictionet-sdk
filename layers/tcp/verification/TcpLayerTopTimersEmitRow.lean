@@ -198,6 +198,7 @@ theorem seat_iss_spec {B E : Type}
         row' = { row with
           incarnation.send := { row.incarnation.send with
             iss := start, una := start, next := start, max := start, wl2 := start },
+          incarnation.congestion := { row.incarnation.congestion with recover := start },
           incarnation.isn := conn.Isn.Seated,
           incarnation.send_cold :=
             if row.incarnation.send_cold.urgent_active then
@@ -250,6 +251,7 @@ theorem seat_syn_iss_spec {B E : Type}
       row' = { row with
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
