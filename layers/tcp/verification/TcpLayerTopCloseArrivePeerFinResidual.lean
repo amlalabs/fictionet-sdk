@@ -5206,8 +5206,30 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (fun _ => ⟨htw_far, htwf_false⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
 
+/-- A row whose log reads synchronized after the arrival `x` has sent its SYN:
+SND.MAX > ISS. With SND.MAX = ISS the row's log holds no SYN of ours
+(`unsent_syn_no_syns`), so no ACK of it was processed (`synAcked = false`). This
+covers SND.UNA = ISS, a FIN-WAIT-1 row left by a CLOSE in SYN-RECEIVED. -/
+theorem peerFin_iss_lt_max_of_ready {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state)
+    (hready : established inc.agreed (inc.proto ++ [.received x]) = true) :
+    c.send.iss.val < c.send.max.val := by
+  by_contra hnot
+  have heq : c.send.max.val = c.send.iss.val := by
+    have := env.iss_le_una; have := env.una_le_max; omega
+  have hnil : ourSyns (inc.proto ++ [.received x]) = [] := by
+    rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received]
+    exact hmatch0.unsent_syn_no_syns hft heq
+  have hsa := TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil inc.agreed _ hnil
+  unfold established at hready
+  rw [hsa, Bool.and_false] at hready
+  cases hready
+
 /-- **State-sync and TIME-WAIT exactness for a bare in-order `<FIN>` on `FinWait1`**
-(`c.send.iss.val < c.send.una.val`): discharges `c'.state = .Closing ∨ c'.state = .TimeWait`,
+(any SND.UNA, SND.UNA = ISS included; `hiss_max` from `peerFin_iss_lt_max_of_ready`): discharges `c'.state = .Closing ∨ c'.state = .TimeWait`,
 `StateSyncAt`, `TwEntered` + `TwExactAt` (when our FIN is acknowledged), `c'.state = .TimeWait → c'.send.una = c'.send.max`,
 and `c'.state = .Closing → c'.send.fin ≠ .None`. -/
 theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -5218,7 +5240,7 @@ theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hfw1 : c.state = .FinWait1) (hiu : c.send.iss.val < c.send.una.val)
+    (hfw1 : c.state = .FinWait1) (hiss_max : c.send.iss.val < c.send.max.val)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
     (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -5252,7 +5274,6 @@ theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
   intro x
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
-  have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
   obtain ⟨c5, c6, hc5_st, hrecv5, hsend5, hc5_now, -, hrun_fin, hc'6, -, htk, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, hfin_io, -⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hroom
@@ -6252,6 +6273,7 @@ end LeafResidual
 #print axioms peerFin_est_bare_adv_procRowOk
 #print axioms peerFin_est_bare_nonAdv_procRowOk
 #print axioms peerFin_closeWait_dup_procRowOk
+#print axioms peerFin_iss_lt_max_of_ready
 #print axioms peerFin_finWait1_bare_state_sync
 #print axioms peerFin_hpr_off
 #print axioms peerFinGoInputsResidual_of_leaf
