@@ -141,7 +141,6 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
   rw [hread2at] at hrow_r; obtain rfl := ok_inj hrow_r
   have notSynSent : c1.state ≠ .SynSent := by rw [hc1st]; exact conn.State.noConfusion
-  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem s2 at_ c1 hread2at (Or.inl notSynSent)
   have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
     (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
     notSynSent
@@ -197,8 +196,6 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
   simp only [] at htg
   rw [htick, bind_ok] at htg
   simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at htg
-  rw [synSentGuard, bind_ok] at htg
-  simp only [Bool.false_eq_true, ↓reduceIte] at htg
   rw [(owedLaw laws).as_ref, bind_ok] at htg
   have hrw' : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

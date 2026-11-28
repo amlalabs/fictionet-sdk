@@ -1027,8 +1027,6 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
   have notSynSent : row1.incarnation.state ≠ .SynSent := by
     rw [state1]
     exact conn.State.noConfusion
-  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem { s1 with rows := rows1 }
-    i row1 hget1_i (.inl notSynSent)
   have old : canReopenTw row seg = false := by
     rcases route with ineligible | ⟨_, stale⟩
     · simp [canReopenTw, ineligible]
@@ -1054,7 +1052,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
   | none =>
     have hso : ({ seg with stamps := none } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick, notUnsent]
+      Bool.false_eq_true, ↓reduceIte, htick]
     split
     · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
@@ -1070,7 +1068,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick, notUnsent]
+      Bool.false_eq_true, ↓reduceIte, htick]
     split
     · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
