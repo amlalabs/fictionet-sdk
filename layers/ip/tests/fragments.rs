@@ -230,16 +230,42 @@ fn ipv4_fragments_with_reserved_flag_reassemble_and_deliver() {
 }
 
 #[test]
-fn ipv4_fragments_in_any_order_with_overlaps_keep_the_later_copy() {
+fn ipv4_overlapping_fragments_drop_the_datagram_and_duplicates_are_ignored() {
+    // Linux since 4.19 (ip_frag_queue, IPFRAG_OVERLAP): a fragment that
+    // overlaps held data drops the whole datagram (RFC 5722's rule for
+    // IPv6, applied to IPv4); one that repeats held data is ignored.
     let mut l = ip();
     let data = counting(32);
-    l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])));
-    l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])));
-    l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])));
-    held(l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16]))));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 3, false, 0, &data[24..])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 1, true, 0, &[0xaa; 16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 0, true, 0, &data[..16])))
+    ));
+    assert!(
+        l.reasm.slots.iter().all(|s| s.phase == Phase::Free),
+        "the overlap dropped the datagram"
+    );
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 9, 2, true, 0, &data[16..24])))
+    ));
+    assert!(l.held().is_none());
+    let mut l = ip();
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 0, true, 0, &data[..16])))
+    ));
+    assert!(done(
+        l.arrive(0, v4in(&frag4(6, 10, 1, true, 0, &data[8..16])))
+    ));
+    held(l.arrive(0, v4in(&frag4(6, 10, 2, false, 0, &data[16..]))));
     let (_, d) = transport(l.held());
-    assert_eq!((d.packet.len(), d.start), (52, 20));
-    assert_eq!(&d.packet[20..], &data[..], "the offset-zero copy came last");
+    assert_eq!(&d.packet[20..], &data[..]);
     l.release(0, None);
 }
 

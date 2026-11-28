@@ -8,7 +8,7 @@ use fictionet_proto_ip::icmp::{self, Echo, Family};
 use fictionet_proto_ip::ip::protocol;
 use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
 
-use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
+use crate::reasm::{HEAD, Key, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast6, lookup6};
 use crate::v4::slot_for;
 use crate::{Above, Host, Ip, Memory, Refused};
@@ -614,7 +614,7 @@ fn gather<'a, M: Memory>(
     // other refusal frees the slot and lets them start the packet again.
     // RFC 8200 section 4.5: the fragments agree on one end; RFC 3168
     // section 5.3: no CE with Not-ECT.
-    match ip.reasm.place(at, start, data, Overlaps::Refused) {
+    match ip.reasm.place(at, start, data) {
         Placed::In => {}
         Placed::Overlap => {
             ip.reasm.abandon(at);

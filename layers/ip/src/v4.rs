@@ -9,7 +9,7 @@ use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
 use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
-use crate::reasm::{Key, Overlaps, Phase, Placed, Reasm, Version, ecn_of};
+use crate::reasm::{Key, Phase, Placed, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
 use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
@@ -925,13 +925,23 @@ fn fragment<'a, M: Memory>(
         ip.reasm.free(at);
         return Arrival::Done;
     }
-    // No page free for it: dropped (a slot it opened goes with it).
-    if matches!(
-        ip.reasm.place(at, start, data, Overlaps::Allowed),
-        Placed::Full
-    ) {
-        ip.reasm.drop_if_empty(at);
-        return Arrival::Done;
+    // A fragment repeating held data is ignored; one overlapping it
+    // drops the datagram, as Linux since 4.19 (ip_frag_queue,
+    // IPFRAG_OVERLAP; RFC 5722's rule for IPv6). No page free for it: it is
+    // dropped (a slot it opened goes with it).
+    let repeated = (end > start) && ip.reasm.covered(at, start, end);
+    if !repeated {
+        match ip.reasm.place(at, start, data) {
+            Placed::In => {}
+            Placed::Overlap => {
+                ip.reasm.free(at);
+                return Arrival::Done;
+            }
+            Placed::Full => {
+                ip.reasm.drop_if_empty(at);
+                return Arrival::Done;
+            }
+        }
     }
     if (start == 0) && (ip.reasm.slots.as_ref()[at].head == 0) {
         ip.reasm.keep_headers(at, &p[..h.header_len]);

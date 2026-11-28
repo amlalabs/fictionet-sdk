@@ -181,20 +181,10 @@ pub const FREE: Slot = Slot {
 pub enum Placed {
     /// The data is in.
     In,
-    /// Some octet of it was already held, and overlaps are refused.
+    /// Some octet of it was already held.
     Overlap,
     /// It needs more pages than are free: dropped.
     Full,
-}
-
-/// Whether a fragment may cover octets already held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Overlaps {
-    /// IPv4: the later copy is kept (RFC 791 section 3.2, RFC 1122
-    /// section 3.3.2: "fragments may overlap").
-    Allowed,
-    /// IPv6: refused (RFC 8200 section 4.5, RFC 5722).
-    Refused,
 }
 
 /// The datagrams in reassembly, in the caller's memory: the slots, the
@@ -460,10 +450,10 @@ impl<M: Memory> Reassembly<M> {
     }
 
     /// Places `data`, a fragment's data at octet `start` of the datagram,
-    /// in slot `at`, and marks its blocks: unless `overlaps` refuses it
-    /// and some octet of it is held already, or it needs more pages than
-    /// are free.
-    pub fn place(&mut self, at: usize, start: usize, data: &[u8], overlaps: Overlaps) -> Placed {
+    /// in slot `at`, and marks its blocks: unless some octet of it is held
+    /// already (overlaps are refused, RFC 5722 for IPv6 and Linux's rule
+    /// for IPv4), or it needs more pages than are free.
+    pub fn place(&mut self, at: usize, start: usize, data: &[u8]) -> Placed {
         let end = start + data.len();
         if end == start {
             // An empty fragment holds no octet but still reaches its offset.
@@ -481,7 +471,7 @@ impl<M: Memory> Reassembly<M> {
             let page = self.page_of(at, index);
             if page == NO_PAGE {
                 need += 1;
-            } else if matches!(overlaps, Overlaps::Refused) {
+            } else {
                 let (from, to) = span(index, start, end);
                 let blocks = self.page_base(page as usize) + 4 + PAGE;
                 if any_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]) {
@@ -512,6 +502,28 @@ impl<M: Memory> Reassembly<M> {
             slot.reach = end;
         }
         Placed::In
+    }
+
+    /// Whether slot `at` holds every octet of `start..end` already.
+    #[must_use]
+    pub fn covered(&self, at: usize, start: usize, end: usize) -> bool {
+        if end <= start {
+            return true;
+        }
+        let mut index = start / PAGE;
+        while index <= (end - 1) / PAGE {
+            let page = self.page_of(at, index);
+            if page == NO_PAGE {
+                return false;
+            }
+            let (from, to) = span(index, start, end);
+            let blocks = self.page_base(page as usize) + 4 + PAGE;
+            if !all_marked(&self.memory.as_ref()[blocks + from / 8..blocks + to.div_ceil(8)]) {
+                return false;
+            }
+            index += 1;
+        }
+        true
     }
 
     /// Keeps `headers`, the headers of the fragment at offset zero, in
