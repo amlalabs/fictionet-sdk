@@ -651,7 +651,7 @@ theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
   have hncl6 : ({ c5 with incarnation.ack_owed := true } : conn.Conn Bf Rn).state ≠ .Closed := by
     change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h
   obtain ⟨_, hc'shape, -⟩ := htail hncl6
-  have hecn5 : c'.ecn = c5.ecn := by rw [hc'shape]; try rfl
+  have hecn5 : c'.ecn = c5.ecn := by rw [hc'shape]
   have hce0 : TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg false =
       TcpLayerTopDataGeneralGo.tailEcn c2 sg := by
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
@@ -799,7 +799,7 @@ theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
   obtain ⟨hcw', -, hrep', hbuf', -, htk, -, hends', -, -, -, -, -, -, -, -, -, hacc_owes⟩ :=
     peerFin_closeWait_dup_step (bts := bts) hRows hslot hmatch0 env offers hcw hrfin hseg hrst hsyn
       hack hfin hm hpass hgo hrun none
-  obtain ⟨hack', howes'⟩ := hacc_owes hverd
+  obtain ⟨hack', howes'⟩ := hacc_owes
   have hready : RowReadyOrDeferred c' := Or.inl howes'
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -1968,7 +1968,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
     obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ := adv_entry_row
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
-      hest hiu hgo hlift hadv hrange.2 env.cold hsum hent
+      (by rw [hest]; intro h; cases h) hiu hgo hlift hadv hrange.2 env.cold hsum hent
     have hneu : ∀ e ∈ (headEs t optRtt none : List (Entry Msg)), TcpLayerTopDataGeneralGoAdvCong.Neutral e :=
       fun e he => (headEs_quiet3 t optRtt none e he).1.neutral
     have hents : entries (procInc inc (Entry.received x m :: headEs t optRtt none)).log =
@@ -2125,7 +2125,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside ⟨hlo, Nat.le_trans hle env.una_le_max⟩
-  rw [if_neg (Nat.not_lt.mpr hle)] at una2
+  rw [ite_eq_right (Nat.not_lt.mpr hle)] at una2
   obtain ⟨cg, hframe, -, -, hnodup, -⟩ :=
     same_ack_quiet_cong (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong

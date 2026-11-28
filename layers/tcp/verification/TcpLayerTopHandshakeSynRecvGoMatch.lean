@@ -2439,7 +2439,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, same7⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run7.symm.trans run'))
-  obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, -, una2, max2, next2, mw2, -, now2,
+  obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, iss2, una2, max2, next2, mw2, -, now2,
     ends2, -, sum2, len2, -, idle2, -, -, -, ad2, -, -, pu2, -, -, -, -, -, -, -, -, -, -, ch2, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterAck⟩ := core
   dsimp only at afterAck
@@ -2680,7 +2680,15 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     rw [e_pa]; exact answer.1
   · intro w0 seen
     have e_pa : c'.probe_answered = c2.probe_answered := by rw [hc', shape6, hc5s]
-    rw [e_pa]; exact answer.2 (by rw [← e_send]; exact w0) seen
+    have hissu : c2.send.iss.val < c2.send.una.val := by
+      rw [iss2, una2]
+      have hadv' : opened.send.una < ack0 := advancing
+      simp only [hadv', ↓reduceIte]
+      have : c.send.iss.val ≤ c.send.una.val := issUna
+      have : c.send.una.val < ack0.val := advancing
+      change c.send.iss.val < ack0.val
+      omega
+    rw [e_pa]; exact answer.2 hissu (by rw [← e_send]; exact w0) seen
   · -- `heard` with idle off leaves the row as the ACK stage left it
     intro hoff
     have hoff2 : c2.idle = .Off := idle2.trans hoff
