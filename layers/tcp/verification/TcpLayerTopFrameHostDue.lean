@@ -301,7 +301,7 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
       rcases hdisj with hrd | hrt | hsat
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _)))
+      · exact Or.inr (Or.inr (hsat.clock_mono hclk))
   · intro i r0 inc0 b0 hact_i hpw hbuf
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.zwp_armed b0 hact_i hpw hbuf
@@ -311,11 +311,11 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
         · exact Or.inr (Or.inr (Or.inl hrt))
-        · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _))))
+        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono hclk)))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _)))
+        · exact Or.inr (Or.inr (hsat.clock_mono hclk))
   · intro i r0 inc0 hact_i hfin
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.fin_queued_progress hact_i hfin

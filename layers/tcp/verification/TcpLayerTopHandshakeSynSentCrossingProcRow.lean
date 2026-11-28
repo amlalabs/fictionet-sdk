@@ -210,8 +210,12 @@ theorem crossing_spec_sound {B E : Type}
     unfold arrive.Conn.arrive_syn_sent
     simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
       ↓reduceIte, hheard, lift, hirs, hnxt]
-    rw [TcpLayerArrive.syn_recovery_readback c1.incarnation.congestion.recovery,
-      bind_ok, uncurry_apply_pair]
+    have hbind : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α},
+        m = ok v → (do let x ← m; f x) = f v := fun h => by rw [h, bind_ok]
+    refine (hbind
+      (v := (c1.incarnation.congestion.recovery,
+        decide (c1.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
+    · cases c1.incarnation.congestion.recovery <;> rfl
     rw [hagree, bind_ok, TcpLayerArrive.crossing_recovery_readback, bind_ok]
     simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
     obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
