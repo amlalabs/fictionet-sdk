@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArrive
+import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowsInvPlusFolds
 import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopRowsInvPlusProc
@@ -397,7 +398,27 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hlog, lastTextSendAt_snoc_quiet _ tx more hq]
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           rw [hproto1, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
-      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid }
+      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid
+      deferred_origin := fun f =>
+        have od := old.deferred_origin f
+        { unheld_deferred := od.unheld_deferred
+          flight_no_handoff := od.flight_no_handoff
+          non_live_no_handoff := od.non_live_no_handoff
+          syn_prefix_sync := by
+            rw [hag, hlog]
+            intro pre hpre o ho
+            rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+            · exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
+                od.syn_prefix_sync pre hp o ho
+            · rw [hdef2] at ho
+              rw [show proj ((entries inc.log ++ [.received x m]) ++ [.sent tx more]) =
+                  (proj (entries inc.log) ++ [.received x]) ++ [.sent tx] by
+                rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, hproto1], hsnd2]
+              exact od.syn_prefix_sync _ (List.prefix_refl _) o ho
+          idle_probe_sync := fun h4 huna hdef o ho => by
+            rw [hag, hlog, hdef2] at ho
+            exact od.idle_probe_sync h4 huna hdef o ho }
+      una_since_far := old.una_since_far }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -492,6 +513,8 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       change ¬ TcpLayerTopRowReads.SynUnackedState row.state
       rw [hss]; rintro (e | e | e) <;> cases e))
     (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+    (fun _ => TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv)
+    (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
 
 /-- `RowRecords` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

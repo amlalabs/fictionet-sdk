@@ -3534,6 +3534,41 @@ theorem tsSync_snoc_open_take (a : Agreed) (p : List Event) {c c3 c4 : conn.Conn
     rw [hf2, hlr, ht] at this
     rw [h3now, h3at]; exact this
 
+/-- RFC 7323 section 4.3 on a processed segment outside the window (the
+zero-window allowance of RFC 9293 section 3.10.7.4: the ACK is processed,
+the segment is not taken). `note_timestamp` does not run, and the log's R3
+does not record: TS.Recent and its record time stay, Last.ACK.sent stays,
+so the row `c3` with `c`'s timestamp fields and clock still matches the new
+timestamp state. -/
+theorem tsSync_snoc_open_untaken (a : Agreed) (p : List Event) {c c3 : conn.Conn B E}
+    {x : Rx} {tc : TsConn}
+    (hps : (peerSyn p).isSome = true) (hpaws : a.pawsEnabled = true)
+    (hon : rxTsOn c = true) (hts_now : tsOkNow a p = true)
+    (htc : tsState a p = some tc) (hsync : TsSync c tc)
+    (hrst : x.seg.header.flags.rst = false)
+    (hinv : x.d.invalidate = rxInv c x.seg) (hinw : x.d.inWindow = rxInWin c x.seg)
+    (hout : rxInWin c x.seg = false) (hmiss : rxMissing c x.seg = false)
+    (ht : x.t = c.now.val)
+    (h3rec : c3.ts_recent = c.ts_recent) (h3las : c3.last_ack_sent = c.last_ack_sent)
+    (h3at : c3.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at) (h3now : c3.now = c.now) :
+    ∃ tc', tsState a (p ++ [.received x]) = some tc' ∧ TsSync c3 tc' := by
+  obtain ⟨hr, hl, hlr, hv⟩ := hsync
+  have hne : x.seg.tsValues ≠ [] := by
+    intro h0; simp [rxMissing, hon, hrst, h0] at hmiss
+  have hinv' : x.d.invalidate = decide (tsIdleLimitMs < x.t - tc.lastRecordMs) := by
+    rw [hinv, ht, hlr]; simp [rxInv, rxIdle, hon, hrst, hne]
+  have hvalid_imp : tc.st.tsRecentValid = false → tsIdleLimitMs < x.t - tc.lastRecordMs := by
+    intro h0; rw [ht, hlr]; exact hv h0
+  obtain ⟨-, tc', htc', hlas', -, -, hrec_f⟩ :=
+    TcpLayerTopDataProcRecvOk.rxEffect_and_tsState_snoc_sync_tsOn a p x tc hps hpaws hts_now htc
+      hrst hvalid_imp hinv'
+  obtain ⟨hf1, hf2, hf3⟩ := hrec_f (by rw [hinw, hout]; cases x.d.tsVal <;> simp)
+  refine ⟨tc', htc', by rw [hf1, hr, h3rec], by rw [hlas', hl, h3las], by rw [hf2, hlr, h3at], ?_⟩
+  intro h0
+  have := hf3 h0
+  rw [hf2, hlr, ht] at this
+  rw [h3now, h3at]; exact this
+
 end SliceTs
 
 section SliceTsSync

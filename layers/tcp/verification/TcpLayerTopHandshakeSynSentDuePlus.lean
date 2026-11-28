@@ -225,7 +225,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-      rfl rfl rfl rfl id rfl rfl
+      rfl rfl rfl rfl id rfl rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -233,7 +233,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-        rfl rfl rfl rfl id rfl rfl
+        rfl rfl rfl rfl id rfl rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
@@ -291,7 +291,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } }) :
     row1.send_cold.path_mss = row.send_cold.path_mss ∧
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
-      row1.incarnation.last_send = row.incarnation.last_send := by
+      row1.incarnation.last_send = row.incarnation.last_send ∧
+      row1.retrans.first_handoff = row.retrans.first_handoff := by
   have ⟨_, hwk, noIdle, hrt, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
   have hft : HasFourTuple row.state := by
@@ -334,7 +335,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     dsimp only at advice <;>
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
-    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2⟩
+    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2,
+      congrArg (·.first_handoff) f7⟩
 
 /-- On a `SYN-SENT` row (`row.state = .SynSent`, `row.send.iss < row.send.max`),
 `established inc.agreed inc.proto = false` and `ectEver inc.proto = false`, so
@@ -405,13 +407,13 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hss]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, hack_s, hpers_s, hwt, hrow1,
-    hkarn_false, _, _, _, huna_since, hprobe_since, _, hack_timer, _, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, hprobe_since, _, hack_timer, _, _, _, _,
     hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   obtain ⟨_, _, hproto_eq⟩ :=
     synSent_backoff_proto_eq matched old.2.1 hss hsent row1.congestion clk
@@ -470,6 +472,17 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
       (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
+      (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
+        (by rw [huna, hsmax]; exact houtstanding)
+        (by rw [hfirst_handoff]; exact o.flight_no_handoff houtstanding)
+        (by
+          rw [hagreed, hlog_cons, show entries inc.log ++ .timerExpired clk.val :: esRest =
+            (entries inc.log ++ [.timerExpired clk.val]) ++ esRest by simp]
+          exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
+            (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
+      (fun u => u.of_armed hft (Or.inl houtstanding)
+        (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+        huna_since)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -562,7 +575,10 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSs]; rintro (h | h | h) <;> cases h)
         seat_reads := TcpLayerTopRowReads.seatReads_of_sent (fun heq => by
           rw [hsmax, hiss, ← hunaEqIss] at heq
-          exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim) }
+          exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

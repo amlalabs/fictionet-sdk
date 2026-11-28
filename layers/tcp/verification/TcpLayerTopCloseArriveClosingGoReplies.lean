@@ -510,12 +510,15 @@ theorem ackedStreamOffset_eq_of_finSent
 /-- **`urgent_sync` of the processed CLOSING or LAST-ACK row**, our FIN queued
 or sent and not acknowledged (RFC 9293 section 3.7.5: the urgent pointer
 stays until the ACK reaches it). The old log's acknowledged stream offset is
-SND.UNA - ISS - 1 (`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`,
-`ackedStreamOffset_eq_of_finSent`). An advancing ACK clears the urgent flag
-exactly when it reaches SND.UP (`AdvanceUnaTimers`, through
-`TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync_of_offset`); an ACK
-that acknowledges nothing new keeps SND.UP, its flag and the acknowledged
-offset. `hiu`: our SYN is acknowledged. -/
+SND.UNA - ISS - 1 once our SYN is acknowledged
+(`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`,
+`ackedStreamOffset_eq_of_finSent`) and 0 while SND.UNA = ISS
+(`TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false`). An advancing
+ACK clears the urgent flag exactly when it reaches SND.UP (`AdvanceUnaTimers`,
+through `TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync_of_offset`,
+the ACK of our SYN included: the log with the receive appended has it
+acknowledged, `close_go_snd_sync_syn`); an ACK that acknowledges nothing new
+keeps SND.UP, its flag and the acknowledged offset. -/
 theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
@@ -537,7 +540,7 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hiu : c.send.iss.val < c.send.una.val)
+    (hiss_max : c.send.iss.val < c.send.max.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -551,36 +554,63 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     hsyn hack hverd hgo hrun hnotw
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hnss : c.state ≠ .SynSent := by
+    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   -- the old log's acknowledged stream offset
-  have hts : textStart c = c.send.una.val := by unfold textStart; omega
   have hold_off : ackedStreamOffset inc.agreed inc.proto = c.send.una.val - (c.send.iss.val + 1) := by
-    cases hf : c.send.fin with
-    | Sent at' =>
-      obtain ⟨hua, hmx⟩ := hfin_flight at' hf
-      exact ackedStreamOffset_eq_of_finSent lwB lwE htr hm hft hf hiu hua ((hfinpos at' hf).1 hua)
-        hmx env.flight_le
-    | None =>
-      have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)
-        env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
-      rwa [hts] at h
-    | Queued =>
-      have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inr hf)
-        env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
-      rwa [hts] at h
-  -- SND.UNA of the log with the receive appended
+    by_cases hiu : c.send.iss.val < c.send.una.val
+    · have hts : textStart c = c.send.una.val := by unfold textStart; omega
+      cases hf : c.send.fin with
+      | Sent at' =>
+        obtain ⟨hua, hmx⟩ := hfin_flight at' hf
+        exact ackedStreamOffset_eq_of_finSent lwB lwE htr hm hft hf hiu hua ((hfinpos at' hf).1 hua)
+          hmx env.flight_le
+      | None =>
+        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)
+          env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
+        rwa [hts] at h
+      | Queued =>
+        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inr hf)
+          env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
+        rwa [hts] at h
+    · have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by
+        obtain ⟨-, -, -, hsa', -⟩ := hm.snd_sync hft hiss_max
+        rw [hsa']
+        exact decide_eq_false hiu
+      have h0 := TcpLayerTopDataSend.ackedStreamOffset_zero_of_synAcked_false (entries inc.log)
+        htr.1 htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hsa0
+      change ackedStreamOffset inc.agreed inc.proto = 0 at h0
+      rw [h0]
+      omega
+  -- SND.UNA and the SYN latch of the log with the receive appended
   have hes0 : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => by cases h
-  have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) :=
-    TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst hrfin hiu
-      hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
-  have hnew := (hsnd1 hft' (by
+  have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
+    by_cases hiu : c.send.iss.val < c.send.una.val
+    · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
+        hrfin (Or.inl hiu) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
+    · have hui : c.send.una = c.send.iss :=
+        UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
+      by_cases hadv' : c.send.una.val < c'.send.una.val
+      · exact TcpLayerTopCloseArriveClosingGoMatch.close_go_snd_sync_syn lwB lwE env hm hst hrfin
+          hui hiss_max hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0 hadv'
+      · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
+          hrfin (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
+            TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
+              htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
+          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes0
+  have hsnew := hsnd1 hft' (by
     have := congrArg UScalar.val k.iss
     have := congrArg UScalar.val k.max
     have := k.una_ge
     have := env.una_le_max
-    omega)).2.1
-  rw [show (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] by
-      rw [proto_procInc inc x m []]; exact List.append_nil _] at hnew
+    omega)
+  have hproto1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
+    rw [proto_procInc inc x m []]; exact List.append_nil _
+  have hnew := hsnew.2.1
+  have hsaNew := hsnew.2.2.2.1
+  rw [hproto1] at hnew hsaNew
   change (sndState inc.agreed (inc.proto ++ [.received x])).una = _ at hnew
+  change (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = _ at hsaNew
   -- the ACK stage
   obtain ⟨-, -, -, hshape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
@@ -642,8 +672,16 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
          else c.send_cold.urgent_active) := by
       rw [hcold', hcold]
       exact (r_adv hadv).1.2.2.2.2.2
+    have hsa : c.send.iss.val < c.send.una.val ∨
+        (c.send.una = c.send.iss ∧
+          (sndState inc.agreed (inc.proto ++ [.received x])).synAcked = true) := by
+      by_cases hiu : c.send.iss.val < c.send.una.val
+      · exact Or.inl hiu
+      · refine Or.inr ⟨UScalar.eq_of_val_eq (by have := env.iss_le_una; omega), ?_⟩
+        rw [hsaNew, k.iss, hua]
+        exact decide_eq_true (by have := env.iss_le_una; omega)
     exact TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync_of_offset hm hft hold_off
-      env.una_le_max env.flight_le hiu hadv hrange.2 hnew hes k.iss k_urg k_uact
+      env.una_le_max env.flight_le hsa hadv hrange.2 hnew hes k.iss k_urg k_uact
   · have hua : c'.send.una = c.send.una := by rw [hune]; simp [hadv]
     have k_uact : c'.send_cold.urgent_active = c.send_cold.urgent_active := by
       rw [hcold', hcold]
@@ -787,7 +825,7 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           (procInc inc [Entry.received x m]) := by
         by_cases hsa : c.send.iss.val < c.send.una.val
         · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := [])
-            (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hsa hshift hseg hrst hsyn hack
+            (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin (Or.inl hsa) hshift hseg hrst hsyn hack
             hverd hxa hact hgo hrun hnotw hes0
         · have hui : c.send.una = c.send.iss :=
             UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)

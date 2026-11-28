@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentAgreedCongFns
 import TcpLayerTopHandshakeSynSentAgreedUserTimers
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the new row's records
 
@@ -322,10 +323,34 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       dsimp only
       rw [hunaS, TcpLayerTopHandshakePreEstRxTrace.lt32_self_false]
       simp
+    have origin : TcpLayerTopRowRecovery.DeferredOriginRowInv after
+        (synAckInc inc a' x m rtt cg urg) := by
+      have hfh : after.retrans.first_handoff = .None := by
+        show after.incarnation.retrans.first_handoff = _
+        rw [h.retrans]
+        exact handoffNone
+      refine
+        { unheld_deferred := fun _ _ _ _ hr _ => absurd h.retransmit hr
+          flight_no_handoff := fun _ => hfh
+          non_live_no_handoff := fun _ => hfh
+          syn_prefix_sync := ?_
+          idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE']
+      refine TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet a' _ _ tailQ ?_
+      refine TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received a' _ x m ?_
+      intro pre hpre o ho
+      have hnp' : NoProc (proj pre) :=
+        TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefix hnpE
+          (by obtain ⟨r, hr⟩ := hpre; exact ⟨r, hr⟩)
+      rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc inc.agreed a' hnp']
+        at ho
+      rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a' _ hnp']
+      exact (oldRec.deferred_origin fourC).syn_prefix_sync pre hpre o ho
     refine
       { newreno_sync := ?_, limited_sync := ?_, retrans_origin_sync := ?_, rto_sync := ?_,
         handoff_sync := ?_, syn_resent_timeout := ?_, karn_before := ?_, rto_est_sync := ?_,
-        last_send_sync := ?_, karn_after := ?_ }
+        last_send_sync := ?_, karn_after := ?_, deferred_origin := fun _ => origin,
+        una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed h.retransmit }
     · intro _ _
       refine ⟨fun e he => ?_, fun he => ?_⟩
       · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hendNew] at he
@@ -447,7 +472,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rw [hstA]; rintro (e | e | e) <;> cases e)
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
-          ⟨(by rw [hstA]; intro e; cases e), notSR⟩ }
+          ⟨(by rw [hstA]; intro e; cases e), notSR⟩
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm) }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings

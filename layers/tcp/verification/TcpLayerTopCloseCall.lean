@@ -632,6 +632,55 @@ private theorem finQueued_facts {st st' : conn.State}
 section
 variable {Bf Rn : Type}
 
+/-- **The deferred first-handoff record over a live CLOSE.** The call moves no
+send position, hand-off mark, probe clock or timer, and the log gains a call that
+moves neither the deferred origin nor `synAcked`. -/
+private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} (h : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc)
+    (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
+    (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (smax : row'.send.max = row.send.max) (window : row'.send.window = row.send.window)
+    (retrans : row'.retrans = row.retrans)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowRecovery.DeferredOriginRowInv row' inc' := by
+  obtain ⟨four0, _, _, _, _, _⟩ := finQueued_facts sync state
+  have live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait := by
+    rcases sync with hs | hs | hs <;> rw [hs] <;> exact ⟨nofun, nofun, nofun⟩
+  refine
+    { unheld_deferred := fun _ _ _ idle armed hold0 => ?_
+      flight_no_handoff := fun hfl => ?_
+      non_live_no_handoff := fun hnl => ?_
+      syn_prefix_sync := ?_
+      idle_probe_sync := fun _ idle held o ho => ?_ }
+  · rw [una, smax] at idle
+    rw [retransmit] at armed
+    rw [hold] at hold0
+    rw [retrans]
+    exact h.unheld_deferred live.1 live.2.1 live.2.2 idle armed hold0
+  · rw [una, smax] at hfl
+    rw [retrans]
+    exact h.flight_no_handoff hfl
+  · exfalso
+    rw [state] at hnl
+    rcases sync with hs | hs | hs <;> rw [hs] at hnl <;>
+      simp [TcpLayerTopCloseSpec.finQueuedState] at hnl
+  · rw [agreed, log]
+    intro pre hpre o ho
+    rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+    · exact h.syn_prefix_sync pre hp o ho
+    · rw [deferredRtoOrigin_snoc_close] at ho
+      rw [proj_snoc_close_user, sndState_snoc_closeRequested]
+      exact h.syn_prefix_sync _ (List.prefix_refl _) o ho
+  · rw [agreed, log, deferredRtoOrigin_snoc_close] at ho
+    rw [una, smax] at idle
+    rw [retrans] at held
+    rw [una, iss, window, retrans, retransmit]
+    exact h.idle_probe_sync four0 idle held o ho
+
 /-- **The recovery records over a live CLOSE.** -/
 private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
     (h : TcpLayerTopRowRecovery.RowRecovery row inc)
@@ -643,6 +692,9 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
     (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
     (agreedRow : row'.agreed = row.agreed) (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (window : row'.send.window = row.send.window)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
@@ -651,7 +703,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -691,6 +743,9 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
       (by rw [log, lastTextSendAt_snoc_close])
   · exact TcpLayerTopRowRecovery.karnAfter_snoc h.karn_after four (by rw [agreedRow]) karn
       una smax agreed log (fun _ _ hs => by cases hs)
+  · exact fun _ => deferredOrigin_snoc_close (h.deferred_origin four0) sync state iss una smax
+      window retrans retransmit hold agreed log
+  · exact h.una_since_far.of_same four una smax (by rw [retrans]) (by rw [retrans]) retransmit
 
 /-- **The row reads over a live CLOSE.** ESTABLISHED becomes FIN-WAIT-1; every read is
 gated on a four-tuple, TIME-WAIT, SYN-SENT or SYN-RECEIVED, and the queued state stays
@@ -719,14 +774,16 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
     (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
-    (isnEq : row'.isn = row.isn) :
+    (isnEq : row'.isn = row.isn)
+    (rtTimer : row'.timers.retransmit = row.timers.retransmit)
+    (rto : row'.rtt.rto = row.rtt.rto) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩
+    ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -851,6 +908,13 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+  · exact TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (fun h => by
+      rw [state] at h
+      rcases sync with s | s | s <;> rw [s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h)
+  · intro _ hold lt
+    rw [ecn] at hold
+    rw [una, smax] at lt
+    exact TcpLayerTopRowReads.rtoDisj_of_same rtTimer rto clock (old.rto_armed four0 hold lt)
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -885,17 +949,20 @@ private theorem rowRecords_snoc_close
     (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
     (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
     (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (window : row'.send.window = row.send.window)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
-    (isnEq : row'.isn = row.isn) :
+    (isnEq : row'.isn = row.isn)
+    (rtTimer : row'.timers.retransmit = row.timers.retransmit) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
-      (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
+      (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
-      lastAck offer tsBytes tsBytesAt estUna isnEq
+      lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt])
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -2294,10 +2361,11 @@ private theorem call_close_sync
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_ack) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; rfl) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto)
         (fun hest hui => by
           rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
             e | e | e | e <;> rw [hest] at e <;> cases e)
-        (by rw [hr1_eq']))
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_rto))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
