@@ -613,8 +613,13 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       fin_ack_owed := finAckOwed_of_tw stay.state
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
+=======
+      syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
+      synack_head := synackHead_of_tw (hst_eq.trans htw) }
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1297,8 +1302,13 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       fin_ack_owed := finAckOwed_of_tw (hst_eq.trans htw)
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
+=======
+      syn_unseen := synUnseen_of_tw (hst_eq.trans htw)
+      synack_head := synackHead_of_tw (hst_eq.trans htw) }
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1757,8 +1767,16 @@ theorem rowReads_tw_reopen
       fin_ack_owed := finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
+=======
+      syn_unseen := synUnseen_of_probe_false facts.probe_seen
+      synack_head := synackHead_of_head (by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+        rw [hproto]
+        exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2277,8 +2295,13 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       fin_ack_owed := finAckOwed_of_tw htw
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
+=======
+      syn_unseen := synUnseen_of_tw htw
+      synack_head := synackHead_of_tw htw }
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside

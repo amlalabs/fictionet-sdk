@@ -3950,8 +3950,14 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
             (by rw [hframe.recv]) (by rw [hframe.timers]) (fun owed => by rw [hframe.eq]; exact owed))
           (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hframe.state]; exact noSr))
           (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hframe.state]; exact noSr))
+<<<<<<< HEAD
           (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hframe.state]; exact noSr))
           (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hframe.state]; exact noSr)),
+=======
+          (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u hframe.state (by rw [hframe.send])
+            (by rw [hframe.send]) (by rw [hframe.retrans]))
+          (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hagr' hproto'),
+>>>>>>> rebuild/claude-tcp-16-close-go
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed])

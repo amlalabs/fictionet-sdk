@@ -899,7 +899,8 @@ private theorem peerFinSeq_snoc_received_at_gap (a : Agreed) (p : List Event) (x
       unfold receiveArrival
       simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
         pending, noFin, Bool.false_and, nothing, List.append_nil]
-      let next := if established a (p ++ [.received x]) then
+      let next := if (established a (p ++ [.received x]) ||
+          ((peerSyn p).isSome && (ourFinSeq p).isSome)) then
         consumePositions queue.length rs.next queue else rs.next
       change some ({
         next := next, queued := queue.filter (le32 next), fin := rs.fin,

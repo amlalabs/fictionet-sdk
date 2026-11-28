@@ -243,7 +243,8 @@ private theorem receiveState_finInv {Secret : Type}
               else old.fin
             set qs := (old.queued ++ added).filter fun y =>
               le32 old.next y && (match fin with | none => true | some f => le32 y f)
-            set ready := established a (p.take n ++ [.received r])
+            set ready := established a (p.take n ++ [.received r]) ||
+              ((peerSyn (p.take n)).isSome && (ourFinSeq (p.take n)).isSome)
             set nxt := if ready then consumePositions qs.length old.next qs else old.next
             have hfin_le : ∀ f, fin = some f → le32 old.next f = true := by
               intro f hf
@@ -1413,7 +1414,8 @@ theorem endpoint_reopen_new {Secret M : Type}
   have hy_tk : y.taken = true := by unfold Rx.taken; simp [hy_verd, hy_proc]
   have hrcv : receiveState aNew [.received y] =
       some { next := y.seg.header.seq + 1, queued := [], fin := none, finDone := false } := by
-    simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, hy_tk, hy_fin, hest, hy_q]
+    simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, hy_tk, hy_fin, hest, hy_q,
+      ourFinSeq, txs]
   have hValid : ValidTraceUntimed cfgOf secret net tolPpm aNew [.received y] := by
     refine ⟨?_, hMms1, hMms2, ?_, hPl1, hPl2, ?_, ?_, ?_, ?_, ?_⟩
     · unfold ConnectionPortsOk; simp
