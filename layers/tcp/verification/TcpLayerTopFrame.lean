@@ -452,7 +452,7 @@ def Fld.all : List Fld :=
     .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
-    .syn_recv_crossing_offer]
+    .syn_recv_crossing_offer, .syn_recv_awaited_no_synack]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -462,7 +462,7 @@ def Fld.offIn : Fld → conn.State → Bool
   | .listen_sync, s => match s with | .Listen => false | _ => true
   | .syn_sent_syns, s => match s with | .SynSent => false | _ => true
   | .syn_recv_passive, s | .syn_recv_reopened, s | .syn_recv_not_resumed, s
-  | .syn_recv_listen_carried, s | .syn_recv_crossing_offer, s =>
+  | .syn_recv_listen_carried, s | .syn_recv_crossing_offer, s | .syn_recv_awaited_no_synack, s =>
     match s with | .SynReceived => false | _ => true
   | .fin_in_closing, s => match s with
     | .FinWait1 | .FinWait2 | .Closing | .LastAck | .TimeWait => false

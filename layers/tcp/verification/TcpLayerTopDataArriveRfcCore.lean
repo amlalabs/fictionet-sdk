@@ -1203,6 +1203,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         (by rw [hscold])
         (by unfold TcpLayerUser.connSynTimestampOffer; rw [hscold, hoffer_ts])
         (by rw [hproto_eq, ourSyns_snoc_received])
+      syn_recv_awaited_no_synack := TcpLayerTopInv.synRecvAwaitedNoSynack_of_same
+        hm.syn_recv_awaited_no_synack hstate (by rw [hscold])
+        (by rw [hproto_eq, peerSyns_snoc_nonProcess _ _ hne hnc])
       path_room := fun e he t n hpm => by
         rw [hproto_eq, List.mem_append, List.mem_singleton] at he
         rcases he with he | rfl

@@ -2431,6 +2431,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     { hrm with
       crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
+      syn_recv_awaited_no_synack := by rw [hinc'_proto]; exact hrm.syn_recv_awaited_no_synack
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
         rw [hinc'_ent]

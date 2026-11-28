@@ -720,6 +720,17 @@ theorem crossing_syn_recv_crossing_offer (hm : RowMatchesInc lwB lwE l nm row in
     cases h'
   · exact List.any_eq_true.mpr ⟨s, hs, by rw [hts, hoff]⟩
 
+/-- `syn_recv_awaited_no_synack` for the SYN-RECEIVED row of a crossing `<SYN>`: the
+SYN-SENT log processed nothing, so the crossing `<SYN>`, which carries no ACK, is the
+only SYN of the peer the log counts (RFC 9293 section 3.10.7.3, SYN-SENT fourth check). -/
+theorem crossing_syn_recv_awaited_no_synack (hnp : NoProc inc.proto) (hact : x.d.action = .process)
+    (hsyn : x.seg.isSyn = true) (hackf : x.seg.header.flags.ack = false) :
+    Fld.syn_recv_awaited_no_synack.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+  simp only [Fld.holds, crossingInc_proto]
+  intro _ _
+  rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
+  simp [Segment.isSynAck, hackf]
+
 /-- The fields `crossingNeeds` lists, for the SYN-RECEIVED row of a bare
 crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
@@ -808,7 +819,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -856,6 +867,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_rx_urgent_floor hup0 (by omega)
   · exact crossing_crossing_offers hm hst hnp hinit hact hstamps
   · exact crossing_syn_recv_crossing_offer hm hst hoffer
+  · exact crossing_syn_recv_awaited_no_synack hnp hact hsyn hackf
 
 end
 
@@ -899,4 +911,5 @@ end TcpLayerTopHandshakeSynSentCrossingFields
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_agreed_sync
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_crossing_offers
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_recv_crossing_offer
+#print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_recv_awaited_no_synack
 #print axioms TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest

@@ -1639,6 +1639,12 @@ structure RowMatchesInc {Bf Rn : Type}
     TcpProtoSpec.passiveOpen inc.proto = false →
     (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
       TcpLayerUser.connSynTimestampOffer row
+  /-- A SYN-RECEIVED row still awaiting the SYN,ACK that crosses its SYN has counted
+  no SYN,ACK of the peer (RFC 9293 section 3.5, figure 8; RFC 7323 section 3.2): only
+  the bare-SYN crossing of SYN-SENT marks the row `Awaited`, and every arrival that
+  counts a crossing SYN,ACK leaves `Awaited` (`crossing_syn_ack`). -/
+  syn_recv_awaited_no_synack : row.state = .SynReceived → row.send_cold.crossing = .Awaited →
+    (TcpProtoSpec.peerSyns inc.proto).any (·.isSynAck) = false
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}
@@ -1705,6 +1711,22 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [ours] at hpo
   rw [ours, offer]
   exact old hsr hcr hpo
+
+/-- `syn_recv_awaited_no_synack` for a row with the same state and crossing marker
+against a log with the same peer SYNs. -/
+theorem synRecvAwaitedNoSynack_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {p p' : List TcpProtoSpec.Event}
+    (old : row.state = .SynReceived → row.send_cold.crossing = .Awaited →
+      (TcpProtoSpec.peerSyns p).any (·.isSynAck) = false)
+    (state : row'.state = row.state) (crossing : row'.send_cold.crossing = row.send_cold.crossing)
+    (peers : TcpProtoSpec.peerSyns p' = TcpProtoSpec.peerSyns p) :
+    row'.state = .SynReceived → row'.send_cold.crossing = .Awaited →
+      (TcpProtoSpec.peerSyns p').any (·.isSynAck) = false := by
+  intro hsr hcr
+  rw [state] at hsr
+  rw [crossing] at hcr
+  rw [peers]
+  exact old hsr hcr
 
 /-- In the SYN-RECEIVED of a simultaneous open whose options are not settled, an
 offer that is on was carried by one of our SYNs: the case `crossing_syn_ack` turns
