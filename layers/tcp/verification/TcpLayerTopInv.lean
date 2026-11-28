@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import RfcFormTcpHeldReadings
 import TcpProtoSpec.WireRoundTrip
 import TcpLayerSackInv
 import TcpLayerSegmentFin
@@ -2562,6 +2563,121 @@ theorem NoWireClose.call {event : CallsEv Msg}
   all_goals simp [NoWireClose, toHostLog]
   all_goals aesop
 
+/-- No record event of the log is an accepted active OPEN that names its
+connection (an `opens` tag). -/
+def NoActiveOpen (log : List (HostEv Msg)) : Prop :=
+  ∀ nm (tag : Tagged Msg) t la b r op, HostEv.conn nm tag ∈ log →
+    tag.ev = .entry (.user t (.openActive la b r)) → tag.opens = some op → False
+
+theorem NoActiveOpen.nil : NoActiveOpen [] := by
+  intro _ _ _ _ _ _ _ member
+  cases member
+
+theorem NoActiveOpen.append {l r : List (HostEv Msg)}
+    (left : NoActiveOpen l) (right : NoActiveOpen r) : NoActiveOpen (l ++ r) := by
+  intro nm tag t la b rc op member
+  rcases List.mem_append.mp member with inLeft | inRight
+  · exact left nm tag t la b rc op inLeft
+  · exact right nm tag t la b rc op inRight
+
+theorem NoActiveOpen.conn {nm : Nat} {tag : Tagged Msg}
+    (other : ∀ t la b r, tag.ev ≠ .entry (.user t (.openActive la b r))) :
+    NoActiveOpen [.conn nm tag] := by
+  intro _ tag' t la b r _ member call _
+  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+  rw [same] at call
+  exact other t la b r call
+
+theorem NoActiveOpen.nonConn {event : HostEv Msg}
+    (other : ∀ nm tag, event ≠ .conn nm tag) : NoActiveOpen [event] := by
+  intro nm tag _ _ _ _ _ member
+  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
+
+theorem NoActiveOpen.taggedList {nm : Nat} {tags : List (Tagged Msg)}
+    (safe : ∀ tag ∈ tags, ∀ t la b r, tag.ev ≠ .entry (.user t (.openActive la b r))) :
+    NoActiveOpen (tags.map (HostEv.conn nm)) := by
+  intro _ tag t la b r _ member call _
+  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
+  rw [← (HostEv.conn.inj equal).2] at call
+  exact safe event present t la b r call
+
+theorem NoActiveOpen.appendCalls {l es : List (CallsEv Msg)}
+    (before : NoActiveOpen (toHostLog l)) (added : NoActiveOpen (toHostLog es)) :
+    NoActiveOpen (toHostLog (l ++ es)) := by
+  rw [toHostLog_append]
+  exact before.append added
+
+theorem NoActiveOpen.call {event : CallsEv Msg}
+    (safe : ∀ nm (tag : Tagged Msg) t la b r, event = .host (.conn nm tag) →
+      tag.ev ≠ .entry (.user t (.openActive la b r))) : NoActiveOpen (toHostLog [event]) := by
+  cases event
+  case host native =>
+    intro nm tag t la b r _ member call _
+    exact safe nm tag t la b r (congrArg CallsEv.host (List.mem_singleton.mp member).symm) call
+  all_goals simp [NoActiveOpen, toHostLog]
+  all_goals aesop
+
+theorem NoActiveOpen.notOpen {nm : Nat} {xs : List (Tagged Msg)}
+    (notOpen : ∀ x ∈ xs, x.ev.isOpen = false) : NoActiveOpen (xs.map (HostEv.conn nm)) :=
+  NoActiveOpen.taggedList fun tag member t la b r call => by
+    have closed := notOpen tag member
+    simp [call, Ev.isOpen] at closed
+
+/-- Every accepted active OPEN that names its connection is the first event
+of its record: a native active OPEN takes a fresh connection name (the
+slot's generation is bumped). -/
+def OpenFirstLog (log : List (HostEv Msg)) : Prop :=
+  ∀ nm, Uniq.OpenFirst (subLog nm log)
+
+theorem OpenFirstLog.nil : OpenFirstLog [] := by
+  intro _ _ _ _ _ _ _ _ get
+  simp [subLog] at get
+
+theorem OpenFirstLog.append {l r : List (HostEv Msg)}
+    (before : OpenFirstLog l) (added : NoActiveOpen r) : OpenFirstLog (l ++ r) := by
+  intro nm k x t la b rc op get call opens
+  rw [Uniq.subLog_append] at get
+  rcases Nat.lt_or_ge k (subLog nm l).length with early | late
+  · rw [List.getElem?_append_left early] at get
+    exact before nm k x t la b rc op get call opens
+  · rw [List.getElem?_append_right late] at get
+    exact (added nm x t la b rc op (Uniq.mem_subLog (List.mem_of_getElem? get)) call opens).elim
+
+theorem OpenFirstLog.appendCalls {l es : List (CallsEv Msg)}
+    (before : OpenFirstLog (toHostLog l)) (added : NoActiveOpen (toHostLog es)) :
+    OpenFirstLog (toHostLog (l ++ es)) := by
+  rw [toHostLog_append]
+  exact before.append added
+
+private theorem subLog_nil_of_not_mem_names {nm : Nat} :
+    ∀ {l : List (HostEv Msg)}, nm ∉ names l → subLog nm l = []
+  | [], _ => rfl
+  | .conn n _ :: rest, fresh => by
+    have ne : n ≠ nm := fun same => fresh (by simp [names, same])
+    have rest_fresh : nm ∉ names rest := fun inRest => fresh (by simp [names, inRest])
+    simp [subLog, ne, subLog_nil_of_not_mem_names rest_fresh]
+  | .closed .. :: rest, fresh | .listen .. :: rest, fresh | .ignored .. :: rest, fresh
+  | .discarded .. :: rest, fresh | .refused .. :: rest, fresh => by
+    simp only [names] at fresh
+    simp [subLog, subLog_nil_of_not_mem_names fresh]
+
+/-- A record event under a name the log has not used is its record's first
+event, whatever it is. -/
+theorem OpenFirstLog.fresh {l : List (HostEv Msg)} {nm : Nat} {tag : Tagged Msg}
+    (before : OpenFirstLog l) (fresh : nm ∉ names l) : OpenFirstLog (l ++ [.conn nm tag]) := by
+  intro n k x t la b rc op get call opens
+  by_cases same : nm = n
+  · subst same
+    rw [Uniq.subLog_append, subLog_nil_of_not_mem_names fresh] at get
+    simp only [subLog, ↓reduceIte, List.nil_append] at get
+    cases k with
+    | zero => rfl
+    | succ k => simp at get
+  · rw [Uniq.subLog_append] at get
+    have none : subLog n [HostEv.conn nm tag] = [] := by simp [subLog, same]
+    rw [none, List.append_nil] at get
+    exact before n k x t la b rc op get call opens
+
 /-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -2576,6 +2692,7 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
   no_wire_close : NoWireClose (toHostLog l)
+  open_first : OpenFirstLog (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)

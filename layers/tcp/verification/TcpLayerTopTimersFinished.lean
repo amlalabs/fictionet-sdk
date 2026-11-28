@@ -1464,7 +1464,8 @@ theorem prepare_quiet_and_time_wait_due
       clock_inv := { kept.clock_inv with }
       host_queue := { kept.host_queue with }
       witness := ⟨cs, reads, { finalRows with }, { notBefore with }, { due with }⟩
-      no_wire_close := kept.no_wire_close }
+      no_wire_close := kept.no_wire_close
+      open_first := kept.open_first }
   exact ⟨after, es, run, finalKept, timed, onTime⟩
 
 #print axioms prepare_quiet_and_time_wait_due

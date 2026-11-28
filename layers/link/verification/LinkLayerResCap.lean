@@ -1634,6 +1634,32 @@ private theorem advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64} {t
       | false => simp only [Bool.false_eq_true, ↓reduceIte] at h; exact hna r sol ov _ h
   · rw [ite_eq_right hlt] at h; exact hna r sol ov _ h
 
+private theorem reclaim_unready_owed_fields {s s' : ArrayLink} {now : U64} {admitted : Bool}
+    (h : discovery.Link.reclaim_unready_owed Mem s now = ok (admitted, s')) :
+    s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
+  unfold discovery.Link.reclaim_unready_owed at h
+  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
+  by_cases hlt : s.owed_len < sl.len
+  · rw [ite_eq_left hlt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+  · rw [ite_eq_right hlt] at h
+    obtain ⟨i1, -, h⟩ := result_bind_eq_ok h
+    by_cases h1 : i1 < s.owed_len
+    · rw [ite_eq_left h1, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+    · rw [ite_eq_right h1] at h
+      by_cases hdue : now ≥ s.due
+      · rw [ite_eq_left hdue] at h
+        obtain ⟨i2, -, h⟩ := result_bind_eq_ok h
+        by_cases h2 : i2 > 0#usize
+        · rw [ite_eq_left h2, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+        · rw [ite_eq_right h2] at h
+          obtain ⟨⟨_, s1⟩, hpop, h⟩ := result_bind_eq_ok h
+          simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+          let hf := pop_owed_fields hpop; exact ⟨hf.1, hf.2.1, hf.2.2.1⟩
+      · rw [ite_eq_right hdue] at h
+        obtain ⟨⟨_, s1⟩, hpop, h⟩ := result_bind_eq_ok h
+        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+        let hf := pop_owed_fields hpop; exact ⟨hf.1, hf.2.1, hf.2.2.1⟩
+
 private theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     {env : ndwire.Envelope} {target : U128} {slla : Option (Std.Array U8 6#usize)}
     (hr : ResCapInv s) (h : discovery.Link.solicited Mem s now env target slla = ok s') :
@@ -1727,36 +1753,80 @@ private theorem solicited_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr
       | true =>
         simp only [↓reduceIte] at h
-        obtain ⟨bef, hbef, h⟩ := result_bind_eq_ok h
-        obtain ⟨aft, haft, h⟩ := result_bind_eq_ok h
-        obtain ⟨sl_o, -, h⟩ := result_bind_eq_ok h
-        by_cases hfull : s.owed_len = sl_o.len
-        · simp only [hfull, ↓reduceIte] at h
-          obtain ⟨⟨b2, s1⟩, hrep, h⟩ := result_bind_eq_ok h
-          have hr1_f := replace_pending_reply_fields hrep
-          have hr1 : ResCapInv s1 := resCapInv_frame hr hr1_f.1 (congrArg nd.Nd.cache hr1_f.2.1) (by rw [hr1_f.2.2])
-          simp only [uncurry_apply_pair] at h
-          cases b2 with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr1
-          | true =>
-            simp only [↓reduceIte] at h
-            obtain ⟨s2, hap, h⟩ := result_bind_eq_ok h
-            have hr2 : ResCapInv s2 := (apply6_resCapInv hr1 (by simp [nd.NO_ACTIONS]) (Or.inl fun en heq hinc => by
+        obtain ⟨⟨o_adm, s_adm⟩, hadm, h⟩ := result_bind_eq_ok h
+        simp only [uncurry_apply_pair] at h
+        have hadm_props : ResCapInv s_adm ∧
+            (∀ full aft, o_adm = some (full, aft) →
+              ∀ en, aft = some en → en.reach = .Incomplete →
+              ∃ j < 8, ∃ nb, s_adm.nd.cache.val[j]? = some nb ∧ isPendingNd nb = true ∧ nb.address = env.source) := by
+          unfold discovery.Link.admit_solicited at hadm
+          obtain ⟨_, -, hadm⟩ := result_bind_eq_ok hadm
+          obtain ⟨s1, hs1, hadm⟩ := result_bind_eq_ok hadm
+          have hr1 : ResCapInv s1 := by
+            split_ifs at hs1
+            · exact prune_owed_preserves_resCapInv hr hs1
+            · rw [ok.injEq] at hs1; subst hs1; exact hr
+          obtain ⟨bef, hbef, hadm⟩ := result_bind_eq_ok hadm
+          obtain ⟨aft, haft, hadm⟩ := result_bind_eq_ok hadm
+          obtain ⟨sl1, -, hadm⟩ := result_bind_eq_ok hadm
+          by_cases hfull : s1.owed_len = sl1.len
+          · rw [ite_eq_left hfull] at hadm
+            obtain ⟨⟨b_rep, s2⟩, hrep, hadm⟩ := result_bind_eq_ok hadm
+            have hr2_f := replace_pending_reply_fields hrep
+            have hr2 : ResCapInv s2 := resCapInv_frame hr1 hr2_f.1 (congrArg nd.Nd.cache hr2_f.2.1) (by rw [hr2_f.2.2])
+            simp only [uncurry_apply_pair] at hadm
+            cases b_rep with
+            | true =>
+              simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hadm
+              rcases hadm with ⟨rfl, rfl⟩
+              refine ⟨hr2, fun _ _ hopt en heq hinc => ?_⟩
+              cases hopt
               obtain ⟨b, hb, hbinc⟩ := hns_props bef aft haft en heq hinc
-              rw [hr1_f.2.1]
-              exact entry_some_pending (hb ▸ hbef) hbinc) hap).1
+              rw [hr2_f.2.1]
+              exact entry_some_pending (hb ▸ hbef) hbinc
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hadm
+              obtain ⟨⟨b_rec, s3⟩, hrec, hadm⟩ := result_bind_eq_ok hadm
+              have hr3_f := reclaim_unready_owed_fields hrec
+              have hr3 : ResCapInv s3 := resCapInv_frame hr2 hr3_f.1 (congrArg nd.Nd.cache hr3_f.2.1) (by rw [hr3_f.2.2])
+              simp only [uncurry_apply_pair] at hadm
+              cases b_rec with
+              | true =>
+                simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hadm
+                rcases hadm with ⟨rfl, rfl⟩
+                refine ⟨hr3, fun _ _ hopt en heq hinc => ?_⟩
+                cases hopt
+                obtain ⟨b, hb, hbinc⟩ := hns_props bef aft haft en heq hinc
+                rw [hr3_f.2.1, hr2_f.2.1]
+                exact entry_some_pending (hb ▸ hbef) hbinc
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hadm
+                rcases hadm with ⟨rfl, rfl⟩
+                exact ⟨hr3, fun _ _ hopt => by cases hopt⟩
+          · rw [ite_eq_right hfull, ok.injEq, Prod.mk.injEq] at hadm
+            rcases hadm with ⟨rfl, rfl⟩
+            refine ⟨hr1, fun _ _ hopt en heq hinc => ?_⟩
+            cases hopt
+            obtain ⟨b, hb, hbinc⟩ := hns_props bef aft haft en heq hinc
+            exact entry_some_pending (hb ▸ hbef) hbinc
+        cases o_adm with
+        | none => rw [ok.injEq] at h; subst h; exact hadm_props.1
+        | some p =>
+          rcases p with ⟨full, aft⟩
+          obtain ⟨s2, hap, h⟩ := result_bind_eq_ok h
+          have hr2 : ResCapInv s2 :=
+            (apply6_resCapInv hadm_props.1 (by simp [nd.NO_ACTIONS])
+              (Or.inl fun en heq hinc => hadm_props.2 full aft rfl en heq hinc) hap).1
+          cases full with
+          | true =>
             cases hac : own.anycast <;> (
               simp only [hac, ↓reduceIte, Bool.false_eq_true] at h
               exact hreply s2 _ _ (fun _ => ok s2) hr2 (fun _ _ hx => by rw [ok.injEq] at hx; subst hx; exact hr2) h)
-        · simp only [hfull, ↓reduceIte] at h
-          obtain ⟨s1, hap, h⟩ := result_bind_eq_ok h
-          have hr1 : ResCapInv s1 := (apply6_resCapInv hr (by simp [nd.NO_ACTIONS]) (Or.inl fun en heq hinc => by
-            obtain ⟨b, hb, hbinc⟩ := hns_props bef aft haft en heq hinc
-            exact entry_some_pending (hb ▸ hbef) hbinc) hap).1
-          cases hac : own.anycast <;> (
-            simp only [hac, ↓reduceIte, Bool.false_eq_true] at h
-            exact hreply s1 _ _ (fun d => discovery.Link.drop_oldest_unresolved Mem s1 d) hr1
-              (fun d x hx => by have hd := drop_oldest_unresolved_fields hx; exact resCapInv_frame hr1 hd.1 (congrArg nd.Nd.cache hd.2.1) (by rw [hd.2.2])) h)
+          | false =>
+            cases hac : own.anycast <;> (
+              simp only [hac, ↓reduceIte, Bool.false_eq_true] at h
+              exact hreply s2 _ _ (fun d => discovery.Link.drop_oldest_unresolved Mem s2 d) hr2
+                (fun d x hx => by have hd := drop_oldest_unresolved_fields hx; exact resCapInv_frame hr2 hd.1 (congrArg nd.Nd.cache hd.2.1) (by rw [hd.2.2])) h)
 
 private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     {env : ndwire.Envelope} {rd : ndwire.Read}
@@ -2045,17 +2115,27 @@ private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp_frame Mem s p = ok s') :
     ResCapInv s' := by
   unfold Link.arp_frame at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
   have hr1 : ResCapInv s1 := by
-    split_ifs at hs1
-    · exact prune_owed_preserves_resCapInv hr hs1
-    · rw [ok.injEq] at hs1; subst hs1; exact hr
-  obtain ⟨sl1, -, h⟩ := result_bind_eq_ok h
-  by_cases hfull : s1.owed_len = sl1.len
-  · simp only [hfull, ↓reduceIte, ok.injEq] at h; subst h; exact hr1
-  · simp only [hfull, ↓reduceIte] at h
-    exact arp_preserves_resCapInv hr1 h
+    by_cases hfull : s.owed_len = sl.len
+    · rw [ite_eq_left hfull] at hs1
+      obtain ⟨s_t, hs_t, hs1⟩ := result_bind_eq_ok hs1
+      have hrt : ResCapInv s_t := by
+        split_ifs at hs_t
+        · exact timers_preserves_resCapInv hr hs_t
+        · rw [ok.injEq] at hs_t; subst hs_t; exact hr
+      split_ifs at hs1
+      · exact prune_owed_preserves_resCapInv hrt hs1
+      · rw [ok.injEq] at hs1; subst hs1; exact hrt
+    · rw [ite_eq_right hfull, ok.injEq] at hs1; subst hs1; exact hr
+  obtain ⟨⟨b, s2⟩, hrec, h⟩ := result_bind_eq_ok h
+  have hr2_f := reclaim_unready_owed_fields hrec
+  have hr2 : ResCapInv s2 := resCapInv_frame hr1 hr2_f.1 (congrArg nd.Nd.cache hr2_f.2.1) (by rw [hr2_f.2.2])
+  simp only [uncurry_apply_pair] at h
+  cases b with
+  | true => simp only [↓reduceIte] at h; exact arp_preserves_resCapInv hr2 h
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr2
 
 /-! ## Section 5: Exported Preservation Theorems (`resolve4`, `resolve6`, `wrap`, `emit`, `unsent`, `arrive`) -/
 

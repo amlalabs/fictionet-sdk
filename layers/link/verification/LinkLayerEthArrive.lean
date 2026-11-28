@@ -429,9 +429,10 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       f.payload = .typed _root_.Link.Eth.etherTypeArp (sub.val.map _root_.Link.ofWire) →
       ∃ s' es q',
         (do
-          let s2 ← discovery.Link.prune_owed Mem s1 s1.now
-          if s2.owed_len = 8#usize then ok s2
-          else fictionet_layer_link.Link.arp Mem s2 s1.now sub) = ok s' ∧
+          let s_t ← if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
+          let s_p ← if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t
+          let (admitted, s2) ← discovery.Link.reclaim_unready_owed Mem s_p s1.now
+          if admitted then fictionet_layer_link.Link.arp Mem s2 s1.now sub else ok s2) = ok s' ∧
         Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es q' ∧
         (es.flatMap (_root_.Link.Calls.rfc c).below) = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
         (es.flatMap (_root_.Link.Calls.rfc c).above) = [] ∧

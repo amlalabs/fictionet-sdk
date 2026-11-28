@@ -737,4 +737,180 @@ theorem send_shift_off_after_active_crossing {B E : Type}
 
 #print axioms send_shift_off_after_active_crossing
 
+private theorem crossing_syn_timestamp_offer {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+    (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
+      seg bytes shift = ok (.None, after)) :
+    TcpLayerUser.connSynTimestampOffer after = TcpLayerUser.connSynTimestampOffer row := by
+  obtain ⟨heard, agreed, _, _, _, _, _, -, -, -, -, heardOk, agreeOk, -, out⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack seg bytes shift v noAck noRst synSet room positive hshift
+  rw [run] at out
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj out)
+  obtain ⟨settings, cold, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRowOk.agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ agreeOk
+  have agreedOffer : TcpLayerUser.connSynTimestampOffer agreed =
+      TcpLayerUser.connSynTimestampOffer heard := by
+    unfold TcpLayerUser.connSynTimestampOffer
+    simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps]
+    rw [cold, settings]
+  have heardOffer : TcpLayerUser.connSynTimestampOffer heard =
+      TcpLayerUser.connSynTimestampOffer row := by
+    obtain ⟨heard', heardOk', off, on⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+      { row with now := clock, owes := true } clock
+    rw [heardOk] at heardOk'
+    obtain rfl := TcpLayerArrive.ok_inj heardOk'
+    cases idle : row.incarnation.idle with
+    | Off => rw [off idle]; rfl
+    | On =>
+      obtain ⟨_, eq, -⟩ := on idle
+      rw [eq]; rfl
+  exact agreedOffer.trans heardOffer
+
+#print axioms crossing_syn_timestamp_offer
+
+private theorem crossing_awaited_fresh_receipt {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {log : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore} {nativeStamps : Option (U32 × U32)}
+    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (noProc : NoProc inc.proto) (nonempty : ourSyns inc.proto ≠ [])
+    (processed : x.d.action = .process) (syn : x.seg.isSyn = true)
+    (offset : after.last_ack_sent = after.recv.next)
+    (next : after.recv.next.val = after.recv.irs.val + 1)
+    (empty : ∀ t, bytesSent inc.proto t = 0)
+    (small : after.send_cold.ts_bytes.val < 2147483648)
+    (clock : after.send_cold.ts_bytes_at.val ≤ after.now.val)
+    (offer : TcpLayerUser.connSynTimestampOffer after = TcpLayerUser.connSynTimestampOffer row)
+    (stamps : after.agreed.stamps =
+      if TcpLayerUser.connSynTimestampOffer row && nativeStamps.isSome then .On else .Off)
+    (stamp : x.d.tsVal = nativeStamps.map (fun ts => UInt32.ofNat ts.1.val))
+    (off : after.agreed.stamps = .Off) (offerOn : TcpLayerUser.connSynTimestampOffer after = true) :
+    after.last_ack_sent = after.recv.next ∧ after.recv.next.val = after.recv.irs.val + 1 ∧
+    (∀ t, bytesSent (crossingInc inc a x more).proto t = 0) ∧
+    after.send_cold.ts_bytes.val < 2147483648 ∧ after.send_cold.ts_bytes_at.val ≤ after.now.val ∧
+    tsState (crossingInc inc a x more).agreed (crossingInc inc a x more).proto = none ∧
+    (ourSyns (crossingInc inc a x more).proto).any (fun s => !s.tsValues.isEmpty) = true := by
+  have enabled : TcpLayerUser.connSynTimestampOffer row = true := offer.symm.trans offerOn
+  have missing : nativeStamps = none := by
+    rw [stamps, enabled] at off
+    cases nativeStamps with
+    | none => rfl
+    | some ts => simp at off
+  refine ⟨offset, next, ?_, small, clock, ?_, ?_⟩
+  · intro t
+    rw [crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]
+    exact empty t
+  · rw [crossingInc_proto, TcpLayerTopHandshakeSynSentEstFields.tsState_synAck noProc processed syn]
+    simp [tsInitFrom, stamp, missing]
+  · rw [crossingInc_proto, TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ nonempty
+    exact List.any_eq_true.mpr ⟨s, hs, (matched.syn_sent_syns state s hs).2.1.trans enabled⟩
+
+#print axioms crossing_awaited_fresh_receipt
+
+theorem selected_crossing_awaited_fresh {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {log : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {v clock : U64}
+    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (sent : row.send.iss.val < row.send.max.val)
+    (fresh : TcpLayerTopRowReads.SynSentFresh row inc) (noProc : NoProc inc.proto)
+    (oldClock : row.now.val ≤ clock.val)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (header : TcpSegmentRfc.hdrOf decoded.fields = x.seg.header)
+    (hx : x = TcpLayerTopHandshakeSynSentCrossingArrive.crossingRx { row with now := clock }
+      x.t x.bytes x.arrival (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
+    (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true }
+      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (shiftBound : row.agreed.receive_shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift =
+        ok (.None, after)) :
+    TcpLayerTopRowReads.AwaitedFresh after (crossingInc inc a x more) := by
+  intro _ _ _ off offerOn
+  obtain ⟨spec, -, hdr, -, -, -, -, -, -, -, stampShape, flags, -⟩ :=
+    TcpLayerTopCloseArriveCommon.decode_received_ok_spec_facts decode segment
+  have headerRead : x.seg.header = spec.header := header.symm.trans hdr
+  have syn : x.seg.isSyn = true := by
+    change x.seg.header.flags.syn = true
+    rw [headerRead, flags]
+    exact (TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
+      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))).trans synSet
+  have processed : x.d.action = .process := by
+    rw [congrArg Rx.d hx]
+    rfl
+  have stampRead : x.d.tsVal = sg.stamps.map (fun t => UInt32.ofNat t.1.val) := by
+    rw [congrArg Rx.d hx, stampShape, Option.map_map]
+    rfl
+  obtain ⟨after', nativeRun, -, -, -, -, nowRead, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    irsRead, nextRead, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
+      { row with now := clock } decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
+      room positive shiftBound
+  rw [run] at nativeRun
+  obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj nativeRun)).2
+  have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
+    oldClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+    sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
+  have cold := kept .sendColdTs (by decide)
+  simp only [TcpLayerTopFrame.Part.Same] at cold
+  obtain ⟨-, -, ackOffset, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingSync.crossing_sync_native bR bM eR eM row clock
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+  obtain ⟨-, -, -, stamps, -⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native bR bM eR eM row clock
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+  have offer := crossing_syn_timestamp_offer bR bM eR eM row clock decoded.options.mss
+    decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
+    v noAck noRst synSet room positive shiftBound after run
+  have nonempty : ourSyns inc.proto ≠ [] := by
+    intro hs
+    have ph := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
+    unfold phase at ph
+    rw [hs] at ph
+    split at ph
+    · cases ph
+    · split at ph
+      · cases ph
+      · simp at ph
+  have next : after.recv.next.val = after.recv.irs.val + 1 := by
+    show after.incarnation.recv.next.val = after.incarnation.recv.irs.val + 1
+    rw [irsRead, nextRead]
+  have small : after.send_cold.ts_bytes.val < 2147483648 := by
+    show after.incarnation.send_cold.ts_bytes.val < _
+    rw [cold.1]
+    exact fresh.ts_bytes_small
+  have stampClock : after.send_cold.ts_bytes_at.val ≤ after.now.val := by
+    show after.incarnation.send_cold.ts_bytes_at.val ≤ after.now.val
+    rw [cold.2, nowRead]
+    exact Nat.le_trans fresh.ts_bytes_at_le oldClock
+  exact crossing_awaited_fresh_receipt matched state noProc nonempty processed syn ackOffset next
+    fresh.bytes_zero small stampClock offer stamps stampRead off offerOn
+
+#print axioms selected_crossing_awaited_fresh
+
 end TcpLayerTopHandshakeSynSentCrossingCompose

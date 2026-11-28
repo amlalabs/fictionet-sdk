@@ -434,7 +434,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     subst event
     cases (hsilent _ member).1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-    hRel.no_wire_close.appendCalls hwire⟩,
+    hRel.no_wire_close.appendCalls hwire,
+    hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
     cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
 
 #print axioms rel_of_slot_update_log

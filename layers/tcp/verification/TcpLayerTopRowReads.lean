@@ -140,6 +140,23 @@ def FinAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.state ≠ .TimeWait → row.recv.fin = true →
     row.timers.ack ≠ seq.FAR → row.ack_owed = true
 
+/-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK whose SYN
+offered Timestamps that the peer's SYN left off (so they are off on the row):
+Last.ACK.sent = RCV.NXT = IRS + 1 (the crossing SYN's text is not taken, RFC
+9293 section 3.10.7.3), no data sent, the timestamp byte count of the send
+side unset, no timestamp state on the log (RFC 7323 section 3.2: the peer's
+SYN had no TSopt), and some SYN of ours carried the TSopt: our initial SYN.
+Not every SYN of ours: the SYN,ACKs we sent carry no TSopt, since a SYN,ACK
+carries one only if the SYN it answers did (RFC 7323 section 3.2). -/
+def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → passiveOpen inc.proto = false →
+    row.incarnation.send_cold.crossing = .Awaited →
+    row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
+    row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
+    (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
+    row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
+    (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -166,6 +183,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   awaited_syns : AwaitedSyns row inc
   reopened_settled : ReopenedSettled row
   fin_ack_owed : FinAckOwed row
+  awaited_fresh : AwaitedFresh row inc
 
 section
 variable {Bf Rn : Type}
@@ -192,6 +210,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   awaited_syns st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   reopened_settled st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   fin_ack_owed four := absurd four h
+  awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `fin_ack_owed` -/
 
@@ -645,6 +664,45 @@ theorem reopenedSettled_of_same {row row' : conn.Conn Bf Rn} (old : ReopenedSett
   rw [marker]
   exact old (state ▸ st) (fromTw ▸ ftw)
 
+/-! ## `awaited_fresh` -/
+
+theorem awaitedFresh_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : AwaitedFresh row inc := fun st => absurd st h
+
+theorem awaitedFresh_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : AwaitedFresh row inc :=
+  fun _ _ aw => absurd aw h
+
+theorem awaitedFresh_of_passive {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : passiveOpen inc.proto = true) : AwaitedFresh row inc := fun _ act => by
+  rw [h] at act; cases act
+
+/-- A step that keeps the state, the marker, the Timestamps option and offer,
+Last.ACK.sent, RCV.NXT, IRS and the timestamp byte count, does not move the
+clock back, and keeps what the log says of data sent, timestamp state and our
+SYNs. -/
+theorem awaitedFresh_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : AwaitedFresh row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (lastAck : row'.last_ack_sent = row.last_ack_sent)
+    (recvNext : row'.recv.next = row.recv.next) (recvIrs : row'.recv.irs = row.recv.irs)
+    (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
+    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (clock : row.now.val ≤ row'.now.val)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
+    (bytes : ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t)
+    (ts : tsState inc'.agreed inc'.proto = tsState inc.agreed inc.proto)
+    (ours : ourSyns inc'.proto = ourSyns inc.proto) : AwaitedFresh row' inc' := by
+  intro st act aw off on
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := old (state ▸ st) (passive ▸ act) (marker ▸ aw)
+    (stamps ▸ off) (offer ▸ on)
+  refine ⟨by rw [lastAck, recvNext]; exact h1, by rw [recvNext, recvIrs]; exact h2,
+    fun t => by rw [bytes]; exact h3 t, by rw [tsBytes]; exact h4, ?_, by rw [ts]; exact h6,
+    by rw [ours]; exact h7⟩
+  rw [tsBytesAt]; omega
+
 /-- `no_kept_fin` gives no kept peer FIN (`keptPeerFin = none`). -/
 theorem keptPeerFin_none_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : SynSentFresh row inc) : keptPeerFin row = none := by
@@ -721,7 +779,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (unsentCrossing : UnsentCrossing row → UnsentCrossing row')
     (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
     (reopened : ReopenedSettled row → ReopenedSettled row')
-    (finAck : FinAckOwed row → FinAckOwed row') :
+    (finAck : FinAckOwed row → FinAckOwed row')
+    (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -740,12 +799,14 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   awaited_syns := awaitedSyns old.awaited_syns
   reopened_settled := reopened old.reopened_settled
   fin_ack_owed := finAck old.fin_ack_owed
+  awaited_fresh := awaitedFresh old.awaited_fresh
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.awaitedFresh_of_same
 #print axioms TcpLayerTopRowReads.unsentWnd_of_same
 #print axioms TcpLayerTopRowReads.unsentCrossing_of_same
 #print axioms TcpLayerTopRowReads.unsent_of_not
