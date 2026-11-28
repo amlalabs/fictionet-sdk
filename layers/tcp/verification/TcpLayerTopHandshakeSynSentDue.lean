@@ -2083,7 +2083,7 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
       rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]; exact (Result.ok_injective nativeRst).symm
-      obtain ⟨suffix, related, later, timed⟩ :=
+      obtain ⟨suffix, related, later, timed, -⟩ :=
         TcpLayerTopHandshakeArriveDispatch.observe_closed_port_reset eff proto dg hRel_after
           hafter_clk view hnet unmatched wire (by rw [header]) (by rw [header]) wireRst
           inputBytes inputLocal (broadcast.trans hunicast) pairNet below
