@@ -1124,6 +1124,8 @@ lean_lib TcpLayerTopDataArriveQuiet
 @[default_target]
 lean_lib TcpLayerTopTimersPrepareCompose
 
+@[default_target] lean_lib TcpLayerTopTimersRowUnsent
+
 @[default_target] lean_lib TcpLayerTopDataCloseDueCompose
 
 @[default_target]
