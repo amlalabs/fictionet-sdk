@@ -290,7 +290,7 @@ private theorem board_get (rows : Slice assemble.Run) (len : Usize) (i : Nat)
 
 /-! ## The scoreboard of the spec, by index -/
 
-private theorem apart_iff (b : Board) :
+theorem apart_iff (b : Board) :
     Apart b ↔ (∀ r ∈ b, r.1 < r.2) ∧ b.Pairwise (fun r q => r.2 < q.1) := by
   induction b with
   | nil => simp [Apart]
@@ -745,6 +745,18 @@ theorem lost_edge_implies_lostKept (rows : Slice assemble.Run) (len : Usize) (ms
       exact Or.inl (kept.trans (Nat.le_add_left _ _))
     · change 2 * mss.val < ((b.drop k).map fun r => r.2 - r.1).sum at octets
       exact Or.inr (by omega)
+  · omega
+
+/-- A positive native edge is the start of a run of the board from which the
+runs starting at or past the dropped marker number three, or the runs hold
+more than two segments of `mss` octets (the suffix the scan stopped on). -/
+theorem lost_edge_suffix (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e) (pos : 0 < e.val) :
+    ∃ k, ∃ hk : k < (board⟦rows, len⟧).length, e.val = (board⟦rows, len⟧)[k].1 ∧
+      (3 ≤ (((board⟦rows, len⟧).drop k).filter (fun r => decide (dropped.val ≤ r.1))).length ∨
+        2 * mss.val < (((board⟦rows, len⟧).drop k).map fun r => r.2 - r.1).sum) := by
+  rcases lost_edge_scan rows len mss dropped e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
+  · exact ⟨k, hk, edge, evidence⟩
   · omega
 
 /-- An octet below the native edge has enough SACK evidence above it

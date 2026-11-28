@@ -95,6 +95,8 @@ package layerTcp where
 -- Path row facts carried next to RowMatchesInc (path_sync, mss_path, path floor; SMSS <= smssCap).
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
+-- Merged SACK intervals, octet counts and sequence offsets for the SACK history clause.
+@[default_target] lean_lib TcpLayerTopRowSackMerge
 @[default_target] lean_lib TcpLayerTopRowSack
 @[default_target] lean_lib TcpLayerTopRowSackNative
 
