@@ -1174,7 +1174,13 @@ theorem arrive_synSent_crossing_taken_plus
         matched state sent maxBound una oldRec.1 (oldRec.2.1.syn_sent state).stamps_off
         hrecoverIss noProc rfl specAckOff
         (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
-        noAck noRst synSet room positive shiftBound arrival (by rw [afterShape])
+        noAck noRst synSet room positive shiftBound arrival
+        (TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row nativeClock oldClock decoded.options.mss decoded.options.window_scale
+          decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet
+          room positive shiftBound after arrival .timersRetransmit (by decide))
     have hfin0 : ourFinSeq inc.proto = none :=
       TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
         matched state sent maxBound una traceOld
@@ -1406,7 +1412,10 @@ theorem arrive_synSent_synAck_bare_taken_plus
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
-          deferred_origin := fx.recovery.deferred_origin,
+          deferred_origin := fun h4 =>
+            let d := fx.recovery.deferred_origin h4
+            ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.syn_prefix_sync,
+              d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
           flight_cover := fx.recovery.flight_cover },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
