@@ -1773,7 +1773,7 @@ set_option maxHeartbeats 600000 in
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
-theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
+theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1789,7 +1789,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
     (hnot_tw : row.state ≠ .TimeWait)
-    (hph_ne : phase inc.agreed inc.proto ≠ .start)
+    (hopen : phase inc.agreed inc.proto ≠ .start ∨
+      listens inc.log = false ∧ activeOpen inc.log = true)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : IsNonProcessReply x.d.action)
@@ -2033,8 +2034,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         · subst hnet; rfl
         · subst hnet; rfl
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact endpointTraceUntimed_snoc_nonProcess_open htr0 hmatch0.no_pending_obl
-        hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
+      exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
+        hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
   -- 2. `HostReads` on `toHostLog (l ++ [ev])`:
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
     incReopens_snoc_last_nonProcess
@@ -2057,7 +2058,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [toHostLog_append]
-    exact hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm hmatch0.not_ended hph_ne
+    exact hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm hmatch0.not_ended hopen
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
       hinc'_ok hfits ⟨by rcases hact with h | h <;> simp [h], by rcases hact with h | h <;> simp [h]⟩
       hreop_nm' hdispatch
@@ -2185,15 +2186,18 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     intro hrep hss
     obtain ⟨net0, hnet0, -, -⟩ := hrec_nm.2.2.2.2.2.2.2.2 inc hinc_mem
     have haok := (hrecv net0 hnet0).2.2.2.2.2.2.2.1
-    have hph_ss : phase inc.agreed inc.proto = .synSent := by
-      have hp := hmatch0.phase_eq; unfold rowPhase at hp; rw [hss] at hp
-      by_cases hlt : row.send.iss.val < row.send.max.val
-      · simpa [hlt] using hp
-      · simp [hlt] at hp; exact absurd hp hph_ne
+    have hph_ss : phase inc.agreed inc.proto =
+        if row.send.iss.val < row.send.max.val then .synSent else .start := by
+      have hp := hmatch0.phase_eq
+      unfold rowPhase at hp
+      rwa [hss] at hp
     unfold ActionOk at haok
-    simp only [hph_ss] at haok
-    rw [hrep] at haok
-    split_ifs at haok; simp at haok
+    rw [hph_ss, hrep] at haok
+    by_cases sent : row.send.iss.val < row.send.max.val
+    · simp only [ite_eq_left sent] at haok
+      split_ifs at haok; simp at haok
+    · simp only [ite_eq_right sent] at haok
+      split_ifs at haok
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
@@ -2854,6 +2858,26 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+
+abbrev arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hft : HasFourTuple row.state)
+    (hnot_tw : row.state ≠ .TimeWait)
+    (hph_ne : phase inc.agreed inc.proto ≠ .start) :=
+  @arrive_nonProcess_step_rel_of_tcb M Bf Rn Rw Ow mem laws config key s s' cs l h now b
+    at_ row row' init inc x m hrel hR hRows hNB hDue hslot hft hnot_tw (.inl hph_ne)
 
 #print axioms ack_mitigation_ext
 #print axioms ack_acceptable_ext
