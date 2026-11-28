@@ -858,7 +858,7 @@ theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg urg traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call hnoLoss entryTimes rfl challenge hloc rfl hports hcap agreedOk receive
+    matched.no_abort_call hnoLoss entryTimes rfl rfl challenge hloc rfl hports hcap agreedOk receive
     hest hcgIw hcgSl hcgSmss hrttSome hrttNone urgFacts.1 urgFacts.2
   -- The new row against the new log.
   have hle : nxt.val ≤ offered.recv.next.val := le_of_eq (by rw [hnextO])
@@ -1582,7 +1582,7 @@ theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg urg traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call hnoLoss entryTimes rfl challenge hloc rfl hports hcap agreedOk receive
+    matched.no_abort_call hnoLoss entryTimes rfl rfl challenge hloc rfl hports hcap agreedOk receive
     hest hcgIw hcgSl hcgSmss hrttSome hrttNone urgFacts.1 urgFacts.2
   have hlas : UInt32.ofNat nxt.val = x.seg.header.seq + 1 := by
     show _ = spec.header.seq + 1

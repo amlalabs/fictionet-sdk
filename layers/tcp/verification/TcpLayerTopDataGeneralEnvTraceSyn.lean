@@ -326,7 +326,9 @@ private theorem owed_inv {Secret : Type}
               first
               | exact Or.inl hA
               | exact Or.inr (Or.inl hA)
-              | exact Or.inr (Or.inr ⟨hA, by assumption⟩)
+              | rcases hA with process | ⟨_, reset⟩
+                · exact Or.inr (Or.inr ⟨process, by assumption⟩)
+                · exact Or.inr (Or.inl reset)
         unfold peerSyn at hps0
         rcases hact3 with h | h | ⟨h, hsyn⟩
         · have hdr : demandedReply a (p.take n) r = none := by unfold demandedReply; rw [h]

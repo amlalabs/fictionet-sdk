@@ -754,7 +754,10 @@ theorem audit2_row10_ts_syn_ack_reopen_allowed :
     · have hlt : i < 3 := (List.getElem?_eq_some_iff.1 hi).1
       rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl
       · simp at hi
-      · exact absurd htw (by decide +kernel)
+      · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+          Entry.received.injEq] at hi
+        obtain ⟨rfl, rfl⟩ := hi
+        exact absurd htw (by decide +kernel)
       · simp at hi
     have hlt : j < 3 := (List.getElem?_eq_some_iff.1 hj).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;>
@@ -1070,7 +1073,10 @@ private theorem listenTr_rule (offer synTs ackTs : Bool) :
     swap
     · have hlt : i < 4 := (List.getElem?_eq_some_iff.1 hi).1
       rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl | rfl <;>
-        exact absurd htw (by cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel)
+        simp only [listenTr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
+          reduceCtorEq, Entry.received.injEq] at hi
+      obtain ⟨rfl, rfl⟩ := hi
+      exact absurd htw (by cases offer <;> cases synTs <;> cases ackTs <;> decide +kernel)
     have hlt : j < 4 := (List.getElem?_eq_some_iff.1 hj).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl | rfl | rfl | rfl <;>
       (simp only [listenTr, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq,
@@ -1215,7 +1221,11 @@ theorem passive_syn_acceptance_fixes_timestamp_presence (initial wireOffer : Boo
     · intro j x m hj htw
       have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
       rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
-        rfl | rfl | rfl | rfl | rfl <;> exact absurd htw (by cases initial <;> decide +kernel)
+        rfl | rfl | rfl | rfl | rfl <;>
+        simp only [offerChangedBeforeSynAck, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          Option.some.injEq, reduceCtorEq, Entry.received.injEq] at hj
+      obtain ⟨rfl, rfl⟩ := hj
+      exact absurd htw (by cases initial <;> decide +kernel)
 
 private def timeWaitOfferOff : List (Entry Unit) :=
   tsTwTr ++ [.user 37 (.setTimestampOffer false)]

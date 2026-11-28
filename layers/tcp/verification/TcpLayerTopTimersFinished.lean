@@ -353,12 +353,14 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
     (hshape : ShapeOk tr)
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr))
     (huser : UserCallsStateOk a tr reopened)
-    (hsyn_req : SynRequiresOpenOk a tr reopened)
     (hnot_end : ended (proj tr) = false)
+    (hnot_awaiting_rst : awaitingRstClose (proj tr) = false)
+    (hnot_pending_abort : pendingAbort a (proj tr) = false)
+    (hno_owed : owedReplies a (proj tr) = [])
     {i t : Nat} {l : Option AddressesRoutes.Address} {r : Option (List Nat)}
     (hi : tr[i]? = some (.user t (.openActive l false r)))
     (hph_i : phase a (proj (tr.take i)) = .start)
-    (hno_syn : ∀ j x m, i < j → tr[j]? = some (.sent x m) → x.seg.isInitialSyn = false) :
+    (hno_syn : ∀ j x m, i < j → tr[j]? = some (.sent x m) → x.seg.isSyn = false) :
     phase a (proj tr) = .start ∧ listening tr = false := by
   have hilt : i < tr.length := (List.getElem?_eq_some_iff.mp hi).1
   have hlive_after : ∀ k, i < k → k ≤ tr.length → connectionLive a (tr.take k) reopened = true := by
@@ -427,161 +429,57 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
       | openActive l' b' r' => exact False.elim (ha l' b' r' rfl)
       | _ => rfl) k hik hk]
     rfl
-  have hstep_start : ∀ k, i ≤ k → k ≤ tr.length →
-      (peerSyn (proj (tr.take k))).isNone = true ∧ (ourSyns (proj (tr.take k))).isEmpty = true := by
-    intro k hik hk
-    induction hd : k - i generalizing k with
-    | zero =>
-      have hk_eq : k = i := by omega
-      subst hk_eq
-      exact no_syns_of_phase_start a _ hph_i
-    | succ d ih =>
-      have hk1 : k = (k - 1) + 1 := by omega
-      have hlt1 : k - 1 < tr.length := by omega
-      obtain ⟨hps1, hos1⟩ := ih (k - 1) (by omega) (by omega) (by omega)
-      have hph1 : phase a (proj (tr.take (k - 1))) = .start :=
-        phase_start_of_no_syns a _ hps1 hos1
-      have htake : tr.take k = tr.take (k - 1) ++ [tr[k - 1]] := by
-        conv_lhs => rw [hk1, List.take_add_one, List.getElem?_eq_getElem hlt1]
-        rfl
-      rw [htake, proj_append]
-      cases hget : tr[k - 1] with
-      | received x m =>
-        have hsome : tr[k - 1]? = some (.received x m) := by
-          rw [List.getElem?_eq_getElem hlt1, hget]
-        have hact_ne : x.d.action ≠ .process := by
-          intro hact
-          have hpe := prefixes_mem_of_getElem? tr (k - 1) (.received x m) hsome
-          rcases hsyn_req _ hpe hph1 hact with hl | ⟨_, hnil⟩
-          · have hgt_i : i < k - 1 := by
-              by_contra hle
-              have heq_i : k - 1 = i := by omega
-              rw [heq_i, hi] at hsome; cases hsome
-            rw [hlist_false (k - 1) hgt_i (Nat.le_of_lt hlt1)] at hl; cases hl
-          · dsimp only at hnil
-            have beforeReceive : i < k - 1 := by
-              by_contra notBefore
-              have sameIndex : k - 1 = i := by omega
-              rw [sameIndex, hi] at hsome
-              cases hsome
-            have opening : (tr.take (k - 1))[i]? = some (.user t (.openActive l false r)) := by
-              rw [List.getElem?_take_of_lt beforeReceive]
-              exact hi
-            have setting := List.all_eq_true.mp hnil _ (List.mem_of_getElem? opening)
-            cases setting
-        have hp1 : proj ([.received x m] : List (Entry Msg)) = [.received x] := rfl
-        have hps' : (peerSyn (proj (tr.take (k - 1)) ++ proj ([.received x m] : List (Entry Msg)))).isNone = true := by
-          rw [hp1]; unfold peerSyn rxs at hps1 ⊢
-          rw [List.filterMap_append, List.find?_append]
-          have hnone : ((proj (tr.take (k - 1))).filterMap Event.rx?).find?
-              (fun r => r.seg.isSyn && r.d.action == .process) = none := Option.isNone_iff_eq_none.mp hps1
-          rw [hnone]
-          have hact_b : (x.d.action == .process) = false := beq_false_of_ne hact_ne
-          simp [Event.rx?, hact_b]
-        have hos' : (ourSyns (proj (tr.take (k - 1)) ++ proj ([.received x m] : List (Entry Msg)))).isEmpty = true := by
-          rw [hp1]; unfold ourSyns txs at hos1 ⊢
-          rw [List.filterMap_append, List.map_append, List.filter_append]
-          have htx_nil : (([Event.received x] : List Event).filterMap Event.tx?) = [] := rfl
-          rw [htx_nil]; simp only [List.map_nil, List.filter_nil, List.append_nil]; exact hos1
-        exact ⟨hps', hos'⟩
-      | sent x m =>
-        have hsome : tr[k - 1]? = some (.sent x m) := by
-          rw [List.getElem?_eq_getElem hlt1, hget]
-        have hgt_i : i < k - 1 := by
-          by_contra hle
-          have heq_i : k - 1 = i := by omega
-          rw [heq_i, hi] at hsome; cases hsome
-        have hnis := hno_syn (k - 1) x m hgt_i hsome
-        have hnsyn : x.seg.isSyn = false := by
-          by_contra hsyn
-          have hsyn_t : x.seg.header.flags.syn = true := Bool.eq_true_of_not_eq_false hsyn
-          have hack_t : x.seg.header.flags.ack = true := by
-            unfold Segment.isInitialSyn at hnis
-            cases ha : x.seg.header.flags.ack with
-            | true => rfl
-            | false =>
-              rw [hsyn_t, ha] at hnis
-              cases hnis
-          have hsplit_tr : proj tr = proj (tr.take (k - 1)) ++ [Event.sent x] ++ proj (tr.drop k) := by
-            have h1 : tr = tr.take (k - 1) ++ [.sent x m] ++ tr.drop k := by
-              conv_lhs => rw [← List.take_append_drop k tr, htake, hget]
-            conv_lhs => rw [h1, proj_append, proj_append]
-            rfl
-          have hpe_mem : (proj (tr.take (k - 1)), Event.sent x) ∈ withPrefix (proj tr) := by
-            rw [hsplit_tr]
-            unfold withPrefix
-            rw [withPrefixAux_append, withPrefixAux_append]
-            simp [withPrefixAux]
-          have hev_ok := hvalid.2.2.2.2.2.2.2.2.2.2 (proj (tr.take (k - 1)), .sent x) hpe_mem
-          have hsr : SendRules net (cfgOf secret) a (proj (tr.take (k - 1))) x := hev_ok.2.2.2.2.2.2.2.1
-          have hps_some : (peerSyn (proj (tr.take (k - 1)))).isSome = true :=
-            (hsr.2.2.2.2.2.1 hsyn_t hack_t).1
-          rw [Option.isNone_iff_eq_none.mp hps1] at hps_some; cases hps_some
-        have hp1 : proj ([.sent x m] : List (Entry Msg)) = [.sent x] := rfl
-        have hps' : (peerSyn (proj (tr.take (k - 1)) ++ proj ([.sent x m] : List (Entry Msg)))).isNone = true := by
-          rw [hp1]; unfold peerSyn rxs at hps1 ⊢
-          rw [List.filterMap_append, List.find?_append]
-          have hnone : ((proj (tr.take (k - 1))).filterMap Event.rx?).find?
-              (fun r => r.seg.isSyn && r.d.action == .process) = none := Option.isNone_iff_eq_none.mp hps1
-          rw [hnone]; simp [Event.rx?]
-        have hos' : (ourSyns (proj (tr.take (k - 1)) ++ proj ([.sent x m] : List (Entry Msg)))).isEmpty = true := by
-          rw [hp1]; unfold ourSyns txs at hos1 ⊢
-          rw [List.filterMap_append, List.map_append, List.filter_append]
-          have htx_one : (([Event.sent x] : List Event).filterMap Event.tx?) = [x] := rfl
-          rw [htx_one]
-          simp only [List.map_cons, List.map_nil, List.filter_cons, List.filter_nil,
-            hnsyn, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-          exact hos1
-        exact ⟨hps', hos'⟩
-      | wire w =>
-        have hmem_w : Entry.wire w ∈ tr := hget ▸ List.getElem_mem hlt1
-        have hsh_w := hshape (Entry.wire w) hmem_w
-        have hrx_tx : w.rx? = none ∧ w.tx? = none := by
-          cases w with
-          | sent _ => exact False.elim hsh_w
-          | received _ => exact False.elim hsh_w
-          | closed _ _ => exact ⟨rfl, rfl⟩
-          | cwndReduced _ => exact ⟨rfl, rfl⟩
-          | pathMtuReduced _ _ => exact ⟨rfl, rfl⟩
-          | pathMtuConfirmed _ _ => exact ⟨rfl, rfl⟩
-          | pathProbeRequested _ _ _ => exact ⟨rfl, rfl⟩
-          | closeRequested _ => exact ⟨rfl, rfl⟩
-        have hpw : proj ([Entry.wire w] : List (Entry Msg)) = [w] := rfl
-        rw [hpw]
-        refine ⟨?_, ?_⟩
-        · unfold peerSyn rxs at hps1 ⊢
-          rw [List.filterMap_append, List.find?_append]
-          have hnone := Option.isNone_iff_eq_none.mp hps1
-          rw [hnone]; simp [hrx_tx.1]
-        · unfold ourSyns txs at hos1 ⊢
-          rw [List.filterMap_append, List.map_append, List.filter_append]
-          simp [hrx_tx.2, hos1]
-      | user tu cu =>
-        cases cu with
-        | close =>
-          have hpw : proj ([Entry.user tu .close] : List (Entry Msg)) = [.closeRequested tu] := rfl
-          rw [hpw]
-          refine ⟨?_, ?_⟩
-          · unfold peerSyn rxs at hps1 ⊢
-            rw [List.filterMap_append, List.find?_append]
-            have hnone := Option.isNone_iff_eq_none.mp hps1
-            rw [hnone]; rfl
-          · unfold ourSyns txs at hos1 ⊢
-            rw [List.filterMap_append, List.map_append, List.filter_append]
-            simpa [Event.tx?] using hos1
-        | _ =>
-          have hnil : proj [tr[k - 1]] = [] := by rw [hget]; rfl
-          rw [← hget, hnil, List.append_nil]
-          exact ⟨hps1, hos1⟩
-      | _ =>
-        have hnil : proj [tr[k - 1]] = [] := by rw [hget]; rfl
-        rw [← hget, hnil, List.append_nil]
-        exact ⟨hps1, hos1⟩
-  obtain ⟨hps_all, hos_all⟩ := hstep_start tr.length (Nat.le_of_lt hilt) (le_refl _)
-  rw [List.take_length] at hps_all hos_all
+  have prefixEmpty := (no_syns_of_phase_start a _ hph_i).2
+  have openPrefix : proj (tr.take (i + 1)) = proj (tr.take i) := by
+    rw [List.take_add_one, hi, proj_append]
+    exact List.append_nil _
+  have suffixEmpty : ourSyns (proj (tr.drop (i + 1))) = [] := by
+    rw [List.eq_nil_iff_forall_not_mem]
+    intro segment found
+    unfold ourSyns txs proj at found
+    obtain ⟨sent, syn⟩ := List.mem_filter.mp found
+    obtain ⟨tx, txMem, rfl⟩ := List.mem_map.mp sent
+    obtain ⟨ev, evMem, evTx⟩ := List.mem_filterMap.mp txMem
+    cases ev with
+    | sent wireTx =>
+      have same : wireTx = tx := Option.some.inj evTx
+      subst wireTx
+      obtain ⟨entry, entryMem, projected⟩ := List.mem_filterMap.mp evMem
+      cases entry with
+      | sent original more =>
+        have same : original = tx := Event.sent.inj (Option.some.inj projected)
+        subst original
+        obtain ⟨j, atJ⟩ := List.mem_iff_getElem?.mp entryMem
+        rw [List.getElem?_drop] at atJ
+        rw [hno_syn _ tx more (by omega) atJ] at syn
+        cases syn
+      | wire event =>
+        have same : event = .sent tx := Option.some.inj projected
+        subst event
+        exact hshape _ (List.mem_of_mem_drop entryMem)
+      | user _ call => cases call <;> simp [Entry.event?] at projected
+      | _ => simp [Entry.event?] at projected
+    | _ => cases evTx
+  have noSyns : (ourSyns (proj tr)).isEmpty = true := by
+    rw [← List.take_append_drop (i + 1) tr, proj_append, openPrefix]
+    unfold ourSyns txs at prefixEmpty suffixEmpty ⊢
+    rw [List.filterMap_append, List.map_append, List.filter_append, suffixEmpty, List.append_nil]
+    exact prefixEmpty
+  have preIss := TcpProtoSpec.SendStream.noIss_inv (proj tr)
+    hvalid.2.2.2.2.2.2.2.2.2.2 (by rw [sndState_init_of_ourSyns_empty a _ noSyns]; rfl)
+  have noPeer : (peerSyn (proj tr)).isNone = true := by
+    cases peer : peerSyn (proj tr) with
+    | none => rfl
+    | some x =>
+      have seen : (peerSyn (proj tr)).isSome = true := by rw [peer]; rfl
+      rcases preIss.synAck seen with ended | awaiting | abort | owed
+      · rw [hnot_end] at ended; cases ended
+      · rw [hnot_awaiting_rst] at awaiting; cases awaiting
+      · rw [hnot_pending_abort] at abort; cases abort
+      · rw [hno_owed] at owed; cases owed
   have hlist_all := hlist_false tr.length hilt (le_refl _)
   rw [List.take_length] at hlist_all
-  exact ⟨phase_start_of_no_syns a (proj tr) hps_all hos_all, hlist_all⟩
+  exact ⟨phase_start_of_no_syns a (proj tr) noPeer noSyns, hlist_all⟩
 
 end RfcHelpers
 
@@ -947,7 +845,6 @@ theorem prepare_none_finished_of_rel
     have hvalid_et := het.2.2.2.2.1
     have huser_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have hclose_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    have hsynreq_et := het.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have hproto_eq : inc.proto = proj (entries inc.log) := rfl
     -- Helper: `((lastAck && ourFinAcked) || timeWait) = true → ended = true`
     have htw_la : ((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
@@ -1033,20 +930,23 @@ theorem prepare_none_finished_of_rel
         exfalso
         obtain ⟨t0, ht0⟩ := earliestOutstanding_of_outstanding inc.agreed inc.proto y ho
         rw [heo_none] at ht0; cases ht0
+    have hno_owed : owedReplies inc.agreed inc.proto = [] := by
+      by_contra hne
+      exact hnr (hDue'.owed_conn_replies i row inc hact hne)
     -- Helper: `ActiveOpenSentOk`
     have hact_open : ActiveOpenSentOk net inc.agreed (entries inc.log) := by
       intro idx t l_opt r_opt hidx _ hph_i
-      by_cases hex : ∃ j x m, idx < j ∧ (entries inc.log)[j]? = some (.sent x m) ∧ x.seg.isInitialSyn = true
+      by_cases hex : ∃ j x m, idx < j ∧ (entries inc.log)[j]? = some (.sent x m) ∧ x.seg.isSyn = true
       · exact Or.inl hex
       · exfalso
         have hno_syn : ∀ j x m, idx < j → (entries inc.log)[j]? = some (.sent x m) →
-            x.seg.isInitialSyn = false := by
+            x.seg.isSyn = false := by
           intro j x m hij hj
-          cases h1 : x.seg.isInitialSyn with
+          cases h1 : x.seg.isSyn with
           | false => rfl
           | true => exact False.elim (hex ⟨j, x, m, hij, hj, h1⟩)
         obtain ⟨hph_all, hlist_f⟩ := activeOpen_no_syn_implies_phase_start hshape_et hvalid_et huser_et
-          hsynreq_et hmatch.not_ended hidx hph_i hno_syn
+          hmatch.not_ended hmatch.not_awaiting_rst hmatch.not_pending_abort hno_owed hidx hph_i hno_syn
         have hnot_list : row.incarnation.state ≠ .Listen := by
           intro hli
           change row.state = .Listen at hli
@@ -1077,11 +977,9 @@ theorem prepare_none_finished_of_rel
           · exact hnot_lt (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
         | _ => rw [hst] at hrp; cases hrp
     -- Assemble all 11 conjuncts of `IncFinishedCalls`!
-    refine ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, ?_,
+    exact ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, hno_owed,
       hmatch.not_pending_abort, hfin_ack, htw_la, hmatch.no_pending_obl, hclose_fin,
       (fun hab => by rw [hmatch.no_abort_call] at hab; cases hab), hretx_exp, hact_open⟩
-    by_contra hne
-    exact hnr (hDue'.owed_conn_replies i row inc hact hne)
   · -- Closed/superseded incarnation: directly from `RowsInv.closed_inc_ended`!
     obtain ⟨_, ⟨net, hnet, het, how, hpa, htw, hno, hcc, hab, hre, hao⟩, hrec_ack⟩ :=
       hRows'.closed_inc_ended nm hnm inc hinc hact_owns

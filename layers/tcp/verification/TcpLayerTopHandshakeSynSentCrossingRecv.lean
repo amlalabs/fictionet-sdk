@@ -56,10 +56,11 @@ theorem peerSyns_no_initial_of_noProc {p : List Event} (hnp : NoProc p) :
     | _ => simp at hpe
 
 /-- `RecvOk` of a processed `<SYN>` without ACK or RST on a log where no
-arrival was processed (SYN-SENT): accepted, in window, its Timestamps value
-chosen from the segment, nothing invalidated or queued, no RTT sample. -/
-theorem recvOk_crossingSyn (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event)
-    (x : Rx) (hnp : NoProc p) (hps : peerSyn p = none) (hph : phase a p = .synSent)
+arrival was processed (`peerSyn p = none`, so phase `.start` or `.synSent`):
+accepted, in window, its Timestamps value chosen from the segment, nothing
+invalidated or queued, no RTT sample. -/
+theorem recvOk_crossingSyn_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a : Agreed)
+    (p : List Event) (x : Rx) (hnp : NoProc p) (hps : peerSyn p = none)
     (hact : x.d.action = .process) (hver : x.d.verdict = .accept)
     (hinv : x.d.invalidate = false) (hq : x.d.queued = [])
     (hrtt : x.d.rttSampleTicks = none) (hre : x.d.rstEcho = none)
@@ -91,8 +92,26 @@ theorem recvOk_crossingSyn (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
   · rw [hadmit]
     simp only [Bool.false_eq_true, ↓reduceIte]
     unfold ActionOk
-    rw [hph]
-    simp [hrst, hack, hsyn, hact]
+    rcases TcpLayerTopHandshakeSynSentOwed.phase_ne_synced_of_peerSyn_none (a := a) hps with hph | hph <;>
+      (rw [hph]; simp [hrst, hack, hsyn, hact])
+
+/-- `RecvOk` of a processed `<SYN>` without ACK or RST on a log where no
+arrival was processed (SYN-SENT): accepted, in window, its Timestamps value
+chosen from the segment, nothing invalidated or queued, no RTT sample. -/
+theorem recvOk_crossingSyn (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event)
+    (x : Rx) (hnp : NoProc p) (hps : peerSyn p = none) (_hph : phase a p = .synSent)
+    (hact : x.d.action = .process) (hver : x.d.verdict = .accept)
+    (hinv : x.d.invalidate = false) (hq : x.d.queued = [])
+    (hrtt : x.d.rttSampleTicks = none) (hre : x.d.rstEcho = none)
+    (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = true)
+    (hsyn : x.seg.header.flags.syn = true) (hrst : x.seg.header.flags.rst = false)
+    (hack : x.seg.header.flags.ack = false)
+    (hrec : Received net x.bytes (.accept x.seg))
+    (hadmit : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
+    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal) :
+    RecvOk net cfg a p x :=
+  recvOk_crossingSyn_of_peerSyn_none net cfg a p x hnp hps hact hver hinv hq hrtt hre hce hiw
+    hsyn hrst hack hrec hadmit hts
 
 #print axioms recvOk_crossingSyn
 

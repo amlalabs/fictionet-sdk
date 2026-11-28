@@ -539,7 +539,7 @@ section Passive
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
   {tolPpm : Nat} {a : Agreed} {rb : Nat → Event}
   (hv : ∀ n, ValidTrace cfgOf secret net tolPpm a (pre rb n))
-  (hpass : ∀ n, passiveOpen (pre rb n) = true)
+  (hpass : ∀ n, !(ourSyns (pre rb n)).any (·.isInitialSyn) = true)
 include hv hpass
 
 /-- A passive side sends nothing before its first segment arrives: in
@@ -578,7 +578,7 @@ theorem passive_quiet (j0 : Nat) (hfirst : ∀ m < j0, ∀ y, rb m ≠ .received
         | true => have := (hs.2.2.2.2.2.1 hsyn h).1; simp [peerSyn, hrx] at this
       have hos : ourSyns (pre rb m) = [] := by simp [ourSyns, ht]
       have hp := hpass (m + 1)
-      rw [pre_succ, hr, passiveOpen, ourSyns_sent, hos] at hp
+      rw [pre_succ, hr, ourSyns_sent, hos] at hp
       simp [Segment.isSyn, hsyn, Segment.isInitialSyn, hack] at hp
     | closed t c => exact ⟨by rw [txs_snoc, ht]; rfl, by rw [rxs_snoc, hrx]; rfl,
         by rw [owedReplies_append, ho]; rfl⟩
@@ -658,7 +658,7 @@ theorem passive_quiet_no_init (j0 : Nat)
         | true => have := (hs.2.2.2.2.2.1 hsyn h).1; rw [hps] at this; cases this
       have hos : ourSyns (pre rb m) = [] := by simp [ourSyns, ht]
       have hp := hpass (m + 1)
-      rw [pre_succ, hr, passiveOpen, ourSyns_sent, hos] at hp
+      rw [pre_succ, hr, ourSyns_sent, hos] at hp
       simp [Segment.isSyn, hsyn, Segment.isInitialSyn, hack] at hp
     | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
     | pathProbeRequested _ _ _ | closeRequested _ =>
@@ -676,6 +676,7 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
       ¬(y.seg.isInitialSyn = true ∧ y.seg.header.flags.rst = false))
     (y0 : Rx) (hy0 : rb j0 = .received y0)
     (hinit : y0.seg.isInitialSyn = true) (hrst : y0.seg.header.flags.rst = false)
+    (hroom : noSendRoom (tsUsedWith y0.d.timestampOffer y0.seg) y0.seg = false)
     (hfacts : y0.arrival.broadcastDestination = false ∧ y0.arrival.sourceValid = true ∧
       y0.arrival.sourceUnspecified = false) :
     y0.d.action = .process ∧ owedReplies a (pre rb (j0 + 1)) = [.synAck] := by
@@ -695,7 +696,7 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
   have hack : y0.seg.header.flags.ack = false := by
     simp only [Segment.isInitialSyn, Bool.and_eq_true, Bool.not_eq_true'] at hinit; exact hinit.2
   simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    hack, hrst, hsyn] at hact
+    hack, hrst, hsyn, hroom, false_and, or_false] at hact
   refine ⟨hact, ?_⟩
   rw [pre_succ, owedReplies_append, ho, hy0]
   simp [owedStep, demandedReply, hact, hph]
@@ -720,7 +721,7 @@ theorem passive_syn_seg (m : Nat) (z : Tx) (hz : rb m = .sent z) (hsyn : z.seg.h
       exfalso
       have hp := hpass (m + 1)
       rw [pre_succ, hz] at hp
-      simp [passiveOpen, ourSyns_sent, Segment.isSyn, hsyn, Segment.isInitialSyn, h] at hp
+      simp [ourSyns_sent, Segment.isSyn, hsyn, Segment.isInitialSyn, h] at hp
   obtain ⟨hps, _, hnxt⟩ := hs.2.2.2.2.2.1 hsyn hack
   exact ⟨hack, hrst, hps, hnxt⟩
 
@@ -747,10 +748,11 @@ theorem active_established
     {aB : Agreed} {rb : Nat → Event}
     (hva : ∀ n, ValidTrace cfgOfA secA netA tolA aA (pre ra n))
     (hvb : ∀ n, ValidTrace cfgOfB secB netB tolB aB (pre rb n))
-    (hpass : ∀ n, passiveOpen (pre rb n) = true)
+    (hpass : ∀ n, !(ourSyns (pre rb n)).any (·.isInitialSyn) = true)
     (hlocA : netA.localGroup = false) (hlocB : netB.localGroup = false)
     (hab : Carries ra rb) (hba : Carries rb ra)
     (htimeB : ∀ t, ∃ n, t ≤ (rb n).time) (hrepB : RepliesSent aB rb)
+    (hroomA : ∀ m x, ra m = .sent x → x.seg.header.flags.syn = true → noSendRoom true x.seg = false)
     (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
     (hackB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true →
       ∀ ps, peerSyn (pre rb m) = some ps → z.seg.header.ack = ps.seg.header.seq + 1)
@@ -851,7 +853,12 @@ theorem active_established
                     | true =>
                       simp only [hemp, ↓reduceIte, bne_self_eq_false, Bool.false_and,
                         Bool.false_eq_true, hack_y] at hact
-                      split_ifs at hact <;> (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
+                      split_ifs at hact <;> first
+                        | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
+                           have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                           have hza := (hsynB m' z' hz' hzs).1
+                           rw [← hseg', hack_y] at hza; cases hza)
+                        | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
                     | false =>
                       simp only [hemp, Bool.false_eq_true, ↓reduceIte] at hact
                       split at hact
@@ -975,8 +982,12 @@ theorem active_established
     have hfirst : ∀ m < j0, ∀ y, rb m = .received y →
         ¬(y.seg.isInitialSyn = true ∧ y.seg.header.flags.rst = false) :=
       fun m hm y hy h => Nat.find_min hrb hm ⟨y, hy, h.1, h.2⟩
-    obtain ⟨_, _, _, _, _, hb1, hb2, hb3, _⟩ := hab.taken j0 y0 hy0
-    obtain ⟨_, howed⟩ := passive_first hvb hpass hlocB j0 (fun m _ => hno_ack_b m) hfirst y0 hy0 hinit0 hrst0 ⟨hb1, hb2, hb3⟩
+    obtain ⟨i0', xs0, hi0', _, hseg0, hb1, hb2, hb3, _⟩ := hab.taken j0 y0 hy0
+    have hy0_syn : xs0.seg.header.flags.syn = true := by
+      rw [← hseg0]; simp only [Segment.isInitialSyn, Bool.and_eq_true] at hinit0; exact hinit0.1
+    have hroom0 : noSendRoom (tsUsedWith y0.d.timestampOffer y0.seg) y0.seg = false := by
+      rw [hseg0]; exact noSendRoom_false_of_true _ _ (hroomA i0' xs0 hi0' hy0_syn)
+    obtain ⟨_, howed⟩ := passive_first hvb hpass hlocB j0 (fun m _ => hno_ack_b m) hfirst y0 hy0 hinit0 hrst0 hroom0 ⟨hb1, hb2, hb3⟩
     -- The passive side sends the `<SYN,ACK>` it owes.
     obtain ⟨k, z, _, hz, hzr⟩ : ∃ k z, j0 + 1 ≤ k ∧ rb k = .sent z ∧ ReplyOk aB (pre rb k) z.seg .synAck := by
       rcases owed_answered hvb htimeB hrepB 0 (j0 + 1) [] .synAck [] (Nat.le_refl _) (by simpa using howed) with

@@ -701,27 +701,27 @@ theorem crossing_crossing_offers (hm : RowMatchesInc lwB lwE l nm row inc)
 
 /-- `syn_recv_crossing_offer` for the SYN-RECEIVED row of a crossing `<SYN>`: our
 SYNs are the SYN-SENT row's, each carrying a Timestamps option exactly when the
-row's offer is on (`syn_sent_syns`), the offer is kept (`hoffer`), and one of them
-was sent (the log is not a passive open). -/
+row's offer is on (`syn_sent_syns`), the offer is kept (`hoffer`), and either one
+of our SYNs was sent (`hsent`) or the crossing options are already settled. -/
 theorem crossing_syn_recv_crossing_offer (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
+    (hsent : ourSyns inc.proto ≠ [] ∨ row'.send_cold.crossing = .Settled)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
     Fld.syn_recv_crossing_offer.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
-  intro _ _ hpo
-  unfold passiveOpen at hpo
-  rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received] at hpo ⊢
-  rw [hoffer]
-  have hinit : (ourSyns inc.proto).any (·.isInitialSyn) = true := by simpa using hpo
-  obtain ⟨s, hs, -⟩ := List.any_eq_true.mp hinit
-  have hts := (hm.syn_sent_syns hst s hs).2.1
-  cases hoff : TcpLayerUser.connSynTimestampOffer row
-  · rw [List.any_eq_false]
-    intro s' hs' hon
-    have h' := (hm.syn_sent_syns hst s' hs').2.1
-    rw [hoff, hon] at h'
-    cases h'
-  · exact List.any_eq_true.mpr ⟨s, hs, by rw [hts, hoff]⟩
+  intro _ hcr _
+  rcases hsent with hne | hset
+  · rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, hoffer]
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
+    have hts := (hm.syn_sent_syns hst s hs).2.1
+    cases hoff : TcpLayerUser.connSynTimestampOffer row
+    · rw [List.any_eq_false]
+      intro s' hs' hon
+      have h' := (hm.syn_sent_syns hst s' hs').2.1
+      rw [hoff, hon] at h'
+      cases h'
+    · exact List.any_eq_true.mpr ⟨s, hs, by rw [hts, hoff]⟩
+  · exact absurd hset hcr
 
 /-- The fields `crossingNeeds` lists, for the SYN-RECEIVED row of a bare
 crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
@@ -858,7 +858,17 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_kept_fin_backed hkf
   · exact crossing_rx_urgent_floor hup0 (by omega)
   · exact crossing_crossing_offers hm hst hnp hinit hact hstamps
-  · exact crossing_syn_recv_crossing_offer hm hst hoffer
+  · exact crossing_syn_recv_crossing_offer hm hst
+      (Or.inl (by
+        intro hnil
+        have h := hph0
+        unfold phase at h
+        rw [hnil] at h
+        split at h
+        · cases h
+        · split at h
+          · cases h
+          · simp at h)) hoffer
 
 end
 

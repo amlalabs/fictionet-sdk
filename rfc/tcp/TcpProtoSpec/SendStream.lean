@@ -485,8 +485,12 @@ theorem synAcked_peerSyn : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk
           split at hact
           · rw [hproc] at hact; cases hact
           · rcases hph with hph | hph <;> rw [hph] at hact <;> simp only at hact
-            · simp only [hproc] at hact
-              split at hact <;> cases hact
+            · by_cases hs : r.seg.header.flags.syn = true
+              · simp [Segment.isSyn, hs, hproc]
+              · exfalso
+                revert hact
+                rw [hproc]
+                split <;> simp_all
             · by_cases hs : r.seg.header.flags.syn = true
               · simp [Segment.isSyn, hs, hproc]
               · exfalso
@@ -2298,7 +2302,9 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                     · exact Or.inl h1
                     · exact Or.inr h1
                     · exact Or.inl h1
-                    · exact False.elim (hact h1)
+                    · rcases h1 with hp | ⟨_, hrr⟩
+                      · exact False.elim (hact hp)
+                      · exact Or.inr hrr
                     · exact Or.inl h1
                 left; refine ⟨hps_same, fun q hq => ?_⟩
                 rcases hact_or with hds | hrr

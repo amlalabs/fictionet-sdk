@@ -51,7 +51,9 @@ def mss1460 : Bytes := [2, 4, 5, 180]
 
 /-- The connection's log. -/
 def openSyn : Tx := tx 1 (wire lp rp 1000 0 2 65535 mss1460 []) [.mss 1460]
-def peerSynAck : Rx := rx 10 (wire rp lp 5000 1001 18 65535 mss1460 []) [.mss 1460] 5001
+def peerSynAck : Rx :=
+  let base := rx 10 (wire rp lp 5000 1001 18 65535 mss1460 []) [.mss 1460] 5001
+  { base with d := { base.d with activeOpen := true } }
 def hello : Tx := tx 11 (wire lp rp 1001 5001 24 65535 [] [104, 101, 108, 108, 111]) []
 def helloAcked : Rx := rx 20 (wire rp lp 5001 1006 16 65535 [] []) [] 5001
 def world : Rx := rx 21 (wire rp lp 5001 1006 24 65535 [] [119, 111, 114, 108, 100, 33]) [] 5001

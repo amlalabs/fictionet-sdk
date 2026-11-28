@@ -303,10 +303,6 @@ theorem sentAcks_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
   unfold sentAcks
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-theorem passiveOpen_snoc_rx (p : List Event) (x : Rx) :
-    passiveOpen (p ++ [.received x]) = passiveOpen p := by
-  unfold passiveOpen; rw [ourSyns_snoc_received]
-
 theorem bytesSent_snoc_rx (p : List Event) (x : Rx) (t : Nat) :
     bytesSent (p ++ [.received x]) t = bytesSent p t := by
   unfold bytesSent; rw [txs_snoc_received]
@@ -540,6 +536,12 @@ theorem peerSyn_snoc_nonProcess (p : List Event) (x : Rx) (hne : x.d.action ≠ 
   | none =>
     have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
     simp [h1]
+
+theorem passiveOpen_snoc_nonProcess (p : List Event) (x : Rx)
+    (hne : x.d.action ≠ .process) :
+    passiveOpen (p ++ [.received x]) = passiveOpen p := by
+  unfold passiveOpen
+  rw [peerSyn_snoc_nonProcess p x hne]
 
 theorem peerSyns_snoc_nonProcess (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false) :
@@ -1047,6 +1049,8 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hno_abort : tr.any Entry.abortCall = false)
     (hne : x.d.action ≠ .process)
+    (htsStart : phase a (proj tr) = .start → x.seg.isInitialSyn = true →
+      x.d.action = .replyRst → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
@@ -1056,8 +1060,12 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     rw [sndState_snoc_nonProcess a (proj tr) x hne] at hlt
     exact outstanding_lt32_una_false _ y hflt hout hlt
   exact endpointTraceUntimed_snoc_received htr hnp
-    (fun ht => by rw [hntw] at ht; cases ht) hchallenge hend htime hValid' hlocal hretRoute hno_abort
+    (fun
+      | .inl ht => by rw [hntw] at ht; cases ht
+      | .inr ⟨hp, hs, hr⟩ => htsStart hp hs hr)
+    hchallenge hend htime hValid' hlocal hretRoute hno_abort
     (fun _ hp => absurd hp hne)
+    (fun _ _ hp => absurd hp hne)
     (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
 
@@ -1070,7 +1078,7 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
-    (_hph : phase a (proj tr) ≠ .start)
+    (hph : phase a (proj tr) ≠ .start)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
     (hlocal : m.localAddress = net.localAddress)
@@ -1081,7 +1089,7 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
   exact endpointTraceUntimed_snoc_nonProcess htr hnp hend hntw hchallenge htime hValid'
-    hlocal hretRoute hno_abort hne hflt
+    hlocal hretRoute hno_abort hne (fun hp _ _ => absurd hp hph) hflt
 
 /-! ## `RowMatchesInc` preservation for non-process open-row arrivals -/
 
@@ -1204,7 +1212,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hproto_eq, ourSyns_snoc_received, hagreed, hscold, hoffer_ts, hecn_en, hrecvBuf]
         exact hm.syn_sent_syns (hstate ▸ hss)
       syn_recv_passive := fun hsr => by
-        rw [hproto_eq, passiveOpen_snoc_rx, hopened, hreopen]
+        rw [hproto_eq, passiveOpen_snoc_nonProcess _ _ hne, hopened, hreopen]
         exact hm.syn_recv_passive (hstate ▸ hsr)
       syn_recv_reopened := fun hsr hre => by
         rw [hreopen]; exact hm.syn_recv_reopened (hstate ▸ hsr) hre
@@ -2035,7 +2043,8 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
         · subst hnet; rfl
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
       exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
-        hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
+        hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
+        (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
   -- 2. `HostReads` on `toHostLog (l ++ [ev])`:
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
     incReopens_snoc_last_nonProcess
@@ -2197,7 +2206,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · simp only [ite_eq_left sent] at haok
       split_ifs at haok; simp at haok
     · simp only [ite_eq_right sent] at haok
-      split_ifs at haok
+      split_ifs at haok; simp at haok
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)

@@ -119,7 +119,7 @@ theorem phase_cw : phase a (cwOpt cr t p) = phase a p := by
   unfold phase; rw [established_cw, peerSyn_cw, ourFinSeq_cw, ourSyns_cw]
 
 theorem passiveOpen_cw : passiveOpen (cwOpt cr t p) = passiveOpen p := by
-  unfold passiveOpen; rw [ourSyns_cw]
+  unfold passiveOpen; rw [peerSyn_cw]
 
 theorem crossingSyns_cw : crossingSyns (cwOpt cr t p) = crossingSyns p := by
   unfold crossingSyns; rw [ourSyns_cw, rxs_cw]

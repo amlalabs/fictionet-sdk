@@ -159,6 +159,8 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
     (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
+    (htsStart : phase inc.agreed inc.proto = .start → x.seg.isInitialSyn = true →
+      x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
       tsval = (cfgOf secret).tsValue net x.seg.header.dstPort x.seg.header.srcPort t ∨
@@ -279,7 +281,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
       (entries inc.log ++ [.received x m]) inc.start.isReopened :=
     TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess htr0 hnp hend hntw hchallenge
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
-      hretRoute hnab hne hflt
+      hretRoute hnab hne (fun hp hs _ => htsStart hp hs) hflt
   have hnp1 : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ [.received x m])
       inc.start.isReopened :=
     TcpLayerTopHandshakeSynRecvRstRx.noPendingEndpointObligations_snoc_replyRst cfg inc.agreed
@@ -328,6 +330,10 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
       intro synAck
       have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
       simp [tx, Segment.isSynAck, noSyn] at synAck)
+    (by
+      intro initial
+      have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
+      simp [tx, Segment.isInitialSyn, noSyn] at initial)
   -- The extended logs are correct for their pair.
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩
@@ -536,7 +542,7 @@ theorem connRst_hostReads_rstTx {Secret : Type}
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   exact connRst_hostReads_rstTx_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw
-    hnab hnp (.inl hph) hflt hpath hpl0 hcap hchallenge hrecv hact hstamp htsval htsClock
+    hnab hnp (.inl hph) hflt hpath hpl0 hcap hchallenge hrecv hact (fun hp _ => absurd hp hph) hstamp htsval htsClock
     hnc hfits hretRoute hdispatch hhold hmore_loc hipf
 
 /-- The bad-ACK arrival `x` and the reset `replyRstTx net x.seg t stamp hold`
@@ -604,7 +610,9 @@ theorem connRst_hostReads_of_tcb {Secret : Type}
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack]
-  exact connRst_hostReads_rstTx_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw hnab hnp hopen hflt hpath hpl0 hcap hchallenge hrecv hact (fun h => by rw [hack] at h; cases h)
+  exact connRst_hostReads_rstTx_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw hnab hnp hopen hflt hpath hpl0 hcap hchallenge hrecv hact
+    (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
+    (fun h => by rw [hack] at h; cases h)
     (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hfits hretRoute hdispatch hhold hmore_loc hipf
 theorem connRst_hostReads {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}

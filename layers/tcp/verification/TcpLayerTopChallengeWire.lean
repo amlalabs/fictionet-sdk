@@ -189,7 +189,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
     (List.append_nil _).symm id id
     (fun old st => TcpLayerTopRowReads.synSent_of_same (row' := { row with now := now' })
       old rfl rfl rfl rfl rfl rfl rfl id rfl rfl hle rfl rfl rfl id rfl rfl
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
+      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     id id id id id id id id
     (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
       old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
@@ -348,35 +348,35 @@ theorem challengeTriple_bumped_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat 
   challengeTriple_bumped_of_recordsInv rowsPlus.2 slot four last hm
 
 /-- Extract `CrossingTaken` (`(peerSyns inc.proto).any (·.isSynAck) = true`) from
-`RowReads` on an active `SynReceived` row with `crossing ≠ .Awaited`. -/
+`RowReads` on a `SynReceived` row that sent an initial SYN and has `crossing ≠ .Awaited`. -/
 theorem crossingTaken_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (reads : RowReads row inc) (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  reads.crossing_taken hsr hpassive hawaited
+  reads.crossing_taken hsr initial hawaited
 
-/-- Extract `CrossingTaken` from `RecordsInv` on an active `SynReceived` slot. -/
+/-- Extract `CrossingTaken` from `RecordsInv` on a `SynReceived` slot that sent an initial SYN. -/
 theorem crossingTaken_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv laws s cs) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  crossingTaken_of_rowReads (rowReads_of_recordsInv hrec slot last) hsr hawaited hpassive
+  crossingTaken_of_rowReads (rowReads_of_recordsInv hrec slot last) hsr hawaited initial
 
-/-- Extract `CrossingTaken` from `RowsInvPlus` on an active `SynReceived` slot. -/
+/-- Extract `CrossingTaken` from `RowsInvPlus` on a `SynReceived` slot that sent an initial SYN. -/
 theorem crossingTaken_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  crossingTaken_of_recordsInv rowsPlus.2 slot hsr hawaited last hpassive
+  crossingTaken_of_recordsInv rowsPlus.2 slot hsr hawaited last initial
 
 /-- `RowReads` for every four-tuple row and matched incarnation. -/
 def RowReadsFour (laws : TcpStorageLaws mem) : Prop :=
@@ -1316,10 +1316,10 @@ theorem synRecv_hnc_of_rowReads
     (reads : RowReadsFour laws) :
     ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true := by
-  intro inc hm hpassive
+      (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true := by
+  intro inc hm initial
   have four : HasFourTuple row.state := by rw [hsr]; trivial
-  exact (reads l (slotRecordId at_ row) row inc four hm).crossing_taken hsr hpassive inactive
+  exact (reads l (slotRecordId at_ row) row inc four hm).crossing_taken hsr initial inactive
 
 /-- Discharge `synRecv_dispatch`'s `hnc` on the active incarnation in `cs` from
 `RowsInvPlus`. -/
@@ -1330,9 +1330,9 @@ theorem synRecv_hnc_of_rowsInvPlus
     (slot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs (slotRecordId at_ row)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  crossingTaken_of_rowsInvPlus rowsPlus slot hsr inactive last hpassive
+  crossingTaken_of_rowsInvPlus rowsPlus slot hsr inactive last initial
 
 /-- **`synRecv_dispatch` over `RowsInvPlus`**, discharging BOTH `hchallenge` and `hnc`
 unconditionally from `RowsInvPlus.reads` (`challenge_sync` and `crossing_taken`). -/
@@ -1478,11 +1478,11 @@ theorem synRecv_dispatch_of_rowsInvPlus
     have ordinary : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
         crossingSynAck inc.proto y = false := by
       intro y _
-      cases passive : passiveOpen inc.proto with
-      | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
-      | false =>
+      cases initial : (ourSyns inc.proto).any (·.isInitialSyn) with
+      | false => exact TcpLayerTopRowReads.crossingSynAck_false_of_no_initialSyn y initial
+      | true =>
         rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns,
-          synRecv_hnc_of_rowsInvPlus hRowsPlus hslot hsr inactive hgl passive]
+          synRecv_hnc_of_rowsInvPlus hRowsPlus hslot hsr inactive hgl initial]
         simp
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
@@ -1826,11 +1826,11 @@ theorem synRecvDue_hnc_of_rowReads
       SlotSome mem after slot current → current.state = .SynReceived →
       current.incarnation.send_cold.crossing ≠ .Awaited →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
-      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true := by
-  intro after l' slot current inc _ _ hsr hawaited hm hpassive
+      (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true := by
+  intro after l' slot current inc _ _ hsr hawaited hm initial
   have four : HasFourTuple current.state := by rw [hsr]; trivial
   exact (reads l' (slotRecordId slot current) current inc four hm).crossing_taken
-    hsr hpassive hawaited
+    hsr initial hawaited
 
 /-- Discharge `SynRecvDueInputs.hnc` on the active incarnation in `cs'` from
 `RecordsInv laws after cs'`. -/
@@ -1842,9 +1842,9 @@ theorem synRecvDue_hnc_of_recordsInv
     (hsr : current.state = .SynReceived)
     (hawaited : current.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs' (slotRecordId slot current)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  crossingTaken_of_recordsInv hrec slotSome hsr hawaited last hpassive
+  crossingTaken_of_recordsInv hrec slotSome hsr hawaited last initial
 
 /-- Discharge `SynRecvDueInputs.hnc` on the active incarnation in `cs'` from
 `RowsInvPlus mem laws config key after cs' l'`. -/
@@ -1856,9 +1856,9 @@ theorem synRecvDue_hnc_of_rowsInvPlus
     (hsr : current.state = .SynReceived)
     (hawaited : current.incarnation.send_cold.crossing ≠ .Awaited)
     (last : (cs' (slotRecordId slot current)).getLast? = some inc)
-    (hpassive : passiveOpen inc.proto = false) :
+    (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=
-  crossingTaken_of_rowsInvPlus rowsPlus slotSome hsr hawaited last hpassive
+  crossingTaken_of_rowsInvPlus rowsPlus slotSome hsr hawaited last initial
 
 end SynRecvDischarges
 

@@ -671,7 +671,7 @@ theorem open_events_first {Secret Message : Type}
         | .fresh => z.carried = []
         | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
         | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
-            z.carried = reopenCarried zs[m].toConn.log y m'
+            y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
         | .resumed r => ∃ b', b = some b' ∧ z.carried = resumeCarried b'.log zs[m].own ∧
             z.agreed = b'.agreed ∧ r = b'.start.isReopened) at carried
       cases hs : z.start with
@@ -685,7 +685,7 @@ theorem open_events_first {Secret Message : Type}
         exact ih m (by omega) zs[m] atM e (mem_listenCarried inCarried) isOpen
       | reopened =>
         rw [hs] at carried
-        obtain ⟨-, y, m', -, eq⟩ := carried
+        obtain ⟨-, y, m', -, -, eq⟩ := carried
         rw [eq] at inCarried
         unfold reopenCarried settingsCarried at inCarried
         rcases List.mem_append.mp inCarried with h | h
@@ -831,7 +831,10 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
       · split at h <;> (rw [ht] at h; cases h)
       · split at h
         · rw [ht] at h; cases h
-        · split at h <;> (rw [ht] at h; cases h)
+        · split at h
+          · rw [ht] at h
+            rcases h with h | ⟨_, h⟩ <;> cases h
+          · rw [ht] at h; cases h
     | synSent =>
       rw [hph] at h; dsimp only at h
       split at h
@@ -895,7 +898,7 @@ theorem events_of_tl {Secret Message : Type}
         | .fresh => z.carried = []
         | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
         | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
-            z.carried = reopenCarried zs[m].toConn.log y m'
+            y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
         | .resumed r => ∃ b', b = some b' ∧ z.carried = resumeCarried b'.log zs[m].own ∧
             z.agreed = b'.agreed ∧ r = b'.start.isReopened) at carried
       cases hs : z.start with
@@ -909,7 +912,7 @@ theorem events_of_tl {Secret Message : Type}
         exact ih m (by omega) zs[m] atM e (mem_listenCarried inCarried)
       | reopened =>
         rw [hs] at carried
-        obtain ⟨-, y, m', -, eq⟩ := carried
+        obtain ⟨-, y, m', -, -, eq⟩ := carried
         rw [eq] at inCarried
         unfold reopenCarried settingsCarried at inCarried
         rcases List.mem_append.mp inCarried with h | h
@@ -1120,10 +1123,93 @@ theorem mem_prefixes_split {α : Type} (l₁ : List α) (a : α) (l₂ : List α
       exact Or.inr this
   simpa [prefixes] using general []
 
-/-- After an active OPEN no arrival is processed before this side has sent
-or processed anything: the connection is not in LISTEN (RFC 9293 §3.10.7.1,
-`SynRequiresOpenOk`). -/
-theorem no_start_rx_of_active {Secret Message : Type}
+/-- Every SYN this side sends before processing the peer's SYN is an initial
+`<SYN>` (`SendRules`: a `<SYN,ACK>` requires `peerSyn`). -/
+theorem ourSyns_initial_of_peerSyn_none {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {net : Network} {tolPpm : Nat} {a : Agreed} {P : List Event}
+    (hv : ValidTraceUntimed cfgOf secret net tolPpm a P) :
+    ∀ p rest, P = p ++ rest → peerSyn p = none → ∀ s ∈ ourSyns p, s.isInitialSyn = true := by
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro _ _ _; simp [ourSyns, txs]
+  | append_singleton p e ih =>
+    intro rest hP
+    have ihp := ih (e :: rest) (by rw [hP]; simp)
+    have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, e) (by rw [hP, List.append_assoc]; exact mem_withPrefix_split p e rest)
+    rcases (show (∃ x, e = .sent x) ∨ (∃ r, e = .received r) ∨
+        ((∀ r, e ≠ .received r) ∧ (∀ x, e ≠ .sent x)) by cases e <;> simp) with
+      ⟨x, rfl⟩ | ⟨r, rfl⟩ | ⟨notReceived, notSent⟩
+    · have peer := peerSyn_snoc_of_not_received p (.sent x) (fun _ h => by cases h)
+      have syns : ourSyns (p ++ [.sent x]) = ourSyns p ++ (if x.seg.isSyn then [x.seg] else []) := by
+        rw [ourSyns_append]
+        cases hs : x.seg.isSyn <;> simp [ourSyns, txs, Event.tx?, hs]
+      rw [peer, syns]
+      intro none s member
+      rcases List.mem_append.mp member with old | new
+      · exact ihp none s old
+      · cases hs : x.seg.isSyn
+        · rw [hs] at new; cases new
+        · simp only [hs, ↓reduceIte, List.mem_singleton] at new
+          subst new
+          have send : SendOk net (cfgOf secret) a p x := hev.2.2.2.2.2.2
+          have rules := send.2.1
+          unfold SendRules at rules
+          obtain ⟨-, -, -, -, -, synAck, -⟩ := rules
+          unfold Segment.isInitialSyn
+          unfold Segment.isSyn at hs
+          cases hack : x.seg.header.flags.ack
+          · simp [hs]
+          · have := (synAck hs hack).1
+            rw [none] at this
+            cases this
+    · rw [peerSyn_snoc_received, ourSyns_snoc_of_not_sent p (.received r) (fun _ h => by cases h)]
+      intro none
+      cases hp : peerSyn p with
+      | some _ => rw [hp] at none; cases none
+      | none => exact ihp hp
+    · rw [peerSyn_snoc_of_not_received p e notReceived, ourSyns_snoc_of_not_sent p e notSent]
+      exact ihp
+
+/-- On an active-OPEN log where the first processed peer `SYN` marks
+`r.d.activeOpen = true`, once `peerSyn` is set `passiveOpen` is `false`. -/
+theorem active_open_not_passive {P : List Event}
+    (synAct : ∀ q r rest, P = q ++ .received r :: rest → peerSyn q = none →
+      r.seg.isSyn = true → r.d.action = .process → r.d.activeOpen = true) :
+    ∀ p rest, P = p ++ rest → (peerSyn p).isSome = true → passiveOpen p = false := by
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro _ _ h; simp [peerSyn, rxs] at h
+  | append_singleton p e ih =>
+    intro rest hP
+    have ihp := ih (e :: rest) (by rw [hP]; simp)
+    rcases (show (∃ r, e = .received r) ∨ (∀ r, e ≠ .received r) by cases e <;> simp) with
+      ⟨r, rfl⟩ | notReceived
+    · intro some
+      cases hp : peerSyn p with
+      | some ps =>
+        have hfp := ihp (by rw [hp]; rfl)
+        unfold passiveOpen at hfp ⊢
+        rw [peerSyn_snoc_received, hp]
+        simpa [hp] using hfp
+      | none =>
+        rw [peerSyn_snoc_received, hp] at some
+        have taken : (r.seg.isSyn && r.d.action == .process) = true := by
+          by_contra no
+          simp [no] at some
+        have isSyn : r.seg.isSyn = true := (Bool.and_eq_true _ _).mp taken |>.1
+        have process : r.d.action = .process := by simpa using (Bool.and_eq_true _ _).mp taken |>.2
+        have hact : r.d.activeOpen = true :=
+          synAct p r rest (by rw [hP]; simp) hp isSyn process
+        unfold passiveOpen
+        rw [peerSyn_snoc_received, hp]
+        simp [taken, hact]
+    · unfold passiveOpen at ihp ⊢
+      rw [peerSyn_snoc_of_not_received p e notReceived]
+      exact ihp
+
+/-- After an active OPEN, the first processed peer `SYN` of any non-reopened
+incarnation carries `r.d.activeOpen = true` (`SynRequiresOpenOk`). -/
+theorem start_rx_active_of_active {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
     (reads : RecReads cfgOf secret tolPpm cfg tl zs)
@@ -1131,11 +1217,21 @@ theorem no_start_rx_of_active {Secret Message : Type}
     {x₀ : Tagged Message} {t₀ : Nat} {la₀ : Option Address} {b₀ : Bool} {r₀ : Option (List Nat)}
     (active : tl[0]? = some x₀) (call : x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)))
     {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (notReopened : z.start.isReopened = false) :
-    ∀ q r rest, z.proto = q ++ .received r :: rest → r.d.action = .process →
-      phase z.agreed q ≠ .start := by
+    ∀ q r rest, z.proto = q ++ .received r :: rest → peerSyn q = none →
+      r.seg.isSyn = true → r.d.action = .process → r.d.activeOpen = true := by
   obtain ⟨net, -, -, trace⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
+  have hv : ValidTraceUntimed cfgOf secret net tolPpm z.agreed z.proto := trace.2.2.2.2.1
   have sro : SynRequiresOpenOk z.agreed (entries z.log) z.start.isReopened := trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  intro q r rest hz process start
+  have noPassive : ∀ t lp, Entry.user t (.openPassive lp) ∉ entries z.log := by
+    intro t lp inLog
+    obtain ⟨x, firstX, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
+      (user_entry_mem inLog) rfl
+    rw [active] at firstX
+    obtain rfl := Option.some.inj firstX
+    rw [call] at eq
+    cases eq
+  intro q r rest hz peerNone isSyn process
+  have hz' := hz
   unfold Conn.proto proj at hz
   obtain ⟨E₁, E₂, split, first, second⟩ := List.filterMap_eq_append_iff.mp hz
   obtain ⟨l₁, e, l₂, split₂, quiet, read, -⟩ := List.filterMap_eq_cons_iff.mp second
@@ -1154,22 +1250,73 @@ theorem no_start_rx_of_active {Secret Message : Type}
     rw [List.filterMap_append, first, List.filterMap_eq_nil_iff.mpr quiet, List.append_nil]
   have rule := sro (E₁ ++ l₁, .received r m) (by rw [whole]; exact mem_prefixes_split _ _ _)
   simp only at rule
-  rcases rule (by rw [before]; exact start) process with listen | ⟨reopened, -⟩
-  · unfold listening at listen
-    simp only [Bool.and_eq_true, beq_iff_eq] at listen
-    obtain ⟨t, c, member, read'⟩ := lastCall_some listen.1.1.1
-    cases c <;> simp at read'
-    case openPassive la =>
-      have inLog : Entry.user t (.openPassive la) ∈ entries z.log := by
-        rw [whole]; exact List.mem_append_left _ member
-      obtain ⟨x, firstX, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
-        (user_entry_mem inLog) rfl
-      rw [active] at firstX
-      obtain rfl := Option.some.inj firstX
-      rw [call] at eq
-      cases eq
-  · rw [notReopened] at reopened
-    cases reopened
+  have hact_eq := rule.2 (by rw [before, peerNone]; rfl) isSyn process
+  rw [hact_eq]
+  by_cases empty : ourSyns q = []
+  · have start : phase z.agreed q = .start := by
+      unfold phase
+      simp [established, peerNone, empty]
+    rcases rule.1 (by rw [before]; exact start) process with listen | ⟨reopened, -⟩ | actOpen
+    · exfalso
+      unfold listening at listen
+      simp only [Bool.and_eq_true, beq_iff_eq] at listen
+      obtain ⟨t, c, member, read'⟩ := lastCall_some listen.1.1.1
+      cases c <;> simp at read'
+      case openPassive lp =>
+        exact noPassive t lp (by rw [whole]; exact List.mem_append_left _ member)
+    · rw [notReopened] at reopened
+      cases reopened
+    · unfold activeOpening at actOpen
+      simp only [Bool.and_eq_true] at actOpen
+      exact actOpen.1.1.1
+  · obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ empty
+    have hinit : s.isInitialSyn = true :=
+      ourSyns_initial_of_peerSyn_none hv q (.received r :: rest) hz' peerNone s hs
+    unfold ourSyns txs at hs
+    rw [List.mem_filter] at hs
+    obtain ⟨s0, hs0_mem, rfl⟩ := List.mem_map.mp hs.1
+    obtain ⟨ev0, hev0_mem, hev0_tx⟩ := List.mem_filterMap.mp hs0_mem
+    have sent : Event.sent s0 ∈ q := by
+      cases ev0 <;> simp [Event.tx?] at hev0_tx
+      rw [← hev0_tx]
+      exact hev0_mem
+    rw [← before] at sent
+    obtain ⟨en0, hen0_mem, hen0_proj⟩ := List.mem_filterMap.mp sent
+    obtain ⟨ms, rfl⟩ : ∃ ms, en0 = .sent s0 ms := by
+      cases en0 <;> simp [Entry.event?] at hen0_proj
+      case sent s' ms => exact ⟨ms, by rw [hen0_proj]⟩
+      case user t c => cases c <;> simp [Entry.event?] at hen0_proj
+      case wire ev =>
+        have member : Entry.wire ev ∈ entries z.log := by
+          rw [whole]
+          exact List.mem_append_left _ hen0_mem
+        have impossible := trace.1 (.wire ev) member
+        rw [hen0_proj] at impossible
+        exact False.elim impossible
+    obtain ⟨preS, mid, hsplitS⟩ := List.append_of_mem hen0_mem
+    have wholeS : entries z.log = preS ++ Entry.sent s0 ms :: (mid ++ Entry.received r m :: l₂) := by
+      rw [whole, hsplitS, List.append_assoc]; rfl
+    have hactS : openedActively preS = true :=
+      sro (preS, .sent s0 ms) (by rw [wholeS]; exact mem_prefixes_split _ _ _) hinit
+    rw [hsplitS]
+    unfold openedActively at hactS ⊢
+    rw [lastCall_append]
+    cases hlc : lastCall (Entry.sent s0 ms :: mid) (fun c => match c with
+      | .openActive .. => some true
+      | .openPassive _ => some false
+      | _ => none) with
+    | none => exact hactS
+    | some b =>
+      cases b with
+      | true => rfl
+      | false =>
+        exfalso
+        obtain ⟨t, c, hmem, hread⟩ := lastCall_some hlc
+        cases c <;> simp at hread
+        case openPassive lp =>
+          exact noPassive t lp (by
+            rw [whole, hsplitS]
+            exact List.mem_append_left _ (List.mem_append_right _ hmem))
 
 
 /-- A record whose first event is an active OPEN has no hard ICMP close of a
@@ -1320,12 +1467,11 @@ theorem act_no_listen {Secret Message : Type}
       | listen => exact prevNotListen hs
       | reopened => exact notReopened hs
       | fresh =>
-        have noStart := no_start_rx_of_active reads openFirst passiveFirst active call atM
+        have startAct := start_rx_active_of_active reads openFirst passiveFirst active call atM
           (by simp [hs, Start.isReopened])
-        have inv := initial_syn_before_peer hv (fun q r rest h => noStart q r rest h) p [e] split
-        have initial := inv.2 (peerSyn_of_phase (Or.inl synRcvd))
-        unfold passiveOpen at passiveP
-        rw [initial] at passiveP
+        have notPassive := active_open_not_passive startAct p [e] split
+          (peerSyn_of_phase (Or.inl synRcvd))
+        rw [notPassive] at passiveP
         cases passiveP
       | resumed r =>
         obtain ⟨j, b', B, x', atJ, protoB, -, protoM, agreedEq, peer, fin⟩ := resumed_shape reads atM hs
@@ -1548,10 +1694,10 @@ theorem later_activeOpen {Secret Message : Type}
         change (match z.start with
           | .fresh => _ | .listen => _
           | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
-              z.carried = reopenCarried zs[m].toConn.log y m'
+              y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
           | .resumed _ => _) at carried
         rw [hs] at carried
-        obtain ⟨-, y, m', -, eq⟩ := carried
+        obtain ⟨-, y, m', -, -, eq⟩ := carried
         rw [eq] at inCarried
         unfold reopenCarried settingsCarried at inCarried
         rcases List.mem_append.mp inCarried with h | h
@@ -1746,10 +1892,10 @@ theorem tcbsOf_last_sub {Secret Message : Type}
             change (match c.start with
               | .fresh => _ | .listen => _
               | .reopened => ∃ x' y' m', x.toConn.log.getLast? = some (.entry (.received x' m')) ∧
-                  c.carried = reopenCarried x.toConn.log y' m'
+                  y'.d.action = .process ∧ c.carried = reopenCarried x.toConn.log y' m'
               | .resumed _ => _) at carried
             rw [hs] at carried
-            obtain ⟨-, y', m', -, eq⟩ := carried
+            obtain ⟨-, y', m', -, -, eq⟩ := carried
             rw [proto_eq_carried_append_pevs, eq, reopenCarried_proj] at empty
             cases empty
           | resumed r =>

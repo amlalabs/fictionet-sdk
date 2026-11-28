@@ -2042,9 +2042,15 @@ structure RxDecision where
   of all the host's connections went out within the interval. The endpoint
   rule `ChallengeThrottleOk` ties `throttled` to it. -/
   hostThrottled : Bool := false
-  /-- Whether a new incarnation would be offered Timestamps at this
-  TIME-WAIT arrival. The endpoint trace ties this to the latest request. -/
+  /-- Whether Timestamps are locally offered at this arrival (used in
+  TIME-WAIT and before this side's initial `<SYN>` is sent). The endpoint
+  trace ties this to the latest request (`TimestampOfferOk`). -/
   timestampOffer : Bool := false
+  /-- Whether this connection was initiated with an active `OPEN` rather than a
+  passive `OPEN` or `TIME-WAIT` reopen (RFC 9293 §3.5 MUST-11, §3.10.1,
+  §3.10.7.3). The endpoint rule `SynRequiresOpenOk` ties this on `peerSyn` to
+  the endpoint's `OPEN` entry. -/
+  activeOpen : Bool := false
 deriving DecidableEq, Repr
 
 /-- The local inputs of one sent segment: values with no wire rule of their
@@ -2421,10 +2427,19 @@ def crossingOptionsSettled (tr : List Event) : Bool :=
   crossingAckSeen tr ||
   ((ourSyns tr).any (·.isSynAck) && (peerSyns tr).any (·.isSynAck))
 
-/-- The connection came from a passive OPEN: this side never sent an initial
-<SYN> (§3.10.7.4 "initiated with a passive OPEN (i.e., came from the LISTEN
-state)"). -/
-def passiveOpen (tr : List Event) : Bool := !(ourSyns tr).any (·.isInitialSyn)
+/- RFC 9293 §3.5, verbatim:
+
+   Note that a TCP implementation MUST keep track of whether a
+   connection has reached SYN-RECEIVED state as the result of a passive
+   OPEN or an active OPEN (MUST-11).
+-/
+
+/-- Whether the connection came from a passive `OPEN` (or `TIME-WAIT` reopen)
+rather than an active `OPEN` (RFC 9293 §3.5 MUST-11; RFC 9293 §3.10.7.4
+"initiated with a passive OPEN"): read solely from the endpoint-linked
+`activeOpen` marker on `peerSyn`. -/
+def passiveOpen (tr : List Event) : Bool :=
+  !(peerSyn tr).any (·.d.activeOpen)
 
 /-! ## What the handshake agreed -/
 
@@ -5592,6 +5607,30 @@ def twReopenOk (x : Rx) : Prop :=
   x.d.action = .reopen ∨
     (noSendRoom (tsUsedWith x.d.timestampOffer x.seg) x.seg = true ∧ x.d.action = .replyRst)
 
+/- RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
+
+      Fourth, check the SYN bit:
+
+      -  This step should be reached only if the ACK is ok, or there is
+         no ACK, and the segment did not contain a RST.
+
+      -  If the SYN bit is on and the security/compartment is
+         acceptable, then RCV.NXT is set to SEG.SEQ+1, IRS is set to
+         SEG.SEQ.  SND.UNA should be advanced to equal SEG.ACK (if there
+         is an ACK), and any segments on the retransmission queue that
+         are thereby acknowledged should be removed.
+
+   RFC 9293 §3.7.1, verbatim:
+
+   The maximum size of a segment that a TCP endpoint really sends, the
+   "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+   (that reflects the available reassembly buffer size at the remote
+   host, the EMTU_R [19]) and the largest transmission size permitted by
+   the IP layer (EMTU_S [19]):
+
+   Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+-/
+
 def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let s := x.seg
   let f := s.header.flags
@@ -5603,7 +5642,13 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       if f.ack = true then
         x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
       else if f.rst = true then x.d.action = .dropSilent
-      else if f.syn = true then x.d.action = .process
+      else if f.syn = true then
+        -- As in SYN-SENT below (`noSendRoom`, RFC 9293 §3.7.1): an initial
+        -- <SYN> whose MSS option leaves an effective send MSS of zero (with
+        -- Timestamps counted when locally offered at `x` and carried on `s`)
+        -- may be answered with a reset instead of being processed.
+        x.d.action = .process ∨
+          (noSendRoom (tsUsedWith x.d.timestampOffer s) s = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | .synSent =>
       let ak := s.header.ack

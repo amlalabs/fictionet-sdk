@@ -1025,7 +1025,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
   obtain ⟨htr', hnop'⟩ := endpointTraceUntimed_and_noPending_snoc_listen_syn
     config.receive_bytes key net_old net' inc.agreed agreed' row.bound (entries inc.log) rx more
     htr_old hproto0 hlis_tr hent_ok ht_le hloc_bound hmore_loc harr_arr.2
-    rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hsyn)
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hrst)
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hack)
@@ -1206,7 +1206,13 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       syn_sent_syns := fun h => by rw [h1_st] at h; cases h
       syn_recv_passive := fun _ => by
         rw [hproto', h2_op, hr_opened]
-        simp [passiveOpen, ourSyns, txs, Event.tx?]
+        have synFlag : rx.seg.isSyn = true := by
+          simpa only [rx, Rx.seg, harr_arr.1, Segment.isSyn] using hsyn
+        have firstPeer : peerSyn [Event.received rx] = some rx := by
+          change [rx].find? (fun x => x.seg.isSyn && x.d.action == .process) = some rx
+          simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
+        rw [passiveOpen, firstPeer]
+        exact ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
       syn_recv_reopened := fun _ reopened => False.elim (hnot_reop reopened)
       syn_recv_crossing_offer := fun _ _ hpo => by
         rw [hproto'] at hpo

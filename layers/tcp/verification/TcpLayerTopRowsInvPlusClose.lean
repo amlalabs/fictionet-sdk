@@ -1782,8 +1782,8 @@ theorem rowReads_tw_reopen
     (hecn_mark : c'.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark cNew.proto = true) :
     RowReads c' cNew := by
   have hproto := (reopen_cNew_proto old y_syn m cNew hc hown).2
-  have hpassive : passiveOpen cNew.proto = true := by
-    rw [hproto]; simp [passiveOpen, ourSyns, txs, Event.tx?]
+  have noInitial : (ourSyns cNew.proto).any (·.isInitialSyn) = false := by
+    rw [hproto]; simp [ourSyns, txs, Event.tx?]
   have notAwaited : c'.incarnation.send_cold.crossing ≠ .Awaited := by
     change c'.send_cold.crossing ≠ .Awaited
     rw [facts.send_cold]
@@ -1802,8 +1802,8 @@ theorem rowReads_tw_reopen
       probe_sync := fun _ => by
         rw [facts.probe_seen, facts.probe_answered, hproto]
         exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
-      crossing_taken := crossingTaken_of_passive hpassive
-      crossing_awaited := crossingAwaited_of_passive hpassive
+      crossing_taken := crossingTaken_of_no_initialSyn noInitial
+      crossing_awaited := crossingAwaited_of_not_awaited notAwaited
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_awaited notAwaited

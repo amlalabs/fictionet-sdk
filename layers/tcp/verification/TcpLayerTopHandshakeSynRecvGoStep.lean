@@ -124,7 +124,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    htr hm.no_pending_obl hact (fun waiting => by
+    htr hm.no_pending_obl hact hsyn (fun waiting => by
       have h : timeWait inc.agreed inc.proto = true := waiting
       rw [env.time_wait] at h
       cases h) hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call

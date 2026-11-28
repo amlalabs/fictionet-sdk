@@ -989,6 +989,8 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   owes_mono       : c.owes = true → c'.owes = true
   cold_deferred   : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  unsent_ts_offer : c.state = .SynSent → c.send.max = c.send.iss →
+    c'.send_cold.active_ts_offer = c.send_cold.active_ts_offer
 
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
@@ -1001,6 +1003,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
   timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
+  unsent_ts_offer := fun _ _ => rfl
 
 theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     (h12 : SettingPreserves c1 c2) (h23 : SettingPreserves c2 c3) :
@@ -1052,6 +1055,8 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   timers_settled := fun h => h23.timers_settled (h12.timers_settled h)
   owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
   cold_deferred := h23.cold_deferred.trans h12.cold_deferred
+  unsent_ts_offer := fun hst heq => (h23.unsent_ts_offer (by rw [h12.state]; exact hst)
+    (by rw [h12.send]; exact heq)).trans (h12.unsent_ts_offer hst heq)
 
 private theorem setting_preserves_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1063,7 +1068,7 @@ private theorem setting_preserves_start_keeping {B E : Type}
   rw [run, bind_ok]
   cases idle
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id
+    split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id | intros; rfl
   · exact ⟨_, rfl, settingPreserves_refl c, rfl⟩
 
 private theorem setting_preserves_settle_idle {B E : Type}
@@ -1073,7 +1078,7 @@ private theorem setting_preserves_settle_idle {B E : Type}
     ∃ c', alive.Conn.settle_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' ∧ c'.settings = c.settings := by
   unfold alive.Conn.settle_idle
   simp only [lift, bind_ok]
-  split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id
+  split <;> refine ⟨_, rfl, ?_, rfl⟩ <;> constructor <;> first | rfl | exact id | intros; rfl
 
 private theorem setting_preserves_arm_idle {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1153,13 +1158,13 @@ theorem apply_setting_spec {B E : Type}
       all_goals try split
       all_goals
         refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-        constructor <;> first | rfl | exact hst.symm | exact id | intro; rfl
+        constructor <;> first | rfl | exact hst.symm | exact id | intros; rfl
     · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-      constructor <;> first | rfl | exact id
+      constructor <;> first | rfl | exact id | intros; rfl
   | R2Ms ms =>
     refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> first | rfl | exact id | intros; rfl
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl⟩
   | UserTimeoutMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_user_timeout
@@ -1177,7 +1182,7 @@ theorem apply_setting_spec {B E : Type}
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
           Bool.false_eq_true, ↓reduceIte] <;>
           exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-            first | rfl | exact hst.symm | exact id | intro; rfl))
+            first | rfl | exact hst.symm | exact id | intros; rfl))
             offerCfg
   | KeepAliveMs ms =>
     unfold conn.Conn.apply_setting alive.Conn.set_keep_alive
@@ -1195,7 +1200,7 @@ theorem apply_setting_spec {B E : Type}
       cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
         Bool.false_eq_true, ↓reduceIte] <;>
         exact armAfterSettle (settingPreserves_trans hf (by constructor <;>
-          first | rfl | exact hst.symm | exact id | intro; rfl))
+          first | rfl | exact hst.symm | exact id | intros; rfl))
           offerCfg
   | Reports on =>
     unfold conn.Conn.apply_setting conn.Conn.set_reports
@@ -1203,19 +1208,19 @@ theorem apply_setting_spec {B E : Type}
       simp only [h, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
         Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩ <;> constructor <;>
-      first | rfl | exact id | intro h; cases h
+      first | rfl | exact id | intros; rfl | intro h; cases h
   | Tos v =>
     unfold conn.Conn.apply_setting conn.Conn.set_tos
     simp only [lift, bind_ok]
     refine refreshed ?_ ⟨rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> first | rfl | exact id | intros; rfl
   | HopLimit limit =>
     unfold conn.Conn.apply_setting conn.Conn.set_hop_limit
     cases limit with
     | Default =>
       dsimp only
       obtain ⟨c', run, frame⟩ := refreshed (c1 := { c with settings.hop_limit := none })
-        (by constructor <;> first | rfl | exact id) ⟨rfl, rfl, rfl⟩
+        (by constructor <;> first | rfl | exact id | intros; rfl) ⟨rfl, rfl, rfl⟩
       exact ⟨c', by simp [run], frame⟩
     | Set ms =>
       dsimp only
@@ -1223,12 +1228,18 @@ theorem apply_setting_spec {B E : Type}
       · exact ⟨c, by simp [zero], settingPreserves_refl c, rfl, rfl, rfl⟩
       · obtain ⟨c', run, frame⟩ := refreshed
           (c1 := { c with settings.hop_limit := some ms })
-          (by constructor <;> first | rfl | exact id) ⟨rfl, rfl, rfl⟩
+          (by constructor <;> first | rfl | exact id | intros; rfl) ⟨rfl, rfl, rfl⟩
         exact ⟨c', by simp [zero, run], frame⟩
   | Timestamps on =>
     unfold conn.Conn.apply_setting
     refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> try first | rfl | exact id
+    intro hst heq
+    have hu : TcpLayerUser.connSynOfferUnsettled c = false := by
+      unfold TcpLayerUser.connSynOfferUnsettled
+      rw [hst, heq]
+      simp
+    simp [hu, conn.Conn.send_cold]
   | Ecn on =>
     rw [apply_setting_ecn_readback bR bM eR eM c on]
     dsimp only
@@ -1238,22 +1249,22 @@ theorem apply_setting_spec {B E : Type}
         | _ => false) = true
     · simp only [updateWire, ↓reduceIte]
       refine refreshed ?_ ⟨rfl, rfl, rfl⟩
-      constructor <;> first | rfl | exact id
+      constructor <;> first | rfl | exact id | intros; rfl
     · simp only [updateWire, ↓reduceIte]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-      constructor <;> first | rfl | exact id
+      constructor <;> first | rfl | exact id | intros; rfl
   | AckDelayMs ms =>
     refine ⟨_, (apply_setting_ackDelay_readback bR bM eR eM c ms).1, ?_, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> first | rfl | exact id | intros; rfl
   | Cubic on =>
     cases on <;> simp only [conn.Conn.apply_setting, conn.Conn.set_congestion_control,
-      Bool.false_eq_true, ↓reduceIte] <;> refine refreshed ?_ ⟨rfl, rfl, rfl⟩ <;> constructor <;> first | rfl | exact id
+      Bool.false_eq_true, ↓reduceIte] <;> refine refreshed ?_ ⟨rfl, rfl, rfl⟩ <;> constructor <;> first | rfl | exact id | intros; rfl
   | ChallengeAckLimit limit =>
     refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> first | rfl | exact id | intros; rfl
   | ChallengeAckIntervalMs ms =>
     refine ⟨_, (apply_setting_challengeInterval_readback bR bM eR eM c ms).1, ?_, rfl, rfl, rfl⟩
-    constructor <;> first | rfl | exact id
+    constructor <;> first | rfl | exact id | intros; rfl
 
 /-- The typed call records exactly the future timestamp offer stored by SET. -/
 theorem apply_setting_timestamp_trace {B E M : Type}

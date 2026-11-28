@@ -1193,31 +1193,52 @@ def passiveSynOffer (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) :
   | some (beforeSyn, _) => tsOfferSetting a beforeSyn reopened
   | none => false
 
+/- RFC 7323 §3.2, verbatim:
+
+   A TCP MAY send the TSopt in an initial <SYN> segment (i.e., segment
+   containing a SYN bit and no ACK bit), and MAY send a TSopt in
+   <SYN,ACK> only if it received a TSopt in the initial <SYN> segment
+   for the connection.
+
+   RFC 6191 §2, verbatim:
+
+      *  If TCP Timestamps would be enabled for the new incarnation of
+         the connection, honor the incoming connection request (creating
+         a connection in the SYN-RECEIVED state).
+-/
+
 /-- This side's Timestamps setting binds what it sends and what it decides
-with (RFC 6191 §2, RFC 7323 §3.2).
+with (RFC 6191 §2, RFC 7323 §3.2, RFC 9293 §3.7.1).
 
 * On a connection that never sent an initial <SYN>, the first <SYN,ACK>
   carries the Timestamps option exactly when the peer's <SYN> carried it
   and the setting offers it at SYN acceptance. Retransmissions preserve
   the option presence of the first <SYN,ACK>.
-* An arrival in TIME-WAIT observes the current offer from the calls before
-  it. RFC 6191 reads that observation to decide whether to reopen. -/
+* An arrival in TIME-WAIT, or an initial <SYN> answered with a reset at
+  `Phase.start` (`noSendRoom`), observes the current offer from the calls
+  before it. RFC 6191 and `ActionOk` read that observation. -/
 def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
   (∀ j x m, tr[j]? = some (.sent x m) → x.seg.isSynAck = true →
-    passiveOpen (proj (tr.take j)) = true →
+    !(ourSyns (proj (tr.take j))).any (·.isInitialSyn) = true →
     ∀ s, peerInitialSyn (proj (tr.take j)) = some s →
       (!x.seg.tsValues.isEmpty) =
         (match (txs (proj (tr.take j))).find? (fun tx => tx.seg.isSynAck) with
         | some first => !first.seg.tsValues.isEmpty
         | none => passiveSynOffer a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
-  (∀ i x m, tr[i]? = some (.received x m) → timeWait a (proj (tr.take i)) = true →
+  (∀ i x m, tr[i]? = some (.received x m) →
+    (timeWait a (proj (tr.take i)) = true ∨
+      (phase a (proj (tr.take i)) = .start ∧ x.seg.isInitialSyn = true ∧
+        x.d.action = .replyRst)) →
     x.d.timestampOffer = tsOfferSetting a (tr.take i) reopened)
 
 /-- An entry that is neither a <SYN,ACK> sent nor a segment arriving in
-TIME-WAIT with another setting keeps `TimestampOfferOk`. -/
+TIME-WAIT or answered with a `.start` reset under another setting keeps
+`TimestampOfferOk`. -/
 theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool}
     {e : Entry Message} (he : ∀ x m, e = .sent x m → x.seg.isSynAck = false)
-    (hr : ∀ x m, e = .received x m → timeWait a (proj tr) = true →
+    (hr : ∀ x m, e = .received x m →
+      (timeWait a (proj tr) = true ∨
+        (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
       x.d.timestampOffer = tsOfferSetting a tr r)
     (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ [e]) r := by
   have hidx : ∀ k (y : Entry Message), (tr ++ [e])[k]? = some y →
@@ -6222,15 +6243,55 @@ def connectionLive (a : Agreed) (pre : List (Entry Message)) (reopened : Bool :=
          containing a RST causes a RST to be sent in response.
 -/
 
-/-- RFC 9293 §3.10.7.1 (CLOSED STATE) and §3.6.1 (MAY-2): processing an
-incoming `<SYN>` at `Phase.start` requires an open passive `LISTEN`
-(`listening pe.1 = true`), unless this incarnation was reopened directly
-from `TIME-WAIT` (`reopened = true` after its carried setting calls). -/
+/- RFC 9293 §3.10.1 (OPEN Call, CLOSED STATE), verbatim:
+
+      if active and the remote
+      socket is specified, issue a SYN segment.  An initial send
+      sequence number (ISS) is selected.  A SYN segment of the form
+      <SEQ=ISS><CTL=SYN> is sent.  Set SND.UNA to ISS, SND.NXT to ISS+1,
+      enter SYN-SENT state, and return.
+
+   RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
+
+      -  Otherwise, enter SYN-RECEIVED, form a SYN,ACK segment
+
+            <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>
+-/
+
+/-- Whether the connection was opened actively (the last `OPEN` call was
+`openActive`; a passive `OPEN` or `TIME-WAIT` reopen is `false`, RFC 9293
+§3.5 MUST-11, §3.10.1). -/
+def openedActively (tr : List (Entry Message)) : Bool :=
+  lastCall tr (fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none) == some true
+
+/-- The connection is in SYN-SENT before sending its initial `<SYN>`: the last
+OPEN was active, it has not ended, and it has sent and processed no SYN
+(`phase` `.start`, RFC 9293 §3.10.1). -/
+def activeOpening (tr : List (Entry Message)) : Bool :=
+  openedActively tr &&
+  !ended (proj tr) && (peerSyn (proj tr)).isNone && (ourSyns (proj tr)).isEmpty
+
+/-- RFC 9293 §3.10.7.1 (CLOSED STATE), §3.10.1 / §3.10.7.3 (active OPEN in
+SYN-SENT), §3.5 (MUST-11), and §3.6.1 (MAY-2): sending an initial `<SYN>`
+requires an active `OPEN` (`openedActively`), processing an incoming `<SYN>` at
+`Phase.start` requires an open passive `LISTEN` (`listening`), a direct
+`TIME-WAIT` reopen (`reopened = true` after its carried setting calls), or a
+live active-OPEN TCB before its initial `<SYN>` is sent (`activeOpening`), and
+the processed peer `SYN` records `openedActively` (with `TIME-WAIT` reopen
+counted as passive) as the sole source for `passiveOpen`. -/
 def SynRequiresOpenOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
+    | .sent x _ =>
+      x.seg.isInitialSyn = true → openedActively pe.1 = true
     | .received x _ =>
-      phase a (proj pe.1) = .start → x.d.action = .process →
-        listening pe.1 = true ∨ (reopened = true ∧ pe.1.all Entry.setting = true)
+      (phase a (proj pe.1) = .start → x.d.action = .process →
+        listening pe.1 = true ∨ (reopened = true ∧ pe.1.all Entry.setting = true) ∨
+        activeOpening pe.1 = true) ∧
+      ((peerSyn (proj pe.1)).isNone = true → x.seg.isSyn = true → x.d.action = .process →
+        x.d.activeOpen = openedActively pe.1)
     | _ => True
 
 /- RFC 9293 §3.10.1 (LISTEN STATE), verbatim:
@@ -7797,17 +7858,18 @@ def RetransmittedOnExpiry (a : Agreed) (tr : List (Entry Message)) : Prop :=
       SYN-SENT state.
 -/
 
-/-- RFC 9293 §3.10.1: an active OPEN in CLOSED or LISTEN ("if active and the
-remote socket is specified, issue a SYN segment ... A SYN segment of the
-form <SEQ=ISS><CTL=SYN> is sent"; in LISTEN "Send a SYN segment"). In a
-complete log, after an active OPEN for a remote address that is valid
-(MUST-46 refuses the others, `OpenOk`), made while the connection had sent
-and processed nothing (`Phase.start`), this side's <SYN> went out, or the
-connection is over. -/
+/-- RFC 9293 §3.10.1, §3.10.7.3: an active OPEN in CLOSED or LISTEN ("if active
+and the remote socket is specified, issue a SYN segment ... A SYN segment of the
+form <SEQ=ISS><CTL=SYN> is sent"; in LISTEN "Send a SYN segment"; or if a peer
+`<SYN>` arrives first in SYN-SENT, "enter SYN-RECEIVED, form a SYN,ACK
+segment"). In a complete log, after an active OPEN for a remote address that is
+valid (MUST-46 refuses the others, `OpenOk`), made while the connection had sent
+and processed nothing (`Phase.start`), a SYN segment of this side (`isSyn`) went
+out, or the connection is over. -/
 def ActiveOpenSentOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t l r, tr[i]? = some (.user t (.openActive l false r)) → net.remoteInvalid = false →
     phase a (proj (tr.take i)) = .start →
-    (∃ j x m, i < j ∧ tr[j]? = some (.sent x m) ∧ x.seg.isInitialSyn = true) ∨ ended (proj tr) = true
+    (∃ j x m, i < j ∧ tr[j]? = some (.sent x m) ∧ x.seg.isSyn = true) ∨ ended (proj tr) = true
 
 /- RFC 9293 §3.10.8, verbatim:
 

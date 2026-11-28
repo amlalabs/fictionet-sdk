@@ -8,8 +8,7 @@ every per-slot clause at its slot against the record's last log with the
 crossing decision appended, read under the `Agreed` value `a'` the SYN,ACK
 completes (RFC 7323 sections 2.2 and 3.2).
 
-* `crossing_spec_facts`: what `crossingSynAck` says of the SYN,ACK and the log:
-  a SYN,ACK, no RST, our initial SYN sent (so the log is no passive open).
+* `crossing_spec_facts`: the incoming packet is a SYN,ACK without RST.
 * `finalRow_of`: the native final row as `finalRow`, with its `RowFacts`.
 * `synRecvCrossing_procRowOk`: `ProcRowOk` of the final row, from the arm's
   premises, the value `a'` (named input: its fields and `Same inc.agreed a'
@@ -39,27 +38,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowStep
 
-/-- A crossing SYN,ACK (RFC 7323 section 3.2): a SYN,ACK without RST, after our
-initial SYN, so the log is not a passive open. -/
+/-- A crossing SYN,ACK (RFC 7323 section 3.2) is a SYN,ACK without RST. -/
 theorem crossing_spec_facts {p : List Event} {x : Rx} (hc : crossingSynAck p x = true) :
-    x.seg.isSynAck = true ∧ x.seg.header.flags.rst = false ∧ passiveOpen p = false := by
+    x.seg.isSynAck = true ∧ x.seg.header.flags.rst = false := by
   have ht := crossingSynAckTests_of hc
   unfold crossingSynAckTests at ht
   split at ht
-  · rename_i ours theirs hours _
-    simp only [Bool.and_eq_true, and_assoc, Bool.not_eq_true'] at ht
-    obtain ⟨hsa, hrst, -⟩ := ht
-    refine ⟨hsa, hrst, ?_⟩
-    have hmem : ours ∈ txs p := List.mem_of_find?_eq_some hours
-    have hinit := List.find?_some hours
-    unfold passiveOpen ourSyns
-    have hany : (((txs p).map (·.seg)).filter (·.isSyn)).any (·.isInitialSyn) = true := by
-      rw [List.any_eq_true]
-      refine ⟨ours.seg, List.mem_filter.mpr ⟨List.mem_map.mpr ⟨ours, hmem, rfl⟩, ?_⟩, hinit⟩
-      simp only [Segment.isInitialSyn, Bool.and_eq_true] at hinit
-      exact hinit.1
-    rw [hany]
-    rfl
+  · simp only [Bool.and_eq_true, and_assoc, Bool.not_eq_true'] at ht
+    exact ⟨ht.1, ht.2.1⟩
   · cases ht
 
 /-- SYN-RECEIVED is not synchronized: no ACK of our SYN processed. -/
@@ -233,6 +219,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
     (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
+    (hpass : passiveOpen inc.proto = false)
     -- named facts
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
     (hfresh : row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
@@ -258,7 +245,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  obtain ⟨hsa, hrst, hpass⟩ := crossing_spec_facts hcross
+  obtain ⟨hsa, hrst⟩ := crossing_spec_facts hcross
   obtain ⟨k, rfl, RF, hcold, hch⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
     crossing hece hfin hseg hws hle hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase

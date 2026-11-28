@@ -276,7 +276,7 @@ private theorem crossingOptionsSettled_snoc_closeRequested (p : List Event) (t :
 
 private theorem passiveOpen_snoc_closeRequested (p : List Event) (t : Nat) :
     passiveOpen (p ++ [Event.closeRequested t]) = passiveOpen p := by
-  unfold passiveOpen; rw [ourSyns_snoc_closeRequested]
+  unfold passiveOpen; rw [peerSyn_snoc_closeRequested]
 
 private theorem rcvUpOffset_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     rcvUpOffset a (p ++ [Event.closeRequested t]) = rcvUpOffset a p := by
@@ -758,10 +758,10 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
     rw [retrans, answered, hproto, agreed, effProbeAny_snoc_closeRequested]
     exact hp
-  · intro st act ne
-    rw [hproto, passiveOpen_snoc_closeRequested] at act
+  · intro st sent ne
+    rw [hproto, ourSyns_snoc_closeRequested] at sent
     rw [hproto, peerSyns_snoc_closeRequested]
-    exact old.crossing_taken (sr' st) act (marker ▸ ne)
+    exact old.crossing_taken (sr' st) sent (marker ▸ ne)
   · intro st act aw
     rw [hproto, passiveOpen_snoc_closeRequested] at act
     rw [hproto, peerSyns_snoc_closeRequested, crossingAckSeen_snoc_closeRequested]
@@ -1531,7 +1531,7 @@ private theorem call_close_sync
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
         rw [hr1_eq'] at hcr1
         intro hpo
-        rw [hinc1_proto, passiveOpen_snoc_closeRequested] at hpo
+        rw [hinc1_proto, ourSyns_snoc_closeRequested] at hpo
         rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
         exact hm.syn_recv_crossing_offer hsr0 hcr1 hpo
       path_room := fun e he t0 n0 hpm => by

@@ -1299,6 +1299,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     (hy_seg : y_syn.seg = segSpec)
     (hy_ce : y_syn.d.ceHonored = false)
     (hy_proc : y_syn.d.action = .process)
+    (hy_passive : y_syn.d.activeOpen = false)
     (hy_initial : y_syn.seg.isInitialSyn = true)
     (hy_time : y_syn.t = now1.val)
     (hy_stamps : y_syn.d.tsVal = (segSpec.tsValues.map (·.1)).head?)
@@ -1404,7 +1405,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       listen_sync := fun h => by rw [hrf.state] at h; cases h
       syn_sent_syns := fun h => by rw [hrf.state] at h; cases h
       syn_recv_passive := fun _ => by
-        rw [hproto_eq, passiveOpen, hos_new, hfrom_tw]; simp
+        simp [hproto_eq, passiveOpen, hps_new, hy_passive, hfrom_tw]
       syn_recv_reopened := fun _ _ => hfrom_tw
       syn_recv_not_resumed := fun _ => rfl
       syn_recv_listen_carried := fun _ passive => by rw [hrf.opened] at passive; cases passive
@@ -2232,7 +2233,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨het_new, hno_new, howed_new, hend_new, hnrst_new, hpab_new, hph_new, hest_new, hos_new, hps_new, hrcv_new⟩ :=
     endpoint_reopen_new (M := Msg) (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
       aNew inc.log y_syn m het_inc.2.1 hy_time_old hCfgV rfl hMms1 hMms2 hCap hPl1 hPl2
-        hag_new hrecv_new rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
+        hag_new hrecv_new rfl rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
   -- Prove `cOld'.Ok`, `cNew.Ok`, `TagOk`, `EvOk`, `hc_tcb`, and `HostReads`
   have hcOld'_ent : entries cOld'.log = entries inc.log ++ [.received x_reop m] :=
     entries_extendLast_entry inc (.received x_reop m)
@@ -2338,7 +2339,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   have hlast_c' : (cs' (slotRecordId i c')).getLast? = some cNew := by
     rw [hid_c', hcs'_nm]; simp
   have hrmi_new : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew :=
-    rmi_reopen_new hRows hact htw htp02 hreop_ok hnm_in' hnet_ver rfl rfl rfl rfl hisInit_s
+    rmi_reopen_new hRows hact htw htp02 hreop_ok hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
       rfl rfl hstmp_d hfl_s hrep hseq_s
       hno_new howed_new hend_new hnrst_new hpab_new hph_new hest_new hos_new hps_new hrcv_new
   have hslotWf_new : SlotWf laws config cs' l' i c' :=

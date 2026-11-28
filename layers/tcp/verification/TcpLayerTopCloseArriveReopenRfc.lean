@@ -944,9 +944,16 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     have hnp : NoPendingEndpointObligations cfg a tr reopened :=
       ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
         hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
-    refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received het hnp htstamp hchallenge
-      hne ht hvalid hm_loc (by simp [hm_rr]) hnabort ?_ ?_ ?_
+    refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received het hnp ?_ hchallenge
+      hne ht hvalid hm_loc (by simp [hm_rr]) hnabort ?_ ?_ ?_ ?_
+    · rintro (waiting | ⟨_, _, reset⟩)
+      · exact htstamp waiting
+      · rw [hreop] at reset
+        cases reset
     · intro _ ha
+      rw [hreop] at ha
+      cases ha
+    · intro _ _ ha
       rw [hreop] at ha
       cases ha
     · rintro i s n _ _ _ ⟨y, _, hout, hlt⟩
@@ -1132,6 +1139,22 @@ private theorem settings_prefix_protocol {Message : Type} (a : Agreed) (tr : Lis
             Entry.abortCall, habort] at he ⊢
     | _ => simp [Entry.setting] at he
 
+private theorem openedActively_of_settings {M : Type} (tr : List (Entry M))
+    (hsettings : ∀ e ∈ tr, e.setting = true) : openedActively tr = false := by
+  induction tr with
+  | nil => rfl
+  | cons e es ih =>
+    have he := hsettings e List.mem_cons_self
+    have previous := ih (fun e member => hsettings e (List.mem_cons_of_mem _ member))
+    unfold openedActively at previous ⊢
+    rw [show e :: es = [e] ++ es from rfl, lastCall_append]
+    cases e with
+    | user t c =>
+      cases c <;> first
+      | simpa [lastCall] using previous
+      | exact False.elim (Bool.noConfusion he)
+    | _ => exact False.elim (Bool.noConfusion he)
+
 /-- The accepted SYN extends the log of settings carried into a reopened connection. -/
 theorem endpoint_reopen_settings_received {Secret Message : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
@@ -1141,7 +1164,8 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [.received y])
     (hsettings : ∀ e ∈ tr, e.setting = true) (htimes : EntryTimesOk tr)
     (hwhen : ∀ e ∈ tr, e.time ≤ y.t)
-    (hprocess : y.d.action = .process) (hestablished : established a [.received y] = false)
+    (hprocess : y.d.action = .process) (hactive : y.d.activeOpen = false)
+    (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received y m]) true ∧
@@ -1167,13 +1191,17 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
   have hrepairs : ∀ x, repairs a tr x = false := by simp [repairs, hloss]
   constructor
   · refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received htr hno ?_ ?_ ?_ hwhen
-      ?_ hlocal ?_ habort ?_ ?_ ?_
-    · simp [hproj, timeWait, peerFinSeq, receiveState, withPrefix, withPrefixAux]
+      ?_ hlocal ?_ habort ?_ ?_ ?_ ?_
+    · rintro (waiting | ⟨_, _, reset⟩)
+      · simp [hproj, timeWait, peerFinSeq, receiveState, withPrefix, withPrefixAux] at waiting
+      · rw [hprocess] at reset
+        cases reset
     · simp [ChallengeArrivalOk, hthrottle, hhost]
     · simp [hproj, ended, withPrefix, withPrefixAux]
     · simpa [hproj] using hvalid
     · simp [hroute]
-    · exact fun _ _ => .inr ⟨rfl, List.all_eq_true.mpr hsettings⟩
+    · exact fun _ _ => .inr (.inl ⟨rfl, List.all_eq_true.mpr hsettings⟩)
+    · exact fun _ _ _ => hactive.trans (openedActively_of_settings tr hsettings).symm
     · intro i s n _ hi
       have := hkey i (.sent s n) hi
       simp [Entry.setting] at this
@@ -1329,7 +1357,8 @@ theorem endpoint_reopen_carried {Secret M : Type}
     (hempty : ValidTraceUntimed cfgOf secret net tolPpm a [])
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [.received y])
     (htimes : EntryTimesOk (entries old)) (hwhen : ∀ e ∈ entries old, e.time ≤ y.t)
-    (hprocess : y.d.action = .process) (hestablished : established a [.received y] = false)
+    (hprocess : y.d.action = .process) (hactive : y.d.activeOpen = false)
+    (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (entries (reopenCarried old y m)) true ∧
@@ -1351,7 +1380,7 @@ theorem endpoint_reopen_carried {Secret M : Type}
   have hsetting : ∀ e ∈ l, e.setting = true := fun _ he => (List.mem_filter.mp he).2
   rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried]
   exact endpoint_reopen_settings_received cfgOf secret net tolPpm cfg a l y m hcfg hts hempty
-    hvalid hsetting htimes' (fun e he => hwhen e (hmem e he)) hprocess hestablished
+    hvalid hsetting htimes' (fun e he => hwhen e (hmem e he)) hprocess hactive hestablished
     hlocal hroute hthrottle hhost
 
 /-- The reopened trace carries the settings and starts its protocol log with the accepted SYN. -/
@@ -1369,6 +1398,7 @@ theorem endpoint_reopen_new {Secret M : Type}
     (hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted [.received y] aNew)
     (hrecv : RecvOk net (cfgOf secret) aNew [] y)
     (hy_proc : y.d.action = .process)
+    (hy_active : y.d.activeOpen = false)
     (hy_syn : y.seg.isSyn = true)
     (hy_fin : y.seg.header.flags.fin = false)
     (hy_q : y.d.queued = [])
@@ -1444,7 +1474,7 @@ theorem endpoint_reopen_new {Secret M : Type}
         fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩,
       fun pe hpe => by simp [withPrefix, withPrefixAux] at hpe⟩
   obtain ⟨hendpt, hpending⟩ := endpoint_reopen_carried cfgOf secret net tolPpm cfg aNew old y m
-    hCfgV hTsEq hempty hValid htimes hwhen hy_proc hest hm_loc hy_rr hthrottle hhost
+    hCfgV hTsEq hempty hValid htimes hwhen hy_proc hy_active hest hm_loc hy_rr hthrottle hhost
   exact ⟨hendpt, hpending, howed, hend, hnrst, hpab, hph, hest, hos, hps, hrcv⟩
 
 #print axioms TcpLayerTopCloseArriveReopenRfc.peerFinSeq_eq_rcvNxt_sub_one

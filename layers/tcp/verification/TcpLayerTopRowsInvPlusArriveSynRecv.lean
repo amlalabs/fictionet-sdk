@@ -265,7 +265,8 @@ theorem rowReads_synRecv_nonProc
   have hpeers : peerSyns inc'.proto = peerSyns inc.proto := by
     rw [hproto, TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
   have hpassive : passiveOpen inc'.proto = passiveOpen inc.proto := by
-    unfold passiveOpen; rw [hours]
+    rw [hproto]; unfold passiveOpen
+    rw [TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
   have hcas : crossingAckSeen inc'.proto = crossingAckSeen inc.proto := by
     rw [hproto, TcpLayerTopDataArriveRfcCore.crossingAckSeen_snoc_nonProcess _ _ hne]
   refine
@@ -289,7 +290,8 @@ theorem rowReads_synRecv_nonProc
         unfold effProbeAny
         rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
         simp)
-      crossing_taken := crossingTaken_of_same old.crossing_taken rfl rfl hpassive (by rw [hpeers]; exact id)
+      crossing_taken := crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
+        (by rw [hpeers]; exact id)
       crossing_awaited := crossingAwaited_of_same old.crossing_awaited rfl rfl hpassive
         (by rw [hpeers, hcas]; exact id)
       unsent_wnd := unsentWnd_of_same old.unsent_wnd rfl rfl rfl rfl
@@ -526,7 +528,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
   have hpeers2 : peerSyns inc2.proto = peerSyns inc1.proto := by
     rw [hproto2, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent]
   have hpassive2 : passiveOpen inc2.proto = passiveOpen inc1.proto := by
-    unfold passiveOpen; rw [hours2]
+    rw [hproto2]; unfold passiveOpen
+    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
   have hcas2 : crossingAckSeen inc2.proto = crossingAckSeen inc1.proto := by
     rw [hproto2, TcpLayerTopHandshakeSynRecvRstObs.crossingAckSeen_snoc_quiet _ tx hq]
   have hrecov2 : RowRecovery { row with now := eff, owes := ow } inc2 :=
@@ -594,7 +597,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
         have hpq : isEffProbe inc1.agreed inc1.proto tx.seg = false := by
           simp [isEffProbe, hq.data]
         simp [hpq]))
-      (fun hc => crossingTaken_of_same hc rfl rfl hpassive2 (by rw [hpeers2]; exact id))
+      (fun hc => crossingTaken_of_same hc rfl rfl (by rw [hours2]) (by rw [hpeers2]; exact id))
       (fun hc => crossingAwaited_of_same hc rfl rfl hpassive2 (by rw [hpeers2, hcas2]; exact id))
       (fun hw => unsentWnd_of_same hw rfl rfl rfl rfl)
       (fun hc => unsentCrossing_of_same hc rfl rfl rfl)

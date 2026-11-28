@@ -270,6 +270,10 @@ theorem connRst_hostReads_core {Secret : Type}
       intro synAck
       have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
       simp [tx, Segment.isSynAck, noSyn] at synAck)
+    (by
+      intro initial
+      have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1
+      simp [tx, Segment.isInitialSyn, noSyn] at initial)
   -- The extended logs are correct for their pair.
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩

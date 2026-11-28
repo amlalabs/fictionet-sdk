@@ -223,7 +223,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-        rfl rfl id id id st)
+        rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
@@ -231,7 +231,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
-          rfl rfl id id id st)
+          rfl rfl id id id (fun _ => id) st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl id
 
@@ -509,6 +509,9 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           omega)
         (TcpLayerTopRowReads.handoffSent_of_same hiss hsmax fields.handoff_eq)
         (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)
+        (fun _ _ heq => by
+          rw [hsmax, hiss, ← hunaEqIss] at heq
+          exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
     exact
       { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes hstate
           (keptParts .keepAliveMs (by decide)) (keptParts .probesUnanswered (by decide))

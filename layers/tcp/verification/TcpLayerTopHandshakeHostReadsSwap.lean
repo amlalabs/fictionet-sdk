@@ -494,6 +494,73 @@ theorem hostReads_agreed_swap {Secret : Type}
 
 #print axioms hostReads_agreed_swap
 
+/-- The record `nm` takes a received segment into its last log (a TCB, either past
+`Phase.start` or an active-OPEN TCB at `Phase.start`), and that log is read under `a'`:
+`hostReads_agreed_swap`, then
+`TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb`. -/
+theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm : Nat}
+    {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
+    (a' : Agreed)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hmem : nm ∈ names log)
+    (hcs_nm : cs nm = init ++ [last])
+    (hstart : last.start = .fresh ∨ last.start = .listen)
+    (hnp : NoProc last.proto)
+    (hend : ended last.proto = false)
+    (hopen : phase last.agreed last.proto ≠ .start ∨
+      listens last.log = false ∧ activeOpen last.log = true)
+    (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ x.t)
+    (hlast_ok : ({ last with agreed := a', own := last.own ++ [.entry (.received x m)] } : Inc Message).Ok
+      cfgOf secret tolPpm cfg)
+    (hfits : x.seg.header.dstPort = last.pair.localSocket.port ∧
+      x.seg.header.srcPort = last.pair.remoteSocket.port ∧
+      m.localAddress = last.pair.localSocket.address)
+    (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
+    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair)) :
+    HostReads cfgOf secret tolPpm cfg
+      (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
+      (fun n => if n = nm then
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
+  have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
+  have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
+  have hsw := hostReads_agreed_swap a' hreads hmem hcs_nm hstart hnp
+  have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by
+    unfold swapCs; simp
+  have hrecs := (hreads.1 nm hmem)
+  rw [hcs_nm] at hrecs
+  have hreop := incReopens_replace_last cfgOf secret tolPpm last
+    { last with agreed := a', own := last.own ++ [.entry (.received x m)] } rfl hreo hres init
+    hrecs.2.2.2.1
+  have hopen' : phase ({ last with agreed := a' } : Inc Message).agreed
+        ({ last with agreed := a' } : Inc Message).proto ≠ .start ∨
+      listens ({ last with agreed := a' } : Inc Message).log = false ∧
+        activeOpen ({ last with agreed := a' } : Inc Message).log = true := by
+    rcases hopen with hph | ⟨hlis, hact⟩
+    · left
+      show phase a' last.proto ≠ .start
+      rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' last.agreed hnp]
+      exact hph
+    · exact Or.inr ⟨hlis, hact⟩
+  have step := TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb
+    (last := { last with agreed := a' }) (x := x) (m := m) hsw hmem hcsn hend hopen' htime
+    hlast_ok hfits hno_reopen_act hreop
+    (by rw [held_swap a' hcs_nm hnp]; exact hdispatch)
+  have hfun : (fun n => if n = nm then
+        init ++ [{ ({ last with agreed := a' } : Inc Message) with
+          own := ({ last with agreed := a' } : Inc Message).own ++ [.entry (.received x m)] }]
+        else swapCs cs nm init last a' n) =
+      (fun n => if n = nm then
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
+    funext n
+    by_cases hn : n = nm
+    · simp only [hn, ↓reduceIte]
+    · unfold swapCs; simp only [hn, ↓reduceIte]
+  rw [hfun] at step
+  exact step
+
 /-- The record `nm` takes a received segment into its last log, and that log is
 read under `a'`: `hostReads_agreed_swap`, then
 `TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received`. -/
@@ -521,37 +588,9 @@ theorem hostReads_snoc_conn_received_swap {Secret : Type}
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
-        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
-  have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
-  have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
-  have hsw := hostReads_agreed_swap a' hreads hmem hcs_nm hstart hnp
-  have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by
-    unfold swapCs; simp
-  have hrecs := (hreads.1 nm hmem)
-  rw [hcs_nm] at hrecs
-  have hreop := incReopens_replace_last cfgOf secret tolPpm last
-    { last with agreed := a', own := last.own ++ [.entry (.received x m)] } rfl hreo hres init
-    hrecs.2.2.2.1
-  have hph' : phase ({ last with agreed := a' } : Inc Message).agreed
-      ({ last with agreed := a' } : Inc Message).proto ≠ .start := by
-    show phase a' last.proto ≠ .start
-    rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' last.agreed hnp]
-    exact hph
-  have step := TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received (last := { last with agreed := a' })
-    (x := x) (m := m) hsw hmem hcsn hend hph' htime hlast_ok hfits hno_reopen_act hreop
-    (by rw [held_swap a' hcs_nm hnp]; exact hdispatch)
-  have hfun : (fun n => if n = nm then
-        init ++ [{ ({ last with agreed := a' } : Inc Message) with
-          own := ({ last with agreed := a' } : Inc Message).own ++ [.entry (.received x m)] }]
-        else swapCs cs nm init last a' n) =
-      (fun n => if n = nm then
-        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
-    funext n
-    by_cases hn : n = nm
-    · simp only [hn, ↓reduceIte]
-    · unfold swapCs; simp only [hn, ↓reduceIte]
-  rw [hfun] at step
-  exact step
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) :=
+  hostReads_snoc_conn_received_swap_of_tcb a' hreads hmem hcs_nm hstart hnp hend (.inl hph)
+    htime hlast_ok hfits hno_reopen_act hdispatch
 
 #print axioms hostReads_snoc_conn_received_swap
 

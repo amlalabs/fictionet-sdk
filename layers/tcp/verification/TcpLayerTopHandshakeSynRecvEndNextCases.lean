@@ -213,7 +213,8 @@ theorem arrive_toListen_restore_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Me
       inc.carried = reopenCarried prev.log z my := by
     have h3' := hfol.2.2
     rw [show inc.toConn.start = .reopened from hreop] at h3'
-    exact h3'
+    obtain ⟨y, z, my, last, _, carried⟩ := h3'
+    exact ⟨y, z, my, last, carried⟩
   have hprev_mem : prev ∈ cs nm := by rw [hcs_pp]; simp
   have hprev_end : ended prev.proto = true := by
     have hlk' : Linked none (((pre ++ [prev]) ++ [inc]).map Inc.toConn) := by simpa using hlk
