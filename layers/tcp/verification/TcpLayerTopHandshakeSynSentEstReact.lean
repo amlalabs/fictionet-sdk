@@ -36,6 +36,20 @@ rules one out (`RttSamplingPossible` fails): a marker that is off leaves a
 later retransmission, loss or RTO expiry after every once-sent segment still
 outstanding (`karn_sync`, with Timestamps off on the SYN-SENT row), and
 neither an RTT sample nor a loss precedes the `<SYN,ACK>`.
+
+`synAck_rtt_on`: the same when the `<SYN,ACK>` agrees Timestamps. The
+decision carries the native sample (`synAckSample`: TSval(now) less the TSecr,
+when that age is below 2^31, RFC 7323 section 4.1), the native estimator
+observes it (`synAck_sample_on`), and the log's RTT entry is the decision's
+own sample. With no sample the TSecr is 2^31 or more before the clock, so an
+echo of a TSval sent less than 2^31 ms before (`SynAckEchoOk`, read through
+`ack_timestamp_elapsed`) is ruled out and none is owed. `synAck_rtt` takes
+both branches.
+
+`synAck_bare_react` and `arrive_synSent_synAck_bare_records`: the reactions
+of the bare `<SYN,ACK>` and its arrival, with the SYN-SENT row facts read off
+the row records (`RowRecords`: Timestamps off from `SynSentFresh`, the learned
+path from `RowPathCong`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -255,7 +269,7 @@ theorem synAck_sample_off
           { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
             retransmitted := false, timestamp_disambiguated := false })) ∧
     (¬ KarnSelected c ack → after.incarnation.rtt = dataRtt) := by
-  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, preStamps, preSeq, preSent, preAct⟩ :=
+  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, preStamps, preSeq, preSent, preAct, -⟩ :=
     h.sample_run
   have preOff : pre.incarnation.agreed.stamps = .Off := by rw [preStamps, hoff]; rfl
   have preAct' : pre.incarnation.karn.active = c.incarnation.karn.active := by
@@ -507,6 +521,387 @@ theorem synAck_rtt_off
 
 end RttOff
 
+section RttOn
+
+open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
+open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
+open TcpLayerTopHandshakeSynSentEstArrive (synAckSample)
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
+
+/-- The native estimator after a `<SYN,ACK>` that agrees Timestamps: the
+data-phase estimator observed with the timestamp sample when `synAckSample`
+takes one (the TSval `tv` less the TSecr, RFC 7323 section 4.1, RFC 6298
+section 2), unchanged otherwise. -/
+theorem synAck_sample_on
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg' rtt' kact after)
+    (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
+    (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (hon : stampedBy c seg = true)
+    (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv) :
+    (∀ v echo, seg.stamps = some (v, echo) →
+      (core.num.U32.wrapping_sub tv echo).val < 2147483648 →
+      RttProofs.tcp after.incarnation.rtt = RttSpec.FiniteTcp.observe
+        ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt)
+        (RttProofs.sample
+          { sent_at := 0#u64,
+            acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
+            retransmitted := false, timestamp_disambiguated := true })) ∧
+    (synAckSample c seg tv = none → after.incarnation.rtt = dataRtt) := by
+  obtain ⟨pre, kact', run, preRtt, preCfg, preNow, preStamps, -, -, -, preCold⟩ := h.sample_run
+  have preOn : pre.incarnation.agreed.stamps = .On := by rw [preStamps, hon]; rfl
+  have preRtt' : pre.incarnation.rtt = dataRtt := preRtt dataRtt hdata
+  have validP : (RttProofs.config pre.incarnation.rtt_config).Valid := by rw [preCfg]; exact valid
+  have dataB : (RttProofs.tcp dataRtt).Bounded := by
+    obtain ⟨rtt1, hbd1, hbdv⟩ :=
+      TcpLayerAcceptable.ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
+    rw [hbd1] at hdata
+    obtain rfl := TcpLayerArrive.ok_inj hdata
+    rw [hbdv]
+    exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
+  have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
+  obtain ⟨r2, k2, run2, -, -, -, obs⟩ :=
+    TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
+      validP preB
+  rw [run2] at run
+  have hr2 : r2 = after.incarnation.rtt :=
+    congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
+  -- the TSval on `pre` is the one on `c`: same clock, same offset
+  obtain ⟨tvp, htvp, encp⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM pre
+  obtain ⟨tvc, htvc, encc⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM c
+  rw [htv] at htvc
+  have etv : tv = tvc := TcpLayerArrive.ok_inj htvc
+  rw [← etv] at encc
+  have same : tvp = tv := by
+    have hp : pre.send_cold.ts_offset = c.send_cold.ts_offset := by
+      show pre.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset
+      rw [preCold]
+    rw [preNow, hp, ← encc] at encp
+    apply UScalar.eq_of_val_eq
+    have e := congrArg UInt32.toNat encp
+    have b1 : tvp.val < 4294967296 := tvp.hBounds
+    have b2 : tv.val < 4294967296 := tv.hBounds
+    rw [UInt32.toNat_ofNat_of_lt' b1, UInt32.toNat_ofNat_of_lt' b2] at e
+    exact e
+  rw [same] at htvp
+  have o := obs tv htvp
+  unfold TcpLayerTopCloseArriveAckSpec.ackRttSample at o
+  rw [preOn] at o
+  dsimp only at o
+  have cfgEq : ∀ (S : RttSpec.FiniteTcp.State) (O : RttSpec.Tcp.Sample),
+      RttSpec.FiniteTcp.observe ⟨RttProofs.config pre.incarnation.rtt_config, validP⟩ S O =
+        RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
+    intro S O
+    have key : ∀ k (hk : k = c.incarnation.rtt_config) (v : (RttProofs.config k).Valid),
+        RttSpec.FiniteTcp.observe ⟨RttProofs.config k, v⟩ S O =
+          RttSpec.FiniteTcp.observe ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ S O := by
+      intro k hk v
+      subst hk
+      rfl
+    exact key _ preCfg validP
+  constructor
+  · intro v echo hst hlt
+    rw [hst] at o
+    dsimp only at o
+    simp only [hlt, ↓reduceIte] at o
+    rw [preRtt'] at o
+    exact (congrArg RttProofs.tcp hr2.symm).trans (o.trans (cfgEq _ _))
+  · intro hnone
+    unfold synAckSample at hnone
+    simp only [hon, ↓reduceIte] at hnone
+    cases hst : seg.stamps with
+    | none =>
+      rw [hst] at o
+      exact hr2.symm.trans (o.trans preRtt')
+    | some q =>
+      obtain ⟨v, echo⟩ := q
+      rw [hst] at hnone o
+      dsimp only at hnone o
+      by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+      · simp only [hlt, ↓reduceIte] at hnone
+        cases hnone
+      · simp only [hlt, ↓reduceIte] at o
+        exact hr2.symm.trans (o.trans preRtt')
+
+/-- The RTT inputs of `SynAckBareReact` for a `<SYN,ACK>` that agrees
+Timestamps (`stampedBy c seg = true`, RFC 7323 section 3.2): with a sample
+(`synAckSample`), the native estimator observes the TSval less the TSecr and
+the log's RTT entry is the decision's own sample, the age below 2^31 (RFC 7323
+section 4.1); with none, the native estimator stays as `begin_data` leaves it,
+and the TSecr echoes no TSval this end sent less than 2^31 ms before
+(`hecho`, read through `ack_timestamp_elapsed`), so no sample is owed. -/
+theorem synAck_rtt_on
+    {a' : Agreed} {x : Rx} {m : RecvMore}
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
+    (una : c.send.una = c.send.iss) (noProc : NoProc inc.proto)
+    (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg' rtt' kact after)
+    (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
+    (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (hon : stampedBy c seg = true)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
+    (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv)
+    (hsamp : x.d.rttSampleTicks = synAckSample c seg tv)
+    (htsOk : tsOkNow a' (inc.proto ++ [.received x]) = stampedBy c seg)
+    (hecho : ∀ v echo, seg.stamps = some (v, echo) →
+      TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
+      ∃ ts, ts ≤ c.now.val ∧ c.now.val - ts < 2147483648 ∧
+        UInt32.ofNat echo.val = UInt32.ofNat ts + UInt32.ofNat c.send_cold.ts_offset.val) :
+    ∃ rtt : Option Nat,
+      ((rtt = none ∧ after.rtt = dataRtt) ∨
+        ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
+          (valid : (RttProofs.config c.incarnation.rtt_config).Valid),
+          rtt = some r ∧ obs.Eligible ∧ obs.acknowledgedAt - obs.sentAt = r ∧
+          RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
+            ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs) ∧
+      (∀ r, rtt = some r →
+        let tr := entries inc.log
+        acksNew a' (proj tr) x = true ∧
+        ((∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
+            streamSend a' (proj (tr.take i)) s.seg = true ∧
+            (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
+              lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
+            r = x.t - s.t ∧ sentOnce a' tr i s) ∨
+         (tsOkNow a' (proj tr ++ [.received x]) = true ∧
+          ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧
+            r = ticks.toNat))) ∧
+      (rtt = none →
+        let tr := entries inc.log
+        ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
+          RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
+          ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
+            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) := by
+  have hgood := good
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
+  have hissAck : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
+  have hackMax : ack.val ≤ c.send.max.val := Nat.le_of_not_lt hgood.2
+  have hackv : ack.val = c.send.iss.val + 1 := by omega
+  have hs := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match hm hst sent maxBound una
+  have hacks : acksNew a' (proj (entries inc.log)) x = true :=
+    TcpLayerTopHandshakeSynSentEstBurst.synAck_acksNew (p := inc.proto) inc.agreed a' noProc hact
+      hackf
+      (by rw [hs.iss, hs.una]) (by rw [hs.nxt, hs.una])
+      (by rw [hackw, hs.una, hackv, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ])
+  have hts : tsOkNow a' (proj (entries inc.log) ++ [.received x]) = true := htsOk.trans hon
+  obtain ⟨hsome, hnone⟩ := synAck_sample_on h hdata valid bounded hon htv
+  have hstamps : seg.stamps.isSome = true := by
+    unfold stampedBy at hon
+    simp only [Bool.and_eq_true] at hon
+    exact hon.2
+  obtain ⟨⟨v, echo⟩, hst'⟩ := Option.isSome_iff_exists.mp hstamps
+  by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+  · have hticks : x.d.rttSampleTicks =
+        some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val) := by
+      rw [hsamp]
+      unfold synAckSample
+      simp only [hon, hst', hlt, ↓reduceIte]
+    have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
+        (core.num.U32.wrapping_sub tv echo).val := by
+      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hlt (by decide))]
+    refine ⟨some (core.num.U32.wrapping_sub tv echo).val,
+      Or.inr ⟨(core.num.U32.wrapping_sub tv echo).val,
+        RttProofs.sample
+          { sent_at := 0#u64,
+            acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
+            retransmitted := false, timestamp_disambiguated := true },
+        valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
+      fun r hr => ?_, fun hn => by cases hn⟩
+    · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
+      rw [Nat.sub_zero]
+    · obtain rfl := (Option.some.inj hr).symm
+      exact ⟨hacks, Or.inr ⟨hts, _, hticks, by rw [hval]; exact hlt, hval.symm⟩⟩
+  · have hnoS : synAckSample c seg tv = none := by
+      unfold synAckSample
+      simp only [hon, hst', hlt, ↓reduceIte]
+    refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_⟩
+    dsimp only
+    intro _ _ _ _ _ _ _ hposs _
+    have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
+        entries inc.log ++ [Entry.received x m] :=
+      List.take_of_length_le (by simp)
+    have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [Event.received x] := by
+      simp [proj, List.filterMap_append, Entry.event?]; rfl
+    have hts1 : tsOkNow a' (proj ((entries inc.log ++ [Entry.received x m]).take
+        ((entries inc.log).length + 1))) = true := by
+      rw [htake, hproj]
+      exact htsOk.trans hon
+    obtain ⟨ts, hle, hage, henc⟩ := hecho v echo hst' (hposs.2 hts1)
+    have elapsed := TcpLayerTopCloseArriveAckSpec.ack_timestamp_elapsed bR bM eR eM c htv henc hle
+    apply hlt
+    rw [elapsed, Nat.mod_eq_of_lt (by omega)]
+    exact hage
+
+/-- The RTT inputs of `SynAckBareReact` for every `<SYN,ACK>`: `synAck_rtt_off`
+when it does not agree Timestamps (`stampsOff` from the SYN-SENT row's
+records), `synAck_rtt_on` when it does. -/
+theorem synAck_rtt
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {a' : Agreed} {x : Rx} {m : RecvMore}
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool} {tv : U32}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
+    (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
+    (noProc : NoProc inc.proto)
+    (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened)
+    (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg' rtt' kact after)
+    (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
+    (valid : (RttProofs.config c.incarnation.rtt_config).Valid)
+    (bounded : (RttProofs.tcp c.incarnation.rtt).Bounded)
+    (ha : a' = TcpLayerTopHandshakeSynSentEstFields.synAckSpecAgreed c mss ws shift seg)
+    (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
+    (hackw : x.seg.header.ack = UInt32.ofNat ack.val) (htime : x.t = c.now.val)
+    (ht : ∀ e ∈ entries inc.log, e.time ≤ x.t)
+    (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv)
+    (hsamp : x.d.rttSampleTicks = synAckSample c seg tv)
+    (htsOk : tsOkNow a' (inc.proto ++ [.received x]) = stampedBy c seg)
+    (hecho : stampedBy c seg = true → ∀ v echo, seg.stamps = some (v, echo) →
+      TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
+      ∃ ts, ts ≤ c.now.val ∧ c.now.val - ts < 2147483648 ∧
+        UInt32.ofNat echo.val = UInt32.ofNat ts + UInt32.ofNat c.send_cold.ts_offset.val) :
+    ∃ rtt : Option Nat,
+      ((rtt = none ∧ after.rtt = dataRtt) ∨
+        ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
+          (valid : (RttProofs.config c.incarnation.rtt_config).Valid),
+          rtt = some r ∧ obs.Eligible ∧ obs.acknowledgedAt - obs.sentAt = r ∧
+          RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
+            ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs) ∧
+      (∀ r, rtt = some r →
+        let tr := entries inc.log
+        acksNew a' (proj tr) x = true ∧
+        ((∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
+            streamSend a' (proj (tr.take i)) s.seg = true ∧
+            (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
+              lt32 y (sndState a' (proj tr ++ [.received x])).una = true) ∧
+            r = x.t - s.t ∧ sentOnce a' tr i s) ∨
+         (tsOkNow a' (proj tr ++ [.received x]) = true ∧
+          ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧
+            r = ticks.toNat))) ∧
+      (rtt = none →
+        let tr := entries inc.log
+        ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
+          RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
+          ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
+            lt32 y (sndState a' (proj tr ++ [.received x])).una = true)) := by
+  cases hon : stampedBy c seg
+  · exact synAck_rtt_off hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
+      hon ha hact hackf hackw htime ht
+  · exact synAck_rtt_on hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
+      hackw htv hsamp htsOk (hecho hon)
+
+end RttOn
+
+section BareRecords
+
+open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
+open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
+open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact SynSentFactsAt)
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv)
+
+/-- Named: with Timestamps agreed by a bare `<SYN,ACK>` (RFC 7323 section
+3.2), an echo the RTT rules count as recent (`TsEchoRecent`) is, in the
+`<SYN,ACK>`'s first TSopt, the TSval this end's clock gave at a time less than
+2^31 ms before the arrival (RFC 7323 sections 4.1 and 5.4). -/
+def SynAckEchoOk : Prop :=
+  ∀ {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {x : Rx} {m : RecvMore} {seg : arrive.Seg} {v echo : U32},
+    RowMatchesInc lwB lwE l nm c inc → c.state = .SynSent → NoProc inc.proto →
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened →
+    stampedBy c seg = true → seg.stamps = some (v, echo) →
+    x.seg.tsValues.head? = seg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) →
+    x.t = c.now.val →
+    TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
+    ∃ ts, ts ≤ c.now.val ∧ c.now.val - ts < 2147483648 ∧
+      UInt32.ofNat echo.val = UInt32.ofNat ts + UInt32.ofNat c.send_cold.ts_offset.val
+
+/-- `SynAckBareReact` from the SYN-SENT row's records against its record's
+last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
+`SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
+from `RowPathCong`). -/
+theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    (echo : SynAckEchoOk) :
+    SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
+  intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good _ hf valid
+    bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht
+  have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
+  obtain ⟨rtt, hobs, hsome, hnone⟩ :=
+    synAck_rtt (m := m) hm hst sent maxBound una stampsOff noProc htr good hf hdata valid bounded
+      ha hact hackf hackw htime ht htv hsamp htsOk
+      (fun hon _ _ hst' recent => echo hm hst noProc htr hon hst' htsHead htime recent)
+  exact ⟨rtt, hobs, hsome, hnone,
+    synAck_smss_le_cap config.receive_bytes key net hm hst records.2.2.1 hroute hnet
+      (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
+
+/-- **The bare `<SYN,ACK>` arrival from the row records.**
+`TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of` with the
+SYN-SENT row facts and the reactions read off the row records at every witness
+(`records`, the form `TcpLayerTopAssemblyDischarges.prepareStep_of_plus_live`
+takes as `plusRecords`), the Timestamps echo named (`SynAckEchoOk`). -/
+theorem arrive_synSent_synAck_bare_records {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (target : TcpLayerTopAssembly.TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      TcpLayerTopHandshakeSynSentEstArrive.SynSentSynAckBareGuard mem row decoded bytes)
+    (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      RecordsInv laws s cs)
+    (echo : SynAckEchoOk) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of rel target state sent quiet
+    controls (fun r inc => RowRecords (runsLaw laws) r inc)
+    (fun t hle hr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump t hle hr)
+    (fun {_} {_} {_} {_} {_} {_} {_} {inc} rel' reads rows slot st _ list _ =>
+      have rr : RowRecords (runsLaw laws) _ inc :=
+        ((records rel' reads rows).last slot).last inc (by rw [list]; simp)
+      ⟨(synSentFacts_of_records rr st).1, (synSentFacts_of_records rr st).2, rr⟩)
+    (synAck_bare_react echo)
+
+end BareRecords
+
 end TcpLayerTopHandshakeSynSentEstReact
 
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_records
@@ -517,3 +912,8 @@ end TcpLayerTopHandshakeSynSentEstReact
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_karn_witness
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_karn_none
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt_off
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample_on
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt_on
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_bare_react
+#print axioms TcpLayerTopHandshakeSynSentEstReact.arrive_synSent_synAck_bare_records

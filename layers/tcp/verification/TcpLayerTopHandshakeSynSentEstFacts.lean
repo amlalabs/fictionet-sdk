@@ -538,7 +538,8 @@ structure SynAckRowFacts {B E : Type}
   /-- The ACK's RTT sample (`syn_acked`'s `sample_from_ack`, RFC 6298 section
   3, RFC 7323 section 4.1) runs on the row after `agree`: the estimator in its
   data phase, Timestamps as agreed, Karn's marker as `agree` leaves it, SND.UNA
-  at SEG.ACK, and leaves the row's estimator. -/
+  at SEG.ACK, the clock and the TSval offset as they were, and leaves the
+  row's estimator. -/
   sample_run : ∃ (pre : conn.Conn B E) (kact' : Bool),
     arrive.Conn.sample_from_ack bR bM eR eM pre seg.stamps ack =
       ok { pre with incarnation := { pre.incarnation with
@@ -549,7 +550,8 @@ structure SynAckRowFacts {B E : Type}
     pre.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) ∧
     pre.incarnation.karn.seq = c.incarnation.karn.seq ∧
     pre.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
-    pre.incarnation.karn.active = (c.incarnation.karn.active && !stampedBy c seg)
+    pre.incarnation.karn.active = (c.incarnation.karn.active && !stampedBy c seg) ∧
+    pre.incarnation.send_cold = c.incarnation.send_cold
 
 
 theorem agreeTs_stamps {B E : Type} (offer : Bool) (x : conn.Conn B E)
@@ -791,7 +793,8 @@ theorem synAck_offered_rowFacts {B E : Type}
         idle_on := fun h => by rw [hi] at h; cases h
         sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
           by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
-          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _⟩ }, hsound⟩
+          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _, rfl⟩ },
+          hsound⟩
   | On =>
     have hH := hheardShape
     unfold HeardShape at hH
@@ -868,7 +871,8 @@ theorem synAck_offered_rowFacts {B E : Type}
         idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, hidle1, hka, hut⟩
         sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
           by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
-          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _⟩ }, hsound⟩
+          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _, rfl⟩ },
+          hsound⟩
 
 #print axioms synAck_offered_rowFacts
 
