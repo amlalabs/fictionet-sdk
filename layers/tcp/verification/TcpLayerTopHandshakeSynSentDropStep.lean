@@ -63,7 +63,7 @@ private theorem no_opening_reset_of_flags {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet tick and second row lookup shared by the drops and the
 queued reset reply. -/
-theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -75,7 +75,6 @@ theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
     (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
-    (sent : row.send.iss.val < row.send.max.val)
     (hnow : clock.val = max now.val s.clock.val)
     (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
@@ -145,10 +144,55 @@ theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
   · exact TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
       now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
       hmarks hfind htick emut2 hst hends (resetWhenFull s2 hrow2)
-      (fun same => (Nat.ne_of_gt sent) (congrArg UScalar.val same))
       (openingWhenFull s2 hrow2)
   · intro j other
     rw [eread, ite_eq_right other]
+
+theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {wouldReset : Bool}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
+    (_sent : row.send.iss.val < row.send.max.val)
+    (hnow : clock.val = max now.val s.clock.val)
+    (oldClock : row.now.val ≤ clock.val)
+    (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
+    (resetWhenFull : ∀ ticked,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+        ok (some { row with now := clock }) →
+      ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
+      Tcp.row_would_owe_reset mem ticked i sg = ok wouldReset)
+    (openingWhenFull : ∀ ticked,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows i =
+        ok (some { row with now := clock }) →
+      s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
+      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
+    ∃ rowsTick back ends present ecr,
+      let stepped : conn.Conn Bf Rn := { row with now := clock }
+      let ticked : Tcp M Bf Rn Rw Ow := { s with
+        clock := clock
+        rows := rowsTick
+        reports_owed := row.reports.pending || s.reports_owed
+        advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
+      TcpLayerTopHandshakeTakeRow.TakeOut mem laws s net bytes sy ce now clock decoded sg i
+        ticked stepped back ends wouldReset present ecr ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut rowsTick i = ok (some stepped, back) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsTick =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsTick j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+      TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr :=
+  take_general_synSent_quiet_front_of_lookup mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst
+    hnow oldClock hwake htw resetWhenFull openingWhenFull
 
 /-- The selected SYN-SENT row advances through the native quiet tick and
 returns a row without adding a reset reply. -/
@@ -415,7 +459,7 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
 
 /-- An invalid ACK requiring a reset with room in the ring writes the stepped
 SYN-SENT row and appends the reset with the decoded echo and native marks. -/
-theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -427,7 +471,6 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
-    (sent : row.send.iss.val < row.send.max.val)
     (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
@@ -483,11 +526,11 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
     apply Bool.eq_false_iff.mpr
     intro due
     exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
-  have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_spec
+  have arrived := TcpLayerTopHandshakeSynSentTake.arrive_row_with_synSent_without_seating
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce clock rfl wakeNotReached hst sent
+    ce clock rfl wakeNotReached hst (Or.inr ackSet)
   have bad := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -496,8 +539,8 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
   rw [bad] at arrived
   simp only [noRst, Bool.false_eq_true, ↓reduceIte] at arrived
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
-    take_general_synSent_quiet_front (wouldReset := true) mem laws s net bytes sy ce now
-      hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw (by
+    take_general_synSent_quiet_front_of_lookup (wouldReset := true) mem laws s net bytes sy ce now
+      hdec hseg hign hfind hslot hst hnow oldClock hwake htw (by
         intro ticked selected _
         obtain ⟨picked, lifted, native⟩ :=
           TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem ticked i stepped
@@ -561,6 +604,70 @@ theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
   rw [finalRows, ite_eq_right ne]
   exact other j ne
 
+theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn} {clock : U64}
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy net = ok false)
+    (hfind : Tcp.find_for mem { s with clock := clock } net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i))
+    (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
+    (_sent : row.send.iss.val < row.send.max.val)
+    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
+    (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
+    (huna : row.send.una.val < 2 ^ 62)
+    (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
+    (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
+    (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
+      ((ack <= row.send.iss) || (ack > row.send.max)) = true)
+    (capPos : 0 < ((owedLaw laws).view s.owed).length)
+    (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (stampsOff : row.agreed.stamps = .Off) :
+    ∃ after rowsFinal ends present ecr tos item,
+      Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
+      after = { s with
+        clock := clock
+        rows := rowsFinal
+        owed := after.owed
+        owed_len := after.owed_len
+        reports_owed := row.reports.pending || s.reports_owed
+        advice_owed := row.retrans.negative_advice_owed || s.advice_owed } ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rowsFinal =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal i =
+        ok (some { row with now := clock, owes := true }) ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rowsFinal j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      ((owedLaw laws).view after.owed).length = ((owedLaw laws).view s.owed).length ∧
+      after.owed_len.val = s.owed_len.val + 1 ∧
+      (∀ k, k < s.owed_len.val →
+        ((owedLaw laws).view after.owed).val[(s.owed_start.val + k) %
+          ((owedLaw laws).view s.owed).length]? =
+        ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) %
+          ((owedLaw laws).view s.owed).length]?) ∧
+      ((owedLaw laws).view after.owed).val[(s.owed_start.val + s.owed_len.val) %
+        ((owedLaw laws).view s.owed).length]? = some item ∧
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
+      TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr ∧
+      conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
+        0#u64 0#u64 arrive.RST = ok tos ∧
+      item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = row.hop_limit ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧
+      item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST :=
+  take_general_synSent_ack_reply_reset mem laws s net bytes sy ce now
+    hdec hseg hign hfind hslot hst hnow oldClock hwake htw huna ackSet noRst badAck
+    capPos capBound startBound room stampsOff
+
+#print axioms take_general_synSent_ack_reply_reset
 #print axioms take_general_synSent_reply_reset
 
 /-- The actual selected SYN-SENT writer drops a segment with none of SYN,
@@ -653,7 +760,6 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
   have hout := TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
     now row.now decoded sg i s2 row back2 ends false present ecr hclock hdec hseg hign hmarks hfind
     htick emut2 hst hends (fun _ => hrw)
-    (fun same => (Nat.ne_of_gt sent) (congrArg UScalar.val same))
     (fun _ => no_opening_reset_of_flags mem s2 i sg decoded.options.mss (Or.inl hnsyn))
   obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
