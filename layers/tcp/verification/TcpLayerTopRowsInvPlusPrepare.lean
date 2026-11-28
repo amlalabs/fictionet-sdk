@@ -3090,7 +3090,10 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         syn_recv_fresh :=
           TcpLayerTopRowReads.synRecvFresh_of_kept hrd0.syn_recv_fresh hstate hcong hag
             (congrArg (·.prev_loss_end) hscold)
-        rto_armed := hrto hrd0.rto_armed }
+        rto_armed := hrto hrd0.rto_armed
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_same hrd0.syn_recv_lost hstate
+          (by rw [hcong]) (by rw [hcong]) (congrArg (·.next) hsend) (congrArg (·.iss) hsend)
+          (congrArg (·.max) hsend) rfl rfl }
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -4634,6 +4637,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (congrArg (·.prev_loss_end) m_sc))
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max
           (by show marked.send.una = marked.send.max; rw [hmarked_send]; exact unaMax))
+        (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold hmarked_state (by rw [m_cong])
+          (by rw [m_cong]) (congrArg (·.next) hmarked_send) (congrArg (·.iss) hmarked_send)
+          (congrArg (·.max) hmarked_send) (by rw [hproto']) (by rw [hproto']))
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4694,8 +4700,9 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         syn_recv_fresh := by
           intro hsr
           have h0 := hRd_pre.syn_recv_fresh hsr
-          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero⟩
-        rto_armed := hRd_pre.rto_armed }
+          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero, h0.iw_cap⟩
+        rto_armed := hRd_pre.rto_armed
+        syn_recv_lost := hRd_pre.syn_recv_lost }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -5407,6 +5414,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (congrArg (·.prev_loss_end) g_sc))
           (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle
             (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1))
+          (fun hold => TcpLayerTopRowReads.synRecvLost_of_same hold g_st (by rw [g_cong])
+            (by rw [g_cong]) (congrArg (·.next) g_send) (congrArg (·.iss) g_send)
+            (congrArg (·.max) g_send) (by rw [hinc'_proto]) (by rw [hinc'_proto]))
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -6096,9 +6106,17 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           have h0 := hold (state.symm.trans hsr)
           exact ⟨by rw [congestion.1, kept .agreed (by decide)]; exact h0.mss_eq,
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
-            by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero⟩)
+            by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
+            Nat.le_trans (TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
+              ((rows.1.syn_una_iss_sync i r present four).1 (Or.inr (state.symm.trans hsr))))
+              (TcpLayerTopRowReads.le_initialWindow _)⟩)
         (fun _ => TcpLayerTopRowReads.rtoArmed_of_deadline_val
           (by rw [fields.clock_eq]; exact hdeadline))
+        (fun hold => TcpLayerTopRowReads.synRecvLost_of_le hold state (kept .sendIss (by decide))
+          (kept .sendMax (by decide)) (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw])
+          (fun hsr =>
+          TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss congestion
+            ((rows.1.syn_una_iss_sync i r present four).1 (Or.inr (state.symm.trans hsr)))))
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7129,8 +7147,26 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
           (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
-          hsc_pl
-        rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq]) }
+          hsc_pl (by rw [hSeatNowEq])
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hSeatNowEq])
+        -- a row whose SYN has not gone (SND.MAX = ISS) has sent no SYN,ACK
+        syn_recv_lost := fun hsr => by
+          have hsr0 : row.state = .SynReceived := by rw [hSeatNowEq] at hsr; exact hsr
+          have h0 := hrd0.syn_recv_lost hsr0
+          have noSynAck : (ourSyns inc.proto).any (·.isSynAck) = false := by
+            cases ha : (ourSyns inc.proto).any (·.isSynAck)
+            · rfl
+            · have hlt := h0.1 ha
+              rw [hMaxIss] at hlt
+              exact absurd hlt (Nat.lt_irrefl _)
+          refine ⟨fun ha => by rw [noSynAck] at ha; cases ha, fun hl => ?_⟩
+          rw [noSynAck] at hl
+          have hl' : synLost inc.proto = true := by
+            rcases hl with h | ⟨_, h⟩
+            · exact h
+            · cases h
+          rw [hSeatNowEq]
+          exact h0.2 (Or.inl hl') }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -7218,7 +7254,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       restarted = { row with incarnation.congestion := c2, incarnation.cc := cc2 } ∧
       c2.mss = row.incarnation.congestion.mss ∧
       c2.recovery = row.incarnation.congestion.recovery ∧
-      c2.recover = row.incarnation.congestion.recover := by
+      c2.recover = row.incarnation.congestion.recover ∧
+      c2.cwnd.val ≤ row.incarnation.congestion.cwnd.val := by
     unfold output.Conn.restart_after_idle at hRest
     obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
     obtain ⟨rto, hrto, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec
@@ -7228,20 +7265,28 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
     cases halg : row.settings.algorithm with
     | Reno =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, hc2, _, _, hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, hc2, hcw, _, hmss', hrec, hrv, _, _, _⟩ :=
         TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      exact ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv⟩
+      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_⟩
+      rw [hcw]
+      split
+      · exact Nat.min_le_right _ _
+      · exact Nat.le_refl _
     | Cubic =>
       rw [halg] at hRest; dsimp only at hRest
-      obtain ⟨c2, cb2, hc2, _, _, hmss', hrec, hrv, _, _, _⟩ :=
+      obtain ⟨c2, cb2, hc2, hcw, _, hmss', hrec, hrv, _, _, _⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec
           row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
       simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
       obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      exact ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv⟩
-  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq⟩ := hshape
+      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_⟩
+      rw [hcw]
+      split
+      · exact Nat.min_le_right _ _
+      · exact Nat.le_refl _
+  obtain ⟨c2, cc2, hrest_eq, hmss_eq, hrec_eq, hrv_eq, hcw_le⟩ := hshape
   have hproto_eq : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [hent]; unfold proj; rw [List.filterMap_append]
@@ -7420,12 +7465,37 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
         (by rw [hrest_eq]))
-      (fun hold => TcpLayerTopRowReads.synRecvFresh_of_same hold (by rw [hrest_eq])
-        (by rw [hrest_eq]; exact hmss_eq) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
-        (by rw [hrest_eq]))
+      (fun hold st => by
+        -- RFC 5681 section 4.1: the restart window is at most the window before it
+        have st0 : row.state = .SynReceived := by rw [hrest_eq] at st; exact st
+        have h0 := hold st0
+        have hm : restarted.congestion.mss = row.congestion.mss := by rw [hrest_eq]; exact hmss_eq
+        have hc : restarted.congestion.cwnd.val ≤ row.congestion.cwnd.val := by
+          rw [hrest_eq]; exact hcw_le
+        have hagr : restarted.agreed = row.agreed := by rw [hrest_eq]
+        have hrc : restarted.congestion.recovery = row.congestion.recovery := by
+          rw [hrest_eq]; exact hrec_eq
+        have hsc : restarted.send_cold = row.send_cold := by rw [hrest_eq]
+        refine ⟨?_, ?_, ?_, ?_⟩
+        · rw [hm, hagr]; exact h0.mss_eq
+        · rw [hrc]; exact h0.not_fast
+        · rw [hsc]; exact h0.prev_loss_zero
+        · rw [hm]; exact Nat.le_trans hc h0.iw_cap)
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
         (by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq])))
+      (fun hold st => by
+        have st0 : row.state = .SynReceived := by rw [hrest_eq] at st; exact st
+        have h0 := hold st0
+        have hm : restarted.congestion.mss = row.congestion.mss := by rw [hrest_eq]; exact hmss_eq
+        have hc : restarted.congestion.cwnd.val ≤ row.congestion.cwnd.val := by
+          rw [hrest_eq]; exact hcw_le
+        have hss : restarted.send = row.send := by rw [hrest_eq]
+        rw [hproto_eq]
+        refine ⟨fun ha => by rw [hss]; exact h0.1 ha, fun hl => ?_⟩
+        rw [hss] at hl
+        rw [hm]
+        exact Nat.le_trans hc (h0.2 hl))
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by

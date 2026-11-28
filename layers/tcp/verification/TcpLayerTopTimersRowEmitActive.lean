@@ -5010,8 +5010,16 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hseat : TcpLayerTopRowReads.SeatReads row')
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
-        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (hrto : TcpLayerTopRowReads.RtoArmed row') :
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+        row'.congestion.cwnd = row.congestion.cwnd)
+    (hrto : TcpLayerTopRowReads.RtoArmed row')
+    -- `plan_syn_received`: a SYN,ACK goes only at SND.NXT = ISS, and moves SND.NXT and
+    -- SND.MAX past the ISS; any other segment of a SYN-RECEIVED row keeps both
+    (hsyn_next : row.state = .SynReceived → tx.seg.isSyn = true → row.send.next = row.send.iss)
+    (hsyn_after : row'.state = .SynReceived → tx.seg.isSyn = true →
+      row'.send.iss.val < row'.send.max.val ∧ row'.send.next ≠ row'.send.iss)
+    (hnosyn_keep : row'.state = .SynReceived → tx.seg.isSyn = false →
+      row'.send.next = row.send.next ∧ row'.send.max = row.send.max) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5136,9 +5144,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       seat_reads := hseat
       syn_recv_fresh := fun hsr' => by
         have hsr0 := hst_synRecv hsr'
-        obtain ⟨hmss, hprev⟩ := hcong_keep hsr'
+        obtain ⟨hmss, hprev, hcw⟩ := hcong_keep hsr'
         have h0 := hrr0.syn_recv_fresh hsr0
-        refine ⟨?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_⟩
         · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
           rw [hcore.agreed_eq]
           exact hmss.trans h0.mss_eq
@@ -5146,7 +5154,45 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           rw [hcur.recovery]
           exact h0.not_fast
         · rw [hprev]; exact h0.prev_loss_zero
-      rto_armed := hrto }
+        · rw [hcw, hmss]; exact h0.iw_cap
+      rto_armed := hrto
+      syn_recv_lost := fun hsr' => by
+        -- RFC 5681 section 3.1: a second SYN,ACK goes only after the RTO pulled SND.NXT
+        -- back to ISS, which the old row's `syn_recv_lost` reads as one SMSS
+        have hsr0 := hst_synRecv hsr'
+        obtain ⟨hmss, -, hcw⟩ := hcong_keep hsr'
+        have old := hrr0.syn_recv_lost hsr0
+        have hnis := hno_init_syn_in_synRecv hsr0
+        rw [hproto2]
+        cases hs : tx.seg.isSyn with
+        | true =>
+          have hsa : tx.seg.isSynAck = true := by
+            unfold Segment.isSyn at hs
+            unfold Segment.isInitialSyn at hnis
+            unfold Segment.isSynAck
+            rw [hs] at hnis ⊢
+            simpa using hnis
+          obtain ⟨hmax', hnext'⟩ := hsyn_after hsr' hs
+          refine ⟨fun _ => hmax', fun hl => ?_⟩
+          rw [hcw, hmss]
+          rcases hl with hl | ⟨hn, _⟩
+          · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+            · exact old.2 (Or.inl h)
+            · exact old.2 (Or.inr ⟨hsyn_next hsr0 hs, h⟩)
+          · exact absurd hn hnext'
+        | false =>
+          have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
+            rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+            simp [hs]
+          obtain ⟨hnext, hmax⟩ := hnosyn_keep hsr' hs
+          have hiss : row'.send.iss = row.send.iss := hcore.send_iss_eq
+          refine ⟨fun ha => ?_, fun hl => ?_⟩
+          · rw [hours] at ha
+            rw [hiss, hmax]
+            exact old.1 ha
+          · rw [hcw, hmss]
+            rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs, hours, hnext, hiss] at hl
+            exact old.2 hl }
 
 end OwedCongSendRulesAndRowReads
 

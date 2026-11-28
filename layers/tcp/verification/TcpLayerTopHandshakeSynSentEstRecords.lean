@@ -478,6 +478,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
           ⟨(by rw [hstA]; intro e; cases e), notSR⟩
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv notSR
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_idle (Nat.le_of_eq heqA.symm) }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
