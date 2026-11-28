@@ -148,14 +148,32 @@ pub fn peer_of(seed: u64) -> Kind {
     stacks[r.weighted(&weights)]
 }
 
-/// The in-process pairings of a seed.
+/// Whether the scenario has IPv6 fragments: lwIP 2.1.3, as built here,
+/// aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
+/// p->payload to ip6 header failed") on some, so lwIP sits those out.
 #[must_use]
-pub fn sim_pairings(seed: u64) -> Vec<Pairing> {
-    let peer = peer_of(seed);
+pub fn v6_fragments(scenario: &Scenario) -> bool {
+    scenario.udp.iter().any(|u| match u.udp {
+        plan::Udp::Inbound { v6, fragments, .. } => v6 && fragments.is_some(),
+        plan::Udp::Outbound { v6, size, .. } => v6 && size + 48 > 1500,
+    })
+}
+
+/// The in-process pairings of a scenario: every stack under test against
+/// the peer its seed draws.
+#[must_use]
+pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
+    let no_lwip = v6_fragments(scenario);
+    let drawn = peer_of(scenario.seed);
+    let peer = if no_lwip && stack_name(drawn) == "lwip" {
+        Kind::Smol
+    } else {
+        drawn
+    };
     in_process_stacks()
         .into_iter()
         // One lwIP host at a time in a process: never lwIP on both ends.
-        .filter(|s| !(stack_name(*s) == "lwip" && stack_name(peer) == "lwip"))
+        .filter(|s| !(stack_name(*s) == "lwip" && (stack_name(peer) == "lwip" || no_lwip)))
         .map(|subject| Pairing {
             subject,
             peer: PeerKind::Sim(peer),
@@ -317,14 +335,38 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
             .any(|g| g.who == Who::Either && g.item == f.item && g.rule != "slow")
     };
     for (p, j) in runs {
+        // The peer's MUST failures that can end a connection (not how much
+        // it sent at first, which ends nothing).
         let peer_must: Vec<&str> = j
             .findings
             .iter()
-            .filter(|g| g.who == Who::Peer && g.level == Level::Must)
+            .filter(|g| {
+                g.who == Who::Peer
+                    && g.level == Level::Must
+                    && !g.rule.starts_with("initial-window")
+            })
             .map(|g| g.rule)
             .collect();
         for f in &j.findings {
             let mut detail = format!("{}: {}", f.item, f.detail);
+            // RFC 6928 (Experimental) lets the initial window be up to 10
+            // segments, Linux's default: an allowed choice for Linux.
+            if p.peer == PeerKind::Linux
+                && f.who == Who::Peer
+                && matches!(f.rule, "initial-window" | "initial-window-segments")
+                && iw10(&f.detail)
+            {
+                found.push(Classified {
+                    stack: "linux",
+                    verdict: Verdict::Allowed,
+                    rule: format!("{}-iw10", f.rule),
+                    rfc: "RFC 6928 2 (IW up to 10 segments; Linux's initcwnd)".into(),
+                    level: f.level,
+                    pairing: p.name(),
+                    detail: format!("{}: {}", f.item, f.detail),
+                });
+                continue;
+            }
             let (stack, verdict) = match f.who {
                 Who::Either if f.rule == "slow" => (stack_name(p.subject), Verdict::Slow),
                 Who::Subject => (stack_name(p.subject), Verdict::Wrong),
@@ -438,6 +480,20 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
     found
 }
 
+/// Whether an initial-window finding's flight was at most 10 segments of
+/// at most 1460 octets (RFC 6928's IW).
+fn iw10(detail: &str) -> bool {
+    let number = |key: &str| {
+        detail
+            .split(key)
+            .next()
+            .and_then(|head| head.split_whitespace().last())
+            .and_then(|n| n.parse::<u64>().ok())
+    };
+    number(" segments of new data").is_some_and(|n| n <= 10)
+        || number(" octets of data sent").is_some_and(|n| n <= 10 * 1460)
+}
+
 /// A distinct finding over every seed.
 #[derive(Debug, Clone)]
 pub struct Distinct {
@@ -470,6 +526,8 @@ pub struct Summary {
     pub distinct: BTreeMap<Key, Distinct>,
     /// Seeds run in-process, and against Linux.
     pub seeds: (u64, u64),
+    /// Seeds lwIP sat out (IPv6 fragments abort it).
+    pub lwip_skipped: u64,
 }
 
 impl Summary {
@@ -512,7 +570,7 @@ impl Summary {
 }
 
 fn all_sim(scenario: &Scenario) -> Vec<(Pairing, Judged)> {
-    sim_pairings(scenario.seed)
+    sim_pairings(scenario)
         .into_iter()
         .map(|p| (p, run_sim(scenario, p).1))
         .collect()
@@ -747,7 +805,7 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
         let s = scenario_at(o.seed, o.linux_every, &o.path);
         let _ = writeln!(text, "{s}");
         let mut runs = Vec::new();
-        for p in sim_pairings(o.seed) {
+        for p in sim_pairings(&s) {
             let (out, j) = run_sim(&s, p);
             text.push_str(&print_run(&out, &j, p));
             if o.verbose {
@@ -811,6 +869,8 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
                         sum.seeds.0 += 1;
+                        sum.lwip_skipped +=
+                            u64::from(in_process_stacks().len() > 2 && v6_fragments(&s));
                     }
                 }
             });
@@ -922,6 +982,13 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
         summary.seeds.1,
         started.elapsed().as_secs_f64()
     );
+    if summary.lwip_skipped > 0 {
+        let _ = writeln!(
+            t,
+            "  lwIP sat out {} seeds with IPv6 fragments (it aborts in ip6_reass, ip6_frag.c:655; seed 77)",
+            summary.lwip_skipped
+        );
+    }
     for (p, n) in &summary.runs {
         let failed = summary.ours_failed.get(p).copied().unwrap_or(0);
         let _ = writeln!(

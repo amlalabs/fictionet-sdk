@@ -129,7 +129,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.4 (LISTEN, SYN-SENT: delete the TCB)",
         ));
     }
-    if side.paused_into_closing {
+    if side.closing_before_fin {
         v.push((
             "unread-at-closing",
             "RFC 9293 3.10.3 (RECEIVE in LAST-ACK, CLOSING, TIME-WAIT: \"connection closing\")",
@@ -232,7 +232,10 @@ fn final_state(side: &SubjectSide) -> Option<TcpState> {
 
 fn classify(s: &Scenario, out: &Outcome, i: usize) -> Class {
     let side = &out.subject[i];
-    let done = side.done_at.is_some() && out.peer_ended[i];
+    // The guest's application reports only when its socket calls return
+    // (accept waits through a half-open handshake, reads time out): in a
+    // real-time run the stack under test being done is the end.
+    let done = side.done_at.is_some() && (out.peer_ended[i] || out.real_time);
     if !done {
         return Class::Stuck;
     }
@@ -324,7 +327,10 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 ));
             }
         }
-        if spoil.is_empty() {
+        // Linux's application that never reported says nothing about the
+        // octets: only the stack under test's side is judged then.
+        let unreported = out.real_time && peer.is_none() && side.synchronized();
+        if spoil.is_empty() && !unreported {
             let why = match class {
                 Class::Complete => None,
                 Class::Stuck => Some("not over at the limit (a hang)".to_owned()),
@@ -706,9 +712,13 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
             Udp::Outbound { open, size, v6 } => {
                 let refused = u.refused.is_some();
                 let fits = size + 8 + if v6 { 40 } else { 20 } <= 1500;
+                // Beyond 1500 octets in-process receivers need not
+                // reassemble (RFC 1122 3.3.2 EMTU_R, RFC 8200 5); Linux does.
+                let reassembled = fits || out.real_time;
                 if open
                     && !refused
                     && delivered != 1
+                    && reassembled
                     && !after_mtu(item.at)
                     && !(v6 && item.at < TENTATIVE_US)
                 {
@@ -933,7 +943,12 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
             j.findings.push(finding(
                 v.rule,
                 "monitor.rs (the rule's RFC is in its text)",
-                Level::Must,
+                // RFC 9293 3.8.6 SHLD-15: a SHOULD.
+                if v.rule == "window-now" {
+                    Level::Should
+                } else {
+                    Level::Must
+                },
                 if v.sender == Direction::Out {
                     Who::Subject
                 } else {
