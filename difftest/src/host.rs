@@ -11,7 +11,9 @@ use net::socket::{dhcpv4, dns, tcp, udp};
 use net::time::{Duration, Instant};
 use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
-use crate::stack::{AckDelay, Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpState};
+use crate::stack::{
+    AckDelay, Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState,
+};
 
 /// The device: frames in from the link, frames out to it.
 struct Queue {
@@ -229,6 +231,26 @@ impl Stack for Host {
 
     fn tcp_abort(&mut self, socket: usize) {
         self.tcp_mut(socket).abort();
+    }
+
+    fn tcp_set(&mut self, socket: usize, setting: TcpSetting) -> bool {
+        let socket = self.tcp_mut(socket);
+        match setting {
+            TcpSetting::Nagle(on) => socket.set_nagle_enabled(on),
+            TcpSetting::KeepAlive(ms) => socket.set_keep_alive(duration(ms)),
+            TcpSetting::Timeout(ms) => socket.set_timeout(duration(ms)),
+            TcpSetting::AckDelay(AckDelay::Default) => return false,
+            TcpSetting::AckDelay(AckDelay::Off) => socket.set_ack_delay(None),
+            TcpSetting::AckDelay(AckDelay::Ms(ms)) => {
+                socket.set_ack_delay(Some(Duration::from_millis(ms)));
+            }
+            TcpSetting::HopLimit(hop) => socket.set_hop_limit(hop),
+            TcpSetting::Congestion(c) => set_congestion(socket, c),
+            TcpSetting::Timestamps(on) => {
+                socket.set_tsval_generator(on.then_some(crate::stack::tsval as fn() -> u32));
+            }
+        }
+        true
     }
 
     fn tcp_state(&self, socket: usize) -> TcpState {

@@ -33,6 +33,9 @@ lwip = ["dep:cc", "dep:libc"]
 # in-process (`FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name their release
 # directories; see README.md). Off by default.
 freertos = ["dep:cc", "dep:libc"]
+# The clause checker's recorder (layers/tcp/src/trace.rs): every TCP host of
+# ours writes its trace to CLAUSE_TRACE_DIR. Off by default.
+trace = ["fictionet-net/trace", "fictionet-layer-tcp/trace"]
 
 [build-dependencies]
 cc = { version = "1.2", optional = true }

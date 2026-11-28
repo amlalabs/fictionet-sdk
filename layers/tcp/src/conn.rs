@@ -3,6 +3,8 @@
 
 use fictionet_core::rtt::{Tcp as Estimator, TcpConfig};
 use fictionet_interface_datagrams::IcmpMessage;
+#[cfg(feature = "trace")]
+use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::assemble::{Run, Runs};
@@ -993,6 +995,9 @@ pub struct Conn<B, E> {
     pub recv_buffer: Ring<B>,
     /// Runs of early text held in the receive buffer.
     pub early: Runs<E>,
+    /// What the clause checker's recorder keeps of the row's own calls.
+    #[cfg(feature = "trace")]
+    pub trace: crate::trace::ConnTrace,
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
@@ -1164,6 +1169,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_buffer: Ring::new(rx),
             early: Runs::new(early),
             sacked: Runs::new(sacked),
+            #[cfg(feature = "trace")]
+            trace: crate::trace::ConnTrace::NEW,
         }
     }
 
@@ -1190,6 +1197,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(conn::setting))]
     pub const fn apply_setting(&mut self, setting: fictionet_interface_streams::tcp::TcpSetting) {
         use fictionet_interface_streams::tcp::{TcpHopLimit, TcpSetting};
         match setting {
@@ -1299,6 +1307,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// this end's SYN has gone, in SYN-SENT and in the SYN-RECEIVED of a
     /// simultaneous open until the crossed SYN,ACK settles the options,
     /// agreement reads the offer that SYN carried (RFC 7323 section 3.2).
+    #[cfg_attr(feature = "trace", traced(conn::timestamps))]
     pub const fn set_timestamps(&mut self, enabled: bool) {
         if self.syn_offer_unsettled()
             && matches!(
@@ -1337,11 +1346,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
     /// infinity; RFC 9293 section 3.8.3, MUST-21).
+    #[cfg_attr(feature = "trace", traced(conn::r2))]
     pub const fn set_r2(&mut self, ms: u64) {
         self.settings.r2_ms = ms;
     }
 
     /// Takes any pending negative advice to IP (RFC 9293 section 3.8.3 (b)).
+    #[cfg_attr(feature = "trace", traced(conn::take_advice))]
     pub const fn take_negative_advice(&mut self) -> bool {
         let owed = self.incarnation.retrans.negative_advice_owed;
         self.incarnation.retrans.negative_advice_owed = false;
@@ -1350,6 +1361,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
     /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
+    #[cfg_attr(feature = "trace", traced(conn::tos))]
     pub const fn set_tos(&mut self, tos: u8) {
         self.settings.tos = tos & 0xfc;
         self.refresh_cold_mask();
@@ -1357,6 +1369,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the per-connection IP TTL / Hop Limit (RFC 9293 section 3.9.2,
     /// MUST-49); ignores zero (RFC 1122 section 3.2.1.7).
+    #[cfg_attr(feature = "trace", traced(conn::hop_limit))]
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) -> bool {
         if let Some(v) = hop_limit
             && v == 0
@@ -1369,6 +1382,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Enables or disables asynchronous `ERROR_REPORT` notifications (SHLD-20).
+    #[cfg_attr(feature = "trace", traced(conn::reports))]
     pub const fn set_reports(&mut self, enabled: bool) {
         if enabled & matches!(self.settings.reports, ReportSwitch::Off) {
             self.incarnation.retrans.r1_advised = false;
@@ -1381,6 +1395,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the RFC 5961 section 7 challenge-ACK rate limit per window.
+    #[cfg_attr(feature = "trace", traced(conn::challenge_limit))]
     pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
         self.settings.challenge_limit = limit;
         if self.incarnation.challenge.count > limit {
@@ -1390,6 +1405,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the RFC 5961 section 7 challenge-ACK rate-limit window interval
     /// in milliseconds (minimum 1 ms).
+    #[cfg_attr(feature = "trace", traced(conn::challenge_interval))]
     pub const fn set_challenge_ack_interval(&mut self, interval_ms: u64) {
         self.settings.challenge_interval_ms = if interval_ms == 0 { 1 } else { interval_ms };
     }
@@ -1404,6 +1420,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Configures ECN negotiation for future handshakes. A SYN already
     /// sent keeps its original offer (RFC 3168 §6.1.1).
+    #[cfg_attr(feature = "trace", traced(conn::ecn))]
     pub const fn set_ecn(&mut self, enabled: bool) {
         self.settings.offer_ecn = if enabled { Ecn::On } else { Ecn::Off };
         if matches!(self.incarnation.state, State::Closed | State::Listen)
@@ -1416,6 +1433,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
+    #[cfg_attr(feature = "trace", traced(conn::algorithm))]
     pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
         self.settings.algorithm = algorithm;
         self.refresh_cold_mask();
@@ -1463,6 +1481,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Takes the next pending upward report from this row, if any.
+    #[cfg_attr(feature = "trace", traced(conn::take_report))]
     pub const fn take_report(&mut self) -> Option<Report> {
         if !self.reports.pending {
             return None;
@@ -1641,6 +1660,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// eighth check: "turn off the other timers").
     #[cold]
     #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(conn::enter_time_wait))]
     pub const fn enter_time_wait(&mut self, now: u64) {
         self.incarnation.state = State::TimeWait;
         self.incarnation.timers = Timers::NONE;
