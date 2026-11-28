@@ -876,6 +876,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
             change c.carried ++ (c.own ++ [.entry (.received x m)]) =
               (c.carried ++ c.own) ++ [.entry (.received x m)]
             rw [List.append_assoc]
+          refine ⟨hy_proc, ?_⟩
           change reopenCarried c.log y m = reopenCarried c'.log y m
           rw [oldLog]
           simp [reopenCarried, settingsCarried, Ev.setting, Entry.setting]
