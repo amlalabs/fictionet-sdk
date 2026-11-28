@@ -575,7 +575,7 @@ impl<'a> Socket<'a> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         self.row.rx.pop();
@@ -594,7 +594,7 @@ impl<'a> Socket<'a> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         let payload = self.row.rx.data(&m);
@@ -618,7 +618,7 @@ impl<'a> Socket<'a> {
     /// `Exhausted` when none waits.
     #[inline]
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
-        let Some(m) = self.row.rx.front() else {
+        let Some(&m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
         };
         self.peeked = metadata_of(&m);
