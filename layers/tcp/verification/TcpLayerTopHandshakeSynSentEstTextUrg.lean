@@ -929,7 +929,7 @@ theorem synAckTextArriveOk_of_urgFin (facts : SynSentFactsOk) (react : SynAckRea
     (synw : SynWindowOk) (procRow : SynAckTextProcRowOk) (urgProcRow : SynAckUrgProcRowOk)
     (urgFin : SynAckLeafArriveOk urgFinLeaf) :
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
-  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of facts react synw procRow
+  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of facts react procRow
     (TcpLayerTopHandshakeSynSentEstTextCompose.finZero_arriveOk facts react synw procRow)
     (urgText_arriveOk facts react synw urgProcRow) (urgZero_arriveOk facts react synw urgProcRow)
     urgFin
