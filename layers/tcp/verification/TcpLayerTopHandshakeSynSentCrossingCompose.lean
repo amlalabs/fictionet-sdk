@@ -1436,7 +1436,7 @@ theorem selected_crossing_row_reads {B E : Type}
     have native := crossing_more_native bR bM eR eM row clock decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes
       row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
-    have bits := native.2.2.2.2.2.2.2 on
+    have bits := native.2.2.2.2.2.2.2.1 on
     rcases bits with oldOn | ⟨hece, hcwr⟩
     · rw [fresh.ecn_off] at oldOn
       cases oldOn
