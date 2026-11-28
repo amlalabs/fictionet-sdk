@@ -77,7 +77,12 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
         c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∧
       c'.generation = c.generation ∧
       c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧ c'.send.una = ack ∧
-      c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val := by
+      c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
+      (c2.state ≠ .FinWait2 →
+        (c'.send.fin = .None ∨ c'.send.fin = .Queued) →
+        (c'.state = c2.state ∧ c'.recv.fin = c.recv.fin) ∨
+          (((c2.state = .Established ∧ c'.state = .CloseWait) ∨
+            (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -170,8 +175,8 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, -, -, -, -, -,
-    frame, h6state, -, hfinal⟩ :=
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, h5recv, -, -, -, -,
+    frame, h6state, h6fin, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
@@ -186,13 +191,27 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   have k' : c'.send = c2.send ∧ c'.generation = c2.generation := by
     unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
     rw [hc', frame, hc5s]; exact ⟨rfl, rfl⟩
-  have hstate (hfin : seg.header.flags.fin = false) : c'.state = c2.state := by
-    have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
-    exact afterOwes.trans ((h6state hfin).trans h5state)
+  have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
+  change c'.state = c6.state at afterOwes
+  have hstate (hfin : seg.header.flags.fin = false) : c'.state = c2.state :=
+    afterOwes.trans ((h6state hfin).trans h5state)
   refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
     k'.2.trans k2.2.2.2.2,
     by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
-    advancing, hin2⟩
+    advancing, hin2, ?_⟩
+  intro notWait2 unsent
+  have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
+    rw [h5state]
+    rcases h2 with est | wait1 | wait2
+    · exact Or.inl est
+    · exact Or.inr wait1
+    · exact absurd wait2 notWait2
+  have recvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) hc'
+  change c'.recv.fin = c6.recv.fin at recvFin
+  have send := congrArg (fun row : conn.Conn B E => row.send) hc'
+  change c'.send = c6.send at send
+  rw [afterOwes, recvFin, ← h5state, ← h5recv]
+  exact h6fin beforeFin (by rw [← send]; exact unsent)
 
 #print axioms synRecv_go_send
 

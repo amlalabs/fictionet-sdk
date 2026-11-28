@@ -248,7 +248,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     SynRecvGoKeep c c' sg := by
-  obtain ⟨ack, hsend, hstFin, h3Fin, hgen', hiss', hmax', huna', hadv, hle⟩ :=
+  obtain ⟨ack, hsend, hstFin, h3Fin, hgen', hiss', hmax', huna', hadv, hle, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hst' := hstFin hfin
