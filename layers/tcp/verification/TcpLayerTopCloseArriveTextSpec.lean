@@ -2290,6 +2290,12 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       simp only [bind_ok, uncurry_apply_pair]
       rw [htt, bind_ok]
 
+/-- A count cut at the window, short of the segment's rest, leaves the
+segment's end at or past the edge. -/
+private theorem cut_at_edge_absurd {cn o e n f : Nat} (h1 : cn = min o (e - n)) (h2 : cn ≠ o)
+    (h3 : o = f - n) (h4 : f < e) (h5 : n ≤ e) : False := by
+  omega
+
 /-- **The FIN bit in `take_text`.** `take_text` reads a segment's FIN only
 to skip joining held text after in-order text that took the whole segment
 below the window's edge (`fin_here`, arrive.rs `take_text`). So for a FIN
@@ -2682,9 +2688,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       · -- A FIN segment not taken whole cut by the edge: its FIN is at or past the edge.
         have hne : ¬ cnt = offd := of_decide_eq_false h
         have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-        clear h hne hedge_hit hhere hnot hnot0 hrunS hmid hinner
-        show nxt'.val < position.val + seg.text.val
-        omega
+        exact (cut_at_edge_absurd hcnt_eq hne' hoffd_eq hlt hnext_le).elim
 
 /-- FIN retains the sender, clock and RTT. Entering TIME-WAIT clears the timers. -/
 theorem arrive_fin_open_timer_frame (c final : conn.Conn B E)
