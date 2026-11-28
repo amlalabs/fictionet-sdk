@@ -228,5 +228,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.reports.pending = true ∧ s'.reports_owed = true
   -- RowsInv.reopen_saved_sync, at slot `at_`
   from_tw_clear : row'.reopen.from_tw = false
+  -- ClockInv.row_ecn_hold_clock, at slot `at_`
+  ecn_hold_clock : EcnHoldClock row' s'.clock
 
 end TcpLayerTopDataGeneralProcRow

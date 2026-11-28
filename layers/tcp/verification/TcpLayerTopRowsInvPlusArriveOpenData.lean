@@ -838,8 +838,9 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
      old.2.1 hopen hpeer hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-   old.2.2.2.of_append id rfl hlog
-     (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)⟩
+   old.2.2.2.of_same_hist id rfl (fun _ => by
+     rw [hag, hlog, sackedBlocksSinceRto_snoc]
+     simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl⟩
 
 /-- **Carried non-`.process` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` with `rest := []`, `urg := none`
@@ -1229,7 +1230,7 @@ theorem arrive_nonProcess_step_records
         rcases hdisj with hrd | hrt | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega))
+        · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
       zwp_armed := fun b0 hpw hbuf => by
         have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
           unfold peerAckWindow at hpw ⊢
@@ -1240,11 +1241,11 @@ theorem arrive_nonProcess_step_records
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hp)
           · exact Or.inr (Or.inr (Or.inl hrt))
-          · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
+          · exact Or.inr (Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega))))
         · rcases hz2 hlt with hrd | hrt | hsat
           · exact Or.inl (hrow_rd_mono hrd)
           · exact Or.inr (Or.inl hrt)
-          · exact Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega))
+          · exact Or.inr (Or.inr (hsat.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
       fin_queued_progress := fun hfin => by
         rcases hDue.fin_queued_progress at_ row inc hact0 hfin with hrd | hbuf | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -1261,7 +1262,9 @@ theorem arrive_nonProcess_step_records
       pending_reset_tracked := fun hrst_ne =>
         howes_mono (hDue.pending_reset_tracked at_ row hslot hrst_ne)
       pending_report_pullable := fun hnot_np => absurd hmatch'.no_pending_obl hnot_np
-      from_tw_clear := hfrom_tw }
+      from_tw_clear := hfrom_tw
+      ecn_hold_clock := (hrel.clock_inv.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl
+        (by rw [hs'_clk]; omega) }
   exact arrive_process_step_records (rest := []) (urg := none) (cs' := cs') (inc' := inc') (row' := row')
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)

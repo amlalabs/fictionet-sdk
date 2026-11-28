@@ -149,7 +149,7 @@ theorem text_open_accept {B E : Type}
     rw [hpos_eq, hlen_eq]; exact hb1sub
   -- The log after the arrival.
   obtain ⟨hrq, hrs', hpf', hrcvd'⟩ := receiveArrival_open_nofin a p x rs b0 b1
-    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn hnofin hpeer hest hrs hrn
+    c.recv.next.val c6.recv.next.val c.recv.edge.val hverd hact hnosyn (Or.inl hnofin) hpeer hest hrs hrn
     hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop'
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val
@@ -310,7 +310,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
          q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
     rw [← pos', textLen]
     exact covers
-  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn noFin
+  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn (Or.inl noFin)
     rxNext receiveWindow liftable bound span lengthBound acks).2
   have modelCovers : ∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
       UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by
@@ -494,7 +494,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
          q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
     rw [← pos', textLen]
     exact covers
-  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn noFin
+  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn (Or.inl noFin)
     rxNext receiveWindow liftable receiveBounds span textBound acks).2
   have covered : ∀ q, c.recv.next.val ≤ q → q < final.recv.next.val →
       UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by

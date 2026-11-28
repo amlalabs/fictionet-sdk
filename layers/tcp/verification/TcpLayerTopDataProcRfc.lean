@@ -242,12 +242,15 @@ theorem acceptedBytes_fst_eq_rcvdData (a : Agreed) (p : List Event) :
 
 /-! ## Open-row no-FIN `.process` `receiveState` / `recvOctets` / `acceptedBytes` step -/
 
+/-- `receiveArrival` for an open-row segment without SYN whose FIN is not offered
+(`FinNotOffered`: no FIN, or its place below RCV.NXT or at or past RCV.EDGE):
+the arrival reads as on the segment's text alone. -/
 theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
     (b0 b1 : Board) (nxt nxt' edge : Nat)
     (hverd : r.d.verdict = .accept)
     (hact : r.d.action = .process)
     (hnosyn : r.seg.header.flags.syn = false)
-    (hnofin : r.seg.header.flags.fin = false)
+    (hnoOffer : FinNotOffered r nxt edge)
     (hpeer : (peerSyn p).isSome = true)
     (hest : established a (p ++ [.received r]) = true)
     (hrs : receiveState a p = some rs)
@@ -286,7 +289,9 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
     peerFinSeq a (p ++ [.received r]) = none ∧
     rcvdData a (p ++ [.received r]) = rcvdData a p + (nxt' - nxt) := by
   have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
-  have hpos_mem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+  have hoff := offersFin_false_open a p r nxt edge hpeer hnosyn hnoOffer hnxt hwnd hnxt_ge hle
+    hspan hdlen hsa
+  have hpos_mem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnoOffer hnxt hwnd
     hnxt_ge hle hspan hdlen hsa).2
   generalize lifted nxt r.seg.header.seq.toNat = pos at hpos_mem hcov hstop hb1_sub
   set lo_acc := max pos nxt
@@ -322,7 +327,7 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
              fin := none, finDone := false } := by
     unfold receiveArrival
     simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      hrfd, hnofin, Bool.false_and, hrfin, hest, Bool.true_or, Option.any_none]
+      hrfd, hoff, Bool.false_and, hrfin, hest, Bool.true_or, Option.any_none]
     have hqs_eq : (rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && true) = qs := rfl
     rw [← hrn] at hcons
     rw [hqs_eq, hcons]
@@ -352,6 +357,23 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
     simp only [hrfd, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero,
       hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
   exact ⟨hrq, hrs', hpfin, hrcvd⟩
+
+private theorem lt32_ofNat_false_le {a b : Nat} (hab : b ≤ a) (hd : a - b < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = false := by
+  rw [lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_false_iff_not, not_and, Nat.not_lt]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+private theorem lt32_ofNat_true_lt {a b : Nat} (hab : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
 
 private def queuedInOrder (rs : ReceiveState) : Prop :=
   ∀ y ∈ rs.queued, le32 rs.next y = true ∧ ∀ f, rs.fin = some f → le32 y f = true
@@ -757,7 +779,7 @@ theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx
   apply receiveState_open_joins_kept_fin a p r rs nxt finish taken noFin establishedAfter
     before next pending marker ahead (by omega) _ empty
   obtain ⟨run, member, runEnd, reached⟩ := backed
-  have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn noFin nativeNext window
+  have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn (Or.inl noFin) nativeNext window
     liftBase (by omega) span length valid).2
   intro q lower upper
   by_cases contains : run.1 ≤ q
@@ -928,7 +950,7 @@ private theorem recvOctets_and_acceptedBytes_snoc_process_text
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
   dsimp only
   have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
-  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn (Or.inl hnofin) hnxt hwnd
     hnxt_ge hle hspan hdlen hsa
   have hpos_nd := hpos_res.1
   have hpos_mem := hpos_res.2
@@ -1192,7 +1214,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_nofin
       (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
   obtain ⟨-, after, -, -⟩ := receiveArrival_open_nofin a p r rs b0 b1 nxt nxt' edge
-    hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
+    hverd hact hnosyn (Or.inl hnofin) hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
     hsa hnxt'_ge hnxt'_le hcov hstop hb1_win hb1_sub hq1
   apply recvOctets_and_acceptedBytes_snoc_process_text a p r rs b0 b1 irs nxt nxt' edge oldByte
     false hverd hact hnosyn hnofin hpeer hrs hrn hrfd

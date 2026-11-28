@@ -1837,7 +1837,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard self1.congestion self1.send.una := by
           intro hg
           apply hquiet
-          refine ⟨htxt, hfl, e1has.symm.trans hw.1, e1last.symm.trans hw.2, ?_, ?_⟩
+          refine ⟨htxt, hfl, ⟨e1has.symm.trans hw.1, e1last.symm.trans hw.2, ?_⟩, ?_⟩
           · unfold TcpLayerTopCloseArriveCcSpec.DupFirstGuard at hg
             rw [e1cong, e1una] at hg; exact hg
           · have issued := hdv.2
@@ -3152,9 +3152,11 @@ theorem same_ack_retrans_sync_row {B E : Type}
   have hzw0_eq : zeroWindowRegime inc.agreed (proj (entries inc.log)) =
       (decide (c.send.iss.val < c.send.una.val) && decide (c.send.window = 0#u64)) := by
     by_cases acked : c.send.iss.val < c.send.una.val
-    · simpa only [decide_eq_true acked, Bool.true_and] using
+    · have hzw :=
         zeroWindowRegime_of_row_snd_sync (lwB := lwB) (lwE := lwE) (l := l) (nm := nm)
           hm.snd_sync hft hntw acked hum
+      change zeroWindowRegime inc.agreed (proj (entries inc.log)) = _ at hzw
+      simpa only [decide_eq_true acked, Bool.true_and] using hzw
     · unfold zeroWindowRegime
       simp only [hsa0, decide_eq_false acked, Bool.false_and]
   have hzw1_eq : zeroWindowRegime inc.agreed (proj (entries inc.log ++ [Entry.received x m])) =
@@ -3215,7 +3217,8 @@ theorem same_ack_retrans_sync_row {B E : Type}
           outstanding, fun zero => (hw1 zero).elim⟩
       · obtain ⟨stall, advice, outstanding, probe⟩ := hpreSyn (Nat.le_of_not_gt acked)
         refine ⟨stall, advice, outstanding, fun zero => ?_⟩
-        rw [probe zero, if_pos rfl]
+        rw [probe zero]
+        simp only [↓reduceIte]
         apply TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_syn_unacked
         rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx,
           TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _
@@ -4482,7 +4485,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
     by_cases hadv_slice : c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
     · obtain ⟨hadv, hno_ent, hncut⟩ := hadv_slice
       have hreact_leaf :=
-        leaf.established_adv_accept hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
+        leaf.established_adv_accept (m := m) hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hseg
           hnet hrr hest hrfin hnoKept hverd hrst hsyn hack hfin hgo hrun hlift hadv htv
           hno_ent hncut
       have hreact : ∀ q (optUrg : Option Nat),
@@ -4505,7 +4508,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
       subst hbts
       obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_no_cut (s' := s')
         hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
-        hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hurg hest hrfin
+        hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
         hnoKept hverd hgo hrun hlift hadv htv hno_ent hncut hs_le hc_le hreact
       exact ⟨ce && ecnOn c, _, _, _, _, _, hout⟩
     · by_cases hurg : arv.segment.header.flags.urg = false
