@@ -25,6 +25,8 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
+deriving instance DecidableEq for congestion.Recovery
+
 /-- The SYN arrival reads whether the row was in timeout recovery and keeps
 the original recovery value for negotiation. -/
 theorem syn_recovery_readback (r : congestion.Recovery) :
