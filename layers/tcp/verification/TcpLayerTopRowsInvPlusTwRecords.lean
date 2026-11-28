@@ -1032,11 +1032,7 @@ theorem rowRecovery_tw_reopen
     hlastSend
     (karnAfter_of_inactive (by rw [facts.karn]; simp [conn.KarnRtt.OFF]))
     (DeferredOriginRowInv.of_clear hhandoff
-      (Or.inl (by
-        first
-          | (rw [facts.timers]; done)
-          | (rw [facts.timers]; rfl)
-          | simp [facts.timers, conn.Timers.NONE]))
+      (Or.inl (by simp [facts.timers, conn.Timers.NONE]))
       (by
         intro pre hpre
         rw [hent] at hpre
@@ -1052,11 +1048,7 @@ theorem rowRecovery_tw_reopen
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
         · rw [← hent]; exact hdef))
-    (UnaSinceFar.of_disarmed (by
-      first
-        | (rw [facts.timers]; done)
-        | (rw [facts.timers]; rfl)
-        | simp [facts.timers, conn.Timers.NONE]))
+    (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE]))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
@@ -1123,7 +1115,7 @@ theorem rowReads_tw_reopen
             rw [facts.cong_cwnd, facts.cong_mss]
             unfold initialWindow initialWindowSegments
             split_ifs <;> omega
-          early_far := by rw [facts.recv_cold]; first | rfl | simp [conn.RecvCold.EMPTY] }
+          early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY] }
       rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
       syn_recv_lost := synRecvLost_of_fresh (by rw [hproto]; rfl)
         (by rw [hproto]; exact synLost_single _) }
