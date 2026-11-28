@@ -967,7 +967,8 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
             exact lastRecords_synSent_calm_tick old hss hstSs hle_now hk hack_s hrow1_tail)
       have hstampEq : row1.agreed.stamps = row.agreed.stamps := by
         rw [hrow1_tail]
-        exact TcpLayerTopHandshakeSynSentDue.idleKept_stamps hk
+        have preserved := TcpLayerTopHandshakeSynSentDue.idleKept_stamps hk
+        exact preserved
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
