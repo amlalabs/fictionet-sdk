@@ -161,7 +161,6 @@ public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
-public import FictionetLayerTcp.Groups.conn_Conn_challenge_ack_due
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
