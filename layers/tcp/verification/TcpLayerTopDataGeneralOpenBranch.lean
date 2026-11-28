@@ -441,15 +441,16 @@ private theorem heard_timer_frame {B E : Type}
       final.now = c.now ∧ final.rtt = c.rtt ∧ final.state = c.state ∧ final.recv_buffer = c.recv_buffer ∧
         final.early = c.early ∧ recvTextFields final = recvTextFields c ∧
       TextHostFrame c final ∧
-      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) := by
+      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) ∧
+      final.ecn.timer_hold = c.ecn.timer_hold ∧ final.reopen.from_tw = c.reopen.from_tw := by
   obtain ⟨actual, eq, off, on⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c c.now
   rw [run] at eq
   obtain rfl := ok_inj eq
   cases idle : c.idle with
-  | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+  | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
   | On =>
     obtain ⟨tm, same, timer, _⟩ := on idle
-    rw [same]; exact ⟨rfl, timer, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+    rw [same]; exact ⟨rfl, timer, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
 
 private theorem timestamp_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -460,7 +461,8 @@ private theorem timestamp_timer_frame {B E : Type}
       final.recv = c.recv ∧ final.state = c.state ∧ final.recv_buffer = c.recv_buffer ∧
         final.early = c.early ∧ recvTextFields final = recvTextFields c ∧
       TextHostFrame c final ∧
-      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) := by
+      (TcpLayerTopInv.ColdMaskSound c → TcpLayerTopInv.ColdMaskSound final) ∧
+      final.ecn.timer_hold = c.ecn.timer_hold ∧ final.reopen.from_tw = c.reopen.from_tw := by
   obtain ⟨actual, eq, shape⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
     iR iM eR eM c sg bounded
   rw [run] at eq
@@ -469,13 +471,13 @@ private theorem timestamp_timer_frame {B E : Type}
   | none =>
     simp only [stamps] at shape
     rw [shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
   | some pair =>
     rcases pair with ⟨value, echo⟩
     simp only [stamps] at shape
     obtain ⟨pos, _, shape⟩ := shape
     rw [shape]
-    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
 
 /-- With `<ACK>`: `arrive_ack_with`; a `Step` other than `Go` ends the run. -/
 theorem aogw_ack_with_text {B E : Type}
@@ -507,14 +509,17 @@ theorem aogw_ack_with_text {B E : Type}
             textInput.recv = c2.recv ∧ textInput.state = c2.state ∧ textInput.recv_buffer = c2.recv_buffer ∧
         textInput.early = c2.early ∧ recvTextFields textInput = recvTextFields c2 ∧
             TextHostFrame c2 textInput ∧
-            (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound textInput)) ∧
+            (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound textInput) ∧
+            textInput.ecn.timer_hold = c2.ecn.timer_hold ∧
+            textInput.reopen.from_tw = c2.reopen.from_tw) ∧
           c'.state = textOutput.state ∧
           (TcpLayerTopInv.ColdMaskSound textOutput → TcpLayerTopInv.ColdMaskSound c') ∧
           c'.recv = textOutput.recv ∧ c'.recv_buffer = textOutput.recv_buffer ∧
           c'.early = textOutput.early ∧ recvTextFields c' = recvTextFields textOutput ∧
           TextHostFrame textOutput c' ∧
           (textOutput.ack_owed = true → c'.ack_owed = true) ∧
-          (c'.state ≠ .Closed → textOutput.ack_owed = true → c'.owes = true)) := by
+          (c'.state ≠ .Closed → textOutput.ack_owed = true → c'.owes = true) ∧
+          c'.ecn.timer_hold = textOutput.ecn.timer_hold) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -553,14 +558,16 @@ theorem aogw_ack_with_text {B E : Type}
         c5.recv = c2.recv ∧ c5.state = c2.state ∧ c5.recv_buffer = c2.recv_buffer ∧
         c5.early = c2.early ∧ recvTextFields c5 = recvTextFields c2 ∧
         TextHostFrame c2 c5 ∧
-        (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound c5) := by
-      obtain ⟨hrecv, htimer, hnow, hrtt, hstate, hring, hearly, hfin, hhost, hsound⟩ :=
+        (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound c5) ∧
+        c5.ecn.timer_hold = c2.ecn.timer_hold ∧ c5.reopen.from_tw = c2.reopen.from_tw := by
+      obtain ⟨hrecv, htimer, hnow, hrtt, hstate, hring, hearly, hfin, hhost, hsound, hhold, hreopen⟩ :=
         heard_timer_frame iR iM eR eM c2 c3 hheard
       have stamped : c4.timers.retransmit = c3.timers.retransmit ∧ c4.now = c3.now ∧ c4.rtt = c3.rtt ∧
           c4.recv = c3.recv ∧ c4.state = c3.state ∧ c4.recv_buffer = c3.recv_buffer ∧
         c4.early = c3.early ∧ recvTextFields c4 = recvTextFields c3 ∧
           TextHostFrame c3 c4 ∧
-          (TcpLayerTopInv.ColdMaskSound c3 → TcpLayerTopInv.ColdMaskSound c4) := by
+          (TcpLayerTopInv.ColdMaskSound c3 → TcpLayerTopInv.ColdMaskSound c4) ∧
+          c4.ecn.timer_hold = c3.ecn.timer_hold ∧ c4.reopen.from_tw = c3.reopen.from_tw := by
         split at htstamp
         · obtain ⟨⟨stamp, on⟩, matched, htstamp⟩ := bind_ok_inv htstamp
           simp only [uncurry_apply_pair] at htstamp
@@ -572,7 +579,7 @@ theorem aogw_ack_with_text {B E : Type}
               rw [← agreed]
             rw [unchanged] at htstamp
             rw [← ok_inj htstamp]
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
           | On =>
             simp only [agreed, ↓reduceIte] at htstamp
             have unchanged : { c3 with incarnation.agreed := { c3.incarnation.agreed with stamps := .On } } = c3 := by
@@ -581,12 +588,15 @@ theorem aogw_ack_with_text {B E : Type}
             exact timestamp_timer_frame iR iM eR eM c3 c4 sg
               (by rw [hrecv]; exact bounded) htstamp
         · rw [← ok_inj htstamp]
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
+      have clearedHold : es.timer_hold = c4.ecn.timer_hold := by
+        split at hclear <;> rw [← ok_inj hclear]
       have marked : c5.timers.retransmit = c4.timers.retransmit ∧ c5.now = c4.now ∧ c5.rtt = c4.rtt ∧
           c5.recv = c4.recv ∧ c5.state = c4.state ∧ c5.recv_buffer = c4.recv_buffer ∧
         c5.early = c4.early ∧ recvTextFields c5 = recvTextFields c4 ∧
           TextHostFrame c4 c5 ∧
-          (TcpLayerTopInv.ColdMaskSound c4 → TcpLayerTopInv.ColdMaskSound c5) := by
+          (TcpLayerTopInv.ColdMaskSound c4 → TcpLayerTopInv.ColdMaskSound c5) ∧
+          c5.ecn.timer_hold = c4.ecn.timer_hold ∧ c5.reopen.from_tw = c4.reopen.from_tw := by
         split at hce
         · obtain ⟨mask, eq, deferred, sound⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
             iR iM eR eM { c4 with
@@ -594,37 +604,38 @@ theorem aogw_ack_with_text {B E : Type}
               incarnation.ecn := { es with ece_owed := true } }
           rw [hce] at eq
           obtain rfl := ok_inj eq
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, deferred⟩, fun _ => sound⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, deferred⟩, fun _ => sound, clearedHold, rfl⟩
         · rw [← ok_inj hce]
           have agreed : e0 = c4.incarnation.agreed.ecn := (ecn_match_eq c4 e0 b7 hecn).1
           rw [agreed]
-          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
+          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, ?_, clearedHold, rfl⟩
           split at hclear
           · rw [← ok_inj hclear]
             exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece
           · rw [← ok_inj hclear]
             exact id
-      obtain ⟨stimer, snow, srtt, srecv, sstate, sring, searly, sfin, shost, ssound⟩ := stamped
-      obtain ⟨mtimer, mnow, mrtt, mrecv, mstate, mring, mearly, mfin, mhost, msound⟩ := marked
+      obtain ⟨stimer, snow, srtt, srecv, sstate, sring, searly, sfin, shost, ssound, shold, sreopen⟩ := stamped
+      obtain ⟨mtimer, mnow, mrtt, mrecv, mstate, mring, mearly, mfin, mhost, msound, mhold, mreopen⟩ := marked
       exact ⟨mtimer.trans (stimer.trans htimer), mnow.trans (snow.trans hnow),
         mrtt.trans (srtt.trans hrtt), mrecv.trans (srecv.trans hrecv), mstate.trans (sstate.trans hstate),
         mring.trans (sring.trans hring), mearly.trans (searly.trans hearly), mfin.trans (sfin.trans hfin),
         (hhost.trans shost).trans mhost,
-        fun sound => msound (ssound (hsound sound))⟩
+        fun sound => msound (ssound (hsound sound)), mhold.trans (shold.trans hhold), mreopen.trans (sreopen.trans hreopen)⟩
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
         c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state ∧
         (TcpLayerTopInv.ColdMaskSound c6 → TcpLayerTopInv.ColdMaskSound c7) ∧
         c7.recv = c6.recv ∧ c7.recv_buffer = c6.recv_buffer ∧ c7.early = c6.early ∧
         recvTextFields c7 = recvTextFields c6 ∧ TextHostFrame c6 c7 ∧
-        (c6.ack_owed = true → c7.ack_owed = true) := by
+        (c6.ack_owed = true → c7.ack_owed = true) ∧
+        c7.ecn.timer_hold = c6.ecn.timer_hold := by
       split at hposted
       · rw [← ok_inj hposted]
-        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id⟩
+        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl, rfl⟩
       · cases hs : c6.incarnation.state <;>
           simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
           rw [← ok_inj hposted] <;>
           refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩,
-            fun owed => by first | rfl | exact owed⟩ <;>
+            (fun owed => by first | rfl | exact owed), rfl⟩ <;>
           intro sound <;>
           simpa only [TcpLayerTopInv.ColdMaskSound, TcpLayerTopInv.coldTx, TcpLayerTopInv.coldRx,
             conn.Conn.state, hs] using sound
@@ -644,10 +655,10 @@ theorem aogw_ack_with_text {B E : Type}
       · rw [← hc]; exact posted.2.2.1
       · rw [← hc]; exact selected.1.trans posted.2.2.2.1
       · rw [← hc, selected.1]
-        obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack⟩ := posted
+        obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack, hold⟩ := posted
         exact ⟨sound, recv, buffer, early, marker,
           ⟨host.generation, host.ends, host.clock, host.advice, host.deferred⟩, ack,
-          fun live _ => (live (selected.1.symm.trans (hclosed hb))).elim⟩
+          (fun live _ => (live (selected.1.symm.trans (hclosed hb))).elim), hold⟩
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
@@ -666,9 +677,9 @@ theorem aogw_ack_with_text {B E : Type}
         · rw [← hc]; exact posted.2.2.1
         · rw [← hc]; exact selected.1.trans posted.2.2.2.1
         · rw [← hc, selected.1]
-          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack⟩ := posted
+          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack, hold⟩ := posted
           exact ⟨sound, recv, buffer, early, marker,
-            ⟨host.generation, host.ends, host.clock, host.advice, host.deferred⟩, ack, fun _ _ => rfl⟩
+            ⟨host.generation, host.ends, host.clock, host.advice, host.deferred⟩, ack, (fun _ _ => rfl), hold⟩
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_, ?_⟩
@@ -679,11 +690,11 @@ theorem aogw_ack_with_text {B E : Type}
         · rw [← hc]; exact posted.2.2.1
         · rw [← hc]; exact selected.1.trans posted.2.2.2.1
         · rw [← hc, selected.1]
-          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack⟩ := posted
+          obtain ⟨_, _, _, _, sound, recv, buffer, early, marker, host, ack, hold⟩ := posted
           exact ⟨sound, recv, buffer, early, marker,
-            ⟨host.generation, host.ends, host.clock, host.advice, host.deferred⟩, ack, fun _ acked => by
+            ⟨host.generation, host.ends, host.clock, host.advice, host.deferred⟩, ack, (fun _ acked => by
             have owed : c7.incarnation.ack_owed = true := ack acked
-            simp [owed] at hnot⟩
+            simp [owed] at hnot), hold⟩
 
 theorem aogw_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
