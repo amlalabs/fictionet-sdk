@@ -1150,7 +1150,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     exact forall_prefixes_snoc_tw hKeepAlive trivial
   · -- CongestionRecordsOk
     exact hCongRec.snoc_nonSend_nonRecord (entry_not_sent_of_received x m) (entry_not_cong_of_received x m)
-      (fun _ _ h => by cases h)
+      (fun _ _ h => by dsimp only [e] at h; cases h)
   · -- CaPerRttOk
     intro i j s n xr mr hij hi hj hss hout
     have hj_le : j < tr.length + 1 := by
