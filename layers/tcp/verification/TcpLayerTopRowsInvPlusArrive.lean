@@ -3347,11 +3347,14 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
         · obtain ⟨suf, hsuf⟩ := hp
           have h := TcpLayerTopRowRecovery.append_quiet_of_snoc (deferredRtoOrigin inc'.agreed)
             (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet inc'.agreed) [] pre
-            (fun e he => hquiet0 e (by rw [← hsuf]; exact List.mem_append_left suf he))
+            (fun e he => hquiet0 e (by
+              change e ∈ entries inc.log
+              rw [← hsuf]
+              exact List.mem_append_left suf he))
           rw [List.nil_append] at h
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
-        · exact hdef))
+        · rw [← hlog']; exact hdef))
     (TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed
       (by change row'.timers.retransmit = seq.FAR; exact hret))
 
@@ -3441,9 +3444,11 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       seat_reads := seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
         (by change row'.retrans.first_handoff = .None; exact hhandoff)
       syn_recv_fresh := synRecvFresh_of_cong
-        ⟨congMss, by rw [congRecovery]; intro h; cases h,
-          by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY],
-          congWindow, earlyFar⟩
+        { mss_eq := congMss
+          not_fast := by rw [congRecovery]; intro h; cases h
+          prev_loss_zero := by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]
+          iw_cap := congWindow
+          early_far := earlyFar }
       rto_armed := rtoArmed_of_una_eq_max
         (by change row'.send.una = row'.send.max; rw [hunaC, hmax])
       syn_recv_lost := synRecvLost_of_fresh (by rw [hproto']; rfl)
@@ -3635,7 +3640,7 @@ theorem listenSynAcceptPlus :
     simp [conn.ChallengeLimit.DEFAULT]
   have challengeZero : accepted.challenge.count = 0#u32 := by
     rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT <;> rfl
+    unfold conn.ChallengeLimit.DEFAULT; rfl
   have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
     otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
