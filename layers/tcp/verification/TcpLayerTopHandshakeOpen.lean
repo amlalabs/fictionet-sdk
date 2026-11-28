@@ -2961,7 +2961,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun h => by
              rw [hr'_una, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
-           (fun _ i x m hi => by rw [hinc_log] at hi; simp [entries] at hi),
+           (fun _ _ _ _ hi => by
+             have received := List.mem_of_getElem? hi
+             rw [hinc_log, List.mem_singleton] at received
+             cases received),
            (fun h => by
              rw [hr'_una, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
