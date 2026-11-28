@@ -303,7 +303,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         exact TcpLayerTopTimersTickShared.ev_time_le_of_recReads hrec
           (fun x hx ta hta => hci.host_time_le _ (TcpLayerTopRecoverable.mem_subLog hx) ta hta)
           inc hinc_mem
-      have hretI : rowI.timers.retransmit.val ≤ now.val := by rw [f15]; exact hbr.2.2.2.1.1
+      have hretI : rowI.timers.retransmit.val ≤ now.val ∧
+          rowI.timers.retransmit.val < seq.FAR.val := by
+        rw [f15]; exact hbr.2.2.2.1
       have noRetryI : earliestRtoPosition inc.agreed (entries inc.log) = none :=
         noRetry inc (by rw [hcs]; simp)
       obtain ⟨hok', hno'⟩ :=

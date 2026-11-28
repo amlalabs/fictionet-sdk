@@ -2572,11 +2572,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, window, bound⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, window, bound⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
-          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7, e8,
+          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
           ?_, reductionWindow_keep ⟨window, bound⟩ ?_ ?_ ?_ rfl rfl rfl⟩
         · intro hntw
           dsimp only

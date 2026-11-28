@@ -1578,7 +1578,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             {
                 self.incarnation.retrans.probe_since = now;
             }
-            self.set_retransmit(now.saturating_add(self.rto_ms()));
+            let deadline = now.saturating_add(self.rto_ms());
+            self.set_retransmit(if self.incarnation.ecn.timer_hold {
+                self.incarnation.timers.retransmit
+            } else {
+                deadline
+            });
         }
     }
 

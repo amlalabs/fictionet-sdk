@@ -1143,7 +1143,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · intro four
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, matched, _⟩ := hft_all four
-    obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := matched.ecn_sync four
+    obtain ⟨_, _, _, _, _, _, _, _⟩ := matched.ecn_sync four
     exact armed
 
 theorem walkRow_preserves_wf {Bf Rn : Type}

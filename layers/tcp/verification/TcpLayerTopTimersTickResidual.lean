@@ -979,9 +979,8 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
     cases f with
     | ecn_sync =>
       intro four'
-      obtain ⟨c1, c2, c3, c4, c5, c6, c7, _, c9, c10, c11⟩ := hrm.ecn_sync four'
-      refine ⟨c1, c2, c3, c4, c5, c6, c7, ?_, ?_, c10, c11⟩
-      · intro _ hhold; change row.ecn.timer_hold = true at hhold; rw [noHold] at hhold; cases hhold
+      obtain ⟨c1, c2, c3, c4, c5, c6, c7, c9, c10, c11⟩ := hrm.ecn_sync four'
+      refine ⟨c1, c2, c3, c4, c5, c6, c7, ?_, c10, c11⟩
       · intro hntw _tr i x m hx hp hece hecn hred c hc hcwnd hno
         have hfalse := (c9 hntw i x m hx hp hece hecn hred c hc hcwnd hno).1
         change row.ecn.timer_hold = true at hfalse

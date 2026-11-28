@@ -1178,7 +1178,7 @@ private theorem waiting_rowMatchesInc
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, hru⟩ := hm.ecn_sync four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,

@@ -103,7 +103,7 @@ theorem seat_reduced_le_max
     (hslot : SlotSome mem s i row) (hfour : HasFourTuple row.state) :
     row.ecn.reduced_until.val ≤ row.send.max.val := by
   obtain ⟨_, _, hmatch⟩ := matched_of_rowsInv mem hrows hslot hfour
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hle⟩ := hmatch.ecn_sync hfour
+  obtain ⟨_, _, _, _, _, _, _, _, _, hle⟩ := hmatch.ecn_sync hfour
   exact hle
 
 /-- When `row.send.max = row.send.iss` and no congestion reduction has been
@@ -120,7 +120,7 @@ theorem seat_reduced_lt_iss_of_not_reduced
   obtain ⟨inc', hlast', hmatch⟩ := matched_of_rowsInv mem hrows hslot hfour
   rw [hlast] at hlast'
   cases hlast'
-  obtain ⟨_, _, _, _, _, _, hredWin, _, _, _, _⟩ := hmatch.ecn_sync hfour
+  obtain ⟨_, _, _, _, _, _, hredWin, _, _, _⟩ := hmatch.ecn_sync hfour
   have hnotLe : ¬ (row.send.max.val ≤ row.ecn.reduced_until.val) := by
     intro hle
     have ht := hredWin (Or.inr hle)
@@ -793,12 +793,8 @@ theorem rto_gap_obstructed_of_owes
       cases f with
       | ecn_sync =>
         intro hfour'
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7, _, h9, h10, h11⟩ := hm.ecn_sync hfour'
-        refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, ?_, h10, h11⟩
-        · intro _ hth
-          change row.ecn.timer_hold = true at hth
-          rw [hhold] at hth
-          cases hth
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h9, h10, h11⟩ := hm.ecn_sync hfour'
+        refine ⟨h1, h2, h3, h4, h5, h6, h7, ?_, h10, h11⟩
         · intro hntw tr j x m hx hact hece hmay hnotRed c hc hcw hnoT
           exfalso
           have hbad := (h9 hntw j x m hx hact hece hmay hnotRed c hc hcw hnoT).1
@@ -1385,8 +1381,8 @@ theorem seat_reduced_obstructed_of_inv
       cases f with
       | ecn_sync =>
         intro hfour'
-        obtain ⟨h1, h2, h3, h4, h5, h6, _, h8, h9, _, _⟩ := hm.ecn_sync hfour'
-        refine ⟨h1, h2, h3, h4, h5, h6, ?_, h8, h9, ?_, ?_⟩
+        obtain ⟨h1, h2, h3, h4, h5, h6, _, h9, _, _⟩ := hm.ecn_sync hfour'
+        refine ⟨h1, h2, h3, h4, h5, h6, ?_, h9, ?_, ?_⟩
         · intro hor
           exfalso
           rcases hor with hlt | hle

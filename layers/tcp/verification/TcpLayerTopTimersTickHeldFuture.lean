@@ -305,7 +305,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         (fun j t cv pc found => by cases j <;> simp [release] at found)
   case ecn_sync =>
     intro _
-    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, _, offset, bound⟩ := hrm.ecn_sync four
+    obtain ⟨ever, mark, must, echo, cwr, owed, reduced, _, offset, bound⟩ := hrm.ecn_sync four
     have sentEq : sentNew inc'.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
       unfold sentNew
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.map_append, List.sum_append]
@@ -314,7 +314,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
         lastReductionOffset inc.agreed (entries inc.log) := by
       unfold lastReductionOffset
       rw [agb, logEq, TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun _ h => by cases h), ?_, ?_, bound⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, bound⟩
     · rwa [protoEq]
     · rwa [protoEq]
     · rwa [protoEq]
@@ -787,9 +787,10 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           exact TcpLayerTopTimersTickShared.ev_time_le_of_recReads oldRecord
             (fun ev mem ta time => clockInv.host_time_le _ (TcpLayerTopRecoverable.mem_subLog mem) ta time)
             inc hinc_mem
-        have hretI : rowI.timers.retransmit.val ≤ now.val := by
+        have hretI : rowI.timers.retransmit.val ≤ now.val ∧
+            rowI.timers.retransmit.val < seq.FAR.val := by
           rw [f15]
-          exact held.1.2.2.2.1.1
+          exact held.1.2.2.2.1
         obtain ⟨hok', hno'⟩ := TcpLayerTopTimersTickEcnRfc.ecn_hold_released_ok
           hok hmI.no_pending_obl timeOrder
           (TcpLayerTopTimersTickEcnRfc.ecn_release_deadlines hmI hftI hntwI

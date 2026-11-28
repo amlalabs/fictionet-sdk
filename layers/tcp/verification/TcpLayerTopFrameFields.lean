@@ -339,7 +339,6 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
-    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR) ∧
     (row.state ≠ .TimeWait →
       let tr := entries inc.log
       ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
@@ -349,8 +348,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
         row.ecn.timer_hold = true ∧
-        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
-          (row.timers.retransmit.val : Rat)) ∧
+        min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧

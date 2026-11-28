@@ -122,6 +122,8 @@ def output.Conn.arm_deferred_first
                         }
                   }
               let i4 ← lift (core.num.U64.saturating_add now i3)
+              let deadline := if self.incarnation.ecn.timer_hold
+                then self.incarnation.timers.retransmit else i4
               conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -144,7 +146,7 @@ def output.Conn.arm_deferred_first
                                 r1_advised := false
                             }
                       }
-                } i4
+                } deadline
             else
               ok
                 {
