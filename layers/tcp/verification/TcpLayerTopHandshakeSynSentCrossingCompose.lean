@@ -1036,11 +1036,8 @@ private theorem crossing_read_frames {B E : Type}
       cases on
 
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
-no recovery (`agree_full_spec`, RFC 5681 section 3.1), at most the initial
-window, and at one SMSS when the SYN-SENT row's SYN was resent (timeout
-recovery); `heard` keeps the state and the congestion state before it, and the
-crossing writes neither the congestion state nor the send MSS after it (only
-the ECN flag of the agreed options). -/
+at most the initial window (RFC 5681 section 3.1). When the SYN-SENT row's
+SYN was resent, the crossing retains timeout recovery and uses one SMSS. -/
 theorem crossing_congestion_opened {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1055,7 +1052,9 @@ theorem crossing_congestion_opened {B E : Type}
     (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (.None, after)) :
-    after.congestion.mss = after.agreed.send_mss ∧ after.congestion.recovery = .None ∧
+    after.congestion.mss = after.agreed.send_mss ∧
+      after.congestion.recovery =
+        (match c.incarnation.congestion.recovery with | .Timeout => .Timeout | _ => .None) ∧
       after.congestion.cwnd.val ≤ initialWindow after.congestion.mss.val ∧
       (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
         after.congestion.cwnd.val ≤ after.congestion.mss.val) := by
@@ -1080,13 +1079,17 @@ theorem crossing_congestion_opened {B E : Type}
       mss ws seg.stamps sack_perm shift hshift
   rw [hagree] at ha
   obtain rfl := ok_inj ha
-  refine ⟨?_, hrec, hcw.1, fun hst hto => hcw.2 (hst1.trans hst)
+  refine ⟨?_, ?_, hcw.1, fun hst hto => hcw.2 (hst1.trans hst)
     ((congrArg (·.recovery) hcg1).trans hto)⟩
-  show c2.incarnation.congestion.mss =
-    (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
-      ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else
-        c2.incarnation.agreed).send_mss
-  split <;> exact hmss
+  · show c2.incarnation.congestion.mss =
+      (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true then
+        ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else
+          c2.incarnation.agreed).send_mss
+    split <;> exact hmss
+  · change (if c1.incarnation.congestion.recovery = .Timeout then .Timeout
+      else c2.incarnation.congestion.recovery) = _
+    rw [hcg1, hrec]
+    cases c.incarnation.congestion.recovery <;> rfl
 
 #print axioms crossing_congestion_opened
 
@@ -1248,7 +1251,7 @@ theorem selected_crossing_row_reads {B E : Type}
         have hv := congrArg UScalar.val he
         omega)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
-        ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
+        ⟨opened.1, by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide,
           loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1⟩
       syn_recv_lost := fun _ => by
         -- RFC 5681 section 3.1: the crossing row has sent no SYN,ACK yet, and a lost SYN is

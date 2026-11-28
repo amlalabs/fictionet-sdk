@@ -25,6 +25,26 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerArrive
 
+/-- The SYN arrival reads whether the row was in timeout recovery and keeps
+the original recovery value for negotiation. -/
+theorem syn_recovery_readback (r : congestion.Recovery) :
+    (match r with
+    | .None => ok (.None, false)
+    | .Fast => ok (.Fast, false)
+    | .Timeout => ok (.Timeout, true)) =
+      ok (r, decide (r = .Timeout)) := by
+  cases r <;> rfl
+
+/-- A crossing SYN retains timeout recovery and otherwise keeps the recovery
+chosen during negotiation. -/
+theorem crossing_recovery_readback {B E : Type} (r : congestion.Recovery)
+    (c : conn.Conn B E) :
+    (if decide (r = .Timeout) && (¬ false) then
+        ok { c with incarnation.congestion.recovery := .Timeout } else ok c) =
+      ok { c with incarnation.congestion.recovery :=
+        if r = .Timeout then .Timeout else c.incarnation.congestion.recovery } := by
+  cases r <;> rfl
+
 open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
 
