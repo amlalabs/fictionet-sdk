@@ -503,6 +503,24 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- An advancing ACK at ISS sees a sent but still unacknowledged SYN
+in the old log. -/
+theorem not_established_of_initial_adv_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    {ack : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (initial : row.send.una = row.send.iss)
+    (advances : row.send.una.val < ack.val) (within : ack.val ≤ row.send.max.val) :
+    established inc.agreed inc.proto = false := by
+  have sent : row.send.iss.val < row.send.max.val := by
+    rw [← initial]
+    exact advances.trans_le within
+  have synAcked := (matched.snd_sync four sent).2.2.2.1
+  unfold established
+  rw [synAcked, initial]
+  simp
+
 /-- The ACK that first establishes the connection has no congestion growth
 to charge to preceding transmissions. Its initial congestion record and
 Karn witness are the readbacks of the handshake edge. -/
