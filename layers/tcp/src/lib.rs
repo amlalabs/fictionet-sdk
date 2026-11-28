@@ -43,10 +43,10 @@ pub use congestion::{
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
-    IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
-    PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset,
-    RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, TCP_FIN_TIMEOUT_MS,
-    TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
+    IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MIN_SEND_MSS, MSL_MS,
+    Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch,
+    Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State,
+    TCP_FIN_TIMEOUT_MS, TCP_KEEPALIVE_INTVL_MS, TCP_KEEPALIVE_PROBES, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
@@ -1272,9 +1272,11 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A SYN opening a listener owes a reset when it
-    /// leaves no send room. A fresh connection starts with a path allowance
-    /// and default MSS larger than the Timestamps option. In SYN-SENT a SYN
+    /// A SYN opening a listener owes a reset when its MSS option of 0
+    /// leaves no send room; any other option is taken as at least
+    /// `MIN_SEND_MSS`, more than the Timestamps option, and a fresh
+    /// connection starts with a path allowance and default MSS larger than
+    /// that option too. In SYN-SENT a SYN
     /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
     /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
     #[cold]
@@ -1292,11 +1294,7 @@ impl<M: Memory> Tcp<M> {
         let Some(mss) = mss else {
             return false;
         };
-        let no_room = mss == 0
-            || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
-                && row.settings.offer_timestamps
-                && seg.stamps.is_some());
-        no_room && matches!(row.incarnation.state, State::Listen)
+        (mss == 0) && matches!(row.incarnation.state, State::Listen)
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset

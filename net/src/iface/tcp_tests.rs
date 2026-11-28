@@ -403,7 +403,10 @@ fn test_listen_syn_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
+    assert_eq!(
+        s.conn.incarnation.agreed.send_mss,
+        fictionet_layer_tcp::MIN_SEND_MSS
+    );
 }
 
 /// smoltcp's `test_listen_syn_zero_mss_is_ignored`: smoltcp takes an MSS
@@ -873,7 +876,10 @@ fn test_connect_synack_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
+    assert_eq!(
+        s.conn.incarnation.agreed.send_mss,
+        fictionet_layer_tcp::MIN_SEND_MSS
+    );
 }
 
 /// smoltcp's `test_connect_synack_zero_mss_is_ignored`: SendMSS is the

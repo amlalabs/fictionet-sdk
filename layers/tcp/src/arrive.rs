@@ -9,7 +9,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, MIN_SEND_MSS, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
@@ -164,7 +164,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the link's (this end's own MSS plus 20) and `TCPhdrsize` the twenty
     /// octets and the twelve of the Timestamps option, which every segment
     /// carries when this end offers Timestamps and the segment carries them
-    /// (`stamps`, RFC 7323 section 3.2).
+    /// (`stamps`, RFC 7323 section 3.2). A peer's MSS option below
+    /// [`MIN_SEND_MSS`] is taken as that floor (Linux `tcp_min_snd_mss`),
+    /// before the Timestamps option comes off, as Linux's `tcp_mtu_to_mss`
+    /// does; an option of 0 leaves 0.
     #[must_use]
     pub const fn send_mss_for(&self, mss: Option<u16>, stamps: bool) -> u64 {
         let v6 = matches!(
@@ -186,9 +189,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             0
         };
+        if peer == 0 {
+            // An MSS option of 0 leaves no room for text (section 3.7.1):
+            // refused, not raised to the floor.
+            return 0;
+        }
         sub0(
             min64(
-                min64(peer, self.receive_mss()),
+                min64(max64(peer, MIN_SEND_MSS), self.receive_mss()),
                 self.incarnation.send_cold.path_mss,
             ),
             options,
