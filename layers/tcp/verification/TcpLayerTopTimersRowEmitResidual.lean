@@ -4580,6 +4580,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hclk : s''.clock = s'.clock)
+    (holdClock : EcnHoldClock row s'.clock)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -4659,12 +4660,17 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           exact le_trans (Nat.min_le_left _ _) (Nat.le_max_right _ _)
         rw [hclk]; omega
   have hrto_armed_of_occ :
-      0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 →
-      row'.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
+      (0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+      row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
     intro hocc
-    obtain ⟨_, _, _, harm⟩ := sent_retransmit_armed_of_finite_hold _ _ _ _ s'.clock row row' s'.built ready.rto_ge
-      (fun _ hecn => ready.held_deadline hocc hecn) (Or.inl hocc) hsent
-    rw [hclk]; exact harm
+    obtain ⟨_, _, _, armed⟩ := sent_retransmit_armed _ _ _ _ s'.clock row row' s'.built
+      ready.rto_ge (Or.inl hocc) hsent
+    rw [hclk]
+    rcases armed with finite | allocated | ⟨held, oldFar⟩
+    · exact .inl finite
+    · exact .inr (.inl allocated)
+    · exact .inr (.inr ⟨hpost.ecn_hold_kept.trans held,
+        holdClock hft (ready.occupied_not_time_wait hocc) held oldFar⟩)
   refine
     { owed_conn_replies := fun _ hne => ?_
       active_open_syn_due := fun _ hss' hni' => ?_
@@ -4833,14 +4839,15 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
         rw [hclk]
         rcases harm with h1 | h2
         · exact Or.inr (Or.inl h1)
-        · exact Or.inr (Or.inr h2)
-      · exact Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0))
+        · exact Or.inr (Or.inr (Or.inl h2))
+      · exact Or.inr (Or.inr (Or.inl (by
+          dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0)))
       · exact Or.inl hready'
   · -- `zwp_armed`
     refine ⟨fun hun => ?_, fun hlt_un => ?_⟩
     · rcases hpersist_or_sat hbuf hun with h1 | h2
       · exact Or.inr (Or.inl h1)
-      · exact Or.inr (Or.inr (Or.inr h2))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h2)))
     · by_cases hocc : 0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
       · rcases hrto_armed_of_occ hocc with h1 | h2
         · exact Or.inr (Or.inl h1)
@@ -4868,8 +4875,9 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
           rw [hclk]
           rcases harm with h1 | h2
           · exact Or.inr (Or.inl h1)
-          · exact Or.inr (Or.inr h2)
-        · exact Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0))
+          · exact Or.inr (Or.inr (Or.inl h2))
+        · exact Or.inr (Or.inr (Or.inl (by
+          dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat0)))
         · exact Or.inl hready'
   · -- `fin_queued_progress`
     have how : row'.owes = row.owes :=
@@ -4971,6 +4979,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
     (hslot : SlotSome mem s' at_ row)
     (hslot'' : SlotSome mem s'' at_ row')
     (hclk : s''.clock = s'.clock)
+    (holdClock : EcnHoldClock row s'.clock)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -5026,7 +5035,7 @@ theorem post_slot_after_emit {M Bf Rn Rw Ow : Type}
   ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
-   changedDue_after_emit hRows hDue hslot hclk ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
+   changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
       hno_rst hack_bit hack_val h_unacked_rx_le h_pure_ack_rto⟩
 
 end PostSlot
@@ -8121,7 +8130,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       reopens_ok := hreopens
       touched_holds := fun f _ => TcpLayerTopFrame.rowMatchesInc_field hrm' f
       post_slot := fun hrm_in =>
-        post_slot_after_emit hRows hNB hDue hslot hslot'' hclk ready hfinOk hspan hnow hsent
+        post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
+          (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
           hmin.send_ceiling hmin.closing_no_queued hmin.unacked_rx_le hmin.pure_ack_rto }
 
