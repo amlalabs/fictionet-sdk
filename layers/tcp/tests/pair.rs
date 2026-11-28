@@ -1570,18 +1570,21 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
 
-    // Rate-limit challenge-ACKs on `b` to 2 per second; verify budget & 1000 ms rollover.
-    b.rows[0].set_challenge_ack_limit(2);
-    b.rows[0].now = 1_000;
-    let mut acks = 0u32;
-    for _ in 0..5 {
+    // Rate-limit challenge-ACKs on `b` to 1 per second; verify the 500 ms
+    // pace (Linux's per-socket limit), the budget and the 1000 ms rollover.
+    b.rows[0].set_challenge_ack_limit(1);
+    let mut acks = Vec::new();
+    for now in [1_000, 1_000, 1_499, 1_500, 1_999] {
+        b.rows[0].now = now;
         b.rows[0].incarnation.ack_owed = false;
         b.rows[0].owe_challenge_ack();
-        if b.rows[0].incarnation.ack_owed {
-            acks += 1;
-        }
+        acks.push(b.rows[0].incarnation.ack_owed);
     }
-    assert_eq!(acks, 2, "RFC 5961 §7 must cap challenge ACKs at limit");
+    assert_eq!(
+        acks,
+        [true, false, false, false, false],
+        "paced at 500 ms, then RFC 5961 §7 caps challenge ACKs at the limit"
+    );
     b.rows[0].now = 2_000;
     b.rows[0].incarnation.ack_owed = false;
     b.rows[0].owe_challenge_ack();

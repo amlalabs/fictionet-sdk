@@ -1604,8 +1604,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         None
     }
 
-    /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
+    /// Records a challenge ACK if within the RFC 5961 section 7 rate limit:
+    /// at most one per [`INVALID_RATELIMIT_MS`] with the other ACKs owed
+    /// for unacceptable segments, as Linux's `tcp_send_challenge_ack` runs
+    /// it through the same per-socket `__tcp_oow_rate_limited`, and at most
+    /// `challenge_limit` per `challenge_interval_ms`.
     pub const fn owe_challenge_ack(&mut self) {
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
         if (self.incarnation.challenge.count == 0)
             | (sub0(self.now, self.incarnation.challenge.window_ms)
                 >= self.settings.challenge_interval_ms)
