@@ -5056,7 +5056,9 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
-    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrst : tx.seg.header.flags.rst = false)
+    (hseat : TcpLayerTopRowReads.SeatReduced row') :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5212,7 +5214,15 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_snoc_sent
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
-      closing_no_text := hclosing_no_text }
+      closing_no_text := hclosing_no_text
+      synack_ack := fun st _ hm => by
+        have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
+        have ntw' : row'.state ≠ .TimeWait := by
+          rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
+        rw [hag2, hproto2] at hm
+        exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
+          (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+      seat_reduced := hseat }
 
 end OwedCongSendRulesAndRowReads
 

@@ -1967,8 +1967,7 @@ theorem tcp_meets_rfc_discharged
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s cs l →
       SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowResidual.OfferRowGap row ((cs (slotRecordId i row)).getLast?)
-        (effNow s now))
+      TcpLayerTopTimersOfferRowResidual.OfferRowGap row (effNow s now))
     (seatNoHandoff : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -2042,7 +2041,7 @@ theorem tcp_meets_rfc_discharged
       (by
         intro _ _ _ now _ _ H slot
         obtain ⟨cs, reads, rowsP, _, _⟩ := H.witness
-        exact offerRowPlusResidual_of_gap rowsP.1 slot
+        exact offerRowPlusResidual_of_gap
           (offerGap now H reads rowsP.1 slot)
           (seatNoHandoff H slot))
       rowEmitMinimal

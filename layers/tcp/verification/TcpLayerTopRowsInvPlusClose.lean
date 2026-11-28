@@ -621,7 +621,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed])
-      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw stay.state
+      seat_reduced := seatReduced_of_tw stay.state }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1311,7 +1313,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       synack_head := synackHead_of_tw (hst_eq.trans htw)
       shift_off := shiftOff_of_same old.shift_off hst_eq
         (by rw [R.agreed]) (by rw [R.agreed])
-      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw (hst_eq.trans htw)
+      seat_reduced := seatReduced_of_tw (hst_eq.trans htw) }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1821,7 +1825,9 @@ theorem rowReads_tw_reopen
       shift_off := fun _ _ => by
         rw [facts.agreed_send_shift, facts.agreed_scaling]
         cases decoded.options.window_scale <;> simp
-      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
+      seat_reduced := seatReduced_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2288,7 +2294,9 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       syn_unseen := synUnseen_of_tw htw
       synack_head := synackHead_of_tw htw
       shift_off := hshift old.shift_off
-      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion) }
+      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
+      synack_ack := synAckAck_of_tw htw
+      seat_reduced := seatReduced_of_tw htw }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside

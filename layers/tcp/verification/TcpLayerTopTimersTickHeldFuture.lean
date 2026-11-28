@@ -628,6 +628,17 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hackm : row.ack_owed = true → row1.ack_owed = true := by
+    intro owed
+    rw [hrow1]
+    change ack = true
+    rcases hack with ⟨_, _, htrue, _⟩ | ⟨hsame, _⟩
+    · exact htrue
+    · rw [hsame, hready]; exact f13.trans owed
+  have hred : row1.ecn.reduced_until = row.ecn.reduced_until := by
+    rw [hrow1, hready]
+    change rowI.ecn.reduced_until = row.ecn.reduced_until
+    rw [f12]
   have hrec' : RowRecords lwE row1 inc :=
     rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -652,6 +663,10 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
+      (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate id (by rw [hsend]) (by rw [hsend])
+        hackm (by rw [hsend]))
+      (fun o => TcpLayerTopRowReads.seatReduced_of_same o hstate (by rw [hsend]) (by rw [hsend])
+        hred)
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
@@ -1169,130 +1184,6 @@ theorem tickDeferredReceipt_of_plus_residual
       ⟨rowsPlus.recovery present last, deferredOrigin rel reads rowsPlus present last⟩)
     (timerHeldFuture_of_rowsInvPlus plusRecords noUnansweredEce)
 
-/-- Drop-in replacement for `TcpLayerTopAssemblyDischarges.prepareStep_of_plus_live`
-discharging `timerHeldFuture` via `timerHeldFuture_of_rowsInvPlus`. -/
-theorem prepareStep_of_plus_heldFuture
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (timerTickRecordResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordResidual laws cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (deferredOrigin : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-      {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts row inc)
-    (noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-      {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row s.clock → ¬ DeferredDeadlineDue row s.clock →
-      NoUnansweredOneSmssEce inc)
-    (timerIdleRestart : TcpLayerTopTimersOfferRow.IdleRestartReceipt mem laws config key)
-    (timerOfferRowResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
-    (timerRowEmitResidual : TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    TcpLayerTopPhases.PrepareStep mem laws config key :=
-  TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs mem plusRecords
-    timerTickRecordResidual
-    (tickDeferredReceipt_of_plus_residual plusRecords deferredOrigin noUnansweredEce)
-    timerIdleRestart timerOfferRowResidual
-    (TcpLayerTopTimersRowEmitInputs.rowEmitInputs_of_residual timerRowEmitResidual)
-    timerRowUnsent
-
-/-- Unified `Phase4Timers` instance powered by `prepareStep_of_plus_heldFuture`. -/
-theorem phaseFourTimers_of_plus_heldFuture
-    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (timerTickRecordResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordResidual laws cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (deferredOrigin : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-      {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts row inc)
-    (noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-      {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TickHeldDeferred row s.clock → ¬ DeferredDeadlineDue row s.clock →
-      NoUnansweredOneSmssEce inc)
-    (timerIdleRestart : TcpLayerTopTimersOfferRow.IdleRestartReceipt mem laws config key)
-    (timerOfferRowResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
-    (timerRowEmitResidual : TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem laws config key)
-    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-      (at_ : Usize),
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      TcpTopRel mem laws config key s l h →
-      m.LayerInst.prepare s now = ok (some hd, s') →
-      s'.prepared = .Row at_ →
-      TcpTopRel mem laws config key s' (l ++ es) h →
-      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
-          (h ++ [.down (.request hd.requested), .unsent f]) ∧
-        r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
-    TcpLayerTopAssembly.Phase4Timers mem laws config key :=
-  TcpLayerTopPhases.phase_four_timers
-    (prepareStep_of_plus_heldFuture plusRecords timerTickRecordResidual deferredOrigin
-      noUnansweredEce timerIdleRestart timerOfferRowResidual timerRowEmitResidual timerRowUnsent)
-
 end ExportedAssemblyProducers
 
 #print axioms no_timeWait_of_rowReads_deferred
@@ -1313,7 +1204,5 @@ end ExportedAssemblyProducers
 #print axioms timerHeldFuture_of_rowsInvPlus
 #print axioms tickDeferredReceipt_of_heldFuture_residual
 #print axioms tickDeferredReceipt_of_plus_residual
-#print axioms prepareStep_of_plus_heldFuture
-#print axioms phaseFourTimers_of_plus_heldFuture
 
 end TcpLayerTopTimersTickHeldFuture

@@ -195,7 +195,10 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           rw [agreed] at off ⊢
           exact rd.shift_off four notSS0 off
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
-          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion) }
+          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
+          rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
+        seat_reduced := TcpLayerTopRowReads.seatReduced_of_state ⟨notSS, notSR⟩ }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm

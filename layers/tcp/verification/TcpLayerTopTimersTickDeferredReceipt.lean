@@ -4343,6 +4343,12 @@ private theorem deferred_backoff_rowRecords
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hwf.state
         (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
         (by rw [hwf.send_buffer]))
+      (fun old => TcpLayerTopRowReads.synAckAck_of_step old hwf.state
+        (fun h => by rw [hag, hproto] at h; exact h)
+        (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
+        (congrArg (·.una) hwf.send))
+      (fun old => TcpLayerTopRowReads.seatReduced_of_same old hwf.state
+        (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) (by rw [hwf.ecn]))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
