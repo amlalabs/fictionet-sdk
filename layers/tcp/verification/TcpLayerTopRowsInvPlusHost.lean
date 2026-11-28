@@ -123,7 +123,7 @@ theorem tcpTopInvPlus_of_same_rows_same_hostLog
       ActiveRowInc mem laws s cs l i row inc := fun i row inc ha =>
     ⟨(hslot_iff i row).mp ha.1, ha.2.1, ha.2.2.1, rmi_same_host_eq hsame.symm ha.2.2.2⟩
   refine ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, ?_, ⟨?_, ?_⟩, ?_, ?_⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by
@@ -616,7 +616,7 @@ theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
       pending_report_pullable := fun _ _ _ ha hno =>
         absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, hR, ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
 
 /-- **Field 1 (`unblocked`) — EXACT `RecordsPreserved.unblocked` signature.** -/
 theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -835,7 +835,7 @@ private theorem tcpTopInvPlus_of_pull_up
       exact lastRecords_with_owes_cold_reports r.owes r.cold_mask rs (hRec j r hslotI)
     · exact hRec j r' hsl0
   refine ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by
@@ -1413,7 +1413,7 @@ theorem pull_of_same_hostLog
         · exact hRec j r' hsl0
       have hRel'' : TcpTopRel mem laws config key s1' (l ++ es) h' := hRel'
       refine ⟨hRel''.kept, hRel''.clock_inv, hRel''.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-        hRel''.no_wire_close⟩
+        hRel''.no_wire_close, hRel''.open_first⟩
       · rw [hsame]; exact hR
       · refine
           { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
@@ -1866,7 +1866,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         reports_owed_sound := hq1.reports_owed_sound,
         advice_owed_sound := hq1.advice_owed_sound,
         pending_reports_match := hq1.pending_reports_match },
-      ⟨cs1, hR1, { hRows1 with }, { hnb1 with }, { hdue1 with }⟩, hRel1.no_wire_close⟩
+      ⟨cs1, hR1, { hRows1 with }, { hnb1 with }, { hdue1 with }⟩, hRel1.no_wire_close, hRel1.open_first⟩
   exact ⟨s'', es, hdef_eq,
     tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hs1_rows])
       (slotSome_iff_of_rows (by rw [hs1_rows]) (fun _ => by rw [hs1_rows]))
@@ -1987,7 +1987,7 @@ theorem deferred_row_unarmed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · exact hRec j r' hsl0
   have hready_marked : RowReadyOrDeferred marked := Or.inr (deferRow_deferred_bit row)
   refine ⟨hRel''.kept, hRel''.clock_inv, hRel''.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel''.no_wire_close⟩
+    hRel''.no_wire_close, hRel''.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by
@@ -2943,7 +2943,13 @@ private theorem deferred_row_arm_step_plus
                 reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_same reads0.reopened_settled
                   hst_arm (by rw [hshape]) (by rw [hshape])
                 fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_same reads0.fin_ack_owed
-                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]; exact id) }
+                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]; exact id)
+                awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_same reads0.awaited_fresh hst_arm
+                  (by rw [hshape]) (by rw [hshape])
+                  (by unfold TcpLayerUser.connSynTimestampOffer; rw [hshape]) (by rw [hshape])
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                  (by rw [hnow_arm]) (by rw [hproto]) (by intro t; rw [hproto])
+                  (by rw [hproto]) (by rw [hproto]) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3119,7 +3125,7 @@ private theorem deferred_row_arm_step_plus
       hcs_nm, hcs_arm_eq, hproto_eq, hnot_ended⟩⟩ := hFB_plus
     have hPlus_arm : TcpTopInvPlus mem laws config key s_arm (l ++ [ev_ld]) h :=
       ⟨hRel_arm.kept, hRel_arm.clock_inv, hRel_arm.host_queue,
-        ⟨cs_arm, hR_arm, hRows_arm, hNB_arm, hDue_arm⟩, hRel_arm.no_wire_close⟩
+        ⟨cs_arm, hR_arm, hRows_arm, hNB_arm, hDue_arm⟩, hRel_arm.no_wire_close, hRel_arm.open_first⟩
     have hAt_ld : (tcpHostForm config.receive_bytes key).At s.clock.val [ev_ld] := by
       intro e he t0 ht0
       rw [List.mem_singleton] at he; subst he
@@ -3310,7 +3316,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hPlus_f : TcpTopInvPlus mem laws config key s'' (l ++ [ev_ld, .deferred s.clock.val nm]) h := by
       have h1 : TcpTopInvPlus mem laws config key s'' (l ++ [ev_ld] ++ es_def) h :=
         ⟨hRel_f.kept, hRel_f.clock_inv, hRel_f.host_queue, ⟨cs_f, hR_f, hRows_f', hNB_f', hDue_f'⟩,
-          hRel_f.no_wire_close⟩
+          hRel_f.no_wire_close, hRel_f.open_first⟩
       simpa [hes_def, heff_arm_eq, hid_arm, nm, List.append_assoc] using h1
     refine ⟨s'', [ev_ld, .deferred s.clock.val nm], hdef_s, hPlus_f, ?_, ?_⟩
     · intro e he t0 ht0
@@ -3740,7 +3746,16 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_same reads0.reopened_settled
           hpres.state (by rw [hpres.reopen]) (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
         fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_same reads0.fin_ack_owed
-          hpres.state (by rw [hpres.recv]) hpres.timer_ack (by rw [hpres.ack_owed]; exact id) }
+          hpres.state (by rw [hpres.recv]) hpres.timer_ack (by rw [hpres.ack_owed]; exact id)
+        awaited_fresh := fun synRecv passive awaited stamps offered => by
+          have offerKept := (hstep.syn_opts_ok ((TcpLayerUser.connSynOfferUnsettled_iff row').2
+            (Or.inr ⟨synRecv, fun settled => conn.Crossing.noConfusion (awaited.symm.trans settled)⟩))).1
+          exact TcpLayerTopRowReads.awaitedFresh_of_same reads0.awaited_fresh hpres.state
+            (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
+            (by rw [hpres.agreed]) offerKept hpres.last_ack_sent
+            (by rw [hpres.recv]) (by rw [hpres.recv]) (by rw [hsc]) (by rw [hsc])
+            hnow_ge (by rw [hproto]) (by intro t; rw [hproto]) (by rw [hagreed, hproto])
+            (by rw [hproto]) synRecv passive awaited stamps offered }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3865,7 +3880,7 @@ private theorem step_local_setting_bump_plus
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev]) :=
     fun _ _ hx => List.mem_append_left _ hx
   refine ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
@@ -5297,7 +5312,7 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.pending_reset_tracked j rj hsj0 hne
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
 
 /-- **Field 6 (`call_status`) — EXACT `RecordsPreserved.call_status` signature.** -/
 theorem call_status_plus
@@ -5889,7 +5904,7 @@ theorem step_flush_row_reset_owed_plus
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩)
       (fun e he => by rw [List.mem_singleton] at he; subst he; rfl) hlat
   refine ⟨hRel_fl.kept, hRel_fl.clock_inv, hRel_fl.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
-    hRel_fl.no_wire_close⟩
+    hRel_fl.no_wire_close, hRel_fl.open_first⟩
   · rw [hsame]; exact hR
   · refine
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
@@ -6396,7 +6411,8 @@ private theorem call_open_passive_refused_port_in_use_plus
           · exact Or.inr (Or.inr (Nat.le_trans d3 (Nat.add_le_add_right hclk_le _))),
         pending_reset_tracked := hDue.pending_reset_tracked,
         pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }⟩,
-      by rw [hthl]; exact H.no_wire_close.append (NoWireClose.nonConn (fun _ _ eq => by simp [he] at eq))⟩
+      (by rw [hthl]; exact H.no_wire_close.append (NoWireClose.nonConn (fun _ _ eq => by simp [he] at eq))),
+      (by rw [hthl]; exact H.open_first.append (NoActiveOpen.nonConn (by intro _ _ eq; simp [he] at eq)))⟩
   have hOT_ev : OnTime r l [ev] t t := by
     intro recoverable
     apply TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
@@ -6577,7 +6593,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       unsent_crossing := (TcpLayerTopRowReads.unsent_of_not (Or.inl (by rw [hrts_st]; simp))).2
       awaited_syns := TcpLayerTopRowReads.awaitedSyns_of_not_synRecv (by rw [hrts_st]; simp)
       reopened_settled := TcpLayerTopRowReads.reopenedSettled_of_not_synRecv (by rw [hrts_st]; simp)
-      fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_far hr'_ta }
+      fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_far hr'_ta
+      awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hrts_st]; simp) }
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
@@ -6878,7 +6895,7 @@ private theorem tcpTopInvPlus_of_fresh_open_splice
       pending_reset_tracked := hDue_rel'.pending_reset_tracked
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs_comb, hR_comb, ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close⟩
+    hRel'.no_wire_close, hRel'.open_first⟩
 
 /-- Helper: a `RecReads` on a singleton `[tg]` whose event is a non-protocol user call
 forces `cs_rel' nm' = [inc']` with `inc'.start = .fresh`, `inc'.carried = []`, `inc'.own = [tg.ev]`. -/
@@ -7515,6 +7532,9 @@ private theorem step_fresh_open_passive_plus
       no_wire_close := by
         rw [hthl]
         exact H.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+      open_first := by
+        rw [hthl]
+        exact H.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
       clock_inv :=
         { key_eq := hi_k.trans H.clock_inv.key_eq
           non_decreasing := hnd'
