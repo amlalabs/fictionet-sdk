@@ -427,15 +427,16 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
     rw [hc1_idle, harm]
     simp only [c1, hi]
 
-/-- The stall clock is unchanged until the local SYN has been acknowledged. -/
+/-- Before SYN acknowledgment, only the inactive probe clock and cold mask are updated. -/
 theorem zwp_acked_before_syn_ack (c : conn.Conn B E)
     (unacked : c.send.una.val ≤ c.send.iss.val) :
-    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c with incarnation.cold_mask := cm } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with incarnation.cold_mask := cm } := by
+    let inactive := { c with incarnation.retrans.probe_since := seq.FAR }
+    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { inactive with incarnation.cold_mask := cm } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { inactive with incarnation.cold_mask := cm } := by
   unfold alive.Conn.zwp_acked
   rw [if_pos (show c.send.una ≤ c.send.iss from unacked)]
-  exact refresh_cold_mask_spec iR iM eR eM c
+  exact refresh_cold_mask_spec iR iM eR eM { c with incarnation.retrans.probe_since := seq.FAR }
 
 /-- After the local SYN is acknowledged, a zero-window ACK restarts the stall clock. -/
 theorem zwp_acked_spec (c : conn.Conn B E)

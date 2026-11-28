@@ -83,12 +83,14 @@ theorem zwp_acked_again (x y : conn.Conn B E)
   unfold alive.Conn.zwp_acked at h
   split at h
   · rename_i unacked
-    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM x
+    let inactive := { x with incarnation.retrans.probe_since := seq.FAR }
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM inactive
+    change conn.Conn.refresh_cold_mask iR iM eR eM inactive = ok y at h
     rw [hm] at h
     rw [← ok_inj h]
     unfold alive.Conn.zwp_acked
     rw [if_pos (show x.send.una ≤ x.send.iss from unacked)]
-    exact TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM x m hm
+    exact TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM inactive m hm
   · rename_i unacked
     obtain ⟨a, ha, h⟩ := bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
