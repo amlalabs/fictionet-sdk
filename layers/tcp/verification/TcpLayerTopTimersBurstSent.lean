@@ -1512,7 +1512,7 @@ private theorem sent_tup_facts_with_timer {B E : Type}
      (cp.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∨
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
      (end1 ≠ plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
-       ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+       self5.ecn.timer_hold = false →
        cp.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max)) ∧
     (tupToConn tup).send_cold.iw_sent = if plan.text > 0#u64 then
        if (self5.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8 then
@@ -1620,14 +1620,12 @@ private theorem sent_tup_facts_with_timer {B E : Type}
     have allocated : (core.num.U64.saturating_add now rto).val =
         min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max := by
       rw [sat_add_val, rto_ms_val' iR iM eR eM self5 rto hrto_eq]
-    have innerMarker : rl1_t.first_handoff = self5.retrans.first_handoff :=
-      htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have innerHold : es1_t.timer_hold = self5.ecn.timer_hold :=
       htup2_f.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     have timerPick :
         (i56 = self5.timers.retransmit ∨ i56 = core.num.U64.saturating_add now rto) ∧
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
-          ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+          self5.ecn.timer_hold = false →
           i56 = core.num.U64.saturating_add now rto) := by
       split at hi56
       · obtain ⟨⟨fh, deferred⟩, handoff, hi56⟩ := bind_ok_inv hi56
@@ -1639,8 +1637,23 @@ private theorem sent_tup_facts_with_timer {B E : Type}
         obtain ⟨⟨value, _⟩, write, hi56⟩ := bind_ok_inv hi56
         simp only [uncurry_apply_pair] at hi56
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
+        have holdRead : hold = es1_t := by
+          cases deferred <;> simp only [Bool.false_eq_true, ↓reduceIte] at clock <;>
+            split at clock <;> simp only [bind_ok] at clock <;>
+            exact (congrArg (fun fields => fields.2.2.2.2) (ok_inj clock)).symm
+        have ecnRead : ecn.timer_hold = self5.ecn.timer_hold := by
+          have selectedEcn : ecn = hold := by
+            cases deferred with
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at select
+              exact (Prod.mk.inj (ok_inj select)).1.symm
+            | true =>
+              simp only [↓reduceIte] at select
+              split at select <;> simp only [bind_ok] at select <;>
+                exact (Prod.mk.inj (ok_inj select)).1.symm
+          rw [selectedEcn, holdRead, innerHold]
         have selected : (deadline = i39_t ∨ deadline = core.num.U64.saturating_add now rto) ∧
-            (¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+            (self5.ecn.timer_hold = false →
               deadline = core.num.U64.saturating_add now rto) := by
           cases observed : rl1_t.first_handoff <;> simp [observed] at handoff
           · obtain ⟨rfl, rfl⟩ := handoff
@@ -1648,29 +1661,23 @@ private theorem sent_tup_facts_with_timer {B E : Type}
             have eq := (Prod.mk.inj (ok_inj select)).2
             exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
           · obtain ⟨rfl, rfl⟩ := handoff
-            simp only [↓reduceIte] at clock select
-            split at clock
-            all_goals
-              simp only [bind_ok] at clock
-              have hold_eq : es1_t = hold :=
-                congrArg (fun fields => fields.2.2.2.2) (ok_inj clock)
-              subst hold
-              split at select
-              · rename_i held
-                simp only [bind_ok] at select
-                have eq := (Prod.mk.inj (ok_inj select)).2
-                exact ⟨Or.inl eq.symm, fun allowed =>
-                  (allowed ⟨innerMarker.symm.trans observed, innerHold.symm.trans held⟩).elim⟩
-              · simp only [bind_ok] at select
-                have eq := (Prod.mk.inj (ok_inj select)).2
-                exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
+            simp only [↓reduceIte] at select
+            split at select
+            · rename_i held
+              simp only [bind_ok] at select
+              have eq := (Prod.mk.inj (ok_inj select)).2
+              exact ⟨Or.inl eq.symm, fun notHeld =>
+                Bool.noConfusion (notHeld.symm.trans (innerHold.symm.trans (holdRead ▸ held)))⟩
+            · simp only [bind_ok] at select
+              have eq := (Prod.mk.inj (ok_inj select)).2
+              exact ⟨Or.inr eq.symm, fun _ => eq.symm⟩
         split at write
         · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
           exact ⟨selected.1.imp (·.trans inner_timer) id, fun _ _ => selected.2⟩
         · rename_i noUpdate
           obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj write)
-          refine ⟨Or.inl inner_timer, fun _ far _ => ?_⟩
-          simp [inner_timer, far] at noUpdate
+          refine ⟨Or.inl inner_timer, fun _ far notHeld => ?_⟩
+          simp [inner_timer, far, ecnRead, notHeld] at noUpdate
       · rename_i noArm
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hi56)
         refine ⟨Or.inl inner_timer, fun occupied far _ => ?_⟩
@@ -1679,7 +1686,7 @@ private theorem sent_tup_facts_with_timer {B E : Type}
         (i56 = self5.timers.retransmit ∨ i56.val =
           min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) ∧
         (end1 ≠ plan.seq → self5.timers.retransmit = seq.FAR →
-          ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+          self5.ecn.timer_hold = false →
           i56.val = min (now.val + min self5.rtt.rto.val seq.FAR.val) U64.max) :=
       ⟨timerPick.1.imp id (fun next => (congrArg UScalar.val next).trans allocated),
         fun occupied far allowed => (congrArg UScalar.val (timerPick.2 occupied far allowed)).trans allocated⟩
@@ -3847,7 +3854,7 @@ private theorem sent_walk {B E : Type}
         (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
           c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
         (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
-          ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
+          c.ecn.timer_hold = false →
           c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max)) ∧
       (1000 ≤ c.incarnation.rtt.rto.val → c1.incarnation.send_cold.iw_sent = if built.plan.text > 0#u64 then
           if (c.incarnation.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) != 0#u8 then
@@ -3955,7 +3962,7 @@ private theorem sent_walk {B E : Type}
       (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
-        ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
+        c.ecn.timer_hold = false →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) := by as_aux_lemma =>
     have stage := htup_all (by rw [s5_rtt]; exact hrto)
     have final_rtt : c1.incarnation.rtt = c.incarnation.rtt := by
@@ -3981,7 +3988,7 @@ private theorem sent_walk {B E : Type}
     change (c_tup.incarnation.timers.retransmit = self5.incarnation.timers.retransmit ∨
       c_tup.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (end1 ≠ built.plan.seq → self5.incarnation.timers.retransmit = seq.FAR →
-        ¬ (self5.retrans.first_handoff = .Deferred ∧ self5.ecn.timer_hold = true) →
+        self5.ecn.timer_hold = false →
         c_tup.incarnation.timers.retransmit.val = min (now.val + min self5.incarnation.rtt.rto.val seq.FAR.val) U64.max) at info
     rw [final_timer]
     have marker : self5.retrans.first_handoff = c.retrans.first_handoff := by
@@ -4203,7 +4210,7 @@ theorem sent_next_le_max {B E : Type}
 
 /-- A successful send retains its retransmission timer or allocates the actual RTO
 at this clock. A sequence-occupying send with a FAR timer allocates a deadline
-unless ECN still holds the deferred first handoff. -/
+when ECN is not holding the timer. -/
 theorem sent_retransmit_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -4214,7 +4221,7 @@ theorem sent_retransmit_timer {B E : Type}
       (c1.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∨
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) ∧
       (endSeq ≠ built.plan.seq → c.incarnation.timers.retransmit = seq.FAR →
-        ¬ (c.retrans.first_handoff = .Deferred ∧ c.ecn.timer_hold = true) →
+        c.ecn.timer_hold = false →
         c1.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max) := by
   obtain ⟨endSeq, cursor, timer, _⟩ := (sent_walk iR iM eR eM now c c1 built h).1
   exact ⟨endSeq, cursor, (timer hrto).2⟩
@@ -4226,7 +4233,7 @@ theorem sent_retransmit_armed {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (old row : conn.Conn B E) (built : output.Built)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+    (heldArmed : old.ecn.timer_hold = true →
       old.timers.retransmit ≠ seq.FAR)
     (owedTimer : (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∨
       old.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 old.rtt.rto.val)
@@ -4259,8 +4266,11 @@ theorem sent_retransmit_armed {B E : Type}
     rcases timer with retained | allocated
     · have oldFar := retained.symm.trans far
       rcases owedTimer with occupied | finiteOld | saturated
-      · exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar
-          (fun deferred => heldArmed deferred.1 deferred.2 oldFar))
+      · have notHeld : old.ecn.timer_hold = false := by
+          cases hold : old.ecn.timer_hold
+          · rfl
+          · exact (heldArmed hold oldFar).elim
+        exact allocatedArmed (allocates (cursor.end_ne.mpr occupied) oldFar notHeld)
       · exact (finiteOld oldFar).elim
       · simpa only [sameRtt] using saturated
     · exact allocatedArmed allocated
@@ -4274,7 +4284,7 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {i : Usize} {now : U64} {out out' : Slice U8}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+    (heldArmed : old.ecn.timer_hold = true →
       old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
@@ -4371,7 +4381,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
     (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
     (rto_lower : 1000 ≤ old.rtt.rto.val)
-    (heldArmed : old.retrans.first_handoff = .Deferred → old.ecn.timer_hold = true →
+    (heldArmed : old.ecn.timer_hold = true →
       old.timers.retransmit ≠ seq.FAR)
     (occupied : 0 < s.built.plan.text.val ∨
       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
