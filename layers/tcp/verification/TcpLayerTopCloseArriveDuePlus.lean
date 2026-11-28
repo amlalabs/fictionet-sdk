@@ -1631,7 +1631,6 @@ theorem closing_due_tick_plus
     (present : SlotSome mem s i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (res : TickRecordSoundResidual laws cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
@@ -1674,8 +1673,7 @@ theorem lastAck_due_tick_plus
     (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
     (state : row.state = .LastAck)
-    (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (res : TickRecordSoundResidual laws cs i row (effNow s now)) :
+    (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
@@ -2486,9 +2484,6 @@ theorem closing_due_arrive_plus
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -2640,10 +2635,7 @@ theorem lastAck_due_arrive_plus
     (relPlus : TcpTopInvPlus mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
-    (state : row.state = .LastAck)
-    (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs i row (effNow s now)) :
+    (state : row.state = .LastAck) :
     ArriveObl mem laws config key s l h now b :=
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
@@ -2679,7 +2671,6 @@ theorem peerFin_due_tick_plus
     (present : SlotSome mem s i row)
     (openRow : IsOpenDataState row.state)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (res : TickRecordSoundResidual laws cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
@@ -3297,9 +3288,6 @@ theorem peerFin_due_arrive_plus
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (res : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b := by
@@ -3350,9 +3338,6 @@ theorem peerFin_arrival_plus_of_residuals
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (tickRes : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      TickRecordSoundResidual laws cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key) :
     ArriveObl mem laws config key s l h now b :=
