@@ -390,11 +390,11 @@ theorem tick_row_r2_rel_with_timing_cs
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
             (now.val : Rat) := by
         intro i x m hi ha hece hecn hred c hc hcwnd hno_te
-        obtain ⟨_, hle⟩ := (hrmi.ecn_sync hft).2.2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
+        obtain ⟨_, hle⟩ := (hrmi.ecn_sync hft).2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
           hred c hc hcwnd hno_te
         have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by
           exact_mod_cast hret.1
-        exact le_trans hle hrn
+        exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
       obtain ⟨logicalClock, countRead⟩ := retry inc hlast
       have counted := hr2.2.1
       have r1Limit : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl

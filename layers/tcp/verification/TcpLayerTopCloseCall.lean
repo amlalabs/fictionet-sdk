@@ -1591,7 +1591,7 @@ private theorem call_close_sync
             (fun k hk => by simp only [decide_eq_decide]; omega)
           exact ⟨fun hy => hca_eq.trans (hbase.1 hy), fun hy => hca_eq.symm ▸ hbase.2 hy⟩
       ecn_sync := fun _ => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft_r
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft_r
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
@@ -1600,7 +1600,6 @@ private theorem call_close_sync
           by rw [hinc1_proto, cwrPending_snoc_closeRequested, hr1_eq']; exact e5,
           by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,
           fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e7 hlt0,
-          fun _ hth => by rw [hr1_eq', htm_rto]; rw [hr1_eq'] at hth; exact e8 hr_ne_tw hth,
           fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_,
           by
             rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,

@@ -666,7 +666,8 @@ def arrive.Conn.advance_una_inner
                   }
             }
         let «at» ← lift (core.num.U64.saturating_add self2.now i6)
-        if (self2.incarnation.timers.retransmit = seq.FAR) || («at» >
+        if ((self2.incarnation.timers.retransmit = seq.FAR) && (¬
+          self2.incarnation.ecn.timer_hold)) || («at» >
           self2.incarnation.timers.retransmit)
         then
           let self3 ←
@@ -790,7 +791,8 @@ def arrive.Conn.advance_una_inner
       else
         if self2.incarnation.ecn.timer_hold
         then
-          if self2.incarnation.timers.retransmit = seq.FAR
+          if (self2.incarnation.timers.retransmit = seq.FAR) && (¬
+            self2.incarnation.ecn.timer_hold)
           then
             conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

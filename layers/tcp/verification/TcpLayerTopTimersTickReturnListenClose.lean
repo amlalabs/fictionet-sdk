@@ -82,7 +82,8 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       row.bound)
     (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
       at_ = ok (some (listenOf rowI rs cm), back2))
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key
@@ -295,7 +296,8 @@ theorem return_listen_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       row.bound)
     (hmut2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some (listenOf rowI rs cm)))
       at_ = ok (some (listenOf rowI rs cm), back2))
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key

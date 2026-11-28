@@ -2137,7 +2137,7 @@ theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (hest.imp id (fun h => Or.inr (Or.inl h))) hgo hlift hle hkept
-  obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ => hnodup_cond)
+  obtain ⟨heq_c2, hcw_le⟩ := hnodup (fun _ _ => hnodup_cond)
   obtain ⟨hre_eq, hkeep_c2⟩ := hq2 hnodup_short
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
   have hnew : acksNew inc.agreed inc.proto x = false := by
