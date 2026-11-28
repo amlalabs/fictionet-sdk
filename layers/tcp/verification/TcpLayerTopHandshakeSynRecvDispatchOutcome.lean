@@ -55,7 +55,7 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       eff s0 s2 back2 sg ends)
     (hRel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -112,6 +112,7 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  have hRows := hRowsPlus.rows
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
     rw [TcpLayerTopHandshakeSynRecvArmOtherRx.pair_of_front F hft hm]
@@ -182,7 +183,7 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       hbytes hsyns hce hunicast hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI env
       (by exact hopen) hrecv hack hcross
   | process hverd hflags hact hstep _ hcross =>
-    exact hproc F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
+    exact hproc F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
       wr hrw hnot env hcross hopen hce' hgen hverd hflags hact (by exact hstep)
 
 end TcpLayerTopHandshakeSynRecvDispatchOutcome

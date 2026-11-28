@@ -3807,6 +3807,92 @@ theorem peerFin_finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   exact ⟨UScalar.eq_of_val_eq (by have := env.una_le_max; omega),
     UScalar.eq_of_val_eq hlen0, at', hsent, hat_lt_una⟩
 
+/-- **Same-ACK `Fld.cong_sync` on the bare in-order `<FIN>` in `FinWait2`** (`FinWait2 → TimeWait`,
+`ack = c.send.una`), for the record's new log with `quietReaction` after the receive. With
+SND.UNA = SND.MAX (`peerFin_finWait2_una_eq_max`) the SACK check cannot enter fast recovery, so the
+ACK check keeps the recovery state (`same_ack_congestion`), and a `<FIN>` is no duplicate ACK, so
+no congestion record answers a fast retransmit. `hsent`: the SACK ingest recounts `ep_seg_sent`
+(`ingest_sack_blocks_total_spec`), so its value is taken from the caller. -/
+theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l l' : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hfw2 : c.state = .FinWait2)
+    (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hroom : c.recv.next < c.recv.edge)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false)
+    (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hfin : arv.segment.header.flags.fin = true)
+    (hurg : arv.segment.header.flags.urg = false)
+    (htext0 : sg.text = 0#usize)
+    (hpos : seq.lift_seq c.recv.next sg.seq = ok c.recv.next)
+    (hverd : rxVerd c arv.segment = .accept)
+    (hm : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (hpass : TcpLayerTopDataGeneralOpenBranch.ChecksPass
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
+        ok (arrive.Reply.None, c'))
+    (hlift : seq.lift_seq c.send.una sg.ack = ok c.send.una)
+    (hready : established inc.agreed
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true)
+    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
+    (reduced : Bool) :
+    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
+    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+      (procInc inc (Entry.received x m ::
+        TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t reduced)) := by
+  intro x
+  obtain ⟨hum, -⟩ := peerFin_finWait2_una_eq_max hR hRows hslot hcs_nm hmatch0 env hfw2
+  have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have hfin_u8 : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
+    have h1 := TcpLayerArrive.has_fin sg.flags
+    rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
+    exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hfin)
+  have hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
+      c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
+      c.last_rx_ack_window = sg.window) := by
+    intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
+  obtain ⟨cg, c3, hframe, -, -, hnodup, hentry⟩ :=
+    TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
+      (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
+      env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
+      (Or.inr (Or.inl hfw2)) hgo hlift
+  have hc3 : c3.recovery = c.congestion.recovery := by
+    have e := congrArg congestion.Congestion.recovery (hnodup hnodup_cond).1
+    exact e.trans hframe.2.2.1
+  have hkept : c2.congestion.recovery = c.congestion.recovery := by
+    rcases hentry with ⟨same, -⟩ | ⟨r3, pre, entered⟩
+    · rw [same]; exact hc3
+    · exfalso
+      have hlt := entered.2.2.1
+      rw [pre.1, pre.2.1, hum] at hlt
+      exact Nat.lt_irrefl _ hlt
+  have hlatch : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t reduced ≠ [] →
+      fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
+      c.congestion.recovery = .Fast := by
+    intro _ hf
+    rw [fastRetransmitRecord_snoc_received] at hf
+    have hd := peerFin_isDuplicateAck_false inc.agreed (proj (entries inc.log)) x hfin
+    simp [entersFastRecovery, hd] at hf
+  exact peerFin_est_bare_same_ack_cong_sync hRows hslot hmatch0 env (Or.inr hfw2) hfresh hnoKept
+    hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun hlift hready hkept hsent
+    reduced hlatch
+
 /-- Helper: on any bare in-order `<FIN>` (`Established`, `FinWait1`, `FinWait2`), `c'.early.rows = c.early.rows`
 and `c'.outstanding_since = c2.outstanding_since`. -/
 private theorem peerFin_bare_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

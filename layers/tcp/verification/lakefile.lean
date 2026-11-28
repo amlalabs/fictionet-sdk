@@ -1242,7 +1242,4 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 
 @[default_target]
-lean_lib TcpLayerTopTimersTickDeferredPlus
-
-@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveMatched
