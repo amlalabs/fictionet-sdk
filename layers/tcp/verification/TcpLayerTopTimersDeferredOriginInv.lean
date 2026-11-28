@@ -4266,56 +4266,63 @@ theorem deferredOriginFacts_of_originInv
   TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus rel rowsPlus slot last
     (deferredOriginResidual_of_originInv rel reads rowsPlus hclk hinv slot last)
 
-/-- **Discharge `TickDeferredReceipt` (`unheld` + `heldExpiry` + `heldFuture`):**
-closes `TickDeferredReceipt` for any `TcpTopInvPlus` state satisfying `DeferredOriginInv` and
-finite clock `s.clock.val < seq.FAR.val`. -/
+/-- The record and origin facts indexed by the reconstruction selected by the tick. -/
+def DeferredOriginRecords (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+  ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+      (l : List (CallsEv Msg)) (h : List LayerEv),
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l →
+    NotBeforeInv mem laws s cs l →
+    DueInv mem laws s cs l →
+    RecordsInv laws s cs ∧ s.clock.val < seq.FAR.val ∧ DeferredOriginInv mem s cs
+
+/-- The selected records and row observers supply the two deferred expiry receipts. -/
 theorem tickDeferredReceipt_of_originInv
     (heldFuture : TcpLayerTopTimersTickRtoOk.SelectedTickReceipt laws config key
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es))
-    (hinv_all : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
-        (l : List (CallsEv Msg)) (h : List LayerEv),
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      s.clock.val < seq.FAR.val ∧ DeferredOriginInv mem s cs) :
+      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
+    (selected : DeferredOriginRecords mem laws config key) :
     TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key := by
-  refine TcpLayerTopTimersTickDeferredReceipt.tickDeferredReceipt_of_inputs heldFuture ?_
-  intro s cs l h rel reads rowsPlus nb due
-  obtain ⟨hclk, hinv⟩ := hinv_all s cs l h rel reads rowsPlus
-  intro i row slot inc last
-  exact ⟨rowsPlus.recovery slot last,
-    deferredOriginFacts_of_originInv rel reads rowsPlus hclk hinv slot last⟩
+  refine TcpLayerTopTimersTickDeferredReceipt.tickDeferredReceipt_of_inputs ?_ heldFuture
+  intro s cs l h rel reads rows nb due i row slot inc last
+  obtain ⟨records, finite, origins⟩ := selected s cs l h rel reads rows nb due
+  have plus : RowsInvPlus mem laws config key s cs l := ⟨rows, records⟩
+  exact ⟨plus.recovery slot last,
+    deferredOriginFacts_of_originInv rel reads plus finite origins slot last⟩
 
-/-- **Discharge `TickDeferredPlusReceipt` (`unheld` + `heldExpiry`):** upgrades
-`TickDeferredReceipt` to `TickDeferredPlusReceipt` via `tickDeferredPlusReceipt_of_plain`
-with zero extra invariants. -/
+/-- A nonclosing expiry preserves the selected records through either current timeout guard. -/
 theorem tickDeferredPlusReceipt_of_originInv
     (heldFuture : TcpLayerTopTimersTickRtoOk.SelectedTickReceipt laws config key
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es))
-    (hinv_all : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
-        (l : List (CallsEv Msg)) (h : List LayerEv),
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      s.clock.val < seq.FAR.val ∧ DeferredOriginInv mem s cs)
+      (some fun es => ∀ nm pair t, TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es))
+    (selected : DeferredOriginRecords mem laws config key)
     (keepRecords : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
-        (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (row current : conn.Conn Bf Rn)
-        (eff : U64),
-      TcpTopInvPlus mem laws config key s l h →
-      TcpLayerTopTimersTickRtoOk.TickRowOut mem laws config key s l h i row eff false s' →
-      SlotSome mem s' i current →
-      current.state ≠ .Closed →
-      (∀ inc, (cs' (slotRecordId i current)).getLast? = some inc →
-        RowRecords (runsLaw laws) current inc)) :
+        (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (row : conn.Conn Bf Rn),
+      TcpTopRel mem laws config key s l h →
+      RowsInvPlus mem laws config key s cs l →
+      SlotSome mem s i row →
+      (TcpLayerTopTimersTickRtoOk.TickDeferredDue row s.clock ∨
+        (TcpLayerTopTimersTickRtoOk.TickHeldDeferred row s.clock ∧
+          TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row s.clock)) →
+      Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
+      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i row s.clock false s' →
+      TcpTopRel mem laws config key s' (l ++ es) h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ es)) cs' →
+      RowsInv mem laws config key s' cs' (l ++ es) →
+      (∀ n, n ≠ slotRecordId i row → cs' n = cs n) →
+      RecordsInv laws s' cs') :
     TcpLayerTopCloseArriveDuePlus.TickDeferredPlusReceipt laws config key :=
   TcpLayerTopCloseArriveDuePlus.tickDeferredPlusReceipt_of_plain
-    (tickDeferredReceipt_of_originInv heldFuture hinv_all).unheld
-    (tickDeferredReceipt_of_originInv heldFuture hinv_all).heldExpiry
-    keepRecords
+    (tickDeferredReceipt_of_originInv heldFuture selected)
+    (fun s s' cs cs' l es h i row rel rows slot guard =>
+      keepRecords s s' cs cs' l es h i row rel rows slot (Or.inl guard))
+    (fun s s' cs cs' l es h i row rel rows slot guard =>
+      keepRecords s s' cs cs' l es h i row rel rows slot (Or.inr guard))
 
 /-- **Discharge `deferred_syn_sync`:** closes both directions of `TickRecordResidual.deferred_syn_sync`
 and `TickRecordSoundResidual.deferred_syn_sync` purely from `DeferredOriginRowInv` + `RowMatchesInc`
