@@ -102,6 +102,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
 -- SynSentFresh across the segment a SYN-SENT row sends (its SYN, first or again).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSynEmit
+-- SynSentFresh across the retransmission timeout of a SYN-SENT row.
+@[default_target] lean_lib TcpLayerTopRowsInvPlusSynRto
 -- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
