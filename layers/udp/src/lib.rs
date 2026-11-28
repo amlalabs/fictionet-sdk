@@ -88,14 +88,14 @@ pub const MIN_RECEIVE_BUFFER: usize = 1452;
 /// reports as `SendRefusal::DoesNotFit`.
 pub const UNFIT: usize = usize::MAX;
 
-/// 32-bit pseudo-random draw for RFC 6056 Algorithm 1 ephemeral port selection
-/// from `seed` and ephemeral bind counter `step`.
+/// The draw of RFC 6056 Algorithm 1's ephemeral bind number `step`: the
+/// first four octets of block `step` of the `ChaCha20` keystream under
+/// `key`, the ports' own key.
 #[must_use]
-pub const fn ephemeral_draw(seed: u32, step: u32) -> u32 {
-    let z = seed.wrapping_add(step.wrapping_mul(0x9e37_79b9));
-    let z = (z ^ (z >> 16)).wrapping_mul(0x85eb_ca6b);
-    let z = (z ^ (z >> 13)).wrapping_mul(0xc2b2_ae35);
-    z ^ (z >> 16)
+pub fn ephemeral_draw(key: &[u8; 32], step: u64) -> u32 {
+    use fictionet_core::Generator;
+    let block = fictionet_core::ChaCha20.block(key, step);
+    u32::from_le_bytes([block[0], block[1], block[2], block[3]])
 }
 
 /// Whether a received datagram carried a checksum (`Udp.Delivered.checksummed`).
@@ -855,10 +855,11 @@ pub struct Udp<M: Memory> {
     /// The socket row whose queued datagram elicited `send_error`, or
     /// [`UNFIT`] for a datagram dropped because it no longer fit.
     pub send_error_at: usize,
-    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
-    pub ephemeral_seed: u32,
-    /// Number of ephemeral port selections performed so far (wraps modulo 2^32).
-    pub ephemeral_binds: u32,
+    /// The key of the ephemeral ports' keystream (RFC 6056 section 3.3.1).
+    pub ephemeral_key: [u8; 32],
+    /// Number of ephemeral port selections performed so far: the keystream
+    /// block the next one reads.
+    pub ephemeral_binds: u64,
     /// Timestamp at which one or more socket rows were deferred by the layer
     /// below, or `u64::MAX` when no socket row is deferred.
     pub deferred_at: u64,
@@ -915,7 +916,7 @@ impl<M: Memory> Udp<M> {
             size6_max: host.size6_max,
             send_error: None,
             send_error_at: 0,
-            ephemeral_seed: host.ephemeral_seed,
+            ephemeral_key: host.ephemeral_key,
             ephemeral_binds: 0,
             deferred_at: u64::MAX,
             bootstrap: BootstrapMode::configured(),
@@ -2142,7 +2143,7 @@ impl<M: Memory> Udp<M> {
                 handle: None,
             };
         };
-        let rand = ephemeral_draw(self.ephemeral_seed, self.ephemeral_binds);
+        let rand = ephemeral_draw(&self.ephemeral_key, self.ephemeral_binds);
         self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
         let Some(port) = self.select_ephemeral(req.address, req.remote, rand) else {
             return FromUdp::Bound {

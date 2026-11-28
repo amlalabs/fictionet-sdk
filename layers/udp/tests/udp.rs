@@ -1341,7 +1341,7 @@ fn round3_audit_net0_and_overlaps() {
         source6: 1,
         size4_max: 200,
         size6_max: 1460,
-        ephemeral_seed: 42,
+        ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
         &CONFIG,
@@ -1401,7 +1401,7 @@ fn dhcp_pre_address_broadcast_send_and_limited_broadcast_receive() {
         source6: 0,
         size4_max: 1480,
         size6_max: 1460,
-        ephemeral_seed: 7,
+        ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
         &CONFIG,
@@ -1520,7 +1520,7 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
         source6: 0,
         size4_max: 1480,
         size6_max: 0,
-        ephemeral_seed: 12345,
+        ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
         &CONFIG,
@@ -1817,7 +1817,7 @@ fn acquiring_layer(source4: u32, port: u16) -> Udp<Heap> {
         source6: 0,
         size4_max: 1480,
         size6_max: 1460,
-        ephemeral_seed: 7,
+        ephemeral_key: [7; 32],
     };
     let mut u = Udp::<Heap>::new(
         &CONFIG,
@@ -2037,7 +2037,7 @@ fn a_memory_without_the_permission_never_gives_it() {
         source6: 0,
         size4_max: 1480,
         size6_max: 1460,
-        ephemeral_seed: 7,
+        ephemeral_key: [7; 32],
     };
     let mut u = Udp::<NoBootstrap>::new(
         &CONFIG,
@@ -2192,4 +2192,52 @@ fn an_acquiring_unicast_reaches_the_acquiring_binding_alone() {
         Arrival::Done
     ));
     assert!(w.rows[0].rx.front().is_none());
+}
+
+/// The first port an ephemeral bind takes on a layer whose ports come from
+/// `source`.
+fn first_ephemeral(source: fictionet_core::UdpPortSource) -> u16 {
+    let host = HostConfig {
+        ephemeral_key: source.into_key(),
+        ..HostConfig::ZERO
+    };
+    let mut u = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
+    let mut out = [0u8; 64];
+    let req = BindRequest {
+        address: None,
+        port: 0,
+        remote: None,
+    };
+    let Some(FromUdp::Bound {
+        outcome: BindOutcome::Bound(p),
+        ..
+    }) = u.call(0, ToUdp::Bind(req), &mut out)
+    else {
+        panic!("ephemeral bind");
+    };
+    p.port
+}
+
+#[test]
+fn ephemeral_ports_come_from_their_own_keystream() {
+    // RFC 6056 section 3.3.1: the start is a draw of the layer's own
+    // source, a ChaCha20 keystream under a key no other consumer reads.
+    use fictionet_core::Generator;
+    for seed in [[1u8; 32], [2; 32], [0xa5; 32]] {
+        let block = fictionet_core::ChaCha20.block(&seed, 0);
+        let draw = u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
+        let want = EPHEMERAL_MIN + (draw % (u32::from(EPHEMERAL_MAX - EPHEMERAL_MIN) + 1)) as u16;
+        assert_eq!(
+            first_ephemeral(fictionet_core::UdpPortSource::new(seed)),
+            want
+        );
+    }
 }

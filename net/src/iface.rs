@@ -1474,8 +1474,7 @@ struct UdpState {
     size6_max: usize,
     send_error: Option<SendRefusal>,
     send_error_at: usize,
-    ephemeral_seed: u32,
-    ephemeral_binds: u32,
+    ephemeral_binds: u64,
     deferred_at: u64,
 }
 
@@ -1514,7 +1513,6 @@ impl UdpState {
             size6_max: 0,
             send_error: None,
             send_error_at: 0,
-            ephemeral_seed: 0,
             ephemeral_binds: 0,
             deferred_at: u64::MAX,
         }
@@ -1543,7 +1541,7 @@ impl UdpState {
             size6_max: self.size6_max,
             send_error: None,
             send_error_at: 0,
-            ephemeral_seed: 0,
+            ephemeral_key: [0; 32],
             ephemeral_binds: 0,
             deferred_at: self.deferred_at,
             bootstrap: fictionet_layer_udp::BootstrapMode::configured(),
@@ -1587,7 +1585,9 @@ impl UdpState {
             size6_max: self.size6_max,
             send_error: self.send_error,
             send_error_at: self.send_error_at,
-            ephemeral_seed: self.ephemeral_seed,
+            // The facade binds no ephemeral UDP port: smoltcp's `bind`
+            // refuses port zero, and DNS draws its own from its source.
+            ephemeral_key: [0; 32],
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
             bootstrap: fictionet_layer_udp::BootstrapMode::configured(),
@@ -1626,7 +1626,9 @@ impl UdpState {
             size6_max: self.size6_max,
             send_error: self.send_error,
             send_error_at: self.send_error_at,
-            ephemeral_seed: self.ephemeral_seed,
+            // The facade binds no ephemeral UDP port: smoltcp's `bind`
+            // refuses port zero, and DNS draws its own from its source.
+            ephemeral_key: [0; 32],
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
             bootstrap: fictionet_layer_udp::BootstrapMode::configured(),

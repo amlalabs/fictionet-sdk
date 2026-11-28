@@ -74,7 +74,7 @@ pub struct Config {
 }
 
 /// Host-level parameters of the UDP layer: the interface's local addresses,
-/// first-hop `MMS_S` limits, and RFC 6056 ephemeral-port seed.
+/// first-hop `MMS_S` limits, and the key of its RFC 6056 ephemeral ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostConfig {
     /// The interface's IPv4 source address (`0` when unconfigured, e.g. before
@@ -88,8 +88,10 @@ pub struct HostConfig {
     /// The largest IPv6 UDP datagram (header included) IP sends whole without
     /// fragmentation (`MMS_S`, RFC 1122 section 3.3.3).
     pub size6_max: usize,
-    /// Seed for RFC 6056 Algorithm 1 ephemeral port selection.
-    pub ephemeral_seed: u32,
+    /// The key of the RFC 6056 ephemeral ports' keystream, from their own
+    /// entropy source (`fictionet_core::UdpPortSource`), read by nothing
+    /// else.
+    pub ephemeral_key: [u8; 32],
 }
 
 impl HostConfig {
@@ -99,7 +101,7 @@ impl HostConfig {
         source6: 0,
         size4_max: 0,
         size6_max: 0,
-        ephemeral_seed: 0,
+        ephemeral_key: [0; 32],
     };
 }
 

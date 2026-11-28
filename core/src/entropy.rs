@@ -300,6 +300,19 @@ source!(
 );
 
 source!(
+    /// The source of UDP's ephemeral ports (RFC 6056 section 3.3.1).
+    UdpPortSource
+);
+
+impl UdpPortSource {
+    /// The key of the ports' keystream.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
     /// The source of IPv6 Neighbor Discovery's random times: the Router
     /// Solicitation delay and `ReachableTime` (RFC 4861 sections 6.3.2 and
     /// 6.3.7).

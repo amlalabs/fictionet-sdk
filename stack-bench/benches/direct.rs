@@ -335,7 +335,7 @@ mod direct {
             source6: v6_bits(last),
             size4_max: 1500 - fictionet_layer_ip::HEADER4,
             size6_max: 1500 - fictionet_layer_ip::HEADER6,
-            ephemeral_seed: 0,
+            ephemeral_key: [0; 32],
         };
         let mut udp: Udp<DirectUdp> = Udp::new(
             &udp_cfg,
