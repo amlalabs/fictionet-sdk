@@ -4046,7 +4046,7 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg)
-    (hclk : s.clock.val ≤ s'.clock.val)
+    (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -4282,7 +4282,13 @@ theorem est_adv_pending_fin_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
       show rttOf c sg.stamps ack tv = _
       simp only [rttOf, hadv, ↓reduceIte])
     (hnfr [] 0).2.1 hrb.w_rtt_contained (fun a b d => Or.inl (hkarn a b d))
-  exact (procOut hclk hrow).2
+  have finalNow : c'.now.val ≤ s'.clock.val := by
+    have keep := TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env
+      hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin
+      geom hfin hverd hbytes
+    rw [keep.2.2.2.2.2.1, TcpLayerTopDataGeneralGo.go_ack_now (bufLaw laws) (runsLaw laws) env hgo]
+    exact hnow'
+  exact (procOut hclk finalNow hrow).2
 
 #print axioms est_adv_pending_fin_procOut
 
@@ -4852,7 +4858,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
     hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun
-    (fun ⟨_, k, _⟩ => hnoKept k) hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+    hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨ack, hlift, _, _⟩ := open_go_ack_lift env hgo
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -4984,8 +4990,8 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
                   hstep_full hlatch_full hretrans hrtimer_armed
                 exact ⟨ce && ecnOn c, _, none, _, _, none, hout⟩
               · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
-              hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
-              hrst hsyn hack hfin hingress hact hgo hrun hlift
+                  hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
+                  hrst hsyn hack hfin hingress hact hgo hrun hlift
                   (by
                     rintro ⟨_, _, _, h1 | ⟨_, ⟨h2, _⟩ | ⟨_, _, _, h3 | h4⟩⟩⟩
                     · exact hadv_slice h1
@@ -5059,7 +5065,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
         hrel hR hRows hNB hslot hcs_nm hmatch0 hrec env hnow hrecv hdec hsg rfl hrep hdisc
         hce hce_back hnet hloc hdst hsrc hret_imp hingress hrst hsyn hack hfin hest hrfin
         kept hurgA liftedStart textStart inOrder newText gap hverd hgo hrun hlift hadv htv
-        hno_ent hncut hs_le hreact⟩
+        hno_ent hncut hs_le hc_le hreact⟩
     · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
         hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
         hrst hsyn hack hfin hingress hact hgo hrun hlift
