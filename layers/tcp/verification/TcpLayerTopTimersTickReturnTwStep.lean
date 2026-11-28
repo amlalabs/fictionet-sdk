@@ -123,7 +123,8 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
       inc.carried = reopenCarried prev.log z my := by
     have h3 := hfol.2.2
     rw [show inc.toConn.start = .reopened from hreop] at h3
-    exact h3
+    obtain ⟨y, z, my, last, _, carried⟩ := h3
+    exact ⟨y, z, my, last, carried⟩
   have huna_iss : row.send.una = row.send.iss := (hold.syn_una_iss_sync hft).1 (Or.inr hst)
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
