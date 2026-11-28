@@ -2232,7 +2232,7 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨het_new, hno_new, howed_new, hend_new, hnrst_new, hpab_new, hph_new, hest_new, hos_new, hps_new, hrcv_new⟩ :=
     endpoint_reopen_new (M := Msg) (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
       aNew inc.log y_syn m het_inc.2.1 hy_time_old hCfgV rfl hMms1 hMms2 hCap hPl1 hPl2
-        hag_new hrecv_new rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
+        hag_new hrecv_new rfl rfl hisSyn_s hfin_s rfl rfl hm_loc rfl rfl
   -- Prove `cOld'.Ok`, `cNew.Ok`, `TagOk`, `EvOk`, `hc_tcb`, and `HostReads`
   have hcOld'_ent : entries cOld'.log = entries inc.log ++ [.received x_reop m] :=
     entries_extendLast_entry inc (.received x_reop m)
