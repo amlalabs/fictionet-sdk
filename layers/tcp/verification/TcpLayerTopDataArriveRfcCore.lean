@@ -2206,7 +2206,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     · simp only [ite_eq_left sent] at haok
       split_ifs at haok; simp at haok
     · simp only [ite_eq_right sent] at haok
-      split_ifs at haok
+      split_ifs at haok; simp at haok
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
