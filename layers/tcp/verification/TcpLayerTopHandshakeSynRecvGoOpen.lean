@@ -263,7 +263,7 @@ theorem synRecv_go_ecn_native
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     c'.ecn.ece_owed =
-      (if (ce && ecnOn c) = true then true
+      (if (rxInWin c seg && ce && ecnOn c) = true then true
        else if (TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn &&
            (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false
        else c.ecn.ece_owed) ∧
@@ -349,59 +349,63 @@ theorem synRecv_go_ecn_native
   obtain rfl := TcpLayerArrive.ok_inj hc3'
   have v3 : c3.agreed = c2.agreed ∧ c3.ecn = c2.ecn := by rw [hc3eq]; exact ⟨rfl, rfl⟩
   have v4 : c4.agreed = c3.agreed ∧ c4.ecn = c3.ecn := by
-    cases hs : c3.agreed.stamps
-    · rw [hc4b hs]; exact ⟨rfl, rfl⟩
-    · obtain ⟨c4', hc4', hform⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
-        (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
-        (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
-        (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
-        (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) c3 sg
-        (by rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact recvLimit)
-      rw [hc4a hs] at hc4'
-      obtain rfl := TcpLayerArrive.ok_inj hc4'
-      revert hform
-      cases sg.stamps with
-      | none => intro hform; rw [hform]; exact ⟨rfl, rfl⟩
-      | some q0 =>
-        rcases q0 with ⟨v, e⟩
-        rintro ⟨pos, -, hform⟩
-        rw [hform]
-        split <;> exact ⟨rfl, rfl⟩
+    cases hin : rxInWin c seg
+    · rw [hc4b (fun h => by rw [hin] at h; cases h)]; exact ⟨rfl, rfl⟩
+    · cases hs : c3.agreed.stamps
+      · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl⟩
+      · obtain ⟨c4', hc4', hform⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
+          (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+          (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+          (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
+          (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) c3 sg
+          (by rw [hc3eq]; show c2.recv.next.val < _; rw [h2recv]; exact recvLimit)
+        rw [hc4a hin hs] at hc4'
+        obtain rfl := TcpLayerArrive.ok_inj hc4'
+        revert hform
+        cases sg.stamps with
+        | none => intro hform; rw [hform]; exact ⟨rfl, rfl⟩
+        | some q0 =>
+          rcases q0 with ⟨v, e⟩
+          rintro ⟨pos, -, hform⟩
+          rw [hform]
+          split <;> exact ⟨rfl, rfl⟩
   have h4agr : c4.agreed = c2.agreed := v4.1.trans v3.1
   have h4ecn : c4.ecn = c2.ecn := v4.2.trans v3.2
   have htail4 : TcpLayerTopDataGeneralGo.tailEcn c4 sg = TcpLayerTopDataGeneralGo.tailEcn c2 sg := by
     unfold TcpLayerTopDataGeneralGo.tailEcn; rw [h4agr, h4ecn]
   -- The CE and `<CWR>` steps.
-  have v5 : c5.ecn = tailEcnCe c2 sg ce := by
-    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
+  have v5 : c5.ecn = tailEcnCe c2 sg (rxInWin c seg && ce) := by
+    by_cases hce : rxInWin c seg = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask5, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } }
-      rw [hc5a hce.1 hce.2] at hm5
+      rw [hc5a hce.1 hce.2.1 hce.2.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
-      have hb : (ce && ecnOn c2) = true := by
-        have h2e := hce.2
+      have hb : ((rxInWin c seg && ce) && ecnOn c2) = true := by
+        have h2e := hce.2.2
         rw [h4agr] at h2e
-        simp [ecnOn, hce.1, h2e]
+        simp [ecnOn, hce.1, hce.2.1, h2e]
       unfold tailEcnCe
       simp only [hb, ↓reduceIte, htail4]
-    · have hoff : ce = true → c4.agreed.ecn = .Off := by
-        intro hc
+    · have hoff : rxInWin c seg = true → ce = true → c4.agreed.ecn = .Off := by
+        intro hin hc
         cases he : c4.agreed.ecn
         · rfl
-        · exact absurd ⟨hc, he⟩ hce
+        · exact absurd ⟨hin, hc, he⟩ hce
       rw [hc5b hoff]
-      have hb : (ce && ecnOn c2) = false := by
-        cases hc : ce
+      have hb : ((rxInWin c seg && ce) && ecnOn c2) = false := by
+        cases hin : rxInWin c seg
         · rfl
-        · have := hoff hc
-          rw [h4agr] at this
-          simp [ecnOn, this]
+        · cases hc : ce
+          · rfl
+          · have := hoff hin hc
+            rw [h4agr] at this
+            simp [ecnOn, this]
       unfold tailEcnCe
       simp only [hb, Bool.false_eq_true, ↓reduceIte, htail4]
-  obtain ⟨tc1, tc2, tc3, tc4⟩ := tailEcnCe_cwr c2 sg ce
-  have e_ecn : c'.ecn = tailEcnCe c2 sg ce := by
+  obtain ⟨tc1, tc2, tc3, tc4⟩ := tailEcnCe_cwr c2 sg (rxInWin c seg && ce)
+  have e_ecn : c'.ecn = tailEcnCe c2 sg (rxInWin c seg && ce) := by
     have e : c'.ecn = c5.ecn := by rw [hc', shape6]
     rw [e, v5]
   have e_rt : c'.timers.retransmit = c2.timers.retransmit := by
@@ -487,7 +491,7 @@ theorem synRecv_go_ecn_sync
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
     (hxseg : x.seg = seg) (hact : x.d.action = .process) (hxt : x.t = c.now.val)
-    (hcex : x.d.ceHonored = (ce && ecnOn c))
+    (hcex : x.d.ceHonored = (rxInWin c seg && ce && ecnOn c))
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
@@ -792,7 +796,7 @@ theorem synRecv_go_open_fields_nocut
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hxt : x.t = c.now.val)
-    (hcex : x.d.ceHonored = (ce && ecnOn c))
+    (hcex : x.d.ceHonored = (rxInWin c seg && ce && ecnOn c))
     (hnew : acksNew inc.agreed inc.proto x = true)
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       UInt32.ofNat c'.send.una.val)
