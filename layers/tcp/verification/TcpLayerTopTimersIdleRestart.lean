@@ -2643,6 +2643,7 @@ private theorem repairHist_append_idleCongestion {Bf Rn : Type}
       have hlt_tr : lastTrigger tr = some (i, .received x0 m0) :=
         lastTrigger_eq_of_nonReaction_tail hiL hget' rfl htail
       have hres2 := hres.2
+      unfold IdleRestartTriggerResidual at hres2
       rw [hlt_tr] at hres2
       dsimp only at hres2
       cases hcong : (tr.drop (i + 1)).any Entry.isCongestion with
@@ -2792,6 +2793,7 @@ private theorem inRecovery_snoc_congestion_of_residual {M : Type} (a : Agreed)
         | false =>
           exfalso
           have hres2 := hres.2
+          unfold IdleRestartTriggerResidual at hres2
           rw [hlt] at hres2
           dsimp only at hres2
           rw [hcong] at hres2
