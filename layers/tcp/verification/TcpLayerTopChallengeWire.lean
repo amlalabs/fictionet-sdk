@@ -185,13 +185,14 @@ theorem challengeTriple_bumped_of_rowReads
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
     (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
     RowReads { row with now := now' } inc :=
-  reads.of_same rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
-    (fun old st => TcpLayerTopRowReads.synSent_of_same old rfl rfl rfl rfl rfl rfl rfl id
-      rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
+  reads.of_same (row' := { row with now := now' }) rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
+    (fun old st => TcpLayerTopRowReads.synSent_of_same (row' := { row with now := now' })
+      old rfl rfl rfl rfl rfl rfl rfl id rfl rfl hle rfl rfl rfl id rfl rfl
+      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
     id id id id id id id id
-    (fun old => TcpLayerTopRowReads.awaitedFresh_of_same old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl
-      (fun _ => rfl) rfl rfl)
-    id id id id id id
+    (fun old => TcpLayerTopRowReads.awaitedFresh_of_same (row' := { row with now := now' })
+      old rfl rfl rfl rfl rfl rfl rfl rfl rfl hle rfl (fun _ => rfl) rfl rfl)
+    id id id id id id id
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
@@ -1490,7 +1491,8 @@ theorem synRecv_dispatch_of_rowsInvPlus
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
-        hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
+        hsr (((hRowsPlus.2 at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
+        hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
         hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hgen
         classified hproc (synRecv_hchallenge_of_rowsInvPlus hRowsPlus hslot hsr hgl)
     · exact (inactive crossing.awaited).elim
