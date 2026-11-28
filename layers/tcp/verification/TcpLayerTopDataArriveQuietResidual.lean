@@ -1721,7 +1721,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl⟩
     obtain ⟨a1, -, -⟩ :=
-      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo (by rw [e7.2]; exact s6)
+      TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo (by rw [e7.2]; exact Or.inl s6)
     exact a1.trans (e7.1.trans (e6.trans e5))
   rcases hentry.2 with rfl | hsec
   · rw [hrest]; exact ⟨hcw3, hss3⟩
