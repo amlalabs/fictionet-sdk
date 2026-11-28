@@ -1009,7 +1009,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         have hts0 := textStage_shut iR iM eR eM c1 (finFree sg) bytes pos htx hshut
         have he1v := congrArg UScalar.val he1
         obtain rfl := hzero c1 false hts0 hle1
-        exact Or.inl ⟨c0, false, hts, rfl, fun h => by cases h, fun _ => Or.inr (by omega)⟩
+        exact Or.inl ⟨c0, false, hts, rfl, (fun h => by cases h), fun _ => Or.inr (by omega)⟩
     · -- No text: the FIN at the segment's place.
       have htext0 : sg.text = 0#usize := by
         apply UScalar.eq_of_val_eq

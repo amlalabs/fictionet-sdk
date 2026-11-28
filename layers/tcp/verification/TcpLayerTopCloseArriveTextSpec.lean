@@ -2351,7 +2351,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       unfold arrive.Conn.take_text at run
       simp only [hgt, ↓reduceIte, hhe, bind_ok] at run
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
-      refine ⟨fun h => by cases h, fun _ => Or.inl ?_, hnext_le⟩
+      refine ⟨(fun h => by cases h), fun _ => Or.inl ?_, hnext_le⟩
       show position.val + seg.text.val ≠ c.recv.next.val
       omega
   have hle : position.val ≤ c.recv.next.val := by
@@ -2636,7 +2636,8 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       exact (congrArg (fun x => Std.bind x _) (by simpa only [lift, bind_ok] using hR)).symm
     · intro whole x run
       rw [hrunS] at run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
+      simp only [Result.ok.injEq, Prod.mk.injEq] at run
+      obtain ⟨rfl, rfl⟩ := run
       -- Not `fin_here` for the FIN segment: the whole segment did not end below the edge.
       have hedge_hit : cnt = offd → c.recv.edge.val ≤ nxt1.val := by
         intro hc
