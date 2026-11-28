@@ -3333,8 +3333,6 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
-  have hnsr : c.state ≠ .SynReceived := by
-    rcases hst with h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
   have hestL : established inc.agreed inc.proto = true := by
     have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
@@ -3364,31 +3362,10 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     cases h1
   obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
-  -- the ACK check's ECN state and retransmission timer (`accept_ack`)
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have hinRange : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
-  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
-    rintro ⟨same, _⟩
-    rw [same] at hiu
-    exact Nat.lt_irrefl _ hiu
-  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c sg sack sackLen ack low hlift lowRun hinRange hnsr
-  have hgoA := hgo
-  rw [wrapper notInitial] at hgoA
   obtain ⟨w1, w2, w3, w4, w7, w6⟩ :=
-    TcpLayerTopDataGeneralGoAdvEcn.accept_ack_ecn_walk (bufLaw laws) (runsLaw laws) env.cold
+    TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
-      env.flight_le hntw (Nat.le_of_lt hiu) hgoA hadv range.2
+      env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
   have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [hrtt]
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
