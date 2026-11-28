@@ -4370,7 +4370,7 @@ theorem other_go_procOut_of_procRowOk
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
-      hrecv rfl hdisc hv2 hrst hsyn hack ce hce hce_back
+      hrecv rfl hdisc hv2 hrst hsyn hack ce hce (fun h0 _ => hce_back h0)
       (fun required => (hmatch0.ecn_sync hft).2.2.1 required env.peer_syn)
       q samp (hact _ _ _) hrq
       (fun sample hs => hsamp bts (ce && ecnOn c) q sample hs)
