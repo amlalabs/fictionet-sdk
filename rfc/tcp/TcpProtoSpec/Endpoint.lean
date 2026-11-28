@@ -1833,7 +1833,7 @@ def rtoAtReaction (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) (k :
         (for the current value of RTO).
 -/
 
-/-- RFC 6298 §5.7's re-initialisation happens at the received entry `e` after
+/-- The re-initialisation of RFC 6298 §5, rule (5.7), happens at the received entry `e` after
 `pre`: a short SYN timeout was recorded (`shortSyn`) and `e` completes the
 handshake, which is `rtoStep`'s last clause ("the RTO MUST be re-initialized
 to 3 seconds when data transmission begins (i.e., after the three-way
