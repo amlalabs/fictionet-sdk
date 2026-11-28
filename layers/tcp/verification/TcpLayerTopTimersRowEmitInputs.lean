@@ -1553,7 +1553,8 @@ theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
     emitAuxNil, emitBaseKeptObs,
     hsrcPort, hdstPort, hno_rst,
     (fun _ hk => by simp [emitAuxNil] at hk),
-    hstep.valid_sent, hstep.sent_obl, hstep.syn_ack_ts,
+    hstep.valid_sent, hstep.sent_obl,
+    (fun hsyn hpassive => hstep.syn_ack_ts hsyn (by simpa using hpassive)),
     trivial, hstep.reopens_ok,
     emit_obs_kept_base nm l inc t _ more,
     hstep.touched_holds, hstep.post_slot⟩
