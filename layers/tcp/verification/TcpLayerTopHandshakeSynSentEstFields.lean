@@ -1067,6 +1067,44 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
       | cons _ _ => rfl
     simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hne]
 
+/-- `agreed_sack_sync`: SACK is on exactly when the `<SYN,ACK>`, the one peer
+SYN, permits it (RFC 2018 section 2); every SYN of ours sent in SYN-SENT
+permitted it (`hours`, from `syn_sent_syns`). -/
+theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
+    {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg' rtt' kact row)
+    (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
+    (hsp : TcpSegmentRfc.isYes sack = x.seg.hasSackPermitted)
+    (hours : ∀ s ∈ ourSyns inc.proto, s.hasSackPermitted = true) :
+    Fld.agreed_sack_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_proto]
+  intro _ _ _
+  rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
+    TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h)]
+  have hsack : row.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack := by
+    have keep : ∀ (a : conn.Agreed) (e : conn.Ecn) (f : U8),
+        (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed a e f).sack = a.sack := by
+      intro a e f
+      unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+      exact (apply_ite conn.Agreed.sack _ _ _).trans (ite_self _)
+    show row.incarnation.agreed.sack = _
+    rw [h.agreed]
+    exact (keep _ _ _).trans rfl
+  rw [hsack]
+  refine ⟨?_, fun _ hne => ?_⟩
+  · show _ ↔ x.seg.hasSackPermitted = true
+    rw [← hsp]
+    cases sack <;> simp [TcpLayerTopHandshakeSynSentEstFacts.sackOf, TcpSegmentRfc.isYes]
+  · obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
+    exact List.any_eq_true.mpr ⟨s, hs, hours s hs⟩
+
 /-- The effective send MSS `agree` sets is at most SendMSS capped by this
 end's MSS, less the Timestamps option when it is on (RFC 9293 section 3.7.1:
 Eff.snd.MSS = min(SendMSS + 20, MMS_S) - TCPhdrsize - IPoptionsize). -/
@@ -1878,6 +1916,7 @@ end TcpLayerTopHandshakeSynSentEstFields
 #print axioms TcpLayerTopHandshakeSynSentEstFields.sentAcks_synAck
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_no_pending_obl
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_scaling_sync
+#print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_sack_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_agreed_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_alive_sync
 #print axioms TcpLayerTopHandshakeSynSentEstFields.synAck_karn_off

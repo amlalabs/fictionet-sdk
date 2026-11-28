@@ -6139,6 +6139,7 @@ structure EmitTouchedResidual {Bf Rn : Type}
   syn_sent_syns : Fld.holds lwB lwE l' nm row' inc2 .syn_sent_syns
   our_syns_ws : Fld.holds lwB lwE l' nm row' inc2 .our_syns_ws
   crossing_offers : Fld.holds lwB lwE l' nm row' inc2 .crossing_offers
+  agreed_sack_sync : Fld.holds lwB lwE l' nm row' inc2 .agreed_sack_sync
   phase_eq : Fld.holds lwB lwE l' nm row' inc2 .phase_eq
   state_sync : Fld.holds lwB lwE l' nm row' inc2 .state_sync
   snd_sync : Fld.holds lwB lwE l' nm row' inc2 .snd_sync
@@ -6336,6 +6337,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case syn_sent_syns => exact htr_res.syn_sent_syns
   case our_syns_ws => exact htr_res.our_syns_ws
   case crossing_offers => exact htr_res.crossing_offers
+  case agreed_sack_sync => exact htr_res.agreed_sack_sync
   case syn_recv_crossing_offer =>
     change row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
       (ourSyns inc2.proto).any (·.isInitialSyn) = true →

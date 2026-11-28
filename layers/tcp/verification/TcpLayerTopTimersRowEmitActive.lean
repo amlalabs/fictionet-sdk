@@ -2484,7 +2484,8 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
         (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row' ∧
         s.isEcnSetup = (match row'.ecn.enabled with | .On => true | .Off => false) ∧
         s.isNonEcnSetup = (match row'.ecn.enabled with | .Off => true | .On => false) ∧
-        s.header.window.toNat = min (lwB.view row'.recv_buffer.storage).length 65535 := by
+        s.header.window.toNat = min (lwB.view row'.recv_buffer.storage).length 65535 ∧
+        s.hasSackPermitted = true := by
   intro inc2 hss'
   have hss0 : row.state = .SynSent := by
     have h : row'.incarnation.state = .SynSent := hss'
@@ -2517,7 +2518,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       have hack_f : b.plan.flags.val.testBit 4 = false := hno_ack_synSent hss0
       have hwf := write_wire_facts bR bM eR eM row b len out out' tx.seg ready hspan
         hno_urg hno_ece hno_cwr hwr hencs
-      obtain ⟨_, hws, _, hts, _, hece, hcwr, _⟩ := hwf
+      obtain ⟨_, hws, hsp, hts, _, hece, hcwr, _⟩ := hwf
       have hwin := TcpLayerTopTimersRowEmitInputs.emit_syn_window bR bM eR eM lwB row b len out out'
         tx.seg ready hspan hbuf hwr hencs hsyn_t hring (hempty hss0)
       have hst_off : row.incarnation.agreed.stamps = .Off := hstamps_off hss0
@@ -2527,7 +2528,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       have hnsa : tx.seg.isSynAck = false := by
         unfold Segment.isSynAck; simp [htx_ack_f]
       rw [heq_shift, hoffer_eq, heq_en, heq_rb]
-      refine ⟨?_, ?_, ?_, ?_, hwin⟩
+      refine ⟨?_, ?_, ?_, ?_, hwin, ?_⟩
       · simpa [hsyn_t, hack_f] using hws
       · simpa [hsyn_t, hack_f, hst_off] using hts
       · unfold Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck
@@ -2536,6 +2537,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
       · unfold Segment.isNonEcnSetup Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck
         rw [hisSyn, hinit, hnsa, hece, hcwr, hsyn_t, hack_f]
         cases hen : row.incarnation.ecn.enabled <;> simp [hen]
+      · simpa [hsyn_t, hack_f] using hsp
 
 /-- **`RowMatchesInc.our_syns_ws` discharge** across non-crossing sends:
 - on any non-SYN send, `ourSyns` is unchanged;

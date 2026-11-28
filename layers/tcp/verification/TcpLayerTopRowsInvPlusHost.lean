@@ -2510,6 +2510,8 @@ private theorem rmi_snoc_lowerDeferred {l : List (CallsEv Msg)} {nm : Nat} {tU :
       listening_eq := by rw [hent, hlis, hst]; exact hm.listening_eq
       no_owed_rst := fun o => by rw [hproto]; exact hm.no_owed_rst o
       agreed_scaling_sync := fun hft hns => by rw [hproto, hshape]; exact hm.agreed_scaling_sync (hst ▸ hft) (hst ▸ hns)
+      agreed_sack_sync := fun hft hns htw => by
+        rw [hproto, hshape]; exact hm.agreed_sack_sync (hst ▸ hft) (hst ▸ hns) (hst ▸ htw)
       live_sync := fun hft => by
         rw [hlive', show listens inc'.log = listens inc.log by unfold listens; rw [hent]; simp [lastCall, List.reverse_append], hshape]
         exact hm.live_sync (hst ▸ hft)
@@ -4624,6 +4626,8 @@ private theorem rmi_snoc_status_or_setting
       listening_eq := by rw [hent, hlis, hst]; exact hrm.listening_eq
       no_owed_rst := fun o => by rw [hproto]; exact hrm.no_owed_rst o
       agreed_scaling_sync := fun hft hns => by rw [hproto, hpres.agreed]; exact hrm.agreed_scaling_sync (hst ▸ hft) (hst ▸ hns)
+      agreed_sack_sync := fun hft hns htw => by
+        rw [hproto, hpres.agreed]; exact hrm.agreed_sack_sync (hst ▸ hft) (hst ▸ hns) (hst ▸ htw)
       live_sync := fun hft => by
         rw [hlive', show listens inc'.log = listens inc.log by
           show listens (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = _
@@ -7532,6 +7536,7 @@ private theorem step_fresh_open_passive_plus
       syn_recv_crossing_offer := fun h0 _ => by rw [hr'_st] at h0; cases h0
       syn_recv_listen_carried := fun h0 => by rw [hr'_st] at h0; cases h0
       agreed_scaling_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+      agreed_sack_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       live_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       state_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
       fin_called_iff := fun hft => by rw [hr'_st] at hft; exact False.elim hft
