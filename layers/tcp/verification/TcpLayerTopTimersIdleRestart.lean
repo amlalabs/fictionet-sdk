@@ -3907,7 +3907,7 @@ theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
       change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
       have hkept : TcpLayerTopRowsInvPlus.ReopenKept row restarted :=
-        TcpLayerTopRowsInvPlus.ReopenKept.of_same hframe.state hframe.reopen
+        TcpLayerTopRowsInvPlus.ReopenKept.of_same hframe.state hframe.reopen (by rw [hframe.now])
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc hOldLast hkept (fun hOldRec => ?_)
       have hquiet_rec : ∀ e ∈ [Entry.congestion s.clock.val cv], TcpLayerTopRowRecovery.Quiet e := fun e hm => by
         obtain rfl := List.mem_singleton.mp hm
