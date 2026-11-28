@@ -1440,93 +1440,18 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   rw [hrun] at actualRun
   obtain rfl := TcpLayerArrive.ok_inj actualRun
   unfold arrive.Conn.reopen_from_time_wait at hrun
-  obtain ⟨fresh, hFresh, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
-  have hFh0 : fresh.retrans.first_handoff = .None := by
-    unfold conn.Incarnation.EMPTY at hFresh
-    have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-      unfold congestion.initial_window conn.DEFAULT_MSS_V4
-      have hLarge : ¬ (536#u64 > 2190#u64) := by decide
-      have hMedium : ¬ (536#u64 > 1095#u64) := by decide
-      simp only [hLarge, hMedium, ↓reduceIte]; rfl
-    have hMax : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-      unfold congestion.LARGEST_WINDOW; rfl
-    unfold congestion.Congestion.new at hFresh
-    rw [hIw, bind_ok, hMax, bind_ok, bind_ok] at hFresh
-    have hRtt : ∃ rtt, fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT = ok rtt := by
-      unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
-      simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    obtain ⟨rtt, hRtt⟩ := hRtt
-    rw [hRtt, bind_ok] at hFresh
-    obtain rfl := Result.ok_injective hFresh.symm
-    simp [conn.RetransLimits.DEFAULT]
+  obtain ⟨_, _, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨accepted, hAcc, hRest⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' hRest
+  have firstHandoff := TcpLayerTopHandshakeConnOps.accept_syn_first_handoff_none hAcc
   unfold user.Conn.accept_syn at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   simp only [lift, bind_ok] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨s1, hs1, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have hs1_fh : s1.retrans.first_handoff = .None := by
-    unfold user.Conn.start_sending at hs1
-    obtain ⟨start, _, hseat, _⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec iR iM eR eM _ 0#u32
-    rw [hseat, bind_ok] at hs1
-    unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [bind_ok, lwB.as_ref] at hs1
-    obtain ⟨_, hsh, _⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec
-      (Slice.len (lwB.view c.recv_buffer.storage))
-    rw [hsh, bind_ok] at hs1
-    obtain ⟨tc, htc, hcfg⟩ := TcpLayerAcceptable.ok_of_spec RttProofs.config_default_spec
-    rw [htc, bind_ok] at hs1
-    obtain ⟨t, ht, _⟩ := TcpLayerAcceptable.ok_of_spec
-      (RttProofs.tcp_new_spec tc (by rw [hcfg]; simp [RttSpec.Tcp.Config.Valid]))
-    rw [ht, bind_ok] at hs1
-    obtain ⟨cg, hcg, _⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
-      conn.DEFAULT_MSS_V4 start .Partial (by simp [conn.DEFAULT_MSS_V4])
-    rw [hcg, bind_ok] at hs1
-    simp only [lift, bind_ok] at hs1
-    rw [TcpLayerTopHandshakeConnOps.settle_idle_spec, bind_ok] at hs1
-    obtain ⟨_, _, _, _, hsi, _⟩ := TcpLayerTopHandshakeConnSpecs.start_idle_spec iR iM eR eM _
-    rw [hsi, bind_ok] at hs1
-    obtain ⟨_, hm1, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm1] at hs1
-    obtain rfl := Result.ok_injective hs1.symm
-    exact hFh0
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨s2, hs2, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have hs2_fh : s2.retrans.first_handoff = s1.retrans.first_handoff := by
-    unfold arrive.Conn.agree at hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, _, hs2⟩ := TcpLayerArrive.bind_ok_inv hs2
-    obtain ⟨_, hm2, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm2] at hs2
-    obtain rfl := Result.ok_injective hs2.symm
-    rfl
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
+  iterate 10 (obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc)
   obtain ⟨s3, hs3, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
-  have keptHandoff : s3.retrans.first_handoff = s2.retrans.first_handoff := by
-    obtain ⟨_, hm3, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec iR iM eR eM _
-    rw [hm3] at hs3
-    obtain rfl := Result.ok_injective hs3.symm
-    rfl
   obtain ⟨s4, hs4, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   obtain ⟨edge, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM _ s4 hs4
   obtain rfl := Result.ok_injective hAcc.symm
@@ -1544,7 +1469,7 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   rw [hs4] at offered
   have edgeEq : edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge)
     (TcpLayerArrive.ok_inj offered)
-  refine ⟨keptHandoff.trans (hs2_fh.trans hs1_fh), ?_⟩
+  refine ⟨firstHandoff, ?_⟩
   change edge.val - s3.recv.next.val ≤ 65535
   rw [edgeEq]
   omega

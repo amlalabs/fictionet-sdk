@@ -312,6 +312,44 @@ fn returning_to_listen_clears_challenge_count_and_preserves_configuration() {
     assert_eq!(row.settings.challenge_interval_ms, 500);
 }
 
+#[test]
+fn accepting_syn_starts_fresh_challenge_and_handoff_state() {
+    use fictionet_layer_tcp::{ChallengeLimit, FirstHandoff};
+
+    let mut host = make_host(1, RESETS, 3);
+    host.listen(0, 80, Bound::Any).expect("listen");
+    let row = &mut host.rows[0];
+    row.set_challenge_ack_limit(7);
+    row.settings.challenge_interval_ms = 500;
+    row.incarnation.challenge = ChallengeLimit {
+        window_ms: 50,
+        count: 3,
+    };
+    row.incarnation.retrans.first_handoff = FirstHandoff::Deferred;
+
+    let net = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let syn = build_seg(&net, 12000, 80, 1234, 0, SYN, 1024, &[]);
+    assert_eq!(
+        host.take(&net, &syn, Syns::Taken, 100),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+
+    let row = &host.rows[0];
+    assert_eq!(row.incarnation.state, State::SynReceived);
+    assert_eq!(
+        (
+            row.incarnation.challenge,
+            row.incarnation.retrans.first_handoff
+        ),
+        (ChallengeLimit::DEFAULT, FirstHandoff::None)
+    );
+    assert_eq!(row.settings.challenge_limit, 7);
+    assert_eq!(row.settings.challenge_interval_ms, 500);
+}
+
 /// A1 (p3 G4 + p4 #2/#4): Host-wide monotonic clock prevents cross-row
 /// TIME-WAIT early expiry and stale-timestamp prepare misses.
 #[test]
