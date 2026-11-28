@@ -778,6 +778,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨ecnKept, timersKept, congestionKept, unaKept, maxKept, finKept, clockKept,
+      rttKept, agreementKept, controllerKept, stateKept, hasWindowKept, lastWindowKept, issKept⟩ := hself1
     obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
     have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
       cases hk : self1.agreed.ecn <;> rw [hk] at he <;>
@@ -796,15 +798,15 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       · cases hc' : c.agreed.ecn
         · simp [ecnOn, hc']
         · exfalso
-          have := hee2.mpr (by rw [hself1.2.2.2.2.2.2.2.1, hc'])
+          have := hee2.mpr (by rw [agreementKept, hc'])
           rw [hk] at this; cases this
       · have := hee2.mp hk
-        rw [hself1.2.2.2.2.2.2.2.1] at this
+        rw [agreementKept] at this
         simp [ecnOn, this]
     obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
     rw [hs1eta] at h2
     have hwf1 : TcpLayerTopInv.CongestionWf self1.congestion self1.cc.cubic := by
-      rw [hself1.2.2.1, hself1.2.2.2.2.2.2.2.2.1]; exact hwf
+      rw [congestionKept, controllerKept]; exact hwf
     have hself2 : TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion self2.congestion ∧
         self2.send.una = c.send.una ∧ self2.send.max = c.send.max ∧ self2.state = c.state ∧
         self2.has_rx_ack_window = c.has_rx_ack_window ∧
@@ -817,25 +819,25 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         rw [hrun] at h2
         have hs2 := ok_inj h2
         subst hs2
-        have h1c : self1.incarnation.congestion = c.congestion := hself1.2.2.1
+        have h1c : self1.incarnation.congestion = c.congestion := congestionKept
         rw [h1c] at hframe
-        refine ⟨hframe, hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
-          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2, ?_⟩
+        refine ⟨hframe, unaKept, maxKept, stateKept,
+          hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
         intro held
         have held1 : self1.incarnation.ecn.timer_hold = true := by
           change self1.ecn.timer_hold = true
-          rw [hself1.1]; exact held
+          rw [ecnKept]; exact held
         have bound := mono (Or.inr held1)
         change self1.timers.retransmit.val ≤ tm.retransmit.val at bound
-        rw [hself1.2.1] at bound
+        rw [timersKept] at bound
         exact bound
       · rw [← ok_inj h2]
-        refine ⟨(show self1.incarnation.congestion = c.congestion from hself1.2.2.1) ▸
+        refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
             ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
-          hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
-          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2, ?_⟩
+          unaKept, maxKept, stateKept,
+          hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
         intro _
-        rw [hself1.2.1]
+        rw [timersKept]
     obtain ⟨hframe, huna, hmax, hst2, hhas, hlast, hagr2, hiss, heldMono⟩ := hself2
     have hcall : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true →
         arrive.Conn.handle_ece iR iM eR eM self1 = ok self2 := by
@@ -905,9 +907,9 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
         (self2.send.una > self2.send.iss)) = true
     · simp only [hd, ↓reduceIte] at h3
-      refine ⟨self1, self2, self3, _, newSack, hself1.1, hself1.2.1, hself1.2.2.1, hself1.2.2.2.1,
-        hself1.2.2.2.2.1, hself1.2.2.2.2.2.1, hself1.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1,
-        hself1.2.2.2.2.2.2.2.2.1, rfl,
+      refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
+        maxKept, finKept, clockKept, rttKept,
+        agreementKept, rfl,
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun _ _ => h3, fun hA => ?_, hrest, heldMono⟩
       exfalso
       have hdv := hd
@@ -921,9 +923,9 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       · have := hdv.2; rw [hiss, huna] at this; exact this
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have h3e := ok_inj h3
-      refine ⟨self1, self2, self3, _, newSack, hself1.1, hself1.2.1, hself1.2.2.1, hself1.2.2.2.1,
-        hself1.2.2.2.2.1, hself1.2.2.2.2.2.1, hself1.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1,
-        hself1.2.2.2.2.2.2.2.2.1, rfl,
+      refine ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
+        maxKept, finKept, clockKept, rttKept,
+        agreementKept, rfl,
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun ha hA => ?_, fun _ => h3e.symm,
         hrest, heldMono⟩
       exfalso; apply hd
@@ -1911,7 +1913,7 @@ theorem same_ack_ecn_sync_quiet (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       rintro ⟨-, -, hru⟩
       rw [(r3 hc).2] at hru
       apply hc.2
-      right; rw [hru]
+      exact Or.inr (hru ▸ TcpLayerTier1.eceDataEnd_le_max c.send)
     have hece : x.seg.header.flags.ece = true := by
       have hb := hc.1
       unfold eceBlock at hb
