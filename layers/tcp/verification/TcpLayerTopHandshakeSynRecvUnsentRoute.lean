@@ -117,7 +117,10 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now (.Upward (.Transport proto dg)) ∨
-      (0 < s.owed_len.val ∧ ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) := by
+      (0 < s.owed_len.val ∧
+       (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
+       (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
+       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
     rw [TcpLayerTopHandshakeSynRecvArmOtherRx.pair_of_front F hft hm]
@@ -201,9 +204,11 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
         rw [Slice.len_val, F.owed_len, F.owed] at len
         rw [len]
         exact hRel.clock_inv.owed_cap_pos
-      refine Or.inr ⟨positive, ?_⟩
-      exact unsent_arm_replyRst0_full F hRel hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
-        hbelow_eq htake_arr hrstF hackF hopen
+      refine Or.inr ⟨positive, ?_, ?_, ?_⟩
+      · rw [← F.sg_fields.2.2.1]; exact hrstF
+      · rw [← F.sg_fields.2.2.1]; exact hackF
+      · exact unsent_arm_replyRst0_full F hRel hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
+          hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The outcome's receipt supplies the arrival obligation. -/
 theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
@@ -276,7 +281,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       F hRel hR hRows hNB hDue hslot hsr unsent hcs_nm hm haddr hnet_of hbytes hsyns hce hunicast
       hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hprep hrec_raw
       hbytes_eq hsegrel hopen hO hchallenge).elim
-      TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl And.right
+      TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl (fun offered => offered.2.2.2)
 
 /-- The unsent route with no timer due and no crossing SYN,ACK awaited (see
 the module comment). -/
