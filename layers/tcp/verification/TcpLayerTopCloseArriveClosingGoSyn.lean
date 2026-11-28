@@ -52,18 +52,23 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
     {net : Network} (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .Closing ∨ c.state = .LastAck)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hiss_max : c.send.iss.val < c.send.max.val) (hrfin : c.recv.fin = true)
     (hun_nx : c.send.una.val ≤ c.send.next.val) (hhead : SynAckOwedHead inc) :
     Reply.synAck ∉ owedReplies inc.agreed inc.proto := by
   intro h
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnone : ourFinSeq inc.proto = none := (hhead h).1
   cases hf : c.send.fin with
   | None =>
-    exact hm.fin_in_closing (by rcases hst with h | h <;> simp [h]) hf
+    rcases hst with h0 | h0 | h0
+    · have hiu := TcpLayerTopRowPeerFinSynAcked.iss_lt_una_of_peerFin lwB lwE hEvs hm hft hnss
+        hiss_max hrfin (Or.inr (Or.inl hf))
+      exact TcpLayerTopCloseArriveClosingGoReplies.noSynAck_of_synAcked hm hft hiu hun_nx h
+    · exact hm.fin_in_closing (by simp [h0]) hf
+    · exact hm.fin_in_closing (by simp [h0]) hf
   | Sent at' =>
     have hs := (hm.fin_sent_iff hft).1 at' hf
     rw [hnone] at hs
@@ -77,9 +82,9 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
 
 /-- `hunseen` of the reply fields, from the old row's `SynUnackedUnseen`. -/
 theorem unseen_of_reads {c : conn.Conn B E} (hu : SynUnackedUnseen c)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) :
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) :
     c.send.una = c.send.iss → c.retrans.probe_seen = false := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   exact hu hft
 
 #print axioms unseen_of_reads
@@ -131,7 +136,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hcl : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -158,10 +163,11 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es))) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr hcl
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
-    rcases hst with h | h <;> simp [h]
+    rcases hst with h | h | h <;> simp [h]
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, w_four⟩ := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, hun_nx, -⟩ := w_four hft
@@ -170,11 +176,11 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
   have hntw : c.state ≠ .TimeWait := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
-  refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
+  refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hcl hrfin hseg hrst hsyn
     hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hreads
     { no_pending_obl := rest.no_pending_obl
       ts_sync := rest.ts_sync
