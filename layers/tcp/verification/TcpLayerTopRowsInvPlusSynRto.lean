@@ -120,7 +120,13 @@ theorem synSentFresh_after_rto
       omega)
     (TcpLayerTopRowReads.handoffSent_of_same (unchanged .sendIss (by decide))
       (unchanged .sendMax (by decide)) host.handoff_eq)
-    (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast cong) st
+    (fun _ => TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast cong)
+    (fun _ _ heq => by
+      have hi := (slot.syn_una_iss_sync (by rw [st0]; trivial)).1 (Or.inl st0)
+      rw [unchanged .sendMax (by decide), unchanged .sendIss (by decide), ← hi] at heq
+      have hout := branch.2.2.2.2.1
+      rw [heq] at hout
+      exact (Nat.lt_irrefl _ hout).elim) st
 
 end
 
