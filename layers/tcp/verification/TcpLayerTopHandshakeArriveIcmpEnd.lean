@@ -6541,8 +6541,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 unfold urgentEndOffset
                                 cases current <;>
                                   simp only [congestionTail, Option.toList_none, Option.toList_some,
-                                    List.map_cons, List.map_nil, List.append_nil] <;>
-                                  repeat rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc] <;>
+                                    List.map_cons, List.map_nil, List.append_nil]
+                                all_goals
+                                  repeat rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc]
                                   simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
                             · have stepRto (log : List (Entry Msg)) :
                                   rtoAfter tcpEndpointConfig.rto incPath.agreed (log ++ [.wire pathEvent]) =
