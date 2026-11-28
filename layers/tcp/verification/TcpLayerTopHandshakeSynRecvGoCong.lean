@@ -15,8 +15,8 @@ In SYN-RECEIVED nothing but our SYN,ACK has been sent (SND.MAX <= ISS + 1,
 everything sent: SND.UNA = SND.MAX = ISS + 1 after it. What `cong_sync` needs
 of the row before that ACK is `SynRecvFresh`:
 
-* no `lossDetected` entry on the log (`no_loss`), and no congestion entry
-  (`no_congestion`);
+* no `lossDetected` entry on the log (`no_loss`). A congestion entry may be
+  there: an RTO of our SYN,ACK logs one (`timerExpired`, then `congestion`);
 * the congestion SMSS is the effective send MSS (`mss_eq`): `agree`
   (`arrive.rs`, the SYN of the peer) and `accept_syn` open the congestion
   state with the send MSS, and the two later writes in SYN-RECEIVED lower both
@@ -61,12 +61,11 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- A SYN-RECEIVED row before the ACK of our SYN,ACK: no loss or congestion
-entry on the log, the congestion SMSS the send MSS, no fast recovery, no
-duplicate ACK counted and no previous loss window. -/
+/-- A SYN-RECEIVED row before the ACK of our SYN,ACK: no loss entry on the
+log, the congestion SMSS the send MSS, no fast recovery, no duplicate ACK
+counted and no previous loss window. -/
 structure SynRecvFresh (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   no_loss : ∀ e ∈ entries inc.log, ∀ t y, e ≠ Entry.lossDetected t y
-  no_congestion : congestionNow (entries inc.log) = none
   mss_eq : row.congestion.mss = row.agreed.send_mss
   not_fast : row.congestion.recovery ≠ .Fast
   dup_zero : row.congestion.duplicate_acks = 0#u64
