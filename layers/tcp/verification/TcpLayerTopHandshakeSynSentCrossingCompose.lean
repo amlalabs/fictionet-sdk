@@ -1231,8 +1231,7 @@ theorem selected_crossing_row_reads {B E : Type}
         exact conn.State.noConfusion)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩
-      synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_ack ackOwed }
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩ }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8

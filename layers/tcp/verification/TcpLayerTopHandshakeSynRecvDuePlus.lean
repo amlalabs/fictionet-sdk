@@ -792,10 +792,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
           have h0 := old.2.1.syn_recv_fresh hsr
           exact ⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
-            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩
-        synack_owed := fun four ntw o lt => hack_mono (old.2.1.synack_owed (hstate ▸ four)
-          (hstate ▸ ntw) (by rw [hagreed, hproto_cw, owedReplies_cw] at o; exact o)
-          (by rw [hiss, hsmax] at lt; exact lt)) }
+            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero⟩ }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -1179,8 +1176,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         exact savedRec.shift_off off
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
         (by rw [htw1]; exact conn.State.noConfusion)
-      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv
-      synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_tw htw1 }
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSynRecv }
   exact ⟨hRec1, hReads1, RowPathCong.of_idle (fun _ => htw1),
     RowSackCong.of_empty (by rw [hsacked1]; rfl)⟩
 

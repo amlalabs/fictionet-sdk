@@ -1653,8 +1653,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          synack_head := h.2.1.synack_head
          shift_off := h.2.1.shift_off
          closing_no_text := h.2.1.closing_no_text
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         synack_owed := h.2.1.synack_owed },
+         syn_recv_fresh := h.2.1.syn_recv_fresh },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1684,8 +1683,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          synack_head := h.2.1.synack_head
          shift_off := h.2.1.shift_off
          closing_no_text := h.2.1.closing_no_text
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         synack_owed := h.2.1.synack_owed },
+         syn_recv_fresh := h.2.1.syn_recv_fresh },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 

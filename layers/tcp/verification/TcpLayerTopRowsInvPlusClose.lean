@@ -622,8 +622,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed])
       closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      synack_owed := synAckOwedAck_of_tw stay.state }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1314,8 +1313,7 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       shift_off := shiftOff_of_same old.shift_off hst_eq
         (by rw [R.agreed]) (by rw [R.agreed])
       closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      synack_owed := synAckOwedAck_of_tw (hst_eq.trans htw) }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1753,9 +1751,7 @@ theorem rowReads_tw_reopen
       closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion)
       syn_recv_fresh := synRecvFresh_of_cong
         ⟨facts.cong_mss, by rw [facts.cong_recovery]; intro h; cases h,
-          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩
-      synack_owed := synAckOwedAck_of_max
-        (Nat.le_of_eq (by rw [facts.send_max, facts.send_iss])) }
+          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩ }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2223,8 +2219,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       synack_head := synackHead_of_tw htw
       shift_off := hshift old.shift_off
       closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
-      synack_owed := synAckOwedAck_of_tw htw }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
