@@ -1211,6 +1211,7 @@ lean_lib TcpLayerTopDataArriveQuietResidual
 
 
 @[default_target]
+<<<<<<< HEAD
 lean_lib TcpLayerTopCloseArrivePeerFinResidual
 
 @[default_target]
@@ -1224,3 +1225,9 @@ lean_lib TcpLayerTopHandshakeSynRecvGoCong
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveDuePlus
+=======
+lean_lib TcpLayerTopRecordsPreservedArriveJoin
+
+@[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveOpenData
+>>>>>>> rebuild/agy-tcp-rowsplus-arrive-opendata
