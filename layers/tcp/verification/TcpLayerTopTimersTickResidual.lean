@@ -795,6 +795,19 @@ structure DeferredOriginResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : I
     ∀ pre, pre <+: entries inc.log → earliestOutstanding inc.agreed (proj pre) = none →
       ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true
 
+/-- Read the deferred origin fields from the selected incarnation. -/
+theorem deferredOriginResidual_of_facts {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (facts : DeferredOriginFacts row inc) : DeferredOriginResidual row inc where
+  unheld_deferred := facts.unheld_deferred
+  origin_syn_probe := by
+    intro four idle deferred o hOrigin
+    obtain ⟨actual, hActual, _, _, syn, probe, _⟩ := facts.origin_shape four idle deferred
+    cases Option.some.inj (hActual.symm.trans hOrigin)
+    exact ⟨syn, probe⟩
+  una_since_lt_far := fun four idle deferred =>
+    (facts.origin_shape four idle deferred).elim fun _ h => h.2.2.2.2.2
+  deferred_syn_prefix := facts.deferred_syn_prefix
+
 /-- **Base `origin_shape` discharge from `RowsInvPlus` + `ClockInv`:**
 discharges `∃ o, deferredRtoOrigin = some o ∧ o.seq = ... ∧ o.time = ...` unconditionally,
 and `una_since.val < seq.FAR.val` whenever `s.clock.val < seq.FAR.val`. -/

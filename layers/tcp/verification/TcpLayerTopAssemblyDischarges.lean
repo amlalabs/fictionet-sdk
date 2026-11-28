@@ -1,7 +1,9 @@
+import TcpLayerTopDataArriveDuePlus
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusHost
 import TcpLayerTopRowsInvPlusArrive
+import TcpLayerTopRowsInvPlusArriveMatched
 import TcpLayerTopRowsInvPlusPrepare
 import TcpLayerTopHandshakeArrivalRoute
 import TcpLayerTopHandshakeArriveListenSyn
@@ -57,8 +59,9 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
 6. **Host / Call / Pull / Arrive Records & Canonical `tcp_meets_rfc_discharged`:**
    - Discharges all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
      unconditionally (`TcpLayerTopRowsInvPlusHost`, `TcpLayerTopRowsInvPlusArrive`,
-     `Phase4TimersPlusHz`, `arrive_returns_done`), leaving only the 7 matched-connection / ICMP /
-     unicast-decode-error `ArriveMatchedRecords` leaves.
+     `Phase4TimersPlusHz`) and the unicast decode-error arrival
+     (`TcpLayerTopRowsInvPlusArriveMatched`), leaving the 6 matched-connection / ICMP
+     `ArriveMatchedRecords` leaves, each an `ArriveOblPlus` producer for its own step.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -106,7 +109,8 @@ open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt closing_due_arrive_plus
   lastAck_due_arrive_plus peerFin_arrival_plus_of_residuals)
 open TcpLayerTopCloseArrivePeerFinResidual (PeerFinGoLeafResidual peerFinGoInputsResidual_of_leaf)
-open TcpLayerTopDataArriveQuietResidual (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf)
+open TcpLayerTopDataArriveQuietResidual
+  (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf dataQuietGoPlusStep_of_leaf)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
@@ -365,7 +369,7 @@ theorem connected_synRecv_crossing_plus_joined
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
     exact (hRowsPlus.reads selected last).synrecv_max state
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing now proto dg src dst net bytes
-    sy ce input decoded slot row rel cs hR hRowsPlus.rows hNB hDue
+    sy ce input decoded slot row rel cs hR hRowsPlus hNB hDue
     network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute hprep sent sendMax
@@ -1347,31 +1351,22 @@ theorem closeInputs_plus_of_duePlus
       ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now) →
       TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc)
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key)
-    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) (b : Bl),
+    (deferredOrigin : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
-        row.state = .Closing →
-        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (effNow s now) →
-        TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem
-      laws config key) :
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem laws config key s cs l →
+      NotBeforeInv mem laws s cs l →
+      DueInv mem laws s cs l →
+      SlotSome mem s i row → (cs (slotRecordId i row)).getLast? = some inc →
+      TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts row inc) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b := by
   intro s l h now b hRelPlus h3
+  obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now hRelPlus.toRel pos (prepareTotalPlus now hRelPlus)
@@ -1405,9 +1400,12 @@ theorem closeInputs_plus_of_duePlus
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
           (fun _ => deferredPlus)
-          (fun hdef hr2 hfull proto dg net bytes decoded seg hb hdg hdec hseg hnrst =>
-            closingDueDeferredControl now b hRelPlus.toRel i row hasFin sel hcl hdef hr2 hfull
-              proto dg net bytes decoded seg hb hdg hdec hseg hnrst)
+          (fun hdef _ _ =>
+            TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
+              (h := h) reads rowsPlus
+              (fun selected _ last =>
+                (deferredOrigin hRelPlus.toRel reads rowsPlus nb due selected last).unheld_deferred)
+              sel.target (by rw [hcl]; trivial) hdef)
       last_ack := fun i row hasFin sel hla => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
@@ -1419,7 +1417,15 @@ theorem closeInputs_plus_of_duePlus
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
-          peerFinDeferredControl b hRelPlus sel hopen
+          (by
+            intro _ _ h' _ _ _ _ input selected openRow defDue _ _
+            obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
+            exact TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
+              (h := h') reads rowsPlus
+              (fun slot _ last => (deferredOrigin input.toRel reads rowsPlus nb due slot last).unheld_deferred)
+              selected.target
+              (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple openRow) defDue)
+          b hRelPlus sel hopen
           (fun _ _ _ => tickCore now hRelPlus hslot)
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
@@ -1433,90 +1439,6 @@ section MatchedArriveLeaves
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- Every `Takes.arrive` step on `Tcp` returns `Arrival.Done`: neither `Arrival.Held`
-nor `Arrival.Up` is ever emitted by `arrive`. -/
-theorem arrive_returns_done
-    {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {b : Bl}
-    {a : fictionet_core.layer.Arrival
-      (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
-        fictionet_interface_streams.tcp.TcpError)
-      (fictionet_interface_datagrams.PortUnreachable
-        (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (ha : (tcpTakes mem).arrive s now b = ok (a, s')) :
-    a = .Done := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem s now b = ok (a, s') at ha
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-    at ha
-  cases b with
-  | ProbeDue p pn =>
-    obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv ha
-    exact (Prod.mk.inj (ok_inj hres)).1.symm
-  | Upward u =>
-    cases u with
-    | Error _ e =>
-      obtain ⟨⟨_, s1⟩, _, hrest⟩ := bind_ok_inv ha
-      obtain ⟨s2, _, hres⟩ := bind_ok_inv hrest
-      exact (Prod.mk.inj (ok_inj hres)).1.symm
-    | Transport _ d =>
-      obtain ⟨b6, _, hrest1⟩ := bind_ok_inv ha
-      obtain ⟨net?, _, hrest2⟩ := bind_ok_inv hrest1
-      cases net? with
-      | none =>
-        obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest2
-        exact (Prod.mk.inj (ok_inj hres)).1.symm
-      | some net1 =>
-        cases hlink : d.link with
-        | Unicast =>
-          cases hdb : d.directed_broadcast with
-          | false =>
-            simp [hlink, hdb] at hrest2
-            obtain ⟨sy, _, hrest4⟩ := bind_ok_inv hrest2
-            obtain ⟨b2, _, hrest5⟩ := bind_ok_inv hrest4
-            cases b2 with
-            | true =>
-              simp only [↓reduceIte] at hrest5
-              obtain ⟨sl, _, hrest6⟩ := bind_ok_inv hrest5
-              obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest6
-              exact (Prod.mk.inj (ok_inj hres)).1.symm
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hrest5
-              obtain ⟨sl, _, hrest6⟩ := bind_ok_inv hrest5
-              obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest6
-              exact (Prod.mk.inj (ok_inj hres)).1.symm
-          | true =>
-            simp [hlink, hdb] at hrest2
-            obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest2
-            exact (Prod.mk.inj (ok_inj hres)).1.symm
-        | Multicast =>
-          simp [hlink] at hrest2
-          obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest2
-          exact (Prod.mk.inj (ok_inj hres)).1.symm
-        | Broadcast =>
-          simp [hlink] at hrest2
-          obtain ⟨⟨_, s1⟩, _, hres⟩ := bind_ok_inv hrest2
-          exact (Prod.mk.inj (ok_inj hres)).1.symm
-
-/-- Lift any `ArriveObl` (on `TcpTopRel`) to `ArriveOblPlus` (on `TcpTopInvPlus`) from
-records preservation at that `(now, b)`, discharging `Arrival.Held` and `Arrival.Up`
-vacuously via `arrive_returns_done`. -/
-theorem arriveOblPlus_of_arriveObl
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl}
-    (hObl : ArriveObl mem laws config key s l h now b)
-    (hRec : ∀ {s' : Tcp M Bf Rn Rw Ow} {es : List (CallsEv Msg)} {h' : List LayerEv} {a},
-      (tcpTakes mem).arrive s now b = ok (a, s') →
-      TcpTopRel mem laws config key s' (l ++ es) h' →
-      TcpTopInvPlus mem laws config key s' (l ++ es) h') :
-    ArriveOblPlus mem laws config key s l h now b := by
-  obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
-  have hdone : a = .Done := arrive_returns_done ha
-  rcases hdisj with ⟨es, hr, hat, hon, _, _⟩ | ⟨ha', howes, hctrl, es, hr, hat, hon⟩
-  · exact ⟨a, s', ha, hh, Or.inl ⟨es, hRec ha hr, hat, hon,
-      (fun hheld => by rw [hdone] at hheld; cases hheld),
-      (fun _ hup => by rw [hdone] at hup; cases hup)⟩⟩
-  · exact ⟨a, s', ha, hh, Or.inr ⟨ha', howes, hctrl, es, hRec ha hr, hat, hon⟩⟩
 
 /-- The strictly minimal 7 matched-connection / ICMP / unicast-decode-error `ArriveOblPlus`
 leaves remaining after `TcpLayerTopRowsInvPlusArrive` discharges `ProbeDue`, group decoded,
@@ -1678,73 +1600,120 @@ theorem arriveOblPlus_of_matched_leaves
         (leaves.openData now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
         (leaves.closing now proto dg src dst net bytes d · · · H addresses network datagram decode unicast)
 
-/-- Records preservation restricted strictly to the 7 matched-connection / ICMP /
-unicast-decode-error leaves (zero assumption on `ProbeDue`, group decoded/decode-error,
-ignored SYN, closed port, or `LISTEN` non-SYN/RST/ACK/zero-MSS arrivals). -/
+/-- The matched-connection and ICMP arrivals still open: for each, the arrival's obligation
+over the carried relation (`ArriveOblPlus`) for that step, with the step's plain obligation
+(`ArriveObl`, from the Phase-1/2/3 producers) available. Each field has the type of its
+`ArriveMatchedLeaves` field plus that `ArriveObl` premise, so its producer reads the records of
+the state the step itself reaches. -/
 structure ArriveMatchedRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  icmp : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {p : U8} {e : fictionet_interface_datagrams.Errored (Slice U8)} {a},
+  icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
     TcpTopInvPlus mem laws config key s l h →
-    (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  discardedUnicast : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decErr : fictionet_proto_tcp.segment.DecodeError} {a},
+    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e))
+  listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
     TcpTopInvPlus mem laws config key s l h →
-    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr) →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  listenSynUsable : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {slot : Usize} {row : conn.Conn Bf Rn} {a},
-    TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .Listen →
     (Flags.ofNat decoded.fields.flags.val).rst = false →
     (Flags.ofNat decoded.fields.flags.val).ack = false →
     (Flags.ofNat decoded.fields.flags.val).syn = true →
     ListenSynMssUsable row decoded →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  synSent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {slot : Usize} {row : conn.Conn Bf Rn} {a},
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+  synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
     TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  synReceived : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {slot : Usize} {row : conn.Conn Bf Rn} {a},
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+  synReceived : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
     TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  openData : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {slot : Usize} {row : conn.Conn Bf Rn} {a},
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+  openData : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
     TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsOpenDataState row.state →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
-  closing : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {slot : Usize} {row : conn.Conn Bf Rn} {a},
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+  closing : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
     TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → IsClosingState row.state →
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (a, s') →
-    TcpTopRel mem laws config key s' (l ++ es) h' →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h'
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
 
-/-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers and
-`ArriveMatchedRecords`. -/
+/-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
+unicast decode-error arrival and `ArriveMatchedRecords`. -/
 theorem arriveMatchedLeaves_of_producers
     (phase1Plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -1770,26 +1739,29 @@ theorem arriveMatchedLeaves_of_producers
           (closeInputsPlus now b H h3)
       · exact phase1Plus now b H ⟨h2, h3⟩
   exact
-    { icmp := fun now p e H =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H) (fun ha hr => matchedRec.icmp H ha hr)
-      discardedUnicast := fun now proto dg _ _ _ _ _ _ _ _ H _ hdec _ _ _ _ _ _ =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.discardedUnicast H hdec ha hr)
-      listenSynUsable := fun now proto dg _ _ _ _ _ _ _ _ H _ _ _ _ _ _ _ _ hslot hst hrst hack hsyn hms =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.listenSynUsable H hslot hst hrst hack hsyn hms ha hr)
-      synSent := fun now proto dg _ _ _ _ _ _ _ _ H _ _ _ _ _ _ _ _ hslot hst =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.synSent H hslot hst ha hr)
-      synReceived := fun now proto dg _ _ _ _ _ _ _ _ H _ _ _ _ _ _ _ _ hslot hst =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.synReceived H hslot hst ha hr)
-      openData := fun now proto dg _ _ _ _ _ _ _ _ H _ _ _ _ _ _ _ _ hslot hst =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.openData H hslot hst ha hr)
-      closing := fun now proto dg _ _ _ _ _ _ _ _ H _ _ _ _ _ _ _ _ hslot hst =>
-        arriveOblPlus_of_arriveObl (hOblAll now _ H)
-          (fun ha hr => matchedRec.closing H hslot hst ha hr) }
+    { icmp := fun now p e H => matchedRec.icmp now p e H (hOblAll now _ H)
+      discardedUnicast :=
+        TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus
+      listenSynUsable := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
+          hslot hst hrst hack hsyn hms =>
+        matchedRec.listenSynUsable now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
+          a7 a8 hslot hst hrst hack hsyn hms (hOblAll now _ H)
+      synSent := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
+          hslot hst =>
+        matchedRec.synSent now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
+          a7 a8 hslot hst (hOblAll now _ H)
+      synReceived := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
+          hslot hst =>
+        matchedRec.synReceived now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
+          a7 a8 hslot hst (hOblAll now _ H)
+      openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
+          hslot hst =>
+        matchedRec.openData now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
+          a7 a8 hslot hst (hOblAll now _ H)
+      closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
+          hslot hst =>
+        matchedRec.closing now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
+          a7 a8 hslot hst (hOblAll now _ H) }
 
 /-- Direct `MeetsRfc` composition over `WithHostLinkMtuZero (TcpTopInvPlus ...)` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlusHz` — requiring **ZERO `RecordsPreserved`**! -/
@@ -1899,8 +1871,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
   `timerTickDeferredReceipt`, `timerIdleRestart`, `timerOfferRowResidual`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
 - **Carrier:** all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
-  deleted, leaving only `ArriveMatchedRecords` (7 matched-connection / ICMP / unicast-decode-error
-  leaves). -/
+  and the unicast decode-error arrival deleted, leaving only `ArriveMatchedRecords` (6
+  matched-connection / ICMP leaves, each an `ArriveOblPlus` producer for its own step). -/
 theorem tcp_meets_rfc_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -1943,38 +1915,12 @@ theorem tcp_meets_rfc_discharged
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
-    -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
-    (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now b)
+    -- Phase 2 (due arrivals composed from the timer and quiet-step inputs):
     (dataQuietLeaf : DataQuietGoLeafResidual)
     -- Phase 3 (`twRowFacts`, `peerFinDue`, & `LAST-ACK` `deferredControl` deleted;
     -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`):
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : PeerFinGoLeafResidual)
-    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) (b : Bl),
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem ⟨hBuf, hRuns, hRows, hOwed⟩
-          config key s l b i row hasFin →
-        row.state = .Closing →
-        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (effNow s now) →
-        TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     -- Phase 4 (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`, `timerRowUnsentCond`,
     -- & `timerHeldFuture` deleted):
     (tickResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -2020,9 +1966,9 @@ theorem tcp_meets_rfc_discharged
       row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max = row.send.iss → row.retrans.first_handoff = .None)
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    -- Carrier preservation restricted strictly to the 7 matched-connection / ICMP /
-    -- unicast-decode-error `arrive` leaves (all 12 non-`arrive` and all non-matched `arrive`
-    -- transitions discharged unconditionally):
+    -- The 6 matched-connection / ICMP `arrive` leaves, each an `ArriveOblPlus` producer for its
+    -- own step given that step's plain `ArriveObl` (all 12 non-`arrive`, all non-matched
+    -- `arrive` and the unicast decode-error transitions discharged unconditionally):
     (matchedArriveRecords : ArriveMatchedRecords mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
     ∃ Rel,
       Rel s₀ [] [] ∧
@@ -2111,14 +2057,20 @@ theorem tcp_meets_rfc_discharged
         hprepTotalPlus unheld heldExpiry)
       noUnansweredEce synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
-    dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
+    dataArrive_plus_of_due_and_leaf
+      (TcpLayerTopDataArriveDuePlus.dataDue_plus_of_residuals (laws := laws) (config := config)
+        (key := key) hprepTotalPlus htickCore
+        (by
+          intro _ _ _ _ rel reads rows nb due _ _ _ slot last
+          exact deferredOrigin rel reads rows nb due slot last)
+        hNoUnansClk (dataQuietGoPlusStep_of_leaf dataQuietLeaf)) dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
     closeInputs_plus_of_duePlus hprepTotalPlus closeGoInputs peerFinLeaf
       htickCore noUnansweredEce (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
-      closingDueDeferredControl peerFinDeferredControl
+      deferredOrigin
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
     (arriveMatchedLeaves_of_producers hPhase1 hPhase2 hPhase3 matchedArriveRecords)
@@ -2139,8 +2091,6 @@ end CanonicalTopTheorem
 #print axioms phaseFourTimersPlusHz_of_minimal
 #print axioms tickDeferredPlusReceipt_of_prepare
 #print axioms closeInputs_plus_of_duePlus
-#print axioms arrive_returns_done
-#print axioms arriveOblPlus_of_arriveObl
 #print axioms arriveOblPlus_of_matched_leaves
 #print axioms arriveMatchedLeaves_of_producers
 #print axioms tcp_meets_rfc_plus_of_matched_arrive_leaves
