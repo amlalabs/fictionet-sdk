@@ -58,7 +58,7 @@ theorem ecnMayMark_snoc_crossing (p : List Event) (x : Rx) (hne : x.d.action ≠
   cases hf2 : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
   | none =>
     rw [hf2] at ht
-    cases (txs p).find? (·.seg.isInitialSyn) <;> cases ht
+    cases hf1 : (txs p).find? (·.seg.isInitialSyn) <;> simp [hf1] at ht
   | some theirs =>
     have hmem : theirs.seg ∈ peerSyns p := by
       simp [peerSyns, hf2]
