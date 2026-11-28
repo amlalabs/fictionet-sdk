@@ -894,7 +894,34 @@ theorem timer_row_unsent_plus_of_minimal
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
-        · exact hci.row_now_le j r0 hs_old }
+        · exact hci.row_now_le j r0 hs_old
+      row_ecn_hold_clock := fun j r0 hs0 => by
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          intro _ live held far
+          have liveBefore : row.state ≠ .TimeWait := by
+            intro tw
+            change row.incarnation.state = .TimeWait at tw
+            rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
+            · exact live (same.trans tw)
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+          have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
+          obtain ⟨_, _, timer, _, _⟩ := TcpLayerTopTimersBurstSent.sent_retransmit_timer
+            _ _ _ _ s'.clock row after s'.built ready0.rto_ge hsent
+          rcases timer with retained | allocated
+          · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
+              (retained.symm.trans far)
+          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change after.timers.retransmit.val =
+              min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
+            change after.timers.retransmit = seq.FAR at far
+            rw [far] at allocated
+            apply TcpLayerTopInv.rto_clock_near_max cap
+            omega
+        · exact hci.row_ecn_hold_clock j r0 previous }
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ [ev]) :=
