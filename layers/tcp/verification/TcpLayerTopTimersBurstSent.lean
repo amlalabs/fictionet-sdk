@@ -1788,19 +1788,22 @@ private theorem resent_cursor_fields {B E : Type}
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
     c'.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
     c'.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
-    c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent := by
+    c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+    c'.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+    c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+    c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
   unfold output.Conn.resent at h
   split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
+    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩)
+      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
 
 /-- `Conn::arm_idle` keeps the congestion state. -/
 private theorem arm_idle_congestion {B E : Type}
@@ -2789,13 +2792,17 @@ private theorem sent_resent_facts {B E : Type}
     SendResendFrame c self1 built.plan ∧
     (self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
       self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
-      self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent) := by
+      self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+      self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+      self1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+      self1.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end) := by
   cases b0 with
   | true =>
     have no := hb0_iff.1 rfl
     simp only [↓reduceIte] at hs1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_⟩, rfl, rfl, rfl⟩
+    refine ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans no, Or.inr ⟨?_, ?_, ?_⟩, rfl, rfl, rfl, rfl,
+      rfl, rfl⟩
     · exact fun _ => hr0_eq.trans no
     · intro first
       rw [no] at first
@@ -2821,7 +2828,7 @@ private theorem sent_resent_facts {B E : Type}
         · obtain rfl := ok_inj result
           exact Or.inl ⟨rfl, resend_waits_ack iR iM eR eM c built.plan guard⟩
     rcases branch with ⟨rfl, owed, ack⟩ | resent
-    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack⟩, rfl, rfl, rfl⟩
+    · exact ⟨rfl, rfl, id, Or.inl ⟨rfl, rfl, owed, ack⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨shape, frame⟩ := resent_frame iR iM eR eM c self2 built.plan pending resent
       exact ⟨rfl, shape, fun no => (pending no).elim, frame,
         resent_cursor_fields iR iM eR eM _ _ _ _ _ resent⟩
@@ -3439,7 +3446,10 @@ private theorem sent_walk_prefix {B E : Type}
     (_hs1_resend : SendResendFrame c self1 built.plan)
     (_hs1_cur : self1.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
       self1.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
-      self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent)
+      self1.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+      self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+      self1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+      self1.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end)
     (_hidle_iff : idle = true ↔ c.incarnation.idle = .On)
     (_hs2_ka : self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
       (c.incarnation.keep_alive_owed = .Owed ∧ self2.incarnation.keep_alive_owed = .No))
@@ -3474,7 +3484,8 @@ private theorem sent_walk_prefix {B E : Type}
     (_hs5_ack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
       self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR)
     (_hs5_ack_f : (built.plan.flags &&& arrive.ACK) = 0#u8 →
-      self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack)
+      self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack ∧
+        self5.incarnation.recv = c.incarnation.recv)
     (_tupleRun : sentTupStep iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 = ok tup)
     (_remainder : sentAfterTuple iR iM eR eM (tupToConn tup) built.plan
       (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) c.incarnation.send.max end1 now idle
@@ -3551,7 +3562,8 @@ private theorem sent_walk_prefix {B E : Type}
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 },
         incarnation.recv := self5.incarnation.recv } ∧
       ((built.plan.flags &&& arrive.ACK) ≠ 0#u8 → self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR) ∧
-      ((built.plan.flags &&& arrive.ACK) = 0#u8 → self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack) := by
+      ((built.plan.flags &&& arrive.ACK) = 0#u8 → self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack ∧
+        self5.incarnation.recv = c.incarnation.recv) := by
     by_cases hack : (built.plan.flags &&& arrive.ACK) != 0#u8
     · have hack_ne : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 := by simpa [bne_iff_ne] using hack
       simp only [hack, ↓reduceIte] at hs5
@@ -3582,7 +3594,8 @@ private theorem sent_walk_prefix {B E : Type}
       simp only [hack, ↓reduceIte] at hs5
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs5)
       exact ⟨by cases self4; rfl, fun hne => absurd hack_0 hne,
-        fun _ => ⟨by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
+        fun _ => ⟨by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq],
+          by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
   obtain ⟨hs5_eq, hs5_ack_t, hs5_ack_f⟩ := hs5_facts
   -- Step 6: big tuple block (`plan.text > 0` / `retransmit` arming) via standalone `sent_tup_facts`!
   obtain ⟨tup, htup, h⟩ := bind_ok_inv h
@@ -3996,7 +4009,7 @@ private theorem sent_walk {B E : Type}
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     have count5 : self5.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent := by
       rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq]
-      exact hs1_cur.2.2
+      exact hs1_cur.2.2.1
     have initial5 := scIW_count_congr self5 c built.plan c.incarnation.send.max end1 count5
     rw [mask5, count5, initial5] at tupleCount
     exact tupleCount.trans (iw_count_cold_guard c.incarnation.cold_mask
@@ -4079,7 +4092,7 @@ private theorem sent_walk {B E : Type}
       hnext_lt hmax_lt hiss_next hnext_max hidle hpf htail_eq f_pa f_cm
       (f_tw.trans s5_tw) (f_reo.trans s5_reo) finalFar (by rw [f_st, s5_st]; exact hs3_st) f_ret f_id
       (fun hne => ⟨f_ao.trans (hs5_ack_t hne).1, f_ack.trans (hs5_ack_t hne).2⟩)
-      (fun h0 => ⟨f_ao.trans (hs5_ack_f h0).1, f_ack.trans (hs5_ack_f h0).2⟩)
+      (fun h0 => ⟨f_ao.trans (hs5_ack_f h0).1, f_ack.trans (hs5_ack_f h0).2.1⟩)
       (f_rst.trans s5_rst) (f_isn.trans s5_isn) (by rw [f_snd, s5_iss])
       (by rw [f_snd, s5_max]) (by rw [f_snd, s5_nxt]) hmax1_v hnext1_v hend1_v
       (by unfold SendResendFrame at hs1_resend ⊢
@@ -4466,6 +4479,322 @@ theorem sent_cursor_timeout {B E : Type}
   rw [cur.resent_end, ite_eq_left active]
   simp only [timeout]
 
+/-! ### A SYN-only send: the row fields a SYN-SENT row's reads name -/
+
+/-- `Conn::sent_cold` on a SYN without text keeps the timers, the receive side, the
+zero-window probe clock (`sent_zwp` returns a SYN's row unchanged), the ECN echo and
+timer hold (no CWR clear without text), the timestamp byte count and its clock (they
+move only with text), and, with no previous loss end, that end. -/
+private theorem sent_cold_syn_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (pl : output.Plan) (pm endSeq now : U64)
+    (syn : (pl.flags &&& arrive.SYN) ≠ 0#u8) (noText : pl.text = 0#u64)
+    (noLoss : c.incarnation.send_cold.prev_loss_end = 0#u64)
+    (h : output.Conn.sent_cold iR iM eR eM c pl pm endSeq now = ok c') :
+    c'.incarnation.timers = c.incarnation.timers ∧
+    c'.incarnation.recv = c.incarnation.recv ∧
+    c'.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∧
+    c'.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed ∧
+    c'.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold ∧
+    c'.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+    c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+    c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
+  have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
+  have tail : ∀ sc : conn.SendCold,
+      TcpLayerTopTimersEmitSent.sentColdTail iR iM eR eM
+        { c with incarnation.send_cold := sc } pl pm endSeq now = ok c' →
+      sc.ts_bytes = c.incarnation.send_cold.ts_bytes →
+      sc.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at →
+      sc.prev_loss_end = c.incarnation.send_cold.prev_loss_end →
+      c'.incarnation.timers = c.incarnation.timers ∧
+      c'.incarnation.recv = c.incarnation.recv ∧
+      c'.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∧
+      c'.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed ∧
+      c'.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold ∧
+      c'.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+      c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+      c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
+    intro sc run hts hat hple
+    unfold TcpLayerTopTimersEmitSent.sentColdTail at run
+    obtain ⟨self1, hs1, run⟩ := bind_ok_inv run
+    have hs1_eq : self1 = { c with incarnation.send_cold := sc } := by
+      split at hs1
+      · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at hs1
+        exact (ok_inj hs1).symm.trans (by simp only [ne_eq, syn, not_false_eq_true, ↓reduceIte])
+      · exact (ok_inj hs1).symm
+    obtain ⟨⟨e, b⟩, _, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    simp only [lift, bind_ok] at run
+    obtain ⟨self2, hs2, run⟩ := bind_ok_inv run
+    have hs2_eq : self2 = { self1 with incarnation.agreed := { self1.incarnation.agreed with ecn := e } } := by
+      split at hs2
+      · rename_i cond
+        exfalso
+        simp [noText, noMore] at cond
+      · exact (ok_inj hs2).symm
+    have keep2 : self2.incarnation.timers = c.incarnation.timers ∧
+        self2.incarnation.recv = c.incarnation.recv ∧
+        self2.incarnation.retrans = c.incarnation.retrans ∧
+        self2.incarnation.ecn = c.incarnation.ecn ∧
+        self2.incarnation.send_cold = sc := by
+      subst hs2_eq
+      subst hs1_eq
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨⟨r, b1⟩, _, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨timed, timedRun, timedFrame, _⟩ := TcpLayerTopTimersEmitSent.timer_resent_end_spec
+      self2.incarnation.send_cold self2.incarnation.send.una pl.seq pm endSeq
+      self2.incarnation.send.window (pl.flags &&& arrive.SYN) b1
+    rw [timedRun, bind_ok] at run
+    have t1 : timed.ts_bytes = self2.incarnation.send_cold.ts_bytes :=
+      (congrArg conn.SendCold.ts_bytes timedFrame).trans rfl
+    have t2 : timed.ts_bytes_at = self2.incarnation.send_cold.ts_bytes_at :=
+      (congrArg conn.SendCold.ts_bytes_at timedFrame).trans rfl
+    have t3 : timed.prev_loss_end = self2.incarnation.send_cold.prev_loss_end :=
+      (congrArg conn.SendCold.prev_loss_end timedFrame).trans rfl
+    have sc2 := keep2.2.2.2.2
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨sc1, hsc1, run⟩ := bind_ok_inv run
+    have hsc1_f : sc1.ts_bytes = timed.ts_bytes ∧ sc1.ts_bytes_at = timed.ts_bytes_at ∧
+        sc1.prev_loss_end = timed.prev_loss_end := by
+      split at hsc1 <;> (obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl⟩)
+    have ts1 : sc1.ts_bytes = c.incarnation.send_cold.ts_bytes := by
+      rw [hsc1_f.1, t1, sc2, hts]
+    have at1 : sc1.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at := by
+      rw [hsc1_f.2.1, t2, sc2, hat]
+    have loss1 : sc1.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
+      rw [hsc1_f.2.2, t3, sc2, hple]
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨i4, hi4, run⟩ := bind_ok_inv run
+    have hi4_eq : i4 = sc1.prev_loss_end := by
+      split at hi4
+      · rename_i cond
+        exfalso
+        have zero : sc1.prev_loss_end = 0#u64 := loss1.trans noLoss
+        simp [zero] at cond
+      · exact (ok_inj hi4).symm
+    obtain ⟨⟨st, b4⟩, _, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    split at run
+    · rename_i cond
+      exfalso
+      simp [noText, noMore] at cond
+    · obtain rfl := ok_inj run
+      exact ⟨keep2.1, keep2.2.1, congrArg conn.RetransLimits.probe_since keep2.2.2.1,
+        congrArg conn.EcnState.ece_owed keep2.2.2.2.1, congrArg conn.EcnState.timer_hold keep2.2.2.2.1,
+        ts1, at1, hi4_eq.trans loss1⟩
+  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at h
+  split at h
+  · split at h
+    · obtain rfl := ok_inj h
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact tail _ h rfl rfl rfl
+  · exact tail _ h rfl rfl rfl
+
+/-- The text and retransmit step of a send without text keeps the delayed-ACK timer, the
+receive side, the cold send fields, the ECN state and the zero-window probe clock. -/
+private theorem sent_tup_noText_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) (timerChanged : Bool)
+    (tuple : SentTup B E) (noText : plan.text = 0#u64)
+    (run : sentTupStep iR iM eR eM row plan endSeq prevMax now timerChanged = ok tuple) :
+    (tupToConn tuple).incarnation.timers.ack = row.incarnation.timers.ack ∧
+      (tupToConn tuple).incarnation.recv = row.incarnation.recv ∧
+      (tupToConn tuple).incarnation.send_cold = row.incarnation.send_cold ∧
+      (tupToConn tuple).incarnation.ecn = row.incarnation.ecn ∧
+      (tupToConn tuple).incarnation.retrans.probe_since = row.incarnation.retrans.probe_since := by
+  unfold sentTupStep at run
+  have noMore : ¬ (0#u64 : U64) > 0#u64 := by decide
+  simp only [noText, noMore, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte] at run
+  split at run
+  · rename_i armRun
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    simp only [bind_ok, uncurry_apply_pair, armRun, ↓reduceIte, decide_false,
+      Bool.false_or, Bool.false_eq_true, lift] at run
+    obtain ⟨⟨deadline, retrans, ecn, changed⟩, selected, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain rfl := ok_inj run
+    cases marker : row.retrans.first_handoff
+    all_goals
+      simp only [marker, bind_ok, uncurry_apply_pair, decide_false,
+        Bool.false_or, Bool.false_eq_true, ↓reduceIte, lift] at selected
+      repeat' (split at selected <;> simp only [bind_ok, uncurry_apply_pair] at selected)
+      all_goals
+        have eqR := (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).1
+        have eqE := (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (ok_inj selected)).2).2).1
+        rw [← eqR, ← eqE]
+        exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · obtain rfl := ok_inj run
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The send tail after the text step, on a SYN without text from a row with no previous
+loss end: the cold send (`sent_cold_syn_fields`), the persist deadline, the idle
+deadlines, the timer settle and the queue flags keep the delayed-ACK timer, the receive
+side, the probe clock, the ECN echo and timer hold, the timestamp byte count and its
+clock, and the previous loss end. -/
+private theorem sent_after_tuple_syn_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (before sent : conn.Conn B E) (plan : output.Plan) (synFin : U8)
+    (prevMax endSeq now : U64) (idle timerChanged : Bool)
+    (syn : (plan.flags &&& arrive.SYN) ≠ 0#u8) (noText : plan.text = 0#u64)
+    (noLoss : before.incarnation.send_cold.prev_loss_end = 0#u64)
+    (remainder : sentAfterTuple iR iM eR eM before plan synFin prevMax endSeq now idle timerChanged = ok sent) :
+    sent.incarnation.timers.ack = before.incarnation.timers.ack ∧
+    sent.incarnation.recv = before.incarnation.recv ∧
+    sent.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∧
+    sent.incarnation.ecn.ece_owed = before.incarnation.ecn.ece_owed ∧
+    sent.incarnation.ecn.timer_hold = before.incarnation.ecn.timer_hold ∧
+    sent.incarnation.send_cold.ts_bytes = before.incarnation.send_cold.ts_bytes ∧
+    sent.incarnation.send_cold.ts_bytes_at = before.incarnation.send_cold.ts_bytes_at ∧
+    sent.incarnation.send_cold.prev_loss_end = before.incarnation.send_cold.prev_loss_end := by
+  unfold sentAfterTuple at remainder
+  obtain ⟨cold, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : cold.incarnation.timers = before.incarnation.timers ∧
+      cold.incarnation.recv = before.incarnation.recv ∧
+      cold.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∧
+      cold.incarnation.ecn.ece_owed = before.incarnation.ecn.ece_owed ∧
+      cold.incarnation.ecn.timer_hold = before.incarnation.ecn.timer_hold ∧
+      cold.incarnation.send_cold.ts_bytes = before.incarnation.send_cold.ts_bytes ∧
+      cold.incarnation.send_cold.ts_bytes_at = before.incarnation.send_cold.ts_bytes_at ∧
+      cold.incarnation.send_cold.prev_loss_end = before.incarnation.send_cold.prev_loss_end := by
+    have noChange (kept : ok before = ok cold) :
+        cold.incarnation.timers = before.incarnation.timers ∧
+        cold.incarnation.recv = before.incarnation.recv ∧
+        cold.incarnation.retrans.probe_since = before.incarnation.retrans.probe_since ∧
+        cold.incarnation.ecn.ece_owed = before.incarnation.ecn.ece_owed ∧
+        cold.incarnation.ecn.timer_hold = before.incarnation.ecn.timer_hold ∧
+        cold.incarnation.send_cold.ts_bytes = before.incarnation.send_cold.ts_bytes ∧
+        cold.incarnation.send_cold.ts_bytes_at = before.incarnation.send_cold.ts_bytes_at ∧
+        cold.incarnation.send_cold.prev_loss_end = before.incarnation.send_cold.prev_loss_end := by
+      obtain rfl := ok_inj kept
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [noText, ↓reduceIte] at coldRun
+    split at coldRun
+    · split at coldRun
+      · exact sent_cold_syn_fields iR iM eR eM before cold plan prevMax endSeq now syn noText
+          noLoss coldRun
+      · exact noChange coldRun
+    · exact noChange coldRun
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { cold with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) = ok self6 := idleRun
+  have idleKept : self6.incarnation.timers.ack = cold.incarnation.timers.ack ∧
+      self6.incarnation.recv = cold.incarnation.recv ∧
+      self6.incarnation.retrans = cold.incarnation.retrans ∧
+      self6.incarnation.ecn = cold.incarnation.ecn ∧
+      self6.incarnation.send_cold = cold.incarnation.send_cold := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have s76 : self7.incarnation.recv = self6.incarnation.recv ∧
+      self7.incarnation.retrans = self6.incarnation.retrans ∧
+      self7.incarnation.ecn = self6.incarnation.ecn ∧
+      self7.incarnation.send_cold = self6.incarnation.send_cold :=
+    ⟨(congrArg (fun x : conn.Conn B E => x.incarnation.recv) tailShape.2.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.retrans) tailShape.2.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.ecn) tailShape.2.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.send_cold) tailShape.2.1).trans rfl⟩
+  have s7 : sent.incarnation.timers.ack = self7.incarnation.timers.ack ∧
+      sent.incarnation.recv = self7.incarnation.recv ∧
+      sent.incarnation.retrans = self7.incarnation.retrans ∧
+      sent.incarnation.ecn = self7.incarnation.ecn ∧
+      sent.incarnation.send_cold = self7.incarnation.send_cold :=
+    ⟨(congrArg (fun x : conn.Conn B E => x.incarnation.timers.ack) tailShape.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.recv) tailShape.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.retrans) tailShape.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.ecn) tailShape.1).trans rfl,
+      (congrArg (fun x : conn.Conn B E => x.incarnation.send_cold) tailShape.1).trans rfl⟩
+  have ecn6 : sent.incarnation.ecn = cold.incarnation.ecn :=
+    s7.2.2.2.1.trans (s76.2.2.1.trans idleKept.2.2.2.1)
+  have cold6 : sent.incarnation.send_cold = cold.incarnation.send_cold :=
+    s7.2.2.2.2.trans (s76.2.2.2.trans idleKept.2.2.2.2)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact s7.1.trans (tailShape.2.2.2.2.2.trans (idleKept.1.trans
+      (congrArg conn.Timers.ack coldKept.1)))
+  · exact s7.2.1.trans (s76.1.trans (idleKept.2.1.trans coldKept.2.1))
+  · exact (congrArg conn.RetransLimits.probe_since
+      (s7.2.2.1.trans (s76.2.1.trans idleKept.2.2.1))).trans coldKept.2.2.1
+  · exact (congrArg conn.EcnState.ece_owed ecn6).trans coldKept.2.2.2.1
+  · exact (congrArg conn.EcnState.timer_hold ecn6).trans coldKept.2.2.2.2.1
+  · exact (congrArg conn.SendCold.ts_bytes cold6).trans coldKept.2.2.2.2.2.1
+  · exact (congrArg conn.SendCold.ts_bytes_at cold6).trans coldKept.2.2.2.2.2.2.1
+  · exact (congrArg conn.SendCold.prev_loss_end cold6).trans coldKept.2.2.2.2.2.2.2
+
+/-- **A SYN-only send** (`layers/tcp/src/output.rs`, `Conn::sent`). On a plan with a SYN,
+no ACK and no text, from a row with no previous loss end, `output.Conn.sent` keeps the
+delayed-ACK timer, the unacknowledged count, RCV.WND's edge, the timestamp byte count
+and its clock, the previous loss end, the ECN echo and timer hold, and the zero-window
+probe clock: only an ACK-carrying send clears the delayed ACK and the unacknowledged
+count and offers a window, only text moves the timestamp bytes, the loss end moves only
+from a nonzero one, the ECN state moves only with text, and `sent_zwp` returns a SYN's
+row unchanged. -/
+theorem sent_synOnly_fields {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (syn : (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
+    (noAck : (built.plan.flags &&& arrive.ACK) = 0#u8)
+    (noText : built.plan.text = 0#u64)
+    (noLoss : c.incarnation.send_cold.prev_loss_end = 0#u64)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1) :
+    c1.incarnation.timers.ack = c.incarnation.timers.ack ∧
+    c1.incarnation.recv.unacknowledged = c.incarnation.recv.unacknowledged ∧
+    c1.incarnation.recv.edge = c.incarnation.recv.edge ∧
+    c1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+    c1.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+    c1.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end ∧
+    c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed ∧
+    c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold ∧
+    c1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since := by
+  apply sent_walk_prefix iR iM eR eM now c c1 built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields
+    _newState _reopen _established _finState _end _occupied _next _max _acked unacked tupleRun remainder
+  obtain ⟨_, ack5, recv5⟩ := unacked noAck
+  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+    rw [shape5, shape4, shape3, shape2]
+  have ecn5 : self5.incarnation.ecn = c.incarnation.ecn := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have retrans5 : self5.incarnation.retrans = c.incarnation.retrans := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  obtain ⟨tAck, tRecv, tCold, tEcn, tProbe⟩ := sent_tup_noText_fields iR iM eR eM self5 built.plan
+    end1 c.incarnation.send.max now tc1 tuple noText tupleRun
+  have tupCold := tCold.trans cold5
+  have loss0 : (tupToConn tuple).incarnation.send_cold.prev_loss_end = 0#u64 :=
+    (congrArg conn.SendCold.prev_loss_end tupCold).trans (cursor.2.2.2.2.2.trans noLoss)
+  obtain ⟨fAck, fRecv, fProbe, fEce, fHold, fTs, fAt, fLoss⟩ := sent_after_tuple_syn_fields iR iM eR eM
+    (tupToConn tuple) c1 built.plan _ _ _ _ _ _ syn noText loss0 remainder
+  have recvAll := fRecv.trans (tRecv.trans recv5)
+  have ecnAll := tEcn.trans ecn5
+  exact ⟨fAck.trans (tAck.trans ack5),
+    congrArg conn.Receiving.unacknowledged recvAll,
+    congrArg conn.Receiving.edge recvAll,
+    fTs.trans ((congrArg conn.SendCold.ts_bytes tupCold).trans cursor.2.2.2.1),
+    fAt.trans ((congrArg conn.SendCold.ts_bytes_at tupCold).trans cursor.2.2.2.2.1),
+    fLoss.trans ((congrArg conn.SendCold.prev_loss_end tupCold).trans cursor.2.2.2.2.2),
+    fEce.trans (congrArg conn.EcnState.ece_owed ecnAll),
+    fHold.trans (congrArg conn.EcnState.timer_hold ecnAll),
+    fProbe.trans (tProbe.trans (congrArg conn.RetransLimits.probe_since retrans5))⟩
+
 #print axioms plan_gives_facts
 #print axioms plan_gives_cursor
 #print axioms sent_burst_lt
@@ -4475,5 +4804,6 @@ theorem sent_cursor_timeout {B E : Type}
 #print axioms sent_retransmit_timer
 #print axioms sent_retransmit_armed
 #print axioms sent_cursor_timeout
+#print axioms sent_synOnly_fields
 
 end TcpLayerTopTimersBurstSent
