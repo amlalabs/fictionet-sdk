@@ -1578,6 +1578,7 @@ impl<M: Memory> Tcp<M> {
                     conn.sent(&self.built, now);
                     // A refused SEND advances TCP state without resending its bytes.
                     conn.incarnation.send_cold.timer_resent_end = timer_resent_end;
+                    conn.refused_after_sent();
                 }
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };
