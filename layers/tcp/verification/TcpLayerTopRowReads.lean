@@ -86,6 +86,11 @@ that `RowMatchesInc` does not carry:
 * a FIN-WAIT-1 row whose SYN is unacknowledged keeps the four congestion facts
   of SYN-RECEIVED and the one-SMSS window after a lost SYN (`fw1_syn_cong`,
   `Fw1SynCong`).
+* a CLOSE-WAIT row has taken the peer's FIN and a FIN-WAIT-1 row has not
+  (`recv_fin_state`, `RecvFinState`): `arrive_fin` (arrive.rs) is the only
+  `recv.fin := true`; it moves SYN-RECEIVED and ESTABLISHED to CLOSE-WAIT and
+  FIN-WAIT-1 to CLOSING or TIME-WAIT in the same call, and FIN-WAIT-1 is
+  entered only from ESTABLISHED and SYN-RECEIVED, which have not taken it.
 * outside an ECN timer hold, a four-tuple row with data outstanding
   (SND.UNA < SND.MAX) has its retransmission timer armed, or a clock so late
   that arming it saturates at FAR (`rto_armed`, `RtoArmed`): FAR is written to
@@ -392,6 +397,12 @@ def RtoArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val
 
+/-- CLOSE-WAIT is entered only by taking the peer's FIN (`arrive_fin`, which sets
+`recv.fin` in the same call), and FIN-WAIT-1 leaves on the peer's FIN (RFC 9293
+section 3.10.7.4, eighth check). -/
+abbrev RecvFinState {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  (row.state = .CloseWait → row.recv.fin = true) ∧ (row.state = .FinWait1 → row.recv.fin = false)
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -433,6 +444,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   rto_armed : RtoArmed row
   syn_recv_lost : SynRecvLost row inc
   fw1_syn_cong : Fw1SynCong row inc
+  recv_fin_state : RecvFinState row
 
 section
 variable {Bf Rn : Type}
@@ -475,6 +487,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   rto_armed four := absurd four h
   syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   fw1_syn_cong st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
+    fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -1134,6 +1148,29 @@ theorem synLost_single (x : Rx) : synLost [.received x] = false := by
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isSynAck).length)) = false
   simp only [List.filter_nil, List.filter_cons, List.length_nil]
   split <;> split <;> simp
+
+/-! ## `recv_fin_state` -/
+
+/-- A row neither in CLOSE-WAIT nor in FIN-WAIT-1. -/
+theorem recvFinState_of_state {row : conn.Conn Bf Rn} (cw : row.state ≠ .CloseWait)
+    (fw1 : row.state ≠ .FinWait1) : RecvFinState row :=
+  ⟨fun st => absurd st cw, fun st => absurd st fw1⟩
+
+/-- A step that keeps the state and `recv.fin`. -/
+theorem recvFinState_of_same {row row' : conn.Conn Bf Rn} (old : RecvFinState row)
+    (state : row'.state = row.state) (fin : row'.recv.fin = row.recv.fin) :
+    RecvFinState row' :=
+  ⟨fun st => fin.trans (old.1 (state ▸ st)), fun st => fin.trans (old.2 (state ▸ st))⟩
+
+/-- A row that took the peer's FIN, outside FIN-WAIT-1. -/
+theorem recvFinState_of_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = true)
+    (fw1 : row.state ≠ .FinWait1) : RecvFinState row :=
+  ⟨fun _ => fin, fun st => absurd st fw1⟩
+
+/-- A row that has not taken the peer's FIN, outside CLOSE-WAIT. -/
+theorem recvFinState_of_not_fin {row : conn.Conn Bf Rn} (fin : row.recv.fin = false)
+    (cw : row.state ≠ .CloseWait) : RecvFinState row :=
+  ⟨fun st => absurd st cw, fun _ => fin⟩
 
 /-! ## `fw1_syn_cong` -/
 
@@ -2013,7 +2050,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
     (rtoArmed : RtoArmed row → RtoArmed row')
     (synRecvLost : SynRecvLost row inc → SynRecvLost row' inc')
-    (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc') :
+    (fw1SynCong : Fw1SynCong row inc → Fw1SynCong row' inc')
+    (recvFin : row'.recv.fin = row.recv.fin) :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -2046,12 +2084,14 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rto_armed := rtoArmed old.rto_armed
   syn_recv_lost := synRecvLost old.syn_recv_lost
   fw1_syn_cong := fw1SynCong old.fw1_syn_cong
+  recv_fin_state := recvFinState_of_same old.recv_fin_state state recvFin
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.recvFinState_of_same
 #print axioms TcpLayerTopRowReads.synAckAck_of_mono
 #print axioms TcpLayerTopRowReads.synAckAck_of_same
 #print axioms TcpLayerTopRowReads.synAckAck_of_owed

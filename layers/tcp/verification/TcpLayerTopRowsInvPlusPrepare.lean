@@ -3107,6 +3107,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hret)
         synack_head := TcpLayerTopRowReads.synackHead_of_log hrd0.synack_head hstate rfl rfl
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed hrd0.shift_off hstate hag
+        recv_fin_state :=
+          TcpLayerTopRowReads.recvFinState_of_same hrd0.recv_fin_state hstate (congrArg (·.fin) hrecv)
         closing_no_text :=
           TcpLayerTopRowReads.closingNoText_of_same hrd0.closing_no_text hstate
             (congrArg (·.una) hsend) (congrArg (·.iss) hsend) (congrArg (·.len) hbuf)
@@ -4719,6 +4721,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (congrArg (·.una) hmarked_send) (congrArg (·.iss) hmarked_send) (by rw [m_cong])
           (by rw [m_ag]) (by rw [m_cong]) (congrArg (·.prev_loss_end) m_sc) (by rw [m_cong])
           (congrArg (·.next) hmarked_send) (by rw [hproto']) (by rw [hproto']))
+        (congrArg (·.fin) m_recv)
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4773,6 +4776,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           TcpLayerTopRowSynUnacked.unseen_of_same (hRd_pre.syn_unseen ntw) rfl rfl rfl m_ps
         synack_head := hRd_pre.synack_head
         shift_off := hRd_pre.shift_off
+        recv_fin_state := hRd_pre.recv_fin_state
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
         seat_reads := TcpLayerTopRowReads.seatReads_of_armed hRec0.2.1.seat_reads hmarked_state
@@ -5511,6 +5515,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             (congrArg (·.una) g_send) (congrArg (·.iss) g_send) (by rw [g_cong])
             (by rw [g_ag]) (by rw [g_cong]) (congrArg (·.prev_loss_end) g_sc) (by rw [g_cong])
             (congrArg (·.next) g_send) (by rw [hinc'_proto]) (by rw [hinc'_proto]))
+          (congrArg (·.fin) g_recv)
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -6237,6 +6242,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
             by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero,
             Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩)
+        (kept .recvFin (by decide))
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7253,6 +7259,15 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         shift_off := fun f ns off => by
           rw [hSeatNowEq] at f ns off ⊢
           exact hrd0.shift_off f ns off
+        recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state
+          (fun hcw => by
+            rw [hSeatNowEq] at hcw
+            change row.state = .CloseWait at hcw
+            rcases hState with h | h <;> rw [h] at hcw <;> cases hcw)
+          (fun hfw => by
+            rw [hSeatNowEq] at hfw
+            change row.state = .FinWait1 at hfw
+            rcases hState with h | h <;> rw [h] at hfw <;> cases hfw)
         closing_no_text := fun hcl => by
           rw [hSeatNowEq] at hcl
           change row.state = .Closing at hcl
@@ -7639,6 +7654,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         rw [hss] at hl
         rw [hm]
         exact Nat.le_trans hc (hl0 hl))
+      (by rw [hrest_eq])
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
     have ho : TcpLayerTopRowPath.rowOptions restarted = TcpLayerTopRowPath.rowOptions row := by

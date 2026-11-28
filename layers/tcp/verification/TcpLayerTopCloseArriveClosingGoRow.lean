@@ -57,7 +57,7 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true)
@@ -73,8 +73,8 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
-    (c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
-    c'.owes = true ∧
+    (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
+    (c.state ≠ .CloseWait → c'.owes = true) ∧
     -- RowsInv, at the slot
     ColdMaskSound c' ∧
     (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
@@ -117,10 +117,12 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c'.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
           minimum := 1000#u64, maximum := some 60000#u64 }) ∧
-    -- DueInv, at the slot
-    (TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c') ∧
+    -- DueInv, at the slot (in CLOSE-WAIT our FIN is not queued, so `owes` need not be raised:
+    -- the clauses that read it hold there by the caller's own argument)
+    (c.state ≠ .CloseWait →
+      TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c') ∧
     (c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c') ∧
-    (∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
+    (c.state ≠ .CloseWait → ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
       0 < c'.send_buffer.len.val →
       (c'.send.una = c'.send.next →
         RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
@@ -136,7 +138,7 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (c'.send.fin = conn.Fin.Queued →
       c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
       RowReadyOrDeferred c') ∧
-    (HasFourTuple c'.state →
+    (c.state ≠ .CloseWait → HasFourTuple c'.state →
       c'.state ≠ .SynSent →
       0 < c'.send_buffer.len.val →
       c'.send.una = c'.send.max →
@@ -148,7 +150,7 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     howes', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -179,7 +181,10 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       | _ => false) (fun h => ?_) (fun h => ?_)
     · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := hfa.1 h
       exact ⟨Or.inl hs, hrep, hfin⟩
-    · rcases hst with h' | h'
+    · rcases hst with h' | h' | h'
+      · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
+          (by rw [h']; intro h0; cases h0) (by rw [h']; intro h0; cases h0)
+        exact ⟨Or.inl hs, hrep, hfin⟩
       · obtain ⟨-, hs, -, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.1 h'
         exact ⟨Or.inr hs, hrep, hfin⟩
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
@@ -192,31 +197,38 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       c'.rtt_config = c2.rtt_config ∧ c'.recv = c2.recv ∧ c'.early = c2.early := by
     refine ⟨k_st, ?_⟩
     rw [hshape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hst' : c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait := by
+  have hst' : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait := by
     rw [k.1]; exact hst2
   have hnc' : c'.state ≠ .Closed := by
-    rcases hst' with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases hst' with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hncl : c.state ≠ .Closed := by
-    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hft' : HasFourTuple c'.state := by rcases hst' with h | h | h <;> rw [h] <;> trivial
-  -- Our FIN is queued or sent, so the tail raised `owes`.
-  have hfinc : c.send.fin ≠ .None :=
+    rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hft' : HasFourTuple c'.state := by rcases hst' with h | h | h | h <;> rw [h] <;> trivial
+  -- In CLOSING and LAST-ACK our FIN is queued or sent, so the tail raised `owes`.
+  have hfinc : c.state ≠ .CloseWait → c.send.fin ≠ .None := fun hne =>
     hmatch0.fin_in_closing (by
-      rcases hst with h | h
+      rcases hst with h | h | h
+      · exact absurd h hne
       · exact Or.inr (Or.inr (Or.inl h))
       · exact Or.inr (Or.inr (Or.inr (Or.inl h))))
-  have howes : c'.owes = true := howes' (by rw [hfa2.2.2]; exact hfinc)
-  have hready : RowReadyOrDeferred c' := Or.inl howes
+  have howes : c.state ≠ .CloseWait → c'.owes = true := fun hne =>
+    howes' (by rw [hfa2.2.2]; exact hfinc hne)
+  have hready : c.state ≠ .CloseWait → RowReadyOrDeferred c' := fun hne => Or.inl (howes hne)
+  -- A queued FIN raises `owes` in every state.
+  have hfinq : c'.send.fin = conn.Fin.Queued → c'.owes = true := fun hq =>
+    howes' (by rw [← k.2.2.2.1, hq]; intro h0; cases h0)
   have hreset' : c'.reset = conn.Reset.None := by
     rw [k.2.1, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
   refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, fun _ => hready, fun h => ?_, fun _ _ _ => ⟨fun _ => Or.inl hready, fun _ => Or.inl hready⟩,
-    fun _ => Or.inl hready, fun _ _ _ => hready, fun _ _ _ _ => Or.inl hready, fun _ => howes⟩
+    ?_, fun hne _ => hready hne, fun h => ?_,
+    fun hne _ _ _ => ⟨fun _ => Or.inl (hready hne), fun _ => Or.inl (hready hne)⟩,
+    fun hq => Or.inl (Or.inl (hfinq hq)), fun hq _ _ => Or.inl (hfinq hq),
+    fun hne _ _ _ _ => Or.inl (hready hne), fun h => absurd hreset' h⟩
   · -- live_no_close_report
     rw [k.2.2.1, hfa2.2.1]; exact hRows.live_no_close_report at_ c hslot hncl
   · -- est_fin_none: the row is not ESTABLISHED
     exfalso
-    rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+    rcases hst' with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
   · -- rx_shift_eq
     rw [k.2.2.2.2.1, storage.1]; exact hRows.rx_shift_eq at_ c hslot
   · -- retrans_limits_wf
@@ -231,8 +243,24 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     refine ⟨fun h => ?_, fun h => ?_⟩
     · exfalso
       rw [hsame] at h
-      rcases hst with h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
-    · rcases hst with h' | h'
+      rcases hst with h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+    · rcases hst with h' | h' | h'
+      · exfalso
+        have old := (hRows.syn_una_iss_sync at_ c hslot hft).2
+        have hne : c.send.una ≠ c.send.iss := by
+          intro he
+          rcases old he with h0 | h0 | h0 | h0 <;> rw [h'] at h0 <;> cases h0
+        have hlt : c.send.iss.val < c.send.una.val := by
+          have := env.iss_le_una
+          have hne' : c.send.una.val ≠ c.send.iss.val := fun e => hne (UScalar.eq_of_val_eq e)
+          omega
+        have hsend : c'.send = c2.send := k.2.2.2.1
+        have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack else c.send.una).val := by
+          rw [hsend, huna2]
+        have hi : c'.send.iss.val = c.send.iss.val := by rw [hsend, hiss2]
+        have hval := congrArg UScalar.val h
+        rw [hu, hi] at hval
+        split at hval <;> omega
       · exact Or.inr (Or.inr (Or.inr (by rw [hsame, h'])))
       · exfalso
         have old := (hRows.syn_una_iss_sync at_ c hslot hft).2
@@ -264,16 +292,16 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     have eagr : c'.agreed = c.agreed := k.2.2.2.2.2.2.2.2.1.trans hagr2
     rw [eagr]
     revert old
-    rcases hst' with h | h | h <;> rw [h] <;> rcases hst with h' | h' <;> rw [h'] <;>
+    rcases hst' with h | h | h | h <;> rw [h] <;> rcases hst with h' | h' | h' <;> rw [h'] <;>
       cases c.agreed.scaling <;> exact id
   · -- pre_sync_clean: none of CLOSED, LISTEN, SYN-SENT
     refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
-      rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+      rcases hst' with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
   · -- rtt_min_floor
     rw [k.2.2.2.2.2.2.2.2.2.1, hcfg2]; exact hNB.rtt_min_floor at_ c hslot
   · -- active_open_syn_due: the row is not SYN-SENT
     exfalso
-    rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+    rcases hst' with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
 
 #print axioms close_go_row_clauses
 
