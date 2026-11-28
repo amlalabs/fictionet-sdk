@@ -20,8 +20,8 @@ into `TcpLayerTopAssemblyDischarges` without modifying existing modules:
    `tickDeferredReceipt_of_plus_residual`, `prepareStep_of_sound_tick_residuals`,
    `phaseFourTimers_of_sound_tick_residuals`).
 3. `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`: replaces
-   `timerIdleRestart` with `IdleRestartStepResidual`, discharging `smssCap`
-   unconditionally from `RowsInvPlus`.
+   `timerIdleRestart` with `IdleRestartTriggerResidual`, discharging `smssCap`
+   and the CLOSING half (`RowReads.closing_no_text`) from `RowsInvPlus`.
 4. `TcpLayerTopTimersTickHeldFuture.timerHeldFuture_of_rowsInvPlus`: replaces
    `timerHeldFuture` with `NoUnansweredOneSmssEce`.
 5. `TcpLayerTopDataArriveQuietInputs`: replaces `dataQuietGoInputs` with
@@ -54,8 +54,9 @@ local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)
   | fictionet_proto_tcp.segment.Network.V6 s d => TcpProtoSpec.Network.ipv6 (UScalar.bv s) (UScalar.bv d))
 
-/-- Minimal `IdleRestartStepResidual` hypothesis on the `PLAN_AGAIN` (`plan.text > 0`)
-branch under `RowsInvPlus` (`smssCap` is discharged unconditionally). -/
+/-- The trigger part of `IdleRestartStepResidual` on the `PLAN_AGAIN` (`plan.text > 0`)
+branch under `RowsInvPlus`: `smssCap` and the CLOSING half are discharged by
+`idleRestartReceipt_plus` (the latter from `RowReads.closing_no_text`). -/
 def IdleRestartPlusResidual {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
@@ -76,7 +77,7 @@ def IdleRestartPlusResidual {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerTopTimersChosen.effNow s now) =
         ok (true, restarted) →
     (cs (slotRecordId i row)).getLast? = some inc →
-    TcpLayerTopTimersIdleRestart.IdleRestartStepResidual inc.agreed (entries inc.log)
+    TcpLayerTopTimersIdleRestart.IdleRestartTriggerResidual inc.agreed (entries inc.log)
 
 /-- Assemble `TcpLayerTopTimersOfferRow.IdleRestartReceipt` from `plusRecords` and
 `IdleRestartPlusResidual` using `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/

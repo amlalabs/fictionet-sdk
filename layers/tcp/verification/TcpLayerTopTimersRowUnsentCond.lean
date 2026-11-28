@@ -1586,6 +1586,7 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          synrecv_max := h.2.1.synrecv_max
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
          awaited_open := h.2.1.awaited_open
          awaited_quiet := h.2.1.awaited_quiet },
 =======
@@ -1595,6 +1596,9 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
 =======
          shift_off := h.2.1.shift_off },
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+         closing_no_text := h.2.1.closing_no_text },
+>>>>>>> rebuild/claude-tcp-16-idle-restart
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1620,6 +1624,7 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          synrecv_max := h.2.1.synrecv_max
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
          awaited_open := h.2.1.awaited_open
          awaited_quiet := h.2.1.awaited_quiet },
 =======
@@ -1629,6 +1634,9 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
 =======
          shift_off := h.2.1.shift_off },
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+         closing_no_text := h.2.1.closing_no_text },
+>>>>>>> rebuild/claude-tcp-16-idle-restart
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 

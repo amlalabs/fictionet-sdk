@@ -717,6 +717,7 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           synrecv_max := hrec.2.1.synrecv_max
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
           awaited_open := hrec.2.1.awaited_open
           awaited_quiet := hrec.2.1.awaited_quiet }
 =======
@@ -726,6 +727,9 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
 =======
           shift_off := hrec.2.1.shift_off }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+          closing_no_text := hrec.2.1.closing_no_text }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
     · exact ⟨hrec.2.2.2.sack_board⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
@@ -1016,6 +1020,7 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
         synrecv_max := hreads.synrecv_max
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := hreads.awaited_open
         awaited_quiet := hreads.awaited_quiet }
 =======
@@ -1025,6 +1030,9 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
 =======
         shift_off := hreads.shift_off }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+        closing_no_text := hreads.closing_no_text }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   · intro _
     refine ⟨0, Nat.zero_le _, ?_⟩
     have hret : row'.timers.retransmit.val = seq.FAR.val - 1 := by

@@ -229,8 +229,12 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
 =======
         rfl rfl id st)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+<<<<<<< HEAD
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
       rfl rfl rfl rfl
+=======
+      rfl rfl rfl rfl id
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -242,8 +246,12 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
 =======
           rfl rfl id st)
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+<<<<<<< HEAD
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
         rfl rfl rfl rfl
+=======
+        rfl rfl rfl rfl id
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
@@ -558,9 +566,13 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSs]; exact fun h => nomatch h)
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
+=======
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing
+>>>>>>> rebuild/claude-tcp-16-idle-restart
           (by rw [hstSs]; exact fun h => nomatch h) }
 =======
         syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna

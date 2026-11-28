@@ -802,8 +802,12 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
 =======
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id st)
     rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+<<<<<<< HEAD
     rfl rfl rfl rfl
 >>>>>>> rebuild/claude-tcp-16-handshake-leaves
+=======
+    rfl rfl rfl rfl id
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3438,6 +3442,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
 =======
@@ -3450,6 +3455,9 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
 =======
       shift_off := fun _ _ off => hshiftOff off }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3743,6 +3751,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
     (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
 =======
@@ -3755,6 +3764,9 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 =======
     (fun _ => TcpLayerTopRowReads.shiftOff_of_synSent hss)
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+    (fun oldN => TcpLayerTopRowReads.closingNoText_of_same oldN rfl rfl rfl rfl)
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

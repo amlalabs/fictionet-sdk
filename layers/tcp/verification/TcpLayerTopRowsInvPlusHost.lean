@@ -2971,6 +2971,7 @@ private theorem deferred_row_arm_step_plus
                   hst_arm (by rw [hshape]) (by rw [hshape])
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
                 awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                   (fun h => by rw [hproto]; exact h)
@@ -2986,6 +2987,10 @@ private theorem deferred_row_arm_step_plus
                 shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hst_arm
                   (by rw [hshape]) (by rw [hshape]) }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+                closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
+                  hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3806,6 +3811,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hpres.state (by rw [hpres.send]) (by rw [hpres.send])
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
           (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h)
@@ -3822,6 +3828,10 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
         shift_off := TcpLayerTopRowReads.shiftOff_of_same reads0.shift_off hpres.state
           (by rw [hpres.agreed]) (by rw [hpres.agreed]) }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_same reads0.closing_no_text
+          hpres.state (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send_buffer]) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6712,6 +6722,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hrts_st]; simp)
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hrts_st]; simp)
       awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hrts_st]; simp) }
 =======
@@ -6725,6 +6736,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
 =======
       shift_off := TcpLayerTopRowReads.shiftOff_of_synSent hrts_st }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by rw [hrts_st]; simp) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=

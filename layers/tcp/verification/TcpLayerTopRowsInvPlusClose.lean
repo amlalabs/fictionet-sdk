@@ -615,6 +615,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
@@ -625,6 +626,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       shift_off := shiftOff_of_same old.shift_off (stay.state.trans htw.symm)
         (by rw [stay.agreed]) (by rw [stay.agreed]) }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1309,6 +1313,7 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
@@ -1319,6 +1324,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       shift_off := shiftOff_of_same old.shift_off hst_eq
         (by rw [R.agreed]) (by rw [R.agreed]) }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1779,6 +1787,7 @@ theorem rowReads_tw_reopen
       synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
 =======
@@ -1793,6 +1802,9 @@ theorem rowReads_tw_reopen
         rw [facts.agreed_send_shift, facts.agreed_scaling]
         cases decoded.options.window_scale <;> simp }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := closingNoText_of_not_closing (by rw [facts.state]; exact conn.State.noConfusion) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2314,6 +2326,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_synRecv notSynRecv
       awaited_quiet := awaitedQuiet_of_not_synRecv notSynRecv }
 =======
@@ -2323,6 +2336,9 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
 =======
       shift_off := hshift old.shift_off }
 >>>>>>> rebuild/claude-tcp-16-peerfin-leaf
+=======
+      closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion) }
+>>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
