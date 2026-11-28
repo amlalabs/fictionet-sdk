@@ -1058,7 +1058,8 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
             by rwa [getElem?_append2_lt (by omega)], hfin⟩
         | aborted =>
           rcases hrs with ⟨j, x, m, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
+            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩ |
+            ⟨j, xq, mq, hir, hj, hactq, hrstq, hqq⟩
           · have hji := lt_of_inResponse hir
             exact Or.inl ⟨j, x, m, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
               by rwa [getElem?_append2_lt (by omega)], hact⟩
@@ -1072,8 +1073,12 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
               by rwa [getElem?_append2_lt (by omega)]⟩)))
           · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-              by rwa [getElem?_append2_lt (by omega)]⟩)))
+            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+              by rwa [getElem?_append2_lt (by omega)]⟩))))
+          · have hji := lt_of_inResponse hir
+            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
+              by rwa [getElem?_append2_lt (by omega)], hactq, hrstq,
+            by rwa [take_append2_le tr e1 e2 (by omega)]⟩))))
         | refused =>
           obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
           have hji := lt_of_inResponse hir
