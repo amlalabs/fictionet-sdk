@@ -152,6 +152,8 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
     (hnet : network inc.pair = some net)
     -- The arrival:
     (hact : x.d.action = .replyRst)
+    (htsStart : phase inc.agreed inc.proto = .start → x.seg.isInitialSyn = true →
+      x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
       tsval = (tcpLocalConfigOf config.receive_bytes key).tsValue net x.seg.header.dstPort
@@ -269,7 +271,7 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl tcb hflt
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
-    hchallenge hrecv hact hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf
+    hchallenge hrecv hact htsStart hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf
   set inc2 := rstInc inc x m tx more with hinc2_def
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
@@ -575,7 +577,7 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
   connRst_step_rel_rstTx_of_tcb (s' := s') (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) (tsval := tsval) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
-    hnet hact hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
+    hnet hact (fun hp _ => absurd hp hph) hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
     hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
 
@@ -671,7 +673,9 @@ theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     OnTime r l [ev] t t := by
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
     ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack] at hitem hmatch'
-  have step := connRst_step_rel_rstTx_of_tcb hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact (fun h => by rw [hack] at h; cases h)
+  have step := connRst_step_rel_rstTx_of_tcb hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
+    (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
+    (fun h => by rw [hack] at h; cases h)
     (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
 

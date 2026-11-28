@@ -327,10 +327,16 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened :=
     endpointTraceUntimed_snoc_received (x := x) (m := m) htr0 hm.no_pending_obl
-      (fun ht => by change timeWait inc.agreed inc.proto = true at ht; rw [hntw_p] at ht; cases ht)
+      (fun
+        | .inl ht => by
+          change timeWait inc.agreed inc.proto = true at ht
+          rw [hntw_p] at ht
+          cases ht
+        | .inr ⟨hp, _, _⟩ => absurd hp hph_ne)
       hchallenge hm.not_ended htime_tr0
       hvalid' hloc_net hretRoute hm.no_abort_call
       (fun hp _ => absurd hp hph_ne)
+      (fun _ _ hp => absurd hp hne)
       (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => by
         rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
         exact False.elim (outstanding_lt32_una_false _ y hflt ho hl))
