@@ -4339,7 +4339,7 @@ private theorem deferred_backoff_rowRecords
         (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) (by rw [hwf.ecn]) hwf.isn
         hwf.first_handoff)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
-        hwf.agreed g_ple)
+        hwf.agreed g_ple (congrArg (·.early_fin) hwf.recv_cold))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
       (fun old => TcpLayerTopRowReads.synRecvLost_of_same old hwf.state (by rw [hwf.congestion])
         (by rw [hwf.congestion]) (congrArg (·.next) hwf.send) (congrArg (·.iss) hwf.send)

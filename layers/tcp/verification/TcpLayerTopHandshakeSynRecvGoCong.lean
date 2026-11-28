@@ -29,7 +29,7 @@ SND.MAX <= ISS + 1 (`synRecv_rtoRecoveryPoint`).
 
 What the ACK stage leaves of the congestion state is named in
 `SynRecvGoCongNative`: SMSS and the previous loss window kept, no duplicate
-ACK counted and no fast recovery.
+ACK counted, no fast recovery, and cwnd not grown.
 
 * `synRecv_go_cong_sync`: `RowMatchesInc.cong_sync` of the processed row
   against the record's new last log
@@ -65,6 +65,9 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   dup_zero : c'.congestion.duplicate_acks = 0#u64
   not_fast : c'.congestion.recovery ≠ .Fast
   prev_loss : c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end
+  /-- RFC 5681 section 3.1: the ACK of the SYN,ACK acknowledges no text, so the
+  window does not grow; an ECN-Echo only lowers it. -/
+  cwnd_le : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val
 
 /-! ## The ACK stage's congestion state (`SynRecvGoCongNative`)
 
@@ -146,7 +149,10 @@ theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn 
 FIN-WAIT-1), for an ACK `ack` past SND.UNA at SND.MAX, outside fast recovery
 and with no previous loss window: SMSS kept, no duplicate ACK counted, no
 fast recovery and no previous loss window after it, for Reno and CUBIC, with
-ECE taken or not, on the hot and the cold path of `advance_una_inner`. -/
+ECE taken or not, on the hot and the cold path of `advance_una_inner`. With
+SND.MAX <= ISS + 1 the ACK covers no text (`advance_una_inner_cc`: the octets
+acknowledged start at ISS + 1), so cwnd does not grow (RFC 5681 section 3.1);
+`handle_ece` only lowers it. -/
 theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
     {x c2 : conn.Conn Bf Rn} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
@@ -156,9 +162,11 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
     (hst : x.state = .Established ∨ x.state = .FinWait1) (hcms : ColdMaskSound x)
     (hadv : x.send.una.val < ack.val) (hfull : ack.val = x.send.max.val)
     (hnf : x.congestion.recovery ≠ .Fast) (hprev : x.send_cold.prev_loss_end = 0#u64)
+    (hmax1 : x.send.max.val ≤ x.send.iss.val + 1)
     (hgo : arrive.Conn.accept_ack bR bM eR eM x seg sack sack_len ack = ok (st, c2)) :
     c2.congestion.mss = x.congestion.mss ∧ c2.congestion.duplicate_acks = 0#u64 ∧
-      c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 := by
+      c2.congestion.recovery ≠ .Fast ∧ c2.send_cold.prev_loss_end = 0#u64 ∧
+      c2.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   have hle : ack.val ≤ x.send.max.val := Nat.le_of_eq hfull
   unfold arrive.Conn.accept_ack at hgo
@@ -189,18 +197,20 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
       self1.send.una = x.send.una ∧ self1.send.max = x.send.max ∧
       self1.settings = x.settings ∧ self1.state = x.state ∧
       self1.agreed.ecn = x.agreed.ecn ∧ self1.cc = x.cc ∧
-      (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) := by
+      (coldRx self1 = true → (self1.cold_mask.val &&& conn.COLD_RX.val) ≠ 0) ∧
+      self1.send.iss = x.send.iss := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
       obtain ⟨e1, e2, e3, e4, e5, e6, e7, sound⟩ := ingest_sack_blocks_cc lwE ingested hsacked hlim
       have e3u := congrArg conn.Sending.una e3
       have e3m := congrArg conn.Sending.max e3
+      have e3i := congrArg conn.Sending.iss e3
       have e6e := congrArg conn.Agreed.ecn e6
-      exact ⟨e1, e2, e3u, e3m, e4, e5, e6e, e7, sound.2⟩
+      exact ⟨e1, e2, e3u, e3m, e4, e5, e6e, e7, sound.2, e3i⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2⟩
-  obtain ⟨s1Cong, s1Prev, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Rx⟩ := hself1
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms.2, rfl⟩
+  obtain ⟨s1Cong, s1Prev, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Cc, s1Rx, s1Iss⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hee : e = x.agreed.ecn := by
     rw [show self1.incarnation.agreed.ecn = x.agreed.ecn from s1Ecn] at he
@@ -215,14 +225,16 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
       self2.send_cold.prev_loss_end = x.send_cold.prev_loss_end ∧
       self2.send.una = x.send.una ∧ self2.send.max = x.send.max ∧ self2.state = x.state ∧
       ((b2 && b3) = false → self2.congestion = x.congestion ∧ self2.settings = x.settings ∧
-        (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) := by
+        (coldRx self2 = true → (self2.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)) ∧
+      self2.send.iss = x.send.iss ∧ self2.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
     cases hb : (b2 && b3)
     · rw [hb] at h2
       simp only [Bool.false_eq_true, ↓reduceIte] at h2
       obtain rfl := TcpLayerArrive.ok_inj h2
       refine ⟨congrArg congestion.Congestion.mss s1Cong,
         congrArg congestion.Congestion.recovery s1Cong, s1Prev, s1Una, s1Max, s1State,
-        fun _ => ⟨s1Cong, s1Settings, fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)⟩⟩
+        fun _ => ⟨s1Cong, s1Settings, fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr)⟩,
+        s1Iss, Nat.le_of_eq (by rw [s1Cong])⟩
     · rw [hb] at h2
       simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
       obtain ⟨frame2, -, cold2, send2, -, state2, -, -, -⟩ :=
@@ -233,8 +245,9 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
         (congrArg conn.SendCold.prev_loss_end cold2).trans s1Prev,
         (congrArg conn.Sending.una send2).trans s1Una,
         (congrArg conn.Sending.max send2).trans s1Max, state2.trans s1State,
-        fun h => by cases h⟩
-  obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet⟩ := hself2
+        fun h => by cases h, (congrArg conn.Sending.iss send2).trans s1Iss,
+        by rw [← s1Cong]; exact frame2.2.2.2.2.1⟩
+  obtain ⟨s2Mss, s2Rec, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd⟩ := hself2
   have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [s2Rec]; exact hnf
   obtain ⟨self3, h3, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
@@ -247,13 +260,20 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
   -- `advance_una_inner`: hot or cold path, Reno or CUBIC, ECE taken or not
   have hself3 : self3.congestion.mss = x.congestion.mss ∧
       self3.congestion.duplicate_acks = 0#u64 ∧ self3.congestion.recovery = .None ∧
-      self3.send_cold.prev_loss_end = 0#u64 := by
+      self3.send_cold.prev_loss_end = 0#u64 ∧
+      self3.congestion.cwnd.val ≤ x.congestion.cwnd.val := by
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
-      obtain ⟨bytes, cg, hcg, hc3, hk3, -⟩ :=
+      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero⟩ :=
         advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
+      -- the ACK is at SND.MAX <= ISS + 1: no text is acknowledged
+      have hb0 : bytes = 0#u64 := by
+        apply UScalar.eq_of_val_eq
+        have hi : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
+        have hz : (0#u64 : U64).val = 0 := rfl
+        omega
       have hdr : cg.duplicate_acks = 0#u64 ∧ cg.recovery = .None := by
         rcases hcg with h | ⟨-, h⟩
         · have e := (open_ack_step h).1
@@ -262,19 +282,21 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
         · unfold CubicShape at h
           exact ⟨congrArg congestion.Congestion.duplicate_acks h,
             congrArg congestion.Congestion.recovery h⟩
-      refine ⟨?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · rw [hc3, cc_step_mss hcg]; exact s2Mss
       · rw [hc3]; exact hdr.1
       · rw [hc3]; exact hdr.2
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
+      · exact Nat.le_of_eq (by rw [hc3, hzero hb0, cong2])
     · rw [hb] at h3
       obtain ⟨hc3, hk3⟩ := advance_una_inner_ece (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
       refine ⟨(congrArg congestion.Congestion.mss hc3).trans s2Mss,
         congrArg congestion.Congestion.duplicate_acks hc3,
-        congrArg congestion.Congestion.recovery hc3, ?_⟩
-      rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-  obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev⟩ := hself3
+        congrArg congestion.Congestion.recovery hc3, ?_, ?_⟩
+      · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
+      · rw [hc3]; exact s2Cwnd
+  obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd⟩ := hself3
   have advanceFrame :=
     TcpLayerArrive.advance_una_inner_frame bR bM eR eM _ _ _ _ _ h3
   have s3State : self3.state = x.state := advanceFrame.2.1.trans s2State
@@ -328,11 +350,12 @@ theorem accept_ack_opened_cong (lwE : PoolProofs.Lawful eR eM)
     rw [e7.2, e6.2, e5.2, s3State]; exact hst
   have e8 := after_ack_opened_cc hgo s7State
   have keep : CcKeep self3 c2 := ((e5.1.trans e6.1).trans e7.1).trans e8
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [keep.1]; exact s3Mss
   · rw [keep.1]; exact s3Dup
   · rw [keep.1, s3Rec]; intro h; cases h
   · rw [keep.2.1]; exact s3Prev
+  · rw [keep.1]; exact s3Cwnd
 
 #print axioms accept_ack_opened_cong
 
@@ -601,9 +624,9 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     change c.send.una.val < ack.val at advancing
     change ack.val ≤ c.send.max.val at hin2
     omega
-  obtain ⟨n2mss, n2dup, n2rec, n2prev⟩ :=
+  obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd⟩ :=
     accept_ack_opened_cong (runsLaw laws) (x := opened) board unaLimit congestion openedState
-      mask advancing hfull hnf hprev hgo'
+      mask advancing hfull hnf hprev hmax1 hgo'
   -- `c2`'s state and receive side, for the tail.
   have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
@@ -666,11 +689,12 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
   have e_cong : c'.congestion = c2.congestion := by rw [hc', shape6, hc5s]
   have e_prev : c'.send_cold.prev_loss_end = c2.send_cold.prev_loss_end := by
     rw [hc', shape6, hc5s]
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [e_cong]; exact n2mss
   · rw [e_cong]; exact n2dup
   · rw [e_cong]; exact n2rec
   · rw [e_prev, hprev]; exact n2prev
+  · rw [e_cong]; exact n2cwnd
 
 #print axioms synRecv_go_cong_native
 

@@ -111,15 +111,22 @@ private theorem finAck_no_syn :
       false := by
   unfold arrive.ACK arrive.SYN arrive.FIN; decide
 
+private theorem synAck_no_fin :
+    ((((arrive.SYN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) =
+      false := by
+  unfold arrive.ACK arrive.SYN arrive.FIN; decide
+
 /-- **What `plan_syn_received` plans** (`layers/tcp/src/output.rs`): the SYN,ACK at ISS
 while SND.NXT = ISS, else the queued FIN,ACK at SND.NXT, else an owed ACK at SND.MAX;
-none carries text, and only the SYN,ACK carries SYN. -/
+none carries text, and only the SYN,ACK carries SYN: it goes only at SND.NXT = ISS
+and carries no FIN. -/
 theorem plan_synRecv_shape {row : conn.Conn B E} {pl : output.Plan}
     (hst : row.incarnation.state = .SynReceived)
     (h : output.Conn.plan iR iM eR eM row = ok (.Segment pl)) :
     pl.text = 0#u64 ∧
       ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
-        pl.seq = row.incarnation.send.iss) := by
+        pl.seq = row.incarnation.send.iss ∧ row.incarnation.send.next = row.incarnation.send.iss ∧
+        (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false) := by
   unfold output.Conn.plan at h
   rw [hst] at h
   simp only at h
@@ -129,7 +136,8 @@ theorem plan_synRecv_shape {row : conn.Conn B E} {pl : output.Plan}
       output.Conn.plan_ack iR iM eR eM r = ok o → output.segment_or_nothing o = ok (.Segment pl) →
       pl.text = 0#u64 ∧
         ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true →
-          pl.seq = row.incarnation.send.iss) := by
+          pl.seq = row.incarnation.send.iss ∧ row.incarnation.send.next = row.incarnation.send.iss ∧
+          (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false) := by
     intro r o ho hs
     cases o with
     | none => simp only [output.segment_or_nothing] at hs; cases TcpLayerScoreboard.ok_inj hs
@@ -144,6 +152,9 @@ theorem plan_synRecv_shape {row : conn.Conn B E} {pl : output.Plan}
   split at h
   · rename_i hnext
     obtain ⟨i, hi, h⟩ := TcpLayerScoreboard.bind_ok_inv h
+    have hi' : i = arrive.SYN ||| arrive.ACK :=
+      (TcpLayerScoreboard.ok_inj (show (ok (arrive.SYN ||| arrive.ACK) : Result U8) = ok i from hi)).symm
+    subst hi'
     obtain ⟨o, ho, h⟩ := TcpLayerScoreboard.bind_ok_inv h
     unfold output.Conn.plan_syn at ho
     rw [ite_eq_left hnext] at ho
@@ -151,7 +162,7 @@ theorem plan_synRecv_shape {row : conn.Conn B E} {pl : output.Plan}
     simp only [output.segment_or_nothing] at h
     have hq := output.Planned.Segment.inj (TcpLayerScoreboard.ok_inj h)
     subst hq
-    exact ⟨rfl, fun _ => rfl⟩
+    exact ⟨rfl, fun _ => ⟨rfl, hnext, synAck_no_fin⟩⟩
   · obtain ⟨⟨_, _⟩, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h

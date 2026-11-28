@@ -668,6 +668,26 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
 
 #print axioms synRecv_adv_reaction_none
 
+/-- **The first congestion record's window** (`synRecv_adv_reaction_none`'s `hiw`
+and `hlost`, RFC 5681 section 3.1), for the record `cv` of the processed row
+`c'`: the ACK stage does not grow cwnd and keeps SMSS (`SynRecvGoCongNative`),
+and the old row's window is within the initial window
+(`RowReads.syn_recv_fresh`, `SynRecvCong.iw_cap`) and at one SMSS after a lost
+SYN or SYN,ACK (`RowReads.syn_recv_lost`). -/
+theorem synRecv_first_window {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived)
+    (nat : TcpLayerTopHandshakeSynRecvGoCong.SynRecvGoCongNative c c') :
+    c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val ∧
+      (synLost inc.proto = true → c'.congestion.cwnd.val ≤ c'.congestion.mss.val) := by
+  have fresh := reads.syn_recv_fresh hst
+  have hm : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss
+  refine ⟨?_, fun hl => ?_⟩
+  · rw [hm]; exact Nat.le_trans nat.cwnd_le fresh.iw_cap
+  · have h := (reads.syn_recv_lost hst).2 (Or.inl hl)
+    rw [hm]; exact Nat.le_trans nat.cwnd_le h
+
+#print axioms synRecv_first_window
+
 end React
 
 /-! ## `SynRecvGoOpenFields` without a window cut -/
@@ -853,5 +873,21 @@ theorem synRecv_go_open_fields_nocut
 #print axioms synRecv_go_open_fields_nocut
 
 end Fields
+
+/-- **M9, the kept FIN**: a SYN-RECEIVED row keeps no FIN ahead of RCV.NXT
+(`RowReads.syn_recv_fresh`, `SynRecvCong.early_far`: `early_fin` is FAR, past every
+receive edge). -/
+theorem synRecv_noKept {B E : Type} {c : conn.Conn B E} {inc : Inc Msg}
+    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived) :
+    ¬ TcpLayerArrive.KeptFin c := by
+  rintro ⟨-, hi⟩
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp only [seq.FAR, core.num.U64.MAX, UScalar.val]; decide
+  have hb : c.incarnation.recv.edge.val < 18446744073709551616 := c.incarnation.recv.edge.hBounds
+  have he : c.incarnation.recv_cold.early_fin = seq.FAR := (reads.syn_recv_fresh hst).early_far
+  rw [he, hfar] at hi
+  omega
+
+#print axioms synRecv_noKept
 
 end TcpLayerTopHandshakeSynRecvGoOpen

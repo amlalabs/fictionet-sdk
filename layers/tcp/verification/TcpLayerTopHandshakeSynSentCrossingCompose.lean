@@ -1185,6 +1185,13 @@ theorem selected_crossing_row_reads {B E : Type}
   have opened := crossing_congestion_opened bR bM eR eM { row with now := clock }
     decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
     row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
+  -- the crossing SYN keeps SYN-SENT's `early_fin = FAR`: no FIN is kept
+  have earlyFar : after.recv_cold.early_fin = seq.FAR := by
+    obtain ⟨-, -, -, -, -, -, efinN, -⟩ := crossing_more_native bR bM eR eM row clock
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state
+      after run
+    exact efinN.trans fresh.early_far
   have noPeerAck : crossingAckSeen (inc.proto ++ [.received x]) = false :=
     TcpProtoSpec.Progress.crossingAckSeen_false_of _ (fun r member hpr => by
       rw [TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx, List.mem_append] at member
@@ -1249,7 +1256,7 @@ theorem selected_crossing_row_reads {B E : Type}
         omega)
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
         ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
-          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1⟩
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1, earlyFar⟩
       syn_recv_lost := fun _ => by
         -- RFC 5681 section 3.1: the crossing row has sent no SYN,ACK yet, and a lost SYN is
         -- our initial SYN resent, after which `agree` opens at one SMSS
