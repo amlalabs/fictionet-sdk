@@ -204,7 +204,7 @@ theorem listener_reset_ack_after_timeout
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes key) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs)
     (rows : RowsInv mem laws config key after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
@@ -480,7 +480,7 @@ theorem listener_zero_mss_after_timeout
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes key) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs)
     (rows : RowsInv mem laws config key after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
@@ -787,7 +787,7 @@ theorem listener_accept_after_timeout
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes key) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs)
     (rows : RowsInv mem laws config key after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
