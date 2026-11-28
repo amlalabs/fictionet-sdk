@@ -3430,7 +3430,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
-      awaited_open := awaitedOpen_of_not_awaited notAwaited }
+      awaited_open := awaitedOpen_of_not_awaited notAwaited
+      awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3719,6 +3720,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
+    (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

@@ -331,7 +331,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .ecn_sync => HasFourTuple row.state →
     (ectEver inc.proto = true → row.agreed.ecn = .On) ∧
     (ecnMayMark inc.proto = true → row.agreed.ecn = .On) ∧
-    (ecnRequired inc.proto = true → row.agreed.ecn = .On) ∧
+    (ecnRequired inc.proto = true → (peerSyn inc.proto).isSome = true → row.agreed.ecn = .On) ∧
     (eceOn inc.proto = true ↔ row.ecn.ece_owed = true) ∧
     (cwrPending inc.agreed inc.proto = true → row.ecn.cwr_owed = true) ∧
     (row.ecn.cwr_owed = true → ectEver inc.proto = true →

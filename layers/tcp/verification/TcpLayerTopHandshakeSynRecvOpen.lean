@@ -80,7 +80,7 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           let (reply, row) ← arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes sack sackLen ce'
           match c.incarnation.send_cold.crossing with
           | .Awaited =>
-            let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg.stamps decoded.options.window_scale
+            let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
             ok (reply, next)
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
@@ -101,14 +101,14 @@ theorem arrive_open_with_synReceived_run {B E : Type}
         if (match conn.State.SynReceived, c.incarnation.send_cold.crossing with
             | .SynReceived, .Awaited => true
             | _, _ => false) then
-          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg.stamps decoded.options.window_scale
+          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
           ok (reply, next)
         else ok (reply, row)) =
       (do
         let (reply, row) ← run
         match c.incarnation.send_cold.crossing with
         | .Awaited =>
-          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg.stamps decoded.options.window_scale
+          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
           ok (reply, next)
         | .Settled => ok (reply, row)
         | .Arrived => ok (reply, row)) := by
@@ -159,11 +159,16 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
-    (c : conn.Conn B E) (stamps : Option (U32 × U32)) (windowScale : Option U8) :
-    ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c stamps windowScale = ok row := by
+    (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8) :
+    ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c sg windowScale = ok row := by
   by_cases marked : c.incarnation.send_cold.crossing = .Arrived
-  · have sameOffer : TcpLayerUser.connSynTimestampOffer { c with incarnation.send_cold.crossing := .Settled } =
-        TcpLayerUser.connSynTimestampOffer c := rfl
+  · have sameOffer : ∀ (a : conn.Agreed) (es : conn.EcnState),
+        TcpLayerUser.connSynTimestampOffer { c with incarnation := { c.incarnation with
+          agreed := a, ecn := es,
+          send_cold := { c.incarnation.send_cold with crossing := .Settled } } } =
+        TcpLayerUser.connSynTimestampOffer c := fun _ _ => rfl
+    have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) := by
+      unfold arrive.has; simp only [lift, bind_ok]
     have capacity : ring.Ring.capacity bR bM c.recv_buffer = ok (lw.view c.recv_buffer.storage).len := by
       unfold ring.Ring.capacity
       rw [lw.as_ref, bind_ok]
@@ -182,17 +187,17 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
       obtain ⟨_, run, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM x
       exact ⟨_, run⟩
     unfold arrive.Conn.crossing_syn_ack
-    simp only [marked, bind_ok, uncurry_apply_pair, ↓reduceIte,
-      TcpLayerUser.syn_timestamp_offer_readback, sameOffer]
-    cases ts : stamps
-    case' some pair => rcases pair with ⟨value, echo⟩
+    simp only [marked, bind_ok, uncurry_apply_pair, ↓reduceIte, hasRun]
+    split <;>
+      simp only [bind_ok, uncurry_apply_pair, TcpLayerUser.syn_timestamp_offer_readback, sameOffer]
+    all_goals rcases ts : sg.stamps with _ | ⟨value, echo⟩
     all_goals
       cases c.incarnation.agreed.stamps <;> cases TcpLayerUser.connSynTimestampOffer c <;>
         cases c.incarnation.agreed.scaling <;> cases windowScale <;>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.true_and, Bool.false_eq_true,
           ↓reduceIte, capacity, shiftRun, sendRun, congRun, clamp] <;>
         exact refreshed _
-  · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c stamps windowScale marked⟩
+  · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg windowScale marked⟩
 
 private theorem has_saved_readback (state : conn.ReopenState) :
     conn.ReopenState.has_saved state = ok state.saved.isSome := by
@@ -520,7 +525,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
   rw [select, run, bind_ok, uncurry_apply_pair]
   cases crossing : c.incarnation.send_cold.crossing
   · exact ⟨reply, row, rfl⟩
-  · obtain ⟨next, options⟩ := crossing_options_total iR iM eR eM lwB row seg.stamps decoded.options.window_scale
+  · obtain ⟨next, options⟩ := crossing_options_total iR iM eR eM lwB row seg decoded.options.window_scale
     rw [options, bind_ok]
     exact ⟨reply, next, rfl⟩
   · exact ⟨reply, row, rfl⟩

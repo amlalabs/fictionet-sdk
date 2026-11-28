@@ -52,7 +52,7 @@ theorem arrive_open_with_awaited_run (c : conn.Conn B E)
       arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ends ce now =
         (do
           let (reply, row) ← arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce'
-          let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row sg.stamps decoded.options.window_scale
+          let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row sg decoded.options.window_scale
           ok (reply, next)) ∧
       (ce' = true → ce = true) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
@@ -64,13 +64,13 @@ theorem arrive_open_with_awaited_run (c : conn.Conn B E)
 /-- A completed run of that composition: `arrive_open_general_with` completed
 with the reply, and `crossing_syn_ack` on its row gave the final row. -/
 theorem awaited_split {m : Result (arrive.Reply × conn.Conn B E)}
-    {stamps : Option (U32 × U32)} {ws : Option U8} {reply : arrive.Reply} {c' : conn.Conn B E}
+    {sg : arrive.Seg} {ws : Option U8} {reply : arrive.Reply} {c' : conn.Conn B E}
     (h : (do
           let (reply, row) ← m
-          let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row stamps ws
+          let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row sg ws
           ok (reply, next)) = ok (reply, c')) :
     ∃ c1 : conn.Conn B E, m = ok (reply, c1) ∧
-      arrive.Conn.crossing_syn_ack iR iM eR eM c1 stamps ws = ok c' := by
+      arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c' := by
   obtain ⟨⟨r1, c1⟩, hm, rest⟩ := TcpLayerScoreboard.bind_ok_inv h
   obtain ⟨c2, hc2, fin⟩ := TcpLayerScoreboard.bind_ok_inv rest
   obtain ⟨e1, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj fin)
@@ -78,11 +78,11 @@ theorem awaited_split {m : Result (arrive.Reply × conn.Conn B E)}
   exact ⟨c1, hm, hc2⟩
 
 /-- `crossing_syn_ack` on a row not marked `Arrived` gives the row back. -/
-theorem unmarked_final {c1 c' : conn.Conn B E} {stamps : Option (U32 × U32)} {ws : Option U8}
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c1 stamps ws = ok c')
+theorem unmarked_final {c1 c' : conn.Conn B E} {sg : arrive.Seg} {ws : Option U8}
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c')
     (unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived) : c' = c1 :=
   TcpLayerArrive.ok_inj
-    (h.symm.trans (TcpLayerArrive.crossing_syn_ack_inactive iR iM eR eM c1 stamps ws unmarked))
+    (h.symm.trans (TcpLayerArrive.crossing_syn_ack_inactive iR iM eR eM c1 sg ws unmarked))
 
 /-- The native fact: a run of `arrive_open_general_with` on a SYN-RECEIVED row
 not marked `Arrived`, of a segment with neither SYN nor RST, leaves the row
