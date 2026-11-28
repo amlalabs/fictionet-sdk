@@ -137,7 +137,7 @@ theorem synRecv_go_owed_sync
   -- the arrival settles what is owed
   -- A segment outside the window (the zero-window allowance) also demands an ACK at RCV.NXT
   -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_send`).
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hz := fun hout => (outsideOwes hout).1

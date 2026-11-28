@@ -87,7 +87,8 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
           (((c2.state = .Established ∧ c'.state = .CloseWait) ∨
             (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) ∧
       (c'.send.fin ≠ .None → c'.owes = true) ∧
-      (rxInWin c seg = false → c'.ack_owed = true ∧ c'.owes = true) := by
+      (rxInWin c seg = false → c'.ack_owed = true ∧ c'.owes = true) ∧
+      c'.send_buffer = c2.send_buffer := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -193,9 +194,10 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have k' : c'.send = c2.send ∧ c'.generation = c2.generation := by
+  have k' : c'.send = c2.send ∧ c'.generation = c2.generation ∧
+      c'.send_buffer = c2.send_buffer := by
     unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
-    rw [hc', frame, hc5s]; exact ⟨rfl, rfl⟩
+    rw [hc', frame, hc5s]; exact ⟨rfl, rfl, rfl⟩
   have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
   change c'.state = c6.state at afterOwes
   have hstate (hfin : seg.header.flags.fin = false) : c'.state = c2.state :=
@@ -204,9 +206,10 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   change c'.recv.fin = c6.recv.fin at recvFin
   have recvBefore := congrArg (fun row : conn.Receiving => row.fin) h5recv
   refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
-    k'.2.trans k2.2.2.2.2,
+    k'.2.1.trans k2.2.2.2.2,
     by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
-    advancing, hin2, ⟨h2, hcms2⟩, (fun hfin => recvFin.trans ((h6state hfin).2.trans recvBefore)), ?_, ?_, ?_⟩
+    advancing, hin2, ⟨h2, hcms2⟩, (fun hfin => recvFin.trans ((h6state hfin).2.trans recvBefore)),
+    ?_, ?_, ?_, k'.2.2⟩
   · intro notWait2 unsent
     have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
       rw [h5state]
