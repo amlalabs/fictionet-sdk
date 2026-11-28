@@ -935,6 +935,78 @@ theorem selected_crossing_awaited_reads {B E : Type}
 
 #print axioms selected_crossing_awaited_reads
 
+/-- The crossing SYN acknowledges nothing and retains the flight and its timer history,
+including any origin set before the first physical handoff. -/
+theorem crossing_retry_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    (send : TcpLayerTopHandshakeSynSentEstFields.SynSentSnd row inc)
+    (noProc : NoProc inc.proto)
+    (action : x.d.action = .process) (noAck : x.seg.header.flags.ack = false)
+    (initial : x.seg.isInitialSyn = true) :
+    let y := UInt32.ofNat row.send.iss.val
+    let after := crossingInc inc a x more
+    earliestRtoPosition after.agreed (entries after.log) = some y ∧
+    ordinaryRtoStallSince after.agreed (entries after.log) y =
+      ordinaryRtoStallSince inc.agreed (entries inc.log) y ∧
+    retransmissionTimeouts after.agreed (entries after.log) y =
+      retransmissionTimeouts inc.agreed (entries inc.log) y ∧
+    rtoRecoveryPoint after.agreed (entries after.log) =
+      rtoRecoveryPoint inc.agreed (entries inc.log) := by
+  let tr := entries inc.log
+  let y := UInt32.ofNat row.send.iss.val
+  change NoProc (proj tr) at noProc
+  have prior := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ noProc
+  change sndState inc.agreed inc.proto = sndState a inc.proto at prior
+  have subsequent := TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc
+    (a' := a) send noProc action noAck initial
+  have apart : UInt32.ofNat row.send.iss.val ≠ UInt32.ofNat row.send.iss.val + 1 := by
+    intro eq
+    have values := congrArg UInt32.toNat eq
+    simp only [UInt32.toNat_add, UInt32.toNat_one, Nat.reducePow] at values
+    have small := (UInt32.toNat_lt (UInt32.ofNat row.send.iss.val))
+    omega
+  have protoAfter : proj (tr ++ [.received x more]) = inc.proto ++ [.received x] := by
+    rw [TcpLayerTopHandshakeListenSynTrace.proj_append_entry]
+    rfl
+  have earliestBefore : earliestOutstanding a (proj tr) = some y := by
+    change earliestOutstanding a inc.proto = some y
+    simp [earliestOutstanding, ← prior, send.iss, send.una, send.nxt, apart, y]
+  have earliestAfter : earliestOutstanding a (proj (tr ++ [.received x more])) = some y := by
+    rw [protoAfter]
+    simp [earliestOutstanding, subsequent, send.iss, send.una, send.nxt, apart, y]
+  have deferred : deferredRtoOrigin a (tr ++ [.received x more]) = deferredRtoOrigin a tr := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [earliestBefore, earliestAfter, noAck]
+  have position : earliestRtoPosition a (tr ++ [.received x more]) = some y := by
+    simp [earliestRtoPosition, earliestAfter]
+  have una : (sndState a (proj tr ++ [.received x])).una = (sndState a (proj tr)).una := by
+    change (sndState a (inc.proto ++ [.received x])).una = (sndState a inc.proto).una
+    rw [subsequent, ← prior]
+  have outstandingAfter : outstanding (sndState a (proj tr ++ [.received x])) y = true :=
+    TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding (protoAfter ▸ earliestAfter)
+  have noNew : acksNew a (proj tr) x = false := by
+    unfold acksNew
+    rw [una]
+    exact TcpLayerTopHandshakePreEstRxTrace.lt32_self_false _
+  simp only [crossingInc_entries, TcpLayerTopHandshakeSynSentCrossingFields.crossingInc_agreed]
+  refine ⟨position, ?_, ?_, ?_⟩
+  · unfold ordinaryRtoStallSince
+    rw [deferred, TcpLayerTopHandshakeSynSentCrossingSync.stalledSince_snoc_crossing
+      a tr x more y noAck una outstandingAfter,
+      ← TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc inc.agreed a noProc,
+      ← TcpLayerTopHandshakeSynSentAgreedUserTimers.stalledSince_noProc inc.agreed a noProc]
+  · change retransmissionTimeouts a (tr ++ [.received x more]) y =
+      retransmissionTimeouts inc.agreed tr y
+    simpa [retransmissionTimeouts_snoc_received, position, noAck] using
+      (TcpLayerTopHandshakeSynSentAgreedUserTimers.retransmissionTimeouts_noProc
+        inc.agreed a noProc y).symm
+  · rw [TcpLayerTopRowRecovery.rtoRecoveryPoint_snoc_received, noNew,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.rtoRecoveryPoint_eqA a inc.agreed noProc]
+    cases rtoRecoveryPoint inc.agreed tr <;> rfl
+
+#print axioms crossing_retry_log
+
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
 theorem crossingSynSentExtra_of_records : CrossingSynSentExtra := by
