@@ -48,6 +48,10 @@ that `RowMatchesInc` does not carry:
   TIME-WAIT reopen) or with SYN-SENT's SND.MAX (the crossing SYN), and while it
   stays there `Conn::sent` raises SND.MAX only to the SYN,ACK's end ISS + 1
   (a FIN sent moves it to FIN-WAIT-1 in the same step).
+* a SYN-RECEIVED row awaiting the crossing SYN,ACK is of an active open whose
+  log is the crossing's (`awaited_open`, `AwaitedOpen`): our initial SYN was
+  sent (`passiveOpen` is false) and is our first SYN, every processed arrival
+  is an initial SYN, and a row without window scaling has send shift zero.
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -168,6 +172,25 @@ a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
 def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
 
+/-- The log of a crossing that awaits the peer's SYN,ACK: our initial SYN was
+sent (`passiveOpen p = false`), every processed arrival is an initial SYN, and
+our first SYN is an initial SYN. -/
+def AwaitedLogOk (p : List Event) : Prop :=
+  passiveOpen p = false ∧ (∀ r ∈ rxs p, r.d.action = .process → r.seg.isInitialSyn = true) ∧
+    (∀ s, (ourSyns p).head? = some s → s.isInitialSyn = true)
+
+/-- A SYN-RECEIVED row awaiting the crossing SYN,ACK is of an active open: the
+marker is set only at SYN-SENT's bare-SYN crossing (RFC 9293 section 3.10.7.3,
+fourth check), after our initial SYN went and before any segment was
+processed, and the peer's SYN processed then is initial; in SYN-RECEIVED only
+an acceptable ACK is processed, and it moves the row on (section 3.10.7.4,
+fifth check). The agreement at the crossing sets the send shift with the
+scaling flag (RFC 7323 section 2.2: no Window Scale option, no shift), and
+only the crossing SYN,ACK, which leaves `Awaited`, changes them after. -/
+def AwaitedOpen {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → row.incarnation.send_cold.crossing = .Awaited →
+    AwaitedLogOk inc.proto ∧ (row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -196,6 +219,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
+  awaited_open : AwaitedOpen row inc
 
 section
 variable {Bf Rn : Type}
@@ -224,6 +248,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  awaited_open st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `synrecv_max` -/
 
@@ -247,6 +272,68 @@ theorem synRecvMaxLe_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvMaxLe ro
     (state : row'.state = row.state) (iss : row'.send.iss = row.send.iss)
     (smax : row'.send.max = row.send.max) : SynRecvMaxLe row' :=
   synRecvMaxLe_of_mono old state iss (by rw [smax])
+
+/-! ## `awaited_open` -/
+
+theorem awaitedOpen_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : AwaitedOpen row inc := fun st => absurd st h
+
+theorem awaitedOpen_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : AwaitedOpen row inc :=
+  fun _ aw => absurd aw h
+
+/-- A step that keeps the state, the marker, the scaling flag and the send
+shift, and whose log keeps the crossing's log facts. -/
+theorem awaitedOpen_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : AwaitedOpen row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (scaling : row'.agreed.scaling = row.agreed.scaling)
+    (shift : row'.agreed.send_shift = row.agreed.send_shift)
+    (keep : AwaitedLogOk inc.proto → AwaitedLogOk inc'.proto) : AwaitedOpen row' inc' := by
+  intro st aw
+  obtain ⟨hlog, hshift⟩ := old (state ▸ st) (marker ▸ aw)
+  refine ⟨keep hlog, fun off => ?_⟩
+  rw [shift]
+  exact hshift (scaling ▸ off)
+
+/-- A log with the same arrivals and transmissions. -/
+theorem awaitedLogOk_of_eq {p p' : List Event} (rx : rxs p' = rxs p) (tx : txs p' = txs p)
+    (h : AwaitedLogOk p) : AwaitedLogOk p' := by
+  have os : ourSyns p' = ourSyns p := by unfold ourSyns; rw [tx]
+  refine ⟨?_, ?_, ?_⟩
+  · unfold passiveOpen; rw [os]; exact h.1
+  · rw [rx]; exact h.2.1
+  · rw [os]; exact h.2.2
+
+/-- Appending events whose processed arrivals are initial SYNs keeps the
+crossing's log facts: our initial SYN stays sent and first. -/
+theorem awaitedLogOk_append {p : List Event} (q : List Event)
+    (hq : ∀ r ∈ rxs q, r.d.action = .process → r.seg.isInitialSyn = true)
+    (h : AwaitedLogOk p) : AwaitedLogOk (p ++ q) := by
+  obtain ⟨hpass, hproc, hfirst⟩ := h
+  have os : ourSyns (p ++ q) = ourSyns p ++ ourSyns q := by
+    unfold ourSyns txs; rw [List.filterMap_append, List.map_append, List.filter_append]
+  have ne : ourSyns p ≠ [] := by
+    intro e
+    unfold passiveOpen at hpass
+    rw [e] at hpass
+    cases hpass
+  refine ⟨?_, ?_, ?_⟩
+  · unfold passiveOpen at hpass ⊢
+    rw [os, List.any_append]
+    simp only [Bool.not_eq_false'] at hpass ⊢
+    rw [hpass, Bool.true_or]
+  · intro r hr hp
+    have hr' : r ∈ rxs p ++ rxs q := by
+      unfold rxs at hr ⊢; rw [← List.filterMap_append]; exact hr
+    rcases List.mem_append.mp hr' with hr | hr
+    · exact hproc r hr hp
+    · exact hq r hr hp
+  · intro s hs
+    rw [os] at hs
+    obtain ⟨a, l, e⟩ := List.exists_cons_of_ne_nil ne
+    rw [e, List.cons_append, List.head?_cons] at hs
+    exact hfirst s (by rw [e, List.head?_cons]; exact hs)
 
 /-! ## `fin_ack_owed` -/
 
@@ -390,18 +477,45 @@ theorem peerSyns_any_append (p es : List Event) (f : Segment → Bool)
   rw [hr, hw, List.find?_append, List.findSome?_append, Option.map_or]
   exact any_filterMap_or _ _ _ _ f h
 
-/-- Events appended with no SYN sent keep `ecnMayMark`. -/
+private theorem peerSyns_snoc_sent' (p : List Event) (x : Tx) :
+    peerSyns (p ++ [.sent x]) = peerSyns p := by
+  unfold peerSyns
+  have hr : rxs (p ++ [.sent x]) = rxs p := by simp [rxs, List.filterMap_append, Event.rx?]
+  rw [hr, TcpProtoSpec.Progress.withPrefix_append]
+  have hfs : ∀ (f : List Event × Event → Option Segment), f (p, Event.sent x) = none →
+      (withPrefix p ++ [(p, Event.sent x)]).findSome? f = (withPrefix p).findSome? f := fun f hf => by
+    rw [List.findSome?_append]
+    cases (withPrefix p).findSome? f <;> simp [hf]
+  dsimp only
+  rw [hfs _ rfl]
+
+/-- Segments sent with no SYN keep `ecnMayMark`. Only sent events: a received
+non-ECN-setup SYN would rule marking out (RFC 3168 section 6.1.1). -/
 theorem ecnMayMark_append (p es : List Event) (noSyn : ∀ x ∈ txs es, x.seg.isSyn = false)
+    (sentOnly : ∀ e ∈ es, ∃ t, e = .sent t)
     (h : ecnMayMark p = true) : ecnMayMark (p ++ es) = true := by
-  unfold ecnMayMark at h ⊢
-  have ht : txs (p ++ es) = txs p ++ txs es := by simp [txs, List.filterMap_append]
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h ⊢
-  obtain ⟨⟨setup, peer⟩, nonSetup⟩ := h
-  rw [ht, List.any_append, List.any_append]
-  refine ⟨⟨by rw [setup, Bool.true_or], peerSyns_any_append p es _ peer⟩, ?_⟩
-  rw [nonSetup, Bool.false_or, List.any_eq_false]
-  intro x mem
-  simp [Segment.isNonEcnSetup, noSyn x mem]
+  induction es generalizing p with
+  | nil => simpa using h
+  | cons e es ih =>
+    obtain ⟨t, rfl⟩ := sentOnly _ (List.mem_cons_self ..)
+    have ht : t.seg.isSyn = false := noSyn t (by simp [txs, Event.tx?])
+    have h1 : ecnMayMark (p ++ [.sent t]) = true := by
+      unfold ecnMayMark at h ⊢
+      have htx : txs (p ++ [.sent t]) = txs p ++ [t] := by
+        simp [txs, List.filterMap_append, Event.tx?]
+      have hn : t.seg.isNonEcnSetup = false := by simp [Segment.isNonEcnSetup, ht]
+      have hsyn : t.seg.header.flags.syn = false := ht
+      have he : t.seg.isEcnSetup = false := by
+        simp [Segment.isEcnSetup, Segment.isEcnSetupSyn, Segment.isEcnSetupSynAck,
+          Segment.isInitialSyn, Segment.isSynAck, hsyn]
+      rw [peerSyns_snoc_sent', htx, List.any_append, List.any_append]
+      simp only [List.any_cons, List.any_nil, hn, he, Bool.or_false]
+      exact h
+    have e2 : p ++ Event.sent t :: es = (p ++ [.sent t]) ++ es := by simp
+    rw [e2]
+    refine ih (p ++ [.sent t]) (fun x hx => noSyn x ?_) (fun e he => sentOnly e (List.mem_cons_of_mem _ he)) h1
+    simp only [txs, List.filterMap_cons, Event.tx?] at hx ⊢
+    exact List.mem_cons_of_mem _ hx
 
 theorem ecnMayMark_of_mono {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.ecn = conn.Ecn.On →
@@ -817,7 +931,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (reopened : ReopenedSettled row → ReopenedSettled row')
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row') :
+    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
+    (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -838,12 +953,16 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
+  awaited_open := awaitedOpen old.awaited_open
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.awaitedOpen_of_same
+#print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
+#print axioms TcpLayerTopRowReads.awaitedLogOk_append
 #print axioms TcpLayerTopRowReads.awaitedFresh_of_same
 #print axioms TcpLayerTopRowReads.unsentWnd_of_same
 #print axioms TcpLayerTopRowReads.unsentCrossing_of_same

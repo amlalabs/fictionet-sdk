@@ -610,7 +610,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := finAckOwed_of_tw stay.state
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+      awaited_open := awaitedOpen_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1252,7 +1253,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     have hm1 : TcpProtoSpec.ecnMayMark (inc.proto ++ [.received x]) = TcpProtoSpec.ecnMayMark inc.proto :=
       (TcpLayerTopDataArriveRfcCore.ecn_observers_snoc_nonProcess inc.agreed inc.proto x hx_ne hnc).2.1
     rw [hproto]
-    refine ecnMayMark_append (inc.proto ++ [.received x]) [.sent tx] ?_ (hm1.trans hm)
+    refine ecnMayMark_append (inc.proto ++ [.received x]) [.sent tx] ?_
+      (fun e he => ⟨tx, List.mem_singleton.mp he⟩) (hm1.trans hm)
     intro y hy
     simp [txs, Event.tx?] at hy
     subst hy
@@ -1289,7 +1291,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := finAckOwed_of_tw (hst_eq.trans htw)
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+      awaited_open := awaitedOpen_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1746,7 +1749,8 @@ theorem rowReads_tw_reopen
       reopened_settled := reopenedSettled_of_not_awaited notAwaited
       fin_ack_owed := finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
-      synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega) }
+      synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega)
+      awaited_open := awaitedOpen_of_not_awaited notAwaited }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2250,7 +2254,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
       fin_ack_owed := finAckOwed_of_tw htw
       awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
-      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv
+      awaited_open := awaitedOpen_of_not_synRecv notSynRecv }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside

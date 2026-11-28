@@ -204,6 +204,43 @@ theorem reopenedSettled_of_crossing {after : conn.Conn Bf Rn}
     (htw : after.reopen.from_tw = false) : ReopenedSettled after :=
   reopenedSettled_of_not_from_tw htw
 
+/-- **`awaited_open` at the SYN-SENT crossing step.** A SYN-SENT log that
+processed nothing (`NoProc`) and whose SYNs are all initial, with some SYN
+sent, takes the bare SYN `x` (processed, initial): the log is the crossing's.
+The row half (no send shift without scaling) is the native agreement's
+(`TcpLayerTopHandshakeSynSentCrossingCompose.send_shift_off_after_active_crossing`). -/
+theorem awaitedOpen_of_crossing {after : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
+    (hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
+    (hproto : inc'.proto = inc.proto ++ [.received x])
+    (hinit : x.seg.isInitialSyn = true)
+    (hours : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true) (hsent : ourSyns inc.proto ≠ [])
+    (hshift : after.agreed.scaling = .Off → after.agreed.send_shift.val = 0) :
+    AwaitedOpen after inc' := by
+  intro _ _
+  refine ⟨?_, hshift⟩
+  rw [hproto]
+  have hos : ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto := by
+    unfold ourSyns
+    rw [txs_append]
+    simp [txs, Event.tx?]
+  refine ⟨?_, ?_, ?_⟩
+  · unfold passiveOpen
+    rw [hos]
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hsent
+    simp only [Bool.not_eq_false']
+    exact List.any_eq_true.mpr ⟨s, hs, hours s hs⟩
+  · intro r hr hp
+    rw [TcpLayerTopHandshakeSynSentAgreedBase.rxs_append'] at hr
+    rcases List.mem_append.mp hr with hr | hr
+    · exact absurd hp (hnp r hr)
+    · have hx : rxs [Event.received x] = [x] := by simp [rxs, Event.rx?]
+      rw [hx, List.mem_singleton] at hr
+      subst hr
+      exact hinit
+  · intro s hs
+    rw [hos] at hs
+    exact hours s (List.mem_of_mem_head? hs)
+
 end crossing
 
 /-! ## The TIME-WAIT reopen step -/
@@ -256,3 +293,4 @@ end TcpLayerTopRowReadsAwaited
 #print axioms TcpLayerTopRowReadsAwaited.reopen_not_awaited
 #print axioms TcpLayerTopRowReadsAwaited.reopenedSettled_of_reopen
 #print axioms TcpLayerTopRowReadsAwaited.awaitedSyns_of_reopen
+#print axioms TcpLayerTopRowReadsAwaited.awaitedOpen_of_crossing

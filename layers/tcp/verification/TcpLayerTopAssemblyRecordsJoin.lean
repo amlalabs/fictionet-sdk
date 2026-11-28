@@ -25,7 +25,7 @@ producers together without modifying existing modules:
    `connected_synRecv_crossing_plus_joined`):**
    replaces the opaque `synRecvAwaited` route with
    `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing` wired directly to
-   the current decoder-aware `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of`,
+   the current decoder-aware `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm`,
    discharging `hco`, `hnc`, `hagree` (`RowReads.awaited_syns`), `hreopened`
    (`RowReads.reopened_settled`), `unsent_wnd`, `unsent_crossing`, `hchallenge`, and
    `synRecvDueTwStay` (`TcpLayerTopCloseTwStay.ce_ignored_of_stay`) from
@@ -338,17 +338,17 @@ end HandshakeSynSentPlus
 
 section HandshakeSynRecvCrossingPlus
 
-/-- Helper export: current decoder-aware `SynRecvCrossingArm` from
-`TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs`. -/
-theorem synRecvCrossingArm_records_joined
-    (inputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs) :
+/-- Helper export: current decoder-aware `SynRecvCrossingArm`
+(`TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm`). -/
+theorem synRecvCrossingArm_records_joined :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm :=
-  TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of inputs
+  TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm
 
 /-- Records-aware `SYN-RECEIVED` route dispatcher calling
 `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing` directly so awaited
-simultaneous-open rows flow through `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of`
+simultaneous-open rows flow through `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm`
 with `hco`, `hnc`, `hagree` (`RowReads.awaited_syns`), `hreopened` (`RowReads.reopened_settled`),
+`hreads` (`rowReads`),
 `hproc`, and `hchallenge` discharged from `TcpTopInvPlus` and `rowReads`. -/
 theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -365,7 +365,6 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
     (due : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
@@ -434,7 +433,8 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
       (rowReads l (slotRecordId slot row) row inc four hm).awaited_syns state hpassive haw)
     hreopened
     (fun _ => generalKeepsAwaited)
-    (fun _ => synRecvCrossingArm_records_joined crossingInputs)
+    (fun _ => synRecvCrossingArm_records_joined)
+    (fun _ inc hm => rowReads l (slotRecordId slot row) row inc four hm)
     (fun inc hm =>
       ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
         ((rowReads l (slotRecordId slot row) row inc four hm).challenge_sync four).2
@@ -446,7 +446,7 @@ wiring `connected_synRecv_crossing_of_routes_plus` with `unsent_route` (discharg
 directly from `H : TcpTopInvPlus`), `arrive_synRecv_due_sent` (discharging `tickInputs`
 via `TickRecordSoundResidual`, `twStay` via `TcpLayerTopCloseTwStay.ce_ignored_of_stay`,
 and `twChallenge`/`hco`/`hnc`/`hchallenge`/`hprocTaken`), and current decoder-aware
-`SynRecvCrossingStepInputs`. -/
+`SynRecvCrossingArm`. -/
 theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -516,7 +516,6 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
@@ -584,7 +583,7 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
           ((rowReads l (slotRecordId at_ row) row inc four hm).challenge_sync four).2
             config.receive_bytes key⟩)
   exact connected_synRecv_crossing_of_routes_plus H hprep rowReads hunsent hdue
-    generalKeepsAwaited crossingInputs synRecvGoInputs
+    generalKeepsAwaited synRecvGoInputs
 
 end HandshakeSynRecvCrossingPlus
 
@@ -708,7 +707,6 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -732,7 +730,7 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
         (fun hempty rel' target htw hdue hret hut =>
           synRecvDueTwTakenEmptyQueue now H hempty rel' target htw hdue hret hut)
         (fun rel' hclk => synRecvDueAwaitedTaken now H rel' hclk)
-        generalKeepsAwaited crossingInputs synRecvGoInputs)
+        generalKeepsAwaited synRecvGoInputs)
 
 /-- Thread `TcpLayerTopRowsInvPlus.TcpTopInvPlus` directly into Phase 1, Phase 2, and
 Phase 3 of `MeetsRfc` simultaneously. -/
@@ -1027,7 +1025,7 @@ into a single `MeetsRfc` theorem:
   `TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus` +
   `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` (eliminating `synw`,
   `procRow`, and `urgProcRow`), and `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing`
-  + current decoder-aware `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of`
+  + current decoder-aware `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm`
   + `RowReads` (`awaited_syns`, `reopened_settled`, `crossing_taken`, `unsent_wnd`,
   `unsent_crossing`, `challenge_sync`, `tw_probes_zero`, `ecn_off_quiet`).
 - **Phase 2:** `TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual`
@@ -1153,7 +1151,6 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
           after l' h (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`TcpTopInvPlus` data path)
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1285,7 +1282,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
       synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
-      generalKeepsAwaited crossingInputs synRecvGoInputs)
+      generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
       dataQuietResidual)
     (closeInputs_plus_of_rowReads_live hprepTotal rowReads closeGoInputs peerFinGoInputs
