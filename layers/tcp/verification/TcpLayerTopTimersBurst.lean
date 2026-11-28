@@ -1207,6 +1207,25 @@ private theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {old sent : 
       simp only [rowSendProgress, synUnsentBit, resendRank] at sends ⊢
       omega
 
+/-- The selected row's clock immediately before the sender update. -/
+def rowAtClock {B E : Type} (clock : U64) (row : conn.Conn B E) : conn.Conn B E :=
+  { row with now := if clock > row.now then clock else row.now }
+
+theorem rowAtClock_result {B E : Type} (clock : U64) (row : conn.Conn B E) :
+    (if clock > row.now then ok clock else ok row.now) = ok (rowAtClock clock row).now := by
+  unfold rowAtClock
+  split <;> rfl
+
+theorem rowAtClock_now {B E : Type} {clock : U64} {row : conn.Conn B E}
+    (bound : row.now.val ≤ clock.val) : (rowAtClock clock row).now = clock := by
+  unfold rowAtClock
+  dsimp only
+  split
+  · rfl
+  · rename_i unchanged
+    have upper : ¬ row.now.val < clock.val := unchanged
+    exact UScalar.eq_of_val_eq (by omega)
+
 /-- Refusal updates the selected row through the engine loss bookkeeping
 and restores the timer-resend frontier before writing the row back. -/
 theorem unsent_chosen_row_spec
@@ -1219,7 +1238,7 @@ theorem unsent_chosen_row_spec
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some c, back) ∧
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
       s''.rows = back (some (unsentAfterSent c after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
@@ -1234,7 +1253,7 @@ theorem unsent_chosen_row_spec
   rw [hrow] at hrow0; obtain rfl := (ok_inj hrow0).symm
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   obtain ⟨t_out, ht_body, h⟩ := bind_ok_inv h
-  rw [hbt] at ht_body
+  rw [hbt, rowAtClock_result, bind_ok] at ht_body
   obtain ⟨c1, hc1, ht_body⟩ := bind_ok_inv ht_body
   rw [refused_after_sent_eq, bind_ok] at ht_body
   obtain rfl := ok_inj ht_body
@@ -1261,7 +1280,7 @@ theorem unsent_chosen_row_burst_lt
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok c1 →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok c1 →
       rowBurstLt (effNow s now) c c1 ∧ c1.send.next.val ≤ c1.send.max.val)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     burst mem s'' < burst mem s := by
@@ -1302,7 +1321,7 @@ theorem write_chosen_row_spec
         mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built out = ok (true, out') ∧
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok after ∧
       s'.clock = effNow s now ∧ s'.rows = back (some after) ∧
       s'.owed_len = s.owed_len ∧ s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at := by
@@ -1321,9 +1340,8 @@ theorem write_chosen_row_spec
   have hbw : bw = true := hwrite_ok bw out2 hwr
   subst hbw
   simp only [↓reduceIte] at hbody
-  obtain ⟨t1, ht1, hbody⟩ := bind_ok_inv hbody
-  obtain ⟨c1, hc1, ht1⟩ := bind_ok_inv ht1
-  obtain rfl := ok_inj ht1
+  rw [rowAtClock_result, bind_ok] at hbody
+  obtain ⟨c1, hc1, hbody⟩ := bind_ok_inv hbody
   obtain ⟨ht_eq, hout⟩ := Prod.mk.inj (ok_inj hbody)
   subst ht_eq
   subst out1
@@ -1357,7 +1375,7 @@ theorem write_chosen_row_burst_lt
     (hsent : ∀ c1, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok c1 →
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) c) s.built (effNow s now) = ok c1 →
       rowBurstLt (effNow s now) c c1)
     (h : Tcp.write_chosen mem s now out = ok (s'', out')) :
     burst mem s'' < burst mem s := by

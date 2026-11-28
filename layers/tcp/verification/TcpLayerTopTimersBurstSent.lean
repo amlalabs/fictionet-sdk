@@ -4291,7 +4291,7 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old row s.built rto_lower heldArmed (Or.inl occupied) sent
+    (effNow s now) (rowAtClock (effNow s now) old) row s.built rto_lower heldArmed (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, sameRtt, ?_⟩
   · rw [rows]
@@ -4331,9 +4331,9 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
     simp
   · intro unarmed fresh control
     rw [clock]
-    exact sent_starts_wire_retry _ _ _ _ (effNow s now) old row s.built noText control unarmed fresh sent
+    exact sent_starts_wire_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText control unarmed fresh sent
   · intro armed unheld
-    exact sent_keeps_armed_retry _ _ _ _ (effNow s now) old row s.built noText armed unheld sent
+    exact sent_keeps_armed_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText armed unheld sent
 
 /-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
 theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
@@ -4355,7 +4355,7 @@ theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
       s s' now out out' i old prepared observed writes run
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, ⟨count, ?_, bound, ?_⟩,
-    sent_established_fin_frame _ _ _ _ (effNow s now) old row s.built sent rtoLower⟩
+    sent_established_fin_frame _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built sent rtoLower⟩
   · rw [rows]
     exact sameCount.trans counted
   · rw [rows, readBack]
@@ -4385,7 +4385,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
   let row := unsentAfterSent old next
   obtain ⟨_, _, sameRtt, deadline⟩ := sent_retransmit_armed _ _ _ _
-    (effNow s now) old next s.built rto_lower heldArmed (Or.inl occupied) sent
+    (effNow s now) (rowAtClock (effNow s now) old) next s.built rto_lower heldArmed (Or.inl occupied) sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, ⟨count, ?_, bound, ?_⟩, sameRtt, rfl, ?_⟩
   · rw [rows]
@@ -4421,7 +4421,7 @@ theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
       s s' now out out' i old prepared observed writes run
   obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
-    (effNow s now) old row s.built rto_lower sent
+    (effNow s now) (rowAtClock (effNow s now) old) row s.built rto_lower sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨row, endSeq, ⟨count, ?_, bound, ?_⟩, cursor, counter⟩
   · rw [rows]
@@ -4441,7 +4441,8 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
     ∃ after row endSeq,
       output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built (effNow s now) = ok after ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
+        s.built (effNow s now) = ok after ∧
       SlotSome mem s' i row ∧ SentCursor old s.built.plan after endSeq ∧
       row = unsentAfterSent old after ∧
       row.incarnation.send_cold.iw_sent = if s.built.plan.text > 0#u64 then
@@ -4456,7 +4457,7 @@ theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersBurst.unsent_chosen_row_spec mem storage s s' now i old prepared observed run
   let row := unsentAfterSent old after
   obtain ⟨endSeq, cursor, counter⟩ := sent_initial_count _ _ _ _
-    (effNow s now) old after s.built rto_lower sent
+    (effNow s now) (rowAtClock (effNow s now) old) after s.built rto_lower sent
   obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
   refine ⟨after, row, endSeq, sent, ⟨count, ?_, bound, ?_⟩, cursor, rfl, counter⟩
   · rw [rows]
