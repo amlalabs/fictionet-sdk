@@ -1334,8 +1334,7 @@ theorem deferredProbe_snoc_received_zw (a : Agreed) (tr : List (Entry M)) (x : R
   dsimp only
   split
   · rfl
-  · rw [if_pos h]
-    split
+  · split
     · rfl
     · cases prev with
       | none => rfl
@@ -1403,7 +1402,7 @@ theorem rtoProbeSince_snoc_received_moved (a : Agreed) (tr : List (Entry M)) (x 
     unfold deferredRtoOrigin
     rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     dsimp only
-    rw [if_pos hmoved]
+    rw [ite_eq_left hmoved]
   unfold rtoProbeSince
   rw [hnone]
   rfl
