@@ -821,43 +821,94 @@ open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact SynSentFactsAt)
 open TcpLayerTopRowsInvPlus (RowRecords RecordsInv)
 
-/-- Named: with Timestamps agreed by a bare `<SYN,ACK>` (RFC 7323 section
-3.2), an echo the RTT rules count as recent (`TsEchoRecent`) is, in the
-`<SYN,ACK>`'s first TSopt, the TSval this end's clock gave at a time less than
-2^31 ms before the arrival (RFC 7323 sections 4.1 and 5.4). -/
-def SynAckEchoOk : Prop :=
-  ∀ {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {x : Rx} {m : RecvMore} {seg : arrive.Seg} {v echo : U32},
-    RowMatchesInc lwB lwE l nm c inc → c.state = .SynSent → NoProc inc.proto →
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened →
-    stampedBy c seg = true → seg.stamps = some (v, echo) →
-    x.seg.tsValues.head? = seg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) →
-    x.t = c.now.val →
-    TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
+/-- **The echo of a bare `<SYN,ACK>` the RTT rules count as recent**
+(`TsEchoRecent`, RFC 7323 sections 4.1 and 5.4): the TSecr of its first
+TSopt is the first TSval of a segment other than a reset this end sent less
+than 2^31 ms before the arrival, which is the timestamp clock at that send
+(`sent_tsval_clock`): the time of the send plus the row's offset
+(`ts_offset_sync`), the segment carrying the connection's ports. -/
+theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
+    {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
+    {v echo : U32}
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (offset : c.send_cold.ts_offset.val =
+      tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
+    (ports : ConnectionPortsOk (inc.proto ++ [.received x]))
+    (hst : seg.stamps = some (v, echo))
+    (htsHead : x.seg.tsValues.head? =
+      seg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)))
+    (htime : x.t = c.now.val)
+    (recent : TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length) :
     ∃ ts, ts ≤ c.now.val ∧ c.now.val - ts < 2147483648 ∧
-      UInt32.ofNat echo.val = UInt32.ofNat ts + UInt32.ofNat c.send_cold.ts_offset.val
+      UInt32.ofNat echo.val = UInt32.ofNat ts + UInt32.ofNat c.send_cold.ts_offset.val := by
+  obtain ⟨x', m', hj, q, hq, k, s, n, hkj, hk, hsrst, hle, hage, w, hw, hecho⟩ := recent
+  have same : x' = x := by
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hj
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Entry.received.injEq] at hj
+    exact hj.1.symm
+  rw [same] at hq hle hage
+  rw [List.getElem?_append_left hkj] at hk
+  have head : q = (UInt32.ofNat v.val, UInt32.ofNat echo.val) := by
+    rw [htsHead, hst] at hq
+    simpa using hq.symm
+  have sentClock := TcpLayerTopDataGeneralGoRttInputs.sent_tsval_clock htr hk hsrst
+    (List.mem_of_head? hw)
+  have sentPorts : (s.seg.header.srcPort, s.seg.header.dstPort) =
+      (x.seg.header.dstPort, x.seg.header.srcPort) := by
+    have hent : Entry.sent s n ∈ entries inc.log := List.mem_of_getElem? hk
+    have hs : (s.seg.header.srcPort, s.seg.header.dstPort) ∈
+        (inc.proto ++ [Event.received x]).filterMap (fun (e : Event) => match e with
+          | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
+          | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
+          | _ => none) := by
+      rw [List.mem_filterMap]
+      refine ⟨.sent s, List.mem_append_left _ ?_, rfl⟩
+      show Event.sent s ∈ (entries inc.log).filterMap Entry.event?
+      rw [List.mem_filterMap]
+      exact ⟨_, hent, rfl⟩
+    have hx : (x.seg.header.dstPort, x.seg.header.srcPort) ∈
+        (inc.proto ++ [Event.received x]).filterMap (fun (e : Event) => match e with
+          | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
+          | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
+          | _ => none) := by
+      rw [List.mem_filterMap]
+      exact ⟨.received x, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
+    exact ports _ hs _ hx
+  obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj sentPorts
+  rw [srcEq, dstEq] at sentClock
+  have h2 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  have echoBound : echo.val < 4294967296 := echo.hBounds
+  have offBound : c.send_cold.ts_offset.val < 4294967296 := by rw [offset]; omega
+  have echoNat : echo.val =
+      (tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort + s.t) % 4294967296 := by
+    have h1 : w.1 = q.2 := hecho
+    rw [head, sentClock] at h1
+    have h := congrArg UInt32.toNat h1
+    simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq,
+      UInt32.toNat_ofNat'] at h
+    rw [h2] at h
+    omega
+  refine ⟨s.t, by omega, by omega, ?_⟩
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_add, UInt32.toNat_ofNat_of_lt' echoBound, UInt32.toNat_ofNat',
+    UInt32.toNat_ofNat_of_lt' offBound, h2, echoNat, offset]
+  omega
 
 /-- `SynAckBareReact` from the SYN-SENT row's records against its record's
 last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 `SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
 from `RowPathCong`). -/
 theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    (echo : SynAckEchoOk) :
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ _ m _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good _ hf valid
-    bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht
+    bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone⟩ :=
     synAck_rtt (m := m) hm hst sent maxBound una stampsOff noProc htr good hf hdata valid bounded
       ha hact hackf hackw htime ht htv hsamp htsOk
-      (fun hon _ _ hst' recent => echo hm hst noProc htr hon hst' htsHead htime recent)
+      (fun _ _ _ hst' recent => synAck_echo htr offset ports hst' htsHead htime recent)
   exact ⟨rtt, hobs, hsome, hnone,
     synAck_smss_le_cap config.receive_bytes key net hm hst records.2.2.1 hroute hnet
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
@@ -866,7 +917,7 @@ theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of` with the
 SYN-SENT row facts and the reactions read off the row records at every witness
 (`records`, the form `TcpLayerTopAssemblyDischarges.prepareStep_of_plus_live`
-takes as `plusRecords`), the Timestamps echo named (`SynAckEchoOk`). -/
+takes as `plusRecords`). -/
 theorem arrive_synSent_synAck_bare_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -889,8 +940,7 @@ theorem arrive_synSent_synAck_bare_records {M Bf Rn Rw Ow : Type}
       TcpTopRel mem laws config key s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
-      RecordsInv laws s cs)
-    (echo : SynAckEchoOk) :
+      RecordsInv laws s cs) :
     TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
   TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare_of rel target state sent quiet
     controls (fun r inc => RowRecords (runsLaw laws) r inc)
@@ -899,7 +949,7 @@ theorem arrive_synSent_synAck_bare_records {M Bf Rn Rw Ow : Type}
       have rr : RowRecords (runsLaw laws) _ inc :=
         ((records rel' reads rows).last slot).last inc (by rw [list]; simp)
       ⟨(synSentFacts_of_records rr st).1, (synSentFacts_of_records rr st).2, rr⟩)
-    (synAck_bare_react echo)
+    synAck_bare_react
 
 end BareRecords
 
@@ -916,5 +966,6 @@ end TcpLayerTopHandshakeSynSentEstReact
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_sample_on
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt_on
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_rtt
+#print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_echo
 #print axioms TcpLayerTopHandshakeSynSentEstReact.synAck_bare_react
 #print axioms TcpLayerTopHandshakeSynSentEstReact.arrive_synSent_synAck_bare_records
