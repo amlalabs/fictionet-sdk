@@ -772,9 +772,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         · cases kind with
           | timeWaitDone | idleUserTimeout | idleKeepAlive =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
-            have hm := List.mem_of_getElem? hk
+            obtain ⟨w, hw, hexpiry⟩ := Option.bind_eq_some_iff.mp hk
+            have hm := List.mem_of_getElem? hw
             simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
-            rcases hm with h | h <;> cases h
+            rcases hm with rfl | rfl <;> cases hexpiry
           | r2Timeout =>
             rw [List.getElem?_append_right (Nat.not_lt.mp hklt)] at hk
             have hsub0 : k - tr.length = 0 := by
@@ -783,15 +784,15 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
               | succ d =>
                 rw [h] at hk
                 cases d with
-                | zero => simp [es, timerCloseEntries] at hk
+                | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
                 | succ d' =>
                   cases d' with
-                  | zero => simp [es, timerCloseEntries] at hk
-                  | succ _ => simp [es, timerCloseEntries] at hk
+                  | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
+                  | succ _ => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
             have hkeq : k = tr.length := by omega
             subst hkeq
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
-              Option.some.injEq, Entry.timerExpired.injEq] at hk
+              Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
             exact hcond.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))
@@ -803,12 +804,12 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
               | succ d =>
                 rw [h] at hk
                 cases d with
-                | zero => simp [es, timerCloseEntries] at hk
-                | succ _ => simp [es, timerCloseEntries] at hk
+                | zero => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
+                | succ _ => simp [es, timerCloseEntries, Entry.ecnHoldExpiry?] at hk
             have hkeq : k = tr.length := by omega
             subst hkeq
             simp only [es, timerCloseEntries, Nat.sub_self, List.getElem?_cons_zero,
-              Option.some.injEq, Entry.timerExpired.injEq] at hk
+              Option.bind, Entry.ecnHoldExpiry?, Option.some.injEq] at hk
             subst hk
             exact hcond.1.2.2 i x m hi hact hece hmay hred cv hcv hcwnd
               (fun j hij hjlt e' hj => hmid j hij hjlt e' (by rwa [List.getElem?_append_left hjlt]))

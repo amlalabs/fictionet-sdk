@@ -576,7 +576,15 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
           hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append2_lt (by omega)],
           by rwa [rtoAtReaction_append2_nonReaction cfg.rto a tr e1 e2 hnr1 hilt]⟩
-      · have hklt := lt_of_getElem?_append2_ne hk (hne_timer tk).1.symm (hne_timer tk).2.symm
+      · obtain ⟨w, hw, hexpiry⟩ := Option.bind_eq_some_iff.mp hk
+        have hne1 : w ≠ e1 := by
+          rintro rfl
+          cases hexpiry
+        have hne2 : w ≠ e2 := by
+          rintro rfl
+          rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+            cases hexpiry
+        have hklt := lt_of_getElem?_append2_ne hw hne1 hne2
         have hilt : i < tr.length := by omega
         rw [getElem?_append2_lt hilt] at hi; rw [getElem?_append2_lt hklt] at hk
         rw [take_append2_le tr e1 e2 (by omega)] at hmay hred hcv

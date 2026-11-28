@@ -611,7 +611,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hnew
           obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
             hobl.eceTim_new i r m' hilt hi hact hece hmay hred cv hcv hcwnd hnew
-          exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)],
+          exact ⟨k, tk, hik, hkj, by simp [List.getElem?_append_left hkj, hk, Entry.ecnHoldExpiry?],
             by rwa [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]⟩
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj
@@ -620,7 +620,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
             hEceTim.1 i r m' hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
           exact ⟨k, tk, hik, hkj, by rwa [List.getElem?_append_left (by omega)],
             by rwa [rtoAtReaction_snoc_sent cfg.rto a tr x m hilt]⟩
-      · have hklt := lt_of_getElem?_snoc_ne hk (hne_tim tk)
+      · have hklt := ecnHoldExpiry_snoc_lt hk rfl
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hklt] at hk
         rw [List.take_append_of_le_length (by omega)] at hmay hred hcv
