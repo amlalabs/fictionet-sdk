@@ -3812,6 +3812,40 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
 
 #print axioms go_stage_mask
 
+/-- An accepted segment (`rxVerd = .accept`) on an open row passes the
+native timestamp check and the first check (`ChecksPass`). -/
+theorem accept_checks (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hverd : rxVerd c s = .accept) :
+    missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg := by
+  have hB2 : c.recv.next.val < 2 ^ 62 := by
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    exact this
+  have hmiss : rxMissing c s = false := by
+    cases h0 : rxMissing c s
+    · rfl
+    · simp [rxVerd, h0] at hverd
+  have hrej : rxPawsRej c s = false := by
+    cases h0 : rxPawsRej c s
+    · rfl
+    · simp [rxVerd, hmiss, h0] at hverd
+  have hin : rxInWin c s = true := by
+    cases h0 : rxInWin c s
+    · simp [rxVerd, hmiss, hrej, h0] at hverd
+    · rfl
+  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
+  refine ⟨hm', hp', fun L W isAcc _ hL hW hacc _ => Or.inl ?_⟩
+  obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+  rw [hW] at hW'
+  obtain rfl := TcpLayerArrive.ok_inj hW'
+  rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
+  exact hin
+
+#print axioms accept_checks
+
+
 #print axioms go_text_stage
 
 /-- `RowMatchesInc.ts_sync` (`Fld.ts_sync`) for the row `c'` the slice's run
