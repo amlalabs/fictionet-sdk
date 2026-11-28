@@ -2932,6 +2932,7 @@ private theorem deferred_row_arm_step_plus
                     (fun h => by rw [hshape]; exact h)
                     (fun _ hlt => by
                       -- the deferral needs SND.MAX = SND.UNA, and SYN-SENT has SND.UNA = ISS
+                      rw [hshape] at hlt
                       change row.send.iss.val < row.send.max.val at hlt
                       have e1 := congrArg UScalar.val huna
                       have e2 := congrArg UScalar.val huna_iss
