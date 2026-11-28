@@ -1005,7 +1005,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   -- timestamp and CE steps, which only an acceptable segment takes.
   obtain ⟨_, _, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo
-  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, h5cms, _, h5off, h5on⟩ :=
+  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, h5cms, _, h5off, h5on, -⟩ :=
     pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have hcw5 : c5.state = .CloseWait := by rw [hc5shape]; exact hcw2
   have hrecv5 : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
@@ -1315,7 +1315,7 @@ theorem peerFin_bare_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     rw [hW] at hW'; obtain rfl := TcpLayerArrive.ok_inj hW'
     rw [TcpLayerTopDataGeneralRxBridge.acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL
       hWv hacc]; exact hin
-  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, _, _, h5off, h5on⟩ :=
+  obtain ⟨hc5shape, _, _, h5rt, h5ack, h5tw, h5pers, h5wake, _, _, h5off, h5on, -⟩ :=
     pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a
       (fun h => hc5b (fun hc => h hA hc))
   have hst5 : c5.state = c2.state := by rw [hc5shape]
