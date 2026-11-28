@@ -1098,7 +1098,7 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
     · simp only [same, ↓reduceIte] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member listens
   have hRows' : RowsInv mem laws config key s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
@@ -1122,6 +1122,10 @@ theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hstate] at established; cases established
       · exact hRows.est_fin_none i r0 hs established
+    · intro i r0 hs' established
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate] at established; cases established
+      · exact hRows.est_recv_fin i r0 hs established
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot

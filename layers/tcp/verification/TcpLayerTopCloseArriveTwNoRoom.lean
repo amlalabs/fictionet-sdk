@@ -1108,6 +1108,7 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       live_no_close_report := fun _ => by
         rw [eReports]; exact hRows.live_no_close_report at_ row H.slot hlive
       est_fin_none := fun h => absurd cst (by rw [h]; intro h'; cases h')
+      est_recv_fin := fun h => absurd cst (by rw [h]; intro h'; cases h')
       rx_shift_eq := by rw [crbs]; exact hRows.rx_shift_eq at_ row H.slot
       retrans_limits_wf := r2.trans (hRows.retrans_limits_wf at_ row H.slot)
       syn_una_iss_sync := fun _ => by

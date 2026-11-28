@@ -406,12 +406,9 @@ def output.Conn.retransmit_timeout
             match self1.incarnation.agreed.ecn with
             | conn.Ecn.Off => ok (conn.Ecn.Off, false)
             | conn.Ecn.On => ok (conn.Ecn.On, true)
-          let (b6, i5) ←
-            if b5
-            then ok (true, self1.incarnation.send.max)
-            else
-              ok (self1.incarnation.ecn.cwr_owed,
-                self1.incarnation.ecn.reduced_until)
+          let b6 ← if b5
+                     then ok true
+                     else ok self1.incarnation.ecn.cwr_owed
           let flight ←
             congestion.flight self1.incarnation.send.una
               self1.incarnation.send.max
@@ -434,7 +431,8 @@ def output.Conn.retransmit_timeout
                   (self1.incarnation.send.una <
                   self1.incarnation.send_cold.timer_resent_end)
               ok (c4, ({ cubic := cb } : conn.Cc))
-          ok ({ self1.incarnation.agreed with ecn := e }, c2, b6, i5, c3, s1)
+          ok ({ self1.incarnation.agreed with ecn := e }, c2, b6,
+            self1.incarnation.send.max, c3, s1)
       let self2 ←
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

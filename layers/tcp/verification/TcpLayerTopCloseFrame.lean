@@ -397,6 +397,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         live_no_reset := ?_
         live_no_close_report := ?_
         est_fin_none := ?_
+        est_recv_fin := ?_
         rx_shift_eq := ?_
         retrans_limits_wf := ?_
         syn_una_iss_sync := ?_
@@ -435,6 +436,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
       exact hrows.est_fin_none i r hsl0
+    · intro i r' hsl
+      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
+      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
+      exact hrows.est_recv_fin i r hsl0
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb

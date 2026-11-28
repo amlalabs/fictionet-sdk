@@ -1275,6 +1275,10 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      est_recv_fin := fun j r' hsl' established => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hstay.state] at established; cases established
+        · exact hRows.est_recv_fin j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.recv_buf_storage]; exact hRows.rx_shift_eq j row hslot
@@ -2125,6 +2129,10 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      est_recv_fin := fun j r' hsl' established => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hrst.state] at established; cases established
+        · exact hRows.est_recv_fin j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.recv_buf]; exact hRows.rx_shift_eq j row hslot

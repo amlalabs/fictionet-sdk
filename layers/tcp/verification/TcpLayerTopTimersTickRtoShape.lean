@@ -109,7 +109,6 @@ theorem CongestionBackoff.cwnd_le_mss {B E : Type} {row : conn.Conn B E}
   have hz : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = false := by
     simp [hui]
   rw [(hopen hz).1, hmss]
-  exact Nat.le_refl _
 
 private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
@@ -478,7 +477,7 @@ theorem tick_rto_shape_with_estimate
       have actual := openWindow (by simpa only [f10, zwp] using hzwp)
       cases setting : row.agreed.ecn
       · have off : rowI.agreed.ecn = .Off := by rw [ecnSame, setting]
-        exact Or.inl ((actual.2.1 off).2.trans (congrArg (·.reduced_until) f12))
+        exact Or.inr ((actual.2.1 off).2.trans (congrArg (·.max) f10))
       · have on : rowI.agreed.ecn = .On := by rw [ecnSame, setting]
         exact Or.inr ((actual.1 on).2.trans (congrArg (·.max) f10))
     | true =>

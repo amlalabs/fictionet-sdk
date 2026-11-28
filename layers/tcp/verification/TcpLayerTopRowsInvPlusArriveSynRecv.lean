@@ -1933,6 +1933,7 @@ theorem synRecv_nonProcess_step_plus
         live_no_reset := hRows.live_no_reset at_ row hslot
         live_no_close_report := hRows.live_no_close_report at_ row hslot
         est_fin_none := hRows.est_fin_none at_ row hslot
+        est_recv_fin := hRows.est_recv_fin at_ row hslot
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         syn_una_iss_sync := hRows.syn_una_iss_sync at_ row hslot

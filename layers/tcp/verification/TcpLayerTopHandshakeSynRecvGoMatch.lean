@@ -3786,7 +3786,7 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hnpo fields
-  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
+  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_estrfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
       old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
@@ -3836,6 +3836,7 @@ theorem synRecv_go_procRowOk
       live_no_reset := r_reset
       live_no_close_report := r_close
       est_fin_none := r_estfin
+      est_recv_fin := r_estrfin
       rx_shift_eq := r_shift
       retrans_limits_wf := r_r2
       syn_una_iss_sync := r_syn
