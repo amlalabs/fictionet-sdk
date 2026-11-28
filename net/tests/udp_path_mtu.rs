@@ -350,3 +350,55 @@ fn ipv6_tcp_fits_the_path_after_udp_packet_too_big() {
         assert_eq!(received, payload);
     }
 }
+
+/// RFC 1191 section 6.4 and RFC 9293 section 3.7.1: TCP sends no segment
+/// larger than the path MTU IP holds for the destination, whatever
+/// learned it. A Fragmentation Needed about a UDP datagram lowers the
+/// path to the peer; a TCP connection made before it and one made after
+/// it then send all their data in datagrams that fit that path, and IP
+/// refusing a larger one does not lose its octets.
+#[test]
+fn ipv4_tcp_fits_the_path_after_fragmentation_needed() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let mut peer = Host::new(IpCidr::new(remote, 24));
+    let open = |host: &mut Host, peer: &mut Host, port: u16| {
+        let mut server = tcp_socket();
+        server.listen(port).unwrap();
+        let server = peer.set.add(server);
+        let mut client = tcp_socket();
+        client
+            .connect(host.iface.context(), (remote, port), port + 1000)
+            .unwrap();
+        let client = host.set.add(client);
+        exchange_tcp(host, peer);
+        assert_eq!(
+            peer.set.get::<tcp::Socket<'_>>(server).state(),
+            tcp::State::Established
+        );
+        (client, server)
+    };
+    let before = open(&mut host, &mut peer, 7000);
+
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(frag_needed(&sent, 1000));
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0).1, 980);
+    let after = open(&mut host, &mut peer, 7001);
+
+    let payload = [7; 2048];
+    for (client, server) in [before, after] {
+        let client = host.set.get_mut::<tcp::Socket<'_>>(client);
+        assert_eq!(client.send_slice(&payload).unwrap(), payload.len());
+        let packets = exchange_tcp(&mut host, &mut peer);
+        let longest = packets.iter().map(Vec::len).max();
+        assert!(
+            longest.is_some_and(|n| n <= 1000),
+            "longest datagram {longest:?} on a 1000-octet path"
+        );
+        let server = peer.set.get_mut::<tcp::Socket<'_>>(server);
+        let mut received = [0; 2048];
+        assert_eq!(server.recv_slice(&mut received).unwrap(), payload.len());
+        assert_eq!(received, payload);
+    }
+}
