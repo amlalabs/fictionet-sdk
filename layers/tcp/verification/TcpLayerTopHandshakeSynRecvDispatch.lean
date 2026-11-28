@@ -40,8 +40,7 @@ not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK: its log's
 `peerSyns` holds one) and `hproc` for the process arm. On an awaited row:
 `hagree` (the log's first processed initial SYN of the peer carries the row's
 IRS and our first initial SYN its ISS, so a crossing SYN,ACK of the log meets
-the native marking tests, `native_tests_of_crossingSynAck`), `hcorner` (a withheld
-challenge cannot send an older ACK in this crossing arm), `hreopened` (a row reopened from
+the native marking tests, `native_tests_of_crossingSynAck`), `hreopened` (a row reopened from
 TIME-WAIT awaits no crossing SYN,ACK), `hkeeps` (`GeneralKeepsAwaited`) and
 `hcrossing` (the marked arm). The selected row and decoder give the native receive
 result. The saved incarnation supplies the path MTU bounds for TIME-WAIT
@@ -208,7 +207,6 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       passiveOpen inc.proto = false →
       TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row inc.proto ∧
       TcpLayerTopHandshakeSynRecvAwaitedAgree.OurSynIss row inc.proto)
-    (hcorner : row.incarnation.send_cold.crossing = .Awaited → row.incarnation.ack_owed = false)
     (hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited)
     (hkeeps : row.incarnation.send_cold.crossing = .Awaited →
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
@@ -318,10 +316,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           seq.wire ({ row with now := eff } : conn.Conn Bf Rn).recv.irs = ok sg.seq ∧
           (∃ ack, seq.lift_seq ({ row with now := eff } : conn.Conn Bf Rn).send.iss sg.ack = ok ack ∧
             ({ row with now := eff } : conn.Conn Bf Rn).send.iss < ack ∧
-            ack ≤ ({ row with now := eff } : conn.Conn Bf Rn).send.max) ∧
-          (rxInWin { row with now := eff } (arrOf srcA dstA segIn seg).arrival.segment = true →
-            ({ row with now := eff } : conn.Conn Bf Rn).incarnation.ack_owed = true →
-            TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable { row with now := eff } = true) := by
+            ack ≤ ({ row with now := eff } : conn.Conn Bf Rn).send.max) := by
         intro x hx _ _ _ hcs
         cases passive : passiveOpen inc.proto with
         | true =>
@@ -341,10 +336,7 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             TcpLayerTopHandshakeSynRecvAwaitedAgree.native_tests_of_crossingSynAck
               { row with now := eff } inc.proto sg x hsx hcs (by omega) env.send_max_lim (by omega)
               peerIrs ourIss
-          refine ⟨pending, peer, cover, fun _ owed => ?_⟩
-          have owedRow : row.incarnation.ack_owed = true := owed
-          rw [hcorner pending] at owedRow
-          cases owedRow
+          exact ⟨pending, peer, cover⟩
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent hncA hgen with
@@ -462,8 +454,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   exact synRecv_dispatch_crossing now proto dg srcA dstA net bytes syns ce segIn decoded at_ row hRel
     hnet_of hdec hsyns hign hfind hslot hsr hwake hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq
     hnet_pair haddr hbytes hce hce_eq hbelow_eq hloc_eq hret hprep hsent hco (fun _ => hnc) hproc
-    (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
-    (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
+    (fun pending => (inactive pending).elim) (fun _ => inactive) (fun pending => (inactive pending).elim) (fun pending => (inactive pending).elim)
     hchallenge
 
 #print axioms synRecv_dispatch_crossing

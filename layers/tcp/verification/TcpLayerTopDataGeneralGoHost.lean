@@ -2795,7 +2795,7 @@ private theorem fld_exhaust (f : Fld)
     (h52 : f ≠ .our_syns_ws) (h53 : f ≠ .agreed_sync) (h54 : f ≠ .rto_sync)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
     (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear) (h60 : f ≠ .settings_reads)
-    (h61 : f ≠ .crossing_offers) : False := by
+    (h61 : f ≠ .crossing_offers) (h62 : f ≠ .syn_recv_crossing_offer) : False := by
   cases f <;> contradiction
 
 open TcpLayerTopDataGeneralGo in
@@ -3339,11 +3339,16 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     try unfold tcpOcts at e
     rw [t_est] at e
     cases e
+  by_cases hsrco : f = .syn_recv_crossing_offer
+  · subst f
+    intro state
+    rw [t_st] at state
+    cases state
   exact (fld_exhaust f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f
     hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco).elim
 
 #print axioms go_slice_match_fields
 
