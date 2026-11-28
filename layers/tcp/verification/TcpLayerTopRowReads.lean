@@ -39,13 +39,9 @@ that `RowMatchesInc` does not carry:
   (`early_fin = FAR`), no data octets sent, Timestamps not yet agreed and no
   zero-window probe stall (`probe_since = FAR`), our first initial SYN with the ISS, its copies spanning at most
   SND.MAX - ISS (`our_syn`, `OurSynIss`), ECN not agreed (`ecn_off`), the
-<<<<<<< HEAD
-  open active (`active`), NewReno's `recover` at the ISS (`recover_iss`) and no
-  first-segment handoff deferred once our SYN is out (`handoff_sent`);
-=======
-  open active (`active`) and no fast recovery (`not_fast`: OPEN starts with no
-  recovery and only an ACK in a synchronized state enters fast recovery);
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+  open active (`active`), NewReno's `recover` at the ISS (`recover_iss`),
+  no deferred first-segment handoff once our SYN is out (`handoff_sent`),
+  and no fast recovery (`not_fast`);
 * outside TIME-WAIT, once the peer's FIN is taken a running delayed-ACK timer
   has its ACK owed (`fin_ack_owed`): `arrive_fin` owes the ACK, the timer is
   armed only for text (`text_taken_delayed`), and every write that clears the
@@ -54,30 +50,22 @@ that `RowMatchesInc` does not carry:
   ISS + 1): it enters SYN-RECEIVED with SND.MAX = ISS (`accept_syn`, the
   TIME-WAIT reopen) or with SYN-SENT's SND.MAX (the crossing SYN), and while it
   stays there `Conn::sent` raises SND.MAX only to the SYN,ACK's end ISS + 1
-<<<<<<< HEAD
-<<<<<<< HEAD
-  (a FIN sent moves it to FIN-WAIT-1 in the same step).
+  (a FIN sent moves it to FIN-WAIT-1 in the same step);
 * a SYN-RECEIVED row awaiting the crossing SYN,ACK is of an active open whose
   log is the crossing's (`awaited_open`, `AwaitedOpen`): our initial SYN was
   sent (`passiveOpen` is false) and is our first SYN, every processed arrival
   is an initial SYN, and a row without window scaling has send shift zero.
-=======
-  (a FIN sent moves it to FIN-WAIT-1 in the same step);
 * outside TIME-WAIT, a row with SND.UNA = ISS has seen no zero-window probe
   (`syn_unseen`, `TcpLayerTopRowSynUnacked.SynUnackedUnseen`), and a
   <SYN,ACK> its log owes is the only one, at the head of the owed list, with
   our FIN not sent (`synack_head`, `TcpLayerTopRowSynUnacked.SynAckOwedHead`).
   A CLOSE in SYN-RECEIVED followed by the peer's FIN at SEG.ACK = ISS reaches
   CLOSING with SND.UNA = ISS, and the processed row of that state reads both.
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-  (a FIN sent moves it to FIN-WAIT-1 in the same step);
 * a CLOSING row whose SYN is unacknowledged (SND.UNA = ISS) has an empty send
   buffer (`closing_no_text`): a row enters CLOSING only from FIN-WAIT-1, on the
   peer's FIN (`arrive_fin`), and a FIN-WAIT-1 row at SND.UNA = ISS has an empty
   buffer (`RowMatchesInc.syn_unacked_no_text`); SND.UNA only rises, and SEND is
   refused after CLOSE (`send_refusal`).
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -121,16 +109,13 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   our_syn        : OurSynIss row inc.proto
   ecn_off        : row.agreed.ecn = .Off
   active         : row.opened = .Active
-<<<<<<< HEAD
   /-- RFC 6582 section 3.2 step 1: `recover` is the ISS (`seat_iss` seats both, and a
   SYN-SENT RTO sets it to SND.MAX - 1, the ISS). -/
   recover_iss    : row.congestion.recover = row.send.iss
   /-- Once our SYN is out no first-segment handoff is deferred (`arm_deferred_first`
   defers only with SND.MAX = SND.UNA, and `Conn::sent` clears it past SND.MAX). -/
   handoff_sent   : row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None
-=======
   not_fast       : row.congestion.recovery ≠ .Fast
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
 
 /-- An actively opened SYN-RECEIVED row whose crossing marker is not `Awaited` has a
 SYN,ACK among the peer's SYNs in its log (RFC 9293 section 3.5, figure 7: the marker settles
@@ -218,14 +203,13 @@ a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
 def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 /-- The log of a crossing that awaits the peer's SYN,ACK: our initial SYN was
 sent (`passiveOpen p = false`), every processed arrival is an initial SYN, and
 our first SYN is an initial SYN. -/
 def AwaitedLogOk (p : List Event) : Prop :=
   passiveOpen p = false ∧ (∀ r ∈ rxs p, r.d.action = .process → r.seg.isInitialSyn = true) ∧
     (∀ s, (ourSyns p).head? = some s → s.isInitialSyn = true)
+
 
 /-- A SYN-RECEIVED row awaiting the crossing SYN,ACK is of an active open: the
 marker is set only at SYN-SENT's bare-SYN crossing (RFC 9293 section 3.10.7.3,
@@ -238,7 +222,7 @@ only the crossing SYN,ACK, which leaves `Awaited`, changes them after. -/
 def AwaitedOpen {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state = .SynReceived → row.incarnation.send_cold.crossing = .Awaited →
     AwaitedLogOk inc.proto ∧ (row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
-=======
+
 /-- A row past SYN-SENT without window scaling has send shift zero (RFC 7323
 section 2.2: with no Window Scale option on both SYNs the shift is zero). Every
 native write sets the two together: `agree` (on with the peer's shift, or off
@@ -248,14 +232,12 @@ puts back a pair that held. -/
 def ShiftOff {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.scaling = .Off → row.agreed.send_shift.val = 0
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+
 /-- A CLOSING row whose SYN is not yet acknowledged has no text queued (RFC
 9293 section 3.10.4, CLOSE in SYN-RECEIVED: the FIN goes only when no data is
 pending; SEND is refused after CLOSE). -/
 def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
@@ -285,22 +267,13 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
   awaited_open : AwaitedOpen row inc
   awaited_quiet : AwaitedQuiet row inc
-=======
   syn_unseen : row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row
   synack_head : HasFourTuple row.state → row.state ≠ .TimeWait →
     TcpLayerTopRowSynUnacked.SynAckOwedHead inc
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
   shift_off : ShiftOff row
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
   closing_no_text : ClosingNoText row
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 section
 variable {Bf Rn : Type}
@@ -329,14 +302,12 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
   awaited_open st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   awaited_quiet st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-=======
   syn_unseen _ := TcpLayerTopRowSynUnacked.unseen_of_not_four h
   synack_head four := absurd four h
+  shift_off four := absurd four h
+  closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -408,9 +379,6 @@ theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
   rw [agreed, proto]
   exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old (state ▸ four) (state ▸ ntw))
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-  shift_off four := absurd four h
 
 /-! ## `shift_off` -/
 
@@ -448,9 +416,6 @@ theorem finWait1_una_iss_send_shift_off_of_reads {row : conn.Conn Bf Rn} {inc : 
     (_una : row.send.una = row.send.iss) (off : row.agreed.scaling = .Off) :
     row.agreed.send_shift.val = 0 :=
   reads.shift_off (by rw [fw1]; trivial) (by rw [fw1]; exact conn.State.noConfusion) off
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
-  closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `closing_no_text` -/
 
@@ -498,7 +463,6 @@ theorem closingNoText_of_arrive {row row' : conn.Conn Bf Rn} (old : ClosingNoTex
     · exact old hst hu0
   have h0 : row.send_buffer.len.val = 0 := by rw [h]; rfl
   exact UScalar.eq_of_val_eq (show row'.send_buffer.len.val = 0 by omega)
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 /-! ## `synrecv_max` -/
 
@@ -893,26 +857,19 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (probeSince : row'.retrans.probe_since = row.retrans.probe_since)
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' inc'.proto)
     (agreedEcn : row'.agreed.ecn = row.agreed.ecn) (opened : row'.opened = row.opened)
-<<<<<<< HEAD
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
-      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None) :
-    row'.state = .SynSent → SynSentFresh row' inc' := by
-  intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs⟩ := old (state ▸ st)
-=======
+      row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
     (notFast : row.congestion.recovery ≠ .Fast → row'.congestion.recovery ≠ .Fast) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, nf⟩ := old (state ▸ st)
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf, os, ae, op, ri, hs, nf⟩ := old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
     by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
     by rw [probeSince]; exact pf, ourSyn os, by rw [agreedEcn]; exact ae, by rw [opened]; exact op,
-<<<<<<< HEAD
-    recover ri, handoff hs⟩
+    recover ri, handoff hs, notFast nf⟩
 
 /-- A step that keeps `recover` and the ISS keeps `recover_iss`. -/
 theorem recoverIss_of_same {row row' : conn.Conn Bf Rn}
@@ -931,10 +888,6 @@ theorem handoffSent_of_same {row row' : conn.Conn Bf Rn}
       row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None := by
   intro h
   rw [iss, max, handoff]; exact h
-=======
-    notFast nf⟩
->>>>>>> rebuild/claude-tcp-16-handshake-leaves
-
 /-- A step that keeps the send sequence keeps `OurSynIss` against the same log. -/
 theorem ourSynIss_of_send {row row' : conn.Conn Bf Rn} {p : List Event} (old : OurSynIss row p)
     (send : row'.send = row.send) : OurSynIss row' p := by
@@ -1240,23 +1193,14 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
     (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
     (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc')
-    (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc') :
-=======
+    (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc')
     (unseen : TcpLayerTopRowSynUnacked.SynUnackedUnseen row →
       TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
     (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
-      TcpLayerTopRowSynUnacked.SynAckOwedHead inc') :
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-    (shiftOff : ShiftOff row → ShiftOff row') :
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc')
+    (shiftOff : ShiftOff row → ShiftOff row')
     (closingNoText : ClosingNoText row → ClosingNoText row') :
->>>>>>> rebuild/claude-tcp-16-idle-restart
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1277,34 +1221,22 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
   awaited_open := awaitedOpen old.awaited_open
   awaited_quiet := awaitedQuiet old.awaited_quiet
-=======
   syn_unseen ntw := unseen (old.syn_unseen (state ▸ ntw))
   synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
   shift_off := shiftOff old.shift_off
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
   closing_no_text := closingNoText old.closing_no_text
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
-<<<<<<< HEAD
 #print axioms TcpLayerTopRowReads.awaitedOpen_of_same
 #print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
 #print axioms TcpLayerTopRowReads.awaitedLogOk_append
-=======
 #print axioms TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
 #print axioms TcpLayerTopRowReads.awaitedFresh_of_same
 #print axioms TcpLayerTopRowReads.unsentWnd_of_same
 #print axioms TcpLayerTopRowReads.unsentCrossing_of_same
@@ -1335,7 +1267,6 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_le
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_mono
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_same
-<<<<<<< HEAD
 #print axioms TcpLayerTopRowReads.synUnseen_of_tw
 #print axioms TcpLayerTopRowReads.synUnseen_of_probe_false
 #print axioms TcpLayerTopRowReads.synUnseen_of_same
@@ -1344,10 +1275,8 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synackHead_of_log
 #print axioms TcpLayerTopRowReads.synackHead_of_noRx
 #print axioms TcpLayerTopRowReads.synackHead_of_synced
-=======
 #print axioms TcpLayerTopRowReads.closingNoText_of_not_closing
 #print axioms TcpLayerTopRowReads.closingNoText_of_empty
 #print axioms TcpLayerTopRowReads.closingNoText_of_mono
 #print axioms TcpLayerTopRowReads.closingNoText_of_same
 #print axioms TcpLayerTopRowReads.closingNoText_of_arrive
->>>>>>> rebuild/claude-tcp-16-idle-restart
