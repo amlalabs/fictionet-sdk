@@ -2424,6 +2424,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
     est_fin_none := by simpa only [state, fin] using slot.est_fin_none
+    est_recv_fin := by simpa only [state, recvFin] using slot.est_recv_fin
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [fields.syn_limit_eq] using slot.retrans_limits_wf

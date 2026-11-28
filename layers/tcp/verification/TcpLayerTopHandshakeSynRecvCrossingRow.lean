@@ -124,6 +124,7 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     live_no_reset := fun _ => hRows.live_no_reset at_ row hslot hcl
     live_no_close_report := fun _ => hRows.live_no_close_report at_ row hslot hcl
     est_fin_none := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
+    est_recv_fin := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
     rx_shift_eq := hRows.rx_shift_eq at_ row hslot
     retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
     syn_una_iss_sync := fun _ => hRows.syn_una_iss_sync at_ row hslot hft

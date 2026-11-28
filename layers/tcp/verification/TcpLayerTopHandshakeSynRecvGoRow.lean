@@ -103,6 +103,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
     (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
     (c'.state = .Established → c'.send.fin = .None) ∧
+    (c'.state = .Established → c'.recv.fin = false) ∧
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val ∧
     c'.retrans.r2_syn_ms = 180000#u64 ∧
@@ -273,7 +274,15 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
   have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.1
   have huna' : c'.send.una = ack := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.1
   have hlt : c.send.una.val < c'.send.una.val := by rw [huna']; exact advancing
-  refine ⟨hreply, hst', hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, ?_, ?_, fun _ => ?_,
+  -- No FIN in the segment: RCV.FIN is the old row's through the ACK check, the pre-text
+  -- stages and the text stage.
+  have hrfin' : c'.recv.fin = false := by
+    have e : c'.recv = c6.recv := by rw [hc']
+    have e6 : c6.recv.fin = c5.recv.fin := by rw [shape6]
+    have e5 : c5.recv = c2.recv := by rw [hc5s]
+    rw [e, e6, e5, k2.2.2.2.2.2.2.2.2]; exact hrfin
+  refine ⟨hreply, hst', hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, fun _ => hrfin', ?_, ?_,
+    fun _ => ?_,
     fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => ?_, fun h => ?_⟩
   · rw [k'.2.1, k2.1]; exact old_reset
   · rw [hclose', h2.2.2.2]; exact old_close
