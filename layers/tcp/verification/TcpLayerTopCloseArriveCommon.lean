@@ -1211,76 +1211,76 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
       have hnot_clear : (r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen) = false := by
         simp [hact_ne_end.1, hact_ne_end.2.1, hact_ne_end.2.2]
       have hnot_rc_b : (r.d.action == .rstClose) = false := beq_eq_false_iff_ne.mpr hact_ne_rstc
+      have hno_syns_n : ourSyns (p.take n) = [] := by
+        have hns_aux : ∀ m ≤ n, (sndState a (p.take m)).iss = none → ourSyns (p.take m) = [] := by
+          intro m
+          induction m with
+          | zero => intro _ _; rfl
+          | succ m ihm =>
+            intro hm hiss_m1
+            have hltm : m < p.length := by omega
+            obtain ⟨em, hem⟩ : ∃ em, p[m]? = some em := ⟨p[m]'hltm, List.getElem?_eq_getElem hltm⟩
+            have htkm : p.take (m + 1) = p.take m ++ [em] := by rw [List.take_add_one, hem, Option.toList_some]
+            have hiss_m : (sndState a (p.take m)).iss = none := by
+              rw [htkm] at hiss_m1
+              cases h0 : (sndState a (p.take m)).iss with
+              | none => rfl
+              | some _ =>
+                have h1 := sndState_iss_snoc_of_some a (p.take m) em h0
+                rw [h1] at hiss_m1; cases hiss_m1
+            have ihm0 := ihm (by omega) hiss_m
+            rw [htkm]
+            cases em with
+            | sent txm =>
+              have htxm_nsyn : txm.seg.isSyn = false := by
+                cases hsyn : txm.seg.isSyn with
+                | false => rfl
+                | true =>
+                  exfalso
+                  have hevM := hEvs (p.take m, .sent txm) (withPrefix_take_snoc_ev p m (.sent txm) hem)
+                  have hrf : txm.seg.header.flags.rst = false := by
+                    cases hr : txm.seg.header.flags.rst with
+                    | false => rfl
+                    | true =>
+                      have hrul := hevM.2.2.2.2.2.2.2.1.2.2.1
+                      cases howm : owedReplies a (p.take m) with
+                      | nil => rw [howm] at hrul; have := (hrul hr).2.2.2; unfold Segment.isSyn at hsyn; rw [this] at hsyn; cases hsyn
+                      | cons rm0 _ =>
+                        rw [howm] at hrul
+                        rcases hrul with hrep | ⟨_, hany⟩ | ⟨_, _, _, _, hnsy⟩
+                        · cases rm0 with
+                          | ack _ => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
+                          | ackData => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
+                          | synAck => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
+                          | rst o =>
+                            unfold TcpProtoSpec.ReplyOk RstFormOk at hrep
+                            have hnsy := hrep.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
+                        · obtain ⟨q, _, hq⟩ := List.any_eq_true.mp hany
+                          cases q with
+                          | rst orig =>
+                            have hro : RstFormOk orig txm.seg := of_decide_eq_true hq
+                            have hnsy := hro.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
+                          | ack _ | ackData | synAck => cases hq
+                        · unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
+                  have hka : keepAliveForm (sndState a (p.take m)) txm.seg = false := by
+                    unfold keepAliveForm; unfold Segment.isSyn at hsyn; simp [hsyn]
+                  rw [htkm] at hiss_m1
+                  unfold sndState at hiss_m1
+                  rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hiss_m1
+                  have h1 : (withPrefix (p.take m)).foldl (sndStep a) SndState.init = sndState a (p.take m) := rfl
+                  rw [h1] at hiss_m1
+                  unfold sndStep at hiss_m1
+                  simp [hrf, hka, hiss_m, hsyn] at hiss_m1
+              unfold ourSyns txs at ihm0 ⊢
+              rw [List.filterMap_append, List.map_append, List.filter_append]
+              simpa [Event.tx?, htxm_nsyn] using ihm0
+            | _ =>
+              unfold ourSyns txs at ihm0 ⊢
+              rw [List.filterMap_append, List.map_append, List.filter_append]
+              simpa [Event.tx?] using ihm0
+        exact hns_aux n (le_refl _) hiss_n
       rcases hih with ⟨hps_none, how_rst⟩ | ⟨hps_some, rsts, rest, how_cons, hrsts⟩
       · have hps0 : peerSyn (p.take n) = none := Option.isNone_iff_eq_none.mp hps_none
-        have hno_syns_n : ourSyns (p.take n) = [] := by
-          have hns_aux : ∀ m ≤ n, (sndState a (p.take m)).iss = none → ourSyns (p.take m) = [] := by
-            intro m
-            induction m with
-            | zero => intro _ _; rfl
-            | succ m ihm =>
-              intro hm hiss_m1
-              have hltm : m < p.length := by omega
-              obtain ⟨em, hem⟩ : ∃ em, p[m]? = some em := ⟨p[m]'hltm, List.getElem?_eq_getElem hltm⟩
-              have htkm : p.take (m + 1) = p.take m ++ [em] := by rw [List.take_add_one, hem, Option.toList_some]
-              have hiss_m : (sndState a (p.take m)).iss = none := by
-                rw [htkm] at hiss_m1
-                cases h0 : (sndState a (p.take m)).iss with
-                | none => rfl
-                | some _ =>
-                  have h1 := sndState_iss_snoc_of_some a (p.take m) em h0
-                  rw [h1] at hiss_m1; cases hiss_m1
-              have ihm0 := ihm (by omega) hiss_m
-              rw [htkm]
-              cases em with
-              | sent txm =>
-                have htxm_nsyn : txm.seg.isSyn = false := by
-                  cases hsyn : txm.seg.isSyn with
-                  | false => rfl
-                  | true =>
-                    exfalso
-                    have hevM := hEvs (p.take m, .sent txm) (withPrefix_take_snoc_ev p m (.sent txm) hem)
-                    have hrf : txm.seg.header.flags.rst = false := by
-                      cases hr : txm.seg.header.flags.rst with
-                      | false => rfl
-                      | true =>
-                        have hrul := hevM.2.2.2.2.2.2.2.1.2.2.1
-                        cases howm : owedReplies a (p.take m) with
-                        | nil => rw [howm] at hrul; have := (hrul hr).2.2.2; unfold Segment.isSyn at hsyn; rw [this] at hsyn; cases hsyn
-                        | cons rm0 _ =>
-                          rw [howm] at hrul
-                          rcases hrul with hrep | ⟨_, hany⟩ | ⟨_, _, _, _, hnsy⟩
-                          · cases rm0 with
-                            | ack _ => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
-                            | ackData => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
-                            | synAck => unfold TcpProtoSpec.ReplyOk at hrep; rw [hr] at hrep; cases hrep.2.2.1
-                            | rst o =>
-                              unfold TcpProtoSpec.ReplyOk RstFormOk at hrep
-                              have hnsy := hrep.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
-                          · obtain ⟨q, _, hq⟩ := List.any_eq_true.mp hany
-                            cases q with
-                            | rst orig =>
-                              have hro : RstFormOk orig txm.seg := of_decide_eq_true hq
-                              have hnsy := hro.2.2.2.2.1; unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
-                            | ack _ | ackData | synAck => cases hq
-                          · unfold Segment.isSyn at hsyn; rw [hnsy] at hsyn; cases hsyn
-                    have hka : keepAliveForm (sndState a (p.take m)) txm.seg = false := by
-                      unfold keepAliveForm; unfold Segment.isSyn at hsyn; simp [hsyn]
-                    rw [htkm] at hiss_m1
-                    unfold sndState at hiss_m1
-                    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hiss_m1
-                    have h1 : (withPrefix (p.take m)).foldl (sndStep a) SndState.init = sndState a (p.take m) := rfl
-                    rw [h1] at hiss_m1
-                    unfold sndStep at hiss_m1
-                    simp [hrf, hka, hiss_m, hsyn] at hiss_m1
-                unfold ourSyns txs at ihm0 ⊢
-                rw [List.filterMap_append, List.map_append, List.filter_append]
-                simpa [Event.tx?, htxm_nsyn] using ihm0
-              | _ =>
-                unfold ourSyns txs at ihm0 ⊢
-                rw [List.filterMap_append, List.map_append, List.filter_append]
-                simpa [Event.tx?] using ihm0
-          exact hns_aux n (le_refl _) hiss_n
         have hph_start : phase a (p.take n) = .start := by
           unfold phase established; simp [hps0, hno_syns_n]
         have hrecv := hevOk.2.2.2.2.2.2
@@ -1296,7 +1296,8 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
           · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
             have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
             rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
-            simp only [hact_drop, beq_self_eq_true, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+            simp only [hact_drop, beq_self_eq_true, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+              settleOwed_of_ourSyns_nil r _ hno_syns_n]
             exact how_rst
         by_cases hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
         · have hact_drop : r.d.action = .dropSilent := by
@@ -1325,7 +1326,8 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
               · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
                 have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
                 rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
-                simp only [hact, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+                simp only [hact, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+                  settleOwed_of_ourSyns_nil r _ hno_syns_n]
                 intro q hq
                 rcases List.mem_append.mp hq with hq1 | hq2
                 · exact how_rst q hq1
@@ -1349,7 +1351,7 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
                 · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
                   have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
                   rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
-                  simp [hact, hph_start]
+                  simp [hact, hph_start, settleOwed_of_ourSyns_nil r _ hno_syns_n]
               | false =>
                 simp only [hsyn_r, Bool.false_eq_true, ↓reduceIte] at hact
                 exact Or.inl (hdrop_case hact)
@@ -1364,7 +1366,7 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
         unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
         have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = rsts ++ .synAck :: rest := how_cons
         rw [h1]; unfold TcpProtoSpec.owedStep
-        simp only [hnot_clear, Bool.false_eq_true, ↓reduceIte]
+        simp only [hnot_clear, Bool.false_eq_true, ↓reduceIte, settleOwed_of_ourSyns_nil r _ hno_syns_n]
         cases demandedReply a (p.take n) r with
         | none => exact ⟨rsts, rest, rfl, hrsts⟩
         | some dr =>
