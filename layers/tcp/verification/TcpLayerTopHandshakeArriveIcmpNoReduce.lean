@@ -3196,7 +3196,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         exact hpath_next inc' hinc'_proto
       have hrec_new : RowRecords (runsLaw laws) row' inc' :=
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent
-      exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl (by rw [hred_eq])))
+      exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj
