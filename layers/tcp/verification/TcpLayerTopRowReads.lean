@@ -67,6 +67,11 @@ that `RowMatchesInc` does not carry:
   peer's FIN (`arrive_fin`), and a FIN-WAIT-1 row at SND.UNA = ISS has an empty
   buffer (`RowMatchesInc.syn_unacked_no_text`); SND.UNA only rises, and SEND is
   refused after CLOSE (`send_refusal`).
+* a SYN-RECEIVED row has the congestion state it entered with (`syn_recv_fresh`,
+  `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery and no
+  previous loss window;
+* an owed <SYN,ACK> once our SYN has used its sequence number is an owed ACK
+  natively (`synack_owed`, `SynAckOwedAck`).
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -241,6 +246,36 @@ pending; SEND is refused after CLOSE). -/
 def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
 
+/-- The congestion state of a SYN-RECEIVED row before the ACK of its SYN,ACK:
+the congestion SMSS is the effective send MSS, no fast recovery and no previous
+loss window. `agree` (the peer's SYN) and `accept_syn` open the congestion state
+with the send MSS, and the two later writes in SYN-RECEIVED lower both together
+(`path_mtu`, `icmp.rs`; `crossing_syn_ack`, `arrive.rs`). Only fast recovery
+opens a previous loss window (RFC 6582 section 4), and in SYN-RECEIVED an ACK at
+or below SND.UNA is answered with a reset (RFC 9293 section 3.10.7.4), so no
+duplicate ACK is counted and fast recovery never starts. -/
+structure SynRecvCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
+  mss_eq : row.congestion.mss = row.agreed.send_mss
+  not_fast : row.congestion.recovery ≠ .Fast
+  prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
+
+/-- `SynRecvCong` of every SYN-RECEIVED row. -/
+def SynRecvFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → SynRecvCong row
+
+/-- An owed <SYN,ACK> once our SYN has used its sequence number is an owed ACK
+natively. The <SYN,ACK> is owed only on processing a SYN at the start of the log
+or in SYN-SENT without ACK (`demandedReply`, RFC 9293 sections 3.10.7.2 and
+3.10.7.3): the LISTEN accept and the TIME-WAIT reopen owe it at SND.MAX = ISS,
+and the crossing SYN (`arrive.rs`) sets `ack_owed`. A send pops it from the head
+of the owed list (`SynAckOwedHead`), except an RST answering a later owed reset,
+which leaves SND.MAX and `ack_owed` alone. TIME-WAIT reads none, as
+`synack_head`. -/
+def SynAckOwedAck {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → row.state ≠ .TimeWait →
+    Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+    row.send.iss.val < row.send.max.val → row.ack_owed = true
+
 /-- A SYN-RECEIVED row must have used its local SYN sequence number before ECN marking. -/
 def EcnMayMarkReady {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.iss.val < row.send.max.val
@@ -292,6 +327,8 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
     TcpLayerTopRowSynUnacked.SynAckOwedHead inc
   shift_off : ShiftOff row
   closing_no_text : ClosingNoText row
+  syn_recv_fresh : SynRecvFresh row
+  synack_owed : SynAckOwedAck row inc
 
 section
 variable {Bf Rn : Type}
@@ -326,6 +363,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   synack_head four := absurd four h
   shift_off four := absurd four h
   closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  synack_owed four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -481,6 +520,116 @@ theorem closingNoText_of_arrive {row row' : conn.Conn Bf Rn} (old : ClosingNoTex
     · exact old hst hu0
   have h0 : row.send_buffer.len.val = 0 := by rw [h]; rfl
   exact UScalar.eq_of_val_eq (show row'.send_buffer.len.val = 0 by omega)
+
+/-! ## `syn_recv_fresh` -/
+
+theorem synRecvFresh_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    SynRecvFresh row := fun st => absurd st h
+
+theorem synRecvFresh_of_cong {row : conn.Conn Bf Rn} (h : SynRecvCong row) :
+    SynRecvFresh row := fun _ => h
+
+/-- A step that keeps the state, both MSS values, the recovery flag and the
+previous loss end keeps `syn_recv_fresh`. -/
+theorem synRecvFresh_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
+    (state : row'.state = row.state)
+    (mss : row'.congestion.mss = row.congestion.mss)
+    (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+    SynRecvFresh row' := by
+  intro st
+  have h := old (state ▸ st)
+  exact ⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
+    by rw [prevLoss]; exact h.prev_loss_zero⟩
+
+/-- A step that keeps the state, the congestion state, the agreed options and
+the previous loss end keeps `syn_recv_fresh`. -/
+theorem synRecvFresh_of_kept {row row' : conn.Conn Bf Rn} (old : SynRecvFresh row)
+    (state : row'.state = row.state) (cong : row'.congestion = row.congestion)
+    (agreed : row'.agreed = row.agreed)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
+    SynRecvFresh row' :=
+  synRecvFresh_of_same old state (by rw [cong]) (by rw [agreed]) (by rw [cong]) prevLoss
+
+/-! ## `synack_owed` -/
+
+theorem synAckOwedAck_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : SynAckOwedAck row inc := fun four => absurd four h
+
+/-- Our SYN has not used its sequence number (the LISTEN accept, the TIME-WAIT reopen). -/
+theorem synAckOwedAck_of_max {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.send.max.val ≤ row.send.iss.val) : SynAckOwedAck row inc :=
+  fun _ _ _ lt => absurd lt (by omega)
+
+/-- TIME-WAIT reads no owed <SYN,ACK>. -/
+theorem synAckOwedAck_of_tw {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state = .TimeWait) : SynAckOwedAck row inc := fun _ ntw => absurd h ntw
+
+/-- The ACK is owed (the crossing SYN). -/
+theorem synAckOwedAck_of_ack {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.ack_owed = true) : SynAckOwedAck row inc := fun _ _ _ _ => h
+
+/-- The log owes no <SYN,ACK> (a send, a reset, ESTABLISHED). -/
+theorem synAckOwedAck_of_not_owed {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : Reply.synAck ∉ owedReplies inc.agreed inc.proto) : SynAckOwedAck row inc :=
+  fun _ _ owed => absurd owed h
+
+/-- A step that keeps the state, ISS and `ack_owed`, does not raise SND.MAX, and
+owes a <SYN,ACK> only if the old log did. -/
+theorem synAckOwedAck_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : SynAckOwedAck row inc) (state : row'.state = row.state)
+    (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
+      Reply.synAck ∈ owedReplies inc.agreed inc.proto)
+    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max.val ≤ row.send.max.val)
+    (ack : row'.ack_owed = row.ack_owed) : SynAckOwedAck row' inc' := by
+  intro four ntw o lt
+  rw [ack]
+  rw [iss] at lt
+  exact old (state ▸ four) (state ▸ ntw) (owed o) (by omega)
+
+/-- Events that are neither arrivals nor sends owe a <SYN,ACK> only if the log
+before them did: a close flushes the owed replies, every other event keeps them. -/
+theorem synAck_owed_of_append_quiet {a : Agreed} (p es : List Event)
+    (h : ∀ e ∈ es, e.rx? = none ∧ e.tx? = none)
+    (owed : Reply.synAck ∈ owedReplies a (p ++ es)) : Reply.synAck ∈ owedReplies a p := by
+  induction es generalizing p with
+  | nil => rw [List.append_nil] at owed; exact owed
+  | cons e es ih =>
+    have h1 := ih (p ++ [e]) (fun e' he' => h e' (List.mem_cons_of_mem _ he'))
+      (by rw [List.append_assoc, List.singleton_append]; exact owed)
+    have he := h e List.mem_cons_self
+    unfold owedReplies at h1 ⊢
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at h1
+    cases e with
+    | sent x => simp [Event.tx?] at he
+    | received x => simp [Event.rx?] at he
+    | closed t r => simp [owedStep] at h1
+    | cwndReduced t => exact h1
+    | pathMtuReduced t n => exact h1
+    | pathMtuConfirmed t n => exact h1
+    | pathProbeRequested t n k => exact h1
+    | closeRequested t => exact h1
+
+/-- A step that keeps the state, ISS, SND.MAX and `ack_owed` and appends only
+events that are neither arrivals nor sends (ticks, timers, settings). -/
+theorem synAckOwedAck_of_quiet {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : SynAckOwedAck row inc) (state : row'.state = row.state)
+    (agreed : inc'.agreed = inc.agreed) (es : List Event) (proto : inc'.proto = inc.proto ++ es)
+    (hes : ∀ e ∈ es, e.rx? = none ∧ e.tx? = none)
+    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max.val ≤ row.send.max.val)
+    (ack : row'.ack_owed = row.ack_owed) : SynAckOwedAck row' inc' :=
+  synAckOwedAck_of_same old state
+    (fun o => by rw [agreed, proto] at o; exact synAck_owed_of_append_quiet _ es hes o)
+    iss smax ack
+
+/-- A step that keeps the state, ISS, SND.MAX, `ack_owed` and the projected log. -/
+theorem synAckOwedAck_of_log {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : SynAckOwedAck row inc) (state : row'.state = row.state)
+    (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto)
+    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max.val ≤ row.send.max.val)
+    (ack : row'.ack_owed = row.ack_owed) : SynAckOwedAck row' inc' :=
+  synAckOwedAck_of_same old state (fun o => by rw [agreed, proto] at o; exact o) iss smax ack
 
 /-! ## `synrecv_max` -/
 
@@ -1248,7 +1397,9 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
       TcpLayerTopRowSynUnacked.SynAckOwedHead inc')
     (shiftOff : ShiftOff row → ShiftOff row')
-    (closingNoText : ClosingNoText row → ClosingNoText row') :
+    (closingNoText : ClosingNoText row → ClosingNoText row')
+    (synRecvFresh : SynRecvFresh row → SynRecvFresh row')
+    (synAckOwed : SynAckOwedAck row inc → SynAckOwedAck row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1275,12 +1426,20 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
   shift_off := shiftOff old.shift_off
   closing_no_text := closingNoText old.closing_no_text
+  syn_recv_fresh := synRecvFresh old.syn_recv_fresh
+  synack_owed := synAckOwed old.synack_owed
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.synRecvFresh_of_same
+#print axioms TcpLayerTopRowReads.synRecvFresh_of_kept
+#print axioms TcpLayerTopRowReads.synAckOwedAck_of_same
+#print axioms TcpLayerTopRowReads.synAck_owed_of_append_quiet
+#print axioms TcpLayerTopRowReads.synAckOwedAck_of_quiet
+#print axioms TcpLayerTopRowReads.synAckOwedAck_of_log
 #print axioms TcpLayerTopRowReads.awaitedOpen_of_same
 #print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
 #print axioms TcpLayerTopRowReads.awaitedLogOk_append

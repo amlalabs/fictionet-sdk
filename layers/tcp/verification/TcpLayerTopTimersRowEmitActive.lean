@@ -14,6 +14,7 @@ import TcpLayerTier1
 import Endpoints
 import TcpProtoSpec.Progress
 import TcpProtoSpec.Replies
+import TcpLayerTopHandshakeSynSentOwed
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
 
@@ -4945,6 +4946,55 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
       | On => rfl
     simp [enabled, owed]
 
+/-- **An owed <SYN,ACK> after a send.** With the <SYN,ACK> at the head of the old
+owed list and not in its tail (`SynAckHeadLog`), a segment we send pops it,
+unless it is an RST that answers an owed reset behind it (`owedStep`,
+`removeAnsweredRst`); then it was owed before. -/
+theorem synAck_owed_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
+    (old : TcpLayerTopRowSynUnacked.SynAckHeadLog a p)
+    (hm : Reply.synAck ∈ owedReplies a (p ++ [.sent x])) :
+    x.seg.header.flags.rst = true ∧ Reply.synAck ∈ owedReplies a p := by
+  rw [ResetProgress.owedReplies_append] at hm
+  unfold TcpProtoSpec.owedStep at hm
+  simp only at hm
+  cases hrst : x.seg.header.flags.rst with
+  | false =>
+    exfalso
+    simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
+    revert hm
+    generalize hqueue : owedReplies a p = queue
+    cases queue with
+    | nil => intro empty; cases empty
+    | cons r rest =>
+      intro member
+      have inTail := List.mem_of_mem_filter member
+      have inQueue : Reply.synAck ∈ owedReplies a p := by
+        rw [hqueue]
+        exact List.mem_cons_of_mem _ inTail
+      obtain ⟨_, _, noDuplicate⟩ := old inQueue
+      rw [hqueue] at noDuplicate
+      exact noDuplicate inTail
+  | true =>
+    refine ⟨rfl, ?_⟩
+    simp only [hrst, ↓reduceIte] at hm
+    cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
+    | none =>
+      rw [hrm] at hm
+      simp only at hm
+      revert hm
+      cases owedReplies a p with
+      | nil => intro h; cases h
+      | cons r rest =>
+        intro h
+        simp only at h
+        split at h
+        · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter h)
+        · exact List.mem_cons_of_mem _ h
+    | some o' =>
+      rw [hrm] at hm
+      simp only at hm
+      exact TcpLayerTopHandshakeSynSentOwed.mem_of_removeAnsweredRst hrm _ hm
+
 /-- **Drop-in `RowReads` producer** across `Layer.emit` (`Inc.appendOwn inc [.entry (.sent tx more)]`),
 wiring landed `TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent` and
 `TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_after_sent`. -/
@@ -4989,7 +5039,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
-    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
+    (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hcong_keep : row'.state = .SynReceived →
+      row'.congestion.mss = row.congestion.mss ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (hrst_keep : tx.seg.header.flags.rst = true →
+      row'.send.max.val ≤ row.send.max.val ∧ row'.ack_owed = row.ack_owed) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5103,7 +5158,32 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_snoc_sent
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
-      closing_no_text := hclosing_no_text }
+      closing_no_text := hclosing_no_text
+      syn_recv_fresh := fun hsr' => by
+        have hsr0 := hst_synRecv hsr'
+        obtain ⟨hmss, hprev⟩ := hcong_keep hsr'
+        have h0 := hrr0.syn_recv_fresh hsr0
+        refine ⟨?_, ?_, ?_⟩
+        · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
+          rw [hcore.agreed_eq]
+          exact hmss.trans h0.mss_eq
+        · change row'.incarnation.congestion.recovery ≠ .Fast
+          rw [hcur.recovery]
+          exact h0.not_fast
+        · rw [hprev]; exact h0.prev_loss_zero
+      synack_owed := fun four ntw owed lt => by
+        rw [hag2, hproto2] at owed
+        obtain ⟨hrst, owed0⟩ := synAck_owed_snoc_sent
+          (hrr0.synack_head (hfour_back four) (htw_back ntw)) owed
+        obtain ⟨hmax, hack⟩ := hrst_keep hrst
+        rw [hack]
+        have hiss := congrArg UScalar.val hcore.send_iss_eq
+        exact hrr0.synack_owed (hfour_back four) (htw_back ntw) owed0
+          (by
+            change row'.incarnation.send.iss.val < row'.incarnation.send.max.val at lt
+            change row.incarnation.send.iss.val < row.incarnation.send.max.val
+            change row'.incarnation.send.max.val ≤ row.incarnation.send.max.val at hmax
+            omega) }
 
 end OwedCongSendRulesAndRowReads
 

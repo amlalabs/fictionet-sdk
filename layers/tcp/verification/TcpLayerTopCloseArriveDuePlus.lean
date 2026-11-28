@@ -322,13 +322,13 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id id
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id id
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -525,7 +525,24 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           rw [hrow1, hr2]
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl) }
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+        (by rw [hstate]; exact hco.ne_synReceived)
+      synack_owed := by
+        intro four ntw owed lt
+        have hackI : rowI.ack_owed = row.ack_owed := by
+          rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+          · rfl
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        have h1 : row1.ack_owed = a' := by rw [hrow1]
+        have h2 : r2.ack_owed = rowI.ack_owed := by rw [hr2]
+        rw [h1]
+        split at hack_s
+        · exact hack_s.1
+        · rw [hack_s.1, h2, hackI]
+          rw [hagreed, hproto] at owed
+          exact old.2.1.synack_owed (hstate ▸ four) (hstate ▸ ntw) owed
+            (by rw [hsend] at lt; exact lt) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -829,7 +846,19 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
-          hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide))) }
+          hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide)))
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstate]; exact hco.ne_synReceived)
+        synack_owed := by
+          intro four ntw owed lt
+          have h1 : row1.ack_owed = a' := by rw [hrow1]
+          rw [h1]
+          split at hack_s
+          · exact hack_s.1
+          · rw [hack_s.1, hr2_owed]
+            rw [hagreed, hlogEq, TcpLayerTopTimersTickRtoRmiQuiet.owedReplies_cw] at owed
+            exact old.2.1.synack_owed (hstate ▸ four) (hstate ▸ ntw) owed
+              (by rw [hiss, hsmax] at lt; exact lt) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
