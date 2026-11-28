@@ -60,6 +60,35 @@ theorem quietReact_react {e : Entry Msg} (h : QuietReact e) :
 theorem quietReact_burst {e : Entry Msg} (h : QuietReact e) : BurstEntry e :=
   TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (quietReact_react h)
 
+/-- A quiet reaction entry or an urgent report: what a same-ACK arrival that
+starts no fast retransmit appends after its `.received` entry (the optional
+urgent report of a segment with URG, then the quiet reaction). -/
+def QuietEntry (e : Entry Msg) : Prop :=
+  QuietReact e ∨ ∃ t n, e = .report t (.urgent n)
+
+theorem quietEntry_react {e : Entry Msg} (h : QuietEntry e) :
+    TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+  rcases h with h | h
+  · exact quietReact_react h
+  · exact Or.inr (Or.inl h)
+
+theorem quietEntry_burst {e : Entry Msg} (h : QuietEntry e) : BurstEntry e :=
+  TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (quietEntry_react h)
+
+/-- The optional urgent report and a quiet reaction after it are quiet entries. -/
+theorem urgent_quiet_entries (t : Nat) (u : Option Nat) (rs : List (Entry Msg))
+    (hrs : ∀ e ∈ rs, QuietReact e) :
+    ∀ e ∈ TcpLayerTopDataProcBurst.optEntry u
+        (fun n => Entry.report (Message := Msg) t (.urgent n)) ++ rs, QuietEntry e := by
+  intro e he
+  rcases List.mem_append.mp he with he | he
+  · cases u with
+    | none => rw [TcpLayerTopDataProcBurst.optEntry_none] at he; cases he
+    | some n =>
+      rw [TcpLayerTopDataProcBurst.optEntry_some, List.mem_singleton] at he
+      exact Or.inr ⟨t, n, he⟩
+  · exact Or.inl (hrs e he)
+
 theorem optCwnd_quiet (reduced : Bool) (t : Nat) :
     ∀ e ∈ (TcpLayerTopDataProcBurst.optCwnd reduced t : List (Entry Msg)), QuietReact e := by
   intro e he
@@ -91,40 +120,32 @@ theorem lossSuffix_quiet {B E : Type} (c c' : conn.Conn B E) (t : Nat) (reduced 
 
 /-! ## Entry observers across quiet reaction entries -/
 
-theorem urgentEndOffset_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietReact e) :
-    urgentEndOffset (tr ++ es) = urgentEndOffset tr := by
-  induction es using List.reverseRecOn with
-  | nil => rw [List.append_nil]
-  | append_singleton w e ih =>
-    rw [← List.append_assoc, ← ih (fun e' he' => hes e' (List.mem_append_left _ he'))]
-    unfold urgentEndOffset
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
-      List.foldl_nil]
-    rcases hes e (List.mem_append_right _ List.mem_cons_self) with
-      ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+theorem urgentEndOffset_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietEntry e) :
+    urgentEndOffset (tr ++ es) = urgentEndOffset tr :=
+  TcpLayerTopDataGeneralGoAdvRow.urgentEndOffset_react tr es (fun e he => quietEntry_react (hes e he))
 
-theorem sendStream_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietReact e) :
+theorem sendStream_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietEntry e) :
     sendStream (tr ++ es) = sendStream tr := by
   unfold sendStream
   rw [List.filterMap_append, (List.filterMap_eq_nil_iff (l := es)).mpr ?_]
   · simp
   intro e he
-  rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  rcases hes e he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl
 
-theorem written_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietReact e) :
+theorem written_append_quiet (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietEntry e) :
     written (tr ++ es) = written tr := by
   unfold written
   rw [sendStream_append_quiet tr es hes]
 
 theorem sentNew_append_quiet (a : Agreed) (tr es : List (Entry Msg))
-    (hes : ∀ e ∈ es, QuietReact e) : sentNew a (tr ++ es) = sentNew a tr := by
+    (hes : ∀ e ∈ es, QuietEntry e) : sentNew a (tr ++ es) = sentNew a tr := by
   induction es using List.reverseRecOn with
   | nil => rw [List.append_nil]
   | append_singleton w e ih =>
     rw [← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent a _ e
       (by
         rcases hes e (List.mem_append_right _ List.mem_cons_self) with
-          ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> intro s m h <;> cases h)]
+          (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> intro s m h <;> cases h)]
     exact ih (fun e' he' => hes e' (List.mem_append_left _ he'))
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
@@ -137,20 +158,20 @@ theorem pendingAbort_append_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnl
     rw [← List.append_assoc]
     exact TcpLayerTopTimersTickRtoRmiQuiet.pendingAbort_cr t _ a
 
-/-- The RTO observers do not move across quiet reaction entries after an
+/-- The RTO observers do not move across quiet entries after an
 established log: none is an RTT sample, a cleared sample, a timer expiry or
 a send. -/
 theorem rto_append_quiet (p : RtoProfile) (a : Agreed) (tr es : List (Entry Msg))
-    (hest : established a (proj tr) = true) (hes : ∀ e ∈ es, QuietReact e) :
+    (hest : established a (proj tr) = true) (hes : ∀ e ∈ es, QuietEntry e) :
     rtoAfter p a (tr ++ es) = rtoAfter p a tr ∧
       ∀ y, lastSend p a (tr ++ es) y = lastSend p a tr y := by
   induction es using List.reverseRecOn with
   | nil => simp
   | append_singleton w e ih =>
-    have hw : ∀ e' ∈ w, QuietReact e' := fun e' he' => hes e' (List.mem_append_left _ he')
+    have hw : ∀ e' ∈ w, QuietEntry e' := fun e' he' => hes e' (List.mem_append_left _ he')
     have he := hes e (List.mem_append_right _ List.mem_cons_self)
     obtain ⟨ih1, ih2⟩ := ih hw
-    have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj (fun e' he' => quietReact_react (hw e' he'))
+    have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj (fun e' he' => quietEntry_react (hw e' he'))
     have hestw : established a (proj (tr ++ w)) = true := by
       rw [TcpLayerTopDataRfc.proj_append]
       unfold established
@@ -160,10 +181,10 @@ theorem rto_append_quiet (p : RtoProfile) (a : Agreed) (tr es : List (Entry Msg)
     rw [← List.append_assoc]
     refine ⟨?_, fun y => ?_⟩
     · rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hestw
-        (by rcases he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial), ih1]
+        (by rcases he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> trivial), ih1]
     · rw [TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ _
-        (by rcases he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)
-        (by rcases he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial), ih2]
+        (by rcases he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> trivial)
+        (by rcases he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> trivial), ih2]
 
 /-! ## The frame without the old match -/
 
@@ -278,15 +299,16 @@ def reactKept : List Obs :=
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
 open TcpLayerTopTimersTickRtoRmiQuiet in
-/-- Quiet reaction entries `es` after an established log, with host events
-`rest` that name no new record, keep every group in `reactKept`. -/
+/-- Quiet entries `es` (an optional urgent report and quiet reaction entries)
+after an established log, with any host events `rest`, keep every group in
+`reactKept`. -/
 theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
-    (rest : List (CallsEv Msg)) (es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietReact e)
+    (rest : List (CallsEv Msg)) (es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietEntry e)
     (hest : established inc.agreed inc.proto = true) :
     ∀ o ∈ reactKept, o.Kept nm l inc (l ++ rest) (es.map Ev.entry) := by
   have hreact : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
-    fun e he => quietReact_react (hes e he)
-  have hburst : ∀ e ∈ es, BurstEntry e := fun e he => quietReact_burst (hes e he)
+    fun e he => quietEntry_react (hes e he)
+  have hburst : ∀ e ∈ es, BurstEntry e := fun e he => quietEntry_burst (hes e he)
   have hws : CwndOnly (proj es) := cwndOnly_proj hreact
   have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by
     rw [appendOwn_entries, TcpLayerTopDataGeneralGoLog.entries_map_entry]
@@ -295,7 +317,7 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   have hnoOpen : ∀ e ∈ es.map Ev.entry, e.isOpen = false := by
     intro e he
     obtain ⟨entry, member, rfl⟩ := List.mem_map.1 he
-    rcases hes entry member with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+    rcases hes entry member with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl
   have hcalls := TcpLayerTopDataGeneralGoLog.any_call_append_burst (entries inc.log) es hburst
   have hrecv := receive_obs_cwnd inc.agreed inc.proto (proj es) hws
   intro o kept
@@ -310,7 +332,8 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   case settingsRead =>
     exact settingsReads_append_noSettings inc.agreed inc.agreed inc.start.isReopened
       inc.start.isReopened (entries inc.log) es
-      (fun e he => by rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
+      (fun e he => by
+        rcases hes e he with (⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;> rfl)
   case live =>
     refine ⟨by rw [ended_cwnd _ _ hws]; exact id, by rw [awaitingRstClose_cwnd _ _ hws]; exact id,
       ?_, by rw [hcalls.2.1]; exact id,
@@ -403,6 +426,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)} {es : List (Entry Msg)}
+    {rest : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
@@ -444,10 +468,9 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     -- the record's new last log
     (hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-    (hes : ∀ e ∈ es, QuietReact e)
+    (hes : ∀ e ∈ es, QuietEntry e)
     (hinc' : inc' = procInc inc (Entry.received x m :: es))
-    (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m ::
-      es.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
+    (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
     -- the fields of the processed row's match other than `ts_sync`, `ack_timer_unacked`
     -- and `snd_sync`
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
@@ -600,7 +623,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
     env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
-    hgo hrun hest hrfin hnoKept hfin hverd hbytes (ce && ecnOn c)
+    hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes (ce && ecnOn c)
     (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp m
   obtain ⟨a1, a2⟩ := goStep_slice_ack_armed (s' := s') hRows hDue hslot hcs_nm hmatch0 env hrecv
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
@@ -675,7 +698,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           fun _ => ⟨hcl.ka_exact, hcl.ut_exact⟩⟩⟩
   have hfar60 : 60000 < seq.FAR.val := by unfold seq.FAR; decide
   have hreact : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
-    fun e he => quietReact_react (hes e he)
+    fun e he => quietEntry_react (hes e he)
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hreact
   subst hx
   -- the log with the arrival alone (`inc1`, `l1`) and the reaction after it
@@ -718,16 +741,14 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (procInc inc [Entry.received
       (openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp) m])
-    (es.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))) es hes
-    hest1
+    rest es hes hest1
   have hl1 : l ++ procEv (slotRecordId at_ c) inc.pair
       (openRx c c.now.val bts arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp) m ::
-      es.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) =
+        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp) m :: rest =
       (l ++ [procEv (slotRecordId at_ c) inc.pair
         (openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp) m]) ++
-      es.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) := by
+      rest := by
     simp
   -- the earliest outstanding octet: the reaction adds only `cwndReduced` events
   have hEO : TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
@@ -1077,7 +1098,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak
-    hurg hce_back hbytes hdata samp hsamp
+    hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
@@ -1165,11 +1186,12 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
   have hfields1 := go_slice_match_fields (inc' := procInc inc [Entry.received x m])
     (l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m]) hRows hdec hsg hslot hest hgo hrun
-    hmatch0 env harv hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg hak hce_back m samp hsamp hx
+    hmatch0 env harv hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hak hce_back m samp hsamp hx
     rfl rfl
   have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
-    (rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))) rs hrs
+    (rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))) rs
+    (fun e he => Or.inl (hrs e he))
     (by
       show established inc.agreed _ = true
       rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simpa [proj] using hest1)
@@ -1266,7 +1288,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
     rw [t_tso, t_ends]
     exact hRows.ts_offset_sync at_ c hslot hft
   have h_live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None :=
-    fun _ => by rw [t_rep]; exact hRows.live_no_close_report at_ c hslot hncl0
+    fun _ => by rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot hncl0
   have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val := by
     rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
@@ -1296,7 +1318,8 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak hce_back samp hsamp m
-      hx hrs hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound h_live_no_reset
+      hx (fun e he => Or.inl (hrs e he)) hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound
+      h_live_no_reset
       h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
       rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
@@ -1320,7 +1343,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       rw [TcpLayerTopDataRfc.proj_append]; exact hest1
     rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries]
     show rtoAfter _ inc.agreed _ = _
-    rw [hsplit2, (rto_append_quiet _ _ _ _ hestp hrs).1,
+    rw [hsplit2, (rto_append_quiet _ _ _ _ hestp (fun e he => Or.inl (hrs e he))).1,
       TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest_old trivial]
   have hrtt : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
