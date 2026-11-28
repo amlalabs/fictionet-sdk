@@ -1469,8 +1469,13 @@ theorem synRecv_dispatch_of_rowsInvPlus
       rw [F.disc, Bool.false_or]
       have localUnicast := (Bool.or_eq_false_iff.mp (hbcast_eq.symm.trans hnot_broadcast)).2
       rw [localUnicast, Bool.and_false]
+<<<<<<< HEAD
     have ordinary : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
         crossingSynAck inc.proto y = false := by
+=======
+    have ordinary :
+        ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
+>>>>>>> backup/claude-tcp-awaited-no-synack-pre-rebase
       intro y _
       cases passive : passiveOpen inc.proto with
       | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
@@ -1481,7 +1486,11 @@ theorem synRecv_dispatch_of_rowsInvPlus
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
+<<<<<<< HEAD
       (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen with
+=======
+      (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen with
+>>>>>>> backup/claude-tcp-awaited-no-synack-pre-rebase
       ⟨classified, -⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
