@@ -433,8 +433,7 @@ section HostAndLifecyclePreservation
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **Base (`Tcp.new`):** `DeferredTimerInvWitness` holds vacuously at `Tcp.new`. -/
-theorem deferredTimerInv_new
+private theorem tcpNew_rowsWitnessAt
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -448,7 +447,8 @@ theorem deferredTimerInv_new
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (arenas : memory.Arenas M Bf Rn Rw Ow) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    DeferredTimerInvWitness mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] := by
+    TcpLayerTopRowsInvPlusHost.RowsWitnessAt mem ⟨hBuf, hRuns, hRows, hOwed⟩
+      config key s₀ [] (fun _ => []) := by
   have hPlus := tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start
   obtain ⟨_, _, hRowsP, hNB, hDue⟩ := hPlus.witness
   have hclosed : ∀ i row, SlotSome mem s₀ i row → row.state = .Closed := by
@@ -512,7 +512,26 @@ theorem deferredTimerInv_new
       fin_queued_ready := fun _ _ _ hact => absurd (hclosed _ _ hact.1) hact.2.1
       unsent_progress := fun _ _ _ hact => absurd (hclosed _ _ hact.1) hact.2.1
       pending_report_pullable := fun _ _ _ hact => absurd (hclosed _ _ hact.1) hact.2.1 }
-  refine ⟨csNil, hRnil, hRowsPNil, hNBNil, hDueNil, fun _ _ _ _ last => ?_⟩
+  exact ⟨hRnil, hRowsPNil, hNBNil, hDueNil⟩
+
+/-- **Base (`Tcp.new`):** `DeferredTimerInvWitness` holds vacuously at `Tcp.new`. -/
+theorem deferredTimerInv_new
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (arenas : memory.Arenas M Bf Rn Rw Ow) (s₀ : Tcp M Bf Rn Rw Ow)
+    (start : Tcp.new mem config arenas key = ok (some s₀)) :
+    DeferredTimerInvWitness mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] := by
+  obtain ⟨reads, rows, nb, due⟩ := tcpNew_rowsWitnessAt hBuf hRuns hRows hOwed arenas s₀ start
+  refine ⟨fun _ => [], reads, rows, nb, due, fun _ _ _ _ last => ?_⟩
   cases last
 
 /-- Generic same-rows / same-cs transfer covering `release`, `refused`,
@@ -4423,10 +4442,9 @@ theorem deferredOriginInv_of_slotDelta {M Bf Rn Rw Ow : Type} {mem : memory.Memo
           cases ho
         idle_probe_sync := fun _ _ hdef _ _ => by rw [hfh] at hdef; cases hdef }
 
-/-- **Paired `MeetsRfc` theorem for `WithDeferredOriginInv`:** lifts `TcpTopInvPlus`'s `MeetsRfc`
-obligation over `WithDeferredOriginInv` (`TcpTopRel` paired with `DeferredOriginInvWitness`),
-discharging `init`, `unblocked`, and `pull`/`refused` internally while isolating non-invariant
-slot-step deltas (`OriginSlotDelta`) for `calls`, `prepare`, and `arrive`. -/
+/-- Pair the current native call, arrival and preparation outcomes with the selected
+deferred-origin witness. Startup, pull, upper refusal and unblocking use the existing
+selected row transports. -/
 theorem meetsRfc_pair_deferredOriginInv
     {mem : memory.Memory M Bf Rn Rw Ow}
     (hBuf : Machines.Storage.SliceLawful
@@ -4440,112 +4458,127 @@ theorem meetsRfc_pair_deferredOriginInv
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (init_rel : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [])
-    (prepare_plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∃ (o : LayerOut) (s' : Tcp M Bf Rn Rw Ow),
-        (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
-        TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s'
-          (l ++ prepareCalls o) (h ++ prepareOut o) ∧
-        (tcpHostForm config.receive_bytes key).At
-          ((tcpHostForm config.receive_bytes key).clock l now) (prepareCalls o) ∧
-        OnTime (tcpHostForm config.receive_bytes key) l (prepareCalls o)
-          ((tcpHostForm config.receive_bytes key).clock l now)
-          ((tcpHostForm config.receive_bytes key).clock l now) ∧
-        ∀ cs cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog l) cs →
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ prepareCalls o)) cs' →
-          DeferredOriginInv mem s cs → DeferredOriginInv mem s' cs')
-    (call_step_inv : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-        (now : U64) (call : TcpProtoSpec.HostCalls.Call)
-        (H : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h)
-        (cs : Nat → List (Inc Msg)),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      DeferredOriginInv mem s cs →
-      ∃ (r : TcpProtoSpec.HostCalls.Return) (s' : Tcp M Bf Rn Rw Ow) (es : List (CallsEv Msg)),
-        (tcpTakes mem).call s now call = ok (r, s') ∧
-        TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s' (l ++ es) (h ++ [.above (.return_ r)]) ∧
-        (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-        OnTime (tcpHostForm config.receive_bytes key) l es
-          ((tcpHostForm config.receive_bytes key).clock l now)
-          ((tcpHostForm config.receive_bytes key).clock l now) ∧
-        ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ es)) cs' ∧
-          DeferredOriginInv mem s' cs')
-    (arrive_step_inv : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-        (now : U64) (b : Bl)
-        (H : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h)
-        (cs : Nat → List (Inc Msg)),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      DeferredOriginInv mem s cs →
-      ∃ (s' : Tcp M Bf Rn Rw Ow) (es : List (CallsEv Msg)) (lo : List Down),
-        (tcpTakes mem).arrive s now b = ok (s', lo) ∧
-        TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s' (l ++ es)
-          (h ++ lo.map LayerEv.down) ∧
-        (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-        OnTime (tcpHostForm config.receive_bytes key) l es
-          ((tcpHostForm config.receive_bytes key).clock l now)
-          ((tcpHostForm config.receive_bytes key).clock l now) ∧
-        ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ es)) cs' ∧
-          DeferredOriginInv mem s' cs') :
+    (hArrive :
+      let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+      let Rel := WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key)
+      ∀ {s l h} (now : U64) (b : Bl),
+      Rel s l h →
+      let m := tcpTakes mem
+      let r := tcpHostForm config.receive_bytes key
+      ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
+        ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
+          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+          (a = .Held → HeldThen m r (fun _ _ => True)
+            (Rel)
+            s' (l ++ es) (h ++ [.below b]) now) ∧
+          ∀ x, a = .Up x → ∀ why : Ur, True → ∃ s'' es', m.refused s' now why = ok s'' ∧
+            Rel s'' (l ++ es ++ es')
+              (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
+         (a = .Done ∧ OwesPrepare m s now ∧
+          r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
+          ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
+    (hCall :
+      let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+      let Rel := WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key)
+      ∀ {s l h} (now : U64) (q : HostQ),
+      Rel s l h →
+      (tcpHostApi mem).admits s q →
+      let r := tcpHostForm config.receive_bytes key
+      ∃ x s' es, (tcpHostApi mem).call s now q = ok (x, s') ∧
+        Rel s' (l ++ es)
+          (h ++ [.above (.call q), .up (.answer x)]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
+    (hPrepare :
+      let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+      let Rel := WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key)
+      ∀ {s l h} (now : U64),
+      Rel s l h →
+      let m := tcpTakes mem
+      let r := tcpHostForm config.receive_bytes key
+      ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
+        Rel s' (l ++ es) h ∧
+        r.At (r.clock l now) es ∧
+        (∀ hd, o = some hd →
+          hd.len.val ≤ maxIpPayload ∧ True ∧
+          OnTime r l es (r.clock l now) (r.clock l now) ∧
+          (∀ out : Slice U8, out.length = hd.len.val →
+            ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
+              out'.length = hd.len.val ∧
+              Rel s'' (l ++ es ++ es')
+                (h ++ [.down (.unit hd.requested out'.val)]) ∧
+              r.At (r.clock (l ++ es) now) es' ∧
+              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+          (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+            Rel s'' (l ++ es ++ es')
+              (h ++ [.down (.request hd.requested), .unsent f]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+          (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
+            Rel s'' (l ++ es ++ es') h ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+        (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+          ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+            (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+              ¬ r.Due (l ++ es) (r.clock l now)) ∧
+            ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+              r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))) :
     let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-    MeetsRfc (tcpTakes mem) (tcpHostForm config.receive_bytes key)
-      (fun l' => TcpProtoSpec.Untimed.Trace (tcpLocalConfigOf config.receive_bytes) key 0
-        tcpEndpointConfig (toHostLog l'))
-      TcpProtoSpec.HostCalls.tcpFront TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True)
+    WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key) s₀ [] [] ∧
+    MeetsRfc (tcpTakes mem) (tcpHostApi mem)
+      (tcpHostForm config.receive_bytes key) tcpReading maxIpPayload tcpBack (fun _ _ => True)
       (WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key)) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  let Inv := WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key)
+  obtain ⟨reads, rows, nb, due⟩ := tcpNew_rowsWitnessAt hBuf hRuns hRows hOwed arenas s₀ start
+  refine ⟨⟨init_rel, fun _ => [], reads, rows, nb, due,
+    deferredOriginInv_new hBuf hRuns hRows hOwed arenas s₀ start⟩, ?_⟩
   refine
-    { init := ?_
-      agree := fun H => H.1.kept.agree
-      trace := fun H => H.1.kept.trace
+    { kept := fun H => H.1.kept
+      arrive := fun now b H => hArrive now b H
+      call := fun now q admitted H => hCall now q H admitted
       pull := ?_
-      call := ?_
-      arrive := ?_
-      prepare := ?_
-      unblocked := ?_ }
-  · refine ⟨s₀, init_rel, ?_⟩
-    obtain ⟨cs0, hR0, hRows0, hNb0, hDue0⟩ := init_rel.witness
-    have hR_nil : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog []) (fun _ => []) := by
-      simpa [toHostLog] using TcpLayerTopCloseLog.hostReads_nil
-        (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-    have hcs_eq := HostReads.deterministic hR0 hR_nil
-    refine ⟨cs0, hR0, hRows0, hNb0, hDue0, ?_⟩
-    rw [hcs_eq]
-    exact deferredOriginInv_new hBuf hRuns hRows hOwed arenas s₀ start
+      header := fun rq _ => nomatch rq
+      want := fun _ rq _ => nomatch rq
+      prepare := fun now H => hPrepare now H
+      unblocked := fun H => deferredOriginInv_unblocked_plus H
+      wake := fun H => TcpLayerTopTimersWakeStep.wake_step H.1.toRel
+      progress := ?_ }
   · intro s l h now H
-    obtain ⟨cs, reads, rows, notBefore, due, hinv⟩ := H.2
-    obtain ⟨p, s', es, pull, rel', atTime, onTime, preserved, refused⟩ :=
-      deferredOriginInv_pull now H.1 (cs := cs) ⟨reads, rows, notBefore, due⟩ hinv
-    refine ⟨p, s', es, pull, ⟨rel', preserved⟩, atTime, onTime, ?_⟩
+    obtain ⟨cs, reads, rows, nb, due, origins⟩ := H.2
+    obtain ⟨p, s', es, run, kept, atTime, onTime, preserved, refused⟩ :=
+      deferredOriginInv_pull now H.1 (cs := cs) ⟨reads, rows, nb, due⟩ origins
+    refine ⟨p, s', es, run, ⟨kept, preserved⟩, atTime, onTime, ?_⟩
     intro x up why admitted
-    obtain ⟨s'', es', run, rel'', atRefusal, onRefusal, preserved'⟩ := refused x up why admitted
-    exact ⟨s'', es', run, ⟨rel'', preserved'⟩, atRefusal, onRefusal⟩
-  · intro s l h now call H _
-    obtain ⟨cs, hR, _, _, _, hinv⟩ := H.2
-    obtain ⟨r, s', es, hcall, H', hAt, hOT, cs', hR', hinv'⟩ := call_step_inv now call H.1 cs hR hinv
-    obtain ⟨csP', hRP', hRowsP', hNbP', hDueP'⟩ := H'.witness
-    have hcs_eq := HostReads.deterministic hRP' hR'
-    exact ⟨r, s', es, hcall, ⟨H', ⟨cs', hR', hcs_eq ▸ hRowsP', hcs_eq ▸ hNbP', hcs_eq ▸ hDueP', hinv'⟩⟩,
-      hAt, hOT⟩
-  · intro s l h now b H
-    obtain ⟨cs, hR, _, _, _, hinv⟩ := H.2
-    obtain ⟨s', es, lo, harr, H', hAt, hOT, cs', hR', hinv'⟩ := arrive_step_inv now b H.1 cs hR hinv
-    obtain ⟨csP', hRP', hRowsP', hNbP', hDueP'⟩ := H'.witness
-    have hcs_eq := HostReads.deterministic hRP' hR'
-    exact ⟨s', es, lo, harr, ⟨H', ⟨cs', hR', hcs_eq ▸ hRowsP', hcs_eq ▸ hNbP', hcs_eq ▸ hDueP', hinv'⟩⟩,
-      hAt, hOT⟩
-  · intro s l h now H
-    obtain ⟨cs, hR, _, _, _, hinv⟩ := H.2
-    obtain ⟨o, s', hprep, H', hAt, hOT, hkeep⟩ := prepare_plus now H.1
-    obtain ⟨cs', hR', hRows', hNb', hDue'⟩ := H'.witness
-    exact ⟨o, s', hprep, ⟨H', ⟨cs', hR', hRows', hNb', hDue', hkeep cs cs' hR hR' hinv⟩⟩,
-      hAt, hOT⟩
-  · intro s l h H
-    exact deferredOriginInv_unblocked_plus H
+    obtain ⟨s'', es', run, kept, atTime, onTime, preserved⟩ := refused x up why admitted
+    exact ⟨s'', es', run, ⟨kept, preserved⟩, atTime, onTime⟩
+  · refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
+      fun now _ H run => TcpLayerTopTimersProgress.progress_clause1 now H.1.toRel run,
+      fun now _ H run => TcpLayerTopTimersProgress.progress_clause2 now H.1.toRel run,
+      fun now _ H run => TcpLayerTopTimersProgress.progress_clause3 now H.1.toRel run,
+      ?_,
+      fun now hd _ out _ out' H prep len emit =>
+        TcpLayerTopTimersBurst.retryBurst_lt_of_burst mem
+          (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' H.1.toRel prep len emit),
+      fun now hd _ f _ H prep unsent =>
+        TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f H.1.toRel prep unsent⟩
+    intro s l h now s' _ w H prep _ wake finite early
+    obtain ⟨o, s0, es, run, H0, _⟩ := hPrepare now H
+    rw [prep] at run
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj run)
+    obtain ⟨_, _, rows', _, _⟩ := H0.1.witness
+    have plan : ∀ (i : Usize) (row : conn.Conn Bf Rn),
+        SlotSome mem s' i row → ∃ p, TcpLayerTopTimersWake.planOf mem row = ok p :=
+      fun _ _ slot => TcpLayerTopTimersPlan.planOf_total mem laws config key rows'.1 slot
+    obtain ⟨later, progress⟩ :=
+      TcpLayerTopTimersQuiet.progress_clause4_quiet now w H.1.toRel prep wake finite early plan
+    obtain ⟨o', s3, _, prep', _⟩ := hPrepare w H0
+    refine ⟨later, o', s3, prep', ?_⟩
+    rcases progress o' s3 prep' with ready | reduced
+    · exact Or.inl ready
+    · exact Or.inr (Or.inr (Or.inr reduced))
 
 end ResidualDischargesAndMeetsRfcPairing
 
