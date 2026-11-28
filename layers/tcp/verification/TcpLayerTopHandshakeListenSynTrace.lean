@@ -2237,7 +2237,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.tos = c.tos ∧
     c'.hop_limit = c.hop_limit ∧
-    c'.challenge = c.challenge ∧
+    c'.challenge = conn.ChallengeLimit.DEFAULT ∧
     c'.settings.algorithm = c.settings.algorithm ∧
     c'.ecn.ece_owed = false ∧
     c'.ecn.cwr_owed = false ∧
@@ -2324,6 +2324,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   let s1_pre : conn.Conn B E :=
     { s1 with
       incarnation.last_ack_sent := i8,
+      incarnation.retrans := { s1.retrans with first_handoff := .None },
+      incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
       incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
   have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift
@@ -2444,7 +2446,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by rw [s2_settings]; exact s1_r2m,
     by rw [s2_tos]; exact s1_tos,
     by rw [s2_hl]; exact s1_hl,
-    by rw [s2_ch]; exact s1_ch,
+    s2_ch,
     by rw [s2_settings]; exact s1_alg,
     by rw [s2_ecn]; exact s1_ece,
     by rw [s2_ecn]; exact s1_cwr,
@@ -2550,7 +2552,7 @@ theorem accept_syn_full_spec {B E : Type}
     c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.tos = c.tos ∧
     c'.hop_limit = c.hop_limit ∧
-    c'.challenge = c.challenge ∧
+    c'.challenge = conn.ChallengeLimit.DEFAULT ∧
     c'.settings.algorithm = c.settings.algorithm ∧
     c'.ecn.ece_owed = false ∧
     c'.ecn.cwr_owed = false ∧
@@ -2592,7 +2594,7 @@ theorem accept_syn_full_spec {B E : Type}
        | .Off => 0) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
-/-- Accepting a SYN clears the listener's probe mark and keeps its first handoff. -/
+/-- Accepting a SYN clears the probe mark and starts without a first handoff. -/
 theorem accept_syn_probe_seen_clear {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2601,7 +2603,7 @@ theorem accept_syn_probe_seen_clear {B E : Type}
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
     (now : U64) (listen : c.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
-    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = c.retrans.first_handoff := by
+    c'.retrans.probe_seen = false ∧ c'.retrans.first_handoff = .None := by
   unfold user.Conn.accept_syn at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
@@ -2619,6 +2621,8 @@ theorem accept_syn_probe_seen_clear {B E : Type}
   let beforeAgree : conn.Conn B E :=
     { initial with
       incarnation.last_ack_sent := next,
+      incarnation.retrans := { initial.retrans with first_handoff := .None },
+      incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { initial.recv with next, edge := next, irs, urgent := next },
       incarnation.recv_cold := { initial.recv_cold with consumed := next } }
   obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
@@ -2629,9 +2633,9 @@ theorem accept_syn_probe_seen_clear {B E : Type}
   obtain rfl := ok_inj run
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ masked maskRun
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ offered offerRun
-  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = c.retrans.first_handoff
+  change agreed.retrans.probe_seen = false ∧ agreed.retrans.first_handoff = .None
   rw [retrans]
-  exact ⟨cleared, handoff⟩
+  exact ⟨cleared, rfl⟩
 
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/

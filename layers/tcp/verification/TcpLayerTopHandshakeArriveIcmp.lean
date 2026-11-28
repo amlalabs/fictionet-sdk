@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeIcmpSpecs
+import TcpLayerTopRowsInvPlusKit
 
 /-! # Phase 1 (`Handshake`): Complete `ArriveObl` for ICMP errors (`.Upward (.Error p e)`)
 
@@ -15,7 +16,7 @@ Proves the matched branches of `Tcp.report` and `icmp.Conn.icmp_error` for
   path limit stays (`arrive_icmp_path_mtu_cong`, given the matched record's RFC
   path feedback and SMSS cap as `hpath`), via
   `[.host (.conn nm .icmp), .host (.conn nm .congestion)]`.
-Unmatched errors are `arrive_icmp_unmatched`; the opening close and the dispatcher
+Unmatched errors are `arrive_icmp_unmatched_with`; the opening close and the dispatcher
 are in `TcpLayerTopHandshakeArriveIcmpEnd`.
 -/
 
@@ -2170,6 +2171,76 @@ private theorem hostReads_snoc_existing_conn {Secret M : Type}
     subst hb
     exact htime1 a ha ta tb hta htb
 
+/-! ## The row records over a matched ICMP note
+
+The selected row of a matched ICMP error that keeps its connection changes only
+its `changed` flag, its soft error and its reports, none of which the records
+read; its log gains an `.icmp`, `.report` or `.congestion` entry, which is no
+protocol event. -/
+
+/-- One `.icmp`, `.report` or `.congestion` entry keeps the RTO state of the log. -/
+theorem rtoAfter_snoc_icmp_note (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
+    {e : Entry Msg} (he : (∃ t ie, e = .icmp t ie) ∨ (∃ t r, e = .report t r) ∨ (∃ t c, e = .congestion t c)) :
+    rtoAfter p a (tr ++ [e]) = rtoAfter p a tr := by
+  unfold rtoAfter
+  rw [prefixes_snoc, List.foldl_append]
+  have hproj : proj (tr ++ [e]) = proj tr := by
+    unfold proj
+    rw [List.filterMap_append]
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [Entry.event?]
+  rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+    (dsimp only [List.foldl, rtoStep]; simp [hproj])
+
+/-- **The row records over a matched ICMP note.** -/
+theorem rowRecords_of_icmp_note {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {e : Entry Msg} (ch : Bool) (se : Option fictionet_interface_datagrams.IcmpMessage)
+    (rp : conn.Reports) (h : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (hshape : row' = { row with changed := ch, incarnation.soft_error := se, reports := rp })
+    (he : (∃ t ie, e = .icmp t ie) ∨ (∃ t r, e = .report t r) ∨ (∃ t c, e = .congestion t c))
+    (hag : inc'.agreed = inc.agreed) (hlog : entries inc'.log = entries inc.log ++ [e]) :
+    TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
+  subst hshape
+  have hproto : inc'.proto = inc.proto := by
+    change proj (entries inc'.log) = proj (entries inc.log)
+    rw [hlog]
+    unfold proj
+    rw [List.filterMap_append]
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [Entry.event?]
+  have quiet : ∀ x ∈ [e], TcpLayerTopRowRecovery.Quiet x := by
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+      exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+  have notSent : ∀ z m, e ≠ .sent z m := by
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ _ => nofun
+  have notPath : ∀ x ∈ [e], ∀ t n, x ≠ .wire (.pathMtuReduced t n) ∧ x ≠ .wire (.pathMtuConfirmed t n) := by
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact fun _ _ => ⟨nofun, nofun⟩
+  have hrto : (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate =
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate := by
+    rw [hag, hlog, rtoAfter_snoc_icmp_note _ _ _ he]
+  exact TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := [e]) h rfl rfl rfl rfl
+    (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl
+      (by rw [hag, hproto]; exact id) rfl rfl (Nat.le_refl _) rfl rfl rfl (by rw [hproto]; exact id)
+      rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_same o rfl rfl (by rw [hproto])) rfl rfl
+      id id id (fun _ => id) st)
+    rfl rfl (by unfold TcpLayerTopRowReads.effProbeAny; rw [hag, hproto])
+    (fun old => TcpLayerTopRowReads.crossingTaken_of_same old rfl rfl (by rw [hproto])
+      (by rw [hproto]; exact id))
+    (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old rfl rfl (by rw [hproto])
+      (by rw [hproto]; exact id))
+    (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old id rfl rfl rfl rfl hag hlog notSent)
+    (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old id rfl hrto)
+    (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old id rfl rfl rfl rfl hag hlog notSent)
+    rfl rfl hag hlog quiet notPath (fun hm => by rw [hproto]; exact hm)
+    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id
+
 /-! ## Case 1/3: Matched ICMP the row keeps without a report (`[.host (.conn nm .icmp)]`)
 
 The selected record logs the error it was sent (RFC 9293 §3.9.2.2 MUST-54,
@@ -2185,6 +2256,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (at_ : Usize) (row : conn.Conn Bf Rn) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 ch : Bool) (se : Option fictionet_interface_datagrams.IcmpMessage)
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (heff : eff.val = max s.clock.val now.val)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -2219,7 +2294,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
         if j = at_ then ok (some { row with changed := ch, incarnation.soft_error := se })
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   let row' : conn.Conn Bf Rn := { row with changed := ch, incarnation.soft_error := se }
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
   let r := tcpHostForm config.receive_bytes key
@@ -2238,7 +2313,6 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rcases hf_ro with h | heq
     · exact h
     · rw [heq]; exact ht
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
@@ -3162,7 +3236,21 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · exact Or.inl ⟨k, tx, hik, hk, htm.imp id ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  exact ⟨.Done, s', harr, trivial, Or.inl ⟨es, hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
+    refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
+    intro j rj hsj
+    rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
+    · have old := hrec at_ row hslot
+      rw [hcs_nm] at old
+      simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte]
+      exact TcpLayerTopRowsInvPlus.LastRecords.snoc
+        (rowRecords_of_icmp_note ch se row.reports old.snoc_last rfl (Or.inl ⟨t, ie, rfl⟩) rfl
+          hinc'_ent)
+        (old.saved.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl))
+    · have hne_id := hslot_ne_nm j rj hja hsj
+      simp only [cs', hne_id, ↓reduceIte]
+      exact hrec j rj hsj
+  exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_done harr hRel' hStep hAt hOT
 
 /-! ## Case 4: Matched ICMP with `settings.reports = .On` (`[.host (.conn nm .icmp), .queueReport]`) -/
 
@@ -3173,6 +3261,10 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (at_ : Usize) (row : conn.Conn Bf Rn) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (quoted_seq pos : U32 × U64)
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (heff : eff.val = max s.clock.val now.val)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -3207,7 +3299,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
               icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
               pending := true } })
         else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   let _ := pos
   let row' : conn.Conn Bf Rn :=
     { row with
@@ -3225,7 +3317,6 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have ht_eq_eff : t = eff.val := by rw [heff, hRel.clock_inv.clock_eq]; exact Nat.max_comm _ _
   have hle_lat : r.latest l ≤ t := Nat.le_max_right now.val (r.latest l)
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hwf_i := hrows.slot_wf at_ row hslot
   have hf_i := hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨inc, hinc_last, hrm, hgen_pos⟩ := hf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
@@ -4182,7 +4273,33 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · exact Or.inl ⟨k, tx, hik, hk, htm.imp id ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  exact ⟨.Done, s', harr, trivial, Or.inl ⟨es, hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
+    refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
+    intro j rj hsj
+    rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
+    · have old := hrec at_ row hslot
+      rw [hcs_nm] at old
+      simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte]
+      let incMid : Inc Msg := { inc with own := inc.own ++ [x1.ev] }
+      have hmid : entries incMid.log = entries inc.log ++ [.icmp t ie] := by
+        show entries (inc.carried ++ (inc.own ++ [.entry (.icmp t ie)])) = _
+        rw [← List.append_assoc, entries_snoc_icmp]; rfl
+      have hlast : entries inc'.log = entries incMid.log ++ [.report t rep] := by
+        rw [hinc'_ent, hmid]; simp
+      have recMid : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row incMid :=
+        rowRecords_of_icmp_note row.changed row.soft_error row.reports old.snoc_last rfl
+          (Or.inl ⟨t, ie, rfl⟩) rfl hmid
+      exact TcpLayerTopRowsInvPlus.LastRecords.snoc
+        (rowRecords_of_icmp_note true (some msg)
+          { row.reports with
+            icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
+            pending := true }
+          recMid rfl (Or.inr (Or.inl ⟨t, rep, rfl⟩)) rfl hlast)
+        (old.saved.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl))
+    · have hne_id := hslot_ne_nm j rj hja hsj
+      simp only [cs', hne_id, ↓reduceIte]
+      exact hrec j rj hsj
+  exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_done harr hRel' hStep hAt hOT
 
 /-! ## Case 2b: Matched `TooBig` `path_mtu` lowering `congestion.mss` on an established row -/
 
