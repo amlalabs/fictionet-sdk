@@ -247,7 +247,10 @@ theorem rowRecovery_synRecv_nonProc
             (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
       una_since_far := old.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same old.flight_cover id rfl rfl hag
-        ⟨_, hlog⟩ }
+        ⟨_, hlog⟩
+      resent_sync := old.resent_sync.received_same (es := []) id rfl rfl rfl rfl rfl hag
+        (by rw [hlog, List.append_nil]) (fun _ => by rw [List.append_nil]) (by rw [List.append_nil])
+        hsnd hno_ack }
 
 /-- `RowReads` preserved across any non-processing arrival (`x.d.action ≠ .process`,
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
@@ -625,7 +628,14 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
               (by rw [hag2, hent2, hdef2] at ho; exact ho) }
       una_since_far := hrec1.1.una_since_far
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec1.1.flight_cover id rfl rfl
-        hag2 ⟨_, hent2⟩ }
+        hag2 ⟨_, hent2⟩
+      resent_sync := hrec1.1.resent_sync.of_same id rfl rfl rfl rfl rfl
+        (fun y => by
+          rw [hag2, hent2, TcpLayerTopRowRecovery.timerResentPosition_snoc_sent_rst _ _ _ _ _ hq])
+        (by
+          change sndState inc2.agreed (proj (entries inc2.log)) =
+            sndState inc1.agreed (proj (entries inc1.log))
+          rw [hag2, hent2, TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq]) }
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 :=
     hrec1.2.1.of_same rfl rfl rfl rfl rfl rfl (Nat.le_refl _) rfl hag2 [.sent tx more] hent2 id
       (fun hm_ecn => by
