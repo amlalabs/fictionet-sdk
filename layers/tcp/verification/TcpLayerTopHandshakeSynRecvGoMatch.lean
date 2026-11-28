@@ -3852,7 +3852,10 @@ theorem synRecv_go_procRowOk
       fin_queued_ready := fun hq _ _ => Or.inl (hfinOwes (by rw [hq]; intro h; cases h))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
-      pending_report_pullable := fun h => absurd (synRecv_go_no_pending_obl hnpo) h
+      pending_report_pullable := fun h => absurd
+        (synRecv_go_no_pending_obl (lwB := bufLaw laws) (lwE := runsLaw laws)
+          (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
+          (row := c') hnpo) h
       from_tw_clear := t_from_tw }
 
 #print axioms synRecv_go_procRowOk
