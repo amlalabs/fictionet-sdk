@@ -1629,7 +1629,10 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
         FirstHandoff::Deferred
     );
     let rto_now = row.incarnation.rtt.rto() as u64;
-    assert!(handoff + 2 + rto_now > release, "restored deadline still ahead");
+    assert!(
+        handoff + 2 + rto_now > release,
+        "restored deadline still ahead"
+    );
 
     // The hold's timer: TickHeldDeferred and not DeferredDeadlineDue.
     w.a.tick(release);

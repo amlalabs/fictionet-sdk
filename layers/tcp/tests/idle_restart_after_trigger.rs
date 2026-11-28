@@ -232,7 +232,6 @@ fn restart_window(mss: u64) -> u64 {
     }
 }
 
-
 /// An IPv4 ICMP Source Quench (type 4, code 0) quoting A's segment at `seq`.
 fn quench_bytes(seq: u32) -> Vec<u8> {
     let mut buf = vec![0u8; 8 + 20 + 8];
@@ -263,7 +262,10 @@ fn idle_restart_right_after_a_discarded_source_quench() {
     l.grow(8);
     let grown = l.a.rows[0].incarnation.congestion.cwnd;
     let ssthresh = l.a.rows[0].incarnation.congestion.ssthresh;
-    assert!(grown > window, "cwnd {grown} above the restart window {window}");
+    assert!(
+        grown > window,
+        "cwnd {grown} above the restart window {window}"
+    );
     assert_eq!(l.flight(), 0);
 
     let rto = l.a.rows[0].rto_ms();
@@ -293,7 +295,10 @@ fn idle_restart_right_after_a_discarded_source_quench() {
 
     let (len, _) = l.a.choose(l.now).expect("a segment is chosen");
     let after = l.a.rows[0].incarnation.congestion;
-    assert_eq!(after.cwnd, window, "the restart lowers cwnd to the restart window");
+    assert_eq!(
+        after.cwnd, window,
+        "the restart lowers cwnd to the restart window"
+    );
     assert!(after.cwnd < grown);
     assert_eq!(after.ssthresh, ssthresh, "and keeps ssthresh");
     l.a.write_chosen(l.now, &mut l.out[..len]);
