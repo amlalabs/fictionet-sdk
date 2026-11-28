@@ -1035,6 +1035,7 @@ theorem selected_crossing_row_reads {B E : Type}
     (old : TcpLayerTopRowReads.RowReads row inc)
     (maxEq : row.send.max.val = row.send.iss.val + 1)
     (notReopened : row.reopen.from_tw = false) (noProc : NoProc inc.proto)
+    (noFin : ourFinSeq inc.proto = none)
     (oursInitial : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true)
     (oldClock : row.now.val ≤ clock.val)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -1071,7 +1072,7 @@ theorem selected_crossing_row_reads {B E : Type}
   have initial : x.seg.isInitialSyn = true := by
     simp [Segment.isInitialSyn, show x.seg.header.flags.syn = true from syn, ack]
   have processed : x.d.action = .process := by rw [congrArg Rx.d hx]; rfl
-  obtain ⟨after', nativeRun, st, -, -, -, nowRead, -, ackOwed, -, -, iss, -, maxRead,
+  obtain ⟨after', nativeRun, st, -, -, -, nowRead, -, ackOwed, -, -, iss, una, maxRead,
     -, -, -, -, _, _, irs, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } decoded.options.mss decoded.options.window_scale
@@ -1144,7 +1145,33 @@ theorem selected_crossing_row_reads {B E : Type}
       awaited_fresh := seeds.1
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_le (by omega)
       awaited_open := seeds.2.1
-      awaited_quiet := seeds.2.2 }
+      awaited_quiet := seeds.2.2
+      syn_unseen := fun _ =>
+        TcpLayerTopRowSynUnacked.unseen_of_step
+          (old.syn_unseen (by rw [state]; exact conn.State.noConfusion)) (fun _ => four)
+          (fun same => by rw [← una, ← iss]; exact same)
+          (fun probe => by rw [← seen]; exact probe)
+      synack_head := fun _ _ => by
+        change TcpLayerTopRowSynUnacked.SynAckHeadLog a (crossingInc inc a x more).proto
+        rw [crossingInc_proto]
+        have phaseNew : phase a inc.proto = .synSent :=
+          (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a noProc).symm.trans
+            (TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent)
+        have owed : owedReplies a (inc.proto ++ [.received x]) = [.synAck] := by
+          rw [TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck noProc processed, fresh.no_owed]
+          simp [demandedReply, processed, phaseNew, ack]
+        intro _
+        rw [owed]
+        exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
+          rfl, by simp⟩
+      shift_off := fun _ _ =>
+        send_shift_off_after_active_crossing bR bM eR eM row clock decoded.options.mss
+          decoded.options.window_scale decoded.options.sack_permitted sg bytes
+          row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+      closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
+        change after.incarnation.state ≠ conn.State.Closing
+        rw [st]
+        exact conn.State.noConfusion) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8

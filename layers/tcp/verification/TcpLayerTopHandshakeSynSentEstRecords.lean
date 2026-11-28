@@ -424,7 +424,32 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         awaited_fresh := fun st => absurd st notSR,
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR,
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR,
-        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR }
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR
+        syn_unseen := fun _ => TcpLayerTopRowSynUnacked.unseen_of_iss_lt_una (by
+          rw [hissA, hunaA, hack]
+          omega)
+        synack_head := fun _ _ => by
+          apply TcpLayerTopRowSynUnacked.head_of_notMem
+          rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+            TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+            TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck hnp hact, fresh.no_owed]
+          have phaseAfter : phase a' inc.proto = .synSent :=
+            (TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp).symm.trans
+              (by rw [hm.phase_eq]; simp [rowPhase, hst, sentC])
+          by_cases bare : (x.seg.data.isEmpty && !x.seg.header.flags.fin) = true <;>
+            simp [demandedReply, hact, phaseAfter, hackf, bare]
+        shift_off := fun _ _ off => by
+          change after.incarnation.agreed.scaling = .Off at off
+          change after.incarnation.agreed.send_shift.val = 0
+          rw [h.agreed,
+            (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.2.2.1] at off
+          rw [h.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).2.1]
+          cases ws with
+          | none => rfl
+          | some sh => cases off
+        closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
+          rw [hstA]
+          exact conn.State.noConfusion) }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings
