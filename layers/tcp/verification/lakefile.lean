@@ -1236,6 +1236,9 @@ lean_lib TcpLayerTopRowsInvPlusArriveOpenData
 lean_lib TcpLayerTopTimersDeferredOriginInv
 
 @[default_target]
+lean_lib TcpLayerTopRowsInvPlusArriveSynSentSteps
+
+@[default_target]
 lean_lib TcpLayerTopRowsInvPlusArriveSynSent
 
 @[default_target]
