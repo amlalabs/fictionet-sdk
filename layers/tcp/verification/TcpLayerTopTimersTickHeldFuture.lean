@@ -62,7 +62,7 @@ open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickHeldDefe
 open TcpLayerTopTimersTickDeferredReceipt (DeferredHostInputs tickDeferredReceipt_of_inputs)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus ReopenKept
   recordsInv_step)
-open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append)
+open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -520,7 +520,7 @@ theorem rowRecords_of_held_future
       incarnation.ack_owed := ack,
       incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } }) :
     RowRecords lwE row1 inc ∧ ReopenKept row row1 := by
-  obtain ⟨f1, _, f3, _, _, _, f7, _, _, f10, f11, f12, _, f14, _, f16, _, _, f19, f20, _⟩ :=
+  obtain ⟨f1, _, f3, _, _, _, f7, _, _, f10, f11, f12, f13, f14, _, f16, _, _, f19, f20, _⟩ :=
     idleKept_fields hk
   obtain ⟨m1, m2, _, m4, m5, m6, _, m8, m9, _, _, m12, _, m14, _⟩ :=
     TcpLayerTopTimersTickRtoShape.idleKept_more hk
@@ -588,8 +588,24 @@ theorem rowRecords_of_held_future
     rcases hack_eq with hfar | hsame
     · exact hfar
     · rw [hsame]; exact holdSyn.ack_far
+  have hfinAckOwed (old : TcpLayerTopRowReads.FinAckOwed row) :
+      TcpLayerTopRowReads.FinAckOwed row1 := by
+    rcases hack with ⟨_, _, htrue, _⟩ | ⟨hsame, hsameTimer⟩
+    · apply TcpLayerTopRowReads.finAckOwed_of_owed
+      rw [hrow1]
+      exact htrue
+    · refine TcpLayerTopRowReads.finAckOwed_of_same old hstate (by rw [hrecv]) ?_ ?_
+      · rw [hrow1]
+        change ackAt = row.timers.ack
+        rw [hsameTimer, hready]
+        exact f16
+      · intro owed
+        rw [hrow1]
+        change ack = true
+        rw [hsame, hready]
+        exact f13.trans owed
   have hrec' : RowRecords lwE row1 inc :=
-    rowRecords_of_append (es := []) hold hstate hsend hcong hretrans
+    rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa rfl
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate
@@ -603,7 +619,7 @@ theorem rowRecords_of_held_future
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => hstate ▸ four)
         hrtt rfl)
       hlastSend (by rw [hsacked]) rfl (by simp) (by simp) (by simp) id
-      (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen])
+      (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen]) hfinAckOwed
   exact ⟨hrec', ReopenKept.of_same hstate hreopen⟩
 
 end HeldFutureSlotAndRecords
