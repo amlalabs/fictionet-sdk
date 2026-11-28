@@ -957,7 +957,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hopen : TwStayOpen row c' inc x)
     (hnd : Lookup.discardsIngress x.arrival = false) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
@@ -1641,7 +1641,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt_t)
         · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨es, hrel', ?_, honTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  refine ⟨s', es, harr, hrel', ?_, honTime⟩
   intro y hy t' ht'
   rw [List.mem_singleton] at hy; subst hy
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,
@@ -1707,7 +1707,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     (htw_lt : x.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hnd : Lookup.discardsIngress x.arrival = false) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
@@ -2358,7 +2358,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨.Done, s', harr, trivial, Or.inl ⟨es, hrel', ?_, honTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  refine ⟨s', es, harr, hrel', ?_, honTime⟩
   intro y hy t' ht'
   simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hy
   rcases hy with rfl | rfl
@@ -2682,7 +2682,7 @@ theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
     run kept full prepare control arrived
 
 /-- A stale SYN leaves the old TIME-WAIT incarnation and its deadline in force. -/
-theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2709,7 +2709,7 @@ theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
       reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -2958,11 +2958,42 @@ theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
     hloc_port hrem_port hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr (.inr notProcess)
     (.inl silent) hrecv_ok offer challenge hag_ok hrs hq hdone stays hports htw_lt settled openFacts ingress
 
+theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (unicast : DestinationUnicast b)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (staleInput : ∀ decoded seg,
+      (∃ proto dg src dst net bytes sy,
+        b = .Upward (.Transport proto dg) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        network_of src dst = ok (some net) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
+        arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
+        syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
+        Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
+      reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_phase3_timeWait_stale_taken mem laws config key now b hrel htarg htw
+    hnot_tw hnot_ut unicast farRto staleInput offerRead).toArriveObl
+
 /-- **Phase 3 (`arrive_close_fin`), non-reopen `TIME-WAIT` case:**
 When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `reopenTwScope row seg = false`, proves `ArriveObl` from the stay observer facts. -/
-theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -3001,7 +3032,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
       reopenTwScope row seg = false)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -3211,6 +3242,49 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
       huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
       hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok offer challenge hag_ok hrs hdone hrst
       hports htw_lt h2g.crossing_settled ingress
+
+theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (unicast : DestinationUnicast b)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (challengeRead : ∃ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+      RowsInv mem laws config key s cs l ∧
+      NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
+      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+        row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+        row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+        row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          row.incarnation.challenge.window_ms.val)
+    (hno_reop_all : ∀ decoded seg,
+      (∃ proto dg src dst net bytes sy,
+        b = .Upward (.Transport proto dg) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        network_of src dst = ok (some net) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
+        arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
+        syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
+        Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
+      reopenTwScope row seg = false)
+    (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_phase3_timeWait_taken mem laws config key now b hrel htarg htw hnot_tw
+    hnot_ut unicast farRto offerRead challengeRead hno_reop_all hopen_all).toArriveObl
 
 /-- A live TIME-WAIT arrival takes the verified reopen path or the stay path,
 using the guard computed from the received segment. -/
