@@ -693,4 +693,48 @@ theorem crossingRowOk_of
 
 #print axioms crossingRowOk_of
 
+/-- The peer crossing SYN disables scaling only when its decoded Window Scale
+option is absent. The native agreement sets the send shift to zero in that case. -/
+theorem send_shift_off_after_active_crossing {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+    (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for br bm er em { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (shiftBound : shift.val ≤ 14)
+    (state : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent br bm er em { row with now := clock } mss ws sack
+      seg bytes shift = ok (.None, after)) :
+    after.agreed.scaling = .Off → after.agreed.send_shift.val = 0 := by
+  intro off
+  have nativeScaling := (TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native
+    br bm er em row clock mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound
+    state after run).2.1
+  have absent : ws = none := by
+    cases ws with
+    | none => rfl
+    | some sh =>
+      have on := nativeScaling.mpr rfl
+      change after.incarnation.agreed.scaling = .Off at off
+      rw [off] at on
+      cases on
+  obtain ⟨heard, agreed, _, _, _, _, _, -, -, -, -, -, accepted, -, result⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec br bm er em
+      { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound
+  rw [run] at result
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj result)
+  have zero := ((TcpLayerTopHandshakeSynSentCrossingArrive.agree_crossing_parts
+    br bm er em _ agreed mss ws seg.stamps sack shift accepted).2.1 absent).1
+  change (if TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup agreed seg.flags then
+    ({ agreed.incarnation.agreed with ecn := .On } : conn.Agreed)
+    else agreed.incarnation.agreed).send_shift.val = 0
+  split <;> exact congrArg UScalar.val zero
+
+#print axioms send_shift_off_after_active_crossing
+
 end TcpLayerTopHandshakeSynSentCrossingCompose
