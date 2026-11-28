@@ -62,12 +62,7 @@ def ResentByTimerSync {Bf Rn : Type} (r : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
     resentByTimer inc.agreed (entries inc.log) =
       decide (r.send.una < r.send_cold.timer_resent_end)
 
-/-- The lifted outstanding interval agrees with the retransmission log at
-every position that can become SND.UNA on a later acknowledgment. -/
-def TimerResentRange {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  ∀ pos, row.send.una.val ≤ pos → pos < row.send.max.val →
-    (timerResentPosition inc.agreed (entries inc.log) (UInt32.ofNat pos)).2 =
-      decide (pos < row.send_cold.timer_resent_end.val)
+export TcpLayerTopRowRecovery (TimerResentRange)
 
 /-- The selected record's retry history an ordinary backoff of the row `r` at
 `now` reads: the counted expiry of the stall, its Option-valued stall clock

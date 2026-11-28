@@ -24,11 +24,9 @@ Connects `TcpLayerTopRowsInvPlus` (`RowRecovery`, `RowReads`, `RowPathCong`,
    Derives `rtoStallSince` (exact `if rtoSince r = seq.FAR then none else some (rtoSince r).val`)
    and the prospective `rtoExpiryCount` saturation formula after `.timerExpired clk.val`
    for both `BackoffRetry` and `R2RetryMatches` on the selected record's incarnation.
-5. **`TickRecordResidual` & `tickRecordInputs_of_rowsInvPlus` /
-   `timerTickRecordInputs_of_rowsInvPlus`:**
-   Packages the exact remaining per-row / interface obligations needed to assemble
-   the verbatim `TickRecordInputs laws config key cs i row (effNow s now)` signature
-   consumed by `TcpLayerTopAssemblyDischarges`.
+5. **`tickRecordInputsCs_of_rowsInvPlus` / `timerTickRecordInputsCs_of_rowsInvPlus`:**
+   assemble `TickRecordInputsCs` from `RowsInvPlus` alone; the timer-resent range is
+   `RowRecovery.resent_sync`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -244,6 +242,48 @@ theorem zeroWindowRegime_eq_rtoZwp {Bf Rn : Type}
       · simp [rtoZwp, rtoSyn, syn, zero]
       · have positive : r.send.window.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
         simp [rtoZwp, rtoSyn, syn, zero, positive]
+
+/-- **The timer-resent record across an RTO backoff with data outstanding.**
+The expiry records no resend; it sets the spec's timeout bit outside the
+zero-window regime, and `retransmit_timeout` puts the row in timeout recovery
+exactly outside zero-window probing (`CongestionBackoff`), so the bit and the
+native recovery state agree. -/
+theorem resentSync_backoff {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (h : TcpLayerTopRowRecovery.ResentSync row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (four : HasFourTuple row.state)
+    (issUna : row.send.iss.val ≤ row.send.una.val)
+    (flight : row.send.una.val < row.send.max.val)
+    (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
+    (recovery : row'.congestion.recovery = if rtoZwp row then .None else .Timeout)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e) :
+    TcpLayerTopRowRecovery.ResentSync row' inc' := by
+  have noTw : row.state ≠ .TimeWait := fun tw => by
+    rw [hrm.tw_una_max tw] at flight
+    exact Nat.lt_irrefl _ flight
+  have hreg : zeroWindowRegime inc.agreed inc.proto = rtoZwp row :=
+    zeroWindowRegime_eq_rtoZwp hrm four noTw issUna flight
+  refine h.timer four' una smax resentEnd agreed log quiet ?_ ?_
+  · change ((earliestOutstanding inc.agreed inc.proto).isSome &&
+      !zeroWindowRegime inc.agreed inc.proto) = true ↔ _
+    rw [hout, hreg, recovery]
+    cases rtoZwp row
+    · simp
+    · simp
+  · intro _
+    rw [una, smax]
+    exact flight
 
 /-- Outside zero-window probing (`rtoZwp r = false`), `RowRecovery.retrans_origin_sync`
 gives `rtoStallSince = some (rtoSince r).val` unconditionally. -/
@@ -461,17 +501,10 @@ theorem synAcked_prefix_false (a : Agreed) {pre tr : List (Entry Msg)}
     rw [ht] at hfalse
     cases hfalse
 
-/-- The per-row fact a due retransmission tick reads that the row records do not
-carry yet: the timer-resent range. -/
-structure TickRecordCoreResidual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (_laws : TcpStorageLaws mem)
-    (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop where
-  resent_range : TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
-    TimerResentRange r inc
-
-/-- Assemble `TickRecordInputsCs` directly from `TcpTopRel`, `HostReads`, `RowsInvPlus`, and
-`TickRecordCoreResidual` (discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight
-rows, Branch 3, and `BackoffRetry`'s `rtoExpiryCount`, `rtoStallSince`, and `smssCap`). -/
+/-- Assemble `TickRecordInputsCs` directly from `TcpTopRel`, `HostReads` and `RowsInvPlus`
+(discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight rows, Branch 3, the
+timer-resent range from `RowRecovery.resent_sync`, and `BackoffRetry`'s `rtoExpiryCount`,
+`rtoStallSince`, and `smssCap`). -/
 theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -481,8 +514,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (res : TickRecordCoreResidual laws cs i r clk) :
+    (slot : SlotSome mem s i r) :
     TickRecordInputsCs laws config key cs i r clk := by
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
@@ -521,15 +553,14 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       have hpf := synAcked_prefix_false inc.agreed hpre (hsynIff.mpr hsyn)
       rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horigin, hpf]
       rfl
-    exact ⟨res.resent_range branch init inc hcs,
+    exact ⟨(hrec.resent_sync four).1,
       hcnt, hstall, hsyn1, hsyn2,
       smss_le_smssCap_of_rowsInvPlus rel reads rowsPlus slot four flight last⟩
   · intro four flight hit
     exact ⟨synRetryMatches_of_rowsInvPlus_flight rowsPlus slot four flight,
       r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
 
-/-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus` and
-`TickRecordCoreResidual`. -/
+/-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
 theorem timerTickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -538,57 +569,9 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     (rel : TcpTopRel mem laws config key s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i row)
-    (res : TickRecordCoreResidual laws cs i row (TcpLayerTopTimersChosen.effNow s now)) :
+    (slot : SlotSome mem s i row) :
     TickRecordInputsCs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now) :=
-  tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot res
-
-/-- Legacy `TickRecordInputs` residual extending `TickRecordCoreResidual` with the
-unguarded / unrestricted-log R2 obligations consumed by legacy `TickRecordInputs` callers. -/
-structure TickRecordResidual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (cs : Nat → List (Inc Msg)) (i : Usize) (r : conn.Conn Bf Rn) (clk : U64) : Prop
-    extends TickRecordCoreResidual laws cs i r clk where
-  r2_idle_syn : RtoR2Hit r clk → ¬ (HasFourTuple r.state ∧ r.send.una.val < r.send.max.val) →
-    SynRetryMatches (cs := cs) i r
-  r2_all_logs : RtoR2Hit r clk → ∀ l', R2RetryMatches laws l' i r clk
-
-/-- Assemble legacy `TickRecordInputs` from `TcpTopRel`, `HostReads`, `RowsInvPlus`, and
-`TickRecordResidual`. -/
-theorem tickRecordInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i r)
-    (res : TickRecordResidual laws cs i r clk) :
-    TickRecordInputs laws config key cs i r clk := by
-  have hcs := tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot res.toTickRecordCoreResidual
-  refine ⟨hcs.1, ?_, hcs.2.2⟩
-  intro hit
-  refine ⟨?_, res.r2_all_logs hit⟩
-  by_cases hfl : HasFourTuple r.state ∧ r.send.una.val < r.send.max.val
-  · exact synRetryMatches_of_rowsInvPlus_flight rowsPlus slot hfl.1 hfl.2
-  · exact res.r2_idle_syn hit hfl
-
-/-- Direct producer matching `TcpLayerTopAssemblyDischarges`'s `timerTickRecordInputs`
-shape at `effNow s now` from `RowsInvPlus` and `TickRecordResidual`. -/
-theorem timerTickRecordInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
-    (slot : SlotSome mem s i row)
-    (res : TickRecordResidual laws cs i row (TcpLayerTopTimersChosen.effNow s now)) :
-    TickRecordInputs laws config key cs i row (TcpLayerTopTimersChosen.effNow s now) :=
-  tickRecordInputs_of_rowsInvPlus rel reads rowsPlus slot res
+  tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus
 #print axioms synRetryMatches_of_rowsInvPlus_flight
@@ -601,7 +584,6 @@ theorem timerTickRecordInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 #print axioms r2RetryMatchesCs_of_rowsInvPlus
 #print axioms tickRecordInputsCs_of_rowsInvPlus
 #print axioms timerTickRecordInputsCs_of_rowsInvPlus
-#print axioms tickRecordInputs_of_rowsInvPlus
-#print axioms timerTickRecordInputs_of_rowsInvPlus
+#print axioms resentSync_backoff
 
 end TcpLayerTopTimersTickRecordInputs
