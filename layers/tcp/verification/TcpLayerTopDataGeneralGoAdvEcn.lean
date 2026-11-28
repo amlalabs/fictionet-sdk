@@ -768,30 +768,31 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [h1r] at l1
     omega
 
-/-- The readback when the ACK check uses the synchronized row directly. -/
+/-- An advancing ACK preserves or sets ECN state through the complete ACK check.
+The SYN acknowledgment may update the window and connection state before
+entering the shared `accept_ack` walk. -/
 theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
-    (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
+    (hcms : c.state ≠ .SynReceived → ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (hiu : c.send.iss.val < c.send.una.val)
+    (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (notTimeWait : c.state ≠ .TimeWait) (issUna : c.send.iss.val ≤ c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
-    (keptOpen : c2.state ≠ .TimeWait)
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val) :
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
     c2.ecn.ece_owed = c.ecn.ece_owed ∧
     (eceCut c seg → c2.ecn.cwr_owed = true ∧ c2.ecn.reduced_until = c.send.max) ∧
     (¬ eceCut c seg → c2.ecn.cwr_owed = c.ecn.cwr_owed ∧
       c2.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c2.ecn.timer_hold = true) ∧
     (eceCut c seg → c.congestion.cwnd.val ≤ c.congestion.mss.val → c2.ecn.timer_hold = true) ∧
-    (c2.ecn.timer_hold = true →
+    (c2.state ≠ .TimeWait → c.now.val + c.rtt.rto.val < seq.FAR.val →
+      c2.ecn.timer_hold = true →
       (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c2.timers.retransmit.val) ∧
       (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val ≤
         c2.timers.retransmit.val ∧
@@ -807,17 +808,44 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       change ¬ c.send.max.val < ack.val
       omega
     simp [below, above]
-  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
-    rintro ⟨same, _⟩
-    rw [same] at hiu
-    exact Nat.lt_irrefl _ hiu
-  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
-  rw [wrapper notInitial] at hgo
-  obtain ⟨echo, cut, quiet, holds, small, timer⟩ :=
-    accept_ack_ecn_walk lwB lwE hcms hsend_buf hsacked hiss_lo hmlim hwfc hvalid hbound
-      hflight notTimeWait (Nat.le_of_lt hiu) hgo hadv hle
-  exact ⟨echo, cut, quiet, holds, small, timer keptOpen hclock⟩
+  have window :
+      ∃ pos wnd, seq.lift_seq c.recv.next seg.seq = ok pos ∧
+        (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd := by
+    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+    obtain ⟨pos, lifted, _⟩ := TcpLayerAcceptable.ok_of_spec
+      (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by omega))
+    obtain ⟨wnd, scaled, _⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift shift
+    exact ⟨pos, wnd, lifted, scaled⟩
+  by_cases synReceived : c.state = .SynReceived
+  · obtain ⟨pos, wnd, position, scaled⟩ := window
+    obtain ⟨mw, cm, _, _, _, mask, wrapper⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_syn_recv_accept_spec
+        iR iM eR eM c seg sack sack_len ack low wnd pos hlift lowRun inside synReceived hadv
+        position scaled
+    let prepared : conn.Conn B E := { c with
+      incarnation.state := match c.send.fin with | .None => .Established | _ => .FinWait1,
+      changed := true, incarnation.cold_mask := cm,
+      incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+    have live : prepared.state ≠ .TimeWait := by
+      cases hfin : c.send.fin <;> simp [prepared, hfin]
+    rw [wrapper] at hgo
+    exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc
+      hvalid hbound hflight live issUna hgo hadv hle
+  · obtain ⟨ordinary, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+      iR iM eR eM c seg sack sack_len ack low hlift lowRun inside synReceived
+    by_cases same : c.send.una = c.send.iss
+    · obtain ⟨pos, wnd, position, scaled⟩ := window
+      obtain ⟨cm, _, _, mask, wrapper⟩ := initial ⟨same, hadv⟩ wnd pos position scaled
+      let prepared : conn.Conn B E := { c with incarnation.cold_mask := cm,
+        incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
+          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
+      rw [wrapper] at hgo
+      exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc
+        hvalid hbound hflight notTimeWait issUna hgo hadv hle
+    · rw [ordinary (fun h => same h.1)] at hgo
+      exact accept_ack_ecn_walk lwB lwE (hcms synReceived) hsend_buf hsacked hiss_lo hmlim hwfc hvalid hbound
+        hflight notTimeWait issUna hgo hadv hle
 
 #print axioms adv_ecn_walk
 
@@ -955,11 +983,11 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the ACK check's ECN state and retransmission timer
-  obtain ⟨w1, w2, w3, w4, w7, w6⟩ :=
-    adv_ecn_walk lwB lwE env.cold env.send_buf env.sacked env.iss_lo env.max_lim env.cong
-      env.rtt_valid env.rtt_bounded env.flight_le
-      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no)
-      hiu hgo (by rw [est2]; intro no; cases no) hlift hadv range.2 hclock
+  obtain ⟨w1, w2, w3, w4, w7, timing⟩ :=
+    adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong
+      env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
+      (by rw [hest]; intro no; cases no) env.iss_le_una hgo hlift hadv range.2
+  have w6 := timing (by rw [est2]; intro no; cases no) hclock
   have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [sameRtt]
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
