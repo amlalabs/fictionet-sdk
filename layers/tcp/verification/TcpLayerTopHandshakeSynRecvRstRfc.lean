@@ -474,7 +474,9 @@ theorem validTraceUntimed_snoc_rstTxWithTimestamp {Secret : Type}
       pe = (sIn.header.dstPort, sIn.header.srcPort))
     (tsval : UInt32)
     (hpl : rstLen stamp (tsval := tsval) ≤ pathLimit ((cfgOf secret).pathVersion net.version) p)
-    (htsval : tsval = (cfgOf secret).tsValue net sIn.header.dstPort sIn.header.srcPort t ∨ tsval = 0)
+    (htsval : stamp.isSome = true →
+      tsval = (cfgOf secret).tsValue net sIn.header.dstPort sIn.header.srcPort t ∨
+        (tsval = 0 ∧ tsOkNow a p = false))
     (htsClock : stamp.isSome = true → tsval ≠ 0 → TsClockOk (cfgOf secret).clock tolPpm (bytesSent p) mslMs) :
     let tx := rstTx net sIn t stamp held (tsval := tsval)
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
@@ -576,8 +578,9 @@ theorem validTraceUntimed_snoc_rstTxWithTimestamp {Secret : Type}
     · intro _ h; simp [hrst] at h
     · intro q hq
       refine ⟨?_, fun h => Or.inr ⟨hrst, ?_⟩⟩
-      · rw [(hts0 q hq).1, htxf.1, htxf.2.1]
-        exact htsval.imp_right (fun hz => ⟨hrst, hz⟩)
+      · have present : stamp.isSome = true := by rw [(hts0 q hq).2]; rfl
+        rw [(hts0 q hq).1, htxf.1, htxf.2.1]
+        exact (htsval present).imp_right (fun hz => ⟨hrst, Or.inr (Or.inr hz.2), hz.1⟩)
       have hno : sIn.header.flags.ack = false := by
         rw [hackf] at h; simpa using h
       exact hstamp hno q.2 (hts0 q hq).2
@@ -699,12 +702,13 @@ theorem validTraceUntimed_snoc_rstTx {Secret : Type}
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (sIn.header.dstPort, sIn.header.srcPort))
-    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) p) :
+    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) p)
+    (hoff : stamp.isSome = true → tsOkNow a p = false) :
     let tx := rstTx net sIn t stamp held
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   exact validTraceUntimed_snoc_rstTxWithTimestamp cfgOf secret net tolPpm a p sIn t stamp held
     pre rest hvu ht hne hnrst hnpab hnla hntw howed hstamp hheld hports 0 hpl
-    (.inr rfl) (fun _ h => (h rfl).elim)
+    (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim)
 
 /-- The reset `<SEQ=SEG.ACK><CTL=RST>` answering the owed reply `.rst sIn`
 (behind any replies owed before it) keeps the protocol log valid. `held`
@@ -729,11 +733,12 @@ theorem validTraceUntimed_snoc_replyRst {Secret : Type}
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (sIn.header.dstPort, sIn.header.srcPort))
-    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) p) :
+    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) p)
+    (hoff : stamp.isSome = true → tsOkNow a p = false) :
     let tx := replyRstTx net sIn t stamp held
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   rw [← rstTx_of_ack net sIn t stamp held hack]
   exact validTraceUntimed_snoc_rstTx cfgOf secret net tolPpm a p sIn t stamp held pre rest hvu ht hne
-    hnrst hnpab hnla hntw howed (fun h => by rw [hack] at h; cases h) hheld hports hpl
+    hnrst hnpab hnla hntw howed (fun h => by rw [hack] at h; cases h) hheld hports hpl hoff
 
 end TcpLayerTopHandshakeSynRecvRstRfc

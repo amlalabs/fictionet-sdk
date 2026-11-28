@@ -2660,7 +2660,10 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
       matched.no_pending_obl phaseStarted flightBound matched.path_room
       (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
         TcpLayerTopCloseArriveUntaken.netSwap, TcpSegmentRfc.netOf]) rfl
-      challenge receive rfl ackTrue notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+      challenge receive rfl ackTrue
+      (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+        (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
+      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl pendingAtUna noPending
@@ -2668,7 +2671,10 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
-      rfl ackTrue notCrossing clock.symm reading ports returnRoute dispatch challenge receive
+      rfl ackTrue
+      (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
+        (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
+      notCrossing clock.symm reading ports returnRoute dispatch challenge receive
       (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
       older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
       (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])

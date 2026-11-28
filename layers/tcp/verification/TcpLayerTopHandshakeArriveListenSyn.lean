@@ -3098,8 +3098,12 @@ theorem take_listener_zero_mss_with_room
   have notNone : arrive.Reply.ResetAck ack ≠ .None := by intro impossible; cases impossible
   obtain ⟨len, _, item, stored, itemEnds, _, _, itemPresent, itemValue, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
     queued notNone
+  have listenZero : TcpLayerTopCloseSpec.resetTimestampValue listener = 0#u32 := by
+    unfold TcpLayerTopCloseSpec.resetTimestampValue
+    rw [state]
   have done := (take.2 (fun full => notFull full.1) (.ResetAck ack) listener 0#u8 none step
-    ⟨fun _ => ⟨rfl, rfl⟩, fun states => (states.2 state).elim⟩).2 next notNone enqueue
+    ⟨fun _ => ⟨rfl, rfl⟩, fun states => (states.2 state).elim⟩).2 next notNone
+    (by rw [listenZero]; exact enqueue)
   exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
     keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
