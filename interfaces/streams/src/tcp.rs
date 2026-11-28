@@ -69,6 +69,13 @@ pub enum TcpReport {
         /// Octets of urgent data remaining to be read.
         remaining: u64,
     },
+    /// A reset returned a passively opened connection to LISTEN (RFC 9293
+    /// §3.10.7.4) after SEND had queued octets for it (§3.10.2): they went
+    /// with that connection, unsent. The listener stays open.
+    Abandoned {
+        /// Octets dropped so since the last such report.
+        octets: u64,
+    },
 }
 
 /// An asynchronous report tagged with the connection's local name.
