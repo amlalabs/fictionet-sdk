@@ -162,6 +162,27 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   advice : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed
   ok : ProcRowOk mem laws config key s'
     (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc'
+  /-- The log the step leaves: the arrival, then only its reaction and report
+  entries (no timer or close entry). -/
+  burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
+    ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e
+
+/-- `ProcOut.burst` for a log built as `procInc`. -/
+theorem burst_of_procInc (inc : Inc Msg) (x : Rx) (m : RecvMore) {es : List (Entry Msg)}
+    (h : ∀ e ∈ es, TcpLayerTopDataGeneralGoLog.BurstEntry e) :
+    ∃ es', entries (TcpLayerTopDataGeneralGoLog.procInc inc (.received x m :: es)).log =
+        entries inc.log ++ .received x m :: es' ∧
+      ∀ e ∈ es', TcpLayerTopDataGeneralGoLog.BurstEntry e :=
+  ⟨es, TcpLayerTopDataGeneralGoLog.procInc_entries _ _, h⟩
+
+/-- An urgent report entry is a burst entry. -/
+theorem burstEntry_optUrgent (optUrg : Option Nat) (t : Nat) :
+    ∀ e ∈ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report t (.urgent n)),
+      TcpLayerTopDataGeneralGoLog.BurstEntry e := by
+  intro e he
+  cases optUrg with
+  | none => simp [TcpLayerTopDataProcBurst.optEntry] at he
+  | some n => exact Or.inr (Or.inr (Or.inl ⟨t, n, List.mem_singleton.mp he⟩))
 
 /-- `ProcOut` with no queued report gives the host step. -/
 theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
