@@ -1568,8 +1568,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn handle_ece(&mut self) {
+        let data_end = self.incarnation.send.data_end();
         if (self.incarnation.send.una < self.incarnation.ecn.reduced_until)
-            | (self.incarnation.send.max <= self.incarnation.ecn.reduced_until)
+            | (data_end <= self.incarnation.ecn.reduced_until)
         {
             return;
         }
