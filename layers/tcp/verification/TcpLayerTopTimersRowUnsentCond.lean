@@ -1583,7 +1583,9 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          reopened_settled := h.2.1.reopened_settled
          fin_ack_owed := h.2.1.fin_ack_owed
          awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max },
+         synrecv_max := h.2.1.synrecv_max
+         syn_unseen := h.2.1.syn_unseen
+         synack_head := h.2.1.synack_head },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1606,7 +1608,9 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          reopened_settled := h.2.1.reopened_settled
          fin_ack_owed := h.2.1.fin_ack_owed
          awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max },
+         synrecv_max := h.2.1.synrecv_max
+         syn_unseen := h.2.1.syn_unseen
+         synack_head := h.2.1.synack_head },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 

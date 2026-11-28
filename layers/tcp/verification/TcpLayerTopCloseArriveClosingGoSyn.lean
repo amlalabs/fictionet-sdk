@@ -7,8 +7,8 @@ import TcpLayerTopCloseArriveClosingGoReplies
 A CLOSE in SYN-RECEIVED sends our FIN (FIN-WAIT-1, RFC 9293 section 3.10.4),
 and the peer's FIN at SEG.ACK = SND.UNA = ISS moves the row to CLOSING with
 SND.UNA = ISS (section 3.10.7.4, fifth and eighth checks). The reply fields of
-the processed row read two facts of the old row there
-(`TcpLayerTopRowSynUnacked.SynUnackedReads`):
+the processed row read two facts of the old row there, carried in its row
+reads (`TcpLayerTopRowReads.RowReads.synack_head` and `syn_unseen`):
 
 * `hnoSynAck` of `close_go_owed_sync`: no <SYN,ACK> is owed. With our FIN sent
   the log owes none (`SynAckOwedHead`); with it only queued, or on a LAST-ACK
@@ -110,7 +110,8 @@ structure CloseGoRestFields {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
   karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
 
 /-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row, its reply fields
-read from the old row** (`SynUnackedReads`, SND.UNA = ISS included):
+read from the old row** (`RowReads.synack_head` and `syn_unseen`, SND.UNA =
+ISS included):
 `close_go_procRowOk` with `owed_sync` (`close_go_owed_sync`, `hnoSynAck` by
 `noSynAck_of_head`), `alive_sync` (`close_go_alive_sync`) and
 `syn_probe_unanswered` (`close_go_syn_probe_unanswered`), `hunseen` by
@@ -152,7 +153,6 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
-    (hsynReads : SynUnackedReads c inc)
     (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
       Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)))
@@ -170,9 +170,11 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     hmatch0
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
+  have hntw : c.state ≠ .TimeWait := by
+    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
-    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx hsynReads.synack_head
-  have hunseen := unseen_of_reads hsynReads.unseen hst
+    htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
+  have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
     hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hsettled hclk hr_names hreads hsndStay
     { no_pending_obl := rest.no_pending_obl

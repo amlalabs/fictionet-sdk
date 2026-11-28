@@ -3425,7 +3425,12 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       reopened_settled := reopenedSettled_of_not_awaited notAwaited
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
-      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega) }
+      synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
+      syn_unseen := synUnseen_of_probe_false (by change row'.retrans.probe_seen = false; exact hprobe_seen)
+      synack_head := synackHead_of_head (by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+        rw [hproto']
+        exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}

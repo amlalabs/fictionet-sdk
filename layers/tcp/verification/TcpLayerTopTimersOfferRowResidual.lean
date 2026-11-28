@@ -599,6 +599,9 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
       (by rw [hnow]) rfl (fun _ => rfl) rfl rfl
   synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same h.synrecv_max hst
     (by rw [hsend]) (by rw [hsend])
+  syn_unseen := TcpLayerTopRowReads.synUnseen_of_same h.syn_unseen hst (by rw [hsend])
+    (by rw [hsend]) (by rw [hretrans])
+  synack_head := TcpLayerTopRowReads.synackHead_of_log h.synack_head hst rfl rfl
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)

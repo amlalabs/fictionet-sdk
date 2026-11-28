@@ -1,6 +1,7 @@
 import TcpLayerTopInv
 import TcpLayerTopChallengeCount
 import TcpProtoSpec.Progress
+import TcpLayerTopRowSynUnacked
 
 /-! # Row reads carried next to `RowMatchesInc`
 
@@ -47,7 +48,13 @@ that `RowMatchesInc` does not carry:
   ISS + 1): it enters SYN-RECEIVED with SND.MAX = ISS (`accept_syn`, the
   TIME-WAIT reopen) or with SYN-SENT's SND.MAX (the crossing SYN), and while it
   stays there `Conn::sent` raises SND.MAX only to the SYN,ACK's end ISS + 1
-  (a FIN sent moves it to FIN-WAIT-1 in the same step).
+  (a FIN sent moves it to FIN-WAIT-1 in the same step);
+* outside TIME-WAIT, a row with SND.UNA = ISS has seen no zero-window probe
+  (`syn_unseen`, `TcpLayerTopRowSynUnacked.SynUnackedUnseen`), and a
+  <SYN,ACK> its log owes is the only one, at the head of the owed list, with
+  our FIN not sent (`synack_head`, `TcpLayerTopRowSynUnacked.SynAckOwedHead`).
+  A CLOSE in SYN-RECEIVED followed by the peer's FIN at SEG.ACK = ISS reaches
+  CLOSING with SND.UNA = ISS, and the processed row of that state reads both.
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -196,6 +203,9 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
+  syn_unseen : row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row
+  synack_head : HasFourTuple row.state → row.state ≠ .TimeWait →
+    TcpLayerTopRowSynUnacked.SynAckOwedHead inc
 
 section
 variable {Bf Rn : Type}
@@ -224,6 +234,79 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  syn_unseen _ := TcpLayerTopRowSynUnacked.unseen_of_not_four h
+  synack_head four := absurd four h
+
+/-! ## `syn_unseen` and `synack_head` -/
+
+/-- TIME-WAIT reads neither. -/
+theorem synUnseen_of_tw {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
+    row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row :=
+  fun ntw => absurd h ntw
+
+/-- A row with no probe seen: OPEN, `accept_syn`, the TIME-WAIT reopen. -/
+theorem synUnseen_of_probe_false {row : conn.Conn Bf Rn} (h : row.retrans.probe_seen = false) :
+    row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row :=
+  fun _ => TcpLayerTopRowSynUnacked.unseen_of_probe_false h
+
+/-- A step that keeps the state, ISS, SND.UNA and the probe mark. -/
+theorem synUnseen_of_same {row row' : conn.Conn Bf Rn}
+    (old : row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row)
+    (state : row'.state = row.state) (iss : row'.send.iss = row.send.iss)
+    (una : row'.send.una = row.send.una)
+    (probe : row'.retrans.probe_seen = row.retrans.probe_seen) :
+    row'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row' :=
+  fun ntw => TcpLayerTopRowSynUnacked.unseen_of_same (old (state ▸ ntw)) state iss una probe
+
+/-- TIME-WAIT reads no owed <SYN,ACK>. -/
+theorem synackHead_of_tw {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.state = .TimeWait) :
+    HasFourTuple row.state → row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynAckOwedHead inc :=
+  fun _ ntw => absurd h ntw
+
+/-- The owed list of the row's log, read off the log alone. -/
+theorem synackHead_of_head {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : TcpLayerTopRowSynUnacked.SynAckOwedHead inc) :
+    HasFourTuple row.state → row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynAckOwedHead inc :=
+  fun _ _ => h
+
+/-- A step that keeps the state and the projected log. -/
+theorem synackHead_of_log {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : HasFourTuple row.state → row.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
+    (state : row'.state = row.state) (agreed : inc'.agreed = inc.agreed)
+    (proto : inc'.proto = inc.proto) :
+    HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc' :=
+  fun four ntw =>
+    TcpLayerTopRowSynUnacked.owedHead_of_log (old (state ▸ four) (state ▸ ntw)) agreed proto
+
+/-- A step that keeps the state and appends no arrival to the log. -/
+theorem synackHead_of_noRx {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : HasFourTuple row.state → row.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
+    (state : row'.state = row.state) (agreed : inc'.agreed = inc.agreed)
+    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
+    (hes : ∀ e ∈ es, e.rx? = none) :
+    HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
+  intro four ntw
+  unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+  rw [agreed, proto]
+  exact TcpLayerTopRowSynUnacked.head_append_noRx inc.proto es hes (old (state ▸ four) (state ▸ ntw))
+
+/-- A step that keeps the state and appends to a log past the peer's SYN. -/
+theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : HasFourTuple row.state → row.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
+    (state : row'.state = row.state) (agreed : inc'.agreed = inc.agreed)
+    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
+    (hps : (TcpProtoSpec.peerSyn inc.proto).isSome = true) :
+    HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
+  intro four ntw
+  unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+  rw [agreed, proto]
+  exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old (state ▸ four) (state ▸ ntw))
 
 /-! ## `synrecv_max` -/
 
@@ -817,7 +900,11 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (reopened : ReopenedSettled row → ReopenedSettled row')
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
-    (synMax : SynRecvMaxLe row → SynRecvMaxLe row') :
+    (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
+    (unseen : TcpLayerTopRowSynUnacked.SynUnackedUnseen row →
+      TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
+    (head : TcpLayerTopRowSynUnacked.SynAckOwedHead inc →
+      TcpLayerTopRowSynUnacked.SynAckOwedHead inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -838,6 +925,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
+  syn_unseen ntw := unseen (old.syn_unseen (state ▸ ntw))
+  synack_head four ntw := head (old.synack_head (state ▸ four) (state ▸ ntw))
 
 end
 
@@ -872,3 +961,11 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_le
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_mono
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_same
+#print axioms TcpLayerTopRowReads.synUnseen_of_tw
+#print axioms TcpLayerTopRowReads.synUnseen_of_probe_false
+#print axioms TcpLayerTopRowReads.synUnseen_of_same
+#print axioms TcpLayerTopRowReads.synackHead_of_tw
+#print axioms TcpLayerTopRowReads.synackHead_of_head
+#print axioms TcpLayerTopRowReads.synackHead_of_log
+#print axioms TcpLayerTopRowReads.synackHead_of_noRx
+#print axioms TcpLayerTopRowReads.synackHead_of_synced
