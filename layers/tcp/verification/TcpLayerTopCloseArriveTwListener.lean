@@ -701,7 +701,7 @@ theorem listener_zero_mss_after_timeout
     cs, nextReads, finalRowsInv, finalNotBefore, finalDue, fun old => ?_⟩
   have state : listener.state = .Listen := by
     rw [shape]
-    exact TcpLayerArrive.listen_again_state _ _ _ _ _ _ restore
+    exact (TcpLayerArrive.listen_again_state _ _ _ _ _ _ restore :)
   exact recordsInv_gone old replaced.count replaced.other slot replaced.at_row
     (by rw [state]; exact id) (fun _ _ => rfl)
 
