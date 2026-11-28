@@ -3606,6 +3606,20 @@ private theorem deferredOriginProbe_append (a : Agreed) : ∀ (es0 : List (Entry
       · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
       · exact Or.inr hp0
 
+private theorem deferredOrigin_none_of_received_clean (a : Agreed) : ∀ xs : List (Entry Msg),
+    (∀ e ∈ xs, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
+    deferredRtoOrigin a xs = none := by
+  intro xs
+  refine List.reverseRecOn xs (fun _ => rfl) ?_
+  intro pre0 e0 ih hxs
+  have hpre0 := ih (fun x hx => hxs x (List.mem_append_left _ hx))
+  rcases hxs e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
+  · rw [nonTimerProtoMut_append_deferredOrigin a [e0] pre0
+      (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)]
+    exact hpre0
+  · rw [deferredRtoOrigin_snoc_received_eq, hpre0]
+    split_ifs <;> rfl
+
 /-- **Non-modifying / drop / challenge arrivals:** preserves `DeferredOriginInv` whenever slots
 keep their origin fields and either log nothing or only `.received` / `NonTimerProtoMut` entries
 whose `probe` outcome stays consistent with `probe_since`. -/
@@ -3801,21 +3815,8 @@ theorem deferredOriginRowInv_accept_syn
     (hinv.non_live_no_handoff (Or.inr hbefore))
   have hsync_none : ∀ pre, pre <+: entries inc'.log → ∀ o, deferredRtoOrigin inc'.agreed pre = some o →
       o.syn = !(sndState inc'.agreed (proj pre)).synAcked := by
-    have hnone_all : ∀ xs : List (Entry Msg),
-        (∀ e ∈ xs, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-        deferredRtoOrigin inc'.agreed xs = none := by
-      intro xs
-      refine List.reverseRecOn xs (fun _ => rfl) ?_
-      intro pre0 e0 ih hxs
-      have hpre0 := ih (fun x hx => hxs x (List.mem_append_left _ hx))
-      rcases hxs e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-      · rw [nonTimerProtoMut_append_deferredOrigin inc'.agreed [e0] pre0
-          (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)]
-        exact hpre0
-      · rw [deferredRtoOrigin_snoc_received_eq, hpre0]
-        split_ifs <;> rfl
     intro pre hpre o ho
-    rw [hnone_all pre (fun e he => hclean e (hpre.subset he))] at ho
+    rw [deferredOrigin_none_of_received_clean inc'.agreed pre (fun e he => hclean e (hpre.subset he))] at ho
     cases ho
   exact
     { unheld_deferred := fun _ _ _ _ hf _ => absurd hret hf
@@ -4351,11 +4352,11 @@ whether an arrival or host call adds a clean new incarnation, leaves a slot's tr
 fields intact, or appends a `.received`/closed/`NonTimerProtoMut` entry matching ZWP and
 `.SynReceived`/`.Closed`/`.TimeWait`/`.Listen` outcomes. -/
 def OriginEntryDelta {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (inc inc' : Inc Msg) : Prop :=
-  (inc'.agreed = inc.agreed ∧
-    (∃ es, entries inc'.log = entries inc.log ++ es ∧
+  inc'.agreed = inc.agreed ∧
+    (∃ es : List (Entry Msg), entries inc'.log = entries inc.log ++ es ∧
       (∀ e ∈ es, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm) ∨
         (∃ t c, e = .wire (.closed t c)) ∨ (∃ t, e = .timerExpired t) ∨ (∃ tx m, e = .sent tx m))) ∧
-    ((row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) ∧
+    (((row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait) ∧
       row'.retrans.first_handoff = .None) ∨
     (row'.state = row.state ∧ row'.isn = row.isn ∧ row'.send = row.send ∧
       row'.timers.retransmit = row.timers.retransmit ∧ row'.ecn.timer_hold = row.ecn.timer_hold ∧
@@ -4410,20 +4411,8 @@ theorem deferredOriginInv_of_slotDelta {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         flight_no_handoff := fun _ => hfh
         non_live_no_handoff := fun _ => hfh
         syn_prefix_sync := by
-          have hnone_all : ∀ xs : List (Entry Msg),
-              (∀ e ∈ xs, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-              deferredRtoOrigin inc'.agreed xs = none := by
-            intro xs hxs
-            refine List.reverseRecOn xs rfl (fun pre0 e0 ih => ?_)
-            have hpre0 := ih (fun x hx => hxs x (List.mem_append_left _ hx))
-            rcases hxs e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-            · rw [nonTimerProtoMut_append_deferredOrigin inc'.agreed [e0] pre0
-                (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)]
-              exact hpre0
-            · rw [deferredRtoOrigin_snoc_received_eq, hpre0]
-              split_ifs <;> rfl
           intro pre hpre o ho
-          rw [hnone_all pre (fun e he => hclean e (hpre.subset he))] at ho
+          rw [deferredOrigin_none_of_received_clean inc'.agreed pre (fun e he => hclean e (hpre.subset he))] at ho
           cases ho
         idle_probe_sync := fun _ _ hdef _ _ => by rw [hfh] at hdef; cases hdef }
 
