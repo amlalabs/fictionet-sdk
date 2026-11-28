@@ -56,8 +56,8 @@ and restored-`TIME-WAIT` continuations:
    discharging `SynRetryMatches` unconditionally from `RowsInvPlus`), and
    provides the companion carried tick dispatcher on due unsent `SYN-RECEIVED`
    rows (`send.max = send.iss`).
-6. **`synRecvTickInputs_of_residual`**: `TickRecordInputs` on sent `SYN-RECEIVED`
-   rows from `RowsInvPlus` and `TickRecordCoreResidual`.
+6. `TickRecordInputs` on sent `SYN-RECEIVED` rows come from `RowsInvPlus` alone
+   (`tickRecordInputsCs_of_rowsInvPlus`).
 7. **`SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`,
    `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`,
    `synRecv_unsent_route_plus`, and `connected_synRecv_plus`**:
@@ -706,7 +706,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
         ((txs inc.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t)
       rw [hproto_cw, txs_cw]
     exact old.1.backoff (fun _ => hft) heo hnxt hiss huna hsmax hpre.diff hrec_max
-      huna_since hcnt hagreed hlog_cons hquiet houtstanding htimeout
+      huna_since hcnt hagreed hlog_cons hquiet houtstanding (fun _ => htimeout)
       (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
@@ -725,6 +725,9 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact old.2.1.synrecv_max hsr)
         (Nat.le_of_eq (by rw [hiss, huna, hunaEqIss])))
+      (fun r => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched r (fun _ => hft) hft
+        (hpre.iss hft) houtstanding heo hiss huna hsmax hlossWin.1 hcong.2.2.2.1 hagreed hlog_cons
+        hquiet)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -1229,7 +1232,16 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
             (old.1.deferred_origin hft).syn_prefix_sync)
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend, hunaMax])) }
+        (Nat.le_of_eq (by rw [hsend, hunaMax]))
+      resent_sync := old.1.resent_sync.timer_idle (fun _ => hft) (congrArg (·.iss) hsend)
+        (congrArg (·.una) hsend) (congrArg (·.max) hsend) (by rw [hsendCold]) (by rw [hcong])
+        (Nat.le_of_eq (by rw [hunaMax]))
+        (by
+          have hpre := runPre_of_slotInv hinv hft
+          rw [show proj (entries inc.log) = inc.proto from rfl,
+            TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched hft (hpre.iss hft) hpre.una
+              hpre.diff, ite_eq_right (by rw [hunaMax]; exact Nat.lt_irrefl _)])
+        hag hent (fun _ h => by cases h) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
@@ -2536,30 +2548,6 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       fun hr => by simpa only [List.append_nil] using hr,
       fun _ => ⟨closedFalse, rfl, frame.clock, row1, currentSlot, state',
         now', send', hendsEq, quiet, far'⟩, fun branch => (hret branch.1.1.2.2.2.1).elim⟩
-
-/-! ## Section 6: Specialized `TickRecordInputs` producers for sent `SYN-RECEIVED` rows -/
-
-/-- Construct `TickRecordInputsCs` on a `SYN-RECEIVED` slot from
-`TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual` (matching
-`TcpLayerTopHandshakeSynSentDuePlus.synSentTickInputs_of_residual`). -/
-theorem synRecvTickInputs_of_residual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
-    (residual : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynReceived →
-      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs slot row (effNow s now)) :
-    ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now) :=
-  fun cs slot row hR hRowsPlus hslot hsr _ =>
-    TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
-      rel hR hRowsPlus hslot (residual cs slot row hR hRowsPlus hslot hsr)
 
 /-! ## Section 7: `SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`, `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`, `synRecv_unsent_route_plus`, and `connected_synRecv_plus` -/
 
@@ -4633,7 +4621,6 @@ theorem connected_synRecv_plus {M Bf Rn Rw Ow : Type}
 #print axioms arrive_synRecv_unsent_deferred_waiting_plus
 #print axioms arrive_synRecv_unsent_deferred_r2_plus
 #print axioms synRecv_unsent_due_tick_plus
-#print axioms synRecvTickInputs_of_residual
 #print axioms synRecvGoStepSyn_discharge
 #print axioms synRecvProcArmTakenPlus_of_go
 #print axioms synRecv_of_outcome_taken_plus

@@ -110,7 +110,7 @@ theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
   cases hst : c.state <;> cases hp : c.probe_answered <;>
     simp [hst, hp, lift, rto_ms_spec, max64_spec] <;> split_ifs <;> rfl
 
-private theorem connRtoU64_val_local (c : conn.Conn B E) :
+theorem connRtoU64_val_far (c : conn.Conn B E) :
     (connRtoU64 c).val = min c.rtt.rto.val seq.FAR.val := by
   unfold connRtoU64
   have hfar : seq.FAR.val = 18446744073709551615 := by
@@ -162,7 +162,7 @@ theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
           ↓reduceIte, ne_eq, not_true_eq_false, false_or, or_self]
         by_cases hpr : c.probes_unanswered > 0#u8
         · have hprv : 0 < c.probes_unanswered.val := hpr
-          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_local]
+          simp only [hpr, hprv, ↓reduceIte, hmax64, hsat, connRtoU64_val_far]
         · have hprv : ¬ (0 < c.probes_unanswered.val) := hpr
           simp only [hpr, hprv, ↓reduceIte, hsat]
       · simp [hms, hmx]
@@ -211,7 +211,7 @@ theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
             simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
             exact ⟨hka.1, hka.2⟩
           simp only [hkab, ↓reduceIte]; split_ifs
-          rw [hmax64, hsat, hsat, connRtoU64_val_local]
+          rw [hmax64, hsat, hsat, connRtoU64_val_far]
         · have hkab : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8)) = false := by
             cases hb : ((c.keep_alive_ms != seq.FAR) && (c.probes_unanswered >= 2#u8))
             · rfl
@@ -1240,7 +1240,9 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at run
         obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [TcpLayerArrive.crossing_recovery_readback, bind_ok] at run
         obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run

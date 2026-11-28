@@ -599,13 +599,13 @@ theorem rowMatchesInc_noRoom
   case ecn_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
-    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, -, he10⟩ := hm.ecn_sync hft
+    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, he10⟩ := hm.ecn_sync hft
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
       e_agreed, se1, se2, se3, e_una, e_max, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
-    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h, fun h => absurd cst h,
+    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
       TcpLayerTopInv.reductionWindow_keep he10
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent _ _ _ _).trans
           (TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received _ _ _ _))
@@ -1775,6 +1775,15 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+      resent_sync := ResentSync.of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.1)
+        (by rw [R.send_cold, R.send]; exact (old.resent_sync h4t).2.2.1)
+        (by
+          rw [hag, hent12, TcpLayerTopDataProcRetransObs.timerResentPosition_snoc_sent]
+          dsimp only
+          rw [timerResentPosition_snoc_received_bit _ _ _ _ _ hno_ack]
+          exact old.resent_sync.bit_off h4t (Nat.le_of_eq (by rw [huna_max])))
+        (by rw [R.congestion]; exact old.resent_sync.not_timeout h4t (Nat.le_of_eq (by rw [huna_max])))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by

@@ -1562,8 +1562,8 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     intro _ hest; rw [hNotEst] at hest; cases hest
   case ecn_sync =>
     intro hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, e8, e9, _⟩ := hm.ecn_sync hft
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e8, e9, ?_, ?_⟩
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, e9, _⟩ := hm.ecn_sync hft
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e9, ?_, ?_⟩
     · intro hbad
       change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
       omega
@@ -1975,7 +1975,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     · exact (rto four hhold outstanding).imp_left Or.inr
     · have notTw : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
+      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
       exact Or.inr (Or.inl (armed notTw hhold))
   have persistProgress (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
       RowReadyOrDeferred after ∨ persist ≠ seq.FAR ∨
@@ -2131,7 +2131,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     · exact (rto four hhold unaLtMax).imp_left Or.inr
     · have notTw : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt unaLtMax) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
+      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
       exact Or.inr (Or.inl (armed notTw hhold))
   refine
     { row_now_le := h.row_now_le

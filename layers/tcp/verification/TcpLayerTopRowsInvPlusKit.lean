@@ -97,7 +97,12 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       last_send_sync := fun t0 ht0 => by
         rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
       syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync
-      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion) }
+      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
+      resent :=
+        have idle : tw.send.max.val ≤ tw.send.una.val := Nat.le_of_eq (congrArg UScalar.val hunaMax.symm)
+        ⟨(old.1.resent_sync four).2.1, (old.1.resent_sync four).2.2.1,
+          by rw [hag, hdrop]; exact old.1.resent_sync.bit_off four idle,
+          old.1.resent_sync.not_timeout four idle⟩ }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
@@ -130,10 +135,11 @@ structure SendColdKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   crossing : row'.send_cold.crossing = row.send_cold.crossing
   prev_loss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end
   largest : row'.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment
+  resent : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end
 
 theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
-  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
+  ⟨by rw [h], by rw [h], by rw [h], by rw [h], by rw [h], by rw [h]⟩
 
 /-- A quiet entry adds no arrival to the log. -/
 theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopRowRecovery.Quiet e) :
@@ -276,6 +282,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       karnAfter origin sinceFar
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (fun four => state ▸ four) send
         sendCold.largest agreed ⟨es, log⟩)
+      sendCold.resent
   · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
       agreed es log (TcpLayerTopRowReads.ecnMayMarkReady_of_same state (by rw [send]) (by rw [send]))
       mono (fun _ => synSent)

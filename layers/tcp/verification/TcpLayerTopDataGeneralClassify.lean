@@ -1,3 +1,4 @@
+import TcpLayerTopCloseArriveAckSpec
 import TcpLayerTopDataGeneralRxRecv
 import TcpLayerTopDataGeneralRxBridge
 
@@ -179,8 +180,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         seq.lift_seq c.send.una sg.ack = ok ack →
         c.send.una.val < ack.val → ack.val < c.send.max.val →
         c2.state ≠ .Closed → c2.state ≠ .TimeWait →
-        c2.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c2.now.val + max 1000 c2.rtt.rto.val)
+        TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c2)
       (hchecks : missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg)
 
 /-! ## The decision of a dropped segment meets `RecvOk` -/

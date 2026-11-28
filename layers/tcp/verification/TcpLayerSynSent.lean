@@ -679,7 +679,9 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
           obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
           obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+          simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at h
           obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+          simp only [hrange, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
           obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -806,7 +808,9 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨s0, hs0, h⟩ := bind_ok_inv h
         obtain ⟨i1, _, h⟩ := bind_ok_inv h
         obtain ⟨i2, _, h⟩ := bind_ok_inv h
+        simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at h
         obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+        simp only [TcpLayerArrive.crossing_recovery_readback, bind_ok] at h
         obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h

@@ -106,7 +106,8 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (retry : SynRetryMatches (cs := cs) at_ row)
     (hr2 : R2Hit row now)
     (hno : IdleNoClose row now)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ pre inc net,
@@ -208,7 +209,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     (TcpTopRel mem laws config key
@@ -459,7 +461,8 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     TcpTopRel mem laws config key

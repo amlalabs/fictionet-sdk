@@ -487,7 +487,7 @@ def output.Conn.sent
               let at2 ← lift (core.num.U64.saturating_add now rto)
               ok (es3, at2)
           let (i52, b16) ←
-            if («at» = seq.FAR) || (at1 > «at»)
+            if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
             else ok («at», timer_changed2)
           ok (i52,

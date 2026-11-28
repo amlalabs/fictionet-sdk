@@ -409,7 +409,9 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
   refine (bind_eq_of_ok hheard).trans ?_
   refine (bind_eq_of_ok hirs).trans ?_
   refine (bind_eq_of_ok hnxt).trans ?_
+  simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair]
   refine (bind_eq_of_ok hagree).trans ?_
+  simp only [accepts, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
   refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
     match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
   · cases agreedRow.incarnation.ecn.enabled <;> rfl

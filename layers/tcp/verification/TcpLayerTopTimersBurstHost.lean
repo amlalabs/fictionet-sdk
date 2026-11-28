@@ -760,12 +760,15 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
       rowMssBudget after = rowMssBudget row := by
   obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, idle, checksum, loss⟩ := wf.ft tuple
   unfold output.Conn.backoff_waiting_first at run
+  rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at run
   obtain ⟨rtt, expiry, run⟩ := bind_ok_inv run
   obtain ⟨rto, _, run⟩ := bind_ok_inv run
   simp only [lift, bind_ok] at run
   let pending : conn.Conn B E :=
     { row with
       incarnation.rtt := rtt
+      incarnation.ecn.reduced_until := if row.send.max = row.send.iss then
+        row.ecn.reduced_until else row.send.max
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
@@ -2862,9 +2865,10 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
      ((0 < s.built.plan.text.val ∨
        (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val))) := by
+        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
   obtain ⟨n, counted, bound, observed⟩ := present
   obtain ⟨o, back, read, edit⟩ := storage.1 s.rows i
   rw [observed] at read
@@ -2934,7 +2938,7 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
     intro occupied
     exact unsent_chosen_row_retransmit_armed mem storage (s := mid) (old := checked)
       ⟨_, checkedCount, bound, checkedRead⟩ selected ready.rto_ge
-      (fun _ held => ready.held_deadline occupied held) occupied tail
+      occupied tail
 
 /-- Refusal on a selected row is the too-large check against the row family's link MTU. -/
 private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
@@ -2953,9 +2957,10 @@ private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
      ((0 < s.built.plan.text.val ∨
        (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val))) := by
+        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
   simp only [Tcp.refused_chosen, selected] at run
   obtain ⟨_, _, run⟩ := bind_ok_inv run
   exact too_large_prepared_row storage selected present ready run
@@ -2994,14 +2999,15 @@ theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
     ∃ old row endSeq, SlotSome mem s' i old ∧ SlotSome mem s'' i row ∧
       SentCursor old s'.built.plan row endSeq ∧ row.rtt = old.rtt ∧
       (row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val) := by
+        seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)) := by
   obtain ⟨_, hp | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · rw [selected] at hp
     contradiction
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
     obtain ⟨row, endSeq, present', cursor, rtt, timer⟩ :=
       write_chosen_row_retransmit_armed mem laws.rows present hp ready.rto_ge
-        (fun _ held => ready.held_deadline occupied held) occupied
+        occupied
         (fun bw result write => write_ok_of_built _ _ _ _ old s'.built.plan s'.built out result bw
           ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [len, ready.len_eq]) write)
         emit
@@ -3024,9 +3030,10 @@ theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
         row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
         row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧ s''.prepared = .Nothing) ∨
        (∃ row, SlotSome mem s'' i row ∧ row.rtt = old.rtt ∧
-        row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+        old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
         (row.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val))) := by
+          seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val ∨
+        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
