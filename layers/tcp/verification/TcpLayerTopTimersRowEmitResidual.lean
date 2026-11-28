@@ -5819,6 +5819,36 @@ theorem eceDataEnd_mono_after_emit {B E : Type}
         TcpLayerTier1.eceDataEnd_of_fin_queued (hfin'.trans hf0)]
       omega
 
+/-- A sent FIN at or above SND.UNA lies below SND.MAX. The spec's SND.NXT after our FIN is the FIN
+plus one (`TcpProtoSpec.SendStream.nxt_eq_of_ourFinSeq`, through `fin_sent_iff`), the row's SND.MAX
+is that SND.NXT (`snd_sync`), and the FIN ends the buffered text (`slot_wf`), so it is within 2^31
+of SND.MAX: the two agree modulo 2^32 only as FIN + 1 = SND.MAX. -/
+theorem finSent_lt_max {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {net : Network} {cfg : LocalConfig} {at0 : U64}
+    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (hft : HasFourTuple row.state)
+    (hiss : row.send.iss.val < row.send.max.val)
+    (hum : row.send.una.val ≤ row.send.max.val)
+    (hfin : row.send.fin = conn.Fin.Sent at0)
+    (hat : at0.val = textStart row + row.send_buffer.len.val)
+    (hbuf : row.send_buffer.len.val < 2147483648) :
+    at0.val < row.send.max.val := by
+  have hseq := (hrm0.fin_sent_iff hft).1 at0 hfin
+  have hnxt := TcpProtoSpec.SendStream.nxt_eq_of_ourFinSeq events hseq
+  have hsync := hrm0.snd_sync hft hiss
+  dsimp only at hsync
+  obtain ⟨-, -, hnx, -⟩ := hsync
+  have e : UInt32.ofNat row.send.max.val = UInt32.ofNat at0.val + 1 := hnx.symm.trans hnxt
+  have hv := congrArg UInt32.toNat e
+  simp only [UInt32.toNat_add, UInt32.toNat_ofNat', UInt32.toNat_one, Nat.reducePow] at hv
+  unfold textStart at hat
+  omega
+
 /-- **Discharge of `RowMatchesInc.ecn_sync` across `Layer.emit`**, using
 `TcpLayerTopInv.reductionWindow_send` for the reduction window. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
@@ -8331,6 +8361,7 @@ end ValidSentAndMinimalResidual
 #print axioms reopenKept_after_emit
 #print axioms rto_sync_after_emit
 #print axioms last_send_rto_after_emit
+#print axioms finSent_lt_max
 #print axioms ecn_sync_after_emit
 #print axioms rcv_sync_after_emit
 #print axioms rowMatchesInc_after_emit_of_minimal
