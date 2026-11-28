@@ -412,8 +412,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
             · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
                 Bool.not_eq_true'] at hcond
               rcases hcond with ⟨_, notHeld⟩ | later
-              · rw [held] at notHeld
-                cases notHeld
+              · exact (notHeld held).elim
               · show x1.timers.retransmit.val ≤ after.timers.retransmit.val
                 rw [e5]
                 exact Nat.le_of_lt later
@@ -451,10 +450,9 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         · split at timer
           · split at timer
             · rename_i farAndNotHeld
-              simp only [Bool.and_eq_true, Bool.not_eq_true'] at farAndNotHeld
+              simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at farAndNotHeld
               obtain ⟨e1, e2, e3, e4, _⟩ := set_retransmit_vals timer
-              exact ⟨e1, e2, e3, e4, fun _ held =>
-                (Bool.noConfusion (held.symm.trans farAndNotHeld.2))⟩
+              exact ⟨e1, e2, e3, e4, fun _ held => (farAndNotHeld.2 held).elim⟩
             · split at timer
               · rename_i _ later
                 obtain ⟨e1, e2, e3, e4, e5⟩ := set_retransmit_vals timer
@@ -971,8 +969,10 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
     by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
     · rw [Nat.min_eq_left fits]
-    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits))]
-      omega
+    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits)),
+        Nat.min_eq_right (Nat.le_add_left _ _),
+        Nat.min_eq_right (Nat.le_trans (Nat.le_of_lt (Nat.lt_of_not_ge fits))
+          (Nat.le_add_left _ _))]
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →

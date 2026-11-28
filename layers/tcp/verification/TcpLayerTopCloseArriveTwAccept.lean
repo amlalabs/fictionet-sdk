@@ -368,6 +368,14 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       hr'_st hr'_gen hr'_now hr'_rst hr'_rep hr'_cm_def hr'_nega
+      (by
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+          -, -, -, -, -, -, -, -, -, -, -, -, -, -, hr'_hold, -⟩ :=
+          accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
+            decoded.options.sack_permitted sg ends eff hlis hacc
+        exact hr'_hold)
   -- Helper lemmas for `RowsInv`, `NotBeforeInv`, `DueInv` on `s2`
   have ⟨n_s, hn_s, hlt_s, _⟩ := hslot
   have hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔

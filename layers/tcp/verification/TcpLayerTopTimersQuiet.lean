@@ -1829,7 +1829,9 @@ private theorem tick_quiet_timers {B E : Type}
                       have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                         (le_min markedCap doubledGrowth).trans_eq doubled.symm
                       have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
-                        marked after rtt deadline markedSender markedCached grows arm
+                        { marked with incarnation.ecn.reduced_until :=
+                            if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                        after rtt deadline markedSender markedCached grows arm
                       have dueLater : ready.timers.idle.val ≤ after.timers.idle.val := by
                         rw [← idleDeadline]
                         exact idleLater
@@ -2009,7 +2011,9 @@ private theorem tick_quiet_timers {B E : Type}
                     have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
                       (le_min markedCap doubledGrowth).trans_eq doubled.symm
                     have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
-                      marked after rtt deadline markedSender markedCached grows arm
+                      { marked with incarnation.ecn.reduced_until :=
+                          if marked.send.max = marked.send.iss then marked.ecn.reduced_until else marked.send.max }
+                      after rtt deadline markedSender markedCached grows arm
                     have dueLater : self1.timers.idle.val ≤ after.timers.idle.val := by
                       rw [← idleDeadline]
                       exact idleLater
