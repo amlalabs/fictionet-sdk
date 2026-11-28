@@ -7396,7 +7396,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         rw [hnest, hnone] at hph
         simp only [Bool.false_or, Option.isSome_none, Bool.and_false, Bool.false_eq_true,
           ↓reduceIte] at hph
-        split_ifs at hph <;> cases hph
+        split_ifs at hph
       intro _ r hr
       obtain ⟨-, -, -, howed⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed
         inc.proto x rfl hverd env.phase hmatch0.not_ended
