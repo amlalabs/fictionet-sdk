@@ -2520,195 +2520,40 @@ theorem deferredOriginRowInv_pull_report {row row' : conn.Conn Bf Rn} {inc inc' 
   exact deferredOriginRowInv_of_fields (es := []) hinv rfl (by simp)
     (fun _ h => absurd h List.not_mem_nil) hst hisn hsend hret hhold hfh hprobe
 
-/-- **`Takes.pull` & `Takes.refused`:** preserves `DeferredOriginInv` unconditionally
-over `TcpTopInvPlus`. -/
+/-- Pull and upper refusal preserve the deferred origin at the selected
+host-log witness. -/
 theorem deferredOriginInv_pull {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (witness : TcpLayerTopRowsInvPlusHost.RowsWitnessAt mem laws config key s l cs)
     (hinv : DeferredOriginInv mem s cs) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     ∃ p s' es, m.pull s now = ok (p, s') ∧
       TcpTopInvPlus mem laws config key s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      (∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧ DeferredOriginInv mem s' cs') ∧
+      DeferredOriginInvWitness mem laws config key s' (l ++ es) ∧
       ∀ x, p = .Up x → ∀ why : Ur, True → ∃ s'' es', m.refused s' now why = ok s'' ∧
         TcpTopInvPlus mem laws config key s'' (l ++ es ++ es')
           (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
-        ∃ cs'', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es ++ es')) cs'' ∧ DeferredOriginInv mem s'' cs'' := by
-  have hspec := TcpLayerTopClosePull.takes_pull_spec mem s now
-  obtain ⟨cs0, hreads0, hRows, _, _⟩ := H.witness
-  have hcs_eq : cs = cs0 := HostReads.deterministic hR hreads0
-  subst hcs_eq
-  cases hro : s.reports_owed
-  · rw [hro] at hspec
-    simp only [Bool.false_eq_true, ↓reduceIte] at hspec
-    refine ⟨.Nothing, s, [], hspec, by simpa [pulled] using H,
-      (fun _ he => absurd he List.not_mem_nil),
-      (fun hrec => by simpa using hrec),
-      ⟨cs, by simpa using hR, hinv⟩, ?_⟩
-    intro _ hp; cases hp
-  · obtain ⟨count, hcount, -⟩ := hRows.1.count_ok
-    let now1 : U64 := if s.clock.val < now.val then now else s.clock
-    have hnow1Val : now1.val = max s.clock.val now.val := by
-      dsimp only [now1]; split <;> omega
-    have hnow1Clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      rw [hnow1Val, H.clock_inv.clock_eq]
-      change max ((tcpHostForm config.receive_bytes key).latest l) now.val =
-        max now.val ((tcpHostForm config.receive_bytes key).latest l)
-      omega
-    have hnowLe : s.clock.val ≤ now1.val := by omega
-    have hs1 : (if s.clock.val < now.val then { s with clock := now } else s) =
-        { s with clock := now1 } := by
-      dsimp only [now1]; split <;> rfl
-    rw [hs1] at hspec
-    have hif : (if s.reports_owed = true then Tcp.pull_report mem { s with clock := now1 }
-        else ok (.Nothing, s)) = Tcp.pull_report mem { s with clock := now1 } := by
-      rw [hro]; rfl
-    rw [hif] at hspec
-    obtain ⟨p, t', b', hpr, hout⟩ :=
-      TcpLayerTopClosePull.pull_report_spec mem laws.rows { s with clock := now1 } count hcount
-    rw [hpr] at hspec
-    rcases hout with ⟨rfl, rfl, hsk⟩ |
-      ⟨i, r0, rep, rs, tr, -, -, hsk, hrow, hpend, -, htake, hct, hrows', rfl, tr', htr, rfl⟩
-    · let tEv := (tcpHostForm config.receive_bytes key).clock l now
-      have hRel' := TcpLayerTopClosePullStep.rel_pull_nothing H.toRel hnowLe hcount hsk
-        tEv hnow1Clk.symm (Nat.le_max_right _ _)
-      have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
-          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
-        TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
-      have hneu : TcpLayerTopCloseLog.Neutral (.clockTick tEv) :=
-        ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-      have hlatle : (tcpHostForm config.receive_bytes key).latest l ≤
-          (tcpHostForm config.receive_bytes key).latest (l ++ [.clockTick tEv]) := by
-        rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-      let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
-      have hPlus' : TcpTopInvPlus mem laws config key s' (l ++ [.clockTick tEv]) h :=
-        TcpLayerTopRowsInvPlusHost.tcpTopInvPlus_of_same_rows_same_hostLog H hRel' hsk.1
-          (slotSome_iff_of_rows hsk.1 hrowEq)
-          (by rw [toHostLog_append]; simp [toHostLog]) hnowLe
-          (fun _ _ hx => List.mem_append_left _ hx)
-          (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-            (fun _ _ h0 => nomatch h0) hlatle)
-      have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ [.clockTick tEv])) cs := by
-        rw [toHostLog_append]; simpa [toHostLog] using hR
-      have hinv' : DeferredOriginInv mem s' cs :=
-        deferredOriginInv_of_same_host hinv fun j r' hr' => by
-          obtain ⟨n', hn', hlt', hrr'⟩ := hr'
-          have hr_s : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r') := by
-            rw [← hrowEq j]; exact hrr'
-          have hcnt_s : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n' := by
-            rw [← hsk.1]; exact hn'
-          exact ⟨r', ⟨n', hcnt_s, hlt', hr_s⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      refine ⟨.Nothing, s', [.clockTick tEv], hspec, by simpa [pulled] using hPlus',
-        (fun e he t0 ht0 => by rw [List.mem_singleton] at he; subst he; cases ht0; rfl),
-        TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl (Nat.le_max_right _ _),
-        ⟨cs, hR', hinv'⟩, fun _ hp => by cases hp⟩
-    · let rr : fictionet_interface_streams.tcp.TcpRowReport :=
-        { «name» := { row := i, generation := r0.generation }, report := tr' }
-      let tEv := (tcpHostForm config.receive_bytes key).clock l now
-      let evPull : CallsEv Msg := .pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)
-      obtain ⟨prs, prs', hprs, hndSlot, hrem, hPlus'⟩ :=
-        TcpLayerTopRowsInvPlusHost.tcpTopInvPlus_of_pull_up H hnowLe hsk hrow hpend htake hct hrows' htr hro
-          tEv hnow1Clk.symm (Nat.le_max_right _ _)
-      let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
-      have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ [evPull])) cs := by
-        rw [toHostLog_append]; simpa [toHostLog, evPull] using hR
-      have hinv' : DeferredOriginInv mem s' cs :=
-        deferredOriginInv_of_slot_step hinv fun j row' slot' inc' hlast' => by
-          left
-          by_cases hji : j = i
-          · subst hji
-            obtain ⟨_, _, _, hread'⟩ := slot'
-            have hread'_eq : rs = row' :=
-              (Option.some.inj (ok_inj (hrows'.symm.trans hread'))).symm
-            have hslot_r0 : SlotSome mem s j r0 := by
-              obtain ⟨_, _, _, hread_s⟩ := hsk.1 ▸ slot'
-              exact slotSome_of_row_some laws ⟨count, hcount⟩ hrow
-            have hgen_eq : rs.generation = r0.generation := by
-              have h1 := htake.symm ▸ (rfl : rs = rs)
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hst_eq : rs.state = r0.state := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hisn_eq : rs.isn = r0.isn := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hsend_eq : rs.send = r0.send := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hret_eq : rs.timers.retransmit = r0.timers.retransmit := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hhold_eq : rs.ecn.timer_hold = r0.ecn.timer_hold := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hfh_eq : rs.retrans.first_handoff = r0.retrans.first_handoff := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            have hpr_eq : rs.retrans.probe_since = r0.retrans.probe_since := by
-              have htake' := htake
-              simp [TcpLayerTopClosePull.takeReport] at htake'
-              rcases htake' with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-            refine ⟨r0, hslot_r0, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-              (try rw [← hread'_eq]) <;> simp [hst_eq, hisn_eq, hsend_eq, hret_eq, hhold_eq, hfh_eq, hpr_eq]
-          · obtain ⟨n', hn', hlt', hr'⟩ := slot'
-            have hr_s := (hct j hji).symm.trans hr'
-            have hcnt_s := hsk.1.symm.trans hn'
-            exact ⟨row', ⟨n', hcnt_s, hlt', hr_s⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      refine ⟨.Up (.Report rr), s', [evPull], ?_, hPlus', ?_, ?_, ⟨cs, hR', hinv'⟩, ?_⟩
-      · simpa [hro] using hspec
-      · intro e he t0 ht0; rw [List.mem_singleton] at he; subst he; cases ht0; rfl
-      · exact TcpLayerTopCloseReports.onTime_pullReport config.receive_bytes key hprs hndSlot hrem
-          (Nat.le_max_right _ _)
-      · intro x hx why _
-        subst hx
-        let t'' := (tcpHostForm config.receive_bytes key).clock (l ++ [evPull]) now
-        have hlt_ref : (tcpHostForm config.receive_bytes key).latest (l ++ [evPull]) ≤ t'' :=
-          Nat.le_max_right _ _
-        have hneu_ref : TcpLayerTopCloseLog.Neutral (.upperRefusal t'') :=
-          ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-        have hnow_le : now.val ≤ (tcpHostForm config.receive_bytes key).latest (l ++ [evPull]) := by
-          change now.val ≤ max ((tcpHostForm config.receive_bytes key).latest l) tEv
-          have : tEv = max now.val ((tcpHostForm config.receive_bytes key).latest l) := by
-            simp [tEv, TcpLayerTopCloseLog.hostForm_clock]
-          omega
-        obtain ⟨s'', evr, href, hPlus'', hAt_ref, hOT_ref, _, hs''_rows⟩ :=
-          TcpLayerTopRowsInvPlusHost.refused_upperRefusal_plus now hPlus' hnow_le hlt_ref
-        have hR'' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ [evPull] ++ [evr])) cs := by
-          obtain ⟨cs2, hR2, _⟩ := hPlus''.witness
-          have hr_s2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-              (toHostLog (l ++ [evPull] ++ [evr])) cs := by
-            rw [toHostLog_append]
-            have hev_none : toHostLog [evr] = [] := by
-              change toHostLog [.upperRefusal t''] = []
-              simp [toHostLog]
-            simpa [hev_none] using hR'
-          exact hr_s2
-        have hinv'' : DeferredOriginInv mem s'' cs :=
-          deferredOriginInv_of_same_host hinv' fun j r'' hr'' => by
-            obtain ⟨n'', hn'', hlt'', hrr''⟩ := hr''
-            rw [hs''_rows] at hn'' hrr''
-            exact ⟨r'', ⟨n'', hn'', hlt'', hrr''⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        exact ⟨s'', [evr], href, hPlus'', hAt_ref, hOT_ref, cs, hR'', hinv''⟩
+        DeferredOriginInvWitness mem laws config key s'' (l ++ es ++ es') := by
+  obtain ⟨p, s', es, pull, rel', atTime, onTime, witness', frame, refused⟩ :=
+    TcpLayerTopRowsInvPlusHost.pull_step_plus_at now H witness
+  have kept : DeferredOriginInv mem s' cs := by
+    apply deferredOriginInv_of_same_host hinv
+    intro i row' selected
+    obtain ⟨row, slot, reports, rfl⟩ := frame i row' selected
+    exact ⟨row, slot, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨p, s', es, pull, rel', atTime, onTime,
+    ⟨cs, witness'.1, witness'.2.1, witness'.2.2.1, witness'.2.2.2, kept⟩, by
+      intro x up why admitted
+      obtain ⟨s'', es', run, rel'', atRefusal, onRefusal, witness'', same⟩ := refused x up why admitted
+      exact ⟨s'', es', run, rel'', atRefusal, onRefusal,
+        cs, witness''.1, witness''.2.1, witness''.2.2.1, witness''.2.2.2, same.symm ▸ kept⟩⟩
 
 /-- **Host calls (`Status` / `Set`):** preserves `DeferredOriginRowInv`. -/
 theorem deferredOriginRowInv_host_status_or_set {row row' : conn.Conn Bf Rn}
@@ -4672,19 +4517,13 @@ theorem meetsRfc_pair_deferredOriginInv
     rw [hcs_eq]
     exact deferredOriginInv_new hBuf hRuns hRows hOwed arenas s₀ start
   · intro s l h now H
-    obtain ⟨cs, hR, hRowsP, hNb, hDue, hinv⟩ := H.2
-    obtain ⟨p, s', es, hpull, H', hAt, hOT, ⟨cs', hR', hinv'⟩, href⟩ :=
-      deferredOriginInv_pull now H.1 hR hinv
-    obtain ⟨csP', hRP', hRowsP', hNbP', hDueP'⟩ := H'.witness
-    have hcs_eq := HostReads.deterministic hRP' hR'
-    refine ⟨p, s', es, hpull, ⟨H', ⟨cs', hR', hcs_eq ▸ hRowsP', hcs_eq ▸ hNbP', hcs_eq ▸ hDueP', hinv'⟩⟩,
-      hAt, hOT, ?_⟩
-    intro x hx why htrue
-    obtain ⟨s'', es', href', H'', hAt', hOT', cs'', hR'', hinv''⟩ := href x hx why htrue
-    obtain ⟨csP'', hRP'', hRowsP'', hNbP'', hDueP''⟩ := H''.witness
-    have hcs_eq'' := HostReads.deterministic hRP'' hR''
-    exact ⟨s'', es', href', ⟨H'', ⟨cs'', hR'', hcs_eq'' ▸ hRowsP'', hcs_eq'' ▸ hNbP'', hcs_eq'' ▸ hDueP'', hinv''⟩⟩,
-      hAt', hOT'⟩
+    obtain ⟨cs, reads, rows, notBefore, due, hinv⟩ := H.2
+    obtain ⟨p, s', es, pull, rel', atTime, onTime, preserved, refused⟩ :=
+      deferredOriginInv_pull now H.1 (cs := cs) ⟨reads, rows, notBefore, due⟩ hinv
+    refine ⟨p, s', es, pull, ⟨rel', preserved⟩, atTime, onTime, ?_⟩
+    intro x up why admitted
+    obtain ⟨s'', es', run, rel'', atRefusal, onRefusal, preserved'⟩ := refused x up why admitted
+    exact ⟨s'', es', run, ⟨rel'', preserved'⟩, atRefusal, onRefusal⟩
   · intro s l h now call H _
     obtain ⟨cs, hR, _, _, _, hinv⟩ := H.2
     obtain ⟨r, s', es, hcall, H', hAt, hOT, cs', hR', hinv'⟩ := call_step_inv now call H.1 cs hR hinv
