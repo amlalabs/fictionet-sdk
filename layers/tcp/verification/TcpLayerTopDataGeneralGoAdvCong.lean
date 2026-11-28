@@ -614,7 +614,7 @@ theorem congestionNow_head {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMo
        subst h
        have := headEs_noCong (M := M) t optRtt optUrg
        rw [List.any_eq_false] at this
-       exact absurd rfl (this _ he); done)
+       exact absurd rfl (this _ he))
     | (intro e he t' c h
        subst h
        simp only [headEs, List.mem_append] at he
