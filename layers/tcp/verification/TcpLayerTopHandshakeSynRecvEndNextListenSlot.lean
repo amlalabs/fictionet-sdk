@@ -929,6 +929,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
+      next_state := .inl rfl,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       not_established := (fun h => by cases h),
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
