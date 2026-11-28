@@ -544,7 +544,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.send_cold.crossing = row.send_cold.crossing ∧
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
-      row1.reopen = row.reopen := by
+      row1.reopen = row.reopen ∧
+      row1.retrans.first_handoff = row.retrans.first_handoff := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hcl, hli, hfr⟩ := hinv.slot_wf
   have hft : HasFourTuple row.state := by
@@ -587,7 +588,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.crossing) hI_eqs.1,
-      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2⟩
+      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) f7⟩
 
 /-- Every `SYN-RECEIVED` row matched to `inc` has `established inc.agreed inc.proto = false`. -/
 theorem synRecv_established_false {Bf Rn : Type}
@@ -648,7 +649,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen⟩ :=
+  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hstSr : row1.state = .SynReceived := hstate.trans hsr
@@ -705,6 +706,17 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
       (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
+      (fun o => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_flight
+        (by rw [huna, hsmax]; exact houtstanding)
+        (by rw [hfirst_handoff]; exact o.flight_no_handoff houtstanding)
+        (by
+          rw [hagreed, hlog_cons, show entries inc.log ++ .timerExpired clk.val :: esRest =
+            (entries inc.log ++ [.timerExpired clk.val]) ++ esRest by simp]
+          exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
+            (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
+      (fun u => u.of_armed hft (Or.inl houtstanding)
+        (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+        huna_since)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
