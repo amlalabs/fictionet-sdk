@@ -3003,7 +3003,7 @@ theorem deferredOriginRowInv_arm_deferred
 
 /-- **Phase 4 (`output.Conn.tick` calm):** preserves `DeferredOriginRowInv` across any calm tick
 (`TickCalm` — neither TimeWait due, user-timeout close, nor retransmit timer due). -/
-theorem deferredOriginRowInv_tick_calm {row row1 : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
+theorem deferredOriginRowInv_tick_calm {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hinv : DeferredOriginRowInv row inc)
     (hst : row1.state = row.state) (hisn : row1.isn = row.isn)
     (hsend : row1.send = row.send) (hret : row1.timers.retransmit = row.timers.retransmit)
@@ -3074,7 +3074,7 @@ theorem deferredOriginRowInv_tick_backoff
       NonTimerProtoMut e := backoffRest_nonTimerProtoMut t cong cr na rep
   have hes_eq : es = [.timerExpired t] ++ TcpLayerTopTimersTickRtoRmiLog.backoffRest t cong cr na rep := by
     dsimp only [es]
-    simpa only [List.append_assoc] using
+    simpa only [List.nil_append] using
       TcpLayerTopTimersTickRtoRmiLog.append_backoff_eq ([] : List (Entry Msg)) t cong cr na rep
   have hdef_all : deferredRtoOrigin (Inc.appendOwn inc (es.map Ev.entry)).agreed
       (entries (Inc.appendOwn inc (es.map Ev.entry)).log) =
@@ -3125,9 +3125,11 @@ theorem deferredOriginRowInv_tick_backoff
       rw [hrow'_eq]; dsimp only [conn.Conn.retrans]; rw [hfh1]
       exact hinv.flight_no_handoff hflt
     have huna'_eq : row'.send.una = row.send.una := by
-      rw [hrow'_eq]; dsimp only [conn.Conn.send]; rw [hsend1]
+      rw [hrow'_eq]
+      exact congrArg (·.una) hsend1
     have hmax'_eq : row'.send.max = row.send.max := by
-      rw [hrow'_eq]; dsimp only [conn.Conn.send]; rw [hsend1]
+      rw [hrow'_eq]
+      exact congrArg (·.max) hsend1
     refine
       { unheld_deferred := fun _ _ _ hum' _ _ => by
           rw [huna'_eq, hmax'_eq] at hum'
@@ -3188,11 +3190,7 @@ private theorem syn_prefix_sync_append_any_non_deferred (a : Agreed) (es base : 
             (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)] at ho
           have hpr : proj (base ++ [.sent tx m]) = proj base ++ [.sent tx] := by
             simp [proj, Entry.event?]
-          rw [hpr, TcpProtoSpec.ZeroWindow.sndState_append]
-          have hno : (sndStep a (sndState a (proj base)) (proj base, .sent tx)).synAcked =
-              (sndState a (proj base)).synAcked := by
-            unfold sndStep; rfl
-          rw [hno]
+          rw [hpr, TcpLayerTopTimersSendRfc.sndState_synAcked_snoc_sent]
           exact hsync base (List.prefix_refl _) o ho
     intro pre hpre o ho
     rw [show base ++ e :: tl = (base ++ [e]) ++ tl by simp] at hpre
@@ -3201,7 +3199,7 @@ private theorem syn_prefix_sync_append_any_non_deferred (a : Agreed) (es base : 
 /-- **Phase 4 (`RtoR2Hit` close or return):** preserves `DeferredOriginRowInv` across
 `restore_time_wait`, `listen_again`, and timeout-abort to `.Closed`. -/
 theorem deferredOriginRowInv_tick_close_or_return
-    {row' : conn.Conn Bf Rn} {inc : Inc Msg} {es : List (Entry Msg)}
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {es : List (Entry Msg)}
     (hinv : DeferredOriginRowInv row inc)
     (hst : row'.state = .Closed ∨ row'.state = .Listen ∨ row'.state = .TimeWait)
     (hfh : row'.retrans.first_handoff = .None)
