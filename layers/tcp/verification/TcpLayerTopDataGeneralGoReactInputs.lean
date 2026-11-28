@@ -525,9 +525,9 @@ theorem not_established_of_initial_adv_ack
 `lossDetected` entry. The first loss would require a congestion record in the
 old log. -/
 theorem noLoss_before_establishment
-    {lcfg : LocalConfig} {net : Network} {cfg : EndpointConfig}
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
-    (records : CongestionRecordsOk lcfg net a tr)
+    (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
     (pending : NoPendingEndpointObligations cfg a tr reopened) :
     ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
@@ -562,9 +562,9 @@ theorem noLoss_before_establishment
 /-- An unestablished log with no pending endpoint obligations has no loss
 episode (`noLoss_before_establishment`). -/
 theorem lossEpisode_none_before_establishment
-    {lcfg : LocalConfig} {net : Network} {cfg : EndpointConfig}
+    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
-    (records : CongestionRecordsOk lcfg net a tr)
+    (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
     (pending : NoPendingEndpointObligations cfg a tr reopened) :
     (lossEpisode a tr).1 = none :=
@@ -575,9 +575,9 @@ theorem lossEpisode_none_before_establishment
 to charge to preceding transmissions. Its initial congestion record and
 Karn witness are the readbacks of the handshake edge. -/
 theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
-    {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
+    {p : RtoProfile} {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {cv : CongestionVars}
-    (oldRecords : CongestionRecordsOk lcfg net a tr)
+    (oldRecords : CongestionRecordsOk lcfg p net a tr)
     (notEstablished : established a (proj tr) = false)
     (record : CongestionRecordOk lcfg net a
       (tr ++ Entry.received x m :: headEs x.t optRtt optUrg) cv)
