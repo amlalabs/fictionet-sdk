@@ -3677,16 +3677,31 @@ theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hsr ⟨Nat.le_of_not_gt hsent, hwake⟩
 
-/-- The arrival route for an unsent SYN-RECEIVED row with no due wake. -/
-theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
+/-- A quiet arrival carries a taken receipt or evidence of a full reset queue. -/
+private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
-    SynRecvRoute mem laws config key s l h now
-      (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem s slot row → row.state = .SynReceived →
+    (row.send.max.val ≤ row.send.iss.val ∧
+      ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) →
+    (TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now (.Upward (.Transport proto dg)) ∨
+      (0 < s.owed_len.val ∧ ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
@@ -3765,6 +3780,12 @@ theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
       Tcp.row_would_owe_reset mem s2 slot sg = ok wr := fun _ => hwr_ok
   by_cases hU : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true
   · obtain ⟨hfull, rfl⟩ := hU
+    have positive : 0 < s.owed_len.val := by
+      have len := congrArg UScalar.val hfull
+      rw [Slice.len_val, F.owed_len, F.owed] at len
+      rw [len]
+      exact hRel.clock_inv.owed_cap_pos
+    refine Or.inr ⟨positive, ?_⟩
     exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel selected state
       prepare hfull hwr_ok hrec_raw hseg_hdr inputBytes below htake_arr
   · have hn : row.now.val ≤ eff.val := by
@@ -3802,11 +3823,27 @@ theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
     have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent config.receive_bytes key
       (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
-    exact TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome F hRel hR hRows hNB hDue
+    exact TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome_selected F hRel hR hRows hNB hDue
       selected state (congrArg UScalar.val hmax).le hcs_nm hm addresses network datagram syns ceRead unicast
       (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr wr hrw hU uenv
       prepare hrec_raw inputBytes hseg hopen hO
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm)
+
+/-- The arrival route for an unsent SYN-RECEIVED row with no due wake. -/
+theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
+    syns ignore find selected state quiet
+  exact (synRecv_unsent_quiet_selected H prepare proto dg src dst net bytes decoded sy slot row
+    addresses network datagram decode unicast syns ignore find selected state quiet).elim
+    TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl And.right
 
 /-- **Unsent `SYN-RECEIVED` route over `TcpTopInvPlus`:** upgrades
 `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
@@ -3832,12 +3869,11 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
-    (owed : 0 < s.owed_len.val)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
@@ -3949,7 +3985,7 @@ theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, closed, after, _, _, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 (effNow s now) inv hslot_s0
       (Or.inl ⟨wake.1, wake.2⟩)
-  obtain ⟨_, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm⟩ :=
+  obtain ⟨out, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm⟩ :=
     synRecv_unsent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq
       hslot_s0 hsr maxIss wake tick
       (fun _ _ due => (noRto due).elim)
@@ -3964,25 +4000,55 @@ theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
   have prepareAfter : 0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun positive => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) afterInv.toRel positive (prepareTotal (effNow s now) afterInv)
-  have quietArrival := synRecv_unsent_quiet_route_plus afterInv prepareAfter
+  have quietArrival := synRecv_unsent_quiet_selected afterInv prepareAfter
     proto dg src dst net bytes decoded sy slot current haddr hnet hbytes hdec
     hunicast hsy hign findAfter selected state
     ⟨by rw [send]; exact unsent, by rw [clockAfter, Nat.max_self]; exact quiet⟩
-  have hostLog : toHostLog (l ++ clockEvents) = toHostLog l := by
-    rw [toHostLog_append]
-    unfold clockEvents
-    split <;> simp only [toHostLog, List.append_nil]
-  exact arriveObl_of_open_tick_owed_pos owed prepare hs0_clk clockAfter heff_clk
-    haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
-    hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
-    (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
-    (fun far => by rw [noFar] at far; cases far.2) rowClock afterInv.toRel
-    (by rw [← clockTimeS] at atClock; exact atClock)
-    (by rw [← clockTimeS] at onTimeClock; exact onTimeClock) hpublic
-    (by
-      intro control
-      simpa only [tcpHostForm, TcpProtoSpec.HostCalls.form, hostLog] using control)
-    quietArrival
+  rcases quietArrival with taken | ⟨positive, offered⟩
+  · exact arriveObl_of_open_tick_taken hs0_clk clockAfter heff_clk
+      haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
+      hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
+      (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
+      (fun far => by rw [noFar] at far; cases far.2) rowClock afterInv.toRel
+      (by rw [← clockTimeS] at atClock; exact atClock)
+      (by rw [← clockTimeS] at onTimeClock; exact onTimeClock) hpublic taken
+  · obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := id out
+    have owed : 0 < s.owed_len.val := by
+      rwa [frame.owed_len.trans hs0_owed_len] at positive
+    have hostLog : toHostLog (l ++ clockEvents) = toHostLog l := by
+      rw [toHostLog_append]
+      unfold clockEvents
+      split <;> simp only [toHostLog, List.append_nil]
+    exact arriveObl_of_open_tick_owed_pos owed prepare hs0_clk clockAfter heff_clk
+      haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
+      hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
+      (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
+      (fun far => by rw [noFar] at far; cases far.2) rowClock afterInv.toRel
+      (by rw [← clockTimeS] at atClock; exact atClock)
+      (by rw [← clockTimeS] at onTimeClock; exact onTimeClock) hpublic
+      (by
+        intro control
+        simpa only [tcpHostForm, TcpProtoSpec.HostCalls.form, hostLog] using control)
+      offered
+
+/-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
+The existing reset queue provides prepare progress if the arrival is refused. -/
+theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (owed : 0 < s.owed_len.val)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+      (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+          row.timers.retransmit.val < seq.FAR.val)) :=
+  arrive_synRecv_unsent_calm_plus H (fun _ => prepare owed) prepareTotal
 
 /-- **Full `SYN-RECEIVED` Phase 1 arrival over `TcpTopInvPlus`:** wires
 `connected_synRecv_of_routes_of_tcpTopInvPlus`, `synRecv_unsent_route_plus`,
