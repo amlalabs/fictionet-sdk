@@ -337,6 +337,8 @@ private theorem rowRecords_open_calm_tick
           unsent_wnd := (unsent_of_not (Or.inl hnotSr)).1
           unsent_crossing := (unsent_of_not (Or.inl hnotSr)).2
           awaited_syns := awaitedSyns_of_not_synRecv hnotSr
+          awaited_fresh := awaitedFresh_of_not_synRecv hnotSr
+          synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -598,6 +600,8 @@ private theorem rowRecords_open_rto_backoff
       unsent_wnd := (unsent_of_not (Or.inl hnotSr1)).1
       unsent_crossing := (unsent_of_not (Or.inl hnotSr1)).2
       awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
+      awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
+      synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck }
   have hPath1 : RowPathCong row1 afterInc :=
@@ -757,6 +761,8 @@ private theorem rowRecords_open_ecn_release
         unsent_wnd := (unsent_of_not (Or.inl hnotSr1)).1
         unsent_crossing := (unsent_of_not (Or.inl hnotSr1)).2
         awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
+        awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
+        synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1349,6 +1355,8 @@ private theorem rowRecords_open_deferred_backoff
       unsent_wnd := (unsent_of_not (Or.inl hnotSr1)).1
       unsent_crossing := (unsent_of_not (Or.inl hnotSr1)).2
       awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
+      awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
+      synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck }
   have hPath1 : RowPathCong row1 inc' :=
@@ -2327,7 +2335,7 @@ private theorem deferred_backoff_step_plus
         SavedEst.of_not_synReceived (hwf.state ▸ isOpenDataState_ne_synReceived hopen)⟩)
   have hPlus1 : TcpTopInvPlus mem laws config key installed (l ++ es) h :=
     ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
-      ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, keptRel.no_wire_close⟩
+      ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, keptRel.no_wire_close, keptRel.open_first⟩
   have htickOut : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row clk false installed :=
     TcpLayerTopTimersTickRelOut.tick_row_out_of_due hslot hmut (Or.inl hdue) hdispatch (Or.inl hwf.state)
       ⟨es, keptRel, hatNow, hownEs⟩ htick
@@ -2733,7 +2741,7 @@ theorem open_data_due_tick_plus
                 SavedEst.of_not_synReceived (hst1 ▸ isOpenDataState_ne_synReceived openRow)⟩)
           have hPlus1 : TcpTopInvPlus mem laws config key installed ((l ++ clockEvents) ++ evs) h :=
             ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
-              ⟨records, hreads', ⟨hrows', hRecs1⟩, hnb', hdue'⟩, hrelAfter.no_wire_close⟩
+              ⟨records, hreads', ⟨hrows', hRecs1⟩, hnb', hdue'⟩, hrelAfter.no_wire_close, hrelAfter.open_first⟩
           have curSlot' : SlotSome mem after at_ row1 := by rw [hafterEq]; exact curSlot
           have hframe' : TickFrame mem clocked after at_ := by rw [hafterEq]; exact hframe
           have hPlus1' : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ evs) h := by
@@ -2812,7 +2820,7 @@ theorem open_data_due_tick_plus
               have hPlus1 : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ events) h := by
                 rw [← hafterEq] at hrelAfter rows' nb' due'
                 exact ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
-                  ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, hrelAfter.no_wire_close⟩
+                  ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩, hrelAfter.no_wire_close, hrelAfter.open_first⟩
               have hframe : TickFrame mem clocked after at_ := by
                 rw [hafterEq]
                 exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hup.count, hup.other⟩
@@ -2921,7 +2929,7 @@ theorem open_data_due_tick_plus
               have hPlus1 : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
                 ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
                   ⟨cs, steppedReads, ⟨rows', hRecs1⟩, nb', due'⟩,
-                  keptRel.no_wire_close⟩
+                  keptRel.no_wire_close, keptRel.open_first⟩
               exact ⟨false, after, row1, [], stepClock, htick, hframe, curSlot,
                 hAtMerge (fun _ h0 => by cases h0),
                 hOTMerge (fun hrec => by simpa only [List.append_nil] using hrec),
@@ -3086,7 +3094,7 @@ theorem open_data_due_tick_plus
       have hPlus1 : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
         ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
           ⟨cs, steppedReads, ⟨rows', hRecs1⟩, nb', due'⟩,
-          keptRel.no_wire_close⟩
+          keptRel.no_wire_close, keptRel.open_first⟩
       exact ⟨false, after, row1, [], stepClock, htick, frame, curSlot,
         hAtMerge (fun _ h0 => by cases h0),
         hOTMerge (fun hrec => by simpa only [List.append_nil] using hrec),
@@ -3712,7 +3720,7 @@ theorem open_data_kept_arm_plus
       rw [hsClk, List.append_nil] at hcsStep
       exact ⟨hcsStep.1.kept, hcsStep.1.clock_inv, hcsStep.1.host_queue,
         ⟨cs1, hcsStep.2.2.2.1, ⟨hcsStep.2.2.2.2.1, rowsPlus1.2⟩,
-          hcsStep.2.2.2.2.2.1, hcsStep.2.2.2.2.2.2⟩, hcsStep.1.no_wire_close⟩
+          hcsStep.2.2.2.2.2.1, hcsStep.2.2.2.2.2.2⟩, hcsStep.1.no_wire_close, hcsStep.1.open_first⟩
   have heffAfter1 : (effNow after1 (effNow base now)).val = (effNow base now).val := by
     rw [effNow_val, hclk1, Nat.max_self]
   have notdue : ¬ (cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val) →
@@ -3829,7 +3837,7 @@ theorem dataDue_plus_of_residuals
     have startNB := TcpLayerTopHandshakeSynSentDue.notBeforeInv_of_rowsEquiv eqStart nb
     have startDue := TcpLayerTopHandshakeSynSentDue.dueInv_of_rowsEquiv eqStart dueBefore
     exact ⟨startRel.kept, startRel.clock_inv, startRel.host_queue,
-      ⟨cs, reads, startRowsPlus, startNB, startDue⟩, startRel.no_wire_close⟩
+      ⟨cs, reads, startRowsPlus, startNB, startDue⟩, startRel.no_wire_close, startRel.open_first⟩
   have startRel := startInvPlus.toRel
   have startSlot : SlotSome mem start at_ row := by
     obtain ⟨cnt, hcnt, hlt, hr⟩ := slot
