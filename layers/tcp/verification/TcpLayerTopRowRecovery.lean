@@ -780,7 +780,7 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
         have hbne : (row.send.una != row.send.iss) = true := bne_iff_ne.mpr hsyn
         by_cases hfar : t = seq.FAR
         · right
-          refine ⟨by simp [hzw, hfar], by simp [hbne, hw, hfar], ?_⟩
+          refine ⟨by simp [hfar]; exact hzw, by simp [hbne, hw, hfar], ?_⟩
           apply UScalar.eq_of_val_eq
           rw [deadline, hfar]
           omega
