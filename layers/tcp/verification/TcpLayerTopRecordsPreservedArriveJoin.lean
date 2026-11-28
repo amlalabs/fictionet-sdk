@@ -1624,9 +1624,6 @@ theorem tcp_meets_rfc_plus_minimal_leaves
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1842,7 +1839,7 @@ theorem tcp_meets_rfc_plus_minimal_leaves
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
     arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound synSentFirstNoFast
-      synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
+      synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited crossingInputs synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
