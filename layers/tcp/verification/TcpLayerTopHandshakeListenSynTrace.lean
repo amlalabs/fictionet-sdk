@@ -244,7 +244,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
         | reopened =>
           obtain ⟨-, -, hm⟩ := hl.1
           rw [hst] at hm
-          obtain ⟨_, y, m, -, hcar⟩ := hm
+          obtain ⟨_, y, m, -, ⟨_, hcar⟩⟩ := hm
           exact absurd hproto (by
             unfold Conn.proto Conn.log
             rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
@@ -265,7 +265,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
           | reopened =>
             obtain ⟨-, -, hm⟩ := hl.2.1
             rw [hst] at hm
-            obtain ⟨_, y, m, -, hcar⟩ := hm
+            obtain ⟨_, y, m, -, ⟨_, hcar⟩⟩ := hm
             exact absurd hproto (by
               unfold Conn.proto Conn.log
               rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
@@ -350,14 +350,14 @@ private theorem incReopens_congr_last_listen {Secret M : Type}
       rw [hres]
       exact h0
 
-private theorem activeOpen_false_of_listenClean {M : Type} {bound : conn.Bound} {lg : List (Ev M)}
-    (h : ∀ e ∈ entries lg, ListenEntryOk bound e) :
-    activeOpen lg = false := by
-  unfold activeOpen
+private theorem openedActively_false_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
+    (h : ∀ e ∈ tr, ListenEntryOk bound e) :
+    openedActively tr = false := by
+  unfold openedActively
   apply beq_false_of_ne
   intro htrue
   unfold lastCall at htrue
-  have hmem : true ∈ (entries lg).reverse.filterMap (fun e => match e with
+  have hmem : true ∈ (tr).reverse.filterMap (fun e => match e with
       | .user _ c => match c with
           | .openActive .. => some true
           | .openPassive _ => some false
@@ -397,7 +397,7 @@ private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : L
     simp only [current, inc', List.take_append_of_le_length hkle]
     have hp0 := listen_proto_take_nil inc hproto (k - totalOwn init)
     have hno_act : activeOpen (inc.carried ++ inc.own.take (k - totalOwn init)) = false := by
-      apply activeOpen_false_of_listenClean (bound := bound)
+      apply openedActively_false_of_listenClean (bound := bound)
       intro e he
       apply hent_ok e
       have hsub : entries (inc.carried ++ inc.own.take (k - totalOwn init)) ⊆ entries inc.log := by
@@ -1526,6 +1526,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (hver : rx.d.verdict = .accept) (hinv : rx.d.invalidate = false)
     (hiw : rx.d.inWindow = true) (hrtt : rx.d.rttSampleTicks = none)
     (hre : rx.d.rstEcho = none) (hce : rx.d.ceHonored = false)
+    (hpassive : rx.d.activeOpen = false)
     (hsyn : rx.seg.header.flags.syn = true) (hrst : rx.seg.header.flags.rst = false)
     (hack : rx.seg.header.flags.ack = false)
     (hrec : Received net' rx.bytes (.accept rx.seg))
@@ -1846,7 +1847,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     · rintro ⟨p, e⟩ hpe
       rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
-      · cases h; dsimp only; intro _ _; exact Or.inl hlisten
+      · cases h
+        refine ⟨fun _ _ => Or.inl hlisten, ?_⟩
+        intro _ _ _
+        rw [hpassive, openedActively_false_of_listenClean hent_ok]
     -- 38. UserTimeoutOk
     · refine ⟨fun i t0 hi => absurd hi (hno_tmr i t0),
         fun i t0 hi => absurd hi (hno_wire i (.closed t0 .timeout))⟩
@@ -1856,7 +1860,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       intro i x m present inTimeWait
       obtain ⟨rfl, rfl, rfl⟩ := hrx_only i x m present
       simp [tr', List.take_append_of_le_length, hproj, timeWait, ourFinSeq, peerFinSeq,
-        receiveState, withPrefix, withPrefixAux, rxs, txs] at inTimeWait
+        receiveState, withPrefix, withPrefixAux, rxs, txs, hact] at inTimeWait
     · apply ChallengeThrottleOk.snoc
       · intro i x m present
         have allowed := hent_ok _ (List.mem_of_getElem? present)
