@@ -1402,10 +1402,10 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
        show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega,
     by rw [hA], by rw [hA], htextRun, hnextLim, hrepA.1, hrepA.2, hsmss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA],
     by rw [hA]; show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
     fun hnine => ?_⟩
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc (bytes := bytes) hm hst
@@ -1650,9 +1650,9 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc (bytes := bytes) (mid := mid)
@@ -1949,11 +1949,11 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     by rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
        exact o_mss,
     by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hrfin0,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl, by rw [hA] <;> rfl,
-    by rw [hA] <;> rfl,
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA], by rw [hA], by rw [hA],
+    by rw [hA], by rw [hA],
+    by rw [hA],
     fun hnine => ?_⟩
   rw [hAM]
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (bytes := bytes) (mid := mid)
