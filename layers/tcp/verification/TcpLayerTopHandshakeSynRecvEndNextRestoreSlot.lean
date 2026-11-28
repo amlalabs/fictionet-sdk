@@ -448,8 +448,9 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     exact this
   have hfol : Follows ((pre.getLast?.map Inc.toConn).or none) prev.toConn inc.toConn :=
     linked_last_follows none pre prev inc hlk
-  obtain ⟨y, z, my, hlast, hcarry⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
-      inc.carried = reopenCarried prev.log z my := by
+  obtain ⟨y, z, my, hlast, _, hcarry⟩ : ∃ y z my,
+      prev.log.getLast? = some (.entry (.received y my)) ∧
+      z.d.action = .process ∧ inc.carried = reopenCarried prev.log z my := by
     have h3 := hfol.2.2
     rw [show inc.toConn.start = .reopened from hreop] at h3
     exact h3
