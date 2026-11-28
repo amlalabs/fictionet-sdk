@@ -885,7 +885,7 @@ reads the record's log with the arrival, its own reactions and the reactions
 (`TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open`), on the premises
 `TcpLayerTopCloseArriveClosingGoStep.close_go_procOut` takes; `hrecvx` is
 `close_go_procOut`'s first conclusion. The field reads only the log, so it
-holds for any row and call log. -/
+holds for any row and call log, and for any CE decision `ceHon`. -/
 theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -908,21 +908,21 @@ theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hsyn : arv.segment.header.flags.syn = false)
     (hingress : Lookup.discardsIngress arv = false)
-    (samp : Option UInt32)
+    (ceHon : Bool) (samp : Option UInt32)
     (hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-      (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp))
+      (openRx c c.now.val bts arv .process ceHon [] samp))
     (hoff : TcpLayerTopRowReads.ShiftOff c)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m optRtt none optCong
+      (openRx c c.now.val bts arv .process ceHon [] samp) m optRtt none optCong
       emitCwndRed)
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
-        Entry.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m ::
+        Entry.received (openRx c c.now.val bts arv .process ceHon [] samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
       rs) :
-    let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+    let x := openRx c c.now.val bts arv .process ceHon [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     ∀ (l' : List (CallsEv Msg)) (nm' : Nat) (row : conn.Conn Bf Rn),
       Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) l' nm' row
