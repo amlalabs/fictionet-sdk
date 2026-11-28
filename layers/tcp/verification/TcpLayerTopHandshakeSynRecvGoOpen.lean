@@ -674,6 +674,26 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
 
 #print axioms synRecv_adv_reaction_none
 
+/-- **The first congestion record's window** (`synRecv_adv_reaction_none`'s `hiw`
+and `hlost`, RFC 5681 section 3.1), for the record `cv` of the processed row
+`c'`: the ACK stage does not grow cwnd and keeps SMSS (`SynRecvGoCongNative`),
+and the old row's window is within the initial window
+(`RowReads.syn_recv_fresh`, `SynRecvCong.iw_cap`) and at one SMSS after a lost
+SYN or SYN,ACK (`RowReads.syn_recv_lost`). -/
+theorem synRecv_first_window {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived)
+    (nat : TcpLayerTopHandshakeSynRecvGoCong.SynRecvGoCongNative c c') :
+    c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val ∧
+      (synLost inc.proto = true → c'.congestion.cwnd.val ≤ c'.congestion.mss.val) := by
+  have fresh := reads.syn_recv_fresh hst
+  have hm : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss
+  refine ⟨?_, fun hl => ?_⟩
+  · rw [hm]; exact Nat.le_trans nat.cwnd_le fresh.iw_cap
+  · have h := (reads.syn_recv_lost hst).2 (Or.inl hl)
+    rw [hm]; exact Nat.le_trans nat.cwnd_le h
+
+#print axioms synRecv_first_window
+
 end React
 
 /-! ## `SynRecvGoOpenFields` without a window cut -/
