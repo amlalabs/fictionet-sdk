@@ -392,14 +392,14 @@ public import FictionetLayerTcp.Groups.Tcp_connection_loop
 public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.listen
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
-public import FictionetLayerTcp.Groups.Tcp_syn_sent_unsent
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.output_Built_length
-public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
@@ -424,7 +424,6 @@ public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_syn
 public import FictionetLayerTcp.Groups.PLAN_AGAIN
-public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
