@@ -1466,10 +1466,9 @@ theorem synRecv_dispatch_of_rowsInvPlus
       rw [F.disc, Bool.false_or]
       have localUnicast := (Bool.or_eq_false_iff.mp (hbcast_eq.symm.trans hnot_broadcast)).2
       rw [localUnicast, Bool.and_false]
-    have ordinary : ¬ CrossingTimestampOutcome { row with now := eff } c' sg
-        (arrOf srcA dstA segIn seg).arrival reply →
-        ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
-      intro _ y _
+    have ordinary : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
+        crossingSynAck inc.proto y = false := by
+      intro y _
       cases passive : passiveOpen inc.proto with
       | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
       | false =>
@@ -1478,13 +1477,14 @@ theorem synRecv_dispatch_of_rowsInvPlus
         simp
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent ordinary hgen with
-      ⟨classified, quiet⟩ | crossing
+      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
+      (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen with
+      ⟨classified, -⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
         hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
-        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg (ordinary quiet) hopen hce' hgen
+        hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hgen
         classified hproc (synRecv_hchallenge_of_rowsInvPlus hRowsPlus hslot hsr hgl)
     · exact (inactive crossing.awaited).elim
 

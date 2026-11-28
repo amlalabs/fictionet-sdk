@@ -4025,7 +4025,7 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
-              (fun _ => ordinary) hgen' with
+              (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen' with
               ⟨classified, _⟩ | crossing
           · exact synRecv_of_outcome_taken F hRel_after hR_after hRows_after hNB_after hDue_after
               hslot_after hsr1 hcs_nm' hm' haddr hnet hbytes hsy ceRead ceEq hunicast
