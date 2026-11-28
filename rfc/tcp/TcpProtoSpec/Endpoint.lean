@@ -2687,21 +2687,28 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
 -/
 
 /-- With Timestamps, the arrival at `j` echoes in a TSecr the TSval of a
-segment this end sent less than 2^31 ms before it (RFC 7323 §4.1: "These
-TSval values are echoed in TSecr values in the reverse direction."; §5.2
+non-<RST> segment this end sent less than 2^31 ms before it (RFC 7323 §4.1:
+"These TSval values are echoed in TSecr values in the reverse direction."; §5.2
 orders timestamp values within 2^31). Only then does its TSecr give a valid
-measurement. -/
+measurement. TSecr echoes TS.Recent (§3.2), and a received <RST>'s Timestamps
+option "MUST NOT be used to update connection state information" (§5.2), so the
+TSval of a reset this end sent is never echoed. RFC 7323 defines one Timestamps
+option per segment; of a segment carrying more, the first is read, on both
+sides. -/
 def TsEchoRecent (tr : List (Entry Message)) (j : Nat) : Prop :=
-  ∃ x m, tr[j]? = some (.received x m) ∧ ∃ q ∈ x.seg.tsValues,
-    ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
-      ∃ v ∈ s.seg.tsValues, v.1 = q.2
+  ∃ x m, tr[j]? = some (.received x m) ∧ ∃ q, x.seg.tsValues.head? = some q ∧
+    ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.seg.header.flags.rst = false ∧
+      s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
+      ∃ v, s.seg.tsValues.head? = some v ∧ v.1 = q.2
 
-/-- Karn permits an RTT sample when the ACK covers only singly sent data and
-no intervening loss obscures timing; with Timestamps a sample is possible
-when the ACK echoes a TSval this end sent less than 2^31 ms before
-(`TsEchoRecent`). Timestamps are read over the log through the ACK at `j`
-(`tr.take (j + 1)`), as `RttmOk` reads them: a <SYN,ACK> carrying TSopt
-agrees them (RFC 7323 §3.2). -/
+/-- Karn permits an RTT sample when the ACK covers only singly sent data, no
+intervening loss obscures timing, and the ACK acknowledges every octet of
+the segment sent at `i` (RFC 6298 §3: the segment is measured from its
+transmission to its acknowledgment, and a partial ACK does not acknowledge
+it); with Timestamps a sample is possible when the ACK echoes a TSval
+this end sent less than 2^31 ms before (`TsEchoRecent`). Timestamps are read
+over the log through the ACK at `j` (`tr.take (j + 1)`), as `RttmOk` reads
+them: a <SYN,ACK> carrying TSopt agrees them (RFC 7323 §3.2). -/
 def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Prop :=
   (tsOkNow a (proj (tr.take (j + 1))) = false →
       (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
@@ -2713,7 +2720,9 @@ def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : P
         match e with
         | .lossDetected _ _ | .timerExpired _ => False
         | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
-        | _ => True)) ∧
+        | _ => True) ∧
+      (∀ s n, (tr.take j)[i]? = some (.sent s n) → ∀ y, occupies s.seg y = true →
+        lt32 y (sndState a (proj (tr.take (j + 1)))).una = true)) ∧
   (tsOkNow a (proj (tr.take (j + 1))) = true → TsEchoRecent tr j)
 
 private theorem withPrefixAux_append_rtt (acc l m : List Event) :
@@ -2785,15 +2794,15 @@ theorem rttSamplingPossible_append (a : Agreed) (tr tail : List (Entry Message))
   unfold RttSamplingPossible
   rw [htake (Nat.le_succ _), htake (Nat.le_refl _), tsEchoRecent_append tr tail j hj]
   refine and_congr_left fun _ => ?_
-  constructor <;> intro h hts <;> obtain ⟨cover, gap⟩ := h hts
-  · refine ⟨?_, ?_⟩
+  constructor <;> intro h hts <;> obtain ⟨cover, gap, whole⟩ := h hts
+  · refine ⟨?_, ?_, whole⟩
     · intro k tx n hk htx hstream hack
       exact cover k tx n hk (by rwa [hget hk]) (by rwa [htake (by omega)]) hack
     · intro k e hik hkj he
       have step := gap k e hik hkj (by rwa [hget hkj])
       cases e <;> try exact step
       simpa only [htake (show k ≤ j + 1 by omega)] using step
-  · refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, whole⟩
     · intro k tx n hk htx hstream hack
       exact cover k tx n hk (by rwa [hget hk] at htx) (by rwa [htake (by omega)] at hstream) hack
     · intro k e hik hkj he

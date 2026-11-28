@@ -273,7 +273,7 @@ local macro "write_open_body" : tactic => `(tactic| (
         simp only [hwo, listenerGate, synSentGuard, Bool.false_eq_true, ↓reduceIte, hmut_r,
           bind_ok, uncurry_apply_pair, nativeState, hcst, hrw]
         cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-          simp [htos, hcs, hp, bind_ok, uncurry_apply_pair])
+          simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair])
     | (
       have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
                 clock := c.now
@@ -301,7 +301,7 @@ local macro "write_open_body" : tactic => `(tactic| (
         simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r,
           bind_ok, uncurry_apply_pair, nativeState, hcst, hrw]
         cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-          simp [htos, hcs, hp, bind_ok, uncurry_apply_pair])
+          simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair])
 ))
 
 set_option linter.unusedTactic false in

@@ -87,7 +87,8 @@ theorem synSentFacts_of_records {Bf Rn : Type}
       early_far := fresh.early_far
       recovery := recovery
       contains := recovery.rto_est_sync four
-      bytes_zero := fresh.bytes_zero }
+      bytes_zero := fresh.bytes_zero
+      stamps_off := fresh.stamps_off }
 
 /-- The same, for a live SYN-SENT row of a `RowsInvPlus` host, against its
 record's last log. -/
@@ -417,7 +418,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     c.send.iss.val (c.send.iss.val + 1) y hs.una
     (by rw [hs.nxt, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ]) (by omega) (by omega) houtI
   have hoccN : occupies s.seg (UInt32.ofNat yN) = true := by rw [hyeq]; exact hocc
-  obtain ⟨-, gap⟩ := hsamp.1 (hts _)
+  obtain ⟨-, gap, -⟩ := hsamp.1 (hts _)
   by_cases hka : c.karn.active = true
   · obtain ⟨-, hk2, i0, s0, n0, -, hget0, ht0, -, -, -⟩ := (hm.karn_sync four).1 hka
     have hle := ht _ (List.mem_of_getElem? hget0)

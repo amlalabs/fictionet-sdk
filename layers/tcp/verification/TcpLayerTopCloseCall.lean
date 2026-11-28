@@ -650,7 +650,7 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn
@@ -688,6 +688,8 @@ private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : 
       (by rw [agreed, log, rtoAfter_snoc_close])
   · exact TcpLayerTopRowRecovery.lastSendLe_of_same h.last_send_sync four lastSend
       (by rw [log, lastTextSendAt_snoc_close])
+  · exact TcpLayerTopRowRecovery.karnAfter_snoc h.karn_after four (by rw [agreedRow]) karn
+      una smax agreed log (fun _ _ hs => by cases hs)
 
 /-- **The row reads over a live CLOSE.** ESTABLISHED becomes FIN-WAIT-1; every read is
 gated on a four-tuple, TIME-WAIT, SYN-SENT or SYN-RECEIVED, and the queued state stays
