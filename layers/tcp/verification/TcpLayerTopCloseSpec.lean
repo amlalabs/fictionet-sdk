@@ -622,7 +622,7 @@ theorem take_report_spec (c : conn.Conn B E) :
   · cases hc : c.reports.close <;> cases hu : c.reports.urgent <;>
       cases hi : c.reports.icmp.active <;> cases hr : c.reports.r1 <;>
       by_cases ha : 0 < c.reports.abandoned.val <;>
-      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE]
+      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE] <;> omega
 
 end conn
 
