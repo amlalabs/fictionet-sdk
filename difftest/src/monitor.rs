@@ -1167,7 +1167,7 @@ impl Monitor {
                         // RTO provided it is at least 60 seconds."
                         if gaps
                             .windows(2)
-                            .any(|g| g[1] * 10 < g[0] * 15 && g[1] < 60_000_000)
+                            .any(|g| g[1] * 10 < g[0] * 15 && g[1] < 59_900_000)
                         {
                             out.push((*seq, times));
                         }

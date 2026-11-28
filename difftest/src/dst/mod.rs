@@ -148,8 +148,9 @@ pub fn peer_of(seed: u64) -> Kind {
     stacks[r.weighted(&weights)]
 }
 
-/// Whether the scenario can make IPv6 fragments: lwIP 2.1.3, as built
-/// here, aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
+/// Whether the scenario can make IPv6 fragments.
+///
+/// lwIP 2.1.3, as built here, aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
 /// p->payload to ip6 header failed", seed 77) and crashes in `ip6_frag`
 /// fragmenting its own TCP segment after a Packet Too Big (seed 10819),
 /// so lwIP sits those out.
