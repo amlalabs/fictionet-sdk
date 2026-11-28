@@ -1040,11 +1040,11 @@ theorem take_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
       rw [← (Prod.mk.inj (ok_inj h)).2]
       exact h1.trans (Keeps.of_kc h2)
 
-/-- `reset` of a row outside SYN-RECEIVED keeps the marker: it does not return to
-TIME-WAIT, and `listen_again` and `close_row` keep the marker. -/
-theorem reset_cr (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceived)
+/-- A reset outside SYN-RECEIVED closes the row and keeps the crossing marker. -/
+private theorem reset_marker_closed (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM x = ok d) :
-    d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing := by
+    d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
+      d.incarnation.state = .Closed := by
   unfold arrive.Conn.reset at h
   obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h
   have hs : s = x.incarnation.state ∧ b = false := by
@@ -1065,11 +1065,12 @@ theorem reset_cr (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceiv
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
-  have h4 : c4.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing := by
+  have h4 : c4.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
+      c4.incarnation.state = .Closed := by
     obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
     obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
     obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
-    have hcl := (close_row_closed iR iM eR eM _ _ hc_cl).1
+    have hcl := close_row_closed iR iM eR eM _ _ hc_cl
     obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
     obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
     obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
@@ -1080,11 +1081,18 @@ theorem reset_cr (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceiv
   rw [← ok_inj h, hm]
   exact h4
 
-/-- **The text step keeps the marker** of a row outside SYN-RECEIVED. -/
-theorem arrive_text_cr (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+/-- A reset outside SYN-RECEIVED preserves the crossing marker. -/
+theorem reset_cr (x d : conn.Conn B E) (hne : x.incarnation.state ≠ .SynReceived)
+    (h : arrive.Conn.reset iR iM eR eM x = ok d) :
+    d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing :=
+  (reset_marker_closed iR iM eR eM x d hne h).1
+
+/-- The text step keeps the crossing marker and cannot enter SYN-RECEIVED
+from a row already outside it. -/
+theorem arrive_text_keeps (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hne : c.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
-    c'.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
+    Keeps c c' := by
   unfold arrive.Conn.arrive_text at h
   obtain ⟨⟨s, _⟩, hst, h⟩ := bind_ok_inv h
   have hs : s = c.incarnation.state := by
@@ -1131,8 +1139,17 @@ theorem arrive_text_cr (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice 
       · rw [← ok_inj hc3]; exact Keeps.of_kc rfl
   have k : Keeps c c3 := ((Keeps.of_kc h1).trans h2).trans h3
   split at h
-  · exact (reset_cr iR iM eR eM c3 c' (k.2 hne) h).trans k.1
-  · rw [← ok_inj h]; exact k.1
+  · obtain ⟨marker, closed⟩ := reset_marker_closed iR iM eR eM c3 c' (k.2 hne) h
+    exact ⟨marker.trans k.1, fun _ state => conn.State.noConfusion (closed.symm.trans state)⟩
+  · rw [← ok_inj h]
+    exact k
+
+/-- The text step keeps the crossing marker of a row outside SYN-RECEIVED. -/
+theorem arrive_text_cr (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hne : c.incarnation.state ≠ .SynReceived)
+    (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
+    c'.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
+  (arrive_text_keeps iR iM eR eM c c' seg bytes hne h).1
 
 end text
 
@@ -1281,5 +1298,6 @@ end TcpLayerTopHandshakeSynRecvKeepsAwaited
 
 #print axioms TcpLayerTopHandshakeSynRecvKeepsAwaited.arrive_ack_with_keeps
 #print axioms TcpLayerTopHandshakeSynRecvKeepsAwaited.arrive_text_cr
+#print axioms TcpLayerTopHandshakeSynRecvKeepsAwaited.arrive_text_keeps
 #print axioms TcpLayerTopHandshakeSynRecvKeepsAwaited.general_crossing
 #print axioms TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited
