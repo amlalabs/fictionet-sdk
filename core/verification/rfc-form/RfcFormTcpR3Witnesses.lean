@@ -564,7 +564,9 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
   · -- SynRequiresOpenOk
     intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl <;> trivial
+    rcases hp with rfl | rfl
+    · trivial
+    · intro _; rfl
   · -- UserTimeoutOk
     refine ⟨fun i _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
@@ -1948,13 +1950,14 @@ theorem m3_neg_fresh_syn_without_open_not_allowed {Secret : Type}
   have hlogc : entries c.log = [.received peerSynRx recvMore1] := by
     simp [Conn.log, hcar, hown, peerSynEv, entries]
   rw [hlogc, hfresh] at hsynReq
-  have hbad := hsynReq ([], .received peerSynRx recvMore1)
-    (by simp [prefixes, prefixesAux])
+  have hbad := (hsynReq ([], .received peerSynRx recvMore1)
+    (by simp [prefixes, prefixesAux])).1
     (phase_nil c.agreed)
     rfl
-  rcases hbad with hlist | ⟨hreop, _⟩
+  rcases hbad with hlist | ⟨hreop, _⟩ | hact
   · simp [listening, lastCall] at hlist
   · cases hreop
+  · simp [activeOpening, openedActively, lastCall] at hact
 
 /-- `M3` positive & contrast witness: passing `c.start.isReopened` distinguishes
 a `.reopened` incarnation (carrying the TIME-WAIT SYN) from a `.fresh` incarnation:
@@ -1976,8 +1979,7 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
       List.mem_singleton] at hp
     subst hp
-    intro _ _
-    exact Or.inr ⟨rfl, rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => rfl⟩
   · decide +kernel
   · intro pe hp
     simp only [Conn.log, peerSynEv, entries, List.append_nil, List.cons_append, List.nil_append,
@@ -1986,12 +1988,13 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
     · trivial
     · refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
   · intro h
-    have hbad := h ([], .received peerSynRx recvMore1)
-      (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])
+    have hbad := (h ([], .received peerSynRx recvMore1)
+      (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])).1
       (by decide +kernel) rfl
-    rcases hbad with h1 | ⟨h2, _⟩
+    rcases hbad with h1 | ⟨h2, _⟩ | h3
     · simp [listening, lastCall] at h1
     · cases h2
+    · simp [activeOpening, openedActively, lastCall] at h3
   · decide +kernel
   · intro h
     have hbad := h ([.received peerSynRx recvMore1], .user 20 (.send [1] false true))
@@ -2027,15 +2030,15 @@ theorem v21_resumed_reopened_pos_neg :
     simp only [Conn.log, peerSynEv, entries, prefixes, prefixesAux, List.append_nil,
       List.mem_singleton] at hp
     subst hp
-    intro _ _
-    exact Or.inr ⟨rfl, rfl⟩
+    exact ⟨fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩), fun _ _ _ => rfl⟩
   · intro h
-    have hbad := h ([], .received peerSynRx recvMore1)
-      (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])
+    have hbad := (h ([], .received peerSynRx recvMore1)
+      (by simp [Conn.log, peerSynEv, entries, prefixes, prefixesAux])).1
       (by decide +kernel) rfl
-    rcases hbad with h1 | ⟨h2, _⟩
+    rcases hbad with h1 | ⟨h2, _⟩ | h3
     · simp [listening, lastCall] at h1
     · cases h2
+    · simp [activeOpening, openedActively, lastCall] at h3
 
 #print axioms v21_resumed_reopened_pos_neg
 
