@@ -792,7 +792,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -928,6 +928,17 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     exact TcpLayerTopRowReads.synRecvLost_of_log old.syn_recv_lost (st.trans (sr' st).symm)
       (by rw [congestion]) (by rw [congestion]) sendNext iss smax
       (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st
+  · -- CLOSE in SYN-RECEIVED keeps the congestion state: the FIN-WAIT-1 row reads
+    -- `syn_recv_fresh` and `syn_recv_lost` of the SYN-RECEIVED row
+    intro st hu
+    rcases sync with h | h | h
+    · exact TcpLayerTopRowReads.fw1SynCong_of_synRecv old.syn_recv_fresh old.syn_recv_lost h
+        congestion (by rw [agreedRow]) (by rw [sendCold]) sendNext iss
+        (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st hu
+    · exact absurd (show row.send.una = row.send.iss by rw [← una, ← iss]; exact hu) (estUna h)
+    · exfalso
+      rw [state, h] at st
+      simp [TcpLayerTopCloseSpec.finQueuedState] at st
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log

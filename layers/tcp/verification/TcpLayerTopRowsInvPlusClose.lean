@@ -914,6 +914,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       synack_head := synackHead_of_tw htw
       shift_off := hshift old.shift_off
       closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
+      fw1_syn_cong := fw1SynCong_of_not_fw1 (by rw [htw]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw htw
       seat_reads := seatReads_of_tw htw
       syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv

@@ -3437,6 +3437,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
         exact TcpLayerTopRowSynUnacked.head_single_received _ _)
       shift_off := fun _ _ off => hshiftOff off
       closing_no_text := closingNoText_of_not_closing (by change row'.state ≠ .Closing; rw [hst]; exact conn.State.noConfusion)
+      fw1_syn_cong := fw1SynCong_of_not_fw1 (by change row'.state ≠ .FinWait1; rw [hst]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_max (by change row'.send.max = row'.send.iss; rw [hmax, hiss])
       seat_reads := seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
         (by change row'.retrans.first_handoff = .None; exact hhandoff)
@@ -3860,6 +3861,8 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
     (fun _ => TcpLayerTopRowReads.synRecvLost_of_not_synRecv (by
       change row.state ≠ .SynReceived; rw [hss]; exact conn.State.noConfusion))
+    (fun _ => TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+      change row.state ≠ .FinWait1; rw [hss]; exact conn.State.noConfusion))
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

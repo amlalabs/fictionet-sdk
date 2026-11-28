@@ -1660,7 +1660,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          seat_reads := h.2.1.seat_reads
          syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
+         syn_recv_lost := h.2.1.syn_recv_lost
+         fw1_syn_cong := h.2.1.fw1_syn_cong },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1696,7 +1697,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          seat_reads := h.2.1.seat_reads
          syn_recv_fresh := h.2.1.syn_recv_fresh
          rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
+         syn_recv_lost := h.2.1.syn_recv_lost
+         fw1_syn_cong := h.2.1.fw1_syn_cong },
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 

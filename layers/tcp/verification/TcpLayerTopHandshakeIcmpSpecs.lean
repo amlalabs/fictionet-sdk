@@ -894,22 +894,34 @@ private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok resu
   · rw [ite_eq_right branch]
     exact (TcpLayerScoreboard.ok_inj run).symm
 
-/-- The pre-data path reduction also caps the initial congestion window. -/
+/-- The pre-data path reduction also caps the initial congestion window: in
+SYN-RECEIVED and at SND.UNA = ISS (no data sent before our SYN is acknowledged,
+`icmp.rs` `path_mtu`, RFC 5681 section 3.1). -/
 def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
-  (row.state = .SynReceived ∧ mss < row.congestion.mss →
+  ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss →
     (row.congestion.cwnd.val ≤ row.congestion.mss.val →
       cwnd.val = min row.congestion.cwnd.val mss.val) ∧
     (row.congestion.mss.val < row.congestion.cwnd.val →
       cwnd.val = min row.congestion.cwnd.val (initialWindow mss.val))) ∧
-  (¬ (row.state = .SynReceived ∧ mss < row.congestion.mss) →
+  (¬ ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss) →
     cwnd = row.congestion.cwnd)
 
+/-- The path reduction never raises the window. -/
+theorem PathMtuWindow.cwnd_le {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
+    (w : PathMtuWindow row mss cwnd) : cwnd.val ≤ row.congestion.cwnd.val := by
+  by_cases hc : (row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss
+  · have w1 := w.1 hc
+    by_cases hle : row.congestion.cwnd.val ≤ row.congestion.mss.val
+    · rw [w1.1 hle]; exact Nat.min_le_left _ _
+    · rw [w1.2 (Nat.lt_of_not_le hle)]; exact Nat.min_le_left _ _
+  · rw [w.2 hc]; exact Nat.le_refl _
+
 /-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
-row: the window stays within the initial window of the new SMSS, and at one
+row, or of a row at SND.UNA = ISS: the window stays within the initial window of the new SMSS, and at one
 SMSS when it was (`lowered_before_data`). -/
 theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
     (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
-    (hsr : row.state = .SynReceived)
+    (hsr : row.state = .SynReceived ∨ row.send.una = row.send.iss)
     (hiw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val) :
     cwnd.val ≤ initialWindow mss.val ∧
       (row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ mss.val) := by

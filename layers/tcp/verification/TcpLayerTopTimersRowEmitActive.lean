@@ -5017,6 +5017,15 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         row'.congestion.cwnd = row.congestion.cwnd)
+    -- a FIN-WAIT-1 row whose SYN is unacknowledged sends with its congestion state kept, a
+    -- SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by sending no SYN
+    (hfw1_keep : row'.state = .FinWait1 → row'.send.una = row'.send.iss →
+      row.state = .FinWait1 ∧ row.send.una = row.send.iss ∧
+        row'.congestion = row.congestion ∧
+        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
+        tx.seg.isInitialSyn = false ∧
+        (tx.seg.isSyn = true → row.send.next = row.send.iss) ∧
+        (row'.send.next = row'.send.iss → row.send.next = row.send.iss ∧ tx.seg.isSyn = false))
     (hrto : TcpLayerTopRowReads.RtoArmed row')
     -- the segment's SYN bit is the plan's (`outgoing_wire_facts`)
     (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
@@ -5260,7 +5269,35 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
             exact old.1 ha
           · rw [hcw, hmss]
             rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs, hours, hnext, hiss] at hl
-            exact old.2 hl }
+            exact old.2 hl
+      fw1_syn_cong := fun hfw hu => by
+        -- RFC 5681 section 3.1: as `syn_recv_lost`, a second SYN,ACK goes only at SND.NXT = ISS
+        obtain ⟨hfw0, hu0, hcg, hpl, hnis, hsyn, hnext⟩ := hfw1_keep hfw hu
+        obtain ⟨h0, hl0⟩ := hrr0.fw1_syn_cong hfw0 hu0
+        refine ⟨⟨?_, ?_, ?_, ?_⟩, fun hl => ?_⟩
+        · rw [hcg]
+          change row.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
+          rw [hcore.agreed_eq]
+          exact h0.mss_eq
+        · rw [hcg]; exact h0.not_fast
+        · rw [hpl]; exact h0.prev_loss_zero
+        · rw [hcg]; exact h0.iw_cap
+        · rw [hcg]
+          rw [hproto2] at hl
+          rcases hl with hl | ⟨hn, hsa⟩
+          · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+            · exact hl0 (Or.inl h)
+            · cases hs : tx.seg.isSyn with
+              | true => exact hl0 (Or.inr ⟨hsyn hs, h⟩)
+              | false =>
+                rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs] at hl
+                exact hl0 (Or.inl hl)
+          · obtain ⟨hn0, hs⟩ := hnext hn
+            have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
+              rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
+              simp [hs]
+            rw [hours] at hsa
+            exact hl0 (Or.inr ⟨hn0, hsa⟩) }
 
 end OwedCongSendRulesAndRowReads
 

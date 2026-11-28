@@ -562,6 +562,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by rw [hstate]; exact hco.ne_synReceived)
       syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_kept old.2.1.fw1_syn_cong hstate hcong
+        (congrArg (·.send_mss) hag) (congrArg (·.prev_loss_end) hsc) (congrArg (·.una) hsend)
+        (congrArg (·.iss) hsend) (congrArg (·.next) hsend) (by rw [hproto]) (by rw [hproto])
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend]; exact huna) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
@@ -770,7 +773,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, hack_s, _, _, hrow1,
     hkarn_false, hdeadline, _, _, huna_since, _, _, _, _, _, _, _,
-    hecn, hcong, _, fields, _, _, keptParts⟩ :=
+    hecn, hcong, hlossWin, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -907,6 +910,15 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstate]; exact hco.ne_synReceived)
         syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
+        -- RFC 6298 section 5.5, RFC 5681 section 3.1: the RTO at SND.UNA = ISS sets one SMSS
+        fw1_syn_cong := fun hfw hu => by
+          have hu0 : row.send.una = row.send.iss := by rw [← huna, ← hiss]; exact hu
+          obtain ⟨h0, -⟩ := old.2.1.fw1_syn_cong (hstate.symm.trans hfw) hu0
+          have hle := TcpLayerTopTimersTickRtoShape.CongestionBackoff.cwnd_le_mss hcong hu0
+          exact ⟨⟨hcong.1.trans (h0.mss_eq.trans (congrArg (·.send_mss) hag).symm),
+            TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong,
+            (hlossWin.2.2 h0.not_fast).2.trans h0.prev_loss_zero,
+            Nat.le_trans hle (TcpLayerTopRowReads.le_initialWindow _)⟩, fun _ => hle⟩
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
