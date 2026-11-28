@@ -81,9 +81,11 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
           · exact Or.inl hact
           · split at hact
             · rename_i hs
-              refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
-              unfold Segment.isSyn
-              exact hs
+              rcases hact with hact | ⟨-, hact⟩
+              · refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
+                unfold Segment.isSyn
+                exact hs
+              · exact Or.inr (Or.inl hact)
             · exact Or.inl hact
       · rw [hph] at hact
         dsimp only at hact
