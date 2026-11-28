@@ -1686,7 +1686,6 @@ theorem tcp_meets_rfc_plus_minimal_leaves
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
           after l' h (effNow s now) (.Upward (.Transport proto dg)))
     (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoResidual` reduced to `DataQuietGoLeafResidual`!)
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1844,7 +1843,7 @@ theorem tcp_meets_rfc_plus_minimal_leaves
     arrive_phase_one_records_joined plusRecords hprepTotal rowReads htickSound synSentFirstNoFast
       synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
-      generalKeepsAwaited crossingInputs synRecvGoInputs
+      generalKeepsAwaited synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
