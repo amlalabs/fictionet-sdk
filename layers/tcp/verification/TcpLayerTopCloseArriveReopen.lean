@@ -2000,9 +2000,13 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (hcan_all : ∀ decoded seg, ReopenInput mem s b i decoded seg →
       canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) :
-    TimeWaitTaken mem laws config key s l h now b := by
+    TimeWaitTakenRecords mem laws config key s cs l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -2030,7 +2034,6 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
   -- Unpack `TcpTopRel`
   have hClk := hrel.clock_inv
   have hQ := hrel.host_queue
-  obtain ⟨cs, hR, hRows, hNb, hDue⟩ := hrel.witness
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, connected⟩ := hwf0
@@ -3205,7 +3208,15 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inl hlt_t)
         · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
   -- Assemble `ArriveObl` (`.below` left disjunct!)
-  refine ⟨s', es, harr, hrel', ?_, honTime⟩
+  refine ⟨s', es, harr, hrel', ⟨cs', hR', hRows', hNb', hDue', fun hold =>
+    TcpLayerTopRowsInvPlusClose.recordsInv_tw_reopen hold hcnt_f hget_fne hslot hget_fi hcs_eq
+      hcs'_nm hcs'_ne htw huna_max (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
+      htp02.last_send htp02 hrf
+      (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_first_handoff _ _ _ _ (bufLaw laws)
+        _ _ _ _ _ _ hreop_ok)
+      (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _ (bufLaw laws)
+        _ _ _ _ _ _ hreop_ok)
+      rfl rfl⟩, ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,
@@ -3231,8 +3242,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     (hcan_all : ∀ decoded seg, ReopenInput mem s b i decoded seg →
       canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) :
     ArriveObl mem laws config key s l h now b :=
-  (arrive_phase3_reopen_taken mem laws config key now b hrel htarg htw hnot_tw
-    hnot_ut retransmitUnarmed offerRead hcan_all).toArriveObl
+  by
+    obtain ⟨cs, hR, hRows, hNb, hDue⟩ := hrel.witness
+    exact (arrive_phase3_reopen_taken mem laws config key now b hrel htarg htw hnot_tw
+      hnot_ut retransmitUnarmed offerRead hR hRows hNb hDue hcan_all).toTaken.toArriveObl
 
 /-- Select the live TIME-WAIT arm from the decoded reopen guard, SYN freshness
 and effective send room. -/
