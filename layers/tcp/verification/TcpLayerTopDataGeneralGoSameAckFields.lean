@@ -2447,12 +2447,14 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
       hnoKept hfin hverd hbytes hak rfl hverd (quietReaction_quiet c c' _ _)
   have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := by
     subst hx
-    exact (same_ack_ecn_row
-      (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-      (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak).2.2.2.2.2.2.2.2.2.1
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, retained, -⟩ :=
+      same_ack_ecn_row
+        (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
+        (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+        timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
+        hnoKept hfin hverd hbytes hak
+    exact retained
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
@@ -2741,12 +2743,14 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       hnoKept hfin hverd hbytes hak rfl hverd (lossSuffix_quiet c c' _ _)
   have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := by
     subst hx
-    exact (same_ack_ecn_row
-      (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-      (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak).2.2.2.2.2.2.2.2.2.1
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, retained, -⟩ :=
+      same_ack_ecn_row
+        (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
+        (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+        timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
+        hnoKept hfin hverd hbytes hak
+    exact retained
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb

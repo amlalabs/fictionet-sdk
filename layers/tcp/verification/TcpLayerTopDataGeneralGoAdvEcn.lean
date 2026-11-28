@@ -595,12 +595,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       self1.incarnation.ecn.reduced_until.val ≤ self1.incarnation.send.una.val ∧
       self1.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd self1.incarnation.send).val := by
     intro hc
-    have hg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨
-        (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := hc.2
     have q1 : self1.incarnation.ecn = c.incarnation.ecn := e1ecn
     have q2 : self1.incarnation.send.una = c.incarnation.send.una := e1una
     rw [q1, q2, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
-    omega
+    exact ⟨Nat.le_of_not_gt (fun below => hc.2 (Or.inl below)),
+      Nat.lt_of_not_ge (fun covered => hc.2 (Or.inr covered))⟩
   have hguard1 : ¬ eceCut c seg → eceBlock c seg = true →
       (self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
         (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val) := by
