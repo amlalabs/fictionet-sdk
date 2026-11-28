@@ -2692,6 +2692,8 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         rw [hframe.reports]; exact hold.live_no_close_report (by rw [← hframe.state]; exact hlive)
       est_fin_none := fun hest => by
         rw [hframe.send]; exact hold.est_fin_none (by rw [← hframe.state]; exact hest)
+      est_recv_fin := fun hest => by
+        rw [hframe.recv]; exact hold.est_recv_fin (by rw [← hframe.state]; exact hest)
       rx_shift_eq := by rw [hframe.recv_buffer]; exact hold.rx_shift_eq
       retrans_limits_wf := by rw [hframe.retrans]; exact hold.retrans_limits_wf
       syn_una_iss_sync := fun hft => by

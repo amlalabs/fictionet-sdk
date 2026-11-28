@@ -2843,6 +2843,10 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.est_fin_none at_ row hslot
         · exact hrows.est_fin_none j rj hsj
+      est_recv_fin := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact hrows.est_recv_fin at_ row hslot
+        · exact hrows.est_recv_fin j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot

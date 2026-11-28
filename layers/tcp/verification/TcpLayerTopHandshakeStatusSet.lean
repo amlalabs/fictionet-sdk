@@ -2738,6 +2738,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.state, hpres.send]; exact hrows.est_fin_none i row hslot
           · exact hrows.est_fin_none j rj hsj
+        est_recv_fin := fun j rj hsj => by
+          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin i row hslot
+          · exact hrows.est_recv_fin j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq i row hslot
@@ -3645,6 +3649,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
             · exact hrows.est_fin_none j rj hsj
+          est_recv_fin := fun j rj hsj => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin nm.row row hslot
+            · exact hrows.est_recv_fin j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq nm.row row hslot
