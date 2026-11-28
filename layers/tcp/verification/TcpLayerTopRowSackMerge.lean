@@ -24,6 +24,8 @@ Pure facts the SACK history clause of `RowSackCong` and its `IsLost` reading
   reached, and a block in the SACK history implies it.
 -/
 
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpProtoSpec.SackRecovery (Board Apart)
 
@@ -34,7 +36,7 @@ namespace TcpLayerTopRowSackMerge
 /-! ## Interval cover -/
 
 /-- Some interval of `l` holds the point `p`. -/
-def ivCover (l : List (Nat × Nat)) (p : Nat) : Prop :=
+abbrev ivCover (l : List (Nat × Nat)) (p : Nat) : Prop :=
   ∃ q ∈ l, q.1 ≤ p ∧ p < q.2
 
 theorem ivCover_nil (p : Nat) : ¬ ivCover [] p := by
@@ -369,6 +371,238 @@ theorem sackAgreed_of_mem_history {Message : Type} (a : Agreed) :
       · exact old hb
     | _ => exact old hb
 
+/-! ## `IsLost` from the native edge against the SACK history
+
+The native loss edge (`lost_edge_suffix`) above SND.UNA names a suffix of
+the board whose runs all start above SND.UNA, with three runs starting at or
+past the dropped marker, or more than two segments of octets. Read against a
+SACK history in which
+
+* every block ends in `(SND.UNA, SND.MAX]` (`hright`),
+* every octet of a run starting above SND.UNA lies in a block whose left edge
+  is at or past the run's start (`habove`), and
+* every block starting above SND.UNA is held on the board octet by octet, or
+  ends at or below the dropped marker (`hhist`),
+
+the spec's `IsLost (SND.UNA)` holds (RFC 6675 section 4): the three runs'
+starts lie in three different merged intervals (the octet after each run is
+in no block), and the suffix's octets are among the merged intervals' octets. -/
+
+theorem lost_of_history {U M Dr mss : Nat} {b : Board} {H : List SackBlock}
+    (hUM : U ≤ M) (hspan : M - U < 2147483648) (hap : Apart b)
+    (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)
+    (habove : ∀ r ∈ b, U < r.1 → ∀ p, r.1 ≤ p → p < r.2 →
+      ∃ blk ∈ H, r.1 ≤ U + seqOff U blk.left ∧ U + seqOff U blk.left ≤ p ∧
+        p < U + seqOff U blk.right)
+    (hhist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ r ∈ b, r.1 ≤ p ∧ p < r.2) ∨ U + seqOff U blk.right ≤ Dr)
+    (hmss : 0 < mss) {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
+    (hev : 3 ≤ ((b.drop k).filter (fun r => decide (Dr ≤ r.1))).length ∨
+      2 * mss < ((b.drop k).map fun r => r.2 - r.1).sum)
+    (blocks : List (Nat × Nat))
+    (hblocks : blocks = H.filterMap fun blk =>
+      if lt32 (UInt32.ofNat U) blk.left && lt32 blk.left blk.right &&
+          le32 blk.right (UInt32.ofNat M) then
+        some ((blk.left - UInt32.ofNat U).toNat, (blk.right - UInt32.ofNat U).toNat)
+      else none) :
+    (decide (3 ≤ (mergeSackIntervals blocks).length) ||
+      (decide (0 < mss) &&
+        decide (2 * mss < ((mergeSackIntervals blocks).map fun iv => iv.2 - iv.1).sum))) =
+      true := by
+  obtain ⟨hw, hpw⟩ := (TcpLayerScoreboard.apart_iff b).1 hap
+  -- every interval of `blocks` is a block of the history above SND.UNA
+  have hiv : ∀ iv ∈ blocks, ∃ blk ∈ H, 0 < seqOff U blk.left ∧
+      seqOff U blk.left < seqOff U blk.right ∧ iv = (seqOff U blk.left, seqOff U blk.right) := by
+    intro iv hiv
+    rw [hblocks] at hiv
+    obtain ⟨blk, hblk, hsome0⟩ := List.mem_filterMap.mp hiv
+    have hsome : (if lt32 (UInt32.ofNat U) blk.left && lt32 blk.left blk.right &&
+          le32 blk.right (UInt32.ofNat M) then
+        some ((blk.left - UInt32.ofNat U).toNat, (blk.right - UInt32.ofNat U).toNat)
+      else none) = some iv := hsome0
+    split at hsome
+    · rename_i hf
+      obtain ⟨h0, h1⟩ := (sackLost_filter_iff hUM hspan blk (hright blk hblk)).mp hf
+      exact ⟨blk, hblk, h0, h1, (Option.some.inj hsome).symm⟩
+    · cases hsome
+  have hmk : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
+      (seqOff U blk.left, seqOff U blk.right) ∈ blocks := by
+    intro blk hblk h0 h1
+    rw [hblocks]
+    refine List.mem_filterMap.mpr ⟨blk, hblk, ?_⟩
+    have hf := (sackLost_filter_iff hUM hspan blk (hright blk hblk)).mpr ⟨h0, h1⟩
+    show (if lt32 (UInt32.ofNat U) blk.left && lt32 blk.left blk.right &&
+          le32 blk.right (UInt32.ofNat M) then
+        some ((blk.left - UInt32.ofNat U).toNat, (blk.right - UInt32.ofNat U).toNat)
+      else none) = some (seqOff U blk.left, seqOff U blk.right)
+    exact if_pos hf
+  -- an octet of a run above SND.UNA is in a merged interval
+  have cov : ∀ r ∈ b, U < r.1 → ∀ x, r.1 ≤ x → x < r.2 →
+      ivCover (mergeSackIntervals blocks) (x - U) := by
+    intro r hr hU x h1 h2
+    obtain ⟨blk, hblk, l1, l2, l3⟩ := habove r hr hU x h1 h2
+    refine (mergeSackIntervals_cover blocks (x - U)).mpr
+      ⟨_, hmk blk hblk (by omega) (by omega), ?_, ?_⟩
+    · show seqOff U blk.left ≤ x - U
+      omega
+    · show x - U < seqOff U blk.right
+      omega
+  -- an octet above SND.UNA and the dropped marker, on no run, is in no merged interval
+  have gap : ∀ x, U < x → Dr ≤ x → ¬ (∃ s ∈ b, s.1 ≤ x ∧ x < s.2) →
+      ¬ ivCover (mergeSackIntervals blocks) (x - U) := by
+    intro x hx hd hns hc
+    obtain ⟨iv, hivm, i1, i2⟩ := (mergeSackIntervals_cover blocks (x - U)).mp hc
+    obtain ⟨blk, hblk, h0, h1, rfl⟩ := hiv iv hivm
+    dsimp only at i1 i2
+    rcases hhist blk hblk h0 h1 with hon | hdr
+    · exact hns (hon x (by omega) (by omega))
+    · omega
+  -- the suffix the edge names: every run of it starts above SND.UNA
+  have hdrop : b.drop k = b[k] :: b.drop (k + 1) := List.drop_eq_getElem_cons hk
+  have hDpw : (b.drop k).Pairwise (fun r q => r.2 < q.1) := hpw.sublist (List.drop_sublist k b)
+  have hDsub : ∀ r ∈ b.drop k, r ∈ b := fun r hr => (List.drop_sublist k b).subset hr
+  have hDabove : ∀ r ∈ b.drop k, U < r.1 := by
+    intro r hr
+    have hDpw' := hDpw
+    rw [hdrop] at hr hDpw'
+    rcases List.mem_cons.mp hr with h | hr'
+    · rw [h]; exact hUk
+    · have h1 := (List.pairwise_cons.mp hDpw').1 r hr'
+      have h2 := hw b[k] (List.getElem_mem hk)
+      omega
+  rw [Bool.or_eq_true]
+  rcases hev with hruns | hbytes
+  · -- three runs at or past the dropped marker: three merged intervals
+    left
+    obtain ⟨K, hK⟩ : ∃ K, K = (b.drop k).filter (fun r => decide (Dr ≤ r.1)) := ⟨_, rfl⟩
+    rw [← hK] at hruns
+    have hKsub : K.Sublist (b.drop k) := by rw [hK]; exact List.filter_sublist
+    have hKpw : K.Pairwise (fun r q => r.2 < q.1) := hDpw.sublist hKsub
+    have hKmem : ∀ r ∈ K, r ∈ b ∧ U < r.1 ∧ Dr ≤ r.1 ∧ r.1 < r.2 := by
+      intro r hr
+      have hrD := hKsub.subset hr
+      rw [hK] at hr
+      exact ⟨hDsub r hrD, hDabove r hrD, of_decide_eq_true (List.mem_filter.mp hr).2,
+        hw r (hDsub r hrD)⟩
+    have h0 : 0 < K.length := by omega
+    have h1 : 1 < K.length := by omega
+    have h2 : 2 < K.length := by omega
+    obtain ⟨inb0, ab0, dr0, w0⟩ := hKmem (K[0]'h0) (List.getElem_mem h0)
+    obtain ⟨inb1, ab1, dr1, w1⟩ := hKmem (K[1]'h1) (List.getElem_mem h1)
+    obtain ⟨inb2, ab2, dr2, w2⟩ := hKmem (K[2]'h2) (List.getElem_mem h2)
+    have p01 : (K[0]'h0).2 < (K[1]'h1).1 :=
+      List.pairwise_iff_getElem.1 hKpw 0 1 h0 h1 (by omega)
+    have p12 : (K[1]'h1).2 < (K[2]'h2).1 :=
+      List.pairwise_iff_getElem.1 hKpw 1 2 h1 h2 (by omega)
+    obtain ⟨M0, hM0, a0, b0⟩ := cov _ inb0 ab0 (K[0]'h0).1 (Nat.le_refl _) w0
+    obtain ⟨M1, hM1, a1, b1⟩ := cov _ inb1 ab1 (K[1]'h1).1 (Nat.le_refl _) w1
+    obtain ⟨M2, hM2, a2, b2⟩ := cov _ inb2 ab2 (K[2]'h2).1 (Nat.le_refl _) w2
+    have g0 := gap (K[0]'h0).2 (by omega) (by omega) (apart_end_not_sacked hap inb0)
+    have g1 := gap (K[1]'h1).2 (by omega) (by omega) (apart_end_not_sacked hap inb1)
+    have d01 : M0 ≠ M1 := by
+      intro h
+      exact g0 ⟨M0, hM0, by omega, by rw [h]; omega⟩
+    have d02 : M0 ≠ M2 := by
+      intro h
+      exact g0 ⟨M0, hM0, by omega, by rw [h]; omega⟩
+    have d12 : M1 ≠ M2 := by
+      intro h
+      exact g1 ⟨M1, hM1, by omega, by rw [h]; omega⟩
+    exact decide_eq_true (three_le_length_of_mem hM0 hM1 hM2 d01 d02 d12)
+  · -- more than two segments of octets: the merged intervals hold at least as many
+    right
+    obtain ⟨P, hP⟩ : ∃ P, P = (points (b.drop k)).map (· - U) := ⟨_, rfl⟩
+    have hPnd : P.Nodup := by
+      rw [hP]
+      refine List.Nodup.map_on ?_ (points_nodup _ (hDpw.imp (fun h => Nat.le_of_lt h)))
+      intro x hx y hy hxy
+      have hxy' : x - U = y - U := hxy
+      obtain ⟨r, hr, hr1, -⟩ := mem_points.mp hx
+      obtain ⟨s, hs, hs1, -⟩ := mem_points.mp hy
+      have := hDabove r hr
+      have := hDabove s hs
+      omega
+    have hPlen : P.length = ((b.drop k).map fun r => r.2 - r.1).sum := by
+      rw [hP, List.length_map, points_length]
+    have hPcov : ∀ p ∈ P, ivCover (mergeSackIntervals blocks) p := by
+      intro p hp
+      rw [hP] at hp
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+      obtain ⟨r, hr, hx1, hx2⟩ := mem_points.mp hx
+      exact cov r (hDsub r hr) (hDabove r hr) x hx1 hx2
+    have hle := nodup_cover_length_le (mergeSackIntervals blocks) P hPnd hPcov
+    rw [Bool.and_eq_true]
+    exact ⟨decide_eq_true hmss, decide_eq_true (by omega)⟩
+
+/-- `sackIsLost` (RFC 6675 section 4, `IsLost (SND.UNA)`) from
+`lost_of_history`, on a log whose SND.UNA is outstanding, whose SND.NXT is
+`M`, and whose congestion record names the SMSS. -/
+theorem sackIsLost_of_history {Message : Type} (a : Agreed) (tr : List (Entry Message))
+    {U M Dr : Nat} {pc : CongestionVars} {b : Board}
+    (hol : outstanding (sndState a (proj tr)) (UInt32.ofNat U) = true)
+    (hnxt : (sndState a (proj tr)).nxt = UInt32.ofNat M)
+    (hcong : congestionNow tr = some pc)
+    (hUM : U ≤ M) (hspan : M - U < 2147483648) (hap : Apart b)
+    (hright : ∀ blk ∈ sackedBlocksSinceRto a tr,
+      0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)
+    (habove : ∀ r ∈ b, U < r.1 → ∀ p, r.1 ≤ p → p < r.2 →
+      ∃ blk ∈ sackedBlocksSinceRto a tr, r.1 ≤ U + seqOff U blk.left ∧
+        U + seqOff U blk.left ≤ p ∧ p < U + seqOff U blk.right)
+    (hhist : ∀ blk ∈ sackedBlocksSinceRto a tr, 0 < seqOff U blk.left →
+      seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ r ∈ b, r.1 ≤ p ∧ p < r.2) ∨ U + seqOff U blk.right ≤ Dr)
+    (hmss : 0 < pc.smss) {k : Nat} (hk : k < b.length) (hUk : U < (b[k]'hk).1)
+    (hev : 3 ≤ ((b.drop k).filter (fun r => decide (Dr ≤ r.1))).length ∨
+      2 * pc.smss < ((b.drop k).map fun r => r.2 - r.1).sum) :
+    sackIsLost a tr (UInt32.ofNat U) = true := by
+  unfold sackIsLost
+  simp only [hol, hnxt, hcong, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  exact lost_of_history hUM hspan hap hright habove hhist hmss hk hUk hev _ rfl
+
+/-- **The native edge against the SACK history.** A native loss edge above
+`U` on a scoreboard in order within `[U, M]`, read with the SMSS of the
+log's congestion record, against a SACK history with the three properties of
+`lost_of_history`: SACK is agreed on the log and `IsLost (U)` holds there. -/
+theorem sack_lost_of_edge {Message : Type} {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) {mss edge : U64}
+    (hedge : assemble.Runs.lost_edge eR eM r mss = ok edge)
+    (a : Agreed) (tr : List (Entry Message)) {U M : Nat} {pc : CongestionVars}
+    (hlt : U < edge.val)
+    (hinv : TcpLayerSackInv.RunsInv lw r U M)
+    (hol : outstanding (sndState a (proj tr)) (UInt32.ofNat U) = true)
+    (hnxt : (sndState a (proj tr)).nxt = UInt32.ofNat M)
+    (hcong : congestionNow tr = some pc) (hsmss : pc.smss = mss.val)
+    (hUM : U ≤ M) (hspan : M - U < 2147483648)
+    (hright : ∀ blk ∈ sackedBlocksSinceRto a tr,
+      0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)
+    (habove : ∀ q ∈ TcpLayerSackInv.boardOf (lw.view r.rows) r.len, U < q.1 →
+      ∀ p, q.1 ≤ p → p < q.2 →
+      ∃ blk ∈ sackedBlocksSinceRto a tr, q.1 ≤ U + seqOff U blk.left ∧
+        U + seqOff U blk.left ≤ p ∧ p < U + seqOff U blk.right)
+    (hhist : ∀ blk ∈ sackedBlocksSinceRto a tr, 0 < seqOff U blk.left →
+      seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ q ∈ TcpLayerSackInv.boardOf (lw.view r.rows) r.len, q.1 ≤ p ∧ p < q.2) ∨
+        U + seqOff U blk.right ≤ r.dropped.val)
+    (hmss : 0 < mss.val) :
+    sackAgreed (proj tr) = true ∧ sackIsLost a tr (UInt32.ofNat U) = true := by
+  rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lw r mss] at hedge
+  obtain ⟨k, hk, he, hev⟩ :=
+    TcpLayerScoreboard.lost_edge_suffix (lw.view r.rows) r.len mss r.dropped edge hedge
+      (by omega)
+  have hap := hinv.apart
+  have hUk : U < ((TcpLayerSackInv.boardOf (lw.view r.rows) r.len)[k]'hk).1 := by
+    have : ((TcpLayerSackInv.boardOf (lw.view r.rows) r.len)[k]'hk).1 = edge.val := he.symm
+    omega
+  have hwk := ((TcpLayerScoreboard.apart_iff _).1 hap).1 _ (List.getElem_mem hk)
+  obtain ⟨blk, hblk, -⟩ := habove _ (List.getElem_mem hk) hUk _ (Nat.le_refl _) hwk
+  refine ⟨sackAgreed_of_mem_history a tr blk hblk, ?_⟩
+  exact sackIsLost_of_history a tr hol hnxt hcong hUM hspan hap hright habove hhist
+    (by rw [hsmss]; exact hmss) hk hUk (by rw [hsmss]; exact hev)
+
 end TcpLayerTopRowSackMerge
 
 #print axioms TcpLayerTopRowSackMerge.mergeSackIntervals_cover
@@ -379,3 +613,6 @@ end TcpLayerTopRowSackMerge
 #print axioms TcpLayerTopRowSackMerge.seqOff_rebase
 #print axioms TcpLayerTopRowSackMerge.sackLost_filter_iff
 #print axioms TcpLayerTopRowSackMerge.sackAgreed_of_mem_history
+#print axioms TcpLayerTopRowSackMerge.lost_of_history
+#print axioms TcpLayerTopRowSackMerge.sackIsLost_of_history
+#print axioms TcpLayerTopRowSackMerge.sack_lost_of_edge
