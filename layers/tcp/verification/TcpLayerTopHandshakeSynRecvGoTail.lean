@@ -514,6 +514,7 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       TailFrame c5 c6 ∧
+      (s.header.flags.fin = false → c6.state = c5.state) ∧
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
        (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
@@ -523,15 +524,16 @@ theorem open_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         hverd hrfin hnoKept hbytes hgo hrun h2st h2recv hcms2
     have post := a12 hf
     dsimp only [ArriveTextOpenPost] at post
+    have hstate := congrArg (fun row : conn.Conn B E => row.state) post.1
     exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1, a13⟩
+      TcpLayerTopCloseArriveFinTake.textFrame_tail post.1, fun _ => hstate, a13⟩
   · obtain ⟨hreply, c3, c4, c5, c0, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, -, a11, -, post0,
       -, hcase, a13⟩ :=
       open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
         hf hverd hrfin hnoKept hbytes hgo hrun h2st h2recv (hcms2 hf)
     dsimp only [ArriveTextOpenPost] at post0
     have t0 : TailFrame c5 c0 := TcpLayerTopCloseArriveFinTake.textFrame_tail post0.1
-    refine ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, ?_, a13⟩
+    refine ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, ?_, (fun h => by cases h), a13⟩
     rcases hcase with ⟨x, hx, -, hxlt, -, -, hxs, -, -, hxT⟩ | ⟨-, -, rfl⟩ |
       ⟨-, -, ao, ⟨rfl, -⟩ | ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩⟩⟩
     · have hxst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .FinWait2 := by
