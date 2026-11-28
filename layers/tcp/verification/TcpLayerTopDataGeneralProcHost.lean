@@ -86,11 +86,12 @@ theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
 private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {n : Nat} (hclose : row'.reports.close = row.reports.close)
     (hicmp : row'.reports.icmp = row.reports.icmp) (hr1 : row'.reports.r1 = row.reports.r1)
+    (habandoned : row'.reports.abandoned = row.reports.abandoned)
     (hu : row'.reports.urgent = true) (hn : row'.reports.urgent_remaining.val = n) (r : Report) :
     r ∈ rowPendingReports row' ↔
       r = .urgent n ∨ (r ∈ rowPendingReports row ∧ ∀ k, r ≠ .urgent k) := by
   unfold rowPendingReports
-  rw [hclose, hicmp, hr1, hu, hn]
+  rw [hclose, hicmp, hr1, habandoned, hu, hn]
   by_cases hur : ∃ k, r = .urgent k
   · obtain ⟨k, rfl⟩ := hur
     cases hcl : row.reports.close <;> cases hi : row.reports.icmp.active <;>
@@ -225,6 +226,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     (hurgent_row : ∀ n, urg = some n →
       row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
       row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
+      row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hok : ProcRowOk mem laws config key s'
@@ -408,8 +410,8 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
               exact ⟨at_, row, hslot, hrec_id'.symm.trans hrid, by rwa [hrow_reports] at hrp⟩
             · exact ⟨i, r0, hsi0, hrid, hrp⟩
       | some n =>
-        obtain ⟨hrow_pending, hclose, hicmp, hr1, hu, hn⟩ := hurgent_row n rfl
-        have hrow_reports := row_pending_urgent_membership hclose hicmp hr1 hu hn
+        obtain ⟨hrow_pending, hclose, hicmp, hr1, habandoned, hu, hn⟩ := hurgent_row n rfl
+        have hrow_reports := row_pending_urgent_membership hclose hicmp hr1 habandoned hu hn
         obtain ⟨hnd, hmem⟩ := matched_reports_after_urgent hslot hslot_at' rfl hrec_id'
           hother_id_ne hslot_fwd hslot_rel hnodup_prs hprs_iff hrow_reports
         refine ⟨upsertReport prs nm (.urgent n), ?_, hnd, fun i r0 hsi => ?_, hmem⟩
@@ -928,6 +930,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     (hurgent_row : ∀ n, urg = some n →
       row'.reports.pending = true ∧ row'.reports.close = row.reports.close ∧
       row'.reports.icmp = row.reports.icmp ∧ row'.reports.r1 = row.reports.r1 ∧
+      row'.reports.abandoned = row.reports.abandoned ∧
       row'.reports.urgent = true ∧ row'.reports.urgent_remaining.val = n)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     (hok : ProcRowOk mem laws config key s'

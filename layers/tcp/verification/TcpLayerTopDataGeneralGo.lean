@@ -110,6 +110,7 @@ def UrgentSet {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (n : Nat) : Prop :=
   row'.reports.close = row.reports.close ∧
   row'.reports.icmp = row.reports.icmp ∧
   row'.reports.r1 = row.reports.r1 ∧
+  row'.reports.abandoned = row.reports.abandoned ∧
   row'.reports.urgent = true ∧
   row'.reports.urgent_remaining.val = n
 
@@ -826,9 +827,10 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [hfinal]
     change c6.reports.pending = true ∧ c6.reports.close = c.reports.close ∧
       c6.reports.icmp = c.reports.icmp ∧ c6.reports.r1 = c.reports.r1 ∧
+      c6.reports.abandoned = c.reports.abandoned ∧
       c6.reports.urgent = true ∧ c6.reports.urgent_remaining.val = n
     rw [hr, hreports5]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, hv⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hv⟩
   · rw [hfinal]; exact hur
   · rw [hfinal]; exact hlo
   · rw [hfinal]; exact hsignal

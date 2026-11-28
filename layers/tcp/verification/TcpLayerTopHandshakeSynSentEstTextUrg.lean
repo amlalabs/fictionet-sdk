@@ -353,7 +353,7 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
   reports_some := fun n hn => by
     obtain ⟨h1, h2⟩ := hrepSome n hn
     unfold TcpLayerTopDataGeneralGo.UrgentSet
-    exact ⟨by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], h2⟩
+    exact ⟨by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], by rw [h1], h2⟩
   advice := hadvice
   ok := hok
 
