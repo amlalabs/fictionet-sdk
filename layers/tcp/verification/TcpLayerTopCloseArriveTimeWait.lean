@@ -4,6 +4,7 @@ import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopTimersTickCalmRel
+import TcpProtoSpec.Progress
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -345,14 +346,8 @@ private theorem crossingOptionsSettled_snoc_tw {p : List Event} {x : Rx}
     crossingOptionsSettled (p ++ [.received x]) = true := by
   unfold crossingOptionsSettled at h ⊢
   rw [ourSyns_snoc_received_tw, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
-  have hack : crossingAckSeen p = true → crossingAckSeen (p ++ [.received x]) = true := by
-    unfold crossingAckSeen
-    rw [TcpLayerTopDataRfcRx.txs_snoc_received, TcpLayerTopDataRfcRx.rxs_snoc_received]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => simp
-    | some ours =>
-      simp only [List.any_append, Bool.or_eq_true]
-      exact Or.inl
+  have hack : crossingAckSeen p = true → crossingAckSeen (p ++ [.received x]) = true :=
+    TcpProtoSpec.Progress.crossingAckSeen_mono_snoc p _
   simp only [Bool.or_eq_true] at h ⊢
   exact h.imp hack id
 

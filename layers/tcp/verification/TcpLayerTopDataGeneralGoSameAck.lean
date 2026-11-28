@@ -146,12 +146,13 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+    (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
     TcpLayerTopFrame.Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ running outstanding t0 r0 last
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
-    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial, hu] at last
+    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial hno, hu] at last
   rw [hu, hmax] at outstanding
   by_cases far : c.timers.retransmit = seq.FAR
   · rcases timer.1 with kept | ece

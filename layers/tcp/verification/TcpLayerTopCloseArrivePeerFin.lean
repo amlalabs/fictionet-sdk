@@ -624,55 +624,6 @@ theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
 
 #print axioms peer_fin_selected_wire_controls
 
-/-- Read negotiation from the matched row when the incoming ACK first
-settles a crossed handshake. The disabled send shift is the native
-agreement readback for a peer that did not offer scaling. -/
-theorem peer_fin_crossing_settlement_options {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
-    (openRow : IsOpenDataState row.state)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
-    (crossed : crossingSyns inc.proto = true)
-    (unsettled : crossingOptionsSettled inc.proto = false) :
-    (windowScaleSeen inc.proto = false → inc.agreed.rcvShift = 0 ∧ inc.agreed.sndShift = 0) ∧
-      ((!((peerSyns inc.proto).any (fun o => !o.tsValues.isEmpty) &&
-          (ourSyns inc.proto).any (fun o => !o.tsValues.isEmpty))) = true →
-        inc.agreed.tsOk = false) := by
-  have four := open_data_has_four_tuple openRow
-  have notSynSent := (open_data_state_ne openRow).2.2.2.2
-  obtain ⟨_, recvShift, sendShift, stamps, _, settled⟩ := matched.agreed_sync four notSynSent
-  have notEstablished : established inc.agreed inc.proto = false := by
-    cases state : established inc.agreed inc.proto
-    · rfl
-    · have contradiction := settled state crossed
-      rw [unsettled] at contradiction
-      cases contradiction
-  obtain ⟨ourScale, bothStamps⟩ := offers notEstablished crossed unsettled
-  constructor
-  · intro noScale
-    have scalingOff : row.agreed.scaling = .Off := by
-      cases scale : row.agreed.scaling with
-      | Off => rfl
-      | On =>
-        have peerScale := (matched.agreed_scaling_sync four notSynSent).mp scale
-        simp [windowScaleSeen, ourScale, peerScale] at noScale
-    have recvZero := rows.receive_shift_sync i row slot four
-    rw [scalingOff] at recvZero
-    cases state : row.state <;> simp [IsOpenDataState, state] at openRow
-    all_goals exact ⟨recvShift.trans (by simpa [state] using recvZero), sendShift.trans (sendShiftOff scalingOff)⟩
-  · intro noStamps
-    cases enabled : row.agreed.stamps with
-    | Off => simpa [enabled] using stamps
-    | On =>
-      obtain ⟨peer, ours⟩ := bothStamps enabled
-      simp [peer, ours] at noStamps
-
-#print axioms peer_fin_crossing_settlement_options
 
 /-! ## Section 3: Processed-row interface (`PeerFinGoStep` & `PeerFinGoInputs`) -/
 

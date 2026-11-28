@@ -460,7 +460,10 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         rw [hent, hrto2.2.2.2.2.1, rtoAfter_snoc_rx_not_est _ _ _ _ _ hnest']
         exact hm.rto_sync h
       retrans_timer_ge_lastSend := fun h hr hlt t0 r0 hls => by
-        rw [hent, hrto2.2.2.2.2.2, lastSend_snoc_rx] at hls
+        rw [hent, hrto2.2.2.2.2.2, lastSend_snoc_rx (hno := synRtoReinit_false_of_unestablished (by
+          rw [TcpProtoSpec.SendStream.proj_append]
+          show established inc.agreed (inc.proto ++ [.received x]) = false
+          rw [established_snoc_np hne]; exact hest))] at hls
         exact hm.retrans_timer_ge_lastSend h hr hlt t0 r0 hls
       last_send_rto := fun _ establishedNow => by
         rw [hproto, hest2] at establishedNow

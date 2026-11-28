@@ -229,16 +229,8 @@ theorem peerSyns_reset : peerSyns (tr ++ [.sent (resetTx net o t)]) = peerSyns t
   simp
 
 theorem crossingAckSeen_reset :
-    crossingAckSeen (tr ++ [.sent (resetTx net o t)]) = crossingAckSeen tr := by
-  have hsyn : (resetTx net o t).seg.isSyn = false := by simp [Segment.isSyn, (resetTx_seg net o t).1]
-  have hini : (resetTx net o t).seg.isInitialSyn = false := by
-    simp [Segment.isInitialSyn, (resetTx_seg net o t).1]
-  unfold crossingAckSeen
-  rw [txs_reset, rxs_reset, List.find?_append]
-  simp only [List.find?_cons, hini, List.find?_nil]
-  cases hf : (txs tr).find? (·.seg.isInitialSyn) with
-  | none => rfl
-  | some ours => simp [List.filter_append, hsyn]
+    crossingAckSeen (tr ++ [.sent (resetTx net o t)]) = crossingAckSeen tr :=
+  Progress.crossingAckSeen_snoc_sent tr _ (by simp [Segment.isInitialSyn, (resetTx_seg net o t).1])
 
 theorem agreedOk_reset (v : IpVersion) (r : Nat) (a : Agreed) :
     AgreedOk v r (tr ++ [.sent (resetTx net o t)]) a ↔ AgreedOk v r tr a := by

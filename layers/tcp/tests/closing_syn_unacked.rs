@@ -6,8 +6,13 @@
 //!
 //! With feature `trace` and `CLAUSE_TRACE_DIR` set, the host writes the run's
 //! trace for the clause checker (`cargo xtask clause-check --corpus DIR`).
+//!
+//! The crossed-SYN tests take an active OPEN through the same CLOSING row:
+//! our SYN is still unacknowledged and the crossed handshake's options are
+//! not settled (RFC 7323 2.2, 3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout, runs_for,
@@ -263,4 +268,120 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
     );
     assert_eq!(b.rows[0].incarnation.timers.retransmit, 3_700 + 3_000);
     let _ = drain(&mut b, 3_700);
+}
+
+/// Crossed SYNs on an active OPEN (RFC 9293 3.5 figure 7): our <SYN> goes,
+/// the peer's bare <SYN> crosses it (SYN-RECEIVED, our SYN,ACK goes), CLOSE
+/// sends our FIN (FIN-WAIT-1), and the peer's <FIN,ACK> at ACK = ISS moves the
+/// row to CLOSING with SND.UNA = ISS. No peer SYN,ACK and no ACK of our SYN
+/// has arrived, so the crossed handshake's options are not settled (RFC 7323
+/// 2.2, 3.2). Returns the host and ISS.
+fn crossed_closing() -> (Host, u32) {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(0x0a00_0002),
+            local_port: 80,
+            remote_address: Address::v4(A),
+            remote_port: 10000,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("active OPEN answered {other:?}"),
+    };
+    let got = drain(&mut b, 0);
+    assert_eq!(flags(&got[0]), F_SYN, "our SYN goes first");
+    let iss = got[0].fields.sequence;
+    assert_eq!(b.rows[0].incarnation.state, State::SynSent);
+
+    // The peer's bare SYN crosses ours.
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let got = drain(&mut b, 10);
+    assert!(
+        got.iter()
+            .any(|d| flags(d) == F_SYN | F_ACK && d.fields.sequence == iss),
+        "our SYN,ACK goes"
+    );
+
+    // CLOSE in SYN-RECEIVED sends our FIN.
+    let answer = b.host_call(
+        20,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let got = drain(&mut b, 20);
+    assert!(got.iter().any(|d| flags(d) == F_FIN | F_ACK));
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+
+    // The peer's FIN at ACK = ISS: CLOSING, SND.UNA = ISS.
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 1, iss, F_FIN | F_ACK),
+        Syns::Taken,
+        30,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss
+    );
+    let _ = drain(&mut b, 30);
+    (b, iss)
+}
+
+/// On the crossed CLOSING row, a duplicate ACK (ACK = ISS) and then the ACK
+/// of our SYN alone (ACK = ISS+1) are both processed.
+#[test]
+fn closing_after_crossed_syns_with_our_syn_unacknowledged() {
+    let (mut b, iss) = crossed_closing();
+    let _ = b.take(&A_TO_B, &from_a(IRS + 2, iss, F_ACK), Syns::Taken, 40);
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss
+    );
+    let _ = drain(&mut b, 40);
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 2, iss.wrapping_add(1), F_ACK),
+        Syns::Taken,
+        50,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Closing);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss + 1
+    );
+}
+
+/// On the crossed CLOSING row, one ACK of our SYN and our FIN (ACK = ISS+2)
+/// moves the row to TIME-WAIT: the handshake completes without any peer
+/// SYN,ACK and without an ACK of the SYN alone.
+#[test]
+fn closing_after_crossed_syns_then_ack_of_syn_and_fin() {
+    let (mut b, iss) = crossed_closing();
+    let _ = b.take(
+        &A_TO_B,
+        &from_a(IRS + 2, iss.wrapping_add(2), F_ACK),
+        Syns::Taken,
+        40,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(
+        b.rows[0].incarnation.send.una,
+        b.rows[0].incarnation.send.iss + 2
+    );
 }

@@ -2,6 +2,7 @@ import TcpProtoSpec.Endpoint
 import TcpLayerTopDataRfc
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopTimersUserTimeout
+import TcpProtoSpec.Progress
 
 /-! # Phase 4 pure-RFC auxiliary-entry snoc lemmas (`TcpLayerTopTimersAuxRfc`)
 
@@ -72,8 +73,8 @@ theorem agreedOk_snoc_cwndReduced (v : IpVersion) (r : Nat) (p : List Event) (t 
     unfold crossingSyns; rw [hos, rxs_snoc_cwndReduced]
   have hws : windowScaleSeen (p ++ [.cwndReduced t]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hos]
-  have hcas : crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p := by
-    unfold crossingAckSeen; rw [txs_snoc_cwndReduced, rxs_snoc_cwndReduced]
+  have hcas : crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
   have hcos : crossingOptionsSettled (p ++ [.cwndReduced t]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hos, hpss]
   unfold AgreedOk at h ⊢
