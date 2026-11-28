@@ -1301,8 +1301,10 @@ def PreEntry (c r3 : conn.Conn B E) (c3 : congestion.Congestion) (sacked : assem
   r3.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧ r3.sacked = sacked
 
 open TcpLayerTopCloseArriveUnaSpec (DuplicateFirstGuard) in
-/-- The congestion state the ACK check leaves on an ESTABLISHED row whose
-segment acknowledges SND.UNA. The ECN-Echo step's state `cg` only lowers
+/-- The congestion state the ACK check leaves on an ESTABLISHED, FIN-WAIT-2 or
+CLOSE-WAIT row whose SEG.ACK (lifted to `a`) does not pass SND.UNA: the same
+ACK or an old one. Only `a = SND.UNA` reaches the duplicate stage and the SACK
+entry. The ECN-Echo step's state `cg` only lowers
 (`EceAckFrame`). The duplicate stage leaves `c3`: for a segment that
 `duplicate` handles (no text, no FIN, data in flight, the last window heard)
 and that starts no fast retransmit (`DupFirstGuard` fails on `cg`), a quiet
@@ -1320,29 +1322,33 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
     (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok c.send.una) :
+    {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
+    (hle : a.val ≤ c.send.una.val) :
     ∃ cg c3 : congestion.Congestion,
       TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion cg ∧
       (cg.round_end = c.congestion.round_end ∨ cg.round_end = c.send.max) ∧
-      ((seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
+      (a = c.send.una → (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
           c.last_rx_ack_window = seg.window) →
         ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una → DupQuiet cg c3) ∧
-      (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
+      ((a = c.send.una → ¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
           c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
-          c.last_rx_ack_window = seg.window) →
+          c.last_rx_ack_window = seg.window)) →
         c3 = { cg with cwnd := c3.cwnd } ∧ c3.cwnd.val ≤ cg.cwnd.val) ∧
       ((c2.congestion = c3 ∧
           (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
             c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
             c.last_rx_ack_window = seg.window ∧
             TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) → ColdFrame c c2)) ∨
-        ∃ r3 : conn.Conn B E, PreEntry c r3 c3 c2.sacked ∧
+        ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 c3 c2.sacked ∧
           SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion) ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = true →
         c2.congestion.recovery = c.congestion.recovery → SackRoundRead c c2) := by
   have hest' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait2 ∨
       c.incarnation.state = .CloseWait := hest
+  -- SEG.ACK does not pass SND.UNA
+  have hna : ¬ (c.incarnation.send.una < a) := fun h =>
+    absurd (show c.send.una.val < a.val from h) (by omega)
   -- one run of the proof per state; each reduces the state matches the same way
   rcases hest' with h | h | h
   all_goals
@@ -1354,7 +1360,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     -- the state match: not SYN-RECEIVED, so the row keeps its own state
     rw [h] at hgo
     simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Bool.false_or, lt_self_iff_false, decide_false, Bool.and_false] at hgo
+      Bool.false_or, lt_self_iff_false, hna, decide_false, Bool.and_false] at hgo
     rw [← h] at hgo
     -- `accept_ack` on the row with its own state
     have hc : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
@@ -1467,10 +1473,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
           Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold, s1round⟩
     obtain ⟨hframe, hhas, hlast, huna, hmax, hst2, s2set, s2pls, s2ple, s2cms, s2runs,
       s2wf, s2round, s2cold, s2count⟩ := hself2
-    -- the duplicate stage: SEG.ACK is SND.UNA, so no advance
+    -- the duplicate stage: SEG.ACK does not pass SND.UNA, so no advance
     obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
-    have hnoadv : ((self2.send.una < c.send.una) && (c.send.una <= self2.send.max)) = false := by
-      rw [huna]; simp
+    have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
+      rw [huna]; simp [hna]
     rw [hnoadv] at h3
     simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopCloseArriveSpec.arrive_has_spec,
       bind_ok] at h3
@@ -1542,15 +1548,24 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     -- and the scoreboard
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
     have hentry : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-        (self4 = self3 ∨ SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion) := by
+        (self4 = self3 ∨ (a = c.send.una ∧
+          SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion)) := by
       have keep (h : self4 = self3) : self4.state = self3.state ∧ self4.sacked = self3.sacked ∧
-          (self4 = self3 ∨ SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion) := by
+          (self4 = self3 ∨ (a = c.send.una ∧
+            SackEntryCong (eR := eR) (eM := eM) self3 self3.sacked self4.congestion)) := by
         subst h; exact ⟨rfl, rfl, Or.inl rfl⟩
       split at h4
       · split at h4
-        · split at h4
+        · rename_i hge
+          have haeq : a = c.send.una := by
+            have h1 : self2.send.una.val ≤ a.val := hge
+            have h2 : self2.send.una.val = c.send.una.val := congrArg UScalar.val huna
+            exact UScalar.eq_of_val_eq (by omega)
+          split at h4
           · obtain ⟨ksacked, -, -, kstate, kout⟩ := enter_sack_recovery_cong hstage.1 h4
-            exact ⟨kstate, ksacked, kout⟩
+            rcases kout with kout | kout
+            · exact ⟨kstate, ksacked, Or.inl kout⟩
+            · exact ⟨kstate, ksacked, Or.inr ⟨haeq, kout⟩⟩
           · exact keep (ok_inj h4).symm
         · exact keep (ok_inj h4).symm
       · exact keep (ok_inj h4).symm
@@ -1598,9 +1613,9 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
             c.last_rx_ack_window = seg.window ∧
             TcpLayerTopCloseArriveCcSpec.DupFirstGuard self2.congestion c.send.una) →
             ColdFrame c c2)) ∨
-        ∃ r3 : conn.Conn B E, PreEntry c r3 self3.congestion c2.sacked ∧
+        ∃ r3 : conn.Conn B E, a = c.send.una ∧ PreEntry c r3 self3.congestion c2.sacked ∧
           SackEntryCong (eR := eR) (eM := eM) r3 c2.sacked c2.congestion := by
-      rcases hentry.2.2 with same | entered
+      rcases hentry.2.2 with same | ⟨haeq, entered⟩
       · left
         refine ⟨by rw [hrest.1, same], fun hng => ?_⟩
         have k := hstage.2.2 hng
@@ -1608,17 +1623,17 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         exact k.trans (ColdFrame.of_eq hrest.2.2)
       · right
         have pre := hstage.2.1 entered.1
-        refine ⟨self3, ?_, ?_⟩
+        refine ⟨self3, haeq, ?_, ?_⟩
         · rw [hrest.2.1, hentry.2.1]; exact pre
         · rw [hrest.2.1, hentry.2.1, hrest.1]; exact entered
     have finRound (fin : ((seg.flags &&& arrive.FIN) != 0#u8) = true)
         (recovery : c2.congestion.recovery = c.congestion.recovery) : SackRoundRead c c2 := by
-      have noDup : ((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
+      have noDup : ((((a = self2.send.una) && (seg.text = 0#usize)) &&
           (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) = false := by
         simp [fin]
       simp only [noDup, Bool.false_eq_true, ↓reduceIte] at h3
       have beforeEntry : self3 = self2 := (ok_inj h3).symm
-      rcases hentry.2.2 with same | entered
+      rcases hentry.2.2 with same | ⟨-, entered⟩
       · exact s2count.keep (congrArg (·.ep_seg_sent)
           (hrest.2.2.trans ((congrArg conn.Conn.send_cold same).trans
             (congrArg conn.Conn.send_cold beforeEntry))))
@@ -1628,18 +1643,18 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         rw [← hrest.1, recovery, start] at finish
         cases finish
     refine ⟨self2.congestion, self3.congestion, hframe, s2round, ?_⟩
-    by_cases hd : ((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&
+    by_cases hd : ((((a = self2.send.una) && (seg.text = 0#usize)) &&
         (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) = true
     · simp only [hd, ↓reduceIte] at h3
       obtain ⟨hmis, hq⟩ := duplicate_quiet hmss2 h3
-      refine ⟨fun hA hg => ?_, fun hA => ?_, hC, finRound⟩
+      refine ⟨fun _ hA hg => ?_, fun hA => ?_, hC, finRound⟩
       · rw [← huna] at hg
         exact (hq (by rw [hhas]; exact hA.2.2.2.1) (by rw [hlast]; exact hA.2.2.2.2) hg).1
       · have hdv := hd
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
         refine (fun hmv => ⟨(hmis hmv).2.1, (hmis hmv).2.2.1⟩) ?_
         by_contra hboth
-        apply hA
+        apply hA (hdv.1.1.1.trans huna)
         simp only [not_or, Bool.not_eq_false, ne_eq, Decidable.not_not] at hboth
         refine ⟨hdv.1.1.2, ?_, ?_, ?_, ?_⟩
         · cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
@@ -1651,10 +1666,10 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have e3 := ok_inj h3
       subst e3
-      refine ⟨fun hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, finRound⟩
+      refine ⟨fun ha hA => ?_, fun _ => ⟨rfl, le_rfl⟩, hC, finRound⟩
       exfalso; apply hd
       obtain ⟨ht, hf, hfl, -, -⟩ := hA
-      simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, ht, hf]
+      simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, ht, hf, ha]
       exact ⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩
 
 end AckCongestion
@@ -2072,7 +2087,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, hfast, -⟩ := hm.cong_sync hft hestL
   obtain ⟨cg, c3, hframe, -, hdupq, hnodup, hentry, _⟩ := same_ack_congestion lwE env.sacked hlim env.cong
     env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim) (Or.inl hest) hgo
-    (TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak)
+    (TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak) le_rfl
   obtain ⟨fmss, frec, frecov, fdup, fcw, fss⟩ := hframe
   -- the duplicate stage's values against the row's
   have hstage : c3.mss = c.congestion.mss ∧ c3.recovery = c.congestion.recovery ∧
@@ -2091,7 +2106,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         · rw [← frecov]; exact g1
         · rw [← fdup]; exact g2
         · rw [← frec]; exact g3
-      obtain ⟨heq, -, hle, hnf⟩ := hdupq hA hng
+      obtain ⟨heq, -, hle, hnf⟩ := hdupq rfl hA hng
       have hm3 : c3.mss = c.congestion.mss := by rw [heq, fmss]
       have hr3 : c3.recovery = c.congestion.recovery := by rw [heq, frecov]
       have hv3 : c3.recover = c.congestion.recover := by rw [heq, frec]
@@ -2111,7 +2126,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           hA.2.2.2.1 hwin, hcf⟩
       · left
         rw [hnf hcf]; exact fcw
-    · obtain ⟨heq, hle⟩ := hnodup hA
+    · obtain ⟨heq, hle⟩ := hnodup (fun _ => hA)
       have hm3 : c3.mss = c.congestion.mss := (congrArg (·.mss) heq).trans fmss
       have hr3 : c3.recovery = c.congestion.recovery := (congrArg (·.recovery) heq).trans frecov
       have hv3 : c3.recover = c.congestion.recover := (congrArg (·.recover) heq).trans frec
@@ -2119,7 +2134,7 @@ theorem same_ack_record_bounds (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       exact ⟨hm3, hr3, hv3, by rw [hs3]; exact fss, by omega, Or.inl (hle.trans fcw),
         fun _ => hle.trans fcw⟩
   obtain ⟨hm3, hr3, hv3, hs3, hg3, hcw3, hnf3⟩ := hstage
-  rcases hentry with ⟨same, -⟩ | ⟨r3, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered⟩
+  rcases hentry with ⟨same, -⟩ | ⟨r3, -, ⟨pu, pm, pset, pcong, ppls, pple, -⟩, entered⟩
   · -- quiet: the duplicate stage's values are the row's
     have hmss2 : c2.congestion.mss = c.congestion.mss := by rw [same, hm3]
     refine ⟨pc, hpc, hpcw, hpss, hpsm, hmss2, Or.inl ⟨by rw [same, hr3], ?_, ?_, ?_⟩⟩
