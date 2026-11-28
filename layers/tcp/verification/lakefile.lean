@@ -117,6 +117,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowReads
 -- Producers and frames for the awaited crossing row reads.
 @[default_target] lean_lib TcpLayerTopRowReadsAwaited
+-- Producers and frames for the SYN-RECEIVED SND.MAX <= ISS + 1 row read.
+@[default_target] lean_lib TcpLayerTopRowReadsSynRecvMax
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
@@ -284,6 +286,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoMatch
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRest
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoReplies
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTiming
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -1177,3 +1181,9 @@ lean_lib TcpLayerTopAssemblyPhase4Join
 
 @[default_target]
 lean_lib TcpLayerTopCloseArrivePeerFinInputs
+
+@[default_target]
+lean_lib TcpLayerTopTimersRowUnsentCond
+
+@[default_target]
+lean_lib TcpLayerTopAssemblyRecordsJoin

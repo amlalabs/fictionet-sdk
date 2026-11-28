@@ -734,6 +734,8 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
       hoffer hlastAck (congrArg conn.Receiving.next hrecv) (congrArg conn.Receiving.irs hrecv)
       (congrArg conn.SendCold.ts_bytes hscold) (congrArg conn.SendCold.ts_bytes_at hscold)
       (by rw [hnow]) rfl (fun _ => rfl) rfl rfl
+  synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same h.synrecv_max hst
+    (by rw [hsend]) (by rw [hsend])
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)
