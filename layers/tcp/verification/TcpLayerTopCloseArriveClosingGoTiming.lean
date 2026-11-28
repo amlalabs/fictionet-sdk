@@ -2135,8 +2135,8 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         hgo hrun hsa hes2 hes2_rtt w_rtt_stay htime hrto.1
     · by_cases hadv : c.send.una.val < ack.val
       · exact close_go_retrans_timer_synack lwB lwE env hst hrfin
-        (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd
-          hgo hrun hlift hadv hes2 hshape htime hrto.1
+          (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack
+          hverd hgo hrun hlift hadv hes2 hshape htime hrto.1
       · exact close_go_retrans_timer_syn lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd
           hgo hrun (hui_of hsa) (hstay_of hadv) hiss_max hes2 hes2_rtt w_rtt_stay hsnd hshape
           htime
