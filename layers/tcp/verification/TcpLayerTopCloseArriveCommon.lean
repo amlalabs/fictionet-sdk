@@ -1322,6 +1322,22 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
             simp only [hact_drop, beq_self_eq_true, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
               settleOwed_of_ourSyns_nil r _ hno_syns_n]
             exact how_rst
+        have hreply_case (hreply : r.d.action = .replyRst) :
+            ((peerSyn (p.take n ++ [.received r])).isNone = true ∧
+              ∀ q ∈ owedReplies a (p.take n ++ [.received r]), ∃ o, q = .rst o) := by
+          refine ⟨?_, ?_⟩
+          · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
+              simp [rxs, List.filterMap_append, Event.rx?]]
+            rw [List.find?_append, hps0_f]; simp [hreply]
+          · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+            have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
+            rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
+            simp only [hreply, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+              settleOwed_of_ourSyns_nil r _ hno_syns_n]
+            intro q hq
+            rcases List.mem_append.mp hq with hq1 | hq2
+            · exact how_rst q hq1
+            · simp only [List.mem_singleton] at hq2; exact ⟨r.seg, hq2⟩
         by_cases hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
         · have hact_drop : r.d.action = .dropSilent := by
             have := hrecv.2.2.2.2.2.2.2.1; rw [hdis] at this; exact this
@@ -1341,20 +1357,7 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
               exact Or.inl (hdrop_case hact)
             | false =>
               simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hact
-              left
-              refine ⟨?_, ?_⟩
-              · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
-                  simp [rxs, List.filterMap_append, Event.rx?]]
-                rw [List.find?_append, hps0_f]; simp [hact]
-              · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-                have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
-                rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
-                simp only [hact, reduceCtorEq, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-                  settleOwed_of_ourSyns_nil r _ hno_syns_n]
-                intro q hq
-                rcases List.mem_append.mp hq with hq1 | hq2
-                · exact how_rst q hq1
-                · simp only [List.mem_singleton] at hq2; exact ⟨r.seg, hq2⟩
+              exact Or.inl (hreply_case hact)
           | false =>
             simp only [hack, Bool.false_eq_true, ↓reduceIte] at hact
             cases hrst : r.seg.header.flags.rst with
@@ -1366,15 +1369,17 @@ private theorem owedReplies_head_synAck_of_iss_none {Secret : Type}
               cases hsyn_r : r.seg.header.flags.syn with
               | true =>
                 simp only [hsyn_r, ↓reduceIte] at hact
-                right
-                refine ⟨?_, owedReplies a (p.take n), [], ?_, how_rst⟩
-                · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
-                    simp [rxs, List.filterMap_append, Event.rx?]]
-                  rw [List.find?_append, hps0_f]; simp [Segment.isSyn, hsyn_r, hact]
-                · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-                  have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
-                  rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
-                  simp [hact, hph_start, settleOwed_of_ourSyns_nil r _ hno_syns_n]
+                rcases hact with hact | ⟨_, hreply⟩
+                · right
+                  refine ⟨?_, owedReplies a (p.take n), [], ?_, how_rst⟩
+                  · unfold peerSyn; rw [show rxs (p.take n ++ [.received r]) = rxs (p.take n) ++ [r] by
+                      simp [rxs, List.filterMap_append, Event.rx?]]
+                    rw [List.find?_append, hps0_f]; simp [Segment.isSyn, hsyn_r, hact]
+                  · unfold owedReplies; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+                    have h1 : (withPrefix (p.take n)).foldl (TcpProtoSpec.owedStep a) [] = owedReplies a (p.take n) := rfl
+                    rw [h1]; unfold TcpProtoSpec.owedStep demandedReply
+                    simp [hact, hph_start, settleOwed_of_ourSyns_nil r _ hno_syns_n]
+                · exact Or.inl (hreply_case hreply)
               | false =>
                 simp only [hsyn_r, Bool.false_eq_true, ↓reduceIte] at hact
                 exact Or.inl (hdrop_case hact)
