@@ -284,9 +284,8 @@ pub struct Timers {
     pub retransmit: u64,
     /// The persist timer (RFC 9293 section 3.8.6.1).
     pub persist: u64,
-    /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4); in FIN-WAIT-2,
-    /// when it gives up on the peer (Linux `tcp_fin_timeout`, which Linux
-    /// also keeps on its time-wait timer).
+    /// The 2 MSL timer of TIME-WAIT or the deadline of an orphan in
+    /// FIN-WAIT-2.
     pub time_wait: u64,
     /// A delayed acknowledgment is due (section 3.8.6.3).
     pub ack: u64,
@@ -844,9 +843,8 @@ pub struct Settings {
     /// Unanswered keep-alives after which the connection is deleted, with
     /// no user timeout (Linux `tcp_keepalive_probes`).
     pub keep_alive_probes: u8,
-    /// How long FIN-WAIT-2 waits for the peer's FIN, in milliseconds, from
-    /// the entry to FIN-WAIT-2 (Linux `tcp_fin_timeout`; at most
-    /// `TCP_FIN_TIMEOUT_MAX_MS`). New text does not restart it.
+    /// How long an orphan waits for the peer's FIN in FIN-WAIT-2, in
+    /// milliseconds. New text does not restart the deadline.
     pub fin_timeout_ms: u64,
     /// Whether asynchronous error reports are enabled.
     pub reports: ReportSwitch,
@@ -991,6 +989,8 @@ pub struct Conn<B, E> {
     pub incarnation: Incarnation,
     /// Settings for this application connection.
     pub settings: Settings,
+    /// The application released this connection for background closing.
+    pub(crate) orphaned: bool,
     /// The row may owe a segment: set by every call that can make one owed
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
@@ -1216,6 +1216,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Self {
             incarnation: Incarnation::EMPTY,
             settings: Settings::DEFAULT,
+            orphaned: false,
             owes: false,
             changed: false,
             flow_next: crate::FLOW_END,
@@ -1241,6 +1242,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn reset_closed_in_place(&mut self) {
         self.incarnation = Incarnation::EMPTY;
         self.settings = Settings::DEFAULT;
+        self.orphaned = false;
         self.owes = false;
         self.changed = false;
         self.flow_next = crate::FLOW_END;

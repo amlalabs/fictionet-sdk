@@ -157,9 +157,9 @@ pub enum TcpSetting {
     /// Set how many unanswered keep-alives delete the connection when no
     /// user timeout is set (Linux `tcp_keepalive_probes`, default 9).
     KeepAliveProbes(u8),
-    /// Set how long FIN-WAIT-2 waits for the peer's FIN or new text in
-    /// milliseconds, at most 120 s (Linux `tcp_fin_timeout`, default 60 s,
-    /// and `TCP_FIN_TIMEOUT_MAX`).
+    /// Set how long an orphan in FIN-WAIT-2 waits for the peer's FIN,
+    /// in milliseconds. The default is 60 seconds and the maximum is
+    /// 120 seconds.
     FinTimeoutMs(u64),
     /// Enable or disable asynchronous `ERROR_REPORT` upcalls (SHLD-20).
     Reports(bool),

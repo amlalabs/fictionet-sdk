@@ -486,6 +486,11 @@ pub struct SocketStorage<'a> {
 impl SocketStorage<'_> {
     /// An empty place.
     pub const EMPTY: Self = Self { socket: None };
+
+    /// Whether the slot is visible to the application.
+    pub(crate) const fn application_owned(&self) -> bool {
+        !matches!(&self.socket, Some(Socket::Tcp(socket)) if socket.conn.is_orphaned())
+    }
 }
 
 /// A socket's handle in its `SocketSet`. A removed socket's handle may be

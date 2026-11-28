@@ -624,7 +624,7 @@ fn fin_into_answered_zero_window_stays_open() {
 #[test]
 fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
     let mut w = connected(4096, 4096);
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     let stop = w.run(w.now + 100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
@@ -651,15 +651,29 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
     assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
 }
 
-/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which A still
-/// receives and the application reads. The 60 s deadline runs from the
+#[test]
+fn fin_wait_2_socket_with_a_reader_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(w.now + 60_100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    w.b.rows[0].send(&[5]).unwrap();
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].receive_queue(), 1);
+    w.a.rows[0].consume(1);
+}
+
+/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which the test
+/// drains from the orphan to isolate the timer. The deadline runs from the
 /// entry to FIN-WAIT-2 and new text does not restart it: a peer that
 /// trickles text cannot hold the slot, and A is deleted 60 s after it
 /// entered FIN-WAIT-2, silently (no reset).
 #[test]
 fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
     let mut w = connected(4096, 4096);
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     let stop = w.run(w.now + 100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);

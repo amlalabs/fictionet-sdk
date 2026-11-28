@@ -190,14 +190,14 @@ impl World {
     }
 }
 
-/// FIN-WAIT-2 after our CLOSE, the peer never closes: our FIN is
+/// FIN-WAIT-2 after application release, the peer never closes: our FIN is
 /// acknowledged and FIN-WAIT-2 arms the `tcp_fin_timeout` deadline
 /// (`arm_fin_wait_2`, on the TIME-WAIT timer), so the clause holds at every
 /// stop and the row is deleted at the bound.
 #[test]
-fn fin_wait_2_after_close_ends_at_tcp_fin_timeout() {
+fn orphaned_fin_wait_2_ends_at_tcp_fin_timeout() {
     let mut w = World::connected();
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     assert!(!w.run(w.now + 1_000), "the FIN-WAIT-2 deadline is armed");
     let a = &w.a.rows[0];
     assert_eq!(a.incarnation.state, State::FinWait2);
@@ -210,12 +210,12 @@ fn fin_wait_2_after_close_ends_at_tcp_fin_timeout() {
     assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
-/// FIN-WAIT-2, peer gone: the peer acknowledges our FIN and then vanishes
+/// Orphaned FIN-WAIT-2, peer gone: the peer acknowledges our FIN and then vanishes
 /// (crash, partition). The FIN-WAIT-2 deadline still ends the row.
 #[test]
 fn fin_wait_2_with_vanished_peer_ends() {
     let mut w = World::connected();
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     assert!(!w.run(w.now + 1_000));
     w.b_live = false;
     assert!(w.run(w.now + 7_200_000), "nothing left to happen");
@@ -223,14 +223,14 @@ fn fin_wait_2_with_vanished_peer_ends() {
     assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
-/// FIN-WAIT-2 with a user timeout set and keep-alives off: the user timeout
+/// Orphaned FIN-WAIT-2 with a user timeout set and keep-alives off: the user timeout
 /// arms nothing here (`user_timeout_deadline` answers FAR with nothing
 /// outstanding), and the FIN-WAIT-2 deadline bounds the wait.
 #[test]
 fn fin_wait_2_with_user_timeout_is_bounded() {
     let mut w = World::connected();
     w.a.rows[0].set_user_timeout(300_000);
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     assert!(!w.run(w.now + 1_000));
     let a = &w.a.rows[0];
     assert_eq!(a.incarnation.state, State::FinWait2);
@@ -271,12 +271,12 @@ fn infinite_r2_retransmits_forever() {
     assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
-/// BOUNDED: the ordinary close of both ends meets the clause at every stop
+/// Releasing one end and closing the other meets the clause at every stop
 /// (FIN-WAIT-1, FIN-WAIT-2, LAST-ACK and TIME-WAIT all arm a deadline).
 #[test]
 fn full_close_meets_the_clause() {
     let mut w = World::connected();
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     assert!(!w.run(w.now + 1_000));
     w.b.rows[0].close().unwrap();
     assert!(w.run(w.now + 600_000));
@@ -318,13 +318,13 @@ fn deferred_owed_ack_has_no_deadline_of_its_own() {
 }
 
 /// `set_fin_timeout(FAR)` no longer waits for ever: the timeout is clamped
-/// to Linux's `TCP_FIN_TIMEOUT_MAX` (120 s), so FIN-WAIT-2 after CLOSE with
+/// to 120 seconds, so orphaned FIN-WAIT-2 with
 /// a silent peer arms a deadline and the row is deleted at the bound.
 #[test]
 fn fin_timeout_far_is_clamped_to_tcp_fin_timeout_max() {
     let mut w = World::connected();
     w.a.rows[0].set_fin_timeout(FAR);
-    w.a.rows[0].close().unwrap();
+    w.a.rows[0].release_application(w.now);
     assert!(!w.run(w.now + 1_000));
     let a = &w.a.rows[0];
     assert_eq!(a.incarnation.state, State::FinWait2);

@@ -17,9 +17,8 @@
 //! connection that waited `tcp_fin_timeout` (60 s, at least 3.5 RTO,
 //! `tcp_fin_time` in `include/net/tcp.h`) there for the peer's FIN, silently
 //! (`net/ipv4/tcp_input.c` FIN-WAIT-1 case, `tcp_minisocks.c` FIN-WAIT-2
-//! minisock). Here RECEIVE still works after CLOSE, so the wait runs again
-//! from each segment that brings new text: only a peer silent for that
-//! long is given up on.
+//! minisock). Closing the send side while the application still owns the
+//! connection leaves RECEIVE available without this deadline.
 //!
 //! The user timeout runs while something is outstanding, from no earlier
 //! than the first transmission of the oldest octet outstanding: "If data is
@@ -422,9 +421,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
     }
 
-    /// FIN-WAIT-2 waits from now (`self.now`) for the peer's FIN or new
-    /// text: `fin_timeout_ms`, at least 3.5 RTO (Linux `tcp_fin_time`).
+    /// An orphan in FIN-WAIT-2 waits from now for the peer's FIN:
+    /// `fin_timeout_ms`, at least 3.5 RTO.
     pub(crate) const fn arm_fin_wait_2(&mut self) {
+        if !self.orphaned {
+            return;
+        }
         let ms = self.settings.fin_timeout_ms;
         let rto = self.rto_ms();
         let floor = rto
@@ -435,9 +437,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.timers.settle();
     }
 
-    /// Sets how long FIN-WAIT-2 waits for the peer, clamped to Linux's
-    /// `TCP_FIN_TIMEOUT_MAX` (120 s): no setting waits for ever. A row in
-    /// FIN-WAIT-2 waits that long from now.
+    /// Sets the orphan FIN-WAIT-2 timeout, clamped to 120 seconds.
+    /// An orphan already in FIN-WAIT-2 waits that long from now.
     pub const fn set_fin_timeout(&mut self, timeout_ms: u64) {
         self.settings.fin_timeout_ms = if timeout_ms > crate::conn::TCP_FIN_TIMEOUT_MAX_MS {
             crate::conn::TCP_FIN_TIMEOUT_MAX_MS

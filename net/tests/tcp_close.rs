@@ -194,3 +194,45 @@ fn closed_socket_with_unread_data_does_not_claim_it_can_receive() {
         read
     );
 }
+
+#[test]
+fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
+    let mut w = World::new(Medium::Ip);
+    w.sa.get_mut::<tcp::Socket<'_>>(w.client).close();
+    w.settle();
+    assert_eq!(
+        w.sa.get::<tcp::Socket<'_>>(w.client).state(),
+        tcp::State::FinWait2
+    );
+
+    w.now = 61_000;
+    w.sb.get_mut::<tcp::Socket<'_>>(w.server)
+        .send_slice(&[17])
+        .unwrap();
+    w.settle();
+    let mut data = [0];
+    assert_eq!(
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .recv_slice(&mut data)
+            .unwrap(),
+        1
+    );
+    assert_eq!(data, [17]);
+
+    w.sa.release_tcp(w.client);
+    assert!(!w.sa.iter().any(|(handle, _)| handle == w.client));
+    assert!(!w.sa.iter_mut().any(|(handle, _)| handle == w.client));
+
+    let empty_tcp = || {
+        tcp::Socket::new(
+            tcp::SocketBuffer::new(vec![0; 128]),
+            tcp::SocketBuffer::new(vec![0; 128]),
+        )
+    };
+    w.now = 120_999;
+    w.settle();
+    assert_ne!(w.sa.add(empty_tcp()), w.client);
+    w.now += 1;
+    w.settle();
+    assert_eq!(w.sa.add(empty_tcp()), w.client);
+}

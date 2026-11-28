@@ -1673,6 +1673,7 @@ pub struct SocketSet<'a> {
     /// of the UDP table after the caller's.
     kept: ServiceSockets<'a>,
     bounds: SlotBounds,
+    released_tcp: usize,
     seeded: bool,
     config_gen: u64,
     arrived_changed: bool,
@@ -1695,7 +1696,7 @@ impl core::fmt::Debug for SocketSet<'_> {
             .rows
             .storage
             .iter()
-            .filter(|slot| slot.socket.is_some())
+            .filter(|slot| slot.socket.is_some() && slot.application_owned())
             .count();
         f.debug_struct("SocketSet")
             .field("sockets", &count)
@@ -1746,6 +1747,7 @@ impl<'a> SocketSet<'a> {
             udp: UdpState::new(),
             udp_addresses: UdpAddresses::NONE,
             bounds,
+            released_tcp: 0,
             seeded: false,
             config_gen: 0,
             arrived_changed: false,
@@ -2069,6 +2071,7 @@ impl<'a> SocketSet<'a> {
             .rows
             .storage
             .get(handle.0)
+            .filter(|slot| slot.application_owned())
             .and_then(|s| s.socket.as_ref())
             .expect("handle does not refer to a valid socket");
         T::downcast(socket).expect("handle refers to a socket of a wrong type")
@@ -2085,9 +2088,50 @@ impl<'a> SocketSet<'a> {
             .rows
             .storage
             .get_mut(handle.0)
+            .filter(|slot| slot.application_owned())
             .and_then(|s| s.socket.as_mut())
             .expect("handle does not refer to a valid socket");
         T::downcast_mut(socket).expect("handle refers to a socket of a wrong type")
+    }
+
+    /// Releases a TCP socket and lets the set finish closing it in the
+    /// background. The handle becomes invalid immediately. The slot becomes
+    /// available again once the connection is closed and any reset has gone.
+    ///
+    /// # Panics
+    ///
+    /// When the handle names no application-owned TCP socket.
+    pub fn release_tcp(&mut self, handle: SocketHandle) {
+        let now = self.tcp.clock;
+        let socket = self.get_mut::<crate::socket::tcp::Socket<'a>>(handle);
+        socket.conn.release_application(now);
+        self.released_tcp += 1;
+        self.reap_released_tcp();
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn reap_released_tcp(&mut self) -> bool {
+        let mut reaped = 0;
+        for slot in self.tcp.rows.storage.iter_mut().take(self.bounds.tcp_end) {
+            if let Some(Socket::Tcp(socket)) = &slot.socket
+                && socket.conn.is_orphaned()
+                && matches!(
+                    socket.conn.incarnation.state,
+                    fictionet_layer_tcp::State::Closed
+                )
+                && !socket.conn.owes
+            {
+                slot.socket = None;
+                reaped += 1;
+            }
+        }
+        if reaped != 0 {
+            self.released_tcp -= reaped;
+            self.bounds.tcp_count -= reaped;
+            self.recompute_bounds();
+        }
+        reaped != 0
     }
 
     /// Removes the socket at `handle` and gives it back, as it is. A reset
@@ -2106,6 +2150,7 @@ impl<'a> SocketSet<'a> {
             .rows
             .storage
             .get_mut(handle.0)
+            .filter(|slot| slot.application_owned())
             .and_then(|s| s.socket.take())
             .expect("handle does not refer to a valid socket");
         match &mut removed {
@@ -2419,6 +2464,7 @@ impl<'a> SocketSet<'a> {
             .storage
             .iter()
             .enumerate()
+            .filter(|(_, slot)| slot.application_owned())
             .filter_map(|(i, slot)| slot.socket.as_ref().map(|s| (SocketHandle(i), s)))
     }
 
@@ -2430,6 +2476,7 @@ impl<'a> SocketSet<'a> {
             .storage
             .iter_mut()
             .enumerate()
+            .filter(|(_, slot)| slot.application_owned())
             .filter_map(|(i, slot)| slot.socket.as_mut().map(|s| (SocketHandle(i), s)))
     }
 
@@ -2680,16 +2727,17 @@ impl<'a> SocketSet<'a> {
     /// registered async wakers.
     #[inline]
     fn finish_poll(&mut self) -> bool {
+        let reaped = self.released_tcp != 0 && self.reap_released_tcp();
         #[cfg(feature = "async")]
         let check_wakers = crate::socket::WakerRegistration::any_registered();
         #[cfg(not(feature = "async"))]
         let check_wakers = false;
         if check_wakers {
-            return self.finish_poll_with_wakers();
+            return reaped | self.finish_poll_with_wakers();
         }
         let end = self.tcp.rows.tcp_end;
         if end == 0 {
-            return false;
+            return reaped;
         }
         let slice = self.tcp.rows.storage.as_mut();
         if end == 1 {
@@ -2701,7 +2749,7 @@ impl<'a> SocketSet<'a> {
                 s.conn.changed = false;
                 return true;
             }
-            return false;
+            return reaped;
         }
         let mut any = false;
         let Some(slots) = slice.get_mut(..end) else {
@@ -2715,7 +2763,7 @@ impl<'a> SocketSet<'a> {
                 s.conn.changed = false;
             }
         }
-        any
+        any | reaped
     }
 
     #[cold]

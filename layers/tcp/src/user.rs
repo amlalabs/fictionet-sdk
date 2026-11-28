@@ -342,6 +342,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
+        self.orphaned = false;
         self.reset_settings();
         self.owes = true;
         self.incarnation.ends = ends;
@@ -392,6 +393,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if let Some(e) = self.open_passive_refusal() {
             return Err(e);
         }
+        self.orphaned = false;
         self.reset_settings();
         self.incarnation.ends.local_port = port;
         self.incarnation.ends.remote_port = 0;
@@ -616,6 +618,29 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.changed = true;
         Ok(())
+    }
+
+    /// Whether the application released this connection.
+    #[must_use]
+    pub const fn is_orphaned(&self) -> bool {
+        self.orphaned
+    }
+
+    /// Gives up the application's ownership and closes its send side.
+    /// The transport can finish the close in the background. When this row
+    /// is in FIN-WAIT-2, its orphan deadline starts at `now`.
+    pub const fn release_application(&mut self, now: u64) {
+        if self.orphaned {
+            return;
+        }
+        self.orphaned = true;
+        if now > self.now {
+            self.now = now;
+        }
+        let _ = self.close();
+        if matches!(self.incarnation.state, State::FinWait2) {
+            self.arm_fin_wait_2();
+        }
     }
 
     /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed. In
