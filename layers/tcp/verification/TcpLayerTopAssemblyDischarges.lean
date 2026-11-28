@@ -238,28 +238,6 @@ theorem connected_synRecv_crossing_plus_joined
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueAwaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopInvPlus mem laws config key after l' h →
-      after.clock = effNow s now →
-      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-        (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-        (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-        (dg.directed_broadcast ||
-          (match dg.link with | .Unicast => false | _ => true) ||
-          (netSwap (netOf net)).localGroup) = false →
-        syns_of dg = ok sy →
-        syn_ignored decoded.fields.flags sy net = ok false →
-        Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some slot) →
-        SlotSome mem after slot current → current.state = .SynReceived →
-        current.incarnation.send_cold.crossing = .Awaited →
-        TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
-          (effNow s now) (.Upward (.Transport proto dg)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
@@ -283,7 +261,6 @@ theorem connected_synRecv_crossing_plus_joined
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
         twOrdinary := TcpLayerTopHandshakeSynRecvDuePlus.twOrdinary_of_twChallenge
-        awaitedTaken := synRecvDueAwaitedTaken
         hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
   have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) :=
@@ -401,30 +378,6 @@ theorem arrive_phase_one_plus
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueAwaitedTaken : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64),
-      TcpTopInvPlus mem laws config key s l h →
-      TcpTopInvPlus mem laws config key after l' h →
-      after.clock = effNow s now →
-      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-        (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-        (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-        (dg.directed_broadcast ||
-          (match dg.link with | .Unicast => false | _ => true) ||
-          (netSwap (netOf net)).localGroup) = false →
-        syns_of dg = ok sy →
-        syn_ignored decoded.fields.flags sy net = ok false →
-        Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some slot) →
-        SlotSome mem after slot current → current.state = .SynReceived →
-        current.incarnation.send_cold.crossing = .Awaited →
-        TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
-          (effNow s now) (.Upward (.Transport proto dg)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -441,7 +394,6 @@ theorem arrive_phase_one_plus
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
         (fun slot => tickCore now H slot)
         (synRecvUnsentDue now H)
-        (fun H' hclk => synRecvDueAwaitedTaken now H H' hclk)
         synRecvGoInputs)
 
 end Phase1Plus
@@ -1922,30 +1874,6 @@ theorem tcp_meets_rfc_discharged
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
         s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
           (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (synRecvDueAwaitedTaken : ∀ {s after : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key after l' h →
-      after.clock = effNow s now →
-      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-        (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-        (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
-        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-        network_of src dst = ok (some net) →
-        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-        (dg.directed_broadcast ||
-          (match dg.link with | .Unicast => false | _ => true) ||
-          (netSwap (netOf net)).localGroup) = false →
-        syns_of dg = ok sy →
-        syn_ignored decoded.fields.flags sy net = ok false →
-        Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some slot) →
-        SlotSome mem after slot current → current.state = .SynReceived →
-        current.incarnation.send_cold.crossing = .Awaited →
-        TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
-          after l' h (effNow s now) (.Upward (.Transport proto dg)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
