@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusArrive
+import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopRowsInvPlusFolds
 import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopRowsInvPlusProc
@@ -633,7 +634,27 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hlog, lastTextSendAt_snoc_quiet _ tx more hq]
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           rw [hproto1, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
-      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid }
+      karn_after := karnAfter_snoc_quiet hkaMid hq hag hlogFromMid
+      deferred_origin := fun f =>
+        have od := old.deferred_origin f
+        { unheld_deferred := od.unheld_deferred
+          due_clean_fh := od.due_clean_fh
+          flight_no_handoff := od.flight_no_handoff
+          non_live_no_handoff := od.non_live_no_handoff
+          syn_prefix_sync := by
+            rw [hag, hlog]
+            intro pre hpre o ho
+            rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+            · exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
+                od.syn_prefix_sync pre hp o ho
+            · rw [hdef2] at ho
+              rw [show proj ((entries inc.log ++ [.received x m]) ++ [.sent tx more]) =
+                  (proj (entries inc.log) ++ [.received x]) ++ [.sent tx] by
+                rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, hproto1], hsnd2]
+              exact od.syn_prefix_sync _ (List.prefix_refl _) o ho
+          idle_probe_sync := fun h4 huna hdef o ho => by
+            rw [hag, hlog, hdef2] at ho
+            exact od.idle_probe_sync h4 huna hdef o ho } }
 
 /-- `RowReads` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`,
 `x.d.action = .replyRst`, `QuietRst tx`). -/
@@ -3752,7 +3773,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after },
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          deferred_origin := fx.recovery.deferred_origin },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := peerSyn_none_of_synSent state matched

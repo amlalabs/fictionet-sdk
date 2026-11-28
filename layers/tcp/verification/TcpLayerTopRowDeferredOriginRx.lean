@@ -169,6 +169,83 @@ theorem syn_prefix_sync_append_rx (a : Agreed) (es base : List (Entry Msg))
     rw [show base ++ e :: tl = (base ++ [e]) ++ tl by simp] at hpre
     exact ih (base ++ [e]) hstep (fun x hx => hes x (List.mem_cons_of_mem e hx)) pre hpre o ho
 
+/-- **A received segment that keeps the deferred origin and the row fields the
+record reads** (a dropped or unprocessed segment, an ACK that moves nothing). -/
+theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.snoc_received {Bf Rn : Type}
+    {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    (h : DeferredOriginRowInv row inc)
+    (state : row'.state = row.state) (isn : row'.isn = row.isn)
+    (send : row'.send = row.send)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
+    (probe : row'.retrans.probe_since = row.retrans.probe_since)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.received x m])
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log ++ [.received x m]) =
+      deferredRtoOrigin inc.agreed (entries inc.log)) :
+    DeferredOriginRowInv row' inc' where
+  unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
+    rw [handoff]; rw [state] at h1 h2 h3; rw [send] at h4; rw [retransmit] at h5
+    rw [hold] at h6
+    exact h.unheld_deferred h1 h2 h3 h4 h5 h6
+  due_clean_fh := fun hdue => by
+    rw [isn] at hdue; rw [handoff]; exact h.due_clean_fh hdue
+  flight_no_handoff := fun hfl => by
+    rw [send] at hfl; rw [handoff]; exact h.flight_no_handoff hfl
+  non_live_no_handoff := fun hnl => by
+    rw [state] at hnl; rw [handoff]; exact h.non_live_no_handoff hnl
+  syn_prefix_sync := by
+    rw [agreed, log]
+    exact syn_prefix_sync_snoc_received inc.agreed (entries inc.log) x m h.syn_prefix_sync
+  idle_probe_sync := fun h4 huna hdef o ho => by
+    rw [agreed, log, origin] at ho
+    rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
+    exact h.idle_probe_sync h4 huna hdef o ho
+
+/-- `syn_prefix_sync` across one entry after which there is no deferred origin. -/
+theorem syn_prefix_sync_snoc_none (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (hsync : ∀ pre, pre <+: tr → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked)
+    (hnone : deferredRtoOrigin a (tr ++ [e]) = none) :
+    ∀ pre, pre <+: tr ++ [e] → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked := by
+  intro pre hpre o ho
+  rcases prefix_snoc_cases hpre with hp | rfl
+  · exact hsync pre hp o ho
+  · rw [hnone] at ho; cases ho
+
+/-- `syn_prefix_sync` across entries that keep a cleared deferred origin cleared. -/
+theorem syn_prefix_sync_append_none (a : Agreed) (base es : List (Entry Msg))
+    (hsync : ∀ pre, pre <+: base → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked)
+    (hnone : deferredRtoOrigin a base = none)
+    (hkeep : ∀ tr e, e ∈ es → deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr) :
+    ∀ pre, pre <+: base ++ es → ∀ o, deferredRtoOrigin a pre = some o →
+      o.syn = !(sndState a (proj pre)).synAcked := by
+  induction es generalizing base with
+  | nil => simpa only [List.append_nil] using hsync
+  | cons e tl ih =>
+    have hnone' : deferredRtoOrigin a (base ++ [e]) = none := by
+      rw [hkeep base e List.mem_cons_self, hnone]
+    rw [show base ++ e :: tl = (base ++ [e]) ++ tl by simp]
+    exact ih (base ++ [e]) (syn_prefix_sync_snoc_none a base e hsync hnone') hnone'
+      (fun tr e' he' => hkeep tr e' (List.mem_cons_of_mem e he'))
+
+/-- The deferred first-handoff record of a TIME-WAIT row with no hand-off pending. -/
+theorem _root_.TcpLayerTopRowRecovery.DeferredOriginRowInv.of_timeWait {Bf Rn : Type}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hst : row.state = .TimeWait) (hfh : row.retrans.first_handoff = .None)
+    (hsync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+    DeferredOriginRowInv row inc where
+  unheld_deferred := fun _ _ htw _ _ _ => absurd hst htw
+  due_clean_fh := fun _ => hfh
+  flight_no_handoff := fun _ => hfh
+  non_live_no_handoff := fun _ => hfh
+  syn_prefix_sync := hsync
+  idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd
+
 end TcpLayerTopRowDeferredOriginRx
 
 #print axioms TcpLayerTopRowDeferredOriginRx.deferredRtoOrigin_snoc_received_eq
