@@ -1613,6 +1613,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
         (fun _ _ => nofun))
+      (fun old => old.append_quiet (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog quiet)
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       hag [.icmp t ie] hlog
