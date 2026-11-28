@@ -109,7 +109,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -307,7 +307,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
         (cfg.trans old_config) lo hi
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, -, hc'⟩ :=
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
@@ -321,10 +321,11 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         · rw [h]; exact Or.inr (Or.inr rfl)
         · rw [h]; exact Or.inr (Or.inr rfl))
       hrecv2
+  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
   obtain ⟨hc5s, -, -, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
-      (by rw [hrecv2]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
-      (fun _ => hc5a) hc5b
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have post' := post
   dsimp only [ArriveTextOpenPost] at post'
   obtain ⟨shape6, -, -, -, -, -, -, take⟩ := post'

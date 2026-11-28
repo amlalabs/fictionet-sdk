@@ -1128,6 +1128,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoOpen
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoHost
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRecords
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRfc
 @[default_target] lean_lib TcpLayerTopDataGeneralGoRttInputs

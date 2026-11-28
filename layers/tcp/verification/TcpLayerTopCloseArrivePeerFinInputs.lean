@@ -544,7 +544,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
       (by rw [hrecv']; exact env.next_lim)
   -- The duplicate FIN owes an ACK (`arrive_text_closeWait_fin`), accepted or let through by the
   -- zero-window allowance alike, so the tail raises `owes`.
-  have howes : c'.ack_owed = true ∧ c'.owes = true := hc'owed rfl
+  have howes : c'.ack_owed = true ∧ c'.owes = true := hc'owed (Or.inl rfl)
   obtain ⟨rs1, hrs1, _, hfd1, _⟩ := hmatch0.rcv_sync hft hnss
   rw [env.rcv] at hrs1
   obtain rfl := Option.some.inj hrs1

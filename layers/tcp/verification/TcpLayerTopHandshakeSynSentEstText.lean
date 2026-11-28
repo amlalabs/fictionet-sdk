@@ -883,7 +883,7 @@ theorem synAck_text_stage_after {B E : Type}
       · exact Or.inr closing
     have notClosed : after.state ≠ .Closed := by
       rcases stateCases with h | h <;> rw [h] <;> intro impossible <;> cases impossible
-    obtain ⟨limit, edge, window, runs⟩ := bounds notClosed
+    obtain ⟨limit, edge, window, runs⟩ := bounds
     have shape := arrive_text_established_shape lwB lwE hst hcms hwf runs0 hfin0 hnk hle hedge
       hfit hskip stage
     refine ⟨state, send, owed, sound, ?_, ring, receiveSize, sendSize, earlySize, sackSize,

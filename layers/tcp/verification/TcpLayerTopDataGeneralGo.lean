@@ -260,7 +260,10 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
   have hdata : s.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
     rw [hrecv.2.2.2.2.2.2.1, ← hdo]; rfl
   have hblen : bytes.length = bytes.val.length := rfl
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  have urgent : s.header.urgent.toNat = sg.urgent.val := by
+    rw [hhdr, hh0, hurg]
+    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, urgent⟩, ?_, ?_, urgent⟩
   · rw [hhdr, hh0, hfl]
   · rw [hhdr, hh0, hsq]
   · rw [hhdr, hh0, hak]
@@ -278,8 +281,6 @@ theorem segRel_of_take {net : fictionet_proto_tcp.segment.Network} {bytes : Slic
     rw [hblen] at hi
     rw [List.getElem?_eq_getElem (by omega)]
     rfl
-  · rw [hhdr, hh0, hurg]
-    exact UInt16.toNat_ofNat_of_lt' (by simpa using decoded.fields.urgent.hBounds)
 
 #print axioms segRel_of_take
 
@@ -751,8 +752,56 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
     (fun h0 _ => hce_back h0) (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 
+/-- **The urgent report against the log, for any text stage**
+(`TcpLayerTopDataGeneralGoTextUrg.urgent_report_log`): `c` is matched,
+connected, past SYN-SENT and before the peer's FIN, and the run's `note_urgent`
+on `c` leaves `c6`'s remaining count at RCV.UP less the octets consumed
+(`hrem`). It reads no text, FIN or verdict. -/
+theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c6 : conn.Conn B E} {inc : Inc Msg}
+    {sg : arrive.Seg} {x : Rx}
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
+    (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+      c6.reports.urgent_remaining.val =
+        max c.recv.urgent.val
+          (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+          (c.recv.next.val - c.recv_buffer.len.val)) :
+    let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg
+    let dl := (receivedStream (entries inc.log)).length
+    (∀ n, optUrg = some n →
+      established inc.agreed (inc.proto ++ [.received x]) = true ∧
+      (peerFinSeq inc.agreed inc.proto).isNone = true ∧
+      ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧ dl < uOff ∧
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ dl) || decide (v < uOff)) = true ∧ n = uOff - dl) ∧
+    (established inc.agreed (inc.proto ++ [.received x]) = true →
+      (peerFinSeq inc.agreed inc.proto).isNone = true →
+      ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff → dl < uOff →
+        (match rcvUpOffset inc.agreed inc.proto with
+         | none => true
+         | some v => decide (v ≤ dl) || decide (v < uOff)) = true →
+        ∃ n, optUrg = some n ∧ n = uOff - dl) := by
+  have hfloor := hm.rx_urgent_floor hft hnss hrfin
+  have hbuf := hm.recv_buf_bytes hft hnss
+  have hnext : c.recv.next.val = c.recv.irs.val + 1 + rcvdData inc.agreed inc.proto := by
+    simpa only [hrfin, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] using hbuf.2.1
+  have hfin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
+    obtain ⟨r, _, _, _, _, hp, _⟩ := hm.rcv_sync hft hnss
+    rw [hrfin] at hp
+    cases h : peerFinSeq inc.agreed inc.proto <;> simp_all
+  exact TcpLayerTopDataGeneralGoTextUrg.urgent_report_log hseg hseg.urgent hph hest_after hfin
+    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.2 hrem
+
+#print axioms go_urgent_report_log
+
 /-- The urgent report from the actual text stage, carried through the final
-write to `owes`, with the endpoint meaning of its exact remaining count: the
+writes to the ACK owed and `owes`, with the endpoint meaning of its exact remaining count: the
 text stage runs on a row `c5` that keeps the old row `c`'s receive side,
 urgent signal, reports and receive buffer, and that is not CLOSED (for
 `arrive_text`, ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2); `c` is matched,
@@ -772,8 +821,8 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hact : x.d.action = .process)
     (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
-      c' = { c6 with owes := c6.owes || tailOwes c6 u }) :
+    (htail : c6.state ≠ .Closed →
+      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
@@ -813,11 +862,27 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (by unfold RxUrgentAt; rw [hrecv5, hsig5]; exact hm.rx_urgent_sync hft hnss hrfin)
     (by rw [hrecv5]; exact hfloor.1)
     (by rw [hsig5]; exact hfloor.2)
-  obtain ⟨hur, hok, hnew, hsome, hnone, hlo, hsignal⟩ := hu
+  obtain ⟨hur, hrem5, hsome, hnone, hlo, hsignal⟩ := hu
+  -- The report against the log (`go_urgent_report_log`): `c5` keeps what `note_urgent` reads.
+  have hnot5 : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c5 sg =
+      TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg := by
+    simp only [TcpLayerTopDataGeneralGoTextUrg.urgentNotify, hrecv5, hbuf5, hsig5]
+  have hrep5eq : TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg =
+      TcpLayerTopDataGeneralGoTextUrg.urgentReport c c6 sg := by
+    unfold TcpLayerTopDataGeneralGoTextUrg.urgentReport
+    rw [hnot5]
+  have hrem : TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+      c6.reports.urgent_remaining.val =
+        max c.recv.urgent.val
+          (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+          (c.recv.next.val - c.recv_buffer.len.val) := by
+    intro ht
+    rw [hrem5 (hnot5.trans ht), hrecv5, hbuf5]
+  obtain ⟨hok, hnew⟩ := go_urgent_report_log lwB lwE hm hft hnss hph hrfin hseg hest_after hnxt hrem
   have hstate6 : c6.state ≠ .Closed := by rw [hpost.1]; exact h5open
-  obtain ⟨u, _, hfinal⟩ := htail hstate6
+  have hfinal := htail hstate6
   dsimp only
-  refine ⟨hok, hnew, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨(by rw [hrep5eq]; exact hok), (by rw [hrep5eq]; exact hnew), ?_, ?_, ?_, ?_, ?_⟩
   · intro hn
     have hr : c'.reports = c.reports := by rw [hfinal]; exact (hnone hn).trans hreports5
     exact ⟨hr, congrArg conn.Reports.pending hr, by unfold rowPendingReports; rw [hr]⟩
@@ -877,7 +942,8 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   go_text_urgent_open lwB lwE hm (by rw [hest]; trivial) (by rw [hest]; intro h; cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; intro h; cases h)
-    hpost hseg hurgp hact hest_after hnxt htail
+    hpost hseg hurgp hact hest_after hnxt
+    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; rfl)
 
 #print axioms go_slice_text_urgent
 

@@ -3185,8 +3185,8 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
       (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
-      (c'.state ≠ .Closed →
-        c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
+      -- RCV.NXT stays at most the receive edge, so the closing `reset` never runs
+      (c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
         c'.recv.next.val ≤ c'.recv.edge.val ∧
         TcpLayerSackInv.RunsInv lwE c'.early c'.recv.next.val
           (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)))) ∧
@@ -3326,10 +3326,9 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       (lwE.view s3.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view s3.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       s3.recv.edge = c.recv.edge ∧
-      (s3.recv.next.val < seq.LIMIT.val →
-        s3.recv.next.val ≤ s3.recv.edge.val ∧
-        TcpLayerSackInv.RunsInv lwE s3.early s3.recv.next.val
-          (min s3.recv.edge.val (s3.recv.next.val + ((lwB.view s3.recv_buffer.storage).length - s3.recv_buffer.len.val)))) := by
+      s3.recv.next.val ≤ s3.recv.edge.val ∧
+      TcpLayerSackInv.RunsInv lwE s3.early s3.recv.next.val
+        (min s3.recv.edge.val (s3.recv.next.val + ((lwB.view s3.recv_buffer.storage).length - s3.recv_buffer.len.val))) := by
     have h2_nc : s2.state ≠ .Closed := by rw [h2_st]; rcases hstate with h | h | h <;> (rw [h]; intro hx; cases hx)
     have h2_nsr : s2.state ≠ .SynReceived := by rw [h2_st]; rcases hstate with h | h | h <;> (rw [h]; intro hx; cases hx)
     by_cases hfw : ((seg.flags &&& arrive.FIN) != 0#u8) && whole
@@ -3403,7 +3402,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             refine ⟨s3, (by simp only [hfw, hroom, ↓reduceIte]; exact haf), (by rw [hst3]; intro hx; cases hx), (by rw [hst3]; intro hx; cases hx),
               hcms3', hdef3', by rw [hbuf3]; exact h2_bwf, by rw [hbuf3]; exact h2_bcap,
               by rw [hsnd3, h2_sbuf], hea.1, by rw [hsk3, h2_sk], by rw [hrcv3]; exact h2_ed,
-              fun _ => ⟨by rw [hrcv3]; exact hnext1_le, hea.2⟩⟩
+              ⟨by rw [hrcv3]; exact hnext1_le, hea.2⟩⟩
           · -- FinWait1 -> Closing | TimeWait
             obtain ⟨h_nq, h_snt⟩ := hfw1 (h2_st.trans hst)
             have hs3_fields : s3.state ≠ .Closed ∧ s3.state ≠ .SynReceived ∧ ColdMaskSound s3 ∧
@@ -3459,7 +3458,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             refine ⟨s3, (by simp only [hfw, hroom, ↓reduceIte]; exact haf), hnc3, hnsr3,
               hcms3', hdef3', by rw [hbuf3]; exact h2_bwf, by rw [hbuf3]; exact h2_bcap,
               by rw [hsnd3, h2_sbuf], hea.1, by rw [hsk3, h2_sk], by rw [hrcv3]; exact h2_ed,
-              fun _ => ⟨by rw [hrcv3]; exact hnext1_le, hea.2⟩⟩
+              ⟨by rw [hrcv3]; exact hnext1_le, hea.2⟩⟩
           · -- FinWait2 -> TimeWait
             obtain ⟨_, heq, _, _, _, _, _, _⟩ := hfw2 (h2_st.trans hst)
             have hea := hcms_zero_early s3 (by rw [heq])
@@ -3469,7 +3468,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
                 (by rw [heq]) (by rw [heq]) (by rw [heq]),
               by rw [heq]; exact hdef3.trans h2_def, by rw [heq]; exact h2_bwf, by rw [heq]; exact h2_bcap,
               by rw [heq, h2_sbuf], hea.1, by rw [heq, h2_sk], by rw [heq]; exact h2_ed,
-              fun _ => ⟨by rw [heq]; exact hnext1_le, hea.2⟩⟩
+              ⟨by rw [heq]; exact hnext1_le, hea.2⟩⟩
       · have hnr : ¬ (s2.recv.next.val < s2.recv.edge.val) := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hroom; exact hroom.2
         have hear2 : TcpLayerSackInv.RunsInv lwE s2.early s2.recv.next.val
@@ -3479,7 +3478,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           · exact hinv
         have hcms3 : ColdMaskSound { s2 with incarnation.ack_owed := true } := by constructor <;> [exact h2_cms.1; exact h2_cms.2]
         refine ⟨{ s2 with incarnation.ack_owed := true }, by simp only [hfw, hroom, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, hcms3, h2_def,
-          h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, fun _ => ⟨h2_nle, hear2⟩⟩
+          h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, ⟨h2_nle, hear2⟩⟩
     · have hear2 : TcpLayerSackInv.RunsInv lwE s2.early s2.recv.next.val
           (min s2.recv.edge.val (s2.recv.next.val + ((lwB.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val))) := by
         rcases h2_ear_or with ⟨h1, h2, _⟩ | hinv
@@ -3502,11 +3501,11 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
             by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact h2_cms, by rw [e]; exact h2_def,
             by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf], by rw [e]; exact h2_ecap,
-            by rw [e, h2_sk], by rw [e]; exact h2_ed, fun _ => by rw [e]; exact ⟨h2_nle, hear2⟩⟩
+            by rw [e, h2_sk], by rw [e]; exact h2_ed, by rw [e]; exact ⟨h2_nle, hear2⟩⟩
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
             by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact hold_fin_mask _ _ _ positive within h2_cms,
             by rw [e]; exact h2_def, by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap,
-            by rw [e, h2_sbuf], by rw [e]; exact h2_ecap, by rw [e, h2_sk], by rw [e]; exact h2_ed, fun _ => ?_⟩
+            by rw [e, h2_sbuf], by rw [e]; exact h2_ecap, by rw [e, h2_sk], by rw [e]; exact h2_ed, ?_⟩
           rw [e]
           refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
           have old := TcpLayerSackInv.runsInv_to_sliceRunsOk hear2
@@ -3515,8 +3514,8 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             fun i hi => old.apart i (hi.trans_le within)⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         refine ⟨s2, by simp only [hhf', Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, h2_cms, h2_def,
-          h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, fun _ => ⟨h2_nle, hear2⟩⟩
-  obtain ⟨s3, hs3_ok, h3_nc, h3_nsr, h3_cms, h3_def, h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, h3_ed, h3_lim⟩ := hs3
+          h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, ⟨h2_nle, hear2⟩⟩
+  obtain ⟨s3, hs3_ok, h3_nc, -, h3_cms, h3_def, h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, h3_ed, hnle, hear3⟩ := hs3
   have h3_frame : s3.send = c.send ∧
       (s3.timers.persist = c.timers.persist ∨ s3.timers.persist = seq.FAR) ∧
       s3.now = c.now ∧ s3.rtt = c.rtt ∧
@@ -3569,18 +3568,16 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
     refine (congrArg (fun x => Std.bind x _) hs3_ok).trans ?_
     rw [bind_ok]
   by_cases hge : s3.recv.next >= seq.LIMIT
-  · obtain ⟨cm4, hres, hdef4, hcms4⟩ := reset_sync_spec iR iM eR eM s3 h3_nsr
-    refine ⟨_, by rw [hrun_pre]; simp only [hge, ↓reduceIte]; exact hres, hcms4, by simpa using hdef4,
-      ⟨h3_bwf.1, Nat.zero_le _, fun h => h, fun _ => ⟨rfl, rfl⟩⟩,
-      h3_bcap, h3_sbcap, h3_ecap, h3_skcap, (fun h => absurd rfl h),
-      Or.inr (by simp [conn.Timers.NONE]),
-      (fun finite => False.elim (finite (by simp [conn.Timers.NONE]))),
-      h3_now, h3_rtt, Or.inr (Or.inr ⟨rfl, by simp [conn.Timers.NONE]⟩)⟩
+  · -- RCV.NXT is at most the receive edge, which is below `seq.LIMIT`: the closing
+    -- `reset` does not run.
+    exfalso
+    have hge' : seq.LIMIT.val ≤ s3.recv.next.val := hge
+    have e' : s3.recv.edge.val = c.recv.edge.val := congrArg UScalar.val h3_ed
+    omega
   · have hlt : s3.recv.next.val < seq.LIMIT.val := by have : ¬ (seq.LIMIT.val ≤ s3.recv.next.val) := hge; omega
-    obtain ⟨hnle, hear3⟩ := h3_lim hlt
     refine ⟨s3, by rw [hrun_pre]; simp only [hge, ↓reduceIte], h3_cms,
       by cases hst : s3.state with | Closed => exact absurd hst h3_nc | _ => exact h3_def,
-      h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, (fun _ => ⟨hlt, h3_ed, hnle, hear3⟩),
+      h3_bwf, h3_bcap, h3_sbcap, h3_ecap, h3_skcap, ⟨hlt, h3_ed, hnle, hear3⟩,
       h3_persist, (fun _ => by rw [h3_sender]; exact ⟨rfl, rfl⟩),
       h3_now, h3_rtt, h3_retransmit.imp_right Or.inl⟩
 
@@ -3620,7 +3617,7 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
     arrive_text_open_total_timer_spec iR iM eR eM lwB lwE c seg bytes hstate hno_fin
       hcms hwfB hearly hnext_le hrx_lim hedge_lim hat_fit hskip_usize hnk htext
   exact ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize,
-    bounds, persist, sender⟩
+    fun _ => bounds, persist, sender⟩
 
 /-- The original open receive contract with its existing caller interface. -/
 theorem arrive_text_open_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

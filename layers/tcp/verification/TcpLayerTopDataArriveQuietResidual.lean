@@ -3967,8 +3967,8 @@ theorem outsideWindow_zeroWindow_of_actionOk {B E : Type}
       ((arv.segment.header.seq = rxRcvNxt c ∧
           (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
        (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true)) :=
-  TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk config.receive_bytes key env t bts arv
-    ceHon q samp hact hout hrst hsyn hack
+  TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk config.receive_bytes key
+    (Or.inl env.phase) env.time_wait t bts arv ceHon q samp hact hout hrst hsyn hack
 
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass) in
 /-- On any open-row `.Go` arrival passing `rxVerd ≠ .rejectSendAck`, `rxVerd ≠ .dropMissingTs`,

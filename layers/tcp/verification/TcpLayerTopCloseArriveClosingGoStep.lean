@@ -483,15 +483,16 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   · exact h0 rfl
   · exact h1 rfl
 
-/-- On an open row, a segment outside the receive window whose processing is
-right (`ActionOk` for `.process`) has the zero-window allowance (RFC 9293
-§3.10.7.4, first check: "If the RCV.WND is zero, no segments will be
-acceptable, but special allowance should be made to accept valid ACKs, URGs,
-and RSTs"). -/
+/-- On an open or SYN-RECEIVED row (its log in the synchronized or the
+SYN-RECEIVED phase, not in TIME-WAIT), a segment outside the receive window
+whose processing is right (`ActionOk` for `.process`) has the zero-window
+allowance (RFC 9293 §3.10.7.4, first check: "If the RCV.WND is zero, no
+segments will be acceptable, but special allowance should be made to accept
+valid ACKs, URGs, and RSTs"). -/
 theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
-    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event}
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived) (htw : timeWait a p = false)
+    (t : Nat) (bts : Bytes) (arv : Arrival)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
     (hv : rxVerd c arv.segment = .outsideWindow)
@@ -510,7 +511,7 @@ theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
       split at hv
       · cases hv
       · split at hv <;> cases hv
-  rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff rb key a p _ env.phase env.time_wait] at hact
+  rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff rb key a p _ hph htw] at hact
   dsimp only [openRx, Rx.seg] at hact
   simp only [hv, hin] at hact
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by rw [hrst]; simp),
@@ -885,7 +886,8 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     · exact lastAck_recv_fin hmatch0 h0
   obtain ⟨hst', gen, ends, clk, hreports, defbit, adv⟩ :=
     close_go_row (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack
-      (hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key env c.now.val bts
+      (hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key
+        (Or.inl env.phase) env.time_wait c.now.val bts
         arv _ _ _ (hact (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) hv hrst hsyn hack⟩) hgo hrun
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)

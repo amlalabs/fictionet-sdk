@@ -133,7 +133,8 @@ private theorem ka_match_eq {B E : Type} (c : conn.Conn B E) (k : conn.KeepAlive
 acceptable segment or one with the zero-window allowance (RFC 9293 §3.10.7.4, first check:
 "special allowance should be made to accept valid ACKs"), unless the text closed the row, no
 reply and the final row is the text stage's row but for the ACK owed (an unacceptable segment
-owes an ACK) and `owes`; an ACK owed or our FIN queued or sent raises `owes`. -/
+owes an ACK) and `owes`; an ACK owed or our FIN queued or sent raises `owes`, and an unacceptable
+segment leaves the ACK owed and `owes` raised. -/
 theorem aogw_go_tail_shape {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -167,7 +168,7 @@ theorem aogw_go_tail_shape {B E : Type}
         (c6.incarnation.ack_owed = true →
           c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
         (c6.send.fin ≠ .None → c'.owes = true) ∧
-        (isAcc = false → c'.incarnation.ack_owed = true)) := by
+        (isAcc = false → c'.incarnation.ack_owed = true ∧ c'.owes = true)) := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
   rw [has_rst, bind_ok, ite_f hr, hunsent] at h
@@ -304,12 +305,13 @@ theorem aogw_go_tail_shape {B E : Type}
       obtain ⟨rfl, -⟩ := ka_match_eq c7 ka b13 hka
       split at h
       · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩, fun _ => ?_, fun hI => ?_⟩
+        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩, fun _ => ?_, fun hI => ⟨?_, ?_⟩⟩
         · rw [← hr2, hk7]
         · rw [← hr2, hk7]; exact hao7 hao
         · rw [← hr2]
         · rw [← hr2]
         · rw [← hr2, hk7]; exact hout7 hI
+        · rw [← hr2]
       · rename_i hcond
         obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨hr1.symm, ?_, fun hao => absurd ?_ hcond, fun hf6 => absurd ?_ hcond,
@@ -1048,7 +1050,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       rw [hW] at hW'
       obtain rfl := TcpLayerArrive.ok_inj hW'
       exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
-    exact hout6 (hAcc.trans hout)
+    exact (hout6 (hAcc.trans hout)).1
 
 #print axioms close_tail_any
 
