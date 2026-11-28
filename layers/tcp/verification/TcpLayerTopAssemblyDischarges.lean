@@ -325,8 +325,8 @@ theorem connected_synRecv_crossing_plus_joined
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute hprep sent sendMax
     (fun _ _ _ _ _ hm => hm.crossing_offers four)
-    (fun hnotAw inc hgl _ hpassive =>
-      (hRowsPlus.reads selected hgl).crossing_taken state hpassive hnotAw)
+    (fun hnotAw inc hgl _ initial =>
+      (hRowsPlus.reads selected hgl).crossing_taken state initial hnotAw)
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
     (fun haw inc hgl _ hpassive =>
       (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)

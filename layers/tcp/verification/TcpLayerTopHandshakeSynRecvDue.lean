@@ -3645,7 +3645,7 @@ structure SynRecvDueInputs {M Bf Rn Rw Ow : Type}
     SlotSome mem after slot current → current.state = .SynReceived →
     current.incarnation.send_cold.crossing ≠ .Awaited →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
-    passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true
+    (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true
   /-- `synRecv_dispatch`'s challenge-ACK observer facts on a ticked `SYN-RECEIVED` row. -/
   hchallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {inc : Inc Msg},
@@ -3745,7 +3745,7 @@ structure SynRecvDueInputsCs {M Bf Rn Rw Ow : Type}
     SlotSome mem after slot current → current.state = .SynReceived →
     current.incarnation.send_cold.crossing ≠ .Awaited →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
-    passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true
+    (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true
   hchallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {inc : Inc Msg},
     TcpTopRel mem laws config key after l' h →
@@ -4107,11 +4107,11 @@ theorem arrive_synRecv_due_sent_cs {M Bf Rn Rw Ow : Type}
         have ordinary : ∀ y : Rx, y.arrival = (arrOf src dst input wireSeg).arrival →
             crossingSynAck inc'.proto y = false := by
           intro y _
-          cases passive : passiveOpen inc'.proto with
-          | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
-          | false =>
+          cases initial : (ourSyns inc'.proto).any (·.isInitialSyn) with
+          | false => exact TcpLayerTopRowReads.crossingSynAck_false_of_no_initialSyn y initial
+          | true =>
             rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns,
-              inputs.hnc hRel_after hslot_after hsr1 hawaited hm' passive]
+              inputs.hnc hRel_after hslot_after hsr1 hawaited hm' initial]
             simp
         have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
             (.Upward (.Transport proto dg)) := by

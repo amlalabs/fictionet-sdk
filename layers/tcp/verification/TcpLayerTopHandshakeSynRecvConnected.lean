@@ -107,7 +107,7 @@ theorem connected_synRecv_of_routes {M Bf Rn Rw Ow : Type}
     (hnc : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
       row.incarnation.send_cold.crossing ≠ .Awaited → ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
+      (ourSyns inc.proto).any (·.isInitialSyn) = true → (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     (hchallenge : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → ∀ inc : Inc Msg,
