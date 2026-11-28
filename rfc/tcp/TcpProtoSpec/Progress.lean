@@ -49,9 +49,11 @@ theorem ourSynAcked_snoc_sent (tr : List Event) (t : Tx) :
   generalize sndState anyAgreed tr = st
   simp only [sndStep]
   by_cases h1 : (t.seg.header.flags.rst || keepAliveForm st t.seg) = true
-  · rw [if_pos h1]
-  · rw [if_neg h1]
-    cases st.iss <;> (try dsimp only) <;> (try split_ifs) <;> rfl
+  · simp only [h1, ↓reduceIte]
+  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
+    cases st.iss with
+    | none => dsimp only; split_ifs <;> rfl
+    | some _ => rfl
 
 /-- A received segment that is not processed leaves the latch. -/
 theorem ourSynAcked_snoc_np (tr : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
