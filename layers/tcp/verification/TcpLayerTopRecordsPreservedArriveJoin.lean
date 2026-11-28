@@ -1522,32 +1522,12 @@ section UnifiedMinimalLeaves
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Derive `TickRecordSoundResidual` from `TickRecordPlusResidual` plus the `RtoR2Hit`
-flight guard. -/
+/-- Derive `TickRecordSoundResidual` directly from `TickRecordPlusResidual` (zero extra guards). -/
 theorem tickRecordSoundResidual_of_plus
     {cs : Nat → List (Inc Msg)} {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (res : TickRecordPlusResidual (mem := mem) laws cs i r clk)
-    (r2Guarded : TcpLayerTopTimersTickRtoShape.RtoR2Hit r clk →
-      HasFourTuple r.state ∧ r.send.una.val < r.send.max.val) :
-    TcpLayerTopTimersTickResidual.TickRecordSoundResidual (mem := mem) laws cs i r clk where
-  resent_range := res.resent_range
-  zwp_probe_since_ne_far := fun hbr hzwp => by
-    have hlt := res.backoff_since_lt_far hbr
-    unfold TcpLayerTopTimersTickRtoCond.rtoSince at hlt
-    rw [hzwp] at hlt
-    simp only [↓reduceIte] at hlt
-    intro heq; rw [heq] at hlt; exact Nat.lt_irrefl _ hlt
-  non_zwp_una_since_ne_far := fun hbr hzwp => by
-    have hlt := res.backoff_since_lt_far hbr
-    unfold TcpLayerTopTimersTickRtoCond.rtoSince at hlt
-    rw [hzwp] at hlt
-    simp only [Bool.false_eq_true, ↓reduceIte] at hlt
-    intro heq; rw [heq] at hlt; exact Nat.lt_irrefl _ hlt
-  deferred_probe_sync := fun hbr init inc hcs hzwp =>
-    Or.inl (res.deferred_probe_none hbr init inc hcs hzwp)
-  deferred_syn_sync := res.deferred_syn_sync
-  r2_guarded := r2Guarded
-  r2_all_logs := res.r2_all_logs
+    (res : TickRecordPlusResidual (mem := mem) laws cs i r clk) :
+    TcpLayerTopTimersTickResidual.TickRecordSoundResidual (mem := mem) laws cs i r clk :=
+  res.toTickRecordCoreResidual
 
 /-- **Unified minimal-leaves end-to-end `MeetsRfc` theorem (`tcp_meets_rfc_plus_minimal_leaves`):**
 composes all four live Phase-1/2/3/4 records-aware joins together:
@@ -1722,12 +1702,6 @@ theorem tcp_meets_rfc_plus_minimal_leaves
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
       TickRecordPlusResidual (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row (effNow s now))
-    (r2Guarded : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) →
-      HasFourTuple row.state ∧ row.send.una.val < row.send.max.val)
     (tickDeferredUnheld : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
       config key TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (tickDeferredHeldExpiry : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
@@ -1833,7 +1807,7 @@ theorem tcp_meets_rfc_plus_minimal_leaves
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now) := by
     intro _ _ _ _ now _ _ rel slot
-    exact tickRecordSoundResidual_of_plus (tickResidual now rel slot) (r2Guarded now rel slot)
+    exact tickRecordSoundResidual_of_plus (tickResidual now rel slot)
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=

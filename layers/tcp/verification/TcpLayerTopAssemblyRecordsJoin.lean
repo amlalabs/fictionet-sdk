@@ -548,7 +548,7 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
     intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hsr hwake
     by_cases hsent : row.send.iss.val < row.send.max.val
-    · exact TcpLayerTopHandshakeSynRecvDue.arrive_synRecv_due_sent rel hprep
+    · exact TcpLayerTopHandshakeSynRecvDue.arrive_synRecv_due_sent_cs rel hprep
         { tickInputs := fun _ _ _ reads _ slotSome _ =>
             TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel
               reads (plusRows reads) slotSome (tickSound slotSome)
@@ -964,7 +964,7 @@ theorem tcp_meets_rfc_plus_joined_offerGap {M Bf Rn Rw Ow : Type}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
+      TcpLayerTopTimersTickRecordInputs.TickRecordResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
         (TcpLayerTopTimersChosen.effNow s now))
     (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -1206,7 +1206,7 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
       (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
-      TcpLayerTopTimersTickResidual.TickRecordSoundResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
+      TcpLayerTopTimersTickRecordInputs.TickRecordResidual ⟨hBuf, hRuns, hRows, hOwed⟩ cs i row
         (TcpLayerTopTimersChosen.effNow s now))
     (originResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -1268,7 +1268,9 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (_ : RowsInv mem laws config key s cs l) => (plusRecords rel reads).2
   have hprep : PrepareStep mem laws config key :=
-    prepareStep_of_offerGap_joined plusRec tickSound originResidual noUnansweredEce idleResidual
+    prepareStep_of_offerGap_joined plusRec
+      (fun now rel slot => (tickSound now rel slot).toTickRecordCoreResidual)
+      originResidual noUnansweredEce idleResidual
       offerGap timerRowEmitResidual hostLinkMtuZero timerRowUnsentCond
   have hprepTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopRel mem laws config key s l h →
@@ -1284,15 +1286,22 @@ theorem tcp_meets_rfc_plus_records_joined {M Bf Rn Rw Ow : Type}
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
         (TcpLayerTopTimersChosen.effNow s now) := by
     intro s l h cs now i row rel reads slot
-    exact TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel reads
+    exact TcpLayerTopTimersTickRecordInputs.timerTickRecordInputs_of_rowsInvPlus now rel reads
       (plusRecords rel reads) slot (tickSound now rel slot)
   have htickDeferred : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key :=
     TcpLayerTopTimersTickResidual.tickDeferredReceipt_of_plus_residual mem plusRec originResidual
       (TcpLayerTopTimersTickHeldFuture.timerHeldFuture_of_rowsInvPlus plusRec noUnansweredEce)
   exact tcp_meets_rfc_plus_of_all_plus mem hBuf hRuns hRows hOwed config arenas key s₀
     start
+<<<<<<< HEAD
     (arrive_phase_one_records_joined plusRecords hprepTotal rowReads tickSound synSentFirstNoFast
       synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
+=======
+    (arrive_phase_one_records_joined plusRecords hprepTotal rowReads
+      (fun now rel slot => (tickSound now rel slot).toTickRecordCoreResidual)
+      synSentFirstNoFast
+      synSentUnsent pathRoom facts crossingExtra react synRecvUnsentDue synRecvDueTwNoRoom
+>>>>>>> rebuild/agy-tcp-tick-record-fields
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       generalKeepsAwaited synRecvGoInputs)
     (TcpLayerTopDataArriveQuietInputs.dataArrive_plus_of_due_and_residual dataDuePlus
