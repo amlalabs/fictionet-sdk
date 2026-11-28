@@ -2,7 +2,7 @@ import TcpLayerTopRowsInvPlusArrive
 
 /-! # Carried matched arrivals
 
-The arrivals that `TcpLayerTopRecordsPreservedArriveJoin.ArriveMatchedLeaves` still names,
+The arrivals that `TcpLayerTopAssemblyDischarges.ArriveMatchedLeaves` names,
 over the carried relation `TcpTopInvPlus`, each with exactly the type of its field there:
 
 * `arrive_transport_discarded_unicast_plus` (`discardedUnicast`): a unicast segment that does
