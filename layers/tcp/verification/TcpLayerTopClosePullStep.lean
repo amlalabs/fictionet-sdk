@@ -694,8 +694,8 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             have hcl0 := hrows.live_no_close_report i r hslI hst
             unfold conn.Conn.take_report conn.Conn.refresh_has_report at htake
             cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
-              cases hr : r.reports.r1 <;>
-              simp [hpend, hcl0, hu, hi, hr] at htake
+              cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
+              simp [hpend, hcl0, hu, hi, hr, ha] at htake
             all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm)
           · exact hrows.live_no_close_report j r' hsl0 hst
         est_fin_none := fun j r' hsl => by
