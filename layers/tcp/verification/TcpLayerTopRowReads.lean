@@ -1089,8 +1089,8 @@ theorem synRecvLost_of_fresh {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- The log of a single received segment shows no lost SYN. -/
 theorem synLost_single (x : Rx) : synLost [.received x] = false := by
   unfold synLost
-  change (decide (1 < (([] : List Tx).filter (·.isInitialSyn)).length) ||
-    decide (1 < (([] : List Tx).filter (·.isSynAck)).length) ||
+  change (decide (1 < (([] : List Segment).filter (·.isInitialSyn)).length) ||
+    decide (1 < (([] : List Segment).filter (·.isSynAck)).length) ||
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isInitialSyn).length) ||
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isSynAck).length)) = false
   simp only [List.filter_nil, List.filter_cons, List.length_nil]
