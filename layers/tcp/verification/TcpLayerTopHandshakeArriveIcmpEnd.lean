@@ -4896,7 +4896,15 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
-          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩ }
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) hag' ⟨[e], hent'⟩
+        resent_sync := hrec0.resent_sync.of_same (by rw [ha_shape]; exact id) (by rw [ha_shape])
+          (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          (fun y => by
+            rw [hag', hent']
+            exact TcpLayerTopRowRecovery.timerResentPosition_snoc_other _ _ _ _
+              (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+              (fun _ _ h => by cases h))
+          (fun _ => by rw [hag', hsnd_eq]) }
   · -- 2. `RowReads after inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
       (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])

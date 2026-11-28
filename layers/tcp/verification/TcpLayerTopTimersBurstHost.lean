@@ -2862,7 +2862,7 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
      ((0 < s.built.plan.text.val ∨
        (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val))) := by
   obtain ⟨n, counted, bound, observed⟩ := present
@@ -2953,7 +2953,7 @@ private theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
      ((0 < s.built.plan.text.val ∨
        (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val))) := by
   simp only [Tcp.refused_chosen, selected] at run
@@ -3024,7 +3024,7 @@ theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
         row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
         row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧ s''.prepared = .Nothing) ∨
        (∃ row, SlotSome mem s'' i row ∧ row.rtt = old.rtt ∧
-        row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧
+        old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
         (row.timers.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ s''.clock.val + max 1000 row.rtt.rto.val))) := by
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep

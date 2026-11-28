@@ -74,6 +74,9 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
                 state := .SynReceived
                 ack_owed := true
                 cold_mask := mask
+                congestion := { c2.incarnation.congestion with recovery :=
+                  if c1.incarnation.congestion.recovery = .Timeout then .Timeout
+                  else c2.incarnation.congestion.recovery }
                 agreed := if CrossingEcnSetup c2 seg.flags then
                     { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
                 send := { c2.incarnation.send with
@@ -107,7 +110,11 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
   choose mk hmk hmkd using rcm
   let ag : conn.Agreed := if CrossingEcnSetup c2 seg.flags then
     { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
-  let x3 : conn.Conn B E := { c2 with incarnation := { c2.incarnation with agreed := ag } }
+  let cg := { c2.incarnation.congestion with recovery :=
+    if c1.incarnation.congestion.recovery = .Timeout then .Timeout
+    else c2.incarnation.congestion.recovery }
+  let x3 : conn.Conn B E :=
+    { c2 with incarnation := { c2.incarnation with agreed := ag, congestion := cg } }
   let wnd := core.convert.num.FromU64U16.from seg.window
   let x4 : conn.Conn B E :=
     { c2 with
@@ -116,6 +123,7 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
           state := .SynReceived
           cold_mask := mk x3
           agreed := ag
+          congestion := cg
           send :=
             { c2.incarnation.send with
               window := wnd
@@ -130,8 +138,9 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
   unfold arrive.Conn.arrive_syn_sent
   simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]
-  rw [hagree, bind_ok]
-  simp only [hmk, bind_ok, hwl2, x4, x3, ag, wnd]
+  simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair]
+  rw [hagree, bind_ok, TcpLayerArrive.crossing_recovery_readback, bind_ok]
+  simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
   obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
   obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
   rw [hE, hA]

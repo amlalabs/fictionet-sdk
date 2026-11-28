@@ -1628,6 +1628,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]))
       (fun old => TcpLayerTopRowRecovery.flightCover_of_same old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) hag ⟨_, hlog⟩)
+      (by rw [hshape])
   · exact reads.of_same (row' := row') (inc' := inc') (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       hag [.icmp t ie] hlog

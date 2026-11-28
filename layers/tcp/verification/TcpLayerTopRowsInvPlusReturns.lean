@@ -615,7 +615,17 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
         · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
         · rw [hhf1, savedRec.no_handoff] at held; cases held
       flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-        (Nat.le_of_eq (by rw [hsend1, hunaMax])) }
+        (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+      resent_sync :=
+        have hend1 : row1.send_cold.timer_resent_end = sv.send_cold.timer_resent_end := by
+          rw [hrow1]; rfl
+        TcpLayerTopRowRecovery.ResentSync.of_idle (Nat.le_of_eq (by rw [hsend1, hunaMax]))
+          (by rw [hend1, hsend1]; exact savedRec.resent.1)
+          (by rw [hend1, hsend1]; exact savedRec.resent.2.1)
+          (by
+            rw [hag, hent, TcpLayerTopRowRecovery.timerResentPosition_append_quiet _ _ _ hquiet]
+            exact savedRec.resent.2.2.1)
+          (by rw [hcong1]; exact savedRec.resent.2.2.2) }
   have hReads1 : RowReads row1 d :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
