@@ -2,6 +2,8 @@ import TcpLayerTopHandshakeSynSentCrossingSync
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentCrossingProcRow
 import TcpLayerTopRowsInvPlusAccept
+import TcpLayerTopRowReadsAwaited
+import TcpLayerTopHandshakeSynRecvCrossingRowArm
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -823,7 +825,7 @@ private theorem crossing_awaited_fresh_receipt {B E : Type}
 
 #print axioms crossing_awaited_fresh_receipt
 
-theorem selected_crossing_awaited_fresh {B E : Type}
+theorem selected_crossing_awaited_reads {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -834,6 +836,7 @@ theorem selected_crossing_awaited_fresh {B E : Type}
     (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
     (fresh : TcpLayerTopRowReads.SynSentFresh row inc) (noProc : NoProc inc.proto)
+    (oursInitial : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true)
     (oldClock : row.now.val ≤ clock.val)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -849,8 +852,9 @@ theorem selected_crossing_awaited_fresh {B E : Type}
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift =
         ok (.None, after)) :
-    TcpLayerTopRowReads.AwaitedFresh after (crossingInc inc a x more) := by
-  intro _ _ _ off offerOn
+    TcpLayerTopRowReads.AwaitedFresh after (crossingInc inc a x more) ∧
+      TcpLayerTopRowReads.AwaitedOpen after (crossingInc inc a x more) ∧
+      TcpLayerTopRowReads.AwaitedQuiet after (crossingInc inc a x more) := by
   obtain ⟨spec, -, hdr, -, -, -, -, -, -, -, stampShape, flags, -⟩ :=
     TcpLayerTopCloseArriveCommon.decode_received_ok_spec_facts decode segment
   have headerRead : x.seg.header = spec.header := header.symm.trans hdr
@@ -859,6 +863,12 @@ theorem selected_crossing_awaited_fresh {B E : Type}
     rw [headerRead, flags]
     exact (TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans
       (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.SYN))).trans synSet
+  have ack : x.seg.header.flags.ack = false := by
+    rw [headerRead, flags]
+    exact (TcpLayerArrive.ok_inj ((TcpLayerArrive.has_ack sg.flags).symm.trans
+      (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.ACK))).trans noAck
+  have initial : x.seg.isInitialSyn = true := by
+    simp [Segment.isInitialSyn, show x.seg.header.flags.syn = true from syn, ack]
   have processed : x.d.action = .process := by
     rw [congrArg Rx.d hx]
     rfl
@@ -910,10 +920,20 @@ theorem selected_crossing_awaited_fresh {B E : Type}
     show after.incarnation.send_cold.ts_bytes_at.val ≤ after.now.val
     rw [cold.2, nowRead]
     exact Nat.le_trans fresh.ts_bytes_at_le oldClock
+  have shift := send_shift_off_after_active_crossing bR bM eR eM row clock
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+    sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+  have ece := kept .ecnState (by decide)
+  simp only [Part.Same] at ece
+  refine ⟨?_, TcpLayerTopRowReadsAwaited.awaitedOpen_of_crossing noProc
+    (crossingInc_proto inc a x more) initial oursInitial nonempty shift,
+    TcpLayerTopHandshakeSynRecvCrossingRowArm.awaitedQuiet_of_crossing matched state fresh
+      (crossingInc_proto inc a x more) ece.1⟩
+  intro _ _ _ off offerOn
   exact crossing_awaited_fresh_receipt matched state noProc nonempty processed syn ackOffset next
     fresh.bytes_zero small stampClock offer stamps stampRead off offerOn
 
-#print axioms selected_crossing_awaited_fresh
+#print axioms selected_crossing_awaited_reads
 
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
