@@ -1281,7 +1281,10 @@ theorem retransmit_timeout_clears_sack_rfc
          c.incarnation.agreed.ecn = conn.Ecn.On →
          c'.incarnation.ecn.cwr_owed = true ∧ c'.incarnation.ecn.reduced_until = c.incarnation.send.max)))) ∨
     (c.incarnation.send.max = c.incarnation.send.una ∧ c'.incarnation.state = c.incarnation.state ∧ c'.sacked = c.sacked ∧
-      c'.incarnation.karn = c.incarnation.karn ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.resend = c.incarnation.resend ∧
+      c'.incarnation.karn = c.incarnation.karn ∧
+      c'.incarnation.ecn = { c.incarnation.ecn with reduced_until :=
+        if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
+        else c.incarnation.send.max } ∧ c'.incarnation.resend = c.incarnation.resend ∧
       c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.congestion = c.incarnation.congestion) := by
   unfold output.Conn.retransmit_timeout at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
@@ -1369,7 +1372,7 @@ theorem retransmit_timeout_clears_sack_rfc
         rw [← hc', ← hr5']
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
-    · simp only [waiting, ite_true, output.Conn.backoff_waiting_first] at h
+    · simp only [if_pos waiting, output.Conn.backoff_waiting_first] at h
       rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -1608,8 +1611,7 @@ theorem handle_ece_rfc
           rcases hcond with ⟨hfar, notHeld⟩ | hgt
           · rcases hnf with finite | held
             · exact (finite hfar).elim
-            · rw [held] at notHeld
-              cases notHeld
+            · exact (notHeld held).elim
           · have : c.incarnation.timers.retransmit.val < (core.num.U64.saturating_add c.now rto).val := hgt
             omega
         · rename_i hcond
@@ -1619,7 +1621,7 @@ theorem handle_ece_rfc
             Bool.not_eq_true', not_or] at hcond
           refine ⟨rfl, rfl, rfl, fun hor => ?_, fun _ _ => rfl⟩
           rcases hor with hfar | hgt
-          · exact absurd hfar hcond.1
+          · exact (hcond.1 ⟨hfar.1, by simp [hfar.2]⟩).elim
           · exact absurd (show core.num.U64.saturating_add c.now rto > c.incarnation.timers.retransmit from hgt) hcond.2
       rw [hm]
       exact ⟨hst.1, hst.2.1, fun _ => ⟨hst.2.2.1, rto, hrto_c, hst.2.2.2.1, hst.2.2.2.2⟩, fun hgt => by omega⟩
