@@ -208,7 +208,9 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
+    (htsTw : (timeWait a (proj tr) = true ∨
+      (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
+      x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
@@ -217,7 +219,10 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hno_abort : tr.any Entry.abortCall = false)
     (hsyn_req : phase a (proj tr) = .start → x.d.action = .process →
-      listening tr = true ∨ reopened = true ∧ tr.all Entry.setting = true)
+      listening tr = true ∨ (reopened = true ∧ tr.all Entry.setting = true) ∨
+        activeOpening tr = true)
+    (hactive : (peerSyn (proj tr)).isNone = true → x.seg.isSyn = true →
+      x.d.action = .process → x.d.activeOpen = openedActively tr)
     (hca_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
@@ -934,7 +939,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 41. LossDetectedOk
   · unfold LossDetectedOk; rw [forall_snoc]; exact ⟨hLossDet, trivial⟩
   -- 42. SynRequiresOpenOk
-  · unfold SynRequiresOpenOk; rw [forall_snoc]; exact ⟨hSynReq, hsyn_req⟩
+  · unfold SynRequiresOpenOk; rw [forall_snoc]; exact ⟨hSynReq, hsyn_req, hactive⟩
   -- 43. UserTimeoutOk
   · refine ⟨?_, ?_⟩
     · intro i t hi hexp
