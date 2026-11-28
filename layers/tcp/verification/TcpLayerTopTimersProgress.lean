@@ -974,7 +974,7 @@ theorem slotInv_planned_nothing
     · exact (rto four held outstanding).imp_left deferredReady
     · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
+      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
       exact Or.inr (Or.inl (armed notTimeWait held))
   have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)

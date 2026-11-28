@@ -760,9 +760,8 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (outstanding : ack.val < c.send.max.val) :
-    c'.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ c'.now.val + max 1000 c'.rtt.rto.val := by
-  obtain ⟨_, rtt, now, retransmit, established, _⟩ :=
+    TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
+  obtain ⟨view, rtt, now, retransmit, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -784,7 +783,10 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
   subst step result
   have actual := armed advancing outstanding
     (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
-  rw [rtt, now, retransmit]
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
+  rw [rtt, now, retransmit, sameHold]
   exact actual
 
 #print axioms go_slice_advancing_retransmit_armed
@@ -1597,8 +1599,7 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
     ∀ y, earliestOutstanding (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = some y →
       c'.now = c.now ∧ c'.send.una.val < c'.send.max.val ∧
-        (c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val) := by
+        TcpLayerTopCloseArriveAckSpec.AckRtoArmed c c' := by
   obtain ⟨frame, _, finalNow, _, established, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
@@ -1633,7 +1634,6 @@ theorem go_slice_advancing_unacked_rto_armed {B E : Type}
   have clock : c'.now = c.now := finalNow.trans afterNow
   have armed := go_slice_advancing_retransmit_armed lwB lwE env hm hwf hruns hroom hle hedge
     hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes lifted advancing remaining
-  rw [clock] at armed
   refine ⟨clock, ?_, armed⟩
   rw [una, maxSeq]
   exact remaining

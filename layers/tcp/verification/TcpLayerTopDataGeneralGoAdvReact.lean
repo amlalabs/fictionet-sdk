@@ -1641,8 +1641,9 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
   refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
-    hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
-    hgo hrun hest hrfin hnoKept hfin hverd hlift hadv hce_back samp hsamp m hx
+    hR hRows hNB hDue (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
+    hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
+    hgo hrun hest hrfin hnoKept hfin hverd hurg hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
     w_rto_hold w_karn_covered optRtt _ hes_split

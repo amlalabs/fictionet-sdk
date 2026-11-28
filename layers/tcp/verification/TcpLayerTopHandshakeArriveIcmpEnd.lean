@@ -3890,7 +3890,7 @@ theorem path_reduction_ecn_window {B E : Type}
         (after.send.max.val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
     after.ecn.reduced_until.val ≤ after.send.max.val := by
-  obtain ⟨_, _, _, _, _, _, reduced, _, _, offsets⟩ := matched.ecn_sync four
+  obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
   refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])⟩
@@ -3922,7 +3922,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   change HasFourTuple after.state → _
   intro four
   have oldFour : HasFourTuple row.state := by rwa [state] at four
-  obtain ⟨ect, mark, required, echo, cwr, pending, _, due, pacing, _, _⟩ := matched.ecn_sync oldFour
+  obtain ⟨ect, mark, required, echo, cwr, pending, _, pacing, _, _⟩ := matched.ecn_sync oldFour
   obtain ⟨window, offsets, bound⟩ :=
     path_reduction_ecn_window matched oldFour log agreement send ecn
   let event : Event := .pathMtuReduced t limit
@@ -4430,15 +4430,14 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
     rw [rowShape]
     exact Nat.le_trans before (Nat.add_le_add_right step.clk_le _)
+  have clockProgress (before : RtoProgressClock row sClock.clock) :
+      RtoProgressClock row1 final.clock := by
+    rw [rowShape]
+    exact before.clock_mono step.clk_le
   have dueProgress {armed : Prop}
-      (before : RowReadyOrDeferred row ∨ armed ∨
-        seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
-      RowReadyOrDeferred row1 ∨ armed ∨
-        seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
-    rcases before with ready | timer | saturated
-    · exact Or.inl (readyAfter ready)
-    · exact Or.inr (Or.inl timer)
-    · exact Or.inr (Or.inr (clockFloor saturated))
+      (before : RowReadyOrDeferred row ∨ armed ∨ RtoProgressClock row sClock.clock) :
+      RowReadyOrDeferred row1 ∨ armed ∨ RtoProgressClock row1 final.clock := by
+    exact before.imp readyAfter (fun rest => rest.imp_right clockProgress)
   have timerRead : row1.timers = row.timers := by rw [rowShape]
   have sendRead : row1.send = row.send := by rw [rowShape]
   refine
@@ -4481,7 +4480,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rcases armed with ready | armed | far
     · exact Or.inl (readyAfter ready)
     · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
-    · exact Or.inr (Or.inr (clockFloor far))
+    · exact Or.inr (Or.inr (clockProgress far))
   · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
     rw [rowShape] at hasData
     obtain ⟨persist, retransmit⟩ :=
@@ -4494,7 +4493,7 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
       · exact Or.inl (readyAfter ready)
       · exact Or.inr (Or.inl timer)
       · exact Or.inr (Or.inr (Or.inl armed))
-      · exact Or.inr (Or.inr (Or.inr (clockFloor far)))
+      · exact Or.inr (Or.inr (Or.inr (clockProgress far)))
     · intro ahead
       rw [rowShape] at ahead
       rw [timerRead]
