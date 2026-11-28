@@ -1616,89 +1616,67 @@ theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type}
         exact hCDue.unsent_progress hact_emit connected notSyn queued allAcked
       pending_reset_tracked := hCDue.pending_reset_tracked }
 
-/-- `RowRecords` (`RowRecovery`, `RowReads`, `RowPathCong`, `RowSackCong`) is invariant
-under the refusal cursor and resend-frontier update. -/
+/-- `RowRecords` (`RowRecovery`, `RowReads`, `RowPathCong`, `RowSackCong`) is preserved
+by the refusal cursor and resend-frontier update. -/
 theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
-    (old after : conn.Conn Bf Rn) (inc : Inc Msg) :
-    RowRecords lwE
-      (unsentAfterSent old after) inc ↔
-      RowRecords lwE after inc := by
-  constructor <;> intro h
-  · exact
-      ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
-        h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
-       { ka_off_probes := h.2.1.ka_off_probes
-         tw_probes_zero := h.2.1.tw_probes_zero
-         ecn_off_quiet := h.2.1.ecn_off_quiet
-         ecn_may_mark := h.2.1.ecn_may_mark
-         tw_no_handoff := h.2.1.tw_no_handoff
-         challenge_sync := h.2.1.challenge_sync
-         syn_sent := fun hss => { h.2.1.syn_sent hss with }
-         probe_sync := h.2.1.probe_sync
-         crossing_taken := h.2.1.crossing_taken
-         crossing_awaited := h.2.1.crossing_awaited
-         unsent_wnd := h.2.1.unsent_wnd
-         unsent_crossing := h.2.1.unsent_crossing
-         awaited_syns := h.2.1.awaited_syns
-         reopened_settled := h.2.1.reopened_settled
-         fin_ack_owed := h.2.1.fin_ack_owed
-         awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max
-         awaited_open := h.2.1.awaited_open
-         awaited_quiet := h.2.1.awaited_quiet
-         syn_unseen := h.2.1.syn_unseen
-         synack_head := h.2.1.synack_head
-         shift_off := h.2.1.shift_off
-         closing_no_text := h.2.1.closing_no_text
-         synack_ack := h.2.1.synack_ack
-         seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
-       ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
-  · exact
-      ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
-        h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
-        fun f => (h.1.deferred_origin f).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
-          (by simp) (by simp), h.1.una_since_far, h.1.flight_cover⟩,
-       { ka_off_probes := h.2.1.ka_off_probes
-         tw_probes_zero := h.2.1.tw_probes_zero
-         ecn_off_quiet := h.2.1.ecn_off_quiet
-         ecn_may_mark := h.2.1.ecn_may_mark
-         tw_no_handoff := h.2.1.tw_no_handoff
-         challenge_sync := h.2.1.challenge_sync
-         syn_sent := fun hss => { h.2.1.syn_sent hss with }
-         probe_sync := h.2.1.probe_sync
-         crossing_taken := h.2.1.crossing_taken
-         crossing_awaited := h.2.1.crossing_awaited
-         unsent_wnd := h.2.1.unsent_wnd
-         unsent_crossing := h.2.1.unsent_crossing
-         awaited_syns := h.2.1.awaited_syns
-         reopened_settled := h.2.1.reopened_settled
-         fin_ack_owed := h.2.1.fin_ack_owed
-         awaited_fresh := h.2.1.awaited_fresh
-         synrecv_max := h.2.1.synrecv_max
-         awaited_open := h.2.1.awaited_open
-         awaited_quiet := h.2.1.awaited_quiet
-         syn_unseen := h.2.1.syn_unseen
-         synack_head := h.2.1.synack_head
-         shift_off := h.2.1.shift_off
-         closing_no_text := h.2.1.closing_no_text
-         synack_ack := h.2.1.synack_ack
-         seat_reads := h.2.1.seat_reads
-         syn_recv_fresh := h.2.1.syn_recv_fresh
-         rto_armed := h.2.1.rto_armed
-         syn_recv_lost := h.2.1.syn_recv_lost },
-       ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
-       ⟨h.2.2.2.sack_board⟩⟩
+    (old after : conn.Conn Bf Rn) (inc : Inc Msg)
+    (h : RowRecords lwE after inc) :
+    RowRecords lwE (unsentAfterSent old after) inc :=
+  ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
+    h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
+    h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after,
+    fun f => ⟨(h.1.deferred_origin f).unheld_deferred, (h.1.deferred_origin f).flight_no_handoff,
+      (h.1.deferred_origin f).non_live_no_handoff, (h.1.deferred_origin f).syn_prefix_sync,
+      (h.1.deferred_origin f).idle_probe_sync⟩,
+    h.1.una_since_far, h.1.flight_cover⟩,
+   { ka_off_probes := h.2.1.ka_off_probes
+     tw_probes_zero := h.2.1.tw_probes_zero
+     ecn_off_quiet := h.2.1.ecn_off_quiet
+     ecn_may_mark := h.2.1.ecn_may_mark
+     tw_no_handoff := h.2.1.tw_no_handoff
+     challenge_sync := h.2.1.challenge_sync
+     syn_sent := fun hss => { h.2.1.syn_sent hss with }
+     probe_sync := h.2.1.probe_sync
+     crossing_taken := h.2.1.crossing_taken
+     crossing_awaited := h.2.1.crossing_awaited
+     unsent_wnd := h.2.1.unsent_wnd
+     unsent_crossing := h.2.1.unsent_crossing
+     awaited_syns := h.2.1.awaited_syns
+     reopened_settled := h.2.1.reopened_settled
+     fin_ack_owed := h.2.1.fin_ack_owed
+     awaited_fresh := h.2.1.awaited_fresh
+     synrecv_max := h.2.1.synrecv_max
+     awaited_open := h.2.1.awaited_open
+     awaited_quiet := h.2.1.awaited_quiet
+     syn_unseen := h.2.1.syn_unseen
+     synack_head := h.2.1.synack_head
+     shift_off := h.2.1.shift_off
+     closing_no_text := h.2.1.closing_no_text
+     synack_ack := h.2.1.synack_ack
+     seat_reads := h.2.1.seat_reads
+     syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept h.2.1.syn_recv_fresh rfl rfl rfl rfl rfl
+     rto_armed := h.2.1.rto_armed
+     syn_recv_lost := fun st => by
+       obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
+       refine ⟨h1, fun hl => ?_⟩
+       rcases hl with hl | ⟨hnxt, hsa⟩
+       · exact h2 (Or.inl hl)
+       · have hlt := h1 hsa
+         dsimp only [unsentAfterSent, conn.Conn.send] at hnxt
+         cases hrec : after.incarnation.congestion.recovery with
+         | Timeout =>
+           rw [hrec] at hnxt
+           have := congrArg UScalar.val hnxt
+           change after.send.max.val = after.send.iss.val at this
+           omega
+         | None | Fast =>
+           rw [hrec] at hnxt
+           exact h2 (Or.inr ⟨hnxt, hsa⟩) },
+   ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
+   ⟨h.2.2.2.sack_board⟩⟩
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
 `row' = unsentAfterSent row after`,
@@ -1732,7 +1710,7 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore⟩
   exact recordsInv_after H hold
-    ((rowRecords_unsentAfterSent row after _).mpr hrec_after)
+    (rowRecords_unsentAfterSent row after _ hrec_after)
     hkept
 
 /-- Unconditional `RecordsInv` preservation when `Layer.unsent` runs on `.Nothing` or

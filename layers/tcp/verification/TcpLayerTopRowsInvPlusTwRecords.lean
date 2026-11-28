@@ -417,7 +417,7 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       deferred_origin := fun _ =>
         have hfh0 : row.retrans.first_handoff = .None := oldHandoff htw
         DeferredOriginRowInv.of_timeWait
-          (by first | exact stay.state.trans htw | exact stay.state)
+          stay.state
           (by rw [stay.retrans]; exact hfh0)
           (by
             rw [hag, hent]
@@ -892,7 +892,11 @@ theorem savedEst_tw_reopen
           rw [show live.incarnation.send = row.incarnation.send from pres.send,
             show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
           exact saved.rto_sync
-        last_send_sync := by rw [hls]; exact saved.last_send_sync }
+        last_send_sync := by rw [hls]; exact saved.last_send_sync
+        syn_prefix := saved.syn_prefix
+        shift_off := by
+          change live.agreed.scaling = .Off → live.agreed.send_shift.val = 0
+          rw [pres.agreed]; exact saved.shift_off }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
@@ -1040,11 +1044,14 @@ theorem rowRecovery_tw_reopen
         · obtain ⟨suf, hsuf⟩ := hp
           have h := append_quiet_of_snoc (deferredRtoOrigin cNew.agreed)
             (deferredRtoOrigin_snoc_quiet cNew.agreed) [] pre
-            (fun e he => hquiet0 e (by rw [← hsuf]; exact List.mem_append_left suf he))
+            (fun e he => hquiet0 e (by
+              change e ∈ (entries old).filter Entry.setting
+              rw [← hsuf]
+              exact List.mem_append_left suf he))
           rw [List.nil_append] at h
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
-        · exact hdef))
+        · rw [← hent]; exact hdef))
     (UnaSinceFar.of_disarmed (by
       first
         | (rw [facts.timers]; done)
@@ -1109,13 +1116,14 @@ theorem rowReads_tw_reopen
       synack_ack := synAckAck_of_max (facts.send_max.trans facts.send_iss.symm)
       seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       syn_recv_fresh := synRecvFresh_of_cong
-        ⟨facts.cong_mss, by rw [facts.cong_recovery]; intro h; cases h,
-          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY],
-          by
+        { mss_eq := facts.cong_mss
+          not_fast := by rw [facts.cong_recovery]; intro h; cases h
+          prev_loss_zero := by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]
+          iw_cap := by
             rw [facts.cong_cwnd, facts.cong_mss]
             unfold initialWindow initialWindowSegments
-            split_ifs <;> omega,
-          by rw [facts.recv_cold]; first | rfl | simp [conn.RecvCold.EMPTY]⟩
+            split_ifs <;> omega
+          early_far := by rw [facts.recv_cold]; first | rfl | simp [conn.RecvCold.EMPTY] }
       rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
       syn_recv_lost := synRecvLost_of_fresh (by rw [hproto]; rfl)
         (by rw [hproto]; exact synLost_single _) }

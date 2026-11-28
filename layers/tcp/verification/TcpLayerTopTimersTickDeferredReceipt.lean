@@ -4019,10 +4019,11 @@ private theorem deferred_backoff_rmi
         rw [this] at hi; exact List.mem_of_getElem? hi
       rw [hentriesB] at hmem'
       rcases mem_backoff hmem' with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
-    exact Option.noConfusion (hnoTe (entries inc.log).length hilt
+    have hne := hnoTe (entries inc.log).length hilt
       (by rw [List.length_append, hwb, rtoBackoffEntries_eq]; simp)
       (.timerExpired now.val)
-      (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb, rtoBackoffEntries_eq]; rfl))
+      (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb, rtoBackoffEntries_eq]; rfl)
+    simp [Entry.ecnHoldExpiry?] at hne
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
@@ -4113,7 +4114,7 @@ private theorem deferred_backoff_rowRecords
     (count : row1.retrans.retransmissions = rtoExpiryCount row)
     (estimate : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate)
     (lastSend : row1.incarnation.last_send = row.incarnation.last_send)
-    (isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
+    (_isn : row1.isn = row.isn) (armed : row.timers.retransmit ≠ seq.FAR) :
     RowRecords (runsLaw laws) row1
       (Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep).map Ev.entry)) := by
   set inc' := Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep : List (Entry Msg)).map Ev.entry)

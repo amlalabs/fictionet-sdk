@@ -551,7 +551,7 @@ theorem rtoProbeSince_received_react (a : Agreed) (tr : List (Entry Msg)) (r : R
       (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received r m])))) = true := by
     rw [hack, hproc, hzero, Bool.or_true]
     all_goals rfl
-  rw [← List.append_assoc, TcpLayerTopInv.rtoProbeSince_append_keep a (tr ++ [.received r m]) es y
+  rw [TcpLayerTopInv.rtoProbeSince_append_keep a (tr ++ [.received r m]) es y
       (fun e he => reactEntry_keeps_origin (hes e he))
       ((probeTransmissions_received_react a tr r m es y hes hack hproc hzero).trans
         (TcpLayerTopInv.probeTransmissions_snoc_received_zw a tr r m y hzw).symm),
