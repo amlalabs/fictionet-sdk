@@ -369,7 +369,7 @@ theorem connected_synRecv_crossing_plus_joined
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
     exact (hRowsPlus.reads selected last).synrecv_max state
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing now proto dg src dst net bytes
-    sy ce input decoded slot row rel cs hR hRowsPlus.rows hNB hDue
+    sy ce input decoded slot row rel cs hR hRowsPlus hNB hDue
     network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute hprep sent sendMax
