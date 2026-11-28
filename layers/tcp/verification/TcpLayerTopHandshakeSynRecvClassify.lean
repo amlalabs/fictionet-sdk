@@ -585,7 +585,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                     incarnation.challenge := ch }
                   have hif : X.incarnation.ack_owed = true := hb
                   have hc' : c' = { X with owes := true } := by
-                    rw [e2, hc1] <;> rfl
+                    rw [e2, hc1]
+                    rfl
                   have hite : (if X.incarnation.ack_owed then { X with owes := true } else X) =
                       { X with owes := true } := ite_eq_left_of_eq_true _ _ (eq_true hif)
                   refine (crossing ⟨hrep, crossing_mask_of_flags sg.flags hsyn hackf, hst, haw, hpeer,
