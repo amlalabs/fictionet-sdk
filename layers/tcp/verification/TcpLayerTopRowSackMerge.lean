@@ -241,6 +241,26 @@ theorem apart_end_not_sacked {b : Board} (hap : Apart b) {r : Nat × Nat} (hr : 
   · have := hw s hs
     omega
 
+/-- On a board in order, two runs holding one octet are the same run. -/
+theorem apart_same_run {b : Board} (hap : Apart b) {r s : Nat × Nat} (hr : r ∈ b) (hs : s ∈ b)
+    {p : Nat} (h1 : r.1 ≤ p ∧ p < r.2) (h2 : s.1 ≤ p ∧ p < s.2) : r = s := by
+  obtain ⟨-, hpw⟩ := (TcpLayerScoreboard.apart_iff b).1 hap
+  rcases pairwise_trichotomy b hpw hr hs with h | h | h
+  · exact h
+  · omega
+  · omega
+
+/-- On a board in order, an interval all of whose octets are on the board lies
+in one run (the end of a run is on no run). -/
+theorem one_run_of_cover {b : Board} (hap : Apart b) {a c : Nat} (hac : a < c)
+    (hcov : ∀ p, a ≤ p → p < c → ∃ r ∈ b, r.1 ≤ p ∧ p < r.2) :
+    ∃ r ∈ b, r.1 ≤ a ∧ c ≤ r.2 := by
+  obtain ⟨r, hr, h1, h2⟩ := hcov a (Nat.le_refl _) hac
+  refine ⟨r, hr, h1, ?_⟩
+  by_contra hlt
+  have hend := hcov r.2 (by omega) (by omega)
+  exact apart_end_not_sacked hap hr hend
+
 /-! ## Offsets in sequence space -/
 
 /-- The distance in sequence space from `UInt32.ofNat U` up to `v`. -/

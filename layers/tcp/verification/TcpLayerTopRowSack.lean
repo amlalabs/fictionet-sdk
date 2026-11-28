@@ -262,6 +262,147 @@ theorem RowSackCong.of_empty {Bf Rn : Type}
     rw [hist four] at hb
     cases hb
 
+/-! ## The clause across the two board changes of an arrival
+
+Board-level steps for the processed-arrival producer (RFC 6675 section 5):
+recording one SACK block `[l, e)` (`Runs::add_at`: placed in one run, merged
+with the runs it touches, or not placed and the dropped marker moved to `e`),
+and dropping the runs at or below a new SND.UNA `U'` (`Runs::prune_below`).
+The native facts each step reads are its hypotheses. -/
+
+open TcpLayerTopRowSackMerge (one_run_of_cover apart_same_run seqOff_eq seqOff_rebase)
+
+/-- `sack_above` after recording `[l, e)`: an octet of a new run is in an old run
+(which lies in that new run) or in the recorded block (which does too). -/
+theorem above_after_add {U l e : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
+    (hap' : TcpProtoSpec.SackRecovery.Apart b')
+    (hcov : ∀ p, (∃ q ∈ b', q.1 ≤ p ∧ p < q.2) → (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) ∨ (l ≤ p ∧ p < e))
+    (hold_in : ∀ p, (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
+    (hnew_in : l < e → ∀ p, l ≤ p → p < e → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
+    (hsub : ∀ blk ∈ H, blk ∈ H')
+    (hblk : l < e → ∃ blk ∈ H', U + seqOff U blk.left = l ∧ U + seqOff U blk.right = e)
+    (habove : ∀ q ∈ b, U < q.1 → ∀ p, q.1 ≤ p → p < q.2 →
+      ∃ blk ∈ H, q.1 ≤ U + seqOff U blk.left ∧ U + seqOff U blk.left ≤ p ∧
+        p < U + seqOff U blk.right) :
+    ∀ q ∈ b', U < q.1 → ∀ p, q.1 ≤ p → p < q.2 →
+      ∃ blk ∈ H', q.1 ≤ U + seqOff U blk.left ∧ U + seqOff U blk.left ≤ p ∧
+        p < U + seqOff U blk.right := by
+  intro q hq hU p h1 h2
+  rcases hcov p ⟨q, hq, h1, h2⟩ with ⟨s, hs, s1, s2⟩ | ⟨l1, l2⟩
+  · have hw : s.1 < s.2 := by omega
+    obtain ⟨t, ht, t1, t2⟩ := one_run_of_cover hap' hw (fun x x1 x2 => hold_in x ⟨s, hs, x1, x2⟩)
+    have hqt : q = t := apart_same_run hap' hq ht ⟨h1, h2⟩ ⟨by omega, by omega⟩
+    rw [← hqt] at t1 t2
+    obtain ⟨blk, hb, k1, k2, k3⟩ := habove s hs (by omega) p s1 s2
+    exact ⟨blk, hsub blk hb, by omega, k2, k3⟩
+  · have hle : l < e := by omega
+    obtain ⟨t, ht, t1, t2⟩ := one_run_of_cover hap' hle (hnew_in hle)
+    have hqt : q = t := apart_same_run hap' hq ht ⟨h1, h2⟩ ⟨by omega, by omega⟩
+    rw [← hqt] at t1 t2
+    obtain ⟨blk, hb, k1, k2⟩ := hblk hle
+    exact ⟨blk, hb, by omega, by omega, by omega⟩
+
+/-- `sack_hist` after recording `[l, e)`: old blocks stay held (the board only
+grows, the dropped marker only rises); the new block is placed, or the dropped
+marker reaches its end. -/
+theorem hist_after_add {U l e D D' : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
+    (hold_in : ∀ p, (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
+    (hD : D ≤ D')
+    (hmem : ∀ blk ∈ H', blk ∈ H ∨ (U + seqOff U blk.left = l ∧ U + seqOff U blk.right = e))
+    (hplaced : (∀ p, l ≤ p → p < e → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2) ∨ e ≤ D')
+    (hhist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ q ∈ b, q.1 ≤ p ∧ p < q.2) ∨ U + seqOff U blk.right ≤ D) :
+    ∀ blk ∈ H', 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ q ∈ b', q.1 ≤ p ∧ p < q.2) ∨ U + seqOff U blk.right ≤ D' := by
+  intro blk hb h0 h1
+  rcases hmem blk hb with hb | ⟨el, er⟩
+  · rcases hhist blk hb h0 h1 with hon | hdr
+    · exact Or.inl (fun p p1 p2 => hold_in p (hon p p1 p2))
+    · exact Or.inr (by omega)
+  · rcases hplaced with hon | hdr
+    · exact Or.inl (fun p p1 p2 => hon p (by omega) (by omega))
+    · exact Or.inr (by omega)
+
+/-- `sack_right` after recording a block the native test accepted
+(`SND.UNA < l < e <= SND.MAX`). -/
+theorem right_after_add {U M l e : Nat} {H H' : List SackBlock}
+    (hmem : ∀ blk ∈ H', blk ∈ H ∨
+      (U < l ∧ l < e ∧ e ≤ M ∧ U + seqOff U blk.left = l ∧ U + seqOff U blk.right = e))
+    (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U) :
+    ∀ blk ∈ H', 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U := by
+  intro blk hb
+  rcases hmem blk hb with hb | ⟨u1, u2, u3, el, er⟩
+  · exact hright blk hb
+  · exact ⟨by omega, by omega⟩
+
+/-- `sack_right` after SND.UNA moves from `U` to `U' <= SND.MAX`: the kept blocks
+are the ones ending past `U'`, with the same absolute ends. -/
+theorem right_after_prune {U U' M : Nat} {H H' : List SackBlock}
+    (hUU : U ≤ U') (hU'M : U' ≤ M)
+    (hsub : ∀ blk ∈ H', blk ∈ H ∧ U' < U + seqOff U blk.right)
+    (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U) :
+    ∀ blk ∈ H', 0 < seqOff U' blk.right ∧ seqOff U' blk.right ≤ M - U' := by
+  intro blk hb
+  obtain ⟨hb, hpast⟩ := hsub blk hb
+  have hr := hright blk hb
+  rw [seqOff_rebase blk.right hUU (by omega)]
+  omega
+
+/-- `sack_above` after SND.UNA moves from `U` to `U'`: a run starting above `U'`
+is an old run (`prune_below` keeps it as it was), and its covering blocks end
+past `U'`, so the history keeps them. -/
+theorem above_after_prune {U U' : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
+    (hUU : U ≤ U')
+    (hkeep : ∀ q ∈ b', U' < q.1 → q ∈ b)
+    (hH' : ∀ blk ∈ H, U' < U + seqOff U blk.right → blk ∈ H')
+    (habove : ∀ q ∈ b, U < q.1 → ∀ p, q.1 ≤ p → p < q.2 →
+      ∃ blk ∈ H, q.1 ≤ U + seqOff U blk.left ∧ U + seqOff U blk.left ≤ p ∧
+        p < U + seqOff U blk.right) :
+    ∀ q ∈ b', U' < q.1 → ∀ p, q.1 ≤ p → p < q.2 →
+      ∃ blk ∈ H', q.1 ≤ U' + seqOff U' blk.left ∧ U' + seqOff U' blk.left ≤ p ∧
+        p < U' + seqOff U' blk.right := by
+  intro q hq hU' p h1 h2
+  obtain ⟨blk, hb, k1, k2, k3⟩ := habove q (hkeep q hq hU') (by omega) p h1 h2
+  refine ⟨blk, hH' blk hb (by omega), ?_⟩
+  rw [seqOff_rebase blk.left hUU (by omega), seqOff_rebase blk.right hUU (by omega)]
+  omega
+
+/-- `sack_hist` after SND.UNA moves from `U` to `U'`: a kept block whose offsets
+from `U'` are in order starts above `U'` (the history's ends lie within half a
+cycle of SND.UNA), so its old reading holds, and `prune_below` keeps every
+octet at or above `U'`; the dropped marker is unchanged. -/
+theorem hist_after_prune {U U' M D : Nat} {b b' : List (Nat × Nat)} {H H' : List SackBlock}
+    (hUU : U ≤ U') (hU'M : U' ≤ M) (hspan : M - U < 2147483648)
+    (hold_ge : ∀ p, U' ≤ p → (∃ q ∈ b, q.1 ≤ p ∧ p < q.2) → ∃ q ∈ b', q.1 ≤ p ∧ p < q.2)
+    (hsub : ∀ blk ∈ H', blk ∈ H ∧ U' < U + seqOff U blk.right)
+    (hright : ∀ blk ∈ H, 0 < seqOff U blk.right ∧ seqOff U blk.right ≤ M - U)
+    (hhist : ∀ blk ∈ H, 0 < seqOff U blk.left → seqOff U blk.left < seqOff U blk.right →
+      (∀ p, U + seqOff U blk.left ≤ p → p < U + seqOff U blk.right →
+        ∃ q ∈ b, q.1 ≤ p ∧ p < q.2) ∨ U + seqOff U blk.right ≤ D) :
+    ∀ blk ∈ H', 0 < seqOff U' blk.left → seqOff U' blk.left < seqOff U' blk.right →
+      (∀ p, U' + seqOff U' blk.left ≤ p → p < U' + seqOff U' blk.right →
+        ∃ q ∈ b', q.1 ≤ p ∧ p < q.2) ∨ U' + seqOff U' blk.right ≤ D := by
+  intro blk hb h0 h1
+  obtain ⟨hb, hpast⟩ := hsub blk hb
+  have hr := hright blk hb
+  have hR : seqOff U' blk.right = U + seqOff U blk.right - U' := seqOff_rebase blk.right hUU (by omega)
+  -- the left edge lies above `U'`: otherwise its offset from `U'` wraps past half a cycle
+  have hL : U' < U + seqOff U blk.left := by
+    by_contra hle
+    have hlv : blk.left.toNat < 4294967296 := blk.left.toBitVec.isLt
+    have e1 := seqOff_eq U' blk.left
+    have e2 := seqOff_eq U blk.left
+    omega
+  have hL' : seqOff U' blk.left = U + seqOff U blk.left - U' :=
+    seqOff_rebase blk.left hUU (by omega)
+  rw [hL'] at h0
+  rw [hL', hR] at h1 ⊢
+  rcases hhist blk hb (by omega) (by omega) with hon | hdr
+  · exact Or.inl (fun p p1 p2 => hold_ge p (by omega) (hon p (by omega) (by omega)))
+  · exact Or.inr (by omega)
+
 /-- A row without a four-tuple has nothing to cover. -/
 theorem RowSackCong.of_idle {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -279,5 +420,11 @@ theorem RowSackCong.of_idle {Bf Rn : Type}
 #print axioms RowSackCong.hist_nil_of_una_eq_max
 #print axioms RowSackCong.of_empty
 #print axioms RowSackCong.of_idle
+#print axioms above_after_add
+#print axioms hist_after_add
+#print axioms right_after_add
+#print axioms right_after_prune
+#print axioms above_after_prune
+#print axioms hist_after_prune
 
 end TcpLayerTopRowSack
