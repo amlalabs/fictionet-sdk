@@ -1581,14 +1581,55 @@ theorem savedEst_tw_reopen
     {pre : List (Inc Msg)} {inc cNew : Inc Msg} {x_reop : Rx} {m : RecvMore}
     (old : RowRecords lwE row inc)
     (htw : row.state = .TimeWait)
+    (hunaMax : row.send.una = row.send.max)
+    (hnow : row.now.val ≤ now1.val)
+    (hls : live.incarnation.last_send = row.incarnation.last_send)
     (pres : TwPreserved row live now1)
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1) :
-    SavedEst c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew]) :=
-  savedEst_of_reopen_extendLast old.1.rto_est_sync (four_of_timeWait htw)
-    (fun sv hsv => by
-      rw [facts.reopen] at hsv
-      obtain rfl := Option.some.inj hsv.symm
-      exact pres.rtt)
+    SavedEst c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew]) := by
+  refine savedEst_of_reopen_extendLast old.1.rto_est_sync (four_of_timeWait htw) ?_ ?_
+  · intro sv hsv
+    rw [facts.reopen] at hsv
+    obtain rfl := Option.some.inj hsv.symm
+    exact pres.rtt
+  · intro sv hsv
+    rw [facts.reopen] at hsv
+    obtain rfl := Option.some.inj hsv.symm
+    have saved := savedTwRecords_of_reopen (e := .entry (.received x_reop m)) old htw hunaMax hnow
+    exact
+      { probes_zero := by
+          apply UScalar.eq_of_val_eq
+          have bound := pres.probes_le
+          change live.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val at bound
+          rw [saved.probes_zero] at bound
+          exact Nat.eq_zero_of_le_zero bound
+        no_handoff := by change live.retrans.first_handoff = _; rw [pres.retrans]; exact saved.no_handoff
+        deferred_none := saved.deferred_none
+        ecn_off_quiet := by
+          change live.agreed.ecn = .Off → live.ecn.ece_owed = false
+          rw [pres.agreed, pres.ecn_ece]; exact saved.ecn_off_quiet
+        ecn_may_mark := by change live.agreed.ecn = .On → _; rw [pres.agreed]; exact saved.ecn_may_mark
+        challenge_window := by
+          change live.challenge.window_ms.val ≤ c'.now.val
+          rw [pres.challenge, facts.now_eq]; exact saved.challenge_window
+        challenge_count := by
+          intro rb key
+          rw [show live.incarnation.challenge = row.incarnation.challenge from pres.challenge]
+          exact saved.challenge_count rb key
+        probe_seen := by change (live.retrans.probe_seen = true ↔ _); rw [pres.retrans]; exact saved.probe_seen
+        probe_answered := by
+          change live.probe_answered = .Yes → live.retrans.probe_seen = true
+          rw [pres.probe_answered, pres.retrans]; exact saved.probe_answered
+        newreno_sync := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.newreno_sync
+        limited_sync := by change _ → _ → _ → _ ≤ live.send_cold.limited_sent.val; rw [pres.send_cold]; exact saved.limited_sync
+        rto_sync := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.congestion = row.incarnation.congestion from pres.congestion]
+          exact saved.rto_sync
+        last_send_sync := by rw [hls]; exact saved.last_send_sync }
 
 /-- Protocol projection of `reopenCarried old y_syn m` with `own = []` is `[.received y_syn]`. -/
 theorem reopen_cNew_proto (old : List (Ev Msg)) (y_syn : Rx) (m : RecvMore)
