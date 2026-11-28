@@ -2680,17 +2680,19 @@ theorem sameStall_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m
 private def RetKeep {B E : Type} (x d : conn.Conn B E) : Prop :=
   d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since ∧
   d.now = x.now ∧ d.state = x.state ∧ d.send.una = x.send.una ∧
-  d.send.max = x.send.max ∧ d.send.window = x.send.window ∧ d.recv.next = x.recv.next
+  d.send.max = x.send.max ∧ d.send.window = x.send.window ∧ d.recv.next = x.recv.next ∧
+  d.send.iss = x.send.iss
 
 private theorem RetKeep.refl {B E : Type} (x : conn.Conn B E) : RetKeep x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem RetKeep.trans {B E : Type} {x y z : conn.Conn B E}
     (h1 : RetKeep x y) (h2 : RetKeep y z) : RetKeep x z :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
     h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
     h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, h2.2.2.2.2.2.2.1.trans h1.2.2.2.2.2.2.1,
-    h2.2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2.2⟩
+    h2.2.2.2.2.2.2.2.1.trans h1.2.2.2.2.2.2.2.1,
+    h2.2.2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2.2.2⟩
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
 private theorem refresh_cold_mask_rk {B E : Type}
@@ -2885,30 +2887,44 @@ private theorem take_window_rk {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
-    d.now = x.now ∧ d.state = x.state ∧
-    ((d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since) ∨
-      d.send.window = 0#u64) := by
+    d.now = x.now ∧ d.send.iss = x.send.iss ∧ d.send.una = x.send.una ∧
+    (d.send.window ≠ 0#u64 →
+      d.retrans = x.retrans ∧ d.outstanding_since = x.outstanding_since) ∧
+    (x.send.una.val ≤ x.send.iss.val →
+      { d.retrans with probe_since := seq.FAR } = { x.retrans with probe_since := seq.FAR } ∧
+      d.outstanding_since = x.outstanding_since) := by
   unfold arrive.Conn.take_window at h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have hy_keep : y.now = x.now ∧ y.state = x.state ∧
+  have kept : y.now = x.now ∧ y.send.iss = x.send.iss ∧ y.send.una = x.send.una ∧
       y.retrans = x.retrans ∧ y.outstanding_since = x.outstanding_since := by
     unfold arrive.Conn.update_window_scaled at hy
     iterate 4 (obtain ⟨_, _, hy⟩ := bind_ok_inv hy)
-    split at hy <;> (rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, rfl⟩)
+    split at hy <;> (rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
+  obtain ⟨clock, iss, una, retrans, outstanding⟩ := kept
   split at h
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨w0, _, h⟩ := bind_ok_inv h
     split at h
-    · rename_i hw0
-      obtain ⟨cm, hzwp, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM
-        { y with incarnation.send := { y.incarnation.send with window := w0 } }
-      rw [hzwp] at h
-      rw [← ok_inj h]
-      exact ⟨hy_keep.1, hy_keep.2.1, Or.inr hw0⟩
+    · rename_i zero
+      obtain ⟨_, run, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM
+        { y with incarnation.send := { y.send with window := w0 } }
+      have result := ok_inj (h.symm.trans run)
+      refine ⟨by rw [result, fields]; exact clock, by rw [result, fields]; exact iss,
+        by rw [result, fields]; exact una, fun nonzero => ?_, fun unacked => ?_⟩
+      · exact (nonzero (by rw [result, fields]; exact zero)).elim
+      · obtain ⟨_, beforeSyn, -⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.zwp_acked_before_syn_ack iR iM eR eM
+            { y with incarnation.send := { y.send with window := w0 } }
+            (by change y.send.una.val ≤ y.send.iss.val; rw [una, iss]; exact unacked)
+        rw [beforeSyn] at h
+        rw [← ok_inj h]
+        exact ⟨by rw [retrans], outstanding⟩
     · rw [← ok_inj h]
-      exact ⟨hy_keep.1, hy_keep.2.1, Or.inl ⟨hy_keep.2.2.1, hy_keep.2.2.2⟩⟩
+      exact ⟨clock, iss, una, fun _ => ⟨retrans, outstanding⟩,
+        fun _ => ⟨by rw [retrans], outstanding⟩⟩
   · rw [← ok_inj h]
-    exact ⟨hy_keep.1, hy_keep.2.1, Or.inl ⟨hy_keep.2.2.1, hy_keep.2.2.2⟩⟩
+    exact ⟨clock, iss, una, fun _ => ⟨retrans, outstanding⟩,
+        fun _ => ⟨by rw [retrans], outstanding⟩⟩
 
 open TcpLayerArrive (bind_ok_inv ok_inj) in
 /-- `after_ack` returning `.Go` keeps the retransmission state, the outstanding
@@ -2967,11 +2983,17 @@ theorem same_ack_retrans_walk {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
     (hle : a.val ≤ c.send.una.val) :
-    ((c.send.window = 0#u64 ∨ c2.send.window = 0#u64) →
+    (c.send.iss.val < c.send.una.val →
+      (c.send.window = 0#u64 ∨ c2.send.window = 0#u64) →
       c2.retrans.una_since = c.now ∧ c2.retrans.probe_since = seq.FAR ∧
       c2.retrans.r1_advised = false ∧ c2.outstanding_since = c.now) ∧
     (c.send.window ≠ 0#u64 → c2.send.window ≠ 0#u64 →
-      c2.retrans = c.retrans ∧ c2.outstanding_since = c.outstanding_since) := by
+      c2.retrans = c.retrans ∧ c2.outstanding_since = c.outstanding_since) ∧
+    (c.send.una.val ≤ c.send.iss.val →
+      c2.retrans.una_since = c.retrans.una_since ∧
+      c2.retrans.r1_advised = c.retrans.r1_advised ∧
+      c2.outstanding_since = c.outstanding_since ∧
+      (c2.send.window = 0#u64 → c2.retrans.probe_since = seq.FAR)) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
       c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
@@ -3020,9 +3042,9 @@ theorem same_ack_retrans_walk {B E : Type}
         rw [hrun] at hing
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
     have hee1 : e = self1.agreed.ecn := by
       cases hk : self1.agreed.ecn <;> rw [hk] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
@@ -3061,38 +3083,70 @@ theorem same_ack_retrans_walk {B E : Type}
         · rw [← ok_inj h4]; exact rk3
       · rw [← ok_inj h4]; exact rk3
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have h5_keep : self5.now = c.now ∧
-        ((self5.retrans = c.retrans ∧ self5.outstanding_since = c.outstanding_since) ∨
-          self5.send.window = 0#u64) := by
+    have h5_keep : self5.now = c.now ∧ self5.send.iss = c.send.iss ∧ self5.send.una = c.send.una ∧
+        (self5.send.window ≠ 0#u64 → self5.retrans = c.retrans ∧
+          self5.outstanding_since = c.outstanding_since) ∧
+        (c.send.una.val ≤ c.send.iss.val →
+          { self5.retrans with probe_since := seq.FAR } = { c.retrans with probe_since := seq.FAR } ∧
+          self5.outstanding_since = c.outstanding_since) := by
       split at h5
       · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        obtain ⟨hn, -, hro⟩ := take_window_rk h5
-        exact ⟨hn.trans rk4.2.2.1,
-          hro.imp (fun ⟨hr, ho⟩ => ⟨hr.trans rk4.1, ho.trans rk4.2.1⟩) id⟩
+        obtain ⟨clock, iss, una, kept, beforeSyn⟩ := take_window_rk h5
+        have oldIss := rk4.2.2.2.2.2.2.2.2
+        have oldUna := rk4.2.2.2.2.1
+        refine ⟨clock.trans rk4.2.2.1, iss.trans oldIss, una.trans oldUna, ?_, ?_⟩
+        · intro nonzero
+          obtain ⟨r, o⟩ := kept nonzero
+          exact ⟨r.trans rk4.1, o.trans rk4.2.1⟩
+        · intro unacked
+          obtain ⟨r, o⟩ := beforeSyn (by rw [oldUna, oldIss]; exact unacked)
+          rw [rk4.1] at r
+          exact ⟨r, o.trans rk4.2.1⟩
       · rw [← ok_inj h5]
-        exact ⟨rk4.2.2.1, Or.inl ⟨rk4.1, rk4.2.1⟩⟩
+        exact ⟨rk4.2.2.1, rk4.2.2.2.2.2.2.2.2, rk4.2.2.2.2.1, fun _ => ⟨rk4.1, rk4.2.1⟩,
+          fun _ => ⟨by rw [rk4.1], rk4.2.1⟩⟩
+    obtain ⟨clock, iss, una, kept, beforeSyn⟩ := h5_keep
     obtain ⟨self6, h6, tail⟩ := bind_ok_inv hgo
     have e6 : self6.send = self5.send ∧
-        ((c.send.window = 0#u64 ∨ self6.send.window = 0#u64) →
+        (c.send.iss.val < c.send.una.val →
+          (c.send.window = 0#u64 ∨ self6.send.window = 0#u64) →
           self6.retrans.una_since = c.now ∧ self6.retrans.probe_since = seq.FAR ∧
           self6.retrans.r1_advised = false ∧ self6.outstanding_since = c.now) ∧
         (c.send.window ≠ 0#u64 → self6.send.window ≠ 0#u64 →
-          self6.retrans = c.retrans ∧ self6.outstanding_since = c.outstanding_since) := by
+          self6.retrans = c.retrans ∧ self6.outstanding_since = c.outstanding_since) ∧
+        (c.send.una.val ≤ c.send.iss.val →
+          self6.retrans.una_since = c.retrans.una_since ∧
+          self6.retrans.r1_advised = c.retrans.r1_advised ∧
+          self6.outstanding_since = c.outstanding_since ∧
+          (self6.send.window = 0#u64 → self6.retrans.probe_since = seq.FAR)) := by
       rw [rk4.2.2.2.2.2.2.1] at h6
       split at h6
-      · rename_i hz
-        obtain ⟨cm, hzwp, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM self5
-        rw [hzwp] at h6
+      · rename_i zero
+        have zw : c.send.window = 0#u64 ∨ self5.send.window = 0#u64 := by
+          simpa only [Bool.or_eq_true, decide_eq_true_eq] using zero
+        by_cases acked : c.send.iss.val < c.send.una.val
+        · obtain ⟨_, run, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM self5
+            (by rw [iss, una]; exact acked)
+          rw [run] at h6
+          rw [← ok_inj h6]
+          exact ⟨rfl, fun _ _ => ⟨clock, rfl, rfl, clock⟩,
+            fun old new => (zw.elim old new).elim, fun early => (Nat.not_le_of_gt acked early).elim⟩
+        · have unacked := Nat.le_of_not_gt acked
+          obtain ⟨_, run, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_before_syn_ack iR iM eR eM self5
+            (by rw [iss, una]; exact unacked)
+          rw [run] at h6
+          rw [← ok_inj h6]
+          obtain ⟨r, o⟩ := beforeSyn unacked
+          exact ⟨rfl, fun early => (acked early).elim, fun old new => (zw.elim old new).elim,
+            fun _ => ⟨congrArg conn.RetransLimits.una_since r, congrArg conn.RetransLimits.r1_advised r,
+              o, fun _ => rfl⟩⟩
+      · rename_i nonzero
         rw [← ok_inj h6]
-        simp only [Bool.or_eq_true, decide_eq_true_eq] at hz
-        exact ⟨rfl, fun _ => ⟨h5_keep.1, rfl, rfl, h5_keep.1⟩,
-          fun hw0 hw1 => (hz.elim hw0 hw1).elim⟩
-      · rename_i hnz
-        rw [← ok_inj h6]
-        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnz
-        rcases h5_keep.2 with ⟨hret, hos⟩ | hw0
-        · exact ⟨rfl, fun hz => (hz.elim hnz.1 hnz.2).elim, fun _ _ => ⟨hret, hos⟩⟩
-        · exact (hnz.2 hw0).elim
+        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at nonzero
+        obtain ⟨r, o⟩ := kept nonzero.2
+        exact ⟨rfl, fun _ hz => (hz.elim nonzero.1 nonzero.2).elim, fun _ _ => ⟨r, o⟩,
+          fun _ => ⟨congrArg conn.RetransLimits.una_since r, congrArg conn.RetransLimits.r1_advised r,
+            o, fun zero => (nonzero.2 zero).elim⟩⟩
     obtain ⟨b4, -, tail⟩ := bind_ok_inv tail
     obtain ⟨self7, h7, after⟩ := bind_ok_inv tail
     have e7 : self7.retrans = self6.retrans ∧ self7.outstanding_since = self6.outstanding_since ∧
@@ -3132,7 +3186,8 @@ theorem same_ack_retrans_fields {B E : Type}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hest : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (hrfin : c.recv.fin = false)
     (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -3146,7 +3201,7 @@ theorem same_ack_retrans_fields {B E : Type}
       c'.retrans = c.retrans ∧ c'.outstanding_since = c.outstanding_since) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have hlift := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env hseg hak
-  obtain ⟨hwalk_zero, hwalk_nz⟩ :=
+  obtain ⟨hwalk_zero, hwalk_nz, _⟩ :=
     same_ack_retrans_walk lwE env.sacked hlim (Or.inl hest) hgo hlift (le_refl _)
   obtain ⟨-, -, -, -, t_send, -, t_st, -, -, t_retrans, t_os, -, t_idle, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep lwB lwE env hm hwf hruns hroom hle hedge hseg
@@ -3174,7 +3229,7 @@ theorem same_ack_retrans_fields {B E : Type}
   have a_iss : c2.send.iss = c.send.iss := (hin2 hrange).2.2.2.2.2.2.2.2.2.1
   rw [t_retrans, t_os]
   exact ⟨t_send, sameUna, sameMax, t_st, t_idle.trans a_idle, by rw [t_send, a_iss],
-    fun hz => hwalk_zero (by rwa [t_send] at hz),
+    fun hz => hwalk_zero synAcked (by rwa [t_send] at hz),
     fun h0 h1 => hwalk_nz h0 (by rwa [t_send] at h1)⟩
 
 /-- For any non-`TimeWait` row satisfying `Fld.snd_sync` with SYN acknowledged (`ISS < SND.UNA ≤ SND.MAX`),
@@ -3398,7 +3453,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rcases hne heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
   obtain ⟨t_send, huna_eq, hmax_eq, t_st, t_idle, hiss', hzero_case, hnz_case⟩ :=
     same_ack_retrans_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
-      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hnoKept
+      hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hiu hrfin hnoKept
       hfin hverd hbytes hak
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (Or.inl hest)

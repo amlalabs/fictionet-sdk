@@ -332,9 +332,9 @@ theorem update_window_scaled_ecn {x d : conn.Conn B E} {p a w : U64}
 
 theorem zwp_acked_ecn {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) : EcnKeep x d := by
-  obtain ⟨cm, hrun, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM x
+  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
   rw [hrun] at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  rw [← ok_inj h, fields]; exact ⟨rfl, rfl, rfl⟩
 
 theorem take_window_ecn {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) : EcnKeep x d := by
@@ -1006,6 +1006,90 @@ theorem tailEcnCe_cwr (c : conn.Conn B E) (sg : arrive.Seg) (ce : Bool) :
     by_cases h2 : (ecnB c.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true <;>
     simp [h1, h2]
 
+/-- The ECN state and retransmission timer after the ACK check's `handle_ece`
+step (RFC 3168 section 6.1.2), on the row `s1` that `same_ack_ecn_walk` reads
+after the SACK step: it keeps the old row's ECN state, timers, congestion
+state, SND.UNA, SND.MAX, clock and RTT state. -/
+theorem same_ack_handle_ece {c s1 s2 : conn.Conn B E} {sg : arrive.Seg} {ece : Bool}
+    (e1ecn : s1.ecn = c.ecn) (e1tim : s1.timers = c.timers) (e1cong : s1.congestion = c.congestion)
+    (e1una : s1.send.una = c.send.una) (e1max : s1.send.max = c.send.max) (e1now : s1.now = c.now)
+    (e1rtt : s1.rtt = c.rtt)
+    (hecev : (ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)) = ece)
+    (hcall : ece = true → arrive.Conn.handle_ece iR iM eR eM s1 = ok s2)
+    (hskip : ece = false → s2 = s1) :
+    (eceCut c sg → s2.ecn.cwr_owed = true ∧ s2.ecn.reduced_until = c.send.max) ∧
+    (¬ eceCut c sg → s2.ecn = c.ecn ∧ s2.timers.retransmit = c.timers.retransmit) ∧
+    s2.ecn.ece_owed = c.ecn.ece_owed ∧
+    (c.ecn.timer_hold = true → s2.ecn.timer_hold = true) ∧
+    (s2.ecn.timer_hold = true → c.ecn.timer_hold = true ∨
+      (eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val)) ∧
+    (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
+      s2.ecn.timer_hold = true ∧
+      (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
+        s2.timers.retransmit.val ∧
+      (c.timers.retransmit = seq.FAR →
+        s2.timers.retransmit =
+          core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) := by
+  -- `handle_ece` on `s1`
+  have hrto : TcpLayerTopCloseSpec.connRtoU64 s1 = TcpLayerTopCloseSpec.connRtoU64 c := by
+    unfold TcpLayerTopCloseSpec.connRtoU64; rw [e1rtt]
+  have hguard1 : (s1.send.una.val < s1.ecn.reduced_until.val ∨
+      s1.send.max.val ≤ s1.ecn.reduced_until.val) ↔ eceGuard c := by
+    unfold eceGuard; rw [e1una, e1max, e1ecn]
+  have hece_c : eceBlock c sg = ece := hecev
+  cases hb : ece
+  · have hs := hskip hb
+    subst hs
+    have hnc : ¬ eceCut c sg := fun hc => by
+      have := hece_c.symm.trans hc.1; rw [hb] at this; cases this
+    refine ⟨fun hc => absurd hc hnc, fun _ => ⟨e1ecn, by rw [e1tim]⟩, by rw [e1ecn],
+      fun h => by rw [e1ecn]; exact h, fun h => Or.inl (by rw [← e1ecn]; exact h),
+      fun hc => absurd hc hnc⟩
+  · have hh := hcall hb
+    obtain ⟨rg, rc⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 hh
+    obtain ⟨ho1, ho2, ho3⟩ := handle_ece_hold hh
+    have hbc : eceBlock c sg = true := by rw [hece_c, hb]
+    refine ⟨fun hc => ?_, fun hnc => ?_, by rw [ho1, e1ecn], fun h => ho2 (by rw [e1ecn]; exact h),
+      fun h => ?_, fun hc hfl1 => ?_⟩
+    · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
+          s1.send.max.val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
+      have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
+          s1.incarnation.send.max.val ≤ s1.incarnation.ecn.reduced_until.val) := hng
+      obtain ⟨r1, r2, -⟩ := rc (by omega) (by omega)
+      exact ⟨r1, by rw [r2, e1max]⟩
+    · have hg : eceGuard c := by
+        by_contra hng; exact hnc ⟨hbc, hng⟩
+      have := rg (hguard1.mpr hg)
+      subst this
+      exact ⟨e1ecn, by rw [e1tim]⟩
+    · rcases ho3 h with h1 | ⟨hng, hcw⟩
+      · exact Or.inl (by rw [← e1ecn]; exact h1)
+      · exact Or.inr ⟨⟨hbc, fun g => hng (hguard1.mpr g)⟩, by rw [← e1cong]; exact hcw⟩
+    · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
+          s1.send.max.val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
+      have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
+          s1.incarnation.send.max.val ≤ s1.incarnation.ecn.reduced_until.val) := hng
+      obtain ⟨-, -, hfloor, -⟩ := rc (by omega) (by omega)
+      obtain ⟨hhold, rto, hrto1, hset, hkeep⟩ := hfloor
+        (by rw [show s1.incarnation.congestion = c.congestion from e1cong]; exact hfl1)
+      rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto1
+      have hrv := (TcpLayerArrive.ok_inj hrto1).symm
+      rw [hrv, hrto, e1now] at hset hkeep
+      rw [show s1.incarnation.timers = c.incarnation.timers from e1tim] at hset hkeep
+      refine ⟨hhold, ?_, fun hfar => (hset (Or.inl hfar)).1⟩
+      by_cases hf : c.timers.retransmit = seq.FAR
+      · rw [(hset (Or.inl hf)).1]
+      · by_cases hgt : (core.num.U64.saturating_add c.now
+            (TcpLayerTopCloseSpec.connRtoU64 c)).val > c.timers.retransmit.val
+        · rw [(hset (Or.inr hgt)).1]
+        · have hle' : (core.num.U64.saturating_add c.now
+              (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤ c.timers.retransmit.val := by omega
+          have hk := hkeep hf hle'
+          show _ ≤ s2.incarnation.timers.retransmit.val
+          rw [hk]; exact hle'
+
+#print axioms same_ack_handle_ece
+
 /-- The processed row's ECN state and retransmission timer on the same-ACK
 slice, read from the translated ACK check and receive tail: the agreement is
 kept; `ece_owed` takes the tail's `<CWR>` and CE steps; `cwr_owed` and
@@ -1118,76 +1202,8 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl]; exact hfin)
     rw [this]; rfl
-  -- `handle_ece` on `s1`
-  have hrto : TcpLayerTopCloseSpec.connRtoU64 s1 = TcpLayerTopCloseSpec.connRtoU64 c := by
-    unfold TcpLayerTopCloseSpec.connRtoU64; rw [e1rtt]
-  have hguard1 : (s1.send.una.val < s1.ecn.reduced_until.val ∨
-      s1.send.max.val ≤ s1.ecn.reduced_until.val) ↔ eceGuard c := by
-    unfold eceGuard; rw [e1una, e1max, e1ecn]
-  have hece_c : eceBlock c sg = ece := hecev
-  have h2 : (eceCut c sg → s2.ecn.cwr_owed = true ∧ s2.ecn.reduced_until = c.send.max) ∧
-      (¬ eceCut c sg → s2.ecn = c.ecn ∧ s2.timers.retransmit = c.timers.retransmit) ∧
-      s2.ecn.ece_owed = c.ecn.ece_owed ∧
-      (c.ecn.timer_hold = true → s2.ecn.timer_hold = true) ∧
-      (s2.ecn.timer_hold = true → c.ecn.timer_hold = true ∨
-        (eceCut c sg ∧ c.congestion.cwnd.val ≤ c.congestion.mss.val)) ∧
-      (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val →
-        s2.ecn.timer_hold = true ∧
-        (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤
-          s2.timers.retransmit.val ∧
-        (c.timers.retransmit = seq.FAR →
-          s2.timers.retransmit =
-            core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c))) := by
-    cases hb : ece
-    · have hs := hskip hb
-      subst hs
-      have hnc : ¬ eceCut c sg := fun hc => by
-        have := hece_c.symm.trans hc.1; rw [hb] at this; cases this
-      refine ⟨fun hc => absurd hc hnc, fun _ => ⟨e1ecn, by rw [e1tim]⟩, by rw [e1ecn],
-        fun h => by rw [e1ecn]; exact h, fun h => Or.inl (by rw [← e1ecn]; exact h),
-        fun hc => absurd hc hnc⟩
-    · have hh := hcall hb
-      obtain ⟨rg, rc⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM s1 s2 hh
-      obtain ⟨ho1, ho2, ho3⟩ := handle_ece_hold hh
-      have hbc : eceBlock c sg = true := by rw [hece_c, hb]
-      refine ⟨fun hc => ?_, fun hnc => ?_, by rw [ho1, e1ecn], fun h => ho2 (by rw [e1ecn]; exact h),
-        fun h => ?_, fun hc hfl1 => ?_⟩
-      · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
-            s1.send.max.val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-        have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
-            s1.incarnation.send.max.val ≤ s1.incarnation.ecn.reduced_until.val) := hng
-        obtain ⟨r1, r2, -⟩ := rc (by omega) (by omega)
-        exact ⟨r1, by rw [r2, e1max]⟩
-      · have hg : eceGuard c := by
-          by_contra hng; exact hnc ⟨hbc, hng⟩
-        have := rg (hguard1.mpr hg)
-        subst this
-        exact ⟨e1ecn, by rw [e1tim]⟩
-      · rcases ho3 h with h1 | ⟨hng, hcw⟩
-        · exact Or.inl (by rw [← e1ecn]; exact h1)
-        · exact Or.inr ⟨⟨hbc, fun g => hng (hguard1.mpr g)⟩, by rw [← e1cong]; exact hcw⟩
-      · have hng : ¬ (s1.send.una.val < s1.ecn.reduced_until.val ∨
-            s1.send.max.val ≤ s1.ecn.reduced_until.val) := fun g => hc.2 (hguard1.mp g)
-        have hng' : ¬ (s1.incarnation.send.una.val < s1.incarnation.ecn.reduced_until.val ∨
-            s1.incarnation.send.max.val ≤ s1.incarnation.ecn.reduced_until.val) := hng
-        obtain ⟨-, -, hfloor, -⟩ := rc (by omega) (by omega)
-        obtain ⟨hhold, rto, hrto1, hset, hkeep⟩ := hfloor
-          (by rw [show s1.incarnation.congestion = c.congestion from e1cong]; exact hfl1)
-        rw [TcpLayerTopCloseSpec.rto_ms_spec] at hrto1
-        have hrv := (TcpLayerArrive.ok_inj hrto1).symm
-        rw [hrv, hrto, e1now] at hset hkeep
-        rw [show s1.incarnation.timers = c.incarnation.timers from e1tim] at hset hkeep
-        refine ⟨hhold, ?_, fun hfar => (hset (Or.inl hfar)).1⟩
-        by_cases hf : c.timers.retransmit = seq.FAR
-        · rw [(hset (Or.inl hf)).1]
-        · by_cases hgt : (core.num.U64.saturating_add c.now
-              (TcpLayerTopCloseSpec.connRtoU64 c)).val > c.timers.retransmit.val
-          · rw [(hset (Or.inr hgt)).1]
-          · have hle' : (core.num.U64.saturating_add c.now
-                (TcpLayerTopCloseSpec.connRtoU64 c)).val ≤ c.timers.retransmit.val := by omega
-            have hk := hkeep hf hle'
-            show _ ≤ s2.incarnation.timers.retransmit.val
-            rw [hk]; exact hle'
+  have h2 := same_ack_handle_ece (iR := iR) (iM := iM) (eR := eR) (eM := eM) (sg := sg)
+    e1ecn e1tim e1cong e1una e1max e1now e1rtt hecev hcall hskip
   obtain ⟨c21, c22, c23, c24, c25, c26⟩ := h2
   -- `duplicate` on `s2`
   have hmss2 : s2.congestion.mss.val ≤ 65535 := by rw [fmss]; exact env.cong.1
@@ -1454,11 +1470,11 @@ reaction `rs`, from the run's row facts: either the reaction records no
 reaction ends with `cwndReduced` and the row owes CWR with `reduced_until` at
 SND.MAX (RFC 3168 section 6.1.2). `hfloor` is the run's reset of the
 retransmission timer on an ECN-Echo at one segment. -/
-theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hest : c.state = .Established)
+    (hntw : c.state ≠ .TimeWait)
     (hestL : established inc.agreed inc.proto = true)
     (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
@@ -1467,7 +1483,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hxt : x.t = c.now.val)
     (hrs : ∀ e ∈ rs, QuietReact e)
     (hagr : c'.agreed = c.agreed) (huna : c'.send.una = c.send.una)
-    (hmax : c'.send.max = c.send.max) (hst : c'.state = .Established)
+    (hmax : c'.send.max = c.send.max)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -1478,10 +1494,10 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         c'.ecn.reduced_until = c.send.max ∧
         congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: rs0) = true))
     (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
-    (hmono : c.timers.retransmit ≠ seq.FAR →
+    (hmono : c'.state ≠ .TimeWait → c.timers.retransmit ≠ seq.FAR →
       c.timers.retransmit.val ≤ c'.timers.retransmit.val)
-    (h8 : c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
-    (hfloor : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+    (h8 : c'.state ≠ .TimeWait → c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
+    (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
       c.congestion.cwnd.val ≤ c.congestion.mss.val →
       c'.ecn.timer_hold = true ∧
@@ -1496,9 +1512,8 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m rs
   have hagrI : (procInc inc (Entry.received x m :: rs)).agreed = inc.agreed := rfl
   have hproj : proj (entries inc.log) = inc.proto := rfl
-  rw [hent, hproto, hagrI, hagr, huna, hmax, hst]
+  rw [hent, hproto, hagrI, hagr, huna, hmax]
   obtain ⟨o1, o2, o3, o4, o5, o6, o7, o8, o9, o10⟩ := hm.ecn_sync hft
-  have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hws : CwndOnly (proj rs) := cwndOnly_proj (fun e he => quietReact_react (hrs e he))
   -- the protocol observers
   have eEct : ectEver (inc.proto ++ [.received x] ++ proj rs) = ectEver inc.proto := by
@@ -1529,7 +1544,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         show proj [Entry.wire (Event.cwndReduced t) (Message := Msg)] = [.cwndReduced t] from rfl,
         ← List.append_assoc, TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_, ?_,
-    fun _ hh => h8 hh, ?_, ?_⟩
+    fun hn hh => h8 hn hh, ?_, ?_⟩
   · -- ECN-Echo owed
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
@@ -1566,7 +1581,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (entries inc.log ++ Entry.received x m :: rs0) ++ [Entry.wire (.cwndReduced t)] by simp]
       exact reducedThisWindow_snoc_cut _ _ _ (Or.inl ⟨⟨t, rfl⟩, hsig⟩)
   · -- the ECN-Echo timer
-    intro _ i y my hi hpr hecey hmay hred cv hcv hcw hnote
+    intro hn' i y my hi hpr hecey hmay hred cv hcv hcw hnote
     have hlen := (entries inc.log).length
     by_cases hlt : i < (entries inc.log).length
     · have hi' : (entries inc.log)[i]? = some (.received y my) := by
@@ -1579,7 +1594,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         (fun j hij hjlt e' hj => hnote j hij (by simp; omega) e'
           (by rw [List.getElem?_append_left hjlt]; exact hj))
       refine ⟨hhold h1, le_trans h2 ?_⟩
-      exact_mod_cast hmono (o8 hntw h1)
+      exact_mod_cast hmono hn' (o8 hntw h1)
     · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
       rcases Nat.eq_or_lt_of_le hge with heq | hgt
       · subst heq
@@ -1600,7 +1615,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         injection hcv0 with hcv0
         subst hcv0
         have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
-        obtain ⟨hh, hr⟩ := hfloor hecey hon hng hfl
+        obtain ⟨hh, hr⟩ := hfloor hn' hecey hon hng hfl
         refine ⟨hh, ?_⟩
         -- the RTO in effect after the arrival and its reaction
         have hrto : rtoAtReaction tcpEndpointConfig.rto inc.agreed
@@ -1655,6 +1670,45 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       refine TcpLayerTopInv.reductionWindow_at_sent ?_ (Nat.le_of_eq (congrArg UScalar.val hru2))
       rw [lastReductionOffset_snoc_cut _ _ _ (Or.inl ⟨⟨t, rfl⟩, hsig⟩),
         TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)]
+
+#print axioms same_ack_ecn_sync_open
+
+/-- `same_ack_ecn_sync_open` on an ESTABLISHED row that stays ESTABLISHED. -/
+theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hest : c.state = .Established)
+    (hestL : established inc.agreed inc.proto = true)
+    (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
+    (hun : (sndState inc.agreed (inc.proto ++ [.received x])).una =
+      (sndState inc.agreed inc.proto).una)
+    (hxt : x.t = c.now.val)
+    (hrs : ∀ e ∈ rs, QuietReact e)
+    (hagr : c'.agreed = c.agreed) (huna : c'.send.una = c.send.una)
+    (hmax : c'.send.max = c.send.max) (hst : c'.state = .Established)
+    (hece : c'.ecn.ece_owed =
+      (if x.d.ceHonored = true then true
+       else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
+    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
+    (hcase : (proj rs = [] ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
+        c'.ecn.reduced_until = c.ecn.reduced_until) ∨
+      (∃ rs0 t, rs = rs0 ++ [.wire (.cwndReduced t)] ∧ c'.ecn.cwr_owed = true ∧
+        c'.ecn.reduced_until = c.send.max ∧
+        congestionSignal inc.agreed (entries inc.log ++ Entry.received x m :: rs0) = true))
+    (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
+    (hmono : c.timers.retransmit ≠ seq.FAR →
+      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (h8 : c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
+    (hfloor : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      c.congestion.cwnd.val ≤ c.congestion.mss.val →
+      c'.ecn.timer_hold = true ∧
+        (c.now.val : Rat) + (c.rtt.rto.val : Rat) ≤ (c'.timers.retransmit.val : Rat)) :
+    Fld.ecn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
+  exact same_ack_ecn_sync_open hm hft (by rw [hest]; intro h; cases h) hestL hestL1 hact hsynx hun
+    hxt hrs hagr huna hmax hece hoff hcase hhold (fun _ => hmono) (fun _ => h8) (fun _ => hfloor)
 
 #print axioms same_ack_ecn_sync
 

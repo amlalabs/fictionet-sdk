@@ -788,7 +788,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -920,6 +920,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     rw [ecn] at hold
     rw [una, smax] at lt
     exact TcpLayerTopRowReads.rtoDisj_of_same rtTimer rto clock (old.rto_armed four0 hold lt)
+  · exact TcpLayerTopRowReads.synRecvLost_of_not_synRecv (fun h => by
+      rw [state] at h
+      rcases sync with s | s | s <;> rw [s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h)
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -1997,6 +2000,10 @@ private theorem call_close_sync
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
       · exact hrows.est_fin_none j r' hsl0 established
+    est_recv_fin := fun j r' hsl established => by
+      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+      · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+      · exact hrows.est_recv_fin j r' hsl0 established
     rx_shift_eq := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
       · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3134,6 +3141,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
@@ -3688,6 +3699,10 @@ theorem call_close_records
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hst1] at established; cases established
               · exact hrows.est_fin_none j r' hsl0 established
+            est_recv_fin := fun j r' hsl established => by
+              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+              · rw [hst1] at established; cases established
+              · exact hrows.est_recv_fin j r' hsl0 established
             rx_shift_eq := fun j r' hsl => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
               · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI

@@ -1182,6 +1182,7 @@ theorem arrive_synSent_crossing_taken_plus
       TcpLayerTopHandshakeSynSentCrossingCompose.selected_crossing_row_reads (a := a') (more := m)
         matched state sent oldRec.2.1 maxEq hreopen_false noProc hfin0
         (fun o member => ourSyns_initial_of_noProc _ _ _ _ eventsOld noProc o member)
+        (oldRec.1.syn_resent_timeout state)
         oldClock decode segment header rfl noAck noRst synSet room positive shiftBound arrival
     exact ⟨hR1, hR2, crossing_path_sack state stampsEq noAck noRst synSet room positive shiftBound
       arrival oldRec.2.2.1 oldRec.2.2.2⟩

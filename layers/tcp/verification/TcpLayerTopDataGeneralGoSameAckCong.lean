@@ -873,9 +873,9 @@ private theorem update_window_scaled_cold {x d : conn.Conn B E} {p a w : U64}
 private theorem zwp_acked_cold {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.send_cold = x.send_cold ∧ d.congestion = x.congestion := by
-  obtain ⟨cm, hrun, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM x
+  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
   rw [hrun] at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  rw [← ok_inj h, fields]; exact ⟨rfl, rfl⟩
 
 private theorem take_window_cold {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :

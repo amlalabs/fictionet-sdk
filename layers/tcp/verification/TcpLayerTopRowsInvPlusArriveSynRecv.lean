@@ -340,8 +340,11 @@ theorem rowReads_synRecv_nonProc
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hak_mono rfl
       seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
-      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl
-      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle }
+      syn_recv_fresh := synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
+      syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+        (by rw [hours]) }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
@@ -689,6 +692,9 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           exact TcpLayerTopRowSynUnacked.mem_snoc_sent hm) rfl rfl id rfl)
       (fun h => seatReads_of_same h rfl rfl rfl rfl rfl rfl)
       id
+      (fun o => rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
+      (fun h => synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2
+        (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -1927,6 +1933,7 @@ theorem synRecv_nonProcess_step_plus
         live_no_reset := hRows.live_no_reset at_ row hslot
         live_no_close_report := hRows.live_no_close_report at_ row hslot
         est_fin_none := hRows.est_fin_none at_ row hslot
+        est_recv_fin := hRows.est_recv_fin at_ row hslot
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
         syn_una_iss_sync := hRows.syn_una_iss_sync at_ row hslot
