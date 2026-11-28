@@ -1139,11 +1139,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
 
-<<<<<<< HEAD
     /// The options of the first crossed SYN,ACK `seg`, its Timestamps and
-=======
-    /// The options of the first crossed SYN,ACK, `stamps` and
->>>>>>> rebuild/claude-tcp-fix-synrecv-reset-report
     /// `window_scale`, when the segment just taken was one (`Crossing::
     /// Arrived`), taken where the peer's SYN left them off (RFC 7323
     /// sections 2.2 and 3.2): Timestamps when this end's SYN offered them,

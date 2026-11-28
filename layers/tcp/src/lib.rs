@@ -1630,10 +1630,7 @@ impl<M: Memory> Tcp<M> {
     /// refusal is taken as `unsent_chosen` takes it.
     #[cold]
     #[inline(never)]
-<<<<<<< HEAD
-=======
     #[cfg_attr(feature = "trace", traced(host::too_large_chosen))]
->>>>>>> rebuild/claude-fix-pmtu-repair
     pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
