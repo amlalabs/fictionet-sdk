@@ -7557,12 +7557,7 @@ theorem ChallengeThrottleOk.snoc_nonReceive
 every `.report t r` must be backed by the corresponding qualifying event:
 * `.closedNormally`: in the response to `.wire (.closed _ .finished)` or `.timeWaitDone`;
 * `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
-  `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`; or in the
-  response to a peer `<RST>` that returns a passive SYN-RECEIVED connection to
-  LISTEN (`.toListen`, §3.10.7.4 second check, "The user need not be
-  informed") while SENDs queued there (§3.10.2, SYN-RECEIVED STATE: "Queue the
-  data for transmission after entering ESTABLISHED state") are still unsent:
-  they go with the connection, so the user may be told it was reset;
+  `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
 * `.refused`: in the response to a peer `.reset` taken in SYN-RECEIVED;
 * `.closing`: in the response to `.user _ .close` in `Phase.start` or `.synSent` with queued data;
 * `.urgent n`: in the immediate reaction burst of a qualifying urgent arrival with `n = uOff - consumed`;
@@ -7580,9 +7575,7 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
       (∃ j tu, inResponse tr j i = true ∧ tr[j]? = some (.user tu .abort)) ∨
-      (∃ j trc, inResponse tr j i = true ∧ tr[j]? = some (.reclaimed trc)) ∨
-      (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧
-        x.d.action = .toListen ∧ x.seg.header.flags.rst = true ∧ 0 < queued a (tr.take j))
+      (∃ j trc, inResponse tr j i = true ∧ tr[j]? = some (.reclaimed trc))
     | .refused =>
       ∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset ∧
         phase a (proj (tr.take j)) = .synReceived

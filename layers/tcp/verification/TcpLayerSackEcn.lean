@@ -2600,16 +2600,13 @@ private theorem arrive_text_ecn_eq
     obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
     have h4 : c4.incarnation.ecn = c3.incarnation.ecn := by
       split at hc4
-      · obtain ⟨c_la, hla, hc4⟩ := bind_ok_inv hc4
-        have hla_ecn : c_la.incarnation.ecn = c3.incarnation.ecn := by
-          unfold arrive.Conn.listen_again at hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          obtain ⟨_, -, hla⟩ := bind_ok_inv hla
-          simp only [lift, bind_ok] at hla
-          rw [← ok_inj hla]
-        split at hc4 <;> (rw [← ok_inj hc4]; exact hla_ecn)
+      · unfold arrive.Conn.listen_again at hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        simp only [lift, bind_ok] at hc4
+        rw [← ok_inj hc4]
       · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4

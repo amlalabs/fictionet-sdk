@@ -1093,8 +1093,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             by rwa [getElem?_append_lt (by omega)], hfin⟩
         | aborted =>
           rcases hrs with ⟨j, x0, m0, hir, hj, hact0⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩ |
-            ⟨j, xq, mq, hir, hj, hactq, hrstq, hqq⟩
+            ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
           · have hji := lt_of_inResponse hir
             exact Or.inl ⟨j, x0, m0, by rwa [inResponse_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt (by omega)], hact0⟩
@@ -1108,12 +1107,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt (by omega)]⟩)))
           · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)]⟩))))
-          · have hji := lt_of_inResponse hir
-            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rwa [inResponse_append_le tr suf (by omega)],
-              by rwa [getElem?_append_lt (by omega)], hactq, hrstq,
-            by rwa [take_append_le tr suf (by omega)]⟩))))
+            exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append_le tr suf (by omega)],
+              by rwa [getElem?_append_lt (by omega)]⟩)))
         | refused =>
           obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
           have hji := lt_of_inResponse hir

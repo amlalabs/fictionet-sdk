@@ -950,8 +950,7 @@ theorem claude_m11_neg :
     ¬ ReportSoundOk ecfg agreed m11NegExcessive := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
   · rcases h 4 50 .aborted rfl with
-      ⟨j, x, m, _, hj, ha⟩ | ⟨j, tc, _, hj⟩ | ⟨j, tc, _, hj⟩ | ⟨j, tu, _, hj⟩ | ⟨j, trc, _, hj⟩ |
-      ⟨j, x, m, _, hj, ha, _, _⟩
+      ⟨j, x, m, _, hj, ha⟩ | ⟨j, tc, _, hj⟩ | ⟨j, tc, _, hj⟩ | ⟨j, tu, _, hj⟩ | ⟨j, trc, _, hj⟩
     · have hltj : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
       rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
         rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m11NegAborted] at hj; try cases hj)
@@ -968,10 +967,6 @@ theorem claude_m11_neg :
     · have hltj : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
       rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
         rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m11NegAborted] at hj; cases hj)
-    · have hltj : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
-      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
-        rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m11NegAborted] at hj; try cases hj)
-      exact absurd ha (by decide +kernel)
   · obtain ⟨j, x, m, _, hre, hj, _, _, _, uOff, hu, _⟩ := h 3 15 (.urgent 4) rfl
     have hltj : j < 4 := (List.getElem?_eq_some_iff.1 hj).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with

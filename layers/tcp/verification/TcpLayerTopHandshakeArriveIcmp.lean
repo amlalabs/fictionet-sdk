@@ -1531,8 +1531,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
           by rwa [getElem?_snoc_lt (by omega)], hfin⟩
       | aborted =>
         rcases hrs with ⟨j, x, m, hir, hj, hact⟩ | ⟨j, tc, hir, hj⟩ | ⟨j, tc, hir, hj⟩ |
-          ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩ |
-          ⟨j, xq, mq, hir, hj, hactq, hrstq, hqq⟩
+          ⟨j, tu, hir, hj⟩ | ⟨j, trc, hir, hj⟩
         · have hji := lt_of_inResponse hir
           exact Or.inl ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)], hact⟩
@@ -1546,12 +1545,8 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
           exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)]⟩)))
         · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, trc, by rwa [inResponse_snoc_le tr e (by omega)],
-            by rwa [getElem?_snoc_lt (by omega)]⟩))))
-        · have hji := lt_of_inResponse hir
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, xq, mq, by rwa [inResponse_snoc_le tr e (by omega)],
-            by rwa [getElem?_snoc_lt (by omega)], hactq, hrstq,
-          by rwa [take_snoc_le tr e (by omega)]⟩))))
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le tr e (by omega)],
+            by rwa [getElem?_snoc_lt (by omega)]⟩)))
       | refused =>
         obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
         have hji := lt_of_inResponse hir
