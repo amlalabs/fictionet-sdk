@@ -334,6 +334,7 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
       now H.toRel pos (prepareTotal now H.toRel))
     (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent pathRoom
       facts crossingExtra react)
+    (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_facts facts)
 
 end HandshakeSynSentPlus
 
