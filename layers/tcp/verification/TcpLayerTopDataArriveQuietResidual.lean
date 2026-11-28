@@ -964,6 +964,11 @@ theorem est_adv_reno_reaction_ok_of_no_eceCut
       (by rw [hest]; intro h0; cases h0) hkeep hlift hadv hnf hno_ent hncut).2 hreno
   have hcub : cubicOn (entries inc.log) = false := by
     rw [hmatch0.settings_sync.2.1, hreno]
+  have hack_le : ack.val ≤ c.send.max.val := by
+    obtain ⟨ack', hlift', _, hle'⟩ := open_go_ack_lift env hgo
+    rw [hlift] at hlift'
+    obtain rfl := TcpLayerArrive.ok_inj hlift'
+    exact hle'
   have hnew : ∀ q, acksNew inc.agreed inc.proto
       (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) = true := by
     intro q
