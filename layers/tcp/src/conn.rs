@@ -1520,21 +1520,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         None
     }
 
-    /// Whether `owe_challenge_ack` at this moment owes the challenge ACK,
-    /// the RFC 5961 section 7 limit not withholding it.
-    #[must_use]
-    pub const fn challenge_ack_due(&self) -> bool {
-        let used = if (self.incarnation.challenge.count == 0)
-            | (sub0(self.now, self.incarnation.challenge.window_ms)
-                >= self.settings.challenge_interval_ms)
-        {
-            0
-        } else {
-            self.incarnation.challenge.count
-        };
-        used < self.settings.challenge_limit
-    }
-
     /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
     pub const fn owe_challenge_ack(&mut self) {
         if (self.incarnation.challenge.count == 0)
