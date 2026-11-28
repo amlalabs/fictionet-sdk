@@ -1583,7 +1583,6 @@ theorem selected_crossing_recovery {B E : Type}
       { unheld_deferred := fun _ _ _ h4 _ _ => by
           rw [una, maximum, unaIss] at h4
           exact absurd (congrArg UScalar.val h4) (Nat.ne_of_lt sent)
-        due_clean_fh := fun _ => hfh
         flight_no_handoff := fun _ => hfh
         non_live_no_handoff := fun _ => hfh
         syn_prefix_sync := ?_

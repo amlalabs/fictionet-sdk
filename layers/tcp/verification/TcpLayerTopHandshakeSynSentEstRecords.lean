@@ -331,7 +331,6 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         exact handoffNone
       refine
         { unheld_deferred := fun _ _ _ _ hr _ => absurd h.retransmit hr
-          due_clean_fh := fun _ => hfh
           flight_no_handoff := fun _ => hfh
           non_live_no_handoff := fun _ => hfh
           syn_prefix_sync := ?_

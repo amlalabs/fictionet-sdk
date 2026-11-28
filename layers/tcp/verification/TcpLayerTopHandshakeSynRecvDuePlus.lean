@@ -1132,7 +1132,6 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1
       deferred_origin :=
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
-          due_clean_fh := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           syn_prefix_sync := by

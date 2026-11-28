@@ -168,8 +168,6 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
             rw [hfh]; rw [send] at h4; rw [retransmit] at h5; rw [ecn] at h6
             exact old.unheld_deferred (by rw [est]; intro e; cases e) (by rw [est]; intro e; cases e)
               (by rw [est]; intro e; cases e) h4 h5 h6
-          due_clean_fh := fun hdue => by
-            rw [isn] at hdue; rw [hfh]; exact old.due_clean_fh hdue
           flight_no_handoff := fun hfl => by
             rw [send] at hfl; rw [hfh]; exact old.flight_no_handoff hfl
           non_live_no_handoff := fun hnl => by
