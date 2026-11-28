@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveClosingGoTailAny
 import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopCloseArrivePeerFinGoRow
+import TcpLayerTopCloseArriveFinTake
 
 /-! # The receive tail of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoTail`)
 
@@ -29,6 +30,10 @@ buffers").
   SYN-RECEIVED, where `TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`
   (ESTABLISHED) does not apply.
 * `open_tail_shape`: the same for a segment without <FIN>.
+* `open_tail_shape_fin`: the same for a segment with <FIN>, its text stage
+  split over the same segment without its FIN (`arrive_text_fin_board`): the
+  FIN taken in order, the text whole at the receive edge, or the FIN offered
+  to `hold_fin`.
 * `synRecv_ack_row`: on a SYN-RECEIVED row, `accept_ack` on the row
   `synAckedRow` makes keeps the receiving side and leaves ESTABLISHED,
   FIN-WAIT-1 or FIN-WAIT-2: the two facts about `c2` that `open_tail_shape`
@@ -358,6 +363,106 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   exact ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12 hfin, a13⟩
 
 #print axioms open_tail_shape
+
+open TcpLayerTopCloseArriveFinTake (finFree FinHeldBoard) in
+/-- **`open_tail_shape_any` for a segment with <FIN>**, its text stage split
+over the same segment without its FIN (`TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`,
+RFC 9293 section 3.10.7.4, seventh and eighth checks): `c0`, the row the
+FIN-free segment leaves (`ArriveTextOpenPost`, no FIN kept), and the FIN step
+from it: (A) the FIN taken in order below the receive edge (`arrive_fin` on a
+row with RCV.NXT at the FIN, the held runs cleared); (B) the text whole at the
+receive edge, so only an ACK is owed; (C) the FIN not in order, offered to
+`hold_fin` (`FinHeldBoard`). The ACK check's row `c2` has a sound cold mask. -/
+theorem open_tail_shape_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E}
+    (hlo : 4294967296 ≤ c.recv.next.val) (hlim : c.recv.next.val < seq.LIMIT.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true) (hfin : s.header.flags.fin = true)
+    (hverd : GoVerdict c s)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
+    (h2recv : c2.recv = c.recv) (hcms2 : ColdMaskSound c2) :
+    reply = .None ∧
+    ∃ (c3 c4 c5 c0 c6 : conn.Conn B E),
+      alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
+      (rxInWin c s = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
+      ((rxInWin c s = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
+      (rxInWin c s = true → ce = true → c4.agreed.ecn = .On →
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } } =
+            ok c5) ∧
+      ((rxInWin c s = true → ce = true → c4.agreed.ecn = .Off) →
+        c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
+      c5.state = c2.state ∧ c5.recv = c.recv ∧ c5.recv_buffer = c.recv_buffer ∧
+      c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
+      ColdMaskSound c5 ∧
+      arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
+      arrive.Conn.arrive_text iR iM eR eM c5 (finFree sg) bytes = ok c0 ∧
+      ArriveTextOpenPost lwB lwE c5 c0 (finFree sg) bytes ∧
+      ¬ TcpLayerArrive.KeptFin c0 ∧
+      ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c6 ∧
+          x.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
+          x.recv.next.val < c5.recv.edge.val ∧
+          x.recv.edge = c5.recv.edge ∧ x.recv.fin = false ∧ x.state = c5.state ∧
+          c6.recv.fin = true ∧ c6.early.len = 0#usize) ∨
+        (c0.recv.next.val = TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ∧
+          c0.recv.next.val = c5.recv.edge.val ∧ c6 = { c0 with incarnation.ack_owed := true }) ∨
+        ((TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
+            c0.recv.next.val = c5.recv.edge.val) ∧
+          (c5.recv.next.val ≤ TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val →
+            TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val < c5.recv.edge.val →
+            c0.recv.next.val < TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val) ∧
+          FinHeldBoard iR iM eR eM lwE c0 c6
+            (TcpLayerAcceptable.lifted c5.recv.next.val sg.seq.val + sg.text.val) c5.recv.edge.val)) ∧
+      ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+          c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
+       (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
+  obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, -, a13⟩ :=
+    open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom hle hedge hnot hseg hrst hsyn hack
+      hverd hrfin hnoKept hbytes hgo hrun h2st h2recv (fun _ => hcms2)
+  obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
+    pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
+      (isAcc := rxInWin c s) (by rw [h2recv]; exact hlim) a1 a2 a3 a4 a5
+  have hcms5 : ColdMaskSound c5 := h5sound hcms2
+  have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+  have hmin : min c.recv.edge.val
+      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      c.recv.edge.val := by omega
+  rw [hmin] at hruns
+  have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
+    change (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+      c5.recv_cold.early_fin.val < c5.recv.edge.val) ↔
+      (c.recv.next.val ≤ c.recv_cold.early_fin.val ∧ c.recv_cold.early_fin.val < c.recv.edge.val)
+    rw [a7, a10]
+  obtain ⟨c0, c6', h0run, hpost0, hnk0, h6run, hcase⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c5 sg bytes
+      (by rw [a6]; exact h2st) (by rw [a7]; exact hrfin) (by rw [← hfl]; exact hfin)
+      (by rw [← hfl]; exact hsyn) hcms5 (by rw [a8]; exact hwf) (by rw [a9, a7]; exact hruns)
+      (by rw [a7, a8]; exact hroom) (by rw [a7]; exact hle) (by rw [a7]; exact hedge)
+      (by rw [a9, a7]; exact hnot) hbytes (by have := hseg.text_le; omega)
+      (fun h => hnoKept (keptIff.mp h))
+  obtain rfl := TcpLayerArrive.ok_inj (h6run.symm.trans a11)
+  exact ⟨hreply, c3, c4, c5, c0, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, hcms5, a11, h0run,
+    hpost0, hnk0, hcase, a13⟩
+
+#print axioms open_tail_shape_fin
 
 end Tail
 
