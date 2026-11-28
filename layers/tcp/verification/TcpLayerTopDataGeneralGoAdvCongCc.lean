@@ -495,19 +495,66 @@ theorem cc_step_mss {od nw : congestion.Congestion} {bytes una next : U64}
   · rw [(open_ack_step h).1]
   · exact h.mss
 
+private theorem adv_ack_in_range {c : conn.Conn B E} {ack : U64}
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val) :
+    ∃ low, seq.sub0 c.send.una c.send.max_window = ok low ∧
+      ((ack < low) || (ack > c.send.max)) = false := by
+  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
+    c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  exact ⟨low, lowRun, inside⟩
+
+/-- When the first advancing ACK arrives outside SYN-RECEIVED, it seeds the
+send window before the ordinary congestion walk. The seed keeps the send
+cursors and congestion fields that walk reads. -/
+theorem initial_adv_ack_accept
+    {c c2 : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack : U64}
+    {step : arrive.Step}
+    (notSynReceived : c.state ≠ .SynReceived)
+    (initial : c.send.una = c.send.iss)
+    (advances : c.send.una.val < ack.val) (within : ack.val ≤ c.send.max.val)
+    (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (liftAck : seq.lift_seq c.send.una seg.ack = ok ack)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (step, c2)) :
+    ∃ (wnd pos : U64) (mask : U8),
+      let send := { c.send with
+        window := wnd
+        wl1 := pos
+        wl2 := ack
+        max_window := if wnd > c.send.max_window then wnd else c.send.max_window }
+      let seed := { c with incarnation.cold_mask := mask, incarnation.send := send }
+      ColdMaskSound seed ∧
+        arrive.Conn.accept_ack iR iM eR eM seed seg sack sackLen ack = ok (step, c2) := by
+  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) advances within
+  have limitValue : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨pos, liftPos, _⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.recv.next seg.seq (by rwa [limitValue] at recvLimit))
+  obtain ⟨wnd, windowRun, _⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift shift
+  obtain ⟨_, seedRun⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sackLen ack low liftAck lowRun inside notSynReceived
+  obtain ⟨mask, _, _, sound, accept⟩ := seedRun ⟨initial, advances⟩ wnd pos liftPos windowRun
+  exact ⟨wnd, pos, mask, sound, accept.symm.trans run⟩
+
 /-- The advancing ACK, for either controller, first applies `open_ack` (or
 CUBIC's new ACK) to the acknowledged octets. The subsequent SACK check either
 keeps that row or enters recovery from the scoreboard. Window and timer
 processing preserve the selected congestion state and cold send fields. -/
-theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
+theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
-    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (notTimeWait : c.state ≠ .TimeWait) {step : arrive.Step}
+    (hgo : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c2))
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false)
@@ -524,23 +571,6 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
         (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
-  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
-    rintro ⟨same, _⟩
-    rw [same] at hiu
-    exact Nat.lt_irrefl _ hiu
-  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
-  rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
@@ -669,6 +699,42 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     entry.2.1, hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
   rw [s1Cong, s1Una, s1Max, s1Settings] at hcg
   exact hcg
+
+/-- Use the advancing ACK readback when the SYN was acknowledged earlier. -/
+theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hmss : c.congestion.mss.val ≤ 65535)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false)
+    (hcms : ColdMaskSound c) :
+    ∃ (bytes : U64) (cg : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
+      (congestion.open_ack c.congestion bytes c.send.una c.send.max = ok cg ∨
+        (c.settings.algorithm = .Cubic ∧ CubicShape c.congestion cg)) ∧
+      beforeEntry.congestion = cg ∧ LossKeep c beforeEntry ack c.send.max ∧
+      beforeEntry.ecn = c.ecn ∧
+      beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
+      afterEntry.send = beforeEntry.send ∧
+      c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
+      (afterEntry = beforeEntry ∨
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
+          TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+            beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
+  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
+  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
+    rintro ⟨same, _⟩
+    rw [same] at hiu
+    exact Nat.lt_irrefl _ hiu
+  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+  rw [wrapper notInitial] at hgo
+  exact accept_ack_congestion_cases_cc lwE hsacked hlim hmss notTimeWait hgo hadv hle hnf hnoece hcms
 
 #print axioms adv_ack_congestion_cases_cc
 
@@ -881,15 +947,13 @@ and `recover` and raises neither cwnd nor ssthresh, then the cold path of
 holds cwnd. The SACK check either keeps that row or enters recovery from the
 scoreboard; window and timer processing keep the congestion and cold send
 state. -/
-theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
+theorem accept_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
-    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
-    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
-    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (notTimeWait : c.state ≠ .TimeWait) {step : arrive.Step}
+    (hgo : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c2))
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hon : c.agreed.ecn = .On) (hece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true) :
@@ -906,23 +970,6 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
             beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwfc.1
-  obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
-    c.send.max_window
-  have inside : ((ack < low) || (ack > c.send.max)) = false := by
-    have below : ¬ ack < low := by
-      change ¬ ack.val < low.val
-      omega
-    have above : ¬ ack > c.send.max := by
-      change ¬ c.send.max.val < ack.val
-      omega
-    simp [below, above]
-  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
-    rintro ⟨same, _⟩
-    rw [same] at hiu
-    exact Nat.lt_irrefl _ hiu
-  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
-    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
-  rw [wrapper notInitial] at hgo
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
@@ -1052,6 +1099,41 @@ theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
   · rw [← s1Cong]; exact frame2
   · rw [← s1Cong, ← s1Max]
     exact round2
+
+/-- Use the advancing ACK readback when the SYN was acknowledged earlier. -/
+theorem adv_ack_congestion_cases_ece (lwE : PoolProofs.Lawful eR eM)
+    {c c2 : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
+    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hon : c.agreed.ecn = .On) (hece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true) :
+    ∃ (ce : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
+      EceAckFrame c.congestion ce ∧
+      (ce.round_end = c.congestion.round_end ∨ ce.round_end = c.send.max) ∧
+      beforeEntry.congestion = { ce with duplicate_acks := 0#u64, recovery := .None } ∧
+      LossKeep c beforeEntry ack c.send.max ∧
+      beforeEntry.send.una = ack ∧ beforeEntry.send.max = c.send.max ∧
+      afterEntry.send = beforeEntry.send ∧
+      c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
+      (afterEntry = beforeEntry ∨
+        (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry true = ok afterEntry ∧
+          TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
+            beforeEntry beforeEntry.sacked afterEntry.congestion)) := by
+  obtain ⟨low, lowRun, inside⟩ := adv_ack_in_range (c := c) hadv hle
+  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
+    rintro ⟨same, _⟩
+    rw [same] at hiu
+    exact Nat.lt_irrefl _ hiu
+  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low hlift lowRun inside notSynReceived
+  rw [wrapper notInitial] at hgo
+  exact accept_ack_congestion_cases_ece lwE hsacked hlim hwfc notTimeWait hgo hadv hle hnf hon hece
 
 #print axioms adv_ack_congestion_cases_ece
 
