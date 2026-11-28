@@ -1243,32 +1243,12 @@ theorem tickDeferredReceipt_of_plus
   heldFuture := selectedTickReceipt_of_plus plusRecords hPlus.heldFuture
   heldExpiry := selectedTickReceipt_of_plus plusRecords hPlus.heldExpiry
 
-/-- Derive `TickRecordSoundResidual` from `TickRecordPlusResidual` plus the `RtoR2Hit`
-flight guard. -/
+/-- Derive `TickRecordSoundResidual` directly from `TickRecordPlusResidual` (zero extra guards). -/
 theorem tickRecordSoundResidual_of_plus
     {cs : Nat → List (Inc Msg)} {i : Usize} {r : conn.Conn Bf Rn} {clk : U64}
-    (res : TickRecordPlusResidual (mem := mem) laws cs i r clk)
-    (r2Guarded : TcpLayerTopTimersTickRtoShape.RtoR2Hit r clk →
-      HasFourTuple r.state ∧ r.send.una.val < r.send.max.val) :
-    TcpLayerTopTimersTickResidual.TickRecordSoundResidual (mem := mem) laws cs i r clk where
-  resent_range := res.resent_range
-  zwp_probe_since_ne_far := fun hbr hzwp => by
-    have hlt := res.backoff_since_lt_far hbr
-    unfold TcpLayerTopTimersTickRtoCond.rtoSince at hlt
-    rw [hzwp] at hlt
-    simp only [↓reduceIte] at hlt
-    intro heq; rw [heq] at hlt; exact Nat.lt_irrefl _ hlt
-  non_zwp_una_since_ne_far := fun hbr hzwp => by
-    have hlt := res.backoff_since_lt_far hbr
-    unfold TcpLayerTopTimersTickRtoCond.rtoSince at hlt
-    rw [hzwp] at hlt
-    simp only [Bool.false_eq_true, ↓reduceIte] at hlt
-    intro heq; rw [heq] at hlt; exact Nat.lt_irrefl _ hlt
-  deferred_probe_sync := fun hbr init inc hcs hzwp =>
-    Or.inl (res.deferred_probe_none hbr init inc hcs hzwp)
-  deferred_syn_sync := res.deferred_syn_sync
-  r2_guarded := r2Guarded
-  r2_all_logs := res.r2_all_logs
+    (res : TickRecordPlusResidual (mem := mem) laws cs i r clk) :
+    TcpLayerTopTimersTickResidual.TickRecordSoundResidual (mem := mem) laws cs i r clk :=
+  res.toTickRecordCoreResidual
 
 /-- **Crown-jewel end-to-end `MeetsRfc` composition (`tcp_meets_rfc_plus_only_arrive_records`):**
 wires ALL live Phase-1, Phase-2, Phase-3, Phase-4, and Host/Call/Pull records-aware
@@ -1450,7 +1430,9 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) →
-      HasFourTuple row.state ∧ row.send.una.val < row.send.max.val)
+      (HasFourTuple row.state ∧ row.send.una.val < row.send.max.val) ∧
+      ∀ l', TcpLayerTopTimersTickCloseR2.R2RetryMatches ⟨hBuf, hRuns, hRows, hOwed⟩ l' i row
+        (effNow s now))
     (tickDeferredUnheld : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
       config key TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (tickDeferredHeldExpiry : SelectedTickReceiptPlus (mem := mem) ⟨hBuf, hRuns, hRows, hOwed⟩
@@ -1540,7 +1522,7 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       SlotSome mem s i row →
       TcpLayerTopTimersTickResidual.TickRecordSoundResidual laws cs i row (effNow s now) := by
     intro _ _ _ _ now _ _ rel slot
-    exact tickRecordSoundResidual_of_plus (tickResidual now rel slot) (r2Guarded now rel slot)
+    exact tickRecordSoundResidual_of_plus (tickResidual now rel slot)
   have htickInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem laws config key s l h →
@@ -1549,7 +1531,10 @@ theorem tcp_meets_rfc_plus_only_arrive_records
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row (effNow s now) := by
     intro _ _ _ _ now _ _ rel reads slot
     exact TcpLayerTopTimersTickRecordInputs.tickRecordInputs_of_rowsInvPlus rel reads
-      (plusRecords rel reads) slot (tickResidual now rel slot).toTickRecordResidual
+      (plusRecords rel reads) slot
+      { (tickResidual now rel slot).toTickRecordCoreResidual with
+        r2_idle_syn := fun hit hnot => absurd (r2Guarded now rel slot hit).1 hnot
+        r2_all_logs := fun hit => (r2Guarded now rel slot hit).2 }
   have htickDeferred : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key :=
     tickDeferredReceipt_of_plus plusRecords hTickDefPlus
   exact tcp_meets_rfc_plus_of_phase4_plus_hz_arrive_only mem hBuf hRuns hRows hOwed

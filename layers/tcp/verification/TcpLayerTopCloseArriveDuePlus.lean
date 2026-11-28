@@ -956,7 +956,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
     (hslot : SlotSome mem s0 slot row)
     (hco : IsCloseOrOpenState row.state)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val)
-    (hinputs : TickRecordInputs laws config key cs slot row eff)
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
     (hnoUnansweredEce : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
       TickHeldDeferred row eff → ¬ DeferredDeadlineDue row eff → NoUnansweredOneSmssEce inc)
     (hdeferred : ¬ row.send.una.val < row.send.max.val →
@@ -1044,14 +1044,14 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
                 row.opened = conn.Opened.Passive)) :=
             fun hsr => hco.ne_synReceived hsr.1
           obtain ⟨out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
-            TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+            TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
               hR hRows hNB hDue hRel rfl hslot hwake hnoIdle hret houtstanding hr2
-              ((hinputs.2.1 hr2).2 l) hnsr htick
+              (hinputs.2.1 hft houtstanding hr2).2 hnsr htick
           obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, stateOf⟩ := id out
           obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
-            TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
+            TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
               hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped hwake hnoIdle
-              hret houtstanding hr2 ((hinputs.2.1 hr2).2 l) hnsr
+              hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
           have hcl_true : closed = true := by
             rw [(hdirect (hco.backToListen_false row1.state)).1, hrow1Cl]; rfl
           have hstCl : cur.state = .Closed := closedIff.mp hcl_true
@@ -1452,7 +1452,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     (present : SlotSome mem s i row)
     (hco : IsCloseOrOpenState row.state)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (inputs : TickRecordInputs laws config key cs i row (effNow s now))
+    (inputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs i row (effNow s now))
     (noUnansweredEce : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
       NoUnansweredOneSmssEce inc)

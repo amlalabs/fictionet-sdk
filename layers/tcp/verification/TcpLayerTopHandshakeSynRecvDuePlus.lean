@@ -1295,7 +1295,7 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TickRecordInputs laws config key cs slot row eff)
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row eff)
     (hsavedTwRec : row.reopen.from_tw = true → ∀ sv pre prev inc,
       row.reopen.saved = some sv →
       cs (slotRecordId slot row) = pre ++ [prev, inc] →
@@ -1550,14 +1550,14 @@ theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
                   row.opened = conn.Opened.Passive)) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
-              TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
+              TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ hnoIdle hret houtstanding hr2
-                ((hinputs.2.1 hr2).2 l) hnsr htick
+                (hinputs.2.1 hft houtstanding hr2).2 hnsr htick
             obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
             obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
-              TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
+              TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
                 hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
-                hret houtstanding hr2 ((hinputs.2.1 hr2).2 l) hnsr
+                hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
             have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
               rw [hrow1Cl, hsr]; rfl
             have hcl_true : closed = true := by
@@ -2192,7 +2192,7 @@ because `SND.UNA = ISS` holds via `syn_una_iss_sync`, `rtoZwp row = false` and
 discharging `zwp_probe_since_ne_far`, `deferred_probe_none`, `r2_guarded`,
 and the forward `deferred_syn_sync` direction without extra assumptions. -/
 structure SynRecvTickResidual {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    {mem : memory.Memory M Bf Rn Rw Ow} (_laws : TcpStorageLaws mem)
     (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn) (clk : U64) : Prop where
   resent_range : TickRtoBackoff row clk → ∀ init inc, cs (slotRecordId slot row) = init ++ [inc] →
     TimerResentRange row inc
@@ -2202,9 +2202,8 @@ structure SynRecvTickResidual {M Bf Rn Rw Ow : Type}
     ∀ pre, pre <+: entries inc.log →
       earliestOutstanding inc.agreed (proj pre) = none →
       ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true
-  r2_all_logs : RtoR2Hit row clk → ∀ l', TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l' slot row clk
 
-/-- Construct `TickRecordInputs` on any sent `SYN-RECEIVED` slot from `RowsInvPlus`
+/-- Construct `TickRecordInputsCs` on any sent `SYN-RECEIVED` slot from `RowsInvPlus`
 and `SynRecvTickResidual`. -/
 theorem synRecvTickInputs_of_synRecv_residual {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -2220,30 +2219,23 @@ theorem synRecvTickInputs_of_synRecv_residual {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-      TickRecordInputs laws config key cs slot row (effNow s now) := by
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now) := by
   intro cs slot row hR hRowsPlus hslot hsr hsent
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hunaEq : row.send.una = row.send.iss :=
     (hRowsPlus.1.syn_una_iss_sync slot row hslot hft).1 (Or.inr hsr)
-  have hout : row.send.una.val < row.send.max.val := by rw [hunaEq]; exact hsent
   have hzwpF : rtoZwp row = false := by simp [rtoZwp, rtoSyn, hunaEq]
   have res := residual cs slot row hR hRowsPlus hslot hsr hsent
-  have audit : TcpLayerTopTimersTickResidual.TickRecordAuditResidual
-      laws cs slot row (effNow s now) :=
-    { resent_range := res.resent_range
-      zwp_probe_since_ne_far := fun _ hz => by rw [hzwpF] at hz; cases hz
-      non_zwp_una_since_ne_far := fun hbr _ => res.una_since_ne_far hbr
-      deferred_probe_none := fun _ _ _ _ hz => by rw [hzwpF] at hz; cases hz
-      deferred_syn_sync := fun hbr init inc hcs =>
-        ⟨fun _ => hunaEq, fun _ => res.deferred_syn_prefix hbr init inc hcs⟩
-      r2_guarded := fun _ => ⟨hft, hout⟩
-      r2_all_logs := res.r2_all_logs }
-  exact TcpLayerTopTimersTickRecordInputs.tickRecordInputs_of_rowsInvPlus
+  exact TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
     rel hR hRowsPlus hslot
-    (TcpLayerTopTimersTickResidual.tickRecordResidual_of_audit now audit)
+    { resent_range := res.resent_range
+      non_zwp_una_since_ne_far := fun hbr _ => res.una_since_ne_far hbr
+      deferred_probe_sync := fun _ _ _ _ hz => by rw [hzwpF] at hz; cases hz
+      deferred_syn_sync := fun hbr init inc hcs =>
+        ⟨fun _ => hunaEq, fun _ => res.deferred_syn_prefix hbr init inc hcs⟩ }
 
-/-- Construct `TickRecordInputs` on a `SYN-RECEIVED` slot from
-`TcpLayerTopTimersTickRecordInputs.TickRecordResidual` (matching
+/-- Construct `TickRecordInputsCs` on a `SYN-RECEIVED` slot from
+`TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual` (matching
 `TcpLayerTopHandshakeSynSentDuePlus.synSentTickInputs_of_residual`). -/
 theorem synRecvTickInputs_of_residual {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -2254,14 +2246,14 @@ theorem synRecvTickInputs_of_residual {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynReceived →
-      TcpLayerTopTimersTickRecordInputs.TickRecordResidual laws cs slot row (effNow s now)) :
+      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs slot row (effNow s now)) :
     ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-      TickRecordInputs laws config key cs slot row (effNow s now) :=
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now) :=
   fun cs slot row hR hRowsPlus hslot hsr _ =>
-    TcpLayerTopTimersTickRecordInputs.tickRecordInputs_of_rowsInvPlus
+    TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
       rel hR hRowsPlus hslot (residual cs slot row hR hRowsPlus hslot hsr)
 
 /-! ## Section 7: `SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`, `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`, `synRecv_unsent_route_plus`, and `connected_synRecv_plus` -/
@@ -2821,12 +2813,12 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
-  /-- Phase 4 `TickRecordInputs` for any due sent `SYN-RECEIVED` row of `s` at `effNow s now`. -/
+  /-- Phase 4 `TickRecordInputsCs` for any due sent `SYN-RECEIVED` row of `s` at `effNow s now`. -/
   tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-    TickRecordInputs laws config key cs slot row (effNow s now)
+    TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now)
   /-- Pre-reopen `SavedTwRecords` for any reopened `SYN-RECEIVED` row (`reopen.from_tw = true`,
   satisfied at `TIME-WAIT` reopen by `savedTwRecords_of_reopen`). -/
   savedTwRecords : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn)
@@ -3576,7 +3568,7 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       SlotSome mem s slot row → row.state = .SynReceived → row.send.iss.val < row.send.max.val →
-      TickRecordInputs laws config key cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cs slot row (effNow s now))
     (savedTwRecords : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn)
       (sv : conn.Incarnation) (pre : List (Inc Msg)) (prev inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
