@@ -117,6 +117,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowReads
 -- Producers and frames for the awaited crossing row reads.
 @[default_target] lean_lib TcpLayerTopRowReadsAwaited
+-- Producers and frames for the SYN-RECEIVED SND.MAX <= ISS + 1 row read.
+@[default_target] lean_lib TcpLayerTopRowReadsSynRecvMax
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
