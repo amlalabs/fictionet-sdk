@@ -1706,6 +1706,21 @@ theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [ours, offer]
   exact old hsr hcr hpo
 
+/-- In the SYN-RECEIVED of a simultaneous open whose options are not settled, an
+offer that is on was carried by one of our SYNs: the case `crossing_syn_ack` turns
+Timestamps on in (RFC 7323 section 3.2). -/
+theorem RowMatchesInc.ourSyns_ts_of_offer {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hsr : row.state = .SynReceived) (hcr : row.send_cold.crossing ≠ .Settled)
+    (hpo : TcpProtoSpec.passiveOpen inc.proto = false)
+    (hoff : TcpLayerUser.connSynTimestampOffer row = true) :
+    (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true :=
+  (hm.syn_recv_crossing_offer hsr hcr hpo).trans hoff
+
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
 def ActiveRowInc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
