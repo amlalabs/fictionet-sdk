@@ -1513,7 +1513,16 @@ private theorem accept_ack_stage_core
       by_cases seen : ece_on
       · have ece : arrive.Conn.handle_ece iR iM eR eM self1 = ok self2 := by
           simpa only [seen, ↓reduceIte] using hs2_ok
-        exact handle_ece_hold_source ece hwf held far
+        have hwf1 : CongestionWf self1.congestion self1.cc.cubic := hwf
+        rcases handle_ece_hold_source ece hwf1 held far with ⟨h1, h2⟩ | h3
+        · exact Or.inl ⟨h1, h2⟩
+        · right
+          have hnow : self1.now = c.now := rfl
+          have hrto : self1.rtt.rto = c.rtt.rto := rfl
+          change core.num.U64.saturating_add self1.now
+            (if self1.rtt.rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 self1.rtt.rto) = seq.FAR at h3
+          rw [hnow, hrto] at h3
+          exact h3
       · obtain ⟨timer, state⟩ := h2_off (Bool.eq_false_iff.mpr seen)
         change ecn2.timer_hold = true at held
         change tm2.retransmit = seq.FAR at far

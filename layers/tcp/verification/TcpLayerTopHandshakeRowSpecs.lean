@@ -983,6 +983,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   timer_persist   : c'.timers.persist = c.timers.persist
   timer_tw        : c'.timers.time_wait = c.timers.time_wait
   timer_ack       : c'.timers.ack = c.timers.ack
+  ecn_hold        : c'.ecn.timer_hold = c.ecn.timer_hold
   timers_settled  : c.timers.wake.val =
       min c.timers.retransmit.val (min c.timers.persist.val
         (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) →
@@ -1004,7 +1005,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
   reports_abandoned := rfl
   retrans_una := rfl; retrans_count := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
-  timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
+  timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl; ecn_hold := rfl
   timers_settled := id; owes_mono := id; cold_deferred := rfl
   unsent_ts_offer := fun _ _ => rfl
 
@@ -1055,6 +1056,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   timer_persist := h23.timer_persist.trans h12.timer_persist
   timer_tw := h23.timer_tw.trans h12.timer_tw
   timer_ack := h23.timer_ack.trans h12.timer_ack
+  ecn_hold := h23.ecn_hold.trans h12.ecn_hold
   timers_settled := fun h => h23.timers_settled (h12.timers_settled h)
   owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
   cold_deferred := h23.cold_deferred.trans h12.cold_deferred
