@@ -322,7 +322,9 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         · rw [h]; exact Or.inr (Or.inr rfl))
       hrecv2
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -, -, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -425,7 +427,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         by rw [kLh5, e_lh, hlh2, kNow]; exact old_lh⟩
     | On =>
       have hon2 : c2.idle = .On := hidle2.trans hid0
-      obtain ⟨e_kao, e_kaf, e_lh, hcl⟩ := h5on hon2 (by rw [hkam2]; exact old_kam)
+      obtain ⟨e_kao, e_kaf, e_lh, hcl⟩ := h5on.1 hon2 (by rw [hkam2]; exact old_kam)
         (by rw [hutm2]; exact old_utm)
         (by rw [hkam2, hutm2]; intro hb; rw [old_iff.mpr hb] at hid0; cases hid0)
         (by

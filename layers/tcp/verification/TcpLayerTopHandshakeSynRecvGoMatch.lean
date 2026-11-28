@@ -356,7 +356,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2
       hrecv2
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -991,7 +993,9 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨-, hcold5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -1137,7 +1141,9 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
       c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -1254,7 +1260,9 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -1377,7 +1385,9 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   -- The receive test's parts.
   have hv : rxVerd c seg = .accept ∨ rxVerd c seg = .outsideWindow := by
     rcases hverd with h0 | h0
@@ -1709,7 +1719,9 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨-, -, -, -, h5ack, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -1830,7 +1842,9 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, hcold5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -2048,7 +2062,9 @@ theorem synRecv_go_cold_urgent {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -2244,7 +2260,9 @@ theorem synRecv_go_fin_owes {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   have hne' : c6.send.fin ≠ .None := by rw [hc'] at hne; exact hne
   rcases hfinal with ⟨-, u, -, hc'u⟩ | ⟨-, hc'z⟩
   · rw [hc'u]
@@ -2380,7 +2398,9 @@ theorem synRecv_go_send_len {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -2608,7 +2628,9 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hrow.2 hrow.1
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -, -, -, -, -, -, -, h5mask, h5def, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrow.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -3061,7 +3083,9 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -, -, -, h5ack, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

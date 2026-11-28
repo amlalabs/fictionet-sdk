@@ -1312,7 +1312,8 @@ private theorem retransmit_timeout_burst {B E : Type}
         obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' h
         exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)
   · split at h
-    · obtain ⟨estimate, expired, h⟩ := bind_ok_inv h
+    · obtain ⟨ecn, _, h⟩ := bind_ok_inv h
+      obtain ⟨estimate, expired, h⟩ := bind_ok_inv h
       obtain ⟨rto, readRto, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok, sameSettings] at h
       let marked : conn.Conn B E := { before with
@@ -1320,6 +1321,7 @@ private theorem retransmit_timeout_burst {B E : Type}
         incarnation.retrans.retransmissions := count
         incarnation.retrans.r1_advised := advised
         incarnation.retrans.negative_advice_owed := advOwed
+        incarnation.ecn := ecn
         reports := reportsNow }
       let deadline := core.num.U64.saturating_add now rto
       let backed : conn.Conn B E :=
