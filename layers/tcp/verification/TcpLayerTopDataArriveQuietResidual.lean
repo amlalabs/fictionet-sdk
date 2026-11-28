@@ -794,9 +794,14 @@ theorem adv_ece_no_eceCut_congestion {B E : Type}
   · obtain ⟨wnd, pos, mask, -, accept⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.initial_adv_ack_accept (iR := iR) (iM := iM) (eR := eR)
         (eM := eM) notSynReceived initial hadv hle recvLimit shift hlift hgo
-    exact accept_ack_ece_no_eceCut_congestion (c := { c with incarnation.cold_mask := mask,
-          incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack,
-            max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
+    exact accept_ack_ece_no_eceCut_congestion
+      (c := { c with
+        incarnation.cold_mask := mask
+        incarnation.send := { c.send with
+          window := wnd
+          wl1 := pos
+          wl2 := ack
+          max_window := if wnd > c.send.max_window then wnd else c.send.max_window } })
       lwE hsacked hlim hwfc notTimeWait accept hadv hle hnf hon hece hnc quiet
   obtain ⟨low, lowRun, lowVal⟩ := TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec c.send.una
     c.send.max_window
