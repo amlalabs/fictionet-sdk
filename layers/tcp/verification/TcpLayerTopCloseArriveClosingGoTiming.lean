@@ -254,7 +254,9 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
            (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr) = true then false
        else c.ecn.ece_owed) ∧
     (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
-      c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
+      c'.ecn.cwr_owed = true ∧
+      (TcpLayerTier1.eceDataEnd c.send).val ≤ c'.ecn.reduced_until.val ∧
+      c'.ecn.reduced_until.val ≤ c.send.max.val) ∧
     (¬ TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg →
       ¬ (ack = c.send.una ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) →
@@ -416,7 +418,8 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg)
     · by_cases hon : c.agreed.ecn = .On
       · obtain ⟨a1, a2⟩ := d34 hF hon
-        rw [hcw, hru, k31]; exact ⟨a1, a2⟩
+        rw [hcw, hru, k31, a2]
+        exact ⟨a1, TcpLayerTier1.eceDataEnd_le_max c.send, Nat.le_refl _⟩
       · have hoff : c.agreed.ecn = .Off := by
           cases h : c.agreed.ecn with
           | On => exact absurd h hon
@@ -425,7 +428,9 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         unfold TcpLayerTopDataGeneralGoSameAckFields.eceBlock
           TcpLayerTopDataGeneralGoTextRecv.ecnOn at this
         rw [hoff] at this; simp at this
-    · rw [hcw, hru, k31, d33 hF]; exact c21 hc
+    · obtain ⟨owed, marker⟩ := c21 hc
+      rw [hcw, hru, k31, d33 hF, marker]
+      exact ⟨owed, Nat.le_refl _, TcpLayerTier1.eceDataEnd_le_max c.send⟩
   · rw [hcw, hru, k31, d33 hnf, (c22 hnc).1]; exact ⟨rfl, rfl⟩
   · obtain ⟨a1, a2⟩ := d34 hf hon
     rw [hcw, hru, k31]; exact ⟨a1, a2⟩
