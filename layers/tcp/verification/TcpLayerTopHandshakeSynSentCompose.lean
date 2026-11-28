@@ -139,76 +139,6 @@ theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
     now effective slot d sg ring clock decode segment admitted find tick readRing full true owesReset
     (fun impossible => by cases impossible)
 
-private theorem lastCall_append_singleton {Message α : Type}
-    (init : List (Entry Message)) (e : Entry Message) (f : UserCall → Option α) :
-    lastCall (init ++ [e]) f =
-      match e with
-      | .user _ c =>
-        match f c with
-        | some v => some v
-        | none => lastCall init f
-      | _ => lastCall init f := by
-  unfold lastCall
-  rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
-  cases e with
-  | user t c =>
-    simp only [List.filterMap_cons]
-    cases f c <;> rfl
-  | _ => rfl
-
-private theorem activeOpen_of_openCall_not_listens {Message : Type}
-    {tr : List (Entry Message)}
-    (hopen : tr.any Entry.openCall = true)
-    (hnotPass : (lastCall tr (fun c => match c with
-      | .openPassive _ => some true
-      | .openActive .. => some false
-      | _ => none) == some true) = false) :
-    (lastCall tr (fun c => match c with
-      | .openActive .. => some true
-      | .openPassive _ => some false
-      | _ => none) == some true) = true := by
-  let fP : UserCall → Option Bool := fun c => match c with
-    | .openPassive _ => some true
-    | .openActive .. => some false
-    | _ => none
-  let fA : UserCall → Option Bool := fun c => match c with
-    | .openActive .. => some true
-    | .openPassive _ => some false
-    | _ => none
-  have hdual : ∀ xs : List (Entry Message),
-      xs.any Entry.openCall = true →
-      (lastCall xs fP = some true ∧ lastCall xs fA = some false) ∨
-      (lastCall xs fP = some false ∧ lastCall xs fA = some true) := by
-    intro xs
-    induction xs using List.reverseRecOn with
-    | nil => intro h; cases h
-    | append_singleton init e ih =>
-      intro h
-      rw [lastCall_append_singleton, lastCall_append_singleton]
-      cases e with
-      | user t c =>
-        cases c with
-        | openActive local_ b route =>
-          exact Or.inr ⟨rfl, rfl⟩
-        | openPassive b =>
-          exact Or.inl ⟨rfl, rfl⟩
-        | _ =>
-          simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-            Entry.openCall] at h
-          exact ih h
-      | _ =>
-        simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-          Entry.openCall] at h
-        exact ih h
-  rcases hdual tr hopen with ⟨hP, _⟩ | ⟨_, hA⟩
-  · exfalso
-    have : (lastCall tr fP == some true) = true := by rw [hP]; rfl
-    rw [this] at hnotPass
-    cases hnotPass
-  · change (lastCall tr fA == some true) = true
-    rw [hA]
-    rfl
-
 /-- Any non-`<RST>` `<ACK>` segment targeting an unsent `SYN-SENT` row
 (`row.state = .SynSent`, `row.send.max.val ≤ row.send.iss.val`) satisfies
 `HostCalls.form.controlOnly` (branch 3a: `phase = .start ∧ activeOpen = true ∧
@@ -257,7 +187,7 @@ theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
     simp only [bne_self_eq_false, Bool.and_false, Bool.or_false, Bool.and_eq_true] at hcl
     exact hcl.1
   have hactive : activeOpen inc.log = true :=
-    activeOpen_of_openCall_not_listens hopenCall (hlive.2 state)
+    TcpLayerTopHandshakeSynSentFolded.activeOpen_of_openCall_not_listens hopenCall (hlive.2 state)
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨localPort, remotePort, directions⟩ :=
     find_for_conn_ends mem s net

@@ -129,15 +129,86 @@ def SynSentStampsOff {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     row.agreed.stamps = .Off
 
+private theorem lastCall_append_singleton {Message α : Type}
+    (init : List (Entry Message)) (e : Entry Message) (f : UserCall → Option α) :
+    lastCall (init ++ [e]) f =
+      match e with
+      | .user _ c =>
+        match f c with
+        | some v => some v
+        | none => lastCall init f
+      | _ => lastCall init f := by
+  unfold lastCall
+  rw [List.reverse_append, List.reverse_singleton, List.singleton_append]
+  cases e with
+  | user t c =>
+    simp only [List.filterMap_cons]
+    cases f c <;> rfl
+  | _ => rfl
+
+theorem activeOpen_of_openCall_not_listens {Message : Type}
+    {tr : List (Entry Message)}
+    (hopen : tr.any Entry.openCall = true)
+    (hnotPass : (lastCall tr (fun c => match c with
+      | .openPassive _ => some true
+      | .openActive .. => some false
+      | _ => none) == some true) = false) :
+    (lastCall tr (fun c => match c with
+      | .openActive .. => some true
+      | .openPassive _ => some false
+      | _ => none) == some true) = true := by
+  let fP : UserCall → Option Bool := fun c => match c with
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none
+  let fA : UserCall → Option Bool := fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none
+  have hdual : ∀ xs : List (Entry Message),
+      xs.any Entry.openCall = true →
+      (lastCall xs fP = some true ∧ lastCall xs fA = some false) ∨
+      (lastCall xs fP = some false ∧ lastCall xs fA = some true) := by
+    intro xs
+    induction xs using List.reverseRecOn with
+    | nil => intro h; cases h
+    | append_singleton init e ih =>
+      intro h
+      rw [lastCall_append_singleton, lastCall_append_singleton]
+      cases e with
+      | user t c =>
+        cases c with
+        | openActive local_ b route =>
+          exact Or.inr ⟨rfl, rfl⟩
+        | openPassive b =>
+          exact Or.inl ⟨rfl, rfl⟩
+        | _ =>
+          simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false,
+            Entry.openCall] at h
+          exact ih h
+      | _ =>
+        simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false,
+          Entry.openCall] at h
+        exact ih h
+  rcases hdual tr hopen with ⟨hP, _⟩ | ⟨_, hA⟩
+  · exfalso
+    have : (lastCall tr fP == some true) = true := by rw [hP]; rfl
+    rw [this] at hnotPass
+    cases hnotPass
+  · change (lastCall tr fA == some true) = true
+    rw [hA]
+    rfl
+
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
-theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
     (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
-    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (state : row.state = .SynSent)
+    (ready : row.send.iss.val < row.send.max.val ∨ outcome = .replyRst)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
@@ -256,58 +327,72 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
   obtain ⟨ack, lift, value⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
   rw [una] at value
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1
-  have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
-  have wireBound : sg.ack.val < 4294967296 := by have bound := sg.ack.hBounds; simpa using bound
-  have badWire :
-      (le32 (UInt32.ofNat sg.ack.val) (UInt32.ofNat row.send.iss.val) = true ∨
-        lt32 (UInt32.ofNat (row.send.iss.val + 1)) (UInt32.ofNat sg.ack.val) = true) ↔
-      ((ack <= row.send.iss) || (ack > row.send.max)) = true := by
-    rw [← bad_ack_iff _ _ cycle wireBound, ← value, ← maxEq]
-    simp only [Bool.or_eq_true, decide_eq_true_eq]
-    exact Iff.rfl
+  have unsentPhase (unsent : ¬ row.send.iss.val < row.send.max.val) :
+      phase inc.agreed inc.proto = .start := by
+    have hp := matched.phase_eq
+    unfold rowPhase at hp
+    rw [state] at hp
+    simpa only [unsent, ↓reduceIte] using hp
   have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
-    have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
-      inc.agreed inc.proto x
-    unfold ActionOk
-    rw [phase, echoAccepted]
-    dsimp only [x, Rx.seg, dgArrival]
-    obtain ⟨iss, _, next, _⟩ := matched.snd_sync fourTuple sent
-    rw [iss, next, maxEq, specAck]
-    cases outcome <;> simp only [SynSentQuietOutcome] at guard
-    case dropSilent =>
-      have drop : SynSentDropGuard row sg.flags sg.ack := guard
-      have synFalse (notRst : spec.header.flags.rst = false) : spec.header.flags.syn = false := by
-        have nativeNotRst := wireRst.symm.trans notRst
-        have noSyn := drop.1.resolve_right (fun rst => by rw [nativeNotRst] at rst; cases rst)
-        rw [flagSpec]
-        exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
-          rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noSyn]))
-      by_cases ackEnabled : spec.header.flags.ack = true
-      · have check := drop.2 (wireAck.symm.trans ackEnabled) ack lift
+    by_cases sent : row.send.iss.val < row.send.max.val
+    ·
+      have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
+      have wireBound : sg.ack.val < 4294967296 := by have bound := sg.ack.hBounds; simpa using bound
+      have badWire :
+          (le32 (UInt32.ofNat sg.ack.val) (UInt32.ofNat row.send.iss.val) = true ∨
+            lt32 (UInt32.ofNat (row.send.iss.val + 1)) (UInt32.ofNat sg.ack.val) = true) ↔
+          ((ack <= row.send.iss) || (ack > row.send.max)) = true := by
+        rw [← bad_ack_iff _ _ cycle wireBound, ← value, ← maxEq]
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        exact Iff.rfl
+      have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
+      have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
+        inc.agreed inc.proto x
+      unfold ActionOk
+      rw [phase, echoAccepted]
+      dsimp only [x, Rx.seg, dgArrival]
+      obtain ⟨iss, _, next, _⟩ := matched.snd_sync fourTuple sent
+      rw [iss, next, maxEq, specAck]
+      cases outcome <;> simp only [SynSentQuietOutcome] at guard
+      case dropSilent =>
+        have drop : SynSentDropGuard row sg.flags sg.ack := guard
+        have synFalse (notRst : spec.header.flags.rst = false) : spec.header.flags.syn = false := by
+          have nativeNotRst := wireRst.symm.trans notRst
+          have noSyn := drop.1.resolve_right (fun rst => by rw [nativeNotRst] at rst; cases rst)
+          rw [flagSpec]
+          exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
+            rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noSyn]))
+        by_cases ackEnabled : spec.header.flags.ack = true
+        · have check := drop.2 (wireAck.symm.trans ackEnabled) ack lift
+          simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
+            true_and, Option.getD_some, badWire, check, ← wireRst]
+          cases rst : spec.header.flags.rst
+          · simp [synFalse rst]
+          · simp
+        · have ackOff := Bool.eq_false_iff.mpr ackEnabled
+          cases rst : spec.header.flags.rst
+          · simp [ackOff, synFalse rst]
+          · simp [ackOff]
+      case reset =>
+        have reset : SynSentResetGuard row sg.flags sg.ack := guard
+        have good := reset.2.2 ack lift
+        have ackEnabled := wireAck.trans reset.1
+        have rstEnabled := wireRst.trans reset.2.1
         simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
-          true_and, Option.getD_some, badWire, check, ← wireRst]
-        cases rst : spec.header.flags.rst
-        · simp [synFalse rst]
-        · simp
-      · have ackOff := Bool.eq_false_iff.mpr ackEnabled
-        cases rst : spec.header.flags.rst
-        · simp [ackOff, synFalse rst]
-        · simp [ackOff]
-    case reset =>
-      have reset : SynSentResetGuard row sg.flags sg.ack := guard
-      have good := reset.2.2 ack lift
-      have ackEnabled := wireAck.trans reset.1
-      have rstEnabled := wireRst.trans reset.2.1
-      simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
-        true_and, Option.getD_some, badWire, good, rstEnabled]
-    case replyRst =>
+          true_and, Option.getD_some, badWire, good, rstEnabled]
+      case replyRst =>
+        have reply : SynSentReplyResetGuard row sg.flags sg.ack := guard.1
+        have bad := reply.2.2 ack lift
+        have ackEnabled := wireAck.trans reply.1
+        have rstDisabled := wireRst.trans reply.2.1
+        simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
+          true_and, Option.getD_some, badWire, bad, rstDisabled]
+    · have replyOutcome := ready.resolve_left sent
+      subst outcome
       have reply : SynSentReplyResetGuard row sg.flags sg.ack := guard.1
-      have bad := reply.2.2 ack lift
       have ackEnabled := wireAck.trans reply.1
       have rstDisabled := wireRst.trans reply.2.1
-      simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
-        true_and, Option.getD_some, badWire, bad, rstDisabled]
+      simp [ActionOk, unsentPhase sent, x, Rx.seg, dgArrival, ackEnabled, rstDisabled]
   have outside : x.d.inWindow = x.seg.isSyn := rfl
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
@@ -367,6 +452,7 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     cases flag
   cases outcome <;> simp only [SynSentQuietOutcome] at guard
   case dropSilent =>
+    have sent := ready.resolve_right (by decide)
     have drop : SynSentDropGuard row sg.flags sg.ack := guard
     obtain ⟨rowsFinal, take, count, atRow, other⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_drop
@@ -392,6 +478,7 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     rw [clock] at atTime onTime
     exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
   case reset =>
+    have sent := ready.resolve_right (by decide)
     have reset : SynSentResetGuard row sg.flags sg.ack := guard
     obtain ⟨after, rows', resetNative, take, count, get, other⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_reset_ack
@@ -432,9 +519,9 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, take, frame, count, atRow, other,
       cap, len, older, queuedItem, endRead, _, tosRead, itemEnds, itemTos, itemHop,
       itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
-      TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_reply_reset
+      TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_ack_reply_reset
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
+        clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
         stampsOff
     have endMatch : ends = row.ends :=
@@ -457,8 +544,22 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
       noPeer (by change RxAction.replyRst ≠ .process; decide)
       (receivedInput _ pairNetwork) echo rfl rfl rfl rfl rfl
       (readAction _ pairNetwork) rfl outside
-    have phaseEq := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-    have phaseStarted : phase inc.agreed inc.proto ≠ .start := by rw [phaseEq]; decide
+    have openTcb : phase inc.agreed inc.proto ≠ .start ∨
+        listens inc.log = false ∧ activeOpen inc.log = true := by
+      by_cases sent : row.send.iss.val < row.send.max.val
+      · left
+        rw [TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent]
+        decide
+      · right
+        have live := matched.live_sync fourTuple
+        have opened : (entries inc.log).any Entry.openCall = true := by
+          have connected := live.1
+          unfold connectionLive at connected
+          have hp : phase inc.agreed (proj (entries inc.log)) = .start := unsentPhase sent
+          rw [hp] at connected
+          simp only [bne_self_eq_false, Bool.and_false, Bool.or_false, Bool.and_eq_true] at connected
+          exact connected.1
+        exact ⟨live.2 state, activeOpen_of_openCall_not_listens opened (live.2 state)⟩
     have ackTrue : x.seg.header.flags.ack = true := wireAck.trans reply.1
     have reports : (row.reports.pending || base.reports_owed) = base.reports_owed := by
       cases pending : base.reports_owed
@@ -472,7 +573,9 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have pendingAtUna : row.send.una.val < row.send.max.val →
         outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
-      intro _
+      intro pending
+      have sent : row.send.iss.val < row.send.max.val := by omega
+      have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
       obtain ⟨iss, sndUna, sndNext, _⟩ := matched.snd_sync fourTuple sent
       have positive : 0 < ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat := by
         rw [sndNext, sndUna, una, maxEq, UInt32.toNat_sub]
@@ -495,21 +598,27 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     have flightBound : (sndState inc.agreed inc.proto).iss.isSome = true →
         ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
           2147483648 := by
-      intro _
-      have sync := matched.snd_sync fourTuple sent
-      rw [sync.2.1, sync.2.2.1, UInt32.toNat_sub]
-      simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
-      omega
+      intro present
+      by_cases sent : row.send.iss.val < row.send.max.val
+      · have sync := matched.snd_sync fourTuple sent
+        rw [sync.2.1, sync.2.2.1, UInt32.toNat_sub]
+        simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
+        omega
+      · have equal : row.send.max.val = row.send.iss.val := by omega
+        have absent := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto
+          (matched.unsent_syn_no_syns fourTuple equal)
+        rw [absent] at present
+        cases present
     have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by
       intro e member te recorded
       have before := baseRel.clock_inv.host_time_le e member te recorded
       rw [← callTime, clockAtMax]
       exact Nat.le_trans before (Nat.le_max_right _ _)
-    obtain ⟨-, -, noPending, -⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads
+    obtain ⟨-, -, noPending, -⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads_of_tcb
       (stamp := rstStamp present ecr) (hold := hold) (more := rstMore inc x m)
       reads matched.in_names list pairNetwork hostTimes rfl matched.not_ended
       matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
-      matched.no_pending_obl phaseStarted flightBound matched.path_room
+      matched.no_pending_obl openTcb flightBound matched.path_room
       (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
         netSwap, TcpSegmentRfc.netOf]) rfl
       challenge receive rfl ackTrue
@@ -519,10 +628,10 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl pendingAtUna noPending
-    have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel
+    have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_of_tcb
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
       (more := rstMore inc x m) (item := item) (ow := true)
-      baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
+      baseRel reads rows notBefore due slot (Or.inl state) list matched openTcb pairNetwork
       rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
@@ -536,6 +645,26 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     obtain ⟨related, atTime, onTime⟩ := step
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
+
+theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
+    (stampsOff : row.agreed.stamps = .Off) :
+    ArriveObl mem laws config key s l h now b := by
+  exact arrive_synSent_quiet_nonProcess_of_stampsOff rel target state (.inl sent) quiet controls stampsOff
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route. Its selected row has already
