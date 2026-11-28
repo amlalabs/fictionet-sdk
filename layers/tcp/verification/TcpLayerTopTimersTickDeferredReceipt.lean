@@ -1546,7 +1546,7 @@ private theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
 private theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ready.isn = row.isn := by
   obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
-  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> rfl
+  rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
 private theorem tick_deferred_unheld_shape_exact
@@ -4023,11 +4023,10 @@ private theorem deferred_backoff_rmi
         rw [this] at hi; exact List.mem_of_getElem? hi
       rw [hentriesB] at hmem'
       rcases mem_backoff hmem' with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
-    exfalso
-    exact hnoTe (entries inc.log).length hilt
+    exact Option.noConfusion (hnoTe (entries inc.log).length hilt
       (by rw [List.length_append, hwb, rtoBackoffEntries_eq]; simp)
       (.timerExpired now.val)
-      (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb, rtoBackoffEntries_eq]; rfl)
+      (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self, hwb, rtoBackoffEntries_eq]; rfl))
   case owed_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.recv]
     intro four r0 hr0
@@ -4533,7 +4532,8 @@ private theorem deferred_backoff_branch
         m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36,
         m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49⟩ := hmarkedEq
       have mIsn : marked.isn = row.isn := by
-        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact ready_isn hready
+        have hri := ready_isn hready
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hri
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
           exact congrArg (·.first_handoff) rr.retrans
