@@ -404,7 +404,6 @@ private theorem hold_fin_loop_exact {B E : Type}
     refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
     unfold holdFinLoop arrive.Conn.hold_fin_loop
     rw [ite_eq_right done]
-    try rfl
   | succ fuel ih =>
     intro i left before
     by_cases live : i < c.early.len
@@ -431,7 +430,6 @@ private theorem hold_fin_loop_exact {B E : Type}
           · unfold holdFinLoop arrive.Conn.hold_fin_loop
             simp only [live, reach, starts, ↓reduceIte, lwE.as_ref, bind_ok, hr, hmut,
               uncurry_apply_pair, Slice.index_mut_usize, bind_tc_ok, step]
-            try rfl
           · rw [hback _ (Slice.set_length _ _ _), Slice.set_val_eq]
         · have starts' : at_.val ≤ r.start.val := by
             have : ¬ r.start.val < at_.val := starts
@@ -462,7 +460,6 @@ private theorem hold_fin_loop_exact {B E : Type}
       refine ⟨c, ?_, Or.inl ⟨rfl, fun k h hk => before k h (by omega)⟩⟩
       unfold holdFinLoop arrive.Conn.hold_fin_loop
       rw [ite_eq_right live]
-      try rfl
 
 /-- `hold_fin`'s outcomes, by shape: the row unchanged; the FIN kept at `at_`
 with the run table rewritten and cut to `n` runs; or held runs dropped down
