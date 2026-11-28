@@ -369,6 +369,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hep_bud : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (hep_sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
     (hep_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq)
+    (hep_at : row'.send_cold.ep_last_at = row.send_cold.ep_last_at)
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
@@ -404,22 +405,10 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         row'.send.una.val ≤ row'.congestion.recover.val + 1 ∧
         row'.congestion.recover.val + 1 ≤ row'.send.max.val ∧
         row'.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
-        row'.send_cold.ep_seg_sent.val ≤ row'.send_cold.ep_seg_budget.val ∧
-        (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val) ∧
-        ∀ i s n, i < tr'.length →
-          tr'[i]? = some (.sent s n) →
-          streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
-          (lossEpisode last'.agreed (tr'.take i)).1 = some ep →
-          (∃ y : Nat, row'.send.una.val ≤ y ∧ y < row'.send.max.val ∧
-            occupies s.seg (UInt32.ofNat y) = true) →
-          (((List.range tr'.length).filter fun k =>
-            decide (i ≤ k) &&
-            (match tr'[k]? with
-             | some (.sent z _) =>
-                 streamSend last'.agreed (proj (tr'.take k)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode last'.agreed (tr'.take k)).1.isSome
-             | _ => false)).length) ≤ row'.send_cold.ep_seg_sent.val) ∧
+        (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val ∧
+          RoundLast last'.agreed tr' row'.send_cold.ep_last_seq.val row'.send_cold.ep_last_at.val) ∧
+        RoundSync last'.agreed tr' ep row'.send.una.val row'.send.max.val
+          row'.send_cold.ep_seg_sent.val row'.send_cold.ep_seg_budget.val) ∧
       ((rtoRecoveryPoint last'.agreed tr' ≠ none →
           row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
         (∀ rp, rtoRecoveryPoint last'.agreed tr' = some rp →
@@ -575,7 +564,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
         | succ j => simp at hj
     rw [htr', hproto', show last'.agreed = last.agreed from rfl, hcong, hag, hends, huna, hmax,
-        hloss_fl, hep_bud, hep_sent, hep_last, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
+        hloss_fl, hep_bud, hep_sent, hep_last, hep_at, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
     refine ⟨by rw [hex.2.2.2.2.1]; exact c1, c2, c3,
       by rw [hex.2.2.2.2.2.1]; exact c4,
       by rw [hex.2.2.2.2.2.1]; exact c5,
@@ -587,48 +576,10 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
       fun i s n hlti hi hss y hy1 hy2 hocc => ?_, hrepair⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := c8 ep hep
-      refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i s n hlti hi hss hle_i hocc => ?_⟩
-      have hlti' : i < tr.length := by
-        by_contra hge
-        have heq : i = tr.length := by simp at hlti; omega
-        subst heq; simp at hi; exact dataUser_ne_sent he s n hi
-      rw [List.getElem?_append_left hlti'] at hi
-      rw [List.take_append_of_le_length (Nat.le_of_lt hlti')] at hss hle_i
-      have hfilt_eq :
-          ((List.range (tr ++ [e]).length).filter fun k =>
-            decide (i ≤ k) &&
-            (match (tr ++ [e])[k]? with
-             | some (.sent z _) =>
-                 streamSend last.agreed (proj ((tr ++ [e]).take k)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode last.agreed ((tr ++ [e]).take k)).1.isSome
-             | _ => false)) =
-          ((List.range tr.length).filter fun k =>
-            decide (i ≤ k) &&
-            (match tr[k]? with
-             | some (.sent z _) =>
-                 streamSend last.agreed (proj (tr.take k)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode last.agreed (tr.take k)).1.isSome
-             | _ => false)) := by
-        rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append]
-        have hlast_f : (decide (i ≤ tr.length) &&
-            (match (tr ++ [e])[tr.length]? with
-             | some (.sent z _) =>
-                 streamSend last.agreed (proj ((tr ++ [e]).take tr.length)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode last.agreed ((tr ++ [e]).take tr.length)).1.isSome
-             | _ => false)) = false := by
-          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
-          rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
-        simp only [List.filter_cons, List.filter_nil, hlast_f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-        apply List.filter_congr
-        intro k hk
-        rw [List.mem_range] at hk
-        rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
-      rw [hfilt_eq]
-      exact counted i s n hlti' hi hss hle_i hocc
+      obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 ep hep
+      exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [e])
+        (fun e' he' s n => by rw [List.mem_singleton.mp he']; exact dataUser_ne_sent he s n)
+        e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
     · have hlti' : i < tr.length := by
         by_contra hge
         have heq : i = tr.length := by simp at hlti; omega

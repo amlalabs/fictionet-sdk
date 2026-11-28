@@ -3178,59 +3178,14 @@ theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
       fun r hr => by rw [hframe.eq]; exact hlast r (by rwa [hproto] at hr),
       ?_⟩
     · rw [hep_after] at hep'
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := hep ep' hep'
-      rw [hframe.send, hframe.send_cold, hrecpt_eq]
-      refine ⟨e1, e2, e3, e4, e5, e6, e7, ?_⟩
-      intro k s0 n0 hk hget hss_s hepk hy
-      have hkL : k < (entries inc.log).length := by
-        rw [hlog_eq] at hk hget
-        exact lt_of_getElem?_snoc_ne_local hget (fun h => by dsimp only [eIdle] at h; cases h)
-      rw [hlog_eq, List.getElem?_append_left hkL] at hget
-      rw [hlog_eq, hagr, List.take_append_of_le_length (Nat.le_of_lt hkL)] at hss_s hepk
-      have hfilt_eq :
-          (List.range (entries inc'.log).length).filter (fun m =>
-            decide (k ≤ m) &&
-            (match (entries inc'.log)[m]? with
-             | some (.sent z _) =>
-                 streamSend inc'.agreed (proj ((entries inc'.log).take m)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode inc'.agreed ((entries inc'.log).take m)).1.isSome
-             | _ => false)) =
-          (List.range (entries inc.log).length).filter (fun m =>
-            decide (k ≤ m) &&
-            (match (entries inc.log)[m]? with
-             | some (.sent z _) =>
-                 streamSend inc.agreed (proj ((entries inc.log).take m)) z.seg &&
-                 decide (0 < z.seg.segLen) &&
-                 (lossEpisode inc.agreed ((entries inc.log).take m)).1.isSome
-             | _ => false)) := by
-        have hlen_eq : (entries inc'.log).length = (entries inc.log).length + 1 := by
-          rw [hlog_eq]; simp
-        have hsnoc_f : ∀ (_m : Nat),
-            (decide (k ≤ (entries inc.log).length) &&
-              (match (entries inc'.log)[(entries inc.log).length]? with
-               | some (.sent z _) =>
-                   streamSend inc'.agreed (proj ((entries inc'.log).take (entries inc.log).length)) z.seg &&
-                   decide (0 < z.seg.segLen) &&
-                   (lossEpisode inc'.agreed ((entries inc'.log).take (entries inc.log).length)).1.isSome
-               | _ => false)) = false := fun _ => by
-          rw [hlog_eq, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-            Bool.and_false]
-        rw [hlen_eq, range_filter_snoc_false_local _ _ (hsnoc_f (entries inc.log).length)]
-        apply List.filter_congr
-        intro m hm
-        have hm_lt := List.mem_range.mp hm
-        rw [hlog_eq, List.getElem?_append_left hm_lt, hagr, List.take_append_of_le_length (Nat.le_of_lt hm_lt)]
-      change (List.filter (fun m =>
-        decide (k ≤ m) &&
-        (match (entries inc'.log)[m]? with
-         | some (.sent z _) =>
-             streamSend inc'.agreed (proj ((entries inc'.log).take m)) z.seg &&
-             decide (0 < z.seg.segLen) &&
-             (lossEpisode inc'.agreed ((entries inc'.log).take m)).1.isSome
-         | _ => false)) (List.range (entries inc'.log).length)).length ≤ row.send_cold.ep_seg_sent.val
-      rw [hfilt_eq]
-      exact e8 k s0 n0 hkL hget hss_s hepk hy
+      obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hep ep' hep'
+      rw [hframe.send, hframe.send_cold, hrecpt_eq, hagr, hlog_eq]
+      exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [eIdle])
+        (fun e he s n h => by
+          obtain rfl := List.mem_singleton.mp he
+          dsimp only [eIdle] at h
+          cases h)
+        e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
     · unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at hcongH ⊢
       dsimp only at hcongH ⊢
       obtain ⟨hprev, havoid, hrepH⟩ := hcongH

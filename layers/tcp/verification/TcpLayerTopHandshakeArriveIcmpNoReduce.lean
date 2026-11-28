@@ -2509,39 +2509,11 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           by rw [hinc'_ent, inRecovery_snoc_icmp, lossEpisode_snoc_icmp]; exact c7,
           fun ep hep => by
             rw [hinc'_ent, lossEpisode_snoc_icmp] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := c8 ep hep
-            refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
-            rw [hinc'_ent] at hi0 hget hss hle ⊢
-            have hi0_lt : i0 < (entries inc.log).length :=
-              lt_of_getElem?_snoc_ne hget (by intro h0; cases h0)
-            rw [getElem?_snoc_lt hi0_lt] at hget
-            rw [take_snoc_le _ _ (by omega)] at hss hle
-            have hres := e8 i0 s0 n0 hi0_lt hget hss hle hy
-            have hfilt : ((List.range (entries inc.log ++ [Entry.icmp t ie]).length).filter fun k =>
-                decide (i0 ≤ k) &&
-                (match (entries inc.log ++ [Entry.icmp t ie])[k]? with
-                 | some (Entry.sent z _) =>
-                     streamSend inc.agreed (proj ((entries inc.log ++ [Entry.icmp t ie]).take k)) z.seg &&
-                     decide (0 < z.seg.segLen) &&
-                     (lossEpisode inc.agreed ((entries inc.log ++ [Entry.icmp t ie]).take k)).1.isSome
-                 | _ => false)) =
-                ((List.range (entries inc.log).length).filter fun k =>
-                  decide (i0 ≤ k) &&
-                  (match (entries inc.log)[k]? with
-                   | some (Entry.sent z _) =>
-                       streamSend inc.agreed (proj ((entries inc.log).take k)) z.seg &&
-                       decide (0 < z.seg.segLen) &&
-                       (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
-                   | _ => false)) := by
-              have hlen : (entries inc.log ++ [Entry.icmp t ie]).length = (entries inc.log).length + 1 := by simp
-              rw [hlen, List.range_succ, List.filter_append]
-              simp only [List.filter_cons, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-                List.getElem?_cons_zero, Bool.and_false,
-                Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-              apply List.filter_congr; intro k hk
-              have hklt := List.mem_range.mp hk
-              rw [getElem?_snoc_lt hklt, take_snoc_le _ _ (by omega)]
-            exact Nat.le_trans (Nat.le_of_eq (congrArg List.length hfilt)) hres,
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 ep hep
+            rw [hinc'_ent]
+            exact ⟨e1, e2, e3, e4, e5, round_part_append (es := [Entry.icmp t ie])
+              (fun e he s n h => by subst h; simp at he)
+              e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩,
           by rw [hinc'_ent, rtoRecoveryPoint_snoc_icmp]; exact c9,
           by rw [hinc'_proto]; exact c10,
           by rw [hinc'_proto]; exact c11,

@@ -611,16 +611,32 @@ theorem rowMatchesInc_noRoom
       simp [rxs, List.filterMap_append, Event.rx?]
     have hfx : [x].filter (fun r => r.d.action == .process && r.seg.header.flags.ack) = [] := by
       simp [hne]
-    obtain ⟨sl1, sl2, sl3, sl4, sl5, sl6⟩ := same .sendColdLoss
+    obtain ⟨sl1, sl2, sl3, sl4, sl5, sl6, sl7⟩ := same .sendColdLoss
     simp only [appendOwn_agreed, hent2, hp2, hcongq.1, hcongq.2.1, hcongq.2.2.1, hcongq.2.2.2.1,
       hcongq.2.2.2.2.1, hcong.1, hcong.2.1, hcong.2.2.1, hcong.2.2.2.1,
       TcpLayerTopDataArriveRfcCore.rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne,
       hrx2, List.filter_append, hfx, List.append_nil,
-      e_cong, e_agreed, e_ends, e_una, e_max, e_rxw1, e_rxw2, sl1, sl2, sl3, sl4, sl5, sl6]
+      e_cong, e_agreed, e_ends, e_una, e_max, e_rxw1, e_rxw2, sl1, sl2, sl3, sl4, sl5, sl6, sl7]
     refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, ?_, hc9, hc10, hc11, hc12, ?_, ?_⟩
     · intro ep hep
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, -⟩ := hc8 ep hep
-      refine ⟨e1, e2, e3, e4, e5, e6, e7, fun _ _ _ _ _ _ _ ⟨y, low, high, _⟩ => ?_⟩
+      obtain ⟨e1, e2, e3, e4, e5, e6, -⟩ := hc8 ep hep
+      have hq : ∀ k, (entries inc.log).length ≤ k →
+          episodeDataSend inc.agreed
+            (entries inc.log ++ ([Entry.received x m] ++ [Entry.sent tx more])) k = false := by
+        intro k hk
+        have hcase : k - (entries inc.log).length = 0 ∨ k - (entries inc.log).length = 1 ∨
+            2 ≤ k - (entries inc.log).length := by omega
+        unfold episodeDataSend
+        rw [List.getElem?_append_right hk]
+        rcases hcase with h | h | h
+        · rw [h]; simp
+        · rw [h]; simp [streamSend, hqr.rst]
+        · have hlen : ([Entry.received x m] ++ [Entry.sent tx more] : List (Entry Msg)).length ≤
+              k - (entries inc.log).length := by simp; omega
+          rw [List.getElem?_eq_none hlen]
+      refine ⟨e1, e2, e3, e4, e5, fun hpos => ⟨(e6 hpos).1, ?_⟩,
+        fun _ _ _ _ _ _ _ ⟨y, low, high, _⟩ _ => ?_⟩
+      · rw [List.append_assoc]; exact (e6 hpos).2.append_quiet hq
       rw [hunamax] at low
       exact (Nat.not_lt.mpr low high).elim
     · intro _ _ _ _ _ _ y low high _
@@ -731,7 +747,7 @@ theorem restore_same {B E : Type}
   case sendColdTs => exact ⟨by rw [eSendCold], by rw [eSendCold]⟩
   case sendColdLoss =>
     exact ⟨by rw [eSendCold], by rw [eSendCold], by rw [eSendCold], by rw [eSendCold],
-      by rw [eSendCold], by rw [eSendCold]⟩
+      by rw [eSendCold], by rw [eSendCold], by rw [eSendCold]⟩
   case sendColdUrgent => exact ⟨by rw [eSendCold], by rw [eSendCold]⟩
   case rxAckWindow => exact ⟨pres.has_rx_ack_window, pres.last_rx_ack_window⟩
   case tsRecent => exact pres.ts_recent
