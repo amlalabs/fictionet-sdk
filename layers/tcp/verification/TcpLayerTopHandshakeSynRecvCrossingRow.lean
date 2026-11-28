@@ -1,0 +1,196 @@
+import TcpLayerTopHandshakeSynRecvCrossingRowFields
+import TcpLayerTopHandshakeSynSentCrossingProcRow
+
+/-! # The SYN-RECEIVED crossing SYN,ACK: the per-slot clauses of the final row
+
+RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: the SYN-RECEIVED
+row of a simultaneous open, awaiting the first SYN,ACK crossing its SYN,
+answers it with an ACK (owed, `owes`) and takes the options it completes.
+
+`finalRow_procRowOk`: `ProcRowOk` of the row it leaves
+(`TcpLayerTopHandshakeSynRecvCrossingRowFields.finalRow`) for the record's last
+log read under `a'` (`crossingInc inc a' x m`), from the relation before the
+arrival at its slot and that row's match. The row owes its ACK, which
+discharges the `DueInv` clauses; the send side, the timers and the idle
+state stay; the receive window shift turns on with window scaling (RFC 7323
+section 2.2: Rcv.Wind.Shift is the one our SYN offered).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopDataGeneralProcRow
+open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc)
+open TcpLayerTopDataGeneralProcEvs (procEv)
+open TcpLayerTopHandshakeSynRecvCrossingRowFields
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvCrossingRow
+
+/-- `ProcRowOk` of the row the crossing SYN,ACK leaves on the SYN-RECEIVED row
+`row` of slot `at_`, given that row's match against the record after it. -/
+theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
+    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (F : RowFacts (bufLaw laws) row x eff k)
+    (hcold : ColdMaskSound (finalRow row eff k))
+    (hch : k.ch.count.val ≤ row.settings.challenge_limit.val)
+    (hclk : s.clock.val ≤ s'.clock.val)
+    (hpass : passiveOpen inc.proto = false)
+    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
+      (finalRow row eff k) (crossingInc inc a' x m)) :
+    ProcRowOk mem laws config key s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
+      (finalRow row eff k) (crossingInc inc a' x m) := by
+  have hst := F.state
+  have hft : HasFourTuple row.state := by rw [hst]; trivial
+  have hcl : row.state ≠ .Closed := by rw [hst]; intro h; cases h
+  have hact : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hcl, (by rw [hcs]; simp), hm⟩
+  have hnow := F.now
+  have hsent := F.sent
+  have huna := F.una
+  have hunaV : row.send.una.val = row.send.iss.val := by rw [huna]
+  obtain ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, o_runs, o_ad, -, o_kam, o_utm,
+    o_iff, -, -, o_four⟩ := hRows.slot_wf at_ row hslot
+  obtain ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_mu, o_wnd, o_mw, o_ss, o_rs, o_irs, o_in, o_ne, o_rw,
+    o_rw2, o_el, o_valid, o_bnd, o_rlo, o_rhi, o_kaf, o_us, o_os, o_lh, o_tx, o_cwf, o_fin, o_room,
+    o_ps, o_inc⟩ := o_four hft
+  obtain ⟨-, -, -, o_gen⟩ := o_inc
+  have hfromtw : row.reopen.from_tw = false := by
+    cases h : row.reopen.from_tw
+    · rfl
+    · have hp := (hm.syn_recv_passive hst).mpr (Or.inr h)
+      rw [hpass] at hp
+      cases hp
+  -- The receive window shift.
+  have hrshift : k.rsh.val = (match k.sc with
+      | .On => tcpShiftFor config.receive_bytes.val
+      | .Off => 0) := by
+    by_cases hw : WsOn row x
+    · obtain ⟨hsc, -, -, hrv⟩ := F.ws_on hw
+      rw [hsc, hrv]
+      exact hRows.rx_shift_eq at_ row hslot
+    · obtain ⟨hsc, -, hrs⟩ := F.ws_off hw
+      have old := hRows.receive_shift_sync at_ row hslot hft
+      rw [hst] at old
+      rw [hsc, hrs]
+      revert old
+      cases row.agreed.scaling <;> exact id
+  have hss14 : k.ss.val ≤ 14 := by
+    by_cases hw : WsOn row x
+    · exact (F.ws_on hw).2.1
+    · rw [(F.ws_off hw).2.1]; exact o_ss
+  have hrs14 : k.rsh.val ≤ 14 := by
+    by_cases hw : WsOn row x
+    · exact (F.ws_on hw).2.2.1
+    · rw [(F.ws_off hw).2.2]; exact o_rs
+  have hrw2 : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ k.rsh.val := by
+    have h1 : 1 ≤ 2 ^ k.rsh.val := Nat.one_le_two_pow
+    have h2 : 65535 * 2 ^ row.agreed.receive_shift.val ≤ 65535 * 2 ^ k.rsh.val ∨
+        row.recv.edge.val - row.recv.next.val ≤ 65535 := by
+      by_cases hw : WsOn row x
+      · right
+        have old := hRows.receive_shift_sync at_ row hslot hft
+        rw [hst, hw.1] at old
+        simp only at old
+        rw [old] at o_rw2
+        simpa using o_rw2
+      · left
+        rw [(F.ws_off hw).2.2]
+    rcases h2 with h2 | h2
+    · omega
+    · have : 65535 ≤ 65535 * 2 ^ k.rsh.val := Nat.le_mul_of_pos_right _ (by omega)
+      omega
+  have hcwf : CongestionWf (finalRow row eff k).congestion (finalRow row eff k).cc.cubic := by
+    obtain ⟨c1, c2, c3⟩ := o_cwf
+    refine ⟨?_, c2, c3⟩
+    show k.cmss.val ≤ 65535
+    by_cases hT : TsOn row x
+    · rw [(F.ts_on hT).2.2.2.2.1]; omega
+    · rw [(F.ts_off hT).2.2.2.2.2]; exact c1
+  exact {
+    gen_mono := TcpLayerTopCloseArriveClosingGoFields.gen_mono_proc (rest := []) (es := [])
+      (fun g hg => hRows.gen_mono at_ row g hslot hg) rfl (by simp [toHostLog])
+    cold_mask_sound := hcold
+    live_no_reset := fun _ => hRows.live_no_reset at_ row hslot hcl
+    live_no_close_report := fun _ => hRows.live_no_close_report at_ row hslot hcl
+    est_fin_none := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
+    rx_shift_eq := hRows.rx_shift_eq at_ row hslot
+    retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
+    syn_una_iss_sync := fun _ => hRows.syn_una_iss_sync at_ row hslot hft
+    ts_offset_sync := fun _ => hRows.ts_offset_sync at_ row hslot hft
+    receive_shift_sync := fun _ => by
+      show k.rsh.val = (match row.state, k.sc with
+        | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+        | _, .On => tcpShiftFor config.receive_bytes.val
+        | _, .Off => 0)
+      rw [hst, hrshift]
+      cases k.sc <;> rfl
+    pre_sync_clean := by
+      refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
+        exact absurd (show row.state = _ from h) (by rw [hst]; intro h; cases h)
+    send_max_le_buf := fun _ => hRows.send_max_le_buf at_ row hslot hft
+    slot_wf := by
+      refine ⟨o_rwf, o_swf, o_rcap, o_scap, o_ecap, o_kcap, o_sack, o_runs, o_ad, hch, o_kam, o_utm,
+        o_iff, fun h => absurd (show row.state = .Closed from h) hcl,
+        fun h => absurd (show row.state = .Listen from h) (by rw [hst]; intro h; cases h), fun _ => ?_⟩
+      exact ⟨o_cyc, o_iu, o_un, o_nm, o_lim, o_mu, o_wnd, o_mw, hss14, hrs14, o_irs, o_in, o_ne, o_rw,
+        hrw2, o_el, o_valid, o_bnd, o_rlo, o_rhi,
+        (show row.keep_alive_from.val ≤ eff.val by omega),
+        (show row.retrans.una_since.val ≤ eff.val by omega),
+        (show row.outstanding_since.val ≤ eff.val by omega),
+        (show row.last_heard.val ≤ eff.val by omega), o_tx, hcwf, o_fin, o_room,
+        (by
+          rcases o_ps with h | h
+          · exact Or.inl h
+          · exact Or.inr (show row.retrans.probe_since.val ≤ eff.val by omega)),
+        hmatch', o_gen⟩
+    rto_floor := fun hne => by
+      obtain ⟨t, h1, h2⟩ := hNB.rto_floor at_ row inc hact hne
+      exact ⟨t, show t ≤ eff.val by omega, h2⟩
+    persist_floor := fun hne => by
+      obtain ⟨t, h1, h2⟩ := hNB.persist_floor at_ row inc hact hne
+      exact ⟨t, show t ≤ eff.val by omega, h2⟩
+    persist_at_una := fun hne => by
+      rcases hNB.persist_at_una at_ row inc hact hne with h | ⟨hs, hb⟩
+      · exact Or.inl h
+      · refine Or.inr ⟨?_, show row.timers.persist.val ≤ s'.clock.val + 1 by omega⟩
+        show k.st = .On
+        by_cases hT : TsOn row x
+        · exact (F.ts_on hT).1
+        · rw [(F.ts_off hT).1]; exact hs
+    time_wait_exact := fun h => absurd (show row.state = .TimeWait from h) (by rw [hst]; intro h; cases h)
+    time_wait_only := fun _ => hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
+    user_timeout_valid := hNB.user_timeout_valid at_ row hslot
+    idle_positive_and_eligible := fun hne => by
+      obtain ⟨h1, t, h2, h3⟩ := hNB.idle_positive_and_eligible at_ row hslot hne
+      exact ⟨h1, t, show t ≤ eff.val by omega, h3⟩
+    idle_deadlines_exact := hNB.idle_deadlines_exact at_ row hslot
+    rtt_min_floor := hNB.rtt_min_floor at_ row hslot
+    timers_wake_eq := hNB.timers_wake_eq at_ row hslot
+    owed_conn_replies := fun _ => Or.inl rfl
+    active_open_syn_due := fun h => absurd (show row.state = .SynSent from h) (by rw [hst]; intro h; cases h)
+    ack_deadline_armed := fun _ _ _ _ _ =>
+      ⟨hcl, (show row.state ≠ .Listen by rw [hst]; intro h; cases h),
+        (show row.state ≠ .SynSent by rw [hst]; intro h; cases h), Or.inl ⟨rfl, rfl⟩⟩
+    unacked_rto_armed := fun _ _ => ⟨show row.send.una.val < row.send.max.val by omega, Or.inl (Or.inl rfl)⟩
+    zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl rfl), fun _ => Or.inl (Or.inl rfl)⟩
+    fin_queued_progress := fun _ => Or.inl (Or.inl rfl)
+    fin_queued_ready := fun _ _ _ => Or.inl rfl
+    unsent_progress := fun _ _ _ _ => Or.inl (Or.inl rfl)
+    pending_reset_tracked := fun _ => rfl
+    pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h
+    from_tw_clear := hfromtw }
+
+#print axioms finalRow_procRowOk
+
+end TcpLayerTopHandshakeSynRecvCrossingRow
