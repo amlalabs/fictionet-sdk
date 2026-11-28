@@ -30,6 +30,63 @@ namespace TcpLayerTopDataProcRfcFin
 open TcpLayerAcceptable (lifted)
 open TcpLayerArrive (ofNat32)
 
+private theorem lt32_ofNat_false_le {a b : Nat} (hab : b ≤ a) (hd : a - b < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = false := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_false_iff_not, not_and, Nat.not_lt]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+/-- `receiveArrival` with a FIN offered at `F` and kept: RCV.NXT moves to `N'`
+before it, and the queue is the eligible positions from `N'` on. -/
+private theorem arrival_fin_kept (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
+    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
+        N')
+    (hnotDone : lt32 F N' = false) (held : r.d.queued.contains F = true) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := N'
+        queued := ((rs.queued ++ receivePositions a p r).filter
+          (fun y => le32 rs.next y && le32 y F)).filter (le32 N')
+        fin := some F
+        finDone := false } := by
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoffers, hrfin, hest, Bool.true_or, hcons, Option.any_some, hnotDone,
+    held, Bool.not_false, Bool.and_false]
+
+/-- `receiveArrival` with a FIN offered at `F` and discarded: RCV.NXT moves to
+`N'` before it, no FIN is kept and the queue is the text's from `N'` on. -/
+private theorem arrival_fin_discarded (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (F N' : UInt32) (htak : r.taken = true) (hrfd : rs.finDone = false)
+    (hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) = F)
+    (hoffers : (r.seg.header.flags.fin && (receivePositions a p r).contains F) = true)
+    (hrfin : rs.fin = none) (hest : established a (p ++ [.received r]) = true)
+    (hcons : consumePositions
+      ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)).length
+      rs.next ((rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && le32 y F)) =
+        N')
+    (hnotDone : lt32 F N' = false) (notHeld : r.d.queued.contains F = false) :
+    receiveArrival a p (some rs) r =
+      some {
+        next := N'
+        queued := ((rs.queued ++ (receivePositions a p r).filter (· != F)).filter
+          (fun y => le32 rs.next y && true)).filter (le32 N')
+        fin := none
+        finDone := false } := by
+  have hbne : (some F != (none : Option UInt32)) = true := rfl
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
+    hfp, hoffers, hrfin, hest, Bool.true_or, hcons, Option.any_some,
+    hnotDone, notHeld, Bool.not_false, hbne, Bool.true_and, Option.filter_none]
+
 /-- **`ReceiveQueueOk` for an offered FIN not reached** (see the module
 comment). `hq`: every queued position is `nxt'` or later and at or before the
 FIN, held or brought. -/
@@ -124,29 +181,15 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
   rw [← hrn] at hcons
   -- The FIN is not taken: RCV.NXT stops before it.
   have hnotDone : lt32 (UInt32.ofNat (pos + r.seg.data.length)) (UInt32.ofNat nxt') = false := by
-    have reverse : le32 (UInt32.ofNat (pos + r.seg.data.length)) (UInt32.ofNat nxt') = false :=
-      le32_ofNat_false hnxt'_lt (by omega)
-    apply Bool.eq_false_of_not_eq_true
-    intro done
-    simp [le32, done] at reverse
-  have positions : (rs.queued ++ receivePositions a p r).filter
-      (fun y => le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length))) = qs := rfl
+    exact lt32_ofNat_false_le (Nat.le_of_lt hnxt'_lt) (by omega)
   unfold ReceiveQueueOk
   rw [hrs]
   by_cases hkeep : UInt32.ofNat (pos + r.seg.data.length) ∈ r.d.queued
   · -- The FIN's place queued: kept, the queue cut at it.
     have held : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) = true :=
       List.contains_iff_mem.mpr hkeep
-    have arrived : receiveArrival a p (some rs) r =
-        some {
-          next := UInt32.ofNat nxt'
-          queued := qs.filter (le32 (UInt32.ofNat nxt'))
-          fin := some (UInt32.ofNat (pos + r.seg.data.length))
-          finDone := false } := by
-      unfold receiveArrival
-      simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
-        hfp, hoffers, hrfin, positions, hest, Bool.true_or, hcons, Option.any_some, hnotDone,
-        held, Bool.not_false, Bool.and_false]
+    have arrived := arrival_fin_kept a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      hnotDone held
     rw [arrived]
     intro y hy
     obtain ⟨q, h1, h2, hdisj, rfl⟩ := hq y hy
@@ -156,23 +199,8 @@ theorem receiveQueueOk_open_fin_offered (a : Agreed) (p : List Event) (r : Rx)
       cases h : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
       | false => rfl
       | true => exact absurd (List.contains_iff_mem.mp h) hkeep
-    have hbne : (some (UInt32.ofNat (pos + r.seg.data.length)) != (none : Option UInt32)) = true :=
-      rfl
-    let qd := (rs.queued ++ (receivePositions a p r).filter
-      (· != UInt32.ofNat (pos + r.seg.data.length))).filter (fun y => le32 rs.next y && true)
-    have positionsD : (rs.queued ++ (receivePositions a p r).filter
-        (· != UInt32.ofNat (pos + r.seg.data.length))).filter
-          (fun y => le32 rs.next y && true) = qd := rfl
-    have arrived : receiveArrival a p (some rs) r =
-        some {
-          next := UInt32.ofNat nxt'
-          queued := qd.filter (le32 (UInt32.ofNat nxt'))
-          fin := none
-          finDone := false } := by
-      unfold receiveArrival
-      simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd,
-        hfp, hoffers, hrfin, positions, positionsD, hest, Bool.true_or, hcons, Option.any_some,
-        hnotDone, notHeld, Bool.not_false, hbne, Bool.true_and, Option.filter_none]
+    have arrived := arrival_fin_discarded a p r rs _ _ htak hrfd hfp hoffers hrfin hest hcons
+      hnotDone notHeld
     rw [arrived]
     intro y hy
     obtain ⟨q, h1, h2, hdisj, rfl⟩ := hq y hy
