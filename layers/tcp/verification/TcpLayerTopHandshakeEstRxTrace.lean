@@ -722,9 +722,9 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           hEceTim.1 i x0 m0 hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_append_lt (by omega)],
           by rwa [hrto_re_eq i hilt]⟩
-      · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.1 tk)
-        have hilt : i < tr.length := by omega
-        rw [take_append_le tr suf (by omega), hno_cong i] at hcv
+      · have hilt : i ≤ tr.length := by
+          rcases hrx_idx i x0 m0 hi with before | ⟨atHead, _, _⟩ <;> omega
+        rw [take_append_le tr suf hilt, hno_cong i] at hcv
         cases hcv
     -- EcnResponseOk
     · intro i x0 m0 pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
