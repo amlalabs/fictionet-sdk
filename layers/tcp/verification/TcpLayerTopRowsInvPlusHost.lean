@@ -345,7 +345,7 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     ⟨{ h1 with deferred_origin := fun f => { h1.deferred_origin f with } },
       { h2 with
           syn_sent := fun hs => { h2.syn_sent hs with },
-          syn_recv_fresh := fun h => h2.syn_recv_fresh h
+          syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same h2.syn_recv_fresh rfl rfl rfl rfl rfl,
           rto_armed := fun f hd lt => h2.rto_armed f hd lt },
       { h3 with }, { h4 with }⟩,
    SavedEst.of_kept h.saved (ReopenKept.of_same rfl rfl)⟩

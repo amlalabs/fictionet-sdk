@@ -744,7 +744,6 @@ theorem return_tw_run_state {row row1 : conn.Conn Bf Rn} {clk : U64}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
     rw [TcpLayerArrive.ok_inj ((hclIfDue hdueSelf).symm.trans hcl'), hr']
-    all_goals rfl
   · left
     obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp hdue.2.2
     have hpresR1 : rowR1.reopen.saved = some sv := by
