@@ -540,6 +540,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   -- the row after the SACK step
   have hself1 : self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
+      self1.send.fin = c.send.fin ∧
       self1.now = c.now ∧ self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧
       self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧ self1.state = c.state ∧
       self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
@@ -555,11 +556,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked⟩
       exact hcms
-  obtain ⟨e1ecn, e1tim, e1cong, e1una, e1max, e1iss, e1now, e1rtt, e1cfg, e1agr, e1cc, _,
+  obtain ⟨e1ecn, e1tim, e1cong, e1una, e1max, e1iss, e1fin, e1now, e1rtt, e1cfg, e1agr, e1cc, _,
     e1buf, e1cms, e1runs⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
@@ -592,27 +593,25 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   -- `handle_ece` (RFC 3168 section 6.1.2)
   have hcut1 : eceCut c seg →
       self1.incarnation.ecn.reduced_until.val ≤ self1.incarnation.send.una.val ∧
-      self1.incarnation.ecn.reduced_until.val < self1.incarnation.send.max.val := by
+      self1.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd self1.incarnation.send).val := by
     intro hc
     have hg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨
-        c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val) := hc.2
+        (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := hc.2
     have q1 : self1.incarnation.ecn = c.incarnation.ecn := e1ecn
     have q2 : self1.incarnation.send.una = c.incarnation.send.una := e1una
-    have q3 : self1.incarnation.send.max = c.incarnation.send.max := e1max
-    rw [q1, q2, q3]
+    rw [q1, q2, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
     omega
   have hguard1 : ¬ eceCut c seg → eceBlock c seg = true →
       (self1.incarnation.send.una.val < self1.incarnation.ecn.reduced_until.val ∨
-        self1.incarnation.send.max.val ≤ self1.incarnation.ecn.reduced_until.val) := by
+        (TcpLayerTier1.eceDataEnd self1.incarnation.send).val ≤ self1.incarnation.ecn.reduced_until.val) := by
     intro hnc hb
     have hg : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨
-        c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by
+        (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val := by
       by_contra hng
       exact hnc ⟨hb, hng⟩
     have q1 : self1.incarnation.ecn = c.incarnation.ecn := e1ecn
     have q2 : self1.incarnation.send.una = c.incarnation.send.una := e1una
-    have q3 : self1.incarnation.send.max = c.incarnation.send.max := e1max
-    rw [q1, q2, q3]
+    rw [q1, q2, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
     exact hg
   have hself2 : self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
       self2.send_buffer = self1.send_buffer ∧ self2.now = self1.now ∧ self2.rtt = self1.rtt ∧

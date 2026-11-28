@@ -1097,7 +1097,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          incarnation.cold_mask := c.incarnation.cold_mask, incarnation.timers := c.incarnation.timers, incarnation.congestion := c.incarnation.congestion,
          incarnation.ecn := c.incarnation.ecn, incarnation.cc := { c.incarnation.cc with cubic := c.incarnation.cc.cubic } } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.handle_ece
-  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (c.incarnation.send.max <= c.incarnation.ecn.reduced_until)) = true
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
+  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
       fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
@@ -1295,14 +1296,15 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     d.ecn.ece_owed = x.ecn.ece_owed ∧
     (x.ecn.timer_hold = true → d.ecn.timer_hold = true) ∧
     (d.ecn.timer_hold = true → x.ecn.timer_hold = true ∨
-      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ x.send.max.val ≤ x.ecn.reduced_until.val) ∧
+      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) ∧
         x.congestion.cwnd.val ≤ x.congestion.mss.val)) := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← TcpLayerArrive.ok_inj h]; exact ⟨rfl, id, fun h => Or.inl h⟩
   rename_i hnoguard
   have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
-      x.send.max.val ≤ x.ecn.reduced_until.val) := by
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) := by
     intro hg; apply hnoguard
     simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
   obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1358,7 +1360,7 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
       · exact (previous already).elim
       · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
         have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
-        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
+        have upper : x.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd x.send).val := by omega
         obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
         rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
         obtain rfl := TcpLayerArrive.ok_inj rtoRun
