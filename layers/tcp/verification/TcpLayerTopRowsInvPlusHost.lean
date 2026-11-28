@@ -704,6 +704,27 @@ section Pull
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+private theorem pull_keeps_close_report_none (row : conn.Conn Bf Rn) (remaining : conn.Reports)
+    (before : row.reports.close = .None) {report : Report}
+    (reports : rowPendingReports row = report :: rowPendingReports { row with reports := remaining }) :
+    remaining.close = .None := by
+  have noClose : ∀ r, (r = .closedNormally ∨ r = .aborted ∨ r = .refused ∨
+      r = .userTimeout ∨ r = .closing) → r ∉ rowPendingReports { row with reports := remaining } := by
+    intro r kind member
+    have oldMember : r ∈ rowPendingReports row := by rw [reports]; exact List.mem_cons_of_mem _ member
+    unfold rowPendingReports at oldMember
+    rw [before] at oldMember
+    simp only [List.nil_append, List.mem_append] at oldMember
+    rcases oldMember with ((h | h) | h) | h <;>
+      (split at h <;> simp at h; subst r; rcases kind with k | k | k | k | k <;> cases k)
+  cases h : remaining.close with
+  | None => rfl
+  | Normal => exact absurd (by simp [rowPendingReports, h]) (noClose .closedNormally (Or.inl rfl))
+  | Aborted => exact absurd (by simp [rowPendingReports, h]) (noClose .aborted (Or.inr (Or.inl rfl)))
+  | Refused => exact absurd (by simp [rowPendingReports, h]) (noClose .refused (Or.inr (Or.inr (Or.inl rfl))))
+  | UserTimeout => exact absurd (by simp [rowPendingReports, h]) (noClose .userTimeout (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+  | Closing => exact absurd (by simp [rowPendingReports, h]) (noClose .closing (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+
 private theorem tcpTopInvPlus_of_pull_up
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key s l h)
@@ -757,31 +778,8 @@ private theorem tcpTopInvPlus_of_pull_up
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     r rep rs tr' hpend htake htr
-  have hcl_keep : r.state ≠ .Closed → rs.close = conn.CloseReport.None := by
-    intro hlive
-    have hcl0 := hRows.live_no_close_report i r hslotI hlive
-    have hnot_in : ∀ rep0, (rep0 = .closedNormally ∨ rep0 = .aborted ∨ rep0 = .refused ∨ rep0 = .userTimeout ∨ rep0 = .closing) →
-        rep0 ∉ rowPendingReports { r with reports := rs } := by
-      intro rep0 hkind hmem
-      have hmem0 : rep0 ∈ rowPendingReports r := by
-        rw [hlist]; exact List.mem_cons_of_mem _ hmem
-      unfold rowPendingReports at hmem0
-      rw [hcl0] at hmem0
-      simp only [List.nil_append, List.mem_append] at hmem0
-      rcases hmem0 with (h1 | h1) | h1
-      · split at h1 <;> simp at h1
-        subst h1; rcases hkind with h | h | h | h | h <;> cases h
-      · split at h1 <;> simp at h1
-        subst h1; rcases hkind with h | h | h | h | h <;> cases h
-      · split at h1 <;> simp at h1
-        subst h1; rcases hkind with h | h | h | h | h <;> cases h
-    cases hcl' : rs.close with
-    | None => rfl
-    | Normal => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .closedNormally (Or.inl rfl))
-    | Aborted => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .aborted (Or.inr (Or.inl rfl)))
-    | Refused => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .refused (Or.inr (Or.inr (Or.inl rfl))))
-    | UserTimeout => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .userTimeout (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
-    | Closing => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .closing (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+  have hcl_keep : r.state ≠ .Closed → rs.close = conn.CloseReport.None :=
+    fun live => pull_keeps_close_report_none r rs (hRows.live_no_close_report i r hslotI live) hlist
   have hsame : toHostLog l' = toHostLog l := by rw [toHostLog_append]; simp [toHostLog, ev]
   have hslotBack : ∀ j r', SlotSome mem s' j r' →
       (j = i ∧ r' = { r with reports := rs }) ∨ (j ≠ i ∧ SlotSome mem s j r') := by
@@ -1332,29 +1330,8 @@ theorem pull_of_same_hostLog
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         r0 rep rs tr' hpend htake htr
-      have hcl_keep : r0.state ≠ .Closed → rs.close = conn.CloseReport.None := by
-        intro hlive
-        have hcl0 := hRows.live_no_close_report i r0 hslotI hlive
-        have hnot_in : ∀ rep0, (rep0 = .closedNormally ∨ rep0 = .aborted ∨ rep0 = .refused ∨ rep0 = .userTimeout ∨ rep0 = .closing) →
-            rep0 ∉ rowPendingReports { r0 with reports := rs } := by
-          intro rep0 hkind hmem
-          have hmem0 : rep0 ∈ rowPendingReports r0 := by rw [hlist]; exact List.mem_cons_of_mem _ hmem
-          unfold rowPendingReports at hmem0; rw [hcl0] at hmem0
-          simp only [List.nil_append, List.mem_append] at hmem0
-          rcases hmem0 with (h1 | h1) | h1
-          · split at h1 <;> simp at h1
-            subst h1; rcases hkind with h | h | h | h | h <;> cases h
-          · split at h1 <;> simp at h1
-            subst h1; rcases hkind with h | h | h | h | h <;> cases h
-          · split at h1 <;> simp at h1
-            subst h1; rcases hkind with h | h | h | h | h <;> cases h
-        cases hcl' : rs.close with
-        | None => rfl
-        | Normal => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .closedNormally (Or.inl rfl))
-        | Aborted => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .aborted (Or.inr (Or.inl rfl)))
-        | Refused => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .refused (Or.inr (Or.inr (Or.inl rfl))))
-        | UserTimeout => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .userTimeout (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
-        | Closing => exact absurd (by simp [rowPendingReports, hcl']) (hnot_in .closing (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+      have hcl_keep : r0.state ≠ .Closed → rs.close = conn.CloseReport.None :=
+        fun live => pull_keeps_close_report_none r0 rs (hRows.live_no_close_report i r0 hslotI live) hlist
       have hsk_rows := TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
       have hcountEq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' =
           mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hct.trans hsk.1
@@ -2988,7 +2965,8 @@ private theorem deferred_row_arm_step_plus
           rw [hcs_nm] at oldLast
           simp only [cs', ↓reduceIte]
           exact LastRecords.snoc hrec_armed
-            (oldLast.saved.of_snoc (ReopenKept.of_same hst_arm (by rw [hshape])))
+            (oldLast.saved.of_snoc
+              (ReopenKept.of_same hst_arm (by rw [hshape]) (by rw [hnow_arm])))
         have hact_back_slot : ∀ c0, TcpLayerTopTimersTickSlot.ActiveAt laws cs' (l ++ [ev_ld]) at_ armed c0 →
             c0 = inc' ∧ TcpLayerTopTimersTickSlot.ActiveAt laws cs l at_ row inc := by
           intro c0 ⟨_, hlast0, _⟩
@@ -4939,7 +4917,7 @@ theorem step_status_or_setting_conn_plus
     intro old
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
-    exact LastRecords.of_snoc old (ReopenKept.of_same hpres.state hpres.reopen)
+    exact LastRecords.of_snoc old (ReopenKept.of_same hpres.state hpres.reopen hnow_ge)
       (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge huc rfl hinc'_entries)
   have hnames_iff : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n; rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append]
