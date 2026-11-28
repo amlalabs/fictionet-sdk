@@ -242,12 +242,15 @@ theorem acceptedBytes_fst_eq_rcvdData (a : Agreed) (p : List Event) :
 
 /-! ## Open-row no-FIN `.process` `receiveState` / `recvOctets` / `acceptedBytes` step -/
 
+/-- `receiveArrival` for an open-row segment without SYN whose FIN is not offered
+(`FinNotOffered`: no FIN, or its place below RCV.NXT or at or past RCV.EDGE):
+the arrival reads as on the segment's text alone. -/
 theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
     (b0 b1 : Board) (nxt nxt' edge : Nat)
     (hverd : r.d.verdict = .accept)
     (hact : r.d.action = .process)
     (hnosyn : r.seg.header.flags.syn = false)
-    (hnofin : r.seg.header.flags.fin = false)
+    (hnoOffer : FinNotOffered r nxt edge)
     (hpeer : (peerSyn p).isSome = true)
     (hest : established a (p ++ [.received r]) = true)
     (hrs : receiveState a p = some rs)
@@ -286,7 +289,9 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
     peerFinSeq a (p ++ [.received r]) = none ∧
     rcvdData a (p ++ [.received r]) = rcvdData a p + (nxt' - nxt) := by
   have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
-  have hpos_mem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+  have hoff := offersFin_false_open a p r nxt edge hpeer hnosyn hnoOffer hnxt hwnd hnxt_ge hle
+    hspan hdlen hsa
+  have hpos_mem := (receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnoOffer hnxt hwnd
     hnxt_ge hle hspan hdlen hsa).2
   generalize lifted nxt r.seg.header.seq.toNat = pos at hpos_mem hcov hstop hb1_sub
   set lo_acc := max pos nxt
@@ -322,7 +327,7 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
              fin := none, finDone := false } := by
     unfold receiveArrival
     simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-      hrfd, hnofin, Bool.false_and, hrfin, hest, Bool.true_or, Option.any_none]
+      hrfd, hoff, Bool.false_and, hrfin, hest, Bool.true_or, Option.any_none]
     have hqs_eq : (rs.queued ++ receivePositions a p r).filter (fun y => le32 rs.next y && true) = qs := rfl
     rw [← hrn] at hcons
     rw [hqs_eq, hcons]
@@ -352,6 +357,359 @@ theorem receiveArrival_open_nofin (a : Agreed) (p : List Event) (r : Rx) (rs : R
     simp only [hrfd, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero,
       hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
   exact ⟨hrq, hrs', hpfin, hrcvd⟩
+
+private theorem lt32_ofNat_false_le {a b : Nat} (hab : b ≤ a) (hd : a - b < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = false := by
+  rw [lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_false_iff_not, not_and, Nat.not_lt]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+/-- **`receiveArrival` for a segment whose FIN is offered but not reached.**
+An open-row segment without SYN carries a FIN whose place `fp` (the octet after
+its text, RFC 9293 section 3.9) is in `[RCV.NXT, RCV.EDGE)`, and RCV.NXT moves
+only to `nxt' < fp`, over the octets held or brought in order (`hcov`,
+`hstop`, as in `receiveArrival_open_nofin`). The eighth check (RFC 9293 section
+3.10.7.4) takes a FIN only in order, so the FIN stays out of order:
+
+* kept when the decision queues its place: the queue is cut at the FIN (no
+  octet past the end of the stream) and the FIN is the one retained;
+* discarded otherwise: the queue is the text's (RFC 2018 section 8) and no FIN
+  is retained. -/
+theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (b0 : Board) (nxt nxt' edge : Nat)
+    (hverd : r.d.verdict = .accept)
+    (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hfin : r.seg.header.flags.fin = true)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received r]) = true)
+    (hrs : receiveState a p = some rs)
+    (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false)
+    (hrfin : rs.fin = none)
+    (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hfin_lo : nxt ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hfin_hi : lifted nxt r.seg.header.seq.toNat + r.seg.data.length < edge)
+    (hnxt'_ge : nxt ≤ nxt')
+    (hnxt'_lt : nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hcov : ∀ q, nxt ≤ q → q < nxt' →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length))
+    (hstop : ¬ (inBoard b0 nxt' ∨
+      (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ nxt' ∧
+       nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length))) :
+    let fp := lifted nxt r.seg.header.seq.toNat + r.seg.data.length
+    let lo := max (lifted nxt r.seg.header.seq.toNat) nxt
+    ∃ out, receiveArrival a p (receiveState a p) r = some out ∧
+      out.next = UInt32.ofNat nxt' ∧ out.finDone = false ∧
+      (UInt32.ofNat fp ∈ r.d.queued →
+        out.fin = some (UInt32.ofNat fp) ∧
+        ∀ y, y ∈ out.queued ↔
+          ∃ q, nxt' ≤ q ∧ q ≤ fp ∧ (inBoard b0 q ∨ lo ≤ q) ∧ y = UInt32.ofNat q) ∧
+      (UInt32.ofNat fp ∉ r.d.queued →
+        out.fin = none ∧
+        ∀ y, y ∈ out.queued ↔
+          ∃ q, nxt' ≤ q ∧ q < edge ∧ (inBoard b0 q ∨ (lo ≤ q ∧ q < fp)) ∧ y = UInt32.ofNat q) := by
+  dsimp only
+  have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
+  have hadd := (receivePositions_open a p r nxt edge hpeer hnosyn hnxt hwnd hnxt_ge hle hspan
+    hdlen hsa).2
+  have hsl : r.seg.segLen = r.seg.data.length + 1 := by simp [Segment.segLen, hnosyn, hfin]
+  have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
+    ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
+  have hpos_bd := lifted_bounds nxt r.seg.header.seq.toNat hnxt_ge r.seg.header.seq.toBitVec.isLt
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hadd hpos_mod hpos_bd hfin_lo hfin_hi
+    hnxt'_lt hcov hstop ⊢
+  have hfp : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) =
+      UInt32.ofNat (pos + r.seg.data.length) := by
+    rw [hsl, Nat.add_sub_cancel, ← hpos_mod, ofNat32_add_eq]
+  rw [hrs]
+  unfold receiveArrival
+  simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hrfd]
+  -- `receiveArrival`'s local definitions, on the old state `rs`.
+  let fpos : UInt32 := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+  let added := receivePositions a p r
+  let offers := r.seg.header.flags.fin && added.contains fpos
+  let cand : Option UInt32 := if offers then
+      (match rs.fin with
+       | some f => some (if lt32 fpos f then fpos else f)
+       | none => some fpos)
+    else rs.fin
+  let elig := fun (fin : Option UInt32) (positions : List UInt32) =>
+    (rs.queued ++ positions).filter fun y =>
+      le32 rs.next y && (match fin with | none => true | some f => le32 y f)
+  let qs := elig cand added
+  let ready := established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)
+  let next := if ready then consumePositions qs.length rs.next qs else rs.next
+  let finDone := cand.any (fun f => lt32 f next)
+  let discard := offers && (cand != rs.fin) && !finDone && !r.d.queued.contains fpos
+  let queue := if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
+    else qs.filter (le32 next)
+  let finOut := if discard then rs.fin.filter (le32 next) else cand
+  change ∃ out, some ({ next := next, queued := queue, fin := finOut, finDone := finDone } :
+    ReceiveState) = some out ∧ _
+  have hfpos : fpos = UInt32.ofNat (pos + r.seg.data.length) := hfp
+  -- The FIN is offered: its place is one of the segment's positions.
+  have hoffers : offers = true := by
+    show (r.seg.header.flags.fin && (receivePositions a p r).contains fpos) = true
+    rw [hfin, Bool.true_and, hfpos]
+    exact List.contains_iff_mem.mpr ((hadd _).mpr ⟨pos + r.seg.data.length,
+      Nat.max_le.mpr ⟨Nat.le_add_right _ _, hfin_lo⟩,
+      Nat.lt_min.mpr ⟨by rw [hsl]; omega, hfin_hi⟩, rfl⟩)
+  have hcand : cand = some (UInt32.ofNat (pos + r.seg.data.length)) := by
+    have h1 : cand = (match rs.fin with
+        | some f => some (if lt32 fpos f then fpos else f)
+        | none => some fpos) := if_pos hoffers
+    rw [h1, hrfin]
+    exact congrArg some hfpos
+  -- The positions eligible with the FIN: held or brought, from RCV.NXT up to the FIN.
+  have hqs : ∀ y, y ∈ qs ↔ ∃ q, nxt ≤ q ∧ q ≤ pos + r.seg.data.length ∧
+      (inBoard b0 q ∨ max pos nxt ≤ q) ∧ y = UInt32.ofNat q := by
+    intro y
+    have e : qs = (rs.queued ++ receivePositions a p r).filter (fun y =>
+        le32 rs.next y && le32 y (UInt32.ofNat (pos + r.seg.data.length))) := by
+      show (rs.queued ++ receivePositions a p r).filter (fun y =>
+        le32 rs.next y && (match cand with | none => true | some f => le32 y f)) = _
+      simp only [hcand]
+    rw [e]
+    simp only [List.mem_filter, List.mem_append, hq0, hadd, hrn, Bool.and_eq_true]
+    constructor
+    · rintro ⟨hy0 | ⟨q, hq1, hq2, rfl⟩, -, hle2⟩
+      · obtain ⟨q, h1, h2, hin, rfl⟩ := mem_boardSeqs_exists hb0_win hy0
+        refine ⟨q, h1, ?_, Or.inl hin, rfl⟩
+        by_contra hgt
+        have hf := le32_ofNat_false (a := q) (b := pos + r.seg.data.length) (by omega) (by omega)
+        rw [hf] at hle2; cases hle2
+      · have hq1' := Nat.max_le.mp hq1
+        have hq2' := Nat.lt_min.mp hq2
+        rw [hsl] at hq2'
+        exact ⟨q, hq1'.2, by omega, Or.inr hq1, rfl⟩
+    · rintro ⟨q, h1, h2, hin | hlo, rfl⟩
+      · exact ⟨Or.inl ((mem_boardSeqs_iff hb0_win (by omega) h1 (by omega)).mpr hin),
+          le32_ofNat_true h1 (by omega), le32_ofNat_true h2 (by omega)⟩
+      · exact ⟨Or.inr ⟨q, hlo, Nat.lt_min.mpr ⟨by rw [hsl]; omega, by omega⟩, rfl⟩,
+          le32_ofNat_true h1 (by omega), le32_ofNat_true h2 (by omega)⟩
+  -- RCV.NXT moves to `nxt'`: every position before it is eligible, `nxt'` is not.
+  have hcons := (consumePositions_eq_of_prefix qs nxt nxt' hnxt'_ge (by omega)
+    (fun q h1 h2 => (hqs _).mpr ⟨q, h1, by omega, (hcov q h1 h2).imp id (fun h => h.1), rfl⟩)
+    (by
+      intro hin
+      obtain ⟨q, h1, h2, hdisj, heq⟩ := (hqs _).mp hin
+      have hmod : nxt' % 4294967296 = q % 4294967296 := by
+        have := congrArg UInt32.toNat heq; simpa [ofNat32] using this
+      have hqq : nxt' = q := by omega
+      subst hqq
+      exact hstop (hdisj.imp id (fun h => ⟨h, hnxt'_lt⟩)))).2
+  have hready : ready = true := by
+    show (established a (p ++ [.received r]) || ((peerSyn p).isSome && (ourFinSeq p).isSome)) = true
+    rw [hest, Bool.true_or]
+  have hnext : next = UInt32.ofNat nxt' := by
+    show (if ready then consumePositions qs.length rs.next qs else rs.next) = _
+    rw [hready, if_pos rfl, hrn]
+    exact hcons
+  have hfd : finDone = false := by
+    show cand.any (fun f => lt32 f next) = false
+    rw [hcand, hnext]
+    exact lt32_ofNat_false_le (Nat.le_of_lt hnxt'_lt) (by omega)
+  have hdisc : discard = !r.d.queued.contains fpos := by
+    show (offers && (cand != rs.fin) && !finDone && !r.d.queued.contains fpos) = _
+    rw [hoffers, hcand, hrfin, hfd]
+    rfl
+  refine ⟨_, rfl, hnext, hfd, ?_, ?_⟩
+  · -- the FIN's place queued: kept, the queue cut at it
+    intro hin
+    have hc : r.d.queued.contains fpos = true := by
+      rw [hfpos]; exact List.contains_iff_mem.mpr hin
+    have hd : discard = false := by rw [hdisc, hc]; rfl
+    refine ⟨?_, ?_⟩
+    · show (if discard then rs.fin.filter (le32 next) else cand) = _
+      rw [hd, if_neg Bool.false_ne_true, hcand]
+    · intro y
+      show y ∈ (if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
+        else qs.filter (le32 next)) ↔ _
+      rw [hd, if_neg Bool.false_ne_true, hnext, List.mem_filter, hqs]
+      constructor
+      · rintro ⟨⟨q, h1, h2, hdisj, rfl⟩, hle1⟩
+        refine ⟨q, ?_, h2, hdisj, rfl⟩
+        by_contra hlt
+        have hf := le32_ofNat_false (a := nxt') (b := q) (by omega) (by omega)
+        rw [hf] at hle1; cases hle1
+      · rintro ⟨q, h1, h2, hdisj, rfl⟩
+        exact ⟨⟨q, by omega, h2, hdisj, rfl⟩, le32_ofNat_true h1 (by omega)⟩
+  · -- the FIN's place not queued: discarded, the queue the text's
+    intro hnin
+    have hc : r.d.queued.contains fpos = false := by
+      rw [hfpos]
+      cases h : r.d.queued.contains (UInt32.ofNat (pos + r.seg.data.length)) with
+      | false => rfl
+      | true => exact absurd (List.contains_iff_mem.mp h) hnin
+    have hd : discard = true := by rw [hdisc, hc]; rfl
+    have hmemD : ∀ y, y ∈ elig rs.fin (added.filter (· != fpos)) ↔
+        ∃ q, nxt ≤ q ∧ q < edge ∧ (inBoard b0 q ∨ (max pos nxt ≤ q ∧ q < pos + r.seg.data.length)) ∧
+          y = UInt32.ofNat q := by
+      intro y
+      have e : elig rs.fin (added.filter (· != fpos)) =
+          (rs.queued ++ (receivePositions a p r).filter (· != fpos)).filter
+            (fun y => le32 rs.next y && true) := by
+        show (rs.queued ++ (receivePositions a p r).filter (· != fpos)).filter (fun y =>
+          le32 rs.next y && (match rs.fin with | none => true | some f => le32 y f)) = _
+        simp only [hrfin]
+      rw [e]
+      simp only [List.mem_filter, List.mem_append, hq0, hadd, hrn, Bool.and_true, bne_iff_ne,
+        ne_eq, hfpos]
+      constructor
+      · rintro ⟨hy0 | ⟨⟨q, hq1, hq2, rfl⟩, hne⟩, -⟩
+        · obtain ⟨q, h1, h2, hin, rfl⟩ := mem_boardSeqs_exists hb0_win hy0
+          exact ⟨q, h1, h2, Or.inl hin, rfl⟩
+        · have hq1' := Nat.max_le.mp hq1
+          have hq2' := Nat.lt_min.mp hq2
+          rw [hsl] at hq2'
+          have hlt : q < pos + r.seg.data.length := by
+            rcases Nat.lt_or_ge q (pos + r.seg.data.length) with h | h
+            · exact h
+            · exact absurd (by rw [show q = pos + r.seg.data.length by omega]) hne
+          exact ⟨q, hq1'.2, hq2'.2, Or.inr ⟨hq1, hlt⟩, rfl⟩
+      · rintro ⟨q, h1, h2, hin | ⟨hlo, hlt⟩, rfl⟩
+        · exact ⟨Or.inl ((mem_boardSeqs_iff hb0_win (by omega) h1 h2).mpr hin),
+            le32_ofNat_true h1 (by omega)⟩
+        · refine ⟨Or.inr ⟨⟨q, hlo, Nat.lt_min.mpr ⟨by rw [hsl]; omega, h2⟩, rfl⟩, ?_⟩,
+            le32_ofNat_true h1 (by omega)⟩
+          intro heq
+          have hmod : q % 4294967296 = (pos + r.seg.data.length) % 4294967296 := by
+            have := congrArg UInt32.toNat heq; simpa [ofNat32] using this
+          omega
+    refine ⟨?_, ?_⟩
+    · show (if discard then rs.fin.filter (le32 next) else cand) = none
+      rw [hd, if_pos rfl, hrfin]
+      rfl
+    · intro y
+      show y ∈ (if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
+        else qs.filter (le32 next)) ↔ _
+      rw [hd, if_pos rfl, hnext, List.mem_filter, hmemD]
+      constructor
+      · rintro ⟨⟨q, h1, h2, hdisj, rfl⟩, hle1⟩
+        refine ⟨q, ?_, h2, hdisj, rfl⟩
+        by_contra hlt
+        have hf := le32_ofNat_false (a := nxt') (b := q) (by omega) (by omega)
+        rw [hf] at hle1; cases hle1
+      · rintro ⟨q, h1, h2, hdisj, rfl⟩
+        exact ⟨⟨q, by omega, h2, hdisj, rfl⟩, le32_ofNat_true h1 (by omega)⟩
+
+/-- `ReceiveQueueOk` for an offered, unreached FIN (`receiveArrival_open_fin_offered`)
+that the decision keeps: its queue lies from `nxt'` to the FIN, over held or
+brought positions. -/
+theorem receiveQueueOk_open_fin_kept (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (b0 : Board) (nxt nxt' edge : Nat)
+    (hverd : r.d.verdict = .accept)
+    (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hfin : r.seg.header.flags.fin = true)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received r]) = true)
+    (hrs : receiveState a p = some rs)
+    (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false)
+    (hrfin : rs.fin = none)
+    (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hfin_lo : nxt ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hfin_hi : lifted nxt r.seg.header.seq.toNat + r.seg.data.length < edge)
+    (hnxt'_ge : nxt ≤ nxt')
+    (hnxt'_lt : nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hcov : ∀ q, nxt ≤ q → q < nxt' →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length))
+    (hstop : ¬ (inBoard b0 nxt' ∨
+      (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ nxt' ∧
+       nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)))
+    (hin : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) ∈ r.d.queued)
+    (hq : ∀ y ∈ r.d.queued, ∃ q, nxt' ≤ q ∧
+      q ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length ∧
+      (inBoard b0 q ∨ max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q) ∧ y = UInt32.ofNat q) :
+    ReceiveQueueOk a p r := by
+  obtain ⟨out, harr, -, -, hkept, -⟩ := receiveArrival_open_fin_offered a p r rs b0 nxt nxt' edge
+    hverd hact hnosyn hfin hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan
+    hdlen hsa hfin_lo hfin_hi hnxt'_ge hnxt'_lt hcov hstop
+  unfold ReceiveQueueOk
+  rw [harr]
+  intro y hy
+  exact ((hkept hin).2 y).mpr (hq y hy)
+
+/-- `ReceiveQueueOk` for an offered, unreached FIN (`receiveArrival_open_fin_offered`)
+that the decision discards: its queue lies from `nxt'` on, over held positions
+or the segment's text. -/
+theorem receiveQueueOk_open_fin_discarded (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (b0 : Board) (nxt nxt' edge : Nat)
+    (hverd : r.d.verdict = .accept)
+    (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hfin : r.seg.header.flags.fin = true)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received r]) = true)
+    (hrs : receiveState a p = some rs)
+    (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false)
+    (hrfin : rs.fin = none)
+    (hb0_win : ∀ seg ∈ b0, nxt ≤ seg.1 ∧ seg.2 ≤ edge)
+    (hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0)
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hfin_lo : nxt ≤ lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hfin_hi : lifted nxt r.seg.header.seq.toNat + r.seg.data.length < edge)
+    (hnxt'_ge : nxt ≤ nxt')
+    (hnxt'_lt : nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)
+    (hcov : ∀ q, nxt ≤ q → q < nxt' →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length))
+    (hstop : ¬ (inBoard b0 nxt' ∨
+      (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ nxt' ∧
+       nxt' < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)))
+    (hnin : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) ∉ r.d.queued)
+    (hq : ∀ y ∈ r.d.queued, ∃ q, nxt' ≤ q ∧ q < edge ∧
+      (inBoard b0 q ∨ (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+        q < lifted nxt r.seg.header.seq.toNat + r.seg.data.length)) ∧ y = UInt32.ofNat q) :
+    ReceiveQueueOk a p r := by
+  obtain ⟨out, harr, -, -, -, hdisc⟩ := receiveArrival_open_fin_offered a p r rs b0 nxt nxt' edge
+    hverd hact hnosyn hfin hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan
+    hdlen hsa hfin_lo hfin_hi hnxt'_ge hnxt'_lt hcov hstop
+  unfold ReceiveQueueOk
+  rw [harr]
+  intro y hy
+  exact ((hdisc hnin).2 y).mpr (hq y hy)
 
 private def queuedInOrder (rs : ReceiveState) : Prop :=
   ∀ y ∈ rs.queued, le32 rs.next y = true ∧ ∀ f, rs.fin = some f → le32 y f = true
@@ -757,7 +1115,7 @@ theorem receiveState_open_joins_backed_fin (a : Agreed) (p : List Event) (r : Rx
   apply receiveState_open_joins_kept_fin a p r rs nxt finish taken noFin establishedAfter
     before next pending marker ahead (by omega) _ empty
   obtain ⟨run, member, runEnd, reached⟩ := backed
-  have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn noFin nativeNext window
+  have positions := (receivePositions_open_nofin a p r nxt edge peer noSyn (Or.inl noFin) nativeNext window
     liftBase (by omega) span length valid).2
   intro q lower upper
   by_cases contains : run.1 ≤ q
@@ -928,7 +1286,7 @@ private theorem recvOctets_and_acceptedBytes_snoc_process_text
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
   dsimp only
   have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
-  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn (Or.inl hnofin) hnxt hwnd
     hnxt_ge hle hspan hdlen hsa
   have hpos_nd := hpos_res.1
   have hpos_mem := hpos_res.2
@@ -1192,7 +1550,7 @@ theorem recvOctets_and_acceptedBytes_snoc_process_nofin
       (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
   obtain ⟨-, after, -, -⟩ := receiveArrival_open_nofin a p r rs b0 b1 nxt nxt' edge
-    hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
+    hverd hact hnosyn (Or.inl hnofin) hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
     hsa hnxt'_ge hnxt'_le hcov hstop hb1_win hb1_sub hq1
   apply recvOctets_and_acceptedBytes_snoc_process_text a p r rs b0 b1 irs nxt nxt' edge oldByte
     false hverd hact hnosyn hnofin hpeer hrs hrn hrfd
@@ -1515,6 +1873,9 @@ theorem rcvUpOffset_snoc_process_open (a : Agreed) (p : List Event) (r : Rx)
 #print axioms peerOctets_length_eq_rcvdData
 #print axioms acceptedBytes_fst_eq_rcvdData
 #print axioms receiveArrival_open_nofin
+#print axioms receiveArrival_open_fin_offered
+#print axioms receiveQueueOk_open_fin_kept
+#print axioms receiveQueueOk_open_fin_discarded
 #print axioms recvOctets_and_acceptedBytes_snoc_process_nofin
 #print axioms recvOctets_and_acceptedBytes_snoc_process_backed_fin
 #print axioms receive_snoc_process_after_fin
