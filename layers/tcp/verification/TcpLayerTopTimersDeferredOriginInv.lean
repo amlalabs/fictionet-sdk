@@ -2656,7 +2656,7 @@ theorem deferredOriginRowInv_host_close
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {row row' : conn.Conn Bf Rn} {now' : U64}
-    {res : Result.Result Unit user.CallError} {inc : Inc Msg} {es : List (Entry Msg)}
+    {res : core.result.Result Unit user.CallError} {inc : Inc Msg} {es : List (Entry Msg)}
     (hinv : DeferredOriginRowInv row inc)
     (hclose : user.Conn.close bR bM eR eM { row with now := now' } = ok (res, row'))
     (hes : (row'.state = .Closed → ∀ e ∈ es, NonTimerProtoMut e ∨ (∃ t c, e = .wire (.closed t c))) ∧
@@ -2684,59 +2684,91 @@ theorem deferredOriginRowInv_host_close
     rw [hlog] at hpre; rw [hag] at ho ⊢
     exact syn_prefix_sync_append_general inc.agreed es (entries inc.log) hinv.syn_prefix_sync
       hes_gen pre hpre o ho
-  have hkeep : ∀ hst : row0.state = row.state, ∀ hisn : row0.isn = row.isn,
-      ∀ hsend : row0.send = row.send, ∀ hret : row0.timers.retransmit = row.timers.retransmit,
-      ∀ hhold : row0.ecn.timer_hold = row.ecn.timer_hold,
-      ∀ hfh : row0.retrans.first_handoff = row.retrans.first_handoff,
-      ∀ hprobe : row0.retrans.probe_since = row.retrans.probe_since,
+  have hkeep (heq : row0 = r0) :
       DeferredOriginRowInv row0 (Inc.appendOwn inc (es.map Ev.entry)) := by
-    intro hst hisn hsend hret hhold hfh hprobe
     by_cases hcl0 : row0.state = .Closed
-    · have hcl_row : row.state = .Closed := by rw [← hst]; exact hcl0
+    · have hcl_row : row.state = .Closed := by
+        rw [heq] at hcl0
+        exact hcl0
       exact deferredOriginRowInv_closed_or_listen (Or.inl hcl0)
-        (by rw [hfh]; exact hinv.non_live_no_handoff (Or.inl hcl_row)) hsync'
-    · exact deferredOriginRowInv_of_fields hinv hag hlog (hes.2 hcl0)
-        hst hisn hsend hret hhold hfh hprobe
-  by_cases hfn : r0.send.fin ≠ conn.Fin.None
-  · obtain ⟨_, rfl⟩ := hfin hfn
-    exact hkeep rfl rfl rfl rfl rfl rfl rfl
-  · have hfn0 : r0.send.fin = conn.Fin.None := by
-      cases hf : r0.send.fin <;> simp_all
-    cases hst : r0.state with
-    | Closed =>
-      obtain ⟨_, rfl⟩ := hcl hfn0 hst
-      exact hkeep rfl rfl rfl rfl rfl rfl rfl
-    | Closing | LastAck | TimeWait =>
-      have hdisj : r0.state = .Closing ∨ r0.state = .LastAck ∨ r0.state = .TimeWait := by
-        simp [hst]
-      obtain ⟨_, rfl⟩ := hcs hfn0 hdisj
-      exact hkeep rfl rfl rfl rfl rfl rfl rfl
+        (by rw [heq]; exact hinv.non_live_no_handoff (Or.inl hcl_row)) hsync'
+    · subst row0
+      exact deferredOriginRowInv_of_fields hinv hag hlog (hes.2 hcl0)
+        rfl rfl rfl rfl rfl rfl rfl
+  have hqueued (hcl0 : row.state ≠ .Closed) (hlis0 : row.state ≠ .Listen)
+      (htw0 : row.state ≠ .TimeWait) (h4 : HasFourTuple row.state)
+      (hnonlive : row0.state ≠ .Closed ∧ row0.state ≠ .Listen ∧ row0.state ≠ .TimeWait)
+      (hisn : row0.isn = row.isn) (huna : row0.send.una = row.send.una)
+      (hmax : row0.send.max = row.send.max) (hiss : row0.send.iss = row.send.iss)
+      (hwin : row0.send.window = row.send.window)
+      (hret : row0.timers.retransmit = row.timers.retransmit)
+      (hhold : row0.ecn.timer_hold = row.ecn.timer_hold)
+      (hfh : row0.retrans.first_handoff = row.retrans.first_handoff)
+      (hprobe : row0.retrans.probe_since = row.retrans.probe_since) :
+      DeferredOriginRowInv row0 (Inc.appendOwn inc (es.map Ev.entry)) := {
+    unheld_deferred := fun _ _ _ hflight hre hho => by
+      rw [huna, hmax] at hflight
+      rw [hret] at hre
+      rw [hhold] at hho
+      rw [hfh]
+      exact hinv.unheld_deferred hcl0 hlis0 htw0 hflight hre hho
+    due_clean_fh := fun hdue => by
+      rw [hisn] at hdue
+      rw [hfh]
+      exact hinv.due_clean_fh hdue
+    flight_no_handoff := fun hflight => by
+      rw [huna, hmax] at hflight
+      rw [hfh]
+      exact hinv.flight_no_handoff hflight
+    non_live_no_handoff := fun h =>
+      (h.elim hnonlive.1 (fun h => h.elim hnonlive.2.1 hnonlive.2.2)).elim
+    syn_prefix_sync := hsync'
+    idle_probe_sync := fun _ hflight hdef o ho => by
+      rw [huna, hmax] at hflight
+      rw [hfh] at hdef
+      rw [hag, hlog, nonTimerProtoMut_append_deferredOrigin inc.agreed es
+        (entries inc.log) (hes.2 hnonlive.1)] at ho
+      rw [huna, hiss, hwin, hprobe]
+      exact hinv.idle_probe_sync h4 hflight hdef o ho
+  }
+  by_cases hfn : r0.send.fin = conn.Fin.None
+  · cases hst : r0.state with
+    | Closed => exact hkeep (hcl hfn hst).2
+    | FinWait1 | FinWait2 | Closing | LastAck | TimeWait =>
+      exact hkeep (hcs hfn (by simp [TcpLayerTopCloseSpec.ClosingState, hst])).2
     | Listen =>
-      obtain ⟨_, hcl', _, _, _, _, _, _, _, _, _, _, _, hfh', _⟩ := hlis hfn0 hst
-      exact deferredOriginRowInv_closed_or_listen (Or.inl hcl') hfh' hsync'
+      obtain ⟨_, rfl⟩ := hlis hfn hst
+      exact deferredOriginRowInv_closed_or_listen (Or.inl rfl) rfl hsync'
     | SynSent =>
-      obtain ⟨_, hcl', _, _, _, _, _, _, _, _, _, _, _, hfh', _⟩ := hss hfn0 hst
-      exact deferredOriginRowInv_closed_or_listen (Or.inl hcl') hfh' hsync'
-    | SynReceived =>
-      obtain ⟨_, rfl, _, hst', _, hs_eq, hisn', hret', hhold', hfh', hpr'⟩ :=
-        hsr_cw hfn0 (Or.inl hst)
-      exact deferredOriginRowInv_of_fields hinv hag hlog (hes.2 (by rw [hst']; intro h; cases h))
-        (by rw [hst', hst]; exact rfl) hisn'
-        (by rw [hs_eq]) hret' hhold' hfh' hpr'
-    | CloseWait =>
-      obtain ⟨_, rfl, _, hst', _, hs_eq, hisn', hret', hhold', hfh', hpr'⟩ :=
-        hsr_cw hfn0 (Or.inr hst)
-      exact deferredOriginRowInv_of_fields hinv hag hlog (hes.2 (by rw [hst']; intro h; cases h))
-        (by rw [hst', hst]; exact rfl) hisn'
-        (by rw [hs_eq]) hret' hhold' hfh' hpr'
+      obtain ⟨_, rfl⟩ := hss hfn hst
+      exact deferredOriginRowInv_closed_or_listen (Or.inl rfl) rfl hsync'
+    | SynReceived | CloseWait =>
+      have hstates : r0.state = .SynReceived ∨ r0.state = .CloseWait := by simp [hst]
+      obtain ⟨_, rfl⟩ := hsr_cw hfn hstates
+      change row.state = _ at hst
+      exact hqueued (by simp [hst]) (by simp [hst]) (by simp [hst])
+        (by simp [HasFourTuple, hst]) (by
+          change row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait
+          simp [hst]) rfl rfl rfl rfl rfl rfl rfl rfl rfl
     | Established =>
-      obtain ⟨_, rfl, hst', _, hs_eq, hisn', hret', hhold', hfh', hpr'⟩ := hest hfn0 hst
-      exact deferredOriginRowInv_of_fields hinv hag hlog (hes.2 (by rw [hst']; intro h; cases h))
-        (by rw [hst', hst]; exact rfl) hisn'
-        (by rw [hs_eq]) hret' hhold' hfh' hpr'
-    | FinWait1 | FinWait2 =>
-      obtain ⟨_, rfl⟩ := hcl hfn0 (by simp [hst] at *; exfalso; exact absurd rfl (by simp))
-      exact hkeep rfl rfl rfl rfl rfl rfl rfl
+      obtain ⟨_, hoff, hon⟩ := hest hfn hst
+      change row.state = .Established at hst
+      cases hidle : r0.idle with
+      | Off =>
+        obtain rfl := hoff hidle
+        exact hqueued (by simp [hst]) (by simp [hst]) (by simp [hst]) (by simp [HasFourTuple, hst])
+          (by
+            change conn.State.FinWait1 ≠ .Closed ∧ conn.State.FinWait1 ≠ .Listen ∧
+              conn.State.FinWait1 ≠ .TimeWait
+            simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      | On =>
+        obtain ⟨_, _, rfl⟩ := hon hidle
+        exact hqueued (by simp [hst]) (by simp [hst]) (by simp [hst]) (by simp [HasFourTuple, hst])
+          (by
+            change conn.State.FinWait1 ≠ .Closed ∧ conn.State.FinWait1 ≠ .Listen ∧
+              conn.State.FinWait1 ≠ .TimeWait
+            simp) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · exact hkeep (hfin hfn).2
 
 /-- **Host call (`Tcp.host_abort` / `user.Conn.abort`):** preserves `DeferredOriginRowInv` across
 all states (closing to `.Closed` with `first_handoff = .None` or error leaving row unchanged). -/
@@ -2744,7 +2776,7 @@ theorem deferredOriginRowInv_host_abort
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {row row' : conn.Conn Bf Rn} {now' : U64}
-    {res : Result.Result Unit user.CallError} {inc : Inc Msg} {es : List (Entry Msg)}
+    {res : core.result.Result Unit user.CallError} {inc : Inc Msg} {es : List (Entry Msg)}
     (hinv : DeferredOriginRowInv row inc)
     (habort : user.Conn.abort bR bM eR eM { row with now := now' } = ok (res, row'))
     (hes : (row'.state = .Closed → ∀ e ∈ es, NonTimerProtoMut e ∨ (∃ t c, e = .wire (.closed t c))) ∧
@@ -2775,8 +2807,9 @@ theorem deferredOriginRowInv_host_abort
   · obtain ⟨_, rfl⟩ := hcl hc0
     exact deferredOriginRowInv_closed_or_listen (Or.inl hc0)
       (hinv.non_live_no_handoff (Or.inl hc0)) hsync'
-  · obtain ⟨_, hcl', _, _, _, _, _, _, _, _, _, _, _, hfh', _⟩ := hok hc0
-    exact deferredOriginRowInv_closed_or_listen (Or.inl hcl') hfh' hsync'
+  · obtain ⟨_, hrow, _⟩ := hok hc0
+    exact deferredOriginRowInv_closed_or_listen (Or.inl (congrArg conn.Conn.state hrow))
+      (congrArg (fun r => r.retrans.first_handoff) hrow) hsync'
 
 /-- **Host call (`Tcp.host_open_passive` / `user.Conn.open_passive`):** preserves
 `DeferredOriginRowInv` when opening a passive `.Listen` row from `.Closed` or failing. -/
@@ -2784,13 +2817,13 @@ theorem deferredOriginRowInv_host_open_passive
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {row row' : conn.Conn Bf Rn} {port : U16} {bound : conn.Bound}
-    {res : Result.Result Unit user.CallError} {inc inc' : Inc Msg}
+    {res : core.result.Result Unit user.CallError} {inc inc' : Inc Msg}
     (hinv : DeferredOriginRowInv row inc)
     (hop : user.Conn.open_passive bR bM eR eM row port bound = ok (res, row'))
     (hsync' : row.state = .Closed →
       ∀ pre, pre <+: entries inc'.log → ∀ o, deferredRtoOrigin inc'.agreed pre = some o →
         o.syn = !(sndState inc'.agreed (proj pre)).synAcked)
-    (herr_inc : row.state ≠ .Closed → ∃ es, (∀ e ∈ es, NonTimerProtoMut e) ∧
+    (herr_inc : row.state ≠ .Closed → ∃ es : List (Entry Msg), (∀ e ∈ es, NonTimerProtoMut e) ∧
       inc' = Inc.appendOwn inc (es.map Ev.entry)) :
     DeferredOriginRowInv row' inc' := by
   obtain ⟨r0, row0, hspec, hcl, hlis, hfour⟩ :=
@@ -2798,12 +2831,12 @@ theorem deferredOriginRowInv_host_open_passive
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hspec.symm.trans hop))
   cases hst : row.state with
   | Closed =>
-    obtain ⟨_, hst', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret_def, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hcl hst
-    have hfh' : row0.retrans.first_handoff = .None := by
-      show row0.incarnation.retrans.first_handoff = .None
-      rw [hret_def]; rfl
-    exact deferredOriginRowInv_closed_or_listen (Or.inr hst') hfh' (hsync' hst)
+    have hfields := hcl hst
+    have hlisten : row0.state = .Listen := hfields.2.1
+    have hret : row0.retrans = conn.RetransLimits.DEFAULT := by tauto
+    have hfh : row0.retrans.first_handoff = .None := by
+      simp [hret, conn.RetransLimits.DEFAULT]
+    exact deferredOriginRowInv_closed_or_listen (Or.inr hlisten) hfh (hsync' hst)
   | Listen =>
     obtain ⟨_, rfl⟩ := hlis hst
     obtain ⟨es, hes, rfl⟩ := herr_inc (by simp [hst])
@@ -2825,29 +2858,23 @@ theorem deferredOriginRowInv_host_open_active
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM}
     {row row' : conn.Conn Bf Rn} {ends : conn.Ends} {eff : U64}
-    {res : Result.Result Unit user.CallError} {inc' : Inc Msg}
+    {res : core.result.Result Unit user.CallError} {inc' : Inc Msg}
     (hcl : row.state = .Closed)
     (href : user.Conn.open_active_refusal row ends = ok none)
     (hoa : user.Conn.open_active bR bM eR eM row ends eff = ok (res, row'))
     (hclean : ∀ e ∈ entries inc'.log, NonTimerProtoMut e) :
     DeferredOriginRowInv row' inc' := by
-  obtain ⟨r0, rowFacts, _⟩ :=
+  obtain ⟨row0, hfields, _⟩ :=
     TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB row ends eff href
-  rw [hoa] at rowFacts
-  obtain ⟨heq0, _, _, _, _, _, _, _, _, _, _, _, _, _, huna, _, hmax, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := rowFacts
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj heq0)
+  have hrun := hfields.1
+  have huna : row0.send.una = seq.CYCLE := by tauto
+  have hmax : row0.send.max = seq.CYCLE := by tauto
+  have hret : row0.timers.retransmit = seq.FAR := by tauto
   have hfhr :=
     (TcpLayerTopRowsInvPlusHost.open_active_records_fields bR bM eR eM lwB row row0 ends eff
-      hcl href hoa).2.1
-  have hret_far : row0.timers.retransmit = seq.FAR := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htm, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := rowFacts
-    show row0.incarnation.timers.retransmit = seq.FAR
-    rw [htm]; rfl
-  exact deferredOriginRowInv_fresh_open hclean hret_far hfhr (by rw [huna, hmax])
+      hcl href hrun).2.1
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
+  exact deferredOriginRowInv_fresh_open hclean hret hfhr (huna.trans hmax.symm)
 
 end HostCallsAndPullPreservation
 
