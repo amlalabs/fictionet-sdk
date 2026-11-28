@@ -145,7 +145,7 @@ theorem closedIncOk_append {l es : List (CallsEv Msg)} {n : Nat} {inc : Inc Msg}
       TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩⟩
 
 /-- The slot facts of a row of another record carry over to the grown log. -/
-theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {nm : Nat} {xs : List (Tagged Msg)} {clk clk' : U64} {ro ro' ao ao' : Bool}
     {j : Usize} {r : conn.Conn Bf Rn}
     (hhost : toHostLog es = xs.map (HostEv.conn nm))
@@ -153,9 +153,9 @@ theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (Cal
     (hne : slotRecordId j r ≠ nm)
     (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
     (h : SlotInv laws config key cs l clk ro ao j r)
-    (hclk : clk' = clk) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
+    (hclk : clk.val ≤ clk'.val) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
     SlotInv laws config key cs' (l ++ es) clk' ro' ao' j r := by
-  have h0 := TcpLayerTopTimersTickFrame.slotInv_host h hclk hro hao
+  have h0 := TcpLayerTopTimersTickFrame.slotInv_host_mono h hclk hro hao
   have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId j r) r inc :=
     fun inc hm => rmi_append_conns hhost hxopen (fun _ => hne) hm
@@ -200,6 +200,19 @@ theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (Cal
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
       a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, by rw [hcs]; exact b,
       hrmi inc hm, c⟩
+
+theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+    {nm : Nat} {xs : List (Tagged Msg)} {clk clk' : U64} {ro ro' ao ao' : Bool}
+    {j : Usize} {r : conn.Conn Bf Rn}
+    (hhost : toHostLog es = xs.map (HostEv.conn nm))
+    (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
+    (hne : slotRecordId j r ≠ nm)
+    (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
+    (h : SlotInv laws config key cs l clk ro ao j r)
+    (hclk : clk' = clk) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
+    SlotInv laws config key cs' (l ++ es) clk' ro' ao' j r := by
+  exact slotInv_append_other_mono hhost hxopen hne hcs h
+    (Nat.le_of_eq (congrArg UScalar.val hclk.symm)) hro hao
 
 end
 

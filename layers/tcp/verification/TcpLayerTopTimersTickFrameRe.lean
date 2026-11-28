@@ -48,7 +48,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Frame D.** A live four-tuple leaves its current connection record. The old
 record ends and the selected row may carry a new record. -/
-theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -58,7 +58,9 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (hnb : NotBeforeInv mem laws s cs l)
     (hdueBefore : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
-    (hup : SlotUpdate mem s s' at_ row')
+    (hup : SlotUpdate mem { s with clock := s'.clock } s' at_ row')
+    (hclock : s.clock.val ≤ s'.clock.val)
+    (hlatest : (tcpHostForm config.receive_bytes key).latest (l ++ es) = s'.clock.val)
     (hro : s.reports_owed = true → s'.reports_owed = true)
     (hao : s.advice_owed = true → s'.advice_owed = true)
     (hgen : row'.generation = row.generation)
@@ -75,8 +77,8 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
     (hwire : NoWireClose (toHostLog es))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
-    (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
-    (htime : ∀ e ∈ es, e.time = some s.clock.val)
+    (hxtime : ∀ x ∈ xs, x.ev.time = some s'.clock.val)
+    (htime : ∀ e ∈ es, e.time = some s'.clock.val)
     (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
       (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
@@ -144,8 +146,8 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨hj, hs0⟩
     · exact hnw
     · have hne := hother_slot j r hj hs0
-      exact slotInv_append_other hhost hxopen hne (hcs_ne _ hne)
-        (slotInv_of_invs hci hq hRows hnb hdueBefore hs0) hup.clock hro hao
+      exact slotInv_append_other_mono hhost hxopen hne (hcs_ne _ hne)
+        (slotInv_of_invs hci hq hRows hnb hdueBefore hs0) hclock hro hao
   have hold_slot : ∀ j r, SlotSome mem s' j r → j ≠ at_ → SlotSome mem s j r := by
     intro j r hs hj
     rcases (hcases j r).1 hs with ⟨rfl, _⟩ | ⟨_, hs0⟩
@@ -186,18 +188,16 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
   -- ClockInv.
   have hnd' : NonDecreasing (l ++ es) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
-      (TcpLayerTopTimersReset.calls_time_le_clock hci) htime
-  have hlat' : (tcpHostForm config.receive_bytes key).latest (l ++ es) = s.clock.val :=
-    TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm htime
+      (fun ev he t ht => Nat.le_trans (TcpLayerTopTimersReset.calls_time_le_clock hci ev he t ht) hclock)
+      htime
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) :=
     { key_eq := by rw [hup.key_eq]; exact hci.key_eq
       non_decreasing := hnd'
-      clock_eq := by rw [hup.clock, hlat']
+      clock_eq := hlatest.symm
       host_time_le := fun e he ta hta => by
-        rw [hup.clock]
         rw [hL, List.mem_append] at he
         rcases he with he | he
-        · exact hci.host_time_le e he ta hta
+        · exact Nat.le_trans (hci.host_time_le e he ta hta) hclock
         · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 he
           change x.ev.time = some ta at hta
           rw [hxtime x hx] at hta
@@ -209,7 +209,9 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       turn_bound := fun n hn hpos => by
         rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
       deferred_clock := fun hm => by
-        rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
+        rw [hup.deferred_mask] at hm
+        rw [hup.deferred_at]
+        exact Nat.le_trans (hci.deferred_clock hm) hclock
       row_now_le := fun j r hs => (hall j r hs).row_now_le }
   -- HostQueueInv.
   obtain ⟨ost, host, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
@@ -419,6 +421,85 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
 
+
+theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hup : SlotUpdate mem s s' at_ row')
+    (hro : s.reports_owed = true → s'.reports_owed = true)
+    (hao : s.advice_owed = true → s'.advice_owed = true)
+    (hgen : row'.generation = row.generation)
+    (hends : row'.ends = row.ends)
+    (hbound : row'.bound = row.bound)
+    (hreset : row'.reset = row.reset)
+    (oldTuple : HasFourTuple row.state)
+    (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
+    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
+      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
+      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
+    (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
+    (hwire : NoWireClose (toHostLog es))
+    (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
+    (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
+    (htime : ∀ e ∈ es, e.time = some s.clock.val)
+    (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
+    (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
+      (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
+      ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
+        ∀ n r, (n, r) ∈ prs' ↔
+          (((n, r) ∈ prs ∧ n ≠ slotRecordId at_ row) ∨
+            (n = slotRecordId at_ row ∧ r ∈ rowPendingReports row')))
+    (hpend : row'.reports.pending = true ↔ rowPendingReports row' ≠ [])
+    {cs' : Nat → List (Inc Msg)} {ie cn : Inc Msg}
+    (hnew :
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' ∧
+        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        (∀ c ∈ cs' (slotRecordId at_ row),
+          c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = ie ∨ c = cn) ∧
+        IncFacts ie ∧ IncFacts cn ∧
+        SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
+        ClosedIncOk config key (l ++ es) (slotRecordId at_ row) ie ∧
+        (row'.state ≠ .Closed →
+          RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' cn) ∧
+        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) cn))
+    (hclosed : ∀ n c, ClosedIncOk config key l n c →
+      n ∈ names (toHostLog (l ++ es)) → c ∈ cs' n →
+      Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) →
+      Uniq.SynsWsConsistent c.proto →
+      (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
+        t ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es)) →
+      ClosedIncOk config key (l ++ es) n c)
+    (hmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es))
+    (hkept : (tcpHostForm config.receive_bytes key).Allowed (l ++ es) →
+      Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) next) :
+    TcpTopRel mem laws config key s' (l ++ es) next ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key (s') cs' (l ++ es) ∧
+      NotBeforeInv mem laws (s') cs' (l ++ es) ∧
+      DueInv mem laws (s') cs' (l ++ es) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  have sameClock : s.clock.val = s'.clock.val := congrArg UScalar.val hup.clock.symm
+  have arrivalUpdate : SlotUpdate mem { s with clock := s'.clock } s' at_ row' :=
+    ⟨rfl, hup.owed, hup.owed_start, hup.owed_len, hup.key_eq, hup.turn, hup.deferred_mask,
+      hup.deferred_at, hup.count, hup.other, hup.at_row⟩
+  have latest := TcpLayerTopTimersTickShared.latest_append_const
+    (tcpHostForm config.receive_bytes key) hRel.clock_inv.clock_eq.symm htime
+  exact rel_of_slot_reincarnate_with_arrival_clock hRel hR hRows hnb hdueBefore hslot arrivalUpdate
+    (Nat.le_of_eq sameClock) (latest.trans sameClock) hro hao hgen hends hbound hreset oldTuple
+    hst_new hlisten_free hdefer hhost hwire hxopen
+    (fun x hx => (hxtime x hx).trans (congrArg some sameClock))
+    (fun e he => (htime e he).trans (congrArg some sameClock))
+    howed hprs hpend hnew hclosed hmatched hkept
 
 theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
