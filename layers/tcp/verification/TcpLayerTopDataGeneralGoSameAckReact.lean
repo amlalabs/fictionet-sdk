@@ -558,6 +558,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     -- most the host's, and a row ready to send or deferred stays so
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (priorHold : EcnHoldClock c s.clock)
+    (keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
     -- the persist half of `zwp_armed` (SND.UNA = SND.NXT)
     (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
@@ -742,16 +743,10 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.earliestOutstanding_cw true t p _) _ _ hws
   have h_hold_clock : EcnHoldClock c' s'.clock :=
     ack_hold_source_at_host
-      (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
+      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
         hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes)
       priorHold hft (by rw [hest]; exact conn.State.noConfusion)
       o_rhi h_rto_range.2 hclk hnow' (by rw [k_now]; exact hnow')
-  have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true :=
-    (TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row
-      (x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-      (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
-      hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak).2.2.2.2.2.2.2.2.2.1
   have h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
         some t0 →
       c'.send.una.val < c'.send.max.val ∧
@@ -1025,6 +1020,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
@@ -1307,7 +1303,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _)
-      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) hready
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))

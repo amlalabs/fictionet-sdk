@@ -1589,7 +1589,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (hack : ack.val = c.send.iss.val + 1) (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hcn : congestionNow (entries inc.log) = none)
     (hce : x.d.ceHonored = false)
-    (hece : c.ecn.ece_owed = false) (hhold : c.ecn.timer_hold = false)
+    (hece : c.ecn.ece_owed = false) (_hhold : c.ecn.timer_hold = false)
     (hflags : x.seg.isEcnSetupSynAck =
       (((seg.flags &&& arrive.ECE) != 0#u8) && !((seg.flags &&& arrive.CWR) != 0#u8))) :
     Fld.ecn_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
@@ -1598,7 +1598,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10, o11⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10, o11⟩ := hold hft
   have hecn : row.incarnation.ecn = c.incarnation.ecn := h.ecn
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row.incarnation.agreed.ecn = .On := by
@@ -1639,7 +1639,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
+    fun hr => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
   · rw [hect] at he
     have h1 := o1 he
     show row.incarnation.agreed.ecn = .On
@@ -1684,11 +1684,6 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
     rw [hred]
     exact o7 (Or.inr hru)
-  · have h2 : row.incarnation.ecn.timer_hold = true := hh
-    rw [hecn] at h2
-    have h0 : c.incarnation.ecn.timer_hold = false := hhold
-    rw [h0] at h2
-    cases h2
   · intro i x0 m0 hi hp _ _ _ cc hcc _ _
     exfalso
     by_cases hlt : i < (entries inc.log).length

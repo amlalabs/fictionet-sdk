@@ -836,8 +836,10 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
       by_cases hadv : c.send.una.val < c'.send.una.val
-      · exact close_go_snd_sync_syn lwB lwE env hm hst hrfin hui hiss_max hshift hseg hrst hsyn
-          hack hverd hxa hact hgo hrun hes hadv
+      · exact go_snd_sync_syn lwB lwE env hm hft hui hiss_max hshift hseg hsyn hack hxa hact hgo
+          (TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin hseg
+            hrst hsyn hack hverd hgo hrun).1
+          hes hadv
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
           (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
             TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE

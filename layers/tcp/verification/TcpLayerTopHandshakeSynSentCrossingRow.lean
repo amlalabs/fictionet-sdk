@@ -138,9 +138,15 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
   unfold arrive.Conn.arrive_syn_sent
   simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]
-  rw [TcpLayerArrive.syn_recovery_readback c1.incarnation.congestion.recovery,
-    bind_ok, uncurry_apply_pair]
-  rw [hagree, bind_ok, TcpLayerArrive.crossing_recovery_readback, bind_ok]
+  have hbind : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α},
+      m = ok v → (do let x ← m; f x) = f v := fun h => by rw [h, bind_ok]
+  refine (hbind
+    (v := (c1.incarnation.congestion.recovery,
+      decide (c1.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
+  · cases c1.incarnation.congestion.recovery <;> rfl
+  refine (hbind hagree).trans ?_
+  refine (hbind (v := { c2 with incarnation.congestion := cg }) ?_).trans ?_
+  · cases recovery : c1.incarnation.congestion.recovery <;> simp [cg, recovery]
   simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
   obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
   obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩

@@ -1551,7 +1551,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
   have hflight : c.send.una.val < c.send.max.val := by
     have h := hdup
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    have hlt : before.send.una.val < before.send.max.val := h.2
+    have hlt : before.send.una.val < before.send.max.val := h.1.2
     simpa only [hbefore_una, hbefore_max] using hlt
   obtain ⟨hol, hthree, hnor, hpnone, hflightLog, hprev⟩ :=
     third_duplicate_ack_loss_trigger lwB lwE (m := m) (optUrg := optUrg) env hm hft hest
@@ -3395,8 +3395,8 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
       · rw [← ok_inj hc3]
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTopCloseArriveTextSpec.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, eq, _, _⟩ <;>
-          rw [eq]
+        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, _, eq, _, _⟩ |
+          ⟨_, _, -, eq, _⟩ <;> rw [eq]
       · rw [← ok_inj hc3]
   split at h
   · unfold arrive.Conn.reset at h
