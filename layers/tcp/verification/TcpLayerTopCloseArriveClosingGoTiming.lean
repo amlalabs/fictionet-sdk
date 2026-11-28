@@ -524,8 +524,7 @@ theorem lastSend_rto_le (a : Agreed) :
   | append_singleton pre e ih =>
     intro hshape
     have hpre : ShapeOk pre := fun e' he' => hshape e' (List.mem_append_left _ he')
-    have he : (match e with | .wire (.sent _) | .wire (.received _) => False | _ => True) :=
-      hshape e (List.mem_append_right _ List.mem_cons_self)
+    have he := hshape e (List.mem_append_right _ List.mem_cons_self)
     have ih' := ih hpre
     intro y t0 r0 h
     have hstep : lastSend tcpEndpointConfig.rto a (pre ++ [e]) y = (match e with
@@ -1347,7 +1346,7 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       intro hg
       apply hquiet
       have hdv := hd
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hdv
       refine ⟨hdv.1.1.1.1.trans hbu, hdv.1.1.1.2, ?_, ?_, hiff.mp hg, ?_⟩
       · cases hx : ((sg.flags &&& arrive.FIN) != 0#u8)
         · rfl
@@ -1369,7 +1368,8 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     TcpLayerTopFrame.rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
   have received := kept B E iR iM eR eM lwB lwE c' before_holds
   have result := TcpLayerTopDataGeneralGoReact.karn_reaction_append_any lwB lwE
-    (split_react hes2) received
+    (es := optEntry optRtt (Entry.rtt t) ++ es2)
+    (split_react (optRtt := optRtt) (t := t) hes2) received
   simp only [procInc, List.map_cons, List.map_nil, List.nil_append, List.append_assoc,
     List.singleton_append] at result ⊢
   exact result
@@ -1915,6 +1915,7 @@ theorem close_go_retrans_timer_synack (lwB : PoolProofs.Lawful iR iM)
       apply UScalar.eq_of_val_eq
       rw [hv, hfar]
     have hrtt : c'.rtt.rto.val = r.rtt.rto.val := by rw [s_rtt]
+    have hrt_def : r.incarnation.timers.retransmit.val = r.timers.retransmit.val := rfl
     have restart : t0 + c'.rtt.rto.val ≤ r.timers.retransmit.val := by omega
     have cast : ((t0 + c'.rtt.rto.val : Nat) : Rat) ≤ (r.timers.retransmit.val : Rat) :=
       Nat.cast_le.mpr restart
