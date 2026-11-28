@@ -361,21 +361,21 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
           TcpLayerTopDataGeneralGoSameAckFields.SameAckFirst c sg) → c.agreed.ecn = .Off →
         s3.ecn = s2.ecn) := by
     by_cases hB : ack = c.send.una ∧ sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val
+        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
     · obtain ⟨d1, d2, -, -, -, d6, d7⟩ :=
         TcpLayerTopDataGeneralGoSameAckFields.duplicate_ecn hmss2 (hdup0 hB.1 hB.2)
-      refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2,
-          hguard2.mp ⟨hh, hl, hg⟩⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2
+      refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2.1, hB.2.1, hB.2.2.2.1,
+          hguard2.mp ⟨hh, hl, hg⟩, hB.2.2.2.2⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
+      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2.1
         obtain ⟨d71, -⟩ := d7 g1 g2 g3
         rw [s2max] at d71
         exact d71 (by rw [s2agr]; exact hon)
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2
+      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.2.2.1
         exact (d7 g1 g2 g3).2 (by rw [s2agr]; exact hoff)
     · have := hnodup0 (fun hA hc => hB ⟨hA, hc⟩)
       subst this
-      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1⟩ hB,
-        fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1⟩ hB⟩
+      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB,
+        fun hf => absurd ⟨hf.1, hf.2.2.1, hf.2.1, hf.2.2.2.1, hf.2.2.2.2.2⟩ hB⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
   obtain ⟨k31, k32, -⟩ := hk3
   -- the processed row: the tail keeps the ACK stage's ECN state but the debt, and its timer

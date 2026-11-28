@@ -714,10 +714,10 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       self2.has_rx_ack_window = c.has_rx_ack_window ∧
       self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn ∧
       (a = c.send.una → (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val) →
+          c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val) →
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece newSack = ok self3) ∧
       ((a = c.send.una → ¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
-          c.send.una.val < c.send.max.val)) → self3 = self2) ∧
+          c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val)) → self3 = self2) ∧
       (EcnKeep self3 c2 ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) := by
   have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
@@ -759,7 +759,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.now = c.now ∧
         self1.rtt = c.rtt ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
         self1.state = c.state ∧ self1.has_rx_ack_window = c.has_rx_ack_window ∧
-        self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.settings = c.settings := by
+        self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss := by
       split at h1
       · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
         obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
@@ -805,7 +805,8 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
     have hself2 : TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion self2.congestion ∧
         self2.send.una = c.send.una ∧ self2.send.max = c.send.max ∧ self2.state = c.state ∧
         self2.has_rx_ack_window = c.has_rx_ack_window ∧
-        self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn := by
+        self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn ∧
+        self2.send.iss = c.send.iss := by
       split at h2
       · obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, -, -, -, -, -, -, -, -, -, -, hframe⟩ :=
           TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
@@ -815,13 +816,13 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         have h1c : self1.incarnation.congestion = c.congestion := hself1.2.2.1
         rw [h1c] at hframe
         exact ⟨hframe, hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
-          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1⟩
+          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2⟩
       · rw [← ok_inj h2]
         exact ⟨(show self1.incarnation.congestion = c.congestion from hself1.2.2.1) ▸
             ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
           hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
-          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1⟩
-    obtain ⟨hframe, huna, hmax, hst2, hhas, hlast, hagr2⟩ := hself2
+          hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2⟩
+    obtain ⟨hframe, huna, hmax, hst2, hhas, hlast, hagr2, hiss⟩ := hself2
     have hcall : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true →
         arrive.Conn.handle_ece iR iM eR eM self1 = ok self2 := by
       intro ht
@@ -886,8 +887,9 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       · exact Or.inl ((((e9.1.trans e4).trans e5).trans e6.1).trans hk)
       · exact Or.inr ⟨(e6.2.trans s5).symm.trans hcl, htw⟩
     rw [hece]
-    by_cases hd : ((((a = self2.send.una) && (seg.text = 0#usize)) &&
-        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) = true
+    by_cases hd : (((((a = self2.send.una) && (seg.text = 0#usize)) &&
+        (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (self2.send.max > self2.send.una)) &&
+        (self2.send.una > self2.send.iss)) = true
     · simp only [hd, ↓reduceIte] at h3
       refine ⟨self1, self2, self3, _, newSack, hself1.1, hself1.2.1, hself1.2.2.1, hself1.2.2.2.1,
         hself1.2.2.2.2.1, hself1.2.2.2.2.2.1, hself1.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, rfl,
@@ -895,12 +897,13 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       exfalso
       have hdv := hd
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-      apply hA (hdv.1.1.1.trans huna)
-      refine ⟨hdv.1.1.2, ?_, ?_⟩
+      apply hA (hdv.1.1.1.1.trans huna)
+      refine ⟨hdv.1.1.1.2, ?_, ?_, ?_⟩
       · cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
         · rfl
         · simp [hx] at hd
-      · have := hdv.2; rw [hmax, huna] at this; exact this
+      · have := hdv.1.2; rw [hmax, huna] at this; exact this
+      · have := hdv.2; rw [hiss, huna] at this; exact this
     · simp only [Bool.eq_false_iff.mpr hd, Bool.false_eq_true, ↓reduceIte] at h3
       have h3e := ok_inj h3
       refine ⟨self1, self2, self3, _, newSack, hself1.1, hself1.2.1, hself1.2.2.1, hself1.2.2.2.1,
@@ -908,9 +911,9 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         hcall, hskip, hframe, huna, hmax, hhas, hlast, hagr2, fun ha hA => ?_, fun _ => h3e.symm,
         hrest⟩
       exfalso; apply hd
-      obtain ⟨ht, hf, hfl⟩ := hA
-      simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, ht, hf, ha]
-      exact ⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩
+      obtain ⟨ht, hf, hfl, issued⟩ := hA
+      simp only [Bool.and_eq_true, decide_eq_true_eq, huna, hmax, hiss, ht, hf, ha]
+      exact ⟨⟨⟨⟨trivial, trivial⟩, by simp⟩, hfl⟩, issued⟩
 
 #print axioms same_ack_ecn_walk
 
@@ -991,7 +994,8 @@ instance (c : conn.Conn B E) (sg : arrive.Seg) : Decidable (eceCut c sg) := by
 
 /-- The arrival starts fast retransmit (`hthird` of the third-duplicate host step). -/
 def SameAckFirst (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
-  sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧ DuplicateFirstGuard c sg.window
+  sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
+    DuplicateFirstGuard c sg.window ∧ c.send.iss.val < c.send.una.val
 
 theorem tailEcnCe_cwr (c : conn.Conn B E) (sg : arrive.Seg) (ce : Bool) :
     (tailEcnCe c sg ce).cwr_owed = c.ecn.cwr_owed ∧
@@ -1218,20 +1222,20 @@ theorem same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
         s3.ecn.cwr_owed = true ∧ s3.ecn.reduced_until = c.send.max) ∧
       (SameAckFirst c sg → c.agreed.ecn = .Off → s3.ecn = s2.ecn) := by
     by_cases hB : sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
-        c.send.una.val < c.send.max.val
+        c.send.una.val < c.send.max.val ∧ c.send.iss.val < c.send.una.val
     · obtain ⟨d1, d2, -, -, -, d6, d7⟩ := duplicate_ecn hmss2 (hdup hB)
-      refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2,
-          hguard2.mp ⟨hh, hl, hg⟩⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2
+      refine ⟨d1, d2, fun hnf => d6 (fun hh hl hg => hnf ⟨hB.1, hB.2.2.1,
+          hguard2.mp ⟨hh, hl, hg⟩, hB.2.2.2⟩), fun hf hon => ?_, fun hf hoff => ?_⟩
+      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.1
         obtain ⟨d71, -⟩ := d7 g1 g2 g3
         rw [s2max] at d71
         exact d71 (by rw [s2agr]; exact hon)
-      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2
+      · obtain ⟨g1, g2, g3⟩ := hguard2.mpr hf.2.2.1
         exact (d7 g1 g2 g3).2 (by rw [s2agr]; exact hoff)
     · have := hnodup hB
       subst this
-      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hfin0, hf.2.1⟩ hB,
-        fun hf => absurd ⟨hf.1, hfin0, hf.2.1⟩ hB⟩
+      refine ⟨rfl, rfl, fun _ => rfl, fun hf => absurd ⟨hf.1, hfin0, hf.2.1, hf.2.2.2⟩ hB,
+        fun hf => absurd ⟨hf.1, hfin0, hf.2.1, hf.2.2.2⟩ hB⟩
   obtain ⟨d31, d32, d33, d34, d35⟩ := h3
   obtain ⟨k31, k32, -⟩ := hk3
   -- the processed row
@@ -2707,7 +2711,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     subst hx
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_third (optUrg := none) (reduced := ecnOn c) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak
+      hnoKept hfin hverd hbytes hak oldSynAcked
       hthird.1 hthird.2.1 hthird.2.2
   have hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true := by
     have h1 := hest1
@@ -2718,7 +2722,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_ecn_sync_third (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hclock hthird
+      hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1 hoff hclock ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx

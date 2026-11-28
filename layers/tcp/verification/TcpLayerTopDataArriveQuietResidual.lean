@@ -1771,7 +1771,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧
       self1.agreed.ecn = c.agreed.ecn ∧ self1.state = .Established ∧
       self1.has_rx_ack_window = c.has_rx_ack_window ∧
-      self1.last_rx_ack_window = c.last_rx_ack_window := by
+      self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss := by
     split at h1
     · obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
       obtain ⟨l1, sk, segs, mask, hrun, -⟩ :=
@@ -1784,9 +1784,9 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       rw [hrun] at hing
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
     cases hk : self1.agreed.ecn <;> rw [hk] at he <;>
@@ -1827,7 +1827,7 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
       exact ((TcpLayerSackEcn.handle_ece_rfc iR iM eR eM self1 self2 h2).1 hg1).symm
     · exact ok_inj h2
   subst hs2eq
-  obtain ⟨e1ecn, e1cong, e1una, e1max, _, e1st, e1has, e1last⟩ := hself1
+  obtain ⟨e1ecn, e1cong, e1una, e1max, _, e1st, e1has, e1last, e1iss⟩ := hself1
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hnoadv : ((self1.send.una < c.send.una) && (c.send.una <= self1.send.max)) = false := by
     rw [e1una]; simp
@@ -1846,17 +1846,20 @@ theorem same_ack_no_eceCut_not_fast_cong_eq {B E : Type}
         (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans e1st
       have hdv := hd
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-      have htxt : seg.text = 0#usize := hdv.1.1.2
+      have htxt : seg.text = 0#usize := hdv.1.1.1.2
       have hfl : c.send.una.val < c.send.max.val := by
-        have := hdv.2; rw [e1max, e1una] at this; exact this
+        have := hdv.1.2; rw [e1max, e1una] at this; exact this
       obtain ⟨hw_moved, hw_same⟩ := TcpLayerTopDataGeneralGoReactCong.duplicate_quiet hmss1 h3
       by_cases hw : self1.has_rx_ack_window = true ∧ self1.last_rx_ack_window = seg.window
       · have hng : ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard self1.congestion self1.send.una := by
           intro hg
           apply hquiet
-          refine ⟨htxt, hfl, e1has.symm.trans hw.1, e1last.symm.trans hw.2, ?_⟩
-          unfold TcpLayerTopCloseArriveCcSpec.DupFirstGuard at hg
-          rw [e1cong, e1una] at hg; exact hg
+          refine ⟨htxt, hfl, e1has.symm.trans hw.1, e1last.symm.trans hw.2, ?_, ?_⟩
+          · unfold TcpLayerTopCloseArriveCcSpec.DupFirstGuard at hg
+            rw [e1cong, e1una] at hg; exact hg
+          · have issued := hdv.2
+            rw [e1iss, e1una] at issued
+            exact issued
         obtain ⟨hq, -, -⟩ := hw_same hw.1 hw.2 hng
         have hcw : self3.congestion.cwnd = c.congestion.cwnd := by
           rw [hq.2.2.2 (by rw [e1cong]; exact hnf), e1cong]
@@ -2112,7 +2115,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   · have hnil : quietReaction c c' c.now.val (decide (eceCut c sg)) = [] :=
       same_ack_no_eceCut_not_fast_quietReaction_nil (x := x) (bufLaw laws) (runsLaw laws)
         c.now.val env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe hedge' hseg
-        hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak hncut hquietc hrecKept
+        hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak hncut (fun h => hquietc ⟨h.1, h.2.1, h.2.2.1⟩) hrecKept
         hfast
     refine ⟨fun q optUrg => ?_, fun hne => (hne hnil).elim⟩
     show ReactionStep _ _ _ _ _ _ (quietReaction c c' c.now.val (decide (eceCut c sg)))
@@ -2446,7 +2449,7 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
     same_ack_ecn_sync_quiet_no_eceCut (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl hestL1
-      hrb.ecn_off_quiet hquietc hncut
+      hrb.ecn_off_quiet (fun h => hquietc ⟨h.1, h.2.1, h.2.2.1⟩) hncut
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
@@ -3805,7 +3808,7 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
     same_ack_ecn_sync_third_cut (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
       hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked rfl rfl rfl t_est
-      hrb.ecn_off_quiet hclock hthird
+      hrb.ecn_off_quiet hclock ⟨hthird.1, hthird.2.1, hthird.2.2, oldSynAcked⟩
   have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env
       hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo
