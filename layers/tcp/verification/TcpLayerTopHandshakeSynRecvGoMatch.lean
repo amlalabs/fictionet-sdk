@@ -248,9 +248,11 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     SynRecvGoKeep c c' sg := by
-  obtain ⟨ack, hsend, hst', h3, hgen', hiss', hmax', huna', hadv, hle⟩ :=
+  obtain ⟨ack, hsend, hstFin, h3Fin, hgen', hiss', hmax', huna', hadv, hle⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -435,7 +437,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -454,7 +456,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨-, hsend, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨ack, pos, hlift, hpos, hadv, hin2, hin1, h2iss, h2una, h2max, h2mw, h2w, h2wl1, h2wl2, -, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -975,9 +977,11 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
@@ -1122,9 +1126,11 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hst : c.state = .SynReceived := state
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -1239,9 +1245,11 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
     hnoKept hbytes hgo hrun
-  obtain ⟨-, hsend, hst', h3, -, -, -, -, -, -⟩ :=
+  obtain ⟨-, hsend, hstFin, h3Fin, -, -, -, -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨ack, -, -, -, hadv, hin2, -, -, h2una, -, -, -, -, -, -, h2recv, h2len, h2bytes, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have hack_eq : c'.send.una = ack := by rw [hsend]; exact h2una
@@ -1366,9 +1374,11 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
   apply TcpLayerTopDataGeneralGoAdvRow.ts_sync_react (l := l') (nm := nm') hes
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, h2recv, -, -, h2now, h2agr, h2rec, h2las,
     h2tsat, h2tsb⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -1700,9 +1710,11 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
   have wf0 := wf
@@ -1822,9 +1834,11 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
@@ -2044,9 +2058,11 @@ theorem synRecv_go_cold_urgent {M Rw Ow : Type}
          else c.send_cold.urgent_active) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, hsend, hst', h3, -⟩ :=
+  obtain ⟨-, hsend, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨ack, -, hlift, -, -, -, -, -, h2una, -, -, -, -, -, -, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -2242,9 +2258,11 @@ theorem synRecv_go_fin_owes {M Rw Ow : Type}
     c'.owes = true := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨_, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -2317,9 +2335,11 @@ theorem synRecv_go_outside_owes {M Rw Ow : Type}
     c'.ack_owed = true ∧ c'.owes = true := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨_, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
@@ -2379,9 +2399,11 @@ theorem synRecv_go_send_len {M Rw Ow : Type}
     c'.send_buffer.len.val = c.send_buffer.len.val := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, hsend, hst', h3, -, -, -, -, -, -⟩ :=
+  obtain ⟨-, hsend, hstFin, h3Fin, -, -, -, -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨ack, -, -, -, -, -, -, -, h2una, -, -, -, -, -, -, h2recv, h2len, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have hack_eq : c'.send.una = ack := by rw [hsend]; exact h2una
@@ -2982,7 +3004,7 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -, -, o_lh, -⟩ :=
     w_four hft
   have hsnd0 := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := []) state wf hm hui
-    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     hxseg hact (fun _ h => absurd h List.not_mem_nil)
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hntw : c'.state ≠ .TimeWait := by
@@ -3066,9 +3088,11 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
     hnoKept hbytes hgo hrun
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
   have wf0 := wf
@@ -3151,7 +3175,7 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have hnil : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => absurd h List.not_mem_nil
   have hsnd0 := synRecv_go_snd_sync (l' := l') (nm' := nm) (m := m) (es := []) state wf hm hui
-    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+    hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     hxseg hact hnil
   have hest1 := synRecv_go_established k hph hui hsynx hnil hsnd0
   obtain ⟨-, hrcv', -, -⟩ := synRecv_go_recv_fields (l' := l') (nm' := nm) (m := m) (es := [])
@@ -3542,7 +3566,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     hnoKept hbytes hgo hrun
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have hsnd := synRecv_go_snd_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hui hshift hlo hwnd hruns
-    hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
+    hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
   have hest1 := synRecv_go_established k hph hui hsynx hes hsnd
   have logf := synRecv_go_log_fields k hm hst hph hui hfin0 hrfin hnoKept hact
     (hverd.imp (fun h => hacc.trans h) (fun h => hacc.trans h.1)) hsynx

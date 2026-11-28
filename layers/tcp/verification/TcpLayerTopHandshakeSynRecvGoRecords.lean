@@ -143,9 +143,11 @@ theorem synRecv_go_path_mss
     rw [sameNext]
     exact hpm
   -- The receive tail keeps the cold send state.
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
     rw [← hst']; exact h3
@@ -434,9 +436,11 @@ theorem synRecv_go_recv_fin
     c'.recv.fin = false := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  obtain ⟨-, -, hst', h3, -⟩ :=
+  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hst' := hstFin hfin
+  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0

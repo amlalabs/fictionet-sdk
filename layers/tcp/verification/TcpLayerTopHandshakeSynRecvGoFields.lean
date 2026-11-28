@@ -31,7 +31,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralProcEvs
-open TcpLayerTopDataProcText (ArriveTextOpenPost)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
 open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
@@ -40,8 +39,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoFields
 
-/-- **The send side of the processed SYN-RECEIVED row** (see the module
-comment). -/
+/-- The receive tail preserves the ACK stage send record and row generation,
+including when the segment carries a FIN. -/
 theorem synRecv_go_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
@@ -49,7 +48,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    -- the receive premises of `open_tail_shape`
+    -- the receive premises of the open tail
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
@@ -62,7 +61,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -73,8 +72,9 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     ∃ ack : U64,
-      c'.send = c2.send ∧ c'.state = c2.state ∧
-      (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∧
+      c'.send = c2.send ∧ (seg.header.flags.fin = false → c'.state = c2.state) ∧
+      (seg.header.flags.fin = false →
+        c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∧
       c'.generation = c.generation ∧
       c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧ c'.send.una = ack ∧
       c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val := by
@@ -137,6 +137,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
   have afterAck := core
+  have hcms2 : ColdMaskSound c2 := by rw [sameNext]; exact core.1
   obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, hrecv2, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hgen2, -⟩ := core
   -- `c2` is `next'`: its state.
@@ -169,11 +170,12 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, -, -, -, -, -,
+    frame, h6state, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
-      (by rw [hacc]; exact hgo) hrun h2 k2.2.2.2.1
+      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
+      (by rw [hacc]; exact hgo) hrun h2 k2.2.2.2.1 (fun _ => hcms2)
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
@@ -181,13 +183,15 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have post' := post
-  dsimp only [ArriveTextOpenPost] at post'
-  obtain ⟨shape6, -⟩ := post'
-  have k' : c'.state = c2.state ∧ c'.send = c2.send ∧ c'.generation = c2.generation := by
-    rw [hc', shape6, hc5s]; exact ⟨rfl, rfl, rfl⟩
-  refine ⟨ack, k'.2.1, k'.1, by rw [k'.1]; exact h2, k'.2.2.trans k2.2.2.2.2,
-    by rw [k'.2.1]; exact k2.1, by rw [k'.2.1]; exact k2.2.2.1, by rw [k'.2.1]; exact k2.2.1,
+  have k' : c'.send = c2.send ∧ c'.generation = c2.generation := by
+    unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
+    rw [hc', frame, hc5s]; exact ⟨rfl, rfl⟩
+  have hstate (hfin : seg.header.flags.fin = false) : c'.state = c2.state := by
+    have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
+    exact afterOwes.trans ((h6state hfin).trans h5state)
+  refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
+    k'.2.trans k2.2.2.2.2,
+    by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
     advancing, hin2⟩
 
 #print axioms synRecv_go_send
