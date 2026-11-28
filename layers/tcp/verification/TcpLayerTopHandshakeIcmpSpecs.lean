@@ -894,7 +894,9 @@ private theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok resu
   · rw [ite_eq_right branch]
     exact (TcpLayerScoreboard.ok_inj run).symm
 
-/-- The pre-data path reduction also caps the initial congestion window. -/
+/-- The pre-data path reduction also caps the initial congestion window: in
+SYN-RECEIVED and at SND.UNA = ISS (no data sent before our SYN is acknowledged,
+`icmp.rs` `path_mtu`, RFC 5681 section 3.1). -/
 def PathMtuWindow {B E : Type} (row : conn.Conn B E) (mss cwnd : U64) : Prop :=
   ((row.state = .SynReceived ∨ row.send.una = row.send.iss) ∧ mss < row.congestion.mss →
     (row.congestion.cwnd.val ≤ row.congestion.mss.val →
@@ -915,11 +917,11 @@ theorem PathMtuWindow.cwnd_le {B E : Type} {row : conn.Conn B E} {mss cwnd : U64
   · exact Nat.le_of_eq (congrArg UScalar.val (w.2 lowering))
 
 /-- RFC 5681 section 3.1 across the pre-data path reduction of a SYN-RECEIVED
-row: the window stays within the initial window of the new SMSS, and at one
+row, or of a row at SND.UNA = ISS: the window stays within the initial window of the new SMSS, and at one
 SMSS when it was (`lowered_before_data`). -/
 theorem PathMtuWindow.synRecv_cap {B E : Type} {row : conn.Conn B E} {mss cwnd : U64}
     (w : PathMtuWindow row mss cwnd) (hle : mss.val ≤ row.congestion.mss.val)
-    (hsr : row.state = .SynReceived)
+    (hsr : row.state = .SynReceived ∨ row.send.una = row.send.iss)
     (hiw : row.congestion.cwnd.val ≤ initialWindow row.congestion.mss.val) :
     cwnd.val ≤ initialWindow mss.val ∧
       (row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ mss.val) := by

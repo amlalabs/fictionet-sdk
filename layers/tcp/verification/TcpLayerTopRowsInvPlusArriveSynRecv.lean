@@ -347,6 +347,9 @@ theorem rowReads_synRecv_nonProc
       rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl hle
       syn_recv_lost := synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
         (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+        (by rw [hours])
+      fw1_syn_cong := fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
         (by rw [hours]) }
 
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
@@ -704,6 +707,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       id
       (fun o => rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
       (fun h => synRecvLost_of_log h rfl rfl rfl rfl rfl rfl hours2
+        (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
+      (fun h => fw1SynCong_of_kept h rfl rfl rfl rfl rfl rfl rfl hours2
         (by rw [hproto2]; simp [rxs, List.filterMap_append, Event.rx?]))
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2

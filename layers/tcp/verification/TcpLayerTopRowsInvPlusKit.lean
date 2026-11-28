@@ -329,6 +329,9 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
       (fun old => TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
         (by rw [congestion]) (by rw [send]) (by rw [send]) (by rw [send])
         (by unfold ourSyns; rw [htx]) hrx)
+      (fun old => TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
+        sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
+        (by unfold ourSyns; rw [htx]) hrx)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)

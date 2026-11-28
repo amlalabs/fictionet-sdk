@@ -3148,6 +3148,10 @@ private theorem crossing_row_reads_unsent {B E : Type}
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
         exact conn.State.noConfusion)
+      fw1_syn_cong := TcpLayerTopRowReads.fw1SynCong_of_not_fw1 (by
+        change after.incarnation.state ≠ conn.State.FinWait1
+        rw [st]
+        exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := fun _ _ => ?_
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong

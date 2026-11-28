@@ -1675,7 +1675,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
            omega
          | None | Fast =>
            rw [hrec] at hnxt
-           exact h2 (Or.inr ⟨hnxt, hsa⟩) },
+           exact h2 (Or.inr ⟨hnxt, hsa⟩)
+         fw1_syn_cong := h.2.1.fw1_syn_cong },
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
 
