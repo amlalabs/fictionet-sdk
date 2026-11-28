@@ -1285,7 +1285,7 @@ private theorem waiting_rowMatchesInc
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
       fun _ => by rw [hwb_def]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
-      (fun _ h0 => by cases h0), ?_, by
+      ?_, by
         rw [hwb_def]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
@@ -1842,7 +1842,7 @@ private theorem deferred_backoff_step_plus
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
         reset := m15, congestion := m16, cc := m17, agreed := m18, send_cold := hmarkedSc,
         recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
-        sacked := m24, karn := m25, resend := m26, ecn := by rw [m27, m2], probes_unanswered := m28,
+        sacked := m24, karn := m25, resend := m26, ecn := by simp only [m27, m2], probes_unanswered := m28,
         last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
         challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
         nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
@@ -2164,20 +2164,20 @@ private theorem deferred_backoff_step_plus
       · rw [show marked.incarnation.idle = marked.idle from rfl, honM] at hoffM; cases hoffM
       · have hissBacked : HasFourTuple marked.state → marked.send.iss.val ≤ marked.send.una.val := by
           intro _; rw [hsendMark]; exact hiss
+        let backed : conn.Conn Bf Rn := { marked with
+          incarnation.ecn.reduced_until := if marked.send.max = marked.send.iss then
+            marked.ecn.reduced_until else marked.send.max
+          incarnation.timers.retransmit := deadline
+          incarnation.rtt := rtt' }
         obtain ⟨ka', ut', idleT', wakeT', harm', hka', hut', hidle', _⟩ :=
           TcpLayerTopTimersTickRow.arm_idle_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' }
-            hissBacked
+            backed hissBacked
         have heq := ok_inj (harm.symm.trans harm')
-        have hkaSame : keepAliveDeadline row1 =
-            keepAliveDeadline
-              { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' } := by
+        have hkaSame : keepAliveDeadline row1 = keepAliveDeadline backed := by
           rw [hrow1Eq, heq]; rfl
-        have hutSame : userTimeoutDeadline row1 =
-            userTimeoutDeadline
-              { marked with incarnation.timers.retransmit := deadline, incarnation.rtt := rtt' } := by
+        have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
           rw [hrow1Eq, heq]; rfl
         exact waiting_idle_bounds hft huna hkaMs hutMs hkaOff1
           hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
@@ -2248,6 +2248,7 @@ private theorem deferred_backoff_step_plus
         rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
     refine {
       row_now_le := by rw [hwf.now]
+      row_ecn_hold_clock := fun _ _ hh _ => by rw [hwf.ecn] at hh; cases hh
       reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
       advice_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
       cold_mask_sound := hcold1
