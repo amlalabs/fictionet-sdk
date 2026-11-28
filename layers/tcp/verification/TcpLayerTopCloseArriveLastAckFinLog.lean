@@ -704,6 +704,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
   · unfold KeepAliveOk; rw [forall_snoc]; refine ⟨hKeepAlive, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · exact hCongRec.snoc_nonSend (nwr_ne_sent he) hcong_new
+      (fun _ _ h => by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h)
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
     have hlti : i < tr.length := by omega

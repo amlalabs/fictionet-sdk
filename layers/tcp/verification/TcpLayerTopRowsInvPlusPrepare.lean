@@ -11026,16 +11026,12 @@ theorem phaseFourTimersPlus_of_plus_inputs
 
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, `OfferRowGap`, & `MeetsRfc`) -/
 
-/-- Build `IdleRestartReceiptPlus` directly from `TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual`
-via `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
-theorem idleRestartReceiptPlus_of_residual
-    (idleResidual : TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual mem laws config key) :
-    IdleRestartReceiptPlus mem laws config key := by
+/-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
+theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key := by
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut
     hclk hplan hpos hrun
-    (fun inc hlast => (idleResidual hRel hR hPlus hslot hplan hpos hrun hlast).2)
 
 /-- Build the `heldFuture` arm of `TickDeferredReceiptPlus` directly from `NoUnansweredOneSmssEce`
 via `TcpLayerTopTimersTickHeldFuture.tick_deferred_heldFuture_with_records` (`es = []`). -/
@@ -11144,7 +11140,7 @@ end PrepareStepPlusAndPhase4TimersPlus
 #print axioms phase_four_timers_plus
 #print axioms prepareStepPlus_of_plus_inputs
 #print axioms phaseFourTimersPlus_of_plus_inputs
-#print axioms idleRestartReceiptPlus_of_residual
+#print axioms idleRestartReceiptPlus
 #print axioms heldFuturePlus_of_noUnansweredEce
 #print axioms offerRowPlusResidual_of_gap
 

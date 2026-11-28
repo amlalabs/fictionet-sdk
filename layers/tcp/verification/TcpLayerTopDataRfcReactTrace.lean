@@ -401,6 +401,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 15. CongestionRecordsOk
   · exact hCongRec.snoc_nonSend (nwr_ne_sent he) hcong_new
+      (fun _ _ h => by rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h)
   -- 16. CaPerRttOk
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)

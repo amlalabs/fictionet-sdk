@@ -4629,9 +4629,10 @@ aggressive than the RFC (RFC 5681 §3), only enlarges the growth. A stack
 that keeps cwnd in whole segments and catches up later is never above
 these bounds. A congestion avoidance stage ends at a congestion event
 (§4.6: "CUBIC updates _W_max_ and reduces _cwnd_ and _ssthresh_"; §4.8 for
-a timeout), so a record that lowers cwnd (a restart after idle, RFC 5681
-§4.1, included), and a retransmission timeout with data outstanding, start
-both bounds again from zero. -/
+a timeout), so a record that lowers cwnd, and a retransmission timeout with
+data outstanding, start both bounds again from zero. A restart after idle
+(RFC 5681 §4.1, `.idleRestart`) is no congestion event and leaves both
+bounds. -/
 def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
   (prefixes tr).foldl (fun b pe => match pe.2 with
     | .received x _ =>
@@ -4645,7 +4646,7 @@ def cubicCaBounds (a : Agreed) (tr : List (Entry Message)) : Nat × Nat :=
           (max (max b.1 pc.cwnd + (pc.smss + 1) / 2) west, west)
         else b
       | none => b
-    | .congestion _ c | .idleRestart _ c =>
+    | .congestion _ c =>
       match congestionNow pe.1 with
       | some pc => if c.cwnd < pc.cwnd then (0, 0) else b
       | none => (0, 0)
