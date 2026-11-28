@@ -2195,6 +2195,26 @@ theorem deferredOriginInv_unblocked {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hi.idle_probe_sync h4 huna hdef o ho }
   · exact ⟨s, rfl, hrel, hinv⟩
 
+/-- Unblocking transports the carried rows and deferred origin with the same host log witness. -/
+theorem deferredOriginInv_unblocked_plus
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key) s l h) :
+    ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
+      WithDeferredOriginInv mem laws config key (TcpTopInvPlus mem laws config key) s' l h := by
+  obtain ⟨cs, reads, rows, nb, due, origins⟩ := H.2
+  obtain ⟨s', native, rel', witness'⟩ :=
+    TcpLayerTopRowsInvPlusHost.unblocked_step_plus_at H.1.toRel
+      (cs := cs) ⟨reads, rows, nb, due⟩
+  obtain ⟨sOrigin, hOrigin, _, origins'⟩ := deferredOriginInv_unblocked H.1.toRel origins
+  have heq : sOrigin = s' := ok_inj (hOrigin.symm.trans native)
+  subst sOrigin
+  obtain ⟨reads', rows', nb', due'⟩ := witness'
+  exact ⟨s', native, ⟨rel'.kept, rel'.clock_inv, rel'.host_queue,
+    ⟨cs, reads', rows', nb', due'⟩, rel'.no_wire_close, rel'.open_first⟩,
+    ⟨cs, reads', rows', nb', due', origins'⟩⟩
+
 /-- Transport `DeferredOriginInv` across two host states sharing `cs` and slot fields. -/
 theorem deferredOriginInv_of_same_host {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -4546,13 +4566,7 @@ theorem meetsRfc_pair_deferredOriginInv
     exact ⟨o, s', hprep, ⟨H', ⟨cs', hR', hRows', hNb', hDue', hkeep cs cs' hR hR' hinv⟩⟩,
       hAt, hOT⟩
   · intro s l h H
-    obtain ⟨cs, hR, _, _, _, hinv⟩ := H.2
-    obtain ⟨s', hu, _, hinv'⟩ := deferredOriginInv_unblocked H.1.toRel hinv
-    obtain ⟨s'₁, hu1, H'⟩ := TcpLayerTopRowsInvPlusPrepare.unblocked_step_plus H.1
-    obtain rfl := ok_inj (hu1.symm.trans hu)
-    obtain ⟨csP', hRP', hRowsP', hNbP', hDueP'⟩ := H'.witness
-    have hcs_eq := HostReads.deterministic hRP' hR
-    exact ⟨s'₁, hu, ⟨H', ⟨cs, hR, hcs_eq ▸ hRowsP', hcs_eq ▸ hNbP', hcs_eq ▸ hDueP', hinv'⟩⟩⟩
+    exact deferredOriginInv_unblocked_plus H
 
 end ResidualDischargesAndMeetsRfcPairing
 
@@ -4560,6 +4574,7 @@ end PureDeferredOriginInv
 
 #print axioms deferredOriginInv_new
 #print axioms deferredOriginInv_unblocked
+#print axioms deferredOriginInv_unblocked_plus
 #print axioms deferredOriginInv_of_same_host
 #print axioms deferredOriginInv_of_slot_step
 #print axioms deferredOriginRowInv_pull_report
