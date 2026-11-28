@@ -1,3 +1,4 @@
+import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopRowsInvPlusSteps
@@ -2990,6 +2991,25 @@ private theorem deferred_row_arm_step_plus
                 (fun hf => by rw [hshape] at hf; exact hf)
                 (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                 rfl hent (fun _ _ h0 => nomatch h0))
+              (fun old =>
+                have issUna : row.send.iss.val ≤ row.send.una.val :=
+                  (hold.slot_wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
+                TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
+                  (rto := row.incarnation.rtt.rto.val) old.syn_prefix_sync
+                  ⟨hlive, hnotLis, hnotTw⟩ hst_arm (by rw [hshape]) huna hfh_arm
+                  (by rw [hshape]) (by rw [hshape]; exact hdl_val)
+                  hnoFlight hnoDef rfl hent
+                  (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hrm hft issUna
+                    huna htrace)
+                  (fun hsyn => TcpLayerTopTimersTickDeferredReceipt.zeroWindowRegime_iff_window_zero
+                    hrm hft hnotTw issUna huna hsyn))
+              (fun _ => by
+                intro _ _ hs
+                rw [hshape] at hs ⊢
+                dsimp only at hs ⊢
+                apply UScalar.eq_of_val_eq
+                rw [hdl_val, hs]
+                omega)
           · refine
               { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same reads0.ka_off_probes
                   hst_arm (by rw [hshape]) (by rw [hshape])
@@ -3822,6 +3842,11 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun hf => hpres.state ▸ hf)
         (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
         hagreed hlog (fun _ _ => nofun))
+      (fun old => old.append_quiet hpres.state hpres.send hpres.timer_retx
+        hstep.ecn_th hkept.first_handoff hstep.retrans_probe hagreed hlog
+        (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e))
+      (fun old => old.of_same (fun hf => hpres.state ▸ hf) (by rw [hpres.send]) (by rw [hpres.send])
+        hkept.first_handoff hpres.retrans_una hpres.timer_retx)
   · refine
       { ka_off_probes := fun hft hka => by
           rcases hkept.ka_off_probes hka with hka0 | h0
@@ -6718,6 +6743,13 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   have hproto : inc.proto = [] := by
     change proj (entries inc.log) = []; rw [hent]; rfl
   have hrts_st : row_ts.state = .SynSent := hr'_st
+  have hret' : row'.timers.retransmit = seq.FAR := by
+    obtain ⟨row0, hfields, _⟩ :=
+      TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff href
+    have hrun := hfields.1
+    have hret0 : row0.timers.retransmit = seq.FAR := by tauto
+    obtain ⟨_, h2⟩ := Prod.mk.inj (ok_inj (hrun.symm.trans hoa))
+    rw [← h2]; exact hret0
   have hrec : TcpLayerTopRowRecovery.RowRecovery row_ts inc :=
     { newreno_sync := fun _ hlt => by
         change row'.send.iss.val < row'.send.max.val at hlt
@@ -6742,7 +6774,15 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         simp [RttProofs.tcp, emptyEst, RttSpec.Precision.ContainsEstimate]
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_none (by
         unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl)
-      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn }
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn
+      deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hr'_fh
+        (Or.inl hret')
+        (fun pre hpre => by
+          rw [hent] at hpre
+          rcases TcpLayerTopRowRecovery.prefix_snoc_cases (tr := []) hpre with hp | rfl
+          · rw [List.prefix_nil.mp hp]; rfl
+          · rfl)
+      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed hret' }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hr'_prb

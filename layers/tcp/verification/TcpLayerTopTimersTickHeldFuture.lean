@@ -372,7 +372,9 @@ theorem rowRecords_of_held_future
       (ack = ready.ack_owed ∧ ackAt = ready.timers.ack))
     (hrow1 : row1 = { ready with
       incarnation.ack_owed := ack,
-      incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } }) :
+      incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } })
+    (hdef : row.retrans.first_handoff = .Deferred)
+    (hret : row.timers.retransmit ≠ seq.FAR) :
     RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
       ReopenKept row row1 := by
   let release : Entry Msg := .ecnHoldReleased now.val
@@ -494,6 +496,21 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have horigin0 (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
+      TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc :=
+    { unheld_deferred := fun _ _ _ _ _ _ => by rw [hretrans]; exact hdef
+      flight_no_handoff := fun hfl => by
+        rw [hsend] at hfl; rw [hretrans]; exact old.flight_no_handoff hfl
+      non_live_no_handoff := fun hnl => by
+        rw [hstate] at hnl; rw [hretrans]; exact old.non_live_no_handoff hnl
+      syn_prefix_sync := old.syn_prefix_sync
+      idle_probe_sync := fun h4 huna hd o ho => by
+        rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
+        exact Or.inl (old.probe h4 huna hd hret o ho) }
+  have horigin (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
+      TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc' :=
+    (horigin0 old).append_quiet rfl rfl rfl rfl rfl rfl rfl logEq
+      (fun e mem => by obtain rfl := List.mem_singleton.mp mem; exact quiet)
   have hackm : row.ack_owed = true → row1.ack_owed = true := by
     intro owed
     rw [hrow1]
@@ -540,6 +557,9 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
+      horigin
+      (fun u => fun f hcase hs =>
+        u.of_armed (hstate ▸ f) (Or.inr hdef) hret (by rw [hretrans]) f hcase hs)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate
         (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
         hackm (by rw [hsend]))
@@ -935,7 +955,11 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [hrow1, hr2eq]
           exact m9)
         hrowClock)
-      (fun old => (rowRecords_of_held_future old hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1).1)
+      (fun old => (rowRecords_of_held_future old hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1
+        held.2 (fun hfar => by
+          have hlt := held.1.2.2.2.1.2
+          rw [hfar] at hlt
+          exact Nat.lt_irrefl _ hlt)).1)
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 

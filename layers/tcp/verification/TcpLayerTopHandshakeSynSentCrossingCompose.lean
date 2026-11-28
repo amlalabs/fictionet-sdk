@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynSentCrossingProcRow
 import TcpLayerTopRowsInvPlusAccept
 import TcpLayerTopRowReadsAwaited
 import TcpLayerTopHandshakeSynRecvCrossingRowArm
+import TcpLayerTopRowDeferredOriginRx
 import TcpProtoSpec.Progress
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
@@ -1506,7 +1507,8 @@ theorem selected_crossing_recovery {B E : Type}
       (core.option.Option.is_some seg.stamps) = ok shiftValue)
     (positive : shiftValue ≠ 0#u64) (shiftBound : shift.val ≤ 14)
     (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
-      seg bytes shift = ok (.None, after)) :
+      seg bytes shift = ok (.None, after))
+    (retransmitKept : after.timers.retransmit = row.timers.retransmit) :
     TcpLayerTopRowRecovery.RowRecovery after (crossingInc inc a x more) := by
   let result := crossingInc inc a x more
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -1574,6 +1576,30 @@ theorem selected_crossing_recovery {B E : Type}
     change after.incarnation.karn = row.incarnation.karn
     rw [marker, active off]
   obtain ⟨estimate, lastSend, origin, rto⟩ := timers
+  have hfh : after.retrans.first_handoff = .None := by
+    rw [retrans]
+    exact (old.deferred_origin four).flight_no_handoff (by rw [unaIss]; exact sent)
+  have deferred : TcpLayerTopRowRecovery.DeferredOriginRowInv after result := by
+    refine
+      { unheld_deferred := fun _ _ _ h4 _ _ => by
+          rw [una, maximum, unaIss] at h4
+          exact absurd (congrArg UScalar.val h4) (Nat.ne_of_lt sent)
+        flight_no_handoff := fun _ => hfh
+        non_live_no_handoff := fun _ => hfh
+        syn_prefix_sync := ?_
+        idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
+    show ∀ pre, pre <+: entries (crossingInc inc a x more).log → ∀ o,
+      deferredRtoOrigin a pre = some o → o.syn = !(sndState a (proj pre)).synAcked
+    rw [crossingInc_entries]
+    refine TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received a _ x more ?_
+    intro pre hpre o ho
+    have hnp' : NoProc (proj pre) :=
+      TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefix noProc
+        (by obtain ⟨r, hr⟩ := hpre; exact ⟨r, hr⟩)
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc inc.agreed a hnp']
+      at ho
+    rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
+    exact (old.deferred_origin four).syn_prefix_sync pre hpre o ho
   refine
     { newreno_sync := ?_
       limited_sync := ?_
@@ -1588,7 +1614,10 @@ theorem selected_crossing_recovery {B E : Type}
       karn_before := crossing_karn_before old.karn_before state noProc oldOff keepMarker una maximum
       rto_est_sync := estimate
       last_send_sync := lastSend
-      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum }
+      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum
+      deferred_origin := fun _ => deferred
+      una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [una])
+        (by rw [maximum]) (by rw [retrans]) (by rw [retrans]) retransmitKept }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same
