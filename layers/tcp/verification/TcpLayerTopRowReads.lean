@@ -42,7 +42,12 @@ that `RowMatchesInc` does not carry:
 * outside TIME-WAIT, once the peer's FIN is taken a running delayed-ACK timer
   has its ACK owed (`fin_ack_owed`): `arrive_fin` owes the ACK, the timer is
   armed only for text (`text_taken_delayed`), and every write that clears the
-  ACK owed also stops the timer.
+  ACK owed also stops the timer;
+* a SYN-RECEIVED row has sent at most its SYN,ACK (`synrecv_max`: SND.MAX <=
+  ISS + 1): it enters SYN-RECEIVED with SND.MAX = ISS (`accept_syn`, the
+  TIME-WAIT reopen) or with SYN-SENT's SND.MAX (the crossing SYN), and while it
+  stays there `Conn::sent` raises SND.MAX only to the SYN,ACK's end ISS + 1
+  (a FIN sent moves it to FIN-WAIT-1 in the same step).
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -157,6 +162,12 @@ def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
 
+/-- A SYN-RECEIVED row has sent at most its SYN,ACK: SND.MAX <= ISS + 1 (RFC 9293
+section 3.10.7.4: in SYN-RECEIVED only the SYN,ACK occupies sequence space; data and
+a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
+def SynRecvMaxLe {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.send.max.val ≤ row.send.iss.val + 1
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -184,6 +195,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   reopened_settled : ReopenedSettled row
   fin_ack_owed : FinAckOwed row
   awaited_fresh : AwaitedFresh row inc
+  synrecv_max : SynRecvMaxLe row
 
 section
 variable {Bf Rn : Type}
@@ -211,6 +223,30 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   reopened_settled st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   fin_ack_owed four := absurd four h
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+
+/-! ## `synrecv_max` -/
+
+theorem synRecvMaxLe_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    SynRecvMaxLe row := fun st => absurd st h
+
+theorem synRecvMaxLe_of_le {row : conn.Conn Bf Rn}
+    (h : row.send.max.val ≤ row.send.iss.val + 1) : SynRecvMaxLe row := fun _ => h
+
+/-- A step that keeps the state and ISS and does not raise SND.MAX keeps `synrecv_max`. -/
+theorem synRecvMaxLe_of_mono {row row' : conn.Conn Bf Rn} (old : SynRecvMaxLe row)
+    (state : row'.state = row.state) (iss : row'.send.iss = row.send.iss)
+    (smax : row'.send.max.val ≤ row.send.max.val) : SynRecvMaxLe row' := by
+  intro st
+  have h := old (state ▸ st)
+  rw [iss]
+  omega
+
+/-- A step that keeps the state, ISS and SND.MAX keeps `synrecv_max`. -/
+theorem synRecvMaxLe_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvMaxLe row)
+    (state : row'.state = row.state) (iss : row'.send.iss = row.send.iss)
+    (smax : row'.send.max = row.send.max) : SynRecvMaxLe row' :=
+  synRecvMaxLe_of_mono old state iss (by rw [smax])
 
 /-! ## `fin_ack_owed` -/
 
@@ -780,7 +816,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
     (reopened : ReopenedSettled row → ReopenedSettled row')
     (finAck : FinAckOwed row → FinAckOwed row')
-    (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc') :
+    (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
+    (synMax : SynRecvMaxLe row → SynRecvMaxLe row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -800,6 +837,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   reopened_settled := reopened old.reopened_settled
   fin_ack_owed := finAck old.fin_ack_owed
   awaited_fresh := awaitedFresh old.awaited_fresh
+  synrecv_max := synMax old.synrecv_max
 
 end
 
@@ -830,3 +868,7 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.finAckOwed_of_not_fin
 #print axioms TcpLayerTopRowReads.finAckOwed_of_mono
 #print axioms TcpLayerTopRowReads.finAckOwed_of_same
+#print axioms TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
+#print axioms TcpLayerTopRowReads.synRecvMaxLe_of_le
+#print axioms TcpLayerTopRowReads.synRecvMaxLe_of_mono
+#print axioms TcpLayerTopRowReads.synRecvMaxLe_of_same
