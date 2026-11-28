@@ -6027,11 +6027,7 @@ private theorem no_owed_rst_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
   | cons r rest =>
     rw [hq] at ho
     dsimp only at ho
-    have hmem : Reply.rst o ∈ rest := by
-      split at ho
-      · exact (List.mem_filter.mp ho).1
-      · exact ho
-    exact h0 o (by rw [hq]; exact List.mem_cons_of_mem r hmem)
+    exact h0 o (by rw [hq]; exact List.mem_cons_of_mem r (List.mem_filter.mp ho).1)
 
 /-- Irreducible residual `RowMatchesInc` fields for a single `Layer.emit` step (every other
 field of the 62-field `RowMatchesInc` structure is discharged unconditionally inside
