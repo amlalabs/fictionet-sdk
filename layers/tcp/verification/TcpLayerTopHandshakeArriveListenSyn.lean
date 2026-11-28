@@ -903,6 +903,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
+    (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hdisc_false : TcpProtoSpec.discardsSyn arr.arrival = false)
     (hloc_grp_false : (netSwap (netOf net)).localGroup = false)
     (hrst : seg.header.flags.rst = false)
@@ -957,7 +958,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       h2_op, -, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
       h2_ece, h2_cwr, h2_th, h2_red, h2_karn, h2_urg, h2_las, h2_smss, h2_stamps, -,
       -, -, -, -, h2_pa, h2_hraw, h2_unack, -, h2_rto, h2_sst, h2_tsb, h2_tsba, h2_urga,
-      h2_rurg, h2_scaling, h2_r1, h2_rmss, h2_ecn_flags, -, -⟩ :=
+      h2_rurg, h2_scaling, h2_r1, h2_rmss, h2_ecn_flags, -, -, h2_sack⟩ :=
     accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
@@ -1249,6 +1250,21 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       agreed_scaling_sync := fun _ _ => by
         rw [hproto', peerSyns_single, h2_scaling, hws_iff]
         simp
+      agreed_sack_sync := fun _ _ _ => by
+        have hrx_seg : rx.seg = seg := harr_arr.1
+        have hps : peerSyn inc'.proto = some rx := by
+          rw [hproto']
+          have hsyn_rx : rx.seg.isSyn = true := by
+            rw [hrx_seg]; exact hsyn
+          simp [peerSyn, rxs, Event.rx?, List.find?_cons, hsyn_rx, rx]
+        have hos : ourSyns inc'.proto = [] := by
+          rw [hproto']; rfl
+        rw [hps, hos]
+        refine ⟨?_, fun _ hne => absurd rfl hne⟩
+        rw [h2_sack]
+        show _ ↔ rx.seg.hasSackPermitted = true
+        rw [hrx_seg, ← hsp_oc]
+        cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
       live_sync := fun _ =>
         ⟨by
           rw [hlog', hreop_f']
@@ -2418,6 +2434,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
     (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
+    (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
     (hsegIn_opts : segIn.ip.ipOptions = [])
@@ -2634,7 +2651,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
-        pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc
+        pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff
     dsimp only at matched
     rw [pairEq] at matched
@@ -3021,6 +3038,7 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
+    (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
     (hsegIn_bytes : segIn.bytes = tcpOcts bytes.val)
     (hsegIn_loc : segIn.ip.localAddress = tcpToAddr dstA)
     (hsegIn_opts : segIn.ip.ipOptions = [])
@@ -3044,7 +3062,7 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (arrive_transport_listen_syn_with_records now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row hRel hnet_of hdec hign hfind hslot hlis hrst hack hsyn hrec_raw
-    hseg_hdr hmss_oc hws_oc hts_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch
+    hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch
     hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss htake_arr
     (cs := cs) ⟨reads, rows, notBefore, due⟩).arriveObl
 
@@ -3422,6 +3440,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       syn_recv_crossing_offer := ?_
       syn_recv_listen_carried := ?_
       agreed_scaling_sync := ?_
+      agreed_sack_sync := ?_
       live_sync := ?_
       state_sync := ?_
       fin_called_iff := ?_
@@ -4187,7 +4206,8 @@ theorem arrive_transport_listen_syn_decoded_with_records
   exact arrive_transport_listen_syn_with_records now proto dg src dst net bytes syns ce input decoded seg at_ row
     rel network decode admitSyn find selected listen
     (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag receivedWire header
-    mssChoice scaleChoice timestampChoice inputBytes inputLocal ipOptions sourceMatch returnRoute
+    mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
+    returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
     (fun r s' => finish s s' now r (broadcast.trans unicast)) pre
 

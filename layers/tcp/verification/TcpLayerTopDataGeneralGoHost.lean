@@ -2798,6 +2798,7 @@ private theorem fld_exhaust (f : Fld)
     (h16 : f ≠ .not_awaiting_rst) (h17 : f ≠ .not_pending_abort) (h18 : f ≠ .no_abort_call)
     (h19 : f ≠ .sent_le_now) (h20 : f ≠ .rcv_sync) (h21 : f ≠ .recv_buf_bytes)
     (h22 : f ≠ .recv_early_bytes) (h23 : f ≠ .listening_eq) (h24 : f ≠ .agreed_scaling_sync)
+    (h24s : f ≠ .agreed_sack_sync)
     (h25 : f ≠ .fin_called_iff) (h26 : f ≠ .fin_sent_iff) (h27 : f ≠ .phase_eq)
     (h28 : f ≠ .live_sync) (h29 : f ≠ .early_above_next) (h30 : f ≠ .state_sync)
     (h31 : f ≠ .rx_ack_window_sync) (h32 : f ≠ .rx_urgent_sync) (h33 : f ≠ .rx_urgent_floor)
@@ -2907,7 +2908,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
   have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [hx, env.snd_una]; exact hak)
-  obtain ⟨-, hpeer_syns, hcrossing, hours, hfin_seq, -⟩ :=
+  obtain ⟨hpeer1, hpeer_syns, hcrossing, hours, hfin_seq, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
   obtain ⟨-, -, -, -, -, -, -, -, -, hlistening, hclose_call, habort_call⟩ :=
     TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed tcpEndpointConfig
@@ -3114,6 +3115,17 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     intro _ _
     rw [t_agr, hproto, hpeer_syns]
     exact hmatch0.agreed_scaling_sync hft (by rw [hest]; intro h; cases h)
+  by_cases hgs : f = .agreed_sack_sync
+  · subst f
+    change HasFourTuple c'.state → c'.state ≠ .SynSent → c'.state ≠ .TimeWait →
+      (c'.agreed.sack = conn.Sack.On ↔
+        (TcpProtoSpec.peerSyn inc'.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
+      (c'.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc'.proto ≠ [] →
+        (TcpProtoSpec.ourSyns inc'.proto).any (·.hasSackPermitted) = true)
+    intro _ _ _
+    rw [t_agr, hproto, hpeer1, hours]
+    exact hmatch0.agreed_sack_sync hft (by rw [hest]; intro h; cases h)
+      (by rw [hest]; intro h; cases h)
   by_cases hfc : f = .fin_called_iff
   · subst f
     change HasFourTuple c'.state →
@@ -3361,7 +3373,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_st] at state
     cases state
   exact (fld_exhaust f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f
-    hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
+    hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
     hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco).elim

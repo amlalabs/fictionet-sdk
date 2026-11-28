@@ -7052,6 +7052,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               by rwa [List.getElem?_append_left before]⟩
                           let provedFields : List TcpLayerTopFrame.Fld :=
                             [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
+                              .agreed_sack_sync,
                               .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
                               .ack_allowance_sync, .karn_sync, .cong_sync, .ecn_sync, .retrans_sync]
                           have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
@@ -7059,7 +7060,8 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
                             simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
-                            rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                            rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+                              rfl
                             · exact agreement
                             · intro state
                               have four := hft
@@ -7072,6 +7074,13 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                             · simp only [TcpLayerTopFrame.Fld.holds]
                               rw [rowShape, nextSyns.2.1]
                               exact matchedPath.agreed_scaling_sync
+                            · simp only [TcpLayerTopFrame.Fld.holds]
+                              have nextPeer : peerSyn next.proto = peerSyn incPath.proto := by
+                                change peerSyn (incAfterReductionTail reported current).proto = _
+                                rw [reductionTailProto]
+                                exact TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)
+                              rw [rowShape, nextPeer, nextSyns.1]
+                              exact matchedPath.agreed_sack_sync
                             · simp only [TcpLayerTopFrame.Fld.holds]
                               rw [rowShape]
                               exact matchedPath.receive_mss_ok

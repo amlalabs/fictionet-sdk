@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The fields of `RowMatchesInc`, one by one (`TcpLayerTopFrameFields`)
 
-`RowMatchesInc lwB lwE l nm row inc` is a structure of 63 fields. A step that
+`RowMatchesInc lwB lwE l nm row inc` is a structure of 64 fields. A step that
 changes a row or appends to its record's log re-proves the structure; most of
 its fields read nothing the step changed. The frame (`TcpLayerTopFrame`) lets a
 step prove only the fields it touches. For that it needs the fields as data:
@@ -47,6 +47,7 @@ inductive Fld where
   | syn_recv_not_resumed
   | syn_recv_listen_carried
   | agreed_scaling_sync
+  | agreed_sack_sync
   | live_sync
   | state_sync
   | fin_called_iff
@@ -144,7 +145,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
-      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535
+      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
+      s.hasSackPermitted = true
   | .syn_recv_passive => row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
@@ -178,6 +180,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .agreed_scaling_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
+  | .agreed_sack_sync => HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
+    (row.agreed.sack = conn.Sack.On ↔
+      (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
+    (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc.proto ≠ [] →
+      (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true)
   | .live_sync => HasFourTuple row.state →
     connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
@@ -542,7 +549,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.in_names, h.not_ended, h.not_awaiting_rst, h.not_pending_abort, h.no_abort_call,
       h.no_owed_rst, h.no_pending_obl, h.sent_le_now, h.pair_eq, h.phase_eq, h.listening_eq,
       h.listen_sync, h.syn_sent_syns, h.syn_recv_passive, h.syn_recv_reopened,
-      h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.live_sync,
+      h.syn_recv_not_resumed, h.syn_recv_listen_carried, h.agreed_scaling_sync, h.agreed_sack_sync, h.live_sync,
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
@@ -560,7 +567,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.no_abort_call, h Fld.no_owed_rst, h Fld.no_pending_obl, h Fld.sent_le_now,
       h Fld.pair_eq, h Fld.phase_eq, h Fld.listening_eq, h Fld.listen_sync, h Fld.syn_sent_syns,
       h Fld.syn_recv_passive, h Fld.syn_recv_reopened, h Fld.syn_recv_not_resumed,
-      h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.live_sync,
+      h Fld.syn_recv_listen_carried, h Fld.agreed_scaling_sync, h Fld.agreed_sack_sync,
+      h Fld.live_sync,
       h Fld.state_sync, h Fld.fin_called_iff, h Fld.fin_in_closing, h Fld.fin_sent_iff,
       h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,

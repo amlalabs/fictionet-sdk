@@ -1453,7 +1453,8 @@ structure RowMatchesInc {Bf Rn : Type}
       (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
-      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535
+      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
+      s.hasSackPermitted = true
   syn_recv_passive  : row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
@@ -1487,6 +1488,14 @@ structure RowMatchesInc {Bf Rn : Type}
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true)
+  /-- Outside TIME-WAIT, SACK is on exactly when the peer's SYN permitted it
+  (RFC 2018 section 2), and once this end has sent a SYN, one of its SYNs
+  permitted it. -/
+  agreed_sack_sync  : HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
+    (row.agreed.sack = conn.Sack.On ↔
+      (TcpProtoSpec.peerSyn inc.proto).any (fun r => r.seg.hasSackPermitted) = true) ∧
+    (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns inc.proto ≠ [] →
+      (TcpProtoSpec.ourSyns inc.proto).any (·.hasSackPermitted) = true)
   live_sync         : HasFourTuple row.state →
     connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true ∧
     (row.state = .SynSent → listens inc.log = false)
@@ -1914,6 +1923,60 @@ theorem crossingOffers_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [settled] at st
   rw [ours, peers, agreed]
   exact old four e c st
+
+/-- `agreed_sack_sync` for a row with the same state and SACK agreement against
+a log with the same peer SYN and the same SYNs of ours. -/
+theorem agreedSackSync_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {p p' : List TcpProtoSpec.Event}
+    (old : HasFourTuple row.state → row.state ≠ .SynSent → row.state ≠ .TimeWait →
+      (row.agreed.sack = conn.Sack.On ↔
+        (TcpProtoSpec.peerSyn p).any (fun r => r.seg.hasSackPermitted) = true) ∧
+      (row.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns p ≠ [] →
+        (TcpProtoSpec.ourSyns p).any (·.hasSackPermitted) = true))
+    (state : row'.state = row.state) (sack : row'.agreed.sack = row.agreed.sack)
+    (peer : TcpProtoSpec.peerSyn p' = TcpProtoSpec.peerSyn p)
+    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p) :
+    HasFourTuple row'.state → row'.state ≠ .SynSent → row'.state ≠ .TimeWait →
+      (row'.agreed.sack = conn.Sack.On ↔
+        (TcpProtoSpec.peerSyn p').any (fun r => r.seg.hasSackPermitted) = true) ∧
+      (row'.agreed.sack = conn.Sack.On → TcpProtoSpec.ourSyns p' ≠ [] →
+        (TcpProtoSpec.ourSyns p').any (·.hasSackPermitted) = true) := by
+  intro four ns ntw
+  rw [state] at four ns ntw
+  rw [sack, peer, ours]
+  exact old four ns ntw
+
+/-- A received segment that is not a processed SYN keeps the peer's SYN. -/
+theorem peerSyn_snoc_rx_keep (p : List TcpProtoSpec.Event) (x : TcpProtoSpec.Rx)
+    (h : x.seg.isSyn = false ∨ x.d.action ≠ .process) :
+    TcpProtoSpec.peerSyn (p ++ [.received x]) = TcpProtoSpec.peerSyn p := by
+  have hx : (x.seg.isSyn && x.d.action == .process) = false := by
+    rcases h with h | h
+    · rw [h, Bool.false_and]
+    · rw [beq_false_of_ne h, Bool.and_false]
+  unfold TcpProtoSpec.peerSyn TcpProtoSpec.rxs
+  rw [List.filterMap_append, List.find?_append]
+  simp [TcpProtoSpec.Event.rx?, List.find?_cons, hx]
+
+/-- An event that is not a received segment keeps the peer's SYN. -/
+theorem peerSyn_snoc_nonRx_keep (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event)
+    (h : ∀ x, e ≠ .received x) : TcpProtoSpec.peerSyn (p ++ [e]) = TcpProtoSpec.peerSyn p := by
+  cases e with
+  | received x => exact absurd rfl (h x)
+  | _ => unfold TcpProtoSpec.peerSyn; simp [TcpProtoSpec.rxs, List.filterMap_append, TcpProtoSpec.Event.rx?]
+
+/-- An event that is not a sent segment keeps our SYNs. -/
+theorem ourSyns_snoc_nonSent_keep (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event)
+    (h : ∀ tx, e ≠ .sent tx) : TcpProtoSpec.ourSyns (p ++ [e]) = TcpProtoSpec.ourSyns p := by
+  cases e with
+  | sent tx => exact absurd rfl (h tx)
+  | _ => simp [TcpProtoSpec.ourSyns, TcpProtoSpec.txs, List.filterMap_append, TcpProtoSpec.Event.tx?]
+
+/-- A sent segment without SYN keeps our SYNs. -/
+theorem ourSyns_snoc_sent_keep (p : List TcpProtoSpec.Event) (tx : TcpProtoSpec.Tx)
+    (h : tx.seg.isSyn = false) :
+    TcpProtoSpec.ourSyns (p ++ [.sent tx]) = TcpProtoSpec.ourSyns p := by
+  simp [TcpProtoSpec.ourSyns, TcpProtoSpec.txs, List.filterMap_append, TcpProtoSpec.Event.tx?, h]
 
 /-- `syn_recv_crossing_offer` for a row with the same state, crossing marker and
 pinned Timestamps offer against a log with the same SYNs of ours. -/
