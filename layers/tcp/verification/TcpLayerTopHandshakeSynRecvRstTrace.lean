@@ -118,12 +118,13 @@ or ABORT reset is pending, and `SND` is as after the arrival. -/
 theorem connRst_after (net : Network) (a : Agreed) (p : List Event) (x : Rx) (t : Nat)
     (stamp : Option UInt32) (held : UInt32 → Bool) (o : List Reply) (h0 : owedReplies a p = o)
     (hno : ∀ q, Reply.rst q ∉ o) (hact : x.d.action = .replyRst)
-    (hack : x.seg.header.flags.ack = true) (hne : ended p = false) :
-    let p' := (p ++ [Event.received x]) ++ [Event.sent (replyRstTx net x.seg t stamp held)]
+    (hack : x.seg.header.flags.ack = true) (hne : ended p = false) (tsval : UInt32 := 0) :
+    let p' := (p ++ [Event.received x]) ++
+      [Event.sent (replyRstTx net x.seg t stamp held (tsval := tsval))]
     owedReplies a p' = o ∧ ended p' = false ∧ awaitingRstClose p' = false ∧
     pendingAbort a p' = false ∧
     sndState a p' = sndState a (p ++ [Event.received x]) := by
-  rw [← rstTx_of_ack net x.seg t stamp held hack]
-  exact connRst_after_rstTx net a p x t stamp held o h0 hno hact hne
+  rw [← rstTx_of_ack net x.seg t stamp held hack tsval]
+  exact connRst_after_rstTx net a p x t stamp held o h0 hno hact hne tsval
 
 end TcpLayerTopHandshakeSynRecvRstTrace

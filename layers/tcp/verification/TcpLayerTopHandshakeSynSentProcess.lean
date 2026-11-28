@@ -402,6 +402,15 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
     12 < row.send_cold.path_mss.val
 
+/-- `SynSentStampsOff` from the SYN-SENT row facts: the row's `SynSentFacts` against its
+record's last log carry `agreed.stamps = Off`. -/
+theorem synSentStampsOff_of_facts (facts : SynSentFactsOk) : SynSentStampsOff := by
+  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row rel reads rows slot state sent
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
+  exact (facts rel reads rows slot state sent list matched).1.stamps_off
+
 /-! ## The split -/
 
 /-- The leaves' `controls` premise from the one decoded segment: every
@@ -495,6 +504,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
           (pathRoom rel selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
+          (synSentStampsOff_of_facts facts)
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
         Nat.le_antisymm rel.clock_inv.owed_len_le (Nat.le_of_not_gt room)
       exact arrive_synSent_zeroMss_full rel prepare addresses network datagram decode unicast syns
@@ -641,7 +651,8 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
         process_after_tick prepareAfter pathRoom crossingOk facts react text proto dg src dst net
           bytes decoded sy slot current related clock addresses network datagram decode unicast
           syns admitted find selected state sent quiet process
-      processTakenEmptyQueue := takenEmpty }
+      processTakenEmptyQueue := takenEmpty
+      stampsOff := synSentStampsOff_of_facts facts }
   have due := arrive_synSent_due rel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast

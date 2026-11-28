@@ -807,7 +807,7 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
       exact rowMatchesInc_row_step hrm [] unch fun f hf => by simp at hf
     · exact ⟨hrec.1.newreno_sync, hrec.1.limited_sync, hrec.1.retrans_origin_sync,
         hrec.1.rto_sync, hrec.1.handoff_sync, hrec.1.syn_resent_timeout,
-        hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync⟩
+        hrec.1.karn_before, hrec.1.rto_est_sync, hrec.1.last_send_sync, hrec.1.karn_after⟩
     · exact
         { ka_off_probes := hrec.2.1.ka_off_probes
           tw_probes_zero := hrec.2.1.tw_probes_zero
@@ -1092,7 +1092,8 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
         syn_resent_timeout := hrec.syn_resent_timeout
         karn_before := hrec.karn_before
         rto_est_sync := hrec.rto_est_sync
-        last_send_sync := hrec.last_send_sync }
+        last_send_sync := hrec.last_send_sync
+        karn_after := hrec.karn_after }
   · exact
       { ka_off_probes := hreads.ka_off_probes
         tw_probes_zero := hreads.tw_probes_zero

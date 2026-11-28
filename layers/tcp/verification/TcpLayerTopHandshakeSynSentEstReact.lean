@@ -58,7 +58,8 @@ theorem synSentFacts_of_records {Bf Rn : Type}
       early_far := fresh.early_far
       recovery := recovery
       contains := recovery.rto_est_sync four
-      bytes_zero := fresh.bytes_zero }
+      bytes_zero := fresh.bytes_zero
+      stamps_off := fresh.stamps_off }
 
 /-- The same, for a live SYN-SENT row of a `RowsInvPlus` host, against its
 record's last log. -/
