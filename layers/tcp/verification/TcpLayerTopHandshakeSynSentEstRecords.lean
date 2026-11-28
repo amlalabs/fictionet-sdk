@@ -220,7 +220,7 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   unfold ecnMayMark
   rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
     TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
-  simp [h1, h2, hxe]
+  simp [h1, h2, hxe, Segment.isNonEcnSetup]
 
 /-! ## The row records -/
 
@@ -422,7 +422,9 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         reopened_settled := fun st => absurd st notSR,
         fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_not_fin hfinR,
         awaited_fresh := fun st => absurd st notSR,
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR }
+        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR,
+        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR,
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR }
     · intro _ hka
       have hka' : c.keep_alive_ms = seq.FAR := by
         have hset : after.settings = c.settings := h.settings
