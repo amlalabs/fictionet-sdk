@@ -930,8 +930,8 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       have adopted := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync
         hsnd1 hft' r_tw afterAcked k.una_le
       unfold zeroWindowRegime
-      simpa only [hsa1, decide_eq_true acked, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq] using adopted
+      rw [hsa1, decide_eq_true acked, Bool.true_and, Bool.eq_iff_iff, decide_eq_true_eq]
+      exact adopted
     · simp only [zeroWindowRegime, hsa1, decide_eq_false acked, Bool.false_and]
   have hack_x : x.seg.header.flags.ack = true := by
     show x.arrival.segment.header.flags.ack = true; rw [hxa]; exact hack
@@ -2140,11 +2140,11 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
           TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
           c.send.iss.val < c.send.una.val
-      · obtain ⟨atUna, empty, noFin, flight, guard, _⟩ := hthird
+      · obtain ⟨atUna, empty, noFin, flight, guard, hiu_t⟩ := hthird
         obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv ⟨atUna, empty, noFin, flight, guard⟩
         rw [w_rtt_stay ack hlift hadv, hes]
         exact close_go_karn_sync_third lwB lwE reduced env hst hrfin hseg hrst hsyn hack
-          hverd hgo hrun hlift hadv hthird
+          hverd hgo hrun hlift hadv ⟨atUna, empty, noFin, flight, guard, hiu_t⟩
       · exact close_go_karn_sync_stay lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd
           hgo hrun hlift hadv hes2 hthird
 
