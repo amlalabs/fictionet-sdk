@@ -2,6 +2,7 @@ import TcpLayerTopCloseArriveClosingGoMatch
 import TcpLayerTopCloseArriveClosingGoTimers
 import TcpLayerTopCloseArriveClosingGoRow
 import TcpLayerTopCloseArriveFinAckRfc
+import TcpLayerTopRowReads
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -109,6 +110,18 @@ theorem close_hcover {c : conn.Conn B E} {a : Agreed} {p : List Event}
   · exact hfinAck h
 
 #print axioms close_hcover
+
+/-- **A CLOSING or LAST-ACK row with a running delayed-ACK timer owes the ACK**,
+read off the row reads (`TcpLayerTopRowReads.RowReads.fin_ack_owed`): the
+peer's FIN is taken in these states. This is `hfinAck` of `close_hcover`. -/
+theorem close_finAck_of_reads {c : conn.Conn B E} {inc : Inc Msg}
+    (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true) :
+    c.timers.ack ≠ seq.FAR → c.ack_owed = true :=
+  hreads.fin_ack_owed (by rcases hst with h | h <;> rw [h] <;> trivial)
+    (by rcases hst with h | h <;> rw [h] <;> exact nofun) hrfin
+
+#print axioms close_finAck_of_reads
 
 /-- **`ack_deadline_armed` of the processed CLOSING or LAST-ACK row for the
 arrival alone**, `close_go_ack_armed` with its `hcover` from `close_hcover`. -/
@@ -853,8 +866,8 @@ with it off it is off, `idle_deadlines_exact`); data outstanding has the row
 ready to send (`owes`, as in CLOSING and LAST-ACK our FIN is queued or sent);
 with no endpoint obligation pending (`no_pending_obl`) no report need be
 pulled. The timer clauses derive the RTO range after the ACK of our SYN.
-Named inputs: `hfinAck` (a running delayed-ACK timer of the old row has its
-ACK owed), `hshiftSyn` (Snd.Wind.Shift in force while SND.UNA = ISS),
+The old row's reads (`hreads`) give its running delayed-ACK timer an ACK owed
+(`close_finAck_of_reads`). Named inputs: `hshiftSyn` (Snd.Wind.Shift in force while SND.UNA = ISS),
 `hsndStay` (`snd_sync` when SND.UNA = ISS stays) and the fields of
 `CloseGoOpenFields`. -/
 theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -893,7 +906,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- named inputs
-    (hfinAck : c.timers.ack ≠ seq.FAR → c.ack_owed = true)
+    (hreads : TcpLayerTopRowReads.RowReads c inc)
     (hshiftSyn : c.send.una = c.send.iss →
       sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
@@ -975,7 +988,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ c inc idx rx hactive h1 h2 h3
   have harm := close_go_ack_armed_owed (x := x) (l' := l) (clock' := s'.clock.val)
     (bufLaw laws) (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
-    (fun _ h => h) hclk hold hfinAck
+    (fun _ h => h) hclk hold (close_finAck_of_reads hreads hst hrfin)
   have hp0 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
     rw [proto_procInc]; simp [proj]
   have hreact := TcpLayerTopDataGeneralGoAdvRow.ack_armed_react (row := c')
