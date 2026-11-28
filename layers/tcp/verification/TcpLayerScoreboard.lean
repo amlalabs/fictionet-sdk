@@ -1245,8 +1245,8 @@ private theorem le_highest {b : Board} {r : Nat × Nat} (hr : r ∈ b) : r.2 ≤
 private theorem lost_above {b : Board} {smss s : Nat} (h : isLost b smss s = true) :
     ∃ r ∈ b, s + 1 < r.2 := by
   unfold isLost dupThresh at h
-  simp only [Bool.or_eq_true, decide_eq_true_eq] at h
-  rcases h with h | h
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  rcases h with h | ⟨-, h⟩
   · unfold runsAbove at h
     obtain ⟨r, hr⟩ := List.exists_mem_of_length_pos
       (l := b.filter fun r => decide (max r.1 (s + 1) < r.2)) (by omega)
