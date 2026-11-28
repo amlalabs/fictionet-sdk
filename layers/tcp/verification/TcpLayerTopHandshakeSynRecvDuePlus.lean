@@ -10,7 +10,8 @@ import TcpLayerTopTimersTickRecordInputs
 import TcpLayerTopTimersTickResidual
 import TcpLayerTopTimersTickHeldFuture
 import TcpLayerTopChallengeWire
-import TcpLayerTopAssemblyDischarges
+import TcpLayerTopHandshakeSynRecvGoStep
+import TcpLayerTopHandshakeSynRecvSynCheck
 
 /-! # `SYN-RECEIVED` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynRecvDuePlus`)
 
@@ -2365,6 +2366,75 @@ def SynRecvProcArmTakenPlus : Prop :=
       (step = .Go → reply = .None)) →
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
+/-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
+(`TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process`) forbids `.process`
+for any non-RST segment with `SYN = true` in `.SynReceived`. -/
+theorem synRecvGoStepSyn_discharge : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn := by
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
+    _ _ _ _ _ _ _ hsr _ hm _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hflags hact _ _ hsyn
+  have h4t : HasFourTuple row.state := by simp [HasFourTuple, hsr]
+  have hph : phase inc.agreed inc.proto = .synReceived := by
+    rw [hm.phase_eq]
+    simp [rowPhase, hsr]
+  have htw : timeWait inc.agreed inc.proto = false := by
+    rw [(hm.state_sync h4t).1]
+    simp [hsr]
+  exact False.elim
+    ((TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process
+      (tcpLocalConfigOf config.receive_bytes key) rfl inc.agreed inc.proto
+      (TcpLayerTopDataGeneralRx.openRx { row with now := eff } eff.val segIn.bytes
+        (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival .process false [] none)
+      hph htw (hact false [] none) hsyn hflags.1) rfl)
+
+/-- `TcpLayerTopHandshakeSynRecvDue.SynRecvProcArmTaken` from `SynRecvGoStep`
+(same proof as `TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
+`TakenArriveObl` directly). -/
+theorem synRecvProcArmTaken_of_go
+    (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) :
+    TcpLayerTopHandshakeSynRecvDue.SynRecvProcArmTaken := by
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
+    F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
+    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep
+  obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _, hg⟩ := hstep
+  by_cases hgoS : step = .Go
+  · obtain rfl := hg hgoS
+    obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRows hNB hDue hslot hsr hcs_nm
+      hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd
+      hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
+    have hft : HasFourTuple row.state := by rw [hsr]; trivial
+    have harr := htake_arr _ _
+      (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen hout.not_listen)
+    obtain ⟨_, hb, _, _, _, _⟩ :=
+      TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
+        hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
+    obtain ⟨hR1, hAt, hOT⟩ :=
+      TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
+        hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
+        (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+        F.owed F.owed_start F.owed_len F.key_eq F.turn
+        (by
+          show (c'.reports.pending || s2.reports_owed) =
+            (s.reports_owed || row.reports.pending || c'.reports.pending)
+          rw [F.reports_owed]
+          cases hp : row.reports.pending with
+          | false => cases c'.reports.pending <;> cases s.reports_owed <;> rfl
+          | true =>
+            cases hro : s.reports_owed with
+            | true => cases c'.reports.pending <;> rfl
+            | false =>
+              have := hRel.host_queue.reports_owed_sound hro at_ row hslot
+              rw [hp] at this; cases this)
+        F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
+    exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  · have hn : row.now.val ≤ eff.val := by
+      rw [F.eff_eq]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
+    have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
+      (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
+    exact absurd (TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go (mem := mem)
+      { row with now := eff } hsr timedSlot sg sack sack_len w mw wl1 ack cm h2 h3 h9 h10) hgoS
+
 /-- Lift `SynRecvProcArmTaken` into `SynRecvProcArmTakenPlus`. -/
 theorem synRecvProcArmTakenPlus_of_taken (arm : SynRecvProcArmTaken) : SynRecvProcArmTakenPlus :=
   fun F H hR hRowsPlus => arm F H.toRel hR hRowsPlus.1
@@ -2373,7 +2443,7 @@ theorem synRecvProcArmTakenPlus_of_taken (arm : SynRecvProcArmTaken) : SynRecvPr
 theorem synRecvProcArmTakenPlus_of_go
     (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) :
     SynRecvProcArmTakenPlus :=
-  synRecvProcArmTakenPlus_of_taken (TcpLayerTopAssemblyDischarges.synRecvProcArmTaken_of_go go)
+  synRecvProcArmTakenPlus_of_taken (synRecvProcArmTaken_of_go go)
 
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
 discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
@@ -3715,7 +3785,7 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
       now H.toRel pos (prepareTotal now H)
   have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of synRecvGoInputs
-      TcpLayerTopAssemblyDischarges.synRecvGoStepSyn_discharge
+      synRecvGoStepSyn_discharge
   exact connected_synRecv_plus H hprep synRecvUnsentDue
     { tickInputs := tickInputs
       savedTwRecords := savedTwRecords
@@ -3749,6 +3819,8 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms synRecv_unsent_due_tick_plus
 #print axioms synRecvTickInputs_of_synRecv_residual
 #print axioms synRecvTickInputs_of_residual
+#print axioms synRecvGoStepSyn_discharge
+#print axioms synRecvProcArmTaken_of_go
 #print axioms synRecvProcArmTakenPlus_of_taken
 #print axioms synRecvProcArmTakenPlus_of_go
 #print axioms synRecv_of_outcome_taken_plus
