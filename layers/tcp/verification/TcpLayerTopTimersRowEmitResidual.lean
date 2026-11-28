@@ -5746,6 +5746,78 @@ theorem ecn_hold_clock_after_emit {Bf Rn : Type}
     apply rto_clock_near_max rtoUpper
     omega
 
+/-- The ECN data end (`TcpLayerTier1.eceDataEnd`, SND.MAX less a sent FIN) does not fall across
+`output.Conn.sent`. Without a FIN in the plan the row's FIN is kept (`SentPost.fin_eq`) and SND.MAX
+only rises. A FIN that was already sent stays one below SND.MAX. A queued FIN the plan sends sits at
+SND.NXT, past the SYN (`PlanFlagFacts.fin_queued_at_next`), and so at or past SND.MAX: above ISS
+the queued text ends there (`FinOk`, `RowsInv.send_max_le_buf`); at ISS the send buffer is empty
+(`hfin_cursor`) and SND.MAX is at most ISS + 1. -/
+theorem eceDataEnd_mono_after_emit {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row row' : conn.Conn B E} {b : output.Built} {now end1 : U64}
+    (hcur : SentCursor row b.plan row' end1)
+    (hpost : SentPost lwB row row' b now end1)
+    (hff : PlanFlagFacts row b.plan)
+    (hfinOk : TcpLayerSegmentFin.FinOk row b.plan)
+    (hiss_next : row.send.iss.val ≤ row.send.next.val)
+    (hmax_buf : row.send.max.val ≤ textStart row + row.send_buffer.len.val +
+      (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfin_cursor : b.plan.flags.val.testBit 0 = true →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val ∨
+      (b.plan.text.val = 0 ∧ row.send_buffer.len.val = 0 ∧
+        textStart row ≤ row.incarnation.send.max.val)) :
+    (TcpLayerTier1.eceDataEnd row.send).val ≤ (TcpLayerTier1.eceDataEnd row'.send).val := by
+  have hmax'v : row'.send.max.val = max end1.val row.send.max.val := hcur.max_val
+  by_cases hfin_b : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+  · have hbit0 : b.plan.flags.val.testBit 0 = true := by
+      have hne0 : (b.plan.flags &&& arrive.FIN) ≠ 0#u8 := by
+        intro h0; exact (bne_iff_ne.mp hfin_b) ((syn_fin_fin_eq _).mpr h0)
+      have hv : (b.plan.flags &&& arrive.FIN).val ≠ 0 := fun h0 => hne0 (UScalar.eq_of_val_eq h0)
+      rw [UScalar.val_and] at hv
+      have hf1 : arrive.FIN.val = 2 ^ 0 := by unfold arrive.FIN; decide
+      rw [hf1, Nat.and_two_pow] at hv
+      cases hb : b.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
+    obtain ⟨howed, _, huna_le, hend_ge, _⟩ := hfinOk hbit0
+    have hend1 : b.plan.seq.val + b.plan.text.val + 1 ≤ end1.val := by
+      rw [hcur.end_val, if_pos hfin_b]; split <;> omega
+    have hfin' : row'.send.fin =
+        conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (b.plan.seq.val + b.plan.text.val))) := by
+      change row'.incarnation.send.fin = _; rw [hpost.fin_eq, hfin_b]; rfl
+    rw [TcpLayerTier1.eceDataEnd_val_of_sent hfin']
+    cases hf0 : row.send.fin with
+    | Sent x => rw [TcpLayerTier1.eceDataEnd_val_of_sent hf0]; omega
+    | None => exact absurd hf0 howed
+    | Queued =>
+      rw [TcpLayerTier1.eceDataEnd_of_fin_queued hf0]
+      obtain ⟨hseq, hnext_ne⟩ := hff.fin_queued_at_next hbit0 hf0
+      have hseqv : b.plan.seq.val = row.send.next.val := by rw [hseq]; rfl
+      have hne : row.send.next.val ≠ row.send.iss.val := fun h => hnext_ne (UScalar.eq_of_val_eq h)
+      simp only [hf0, Nat.add_zero] at hmax_buf
+      have huna_le' : row.send.una.val ≤ b.plan.seq.val := huna_le
+      have hend_ge' : row.send.una.val + row.send_buffer.len.val ≤ b.plan.seq.val + b.plan.text.val :=
+        hend_ge
+      unfold textStart at hmax_buf hfin_cursor
+      rcases hfin_cursor hbit0 with hlt | ⟨_, hbuf0, _⟩
+      · have hlt' : row.send.iss.val < row.send.una.val := hlt
+        omega
+      · omega
+  · have hfin_f : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
+      Bool.eq_false_iff.mpr hfin_b
+    have hfin' : row'.send.fin = row.send.fin := by
+      change row'.incarnation.send.fin = _; rw [hpost.fin_eq, hfin_f]; rfl
+    cases hf0 : row.send.fin with
+    | Sent x =>
+      rw [TcpLayerTier1.eceDataEnd_val_of_sent hf0, TcpLayerTier1.eceDataEnd_val_of_sent (hfin'.trans hf0)]
+      omega
+    | None =>
+      rw [TcpLayerTier1.eceDataEnd_of_fin_none hf0, TcpLayerTier1.eceDataEnd_of_fin_none (hfin'.trans hf0)]
+      omega
+    | Queued =>
+      rw [TcpLayerTier1.eceDataEnd_of_fin_queued hf0,
+        TcpLayerTier1.eceDataEnd_of_fin_queued (hfin'.trans hf0)]
+      omega
+
 /-- **Discharge of `RowMatchesInc.ecn_sync` across `Layer.emit`**, using
 `TcpLayerTopInv.reductionWindow_send` for the reduction window. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
