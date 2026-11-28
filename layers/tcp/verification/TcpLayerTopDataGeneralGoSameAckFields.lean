@@ -235,7 +235,7 @@ theorem go_slice_ecn_tail
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
   dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, hge, hcap, -, -, -, -, -, -, -, -, -, -, hq, -⟩ := htake
+  obtain ⟨heqTake, -, -, -, hge, hcap, -, -, -, -, -, -, -, -, -, -, hq, -⟩ := htake
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
   have v6 : c6.agreed = c5.agreed ∧ c6.ecn = c5.ecn := by rw [heq]; exact ⟨rfl, rfl⟩
   -- no text: RCV.NXT stays, since no octet at RCV.NXT is in the early board
@@ -257,7 +257,7 @@ theorem go_slice_ecn_tail
   -- the text stage moves RCV.NXT forward up to the offered edge and keeps the edge
   have hwin : c.recv.next.val ≤ c6.recv.next.val ∧ c6.recv.next.val ≤ c.recv.edge.val ∧
       c6.recv.edge = c.recv.edge := by
-    have e6 : c6.recv.edge = c5.recv.edge := congrArg (fun x : conn.Conn B E => x.recv.edge) heq
+    have e6 : c6.recv.edge = c5.recv.edge := by rw [heqTake]
     rw [h5recv] at e6 hcap hge
     exact ⟨hge, hcap, e6⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
