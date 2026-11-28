@@ -423,7 +423,8 @@ theorem reopened_settings_opened_active {M Secret : Type}
     have fields := follows.2.2
     change inc.toConn.start = .reopened at reopened
     rw [reopened] at fields
-    exact fields
+    obtain ⟨x, y, m, last, _, carried⟩ := fields
+    exact ⟨x, y, m, last, carried⟩
   obtain ⟨_, y, m, _, carried⟩ := carried
   have oldNonempty : 1 ≤ (((init ++ [older]).map (·.own))).flatten.length := by
     have found : (init ++ [older, inc])[init.length]? = some older := by simp
@@ -6384,7 +6385,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             · refine ⟨nextSyns.1, nextSyns.2.1, peerSynRead, ?_,
                                 nextSyns.2.2, settledRead, establishedRead⟩
                               unfold passiveOpen
-                              rw [nextSyns.1]
+                              rw [peerSynRead]
                             · change timeWait incPath.agreed (incAfterReductionTail reported current).proto = _ ∧
                                 closing incPath.agreed (incAfterReductionTail reported current).proto = _ ∧
                                 lastAck incPath.agreed (incAfterReductionTail reported current).proto = _ ∧
