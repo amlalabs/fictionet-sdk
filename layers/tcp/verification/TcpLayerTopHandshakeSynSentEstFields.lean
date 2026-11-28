@@ -1095,7 +1095,8 @@ theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
       unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
       split <;> rfl
     show row.incarnation.agreed.sack = _
-    rw [h.agreed, keep]
+    rw [h.agreed]
+    exact (keep _ _ _).trans rfl
   rw [hsack]
   refine ⟨?_, fun _ hne => ?_⟩
   · show _ ↔ x.seg.hasSackPermitted = true
