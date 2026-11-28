@@ -225,7 +225,9 @@ theorem lastSend_same (p : RtoProfile) {q : List (Entry Message)} (h : Same a a'
   have h1 : Same a a' (proj r) := same_pe1 h hpe
   have h2 : Same a a' (proj (r ++ [e])) := same_pe h hpe
   cases e <;> simp only [streamSend_same a a' h1, rtoAfter_same a a' p h1,
-    rtoAfter_same a a' p h2]
+    rtoAfter_same a a' p h2, synRtoReinit,
+    TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
+  rfl
 
 /-! ## RFC 5681: duplicate ACKs, fast recovery and loss recovery -/
 

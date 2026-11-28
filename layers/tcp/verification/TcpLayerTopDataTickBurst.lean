@@ -4,6 +4,7 @@ import TcpLayerTopDataProcTail
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopTimersTickCloseR2Rfc
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` / `HostForm` multi-event tick-burst theorems (`TcpLayerTopDataTickBurst`)
 
@@ -48,9 +49,8 @@ private theorem peerSyns_snoc_cwndReduced (p : List Event) (t : Nat) :
         | _ => none) (withPrefix p) <;> simp
 
 private theorem crossingAckSeen_snoc_cwndReduced (p : List Event) (t : Nat) :
-    crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p := by
-  unfold crossingAckSeen
-  rw [txs_snoc_cwndReduced, rxs_snoc_cwndReduced]
+    crossingAckSeen (p ++ [.cwndReduced t]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
 theorem agreedOk_snoc_cwndReduced (v : IpVersion) (r : Nat) (p : List Event) (t : Nat) (a : Agreed)
     (h : AgreedOk v r p a) :

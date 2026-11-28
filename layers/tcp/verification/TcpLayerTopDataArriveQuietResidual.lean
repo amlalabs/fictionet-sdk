@@ -160,12 +160,13 @@ theorem retrans_timer_ge_lastSend_of_timer_eq {B E : Type}
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hu : c'.send.una = c.send.una) (hmax : c'.send.max = c.send.max)
-    (htimer : c'.timers.retransmit = c.timers.retransmit) :
+    (htimer : c'.timers.retransmit = c.timers.retransmit)
+    (hno : synRtoReinit tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) = false) :
     Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' c' inc' := by
   dsimp only [Fld.holds]
   intro _ running outstanding t0 r0 last
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
-    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial, hu] at last
+    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial hno, hu] at last
   rw [hu, hmax] at outstanding
   rw [htimer] at running ⊢
   exact hm.retrans_timer_ge_lastSend hft running outstanding t0 r0 last
@@ -2164,6 +2165,11 @@ theorem est_same_ack_quiet_no_eceCut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Na
       (procInc inc [Entry.received x m]) :=
     retrans_timer_ge_lastSend_of_timer_eq hmatch0 hft
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax (hret_no_cut hncut)
+      (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
@@ -3339,10 +3345,20 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
       (procInc inc [Entry.received x m]) := by
     by_cases hcut : eceCut c sg
     · exact TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
+        (hno := synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+          unfold established
+          rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+            decide_eq_true oldSynAcked]
+          rfl))
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer
         (same_ack_rtimer_armed_of_clock hrel hR hcs_nm hmatch0 env hnow hest oldSynAcked (hclock hcut))
     · exact retrans_timer_ge_lastSend_of_timer_eq hmatch0 hft
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax (hret_no_cut hcut)
+        (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
@@ -3548,7 +3564,7 @@ theorem adv_ecn_walk_nocut {B E : Type}
   obtain ⟨d1, _, d3⟩ := advance_una_inner_hold lwB lwE h3 e1cms
     (by rw [e1buf]; exact hsend_buf) e1runs
     (by rw [e1iss]; exact hiss_lo) (by rw [e1iss]; omega)
-    (by rw [e1iss, e1una]; exact hiu) (by rw [e1una]; exact hadv)
+    (by rw [e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [e1una]; exact hadv)
     (by rw [e1max]; exact hle) (by rw [e1max]; omega) hwf1
     (by rw [e1cfg]; exact hvalid) (by rw [e1rtt]; exact hbound)
     (by omega)
@@ -3714,9 +3730,10 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
     unfold eceBlock ecnOn
     rw [hon, ece_bit, ← hfl]
     simp [hece]
-  refine adv_ecn_sync_row hm hft hest hestL hact hsyn env.snd_una
+  refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
+    (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
-    (by rw [tagr, agr2]) (vst.trans est2) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
+    (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
     ?_ hoff ?_ ?_ ?_ ?_ (by rw [hlog]; exact hrto') ?_
   · rw [tc4, hcex, hfl, wecn]
@@ -3728,10 +3745,10 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
     exact ⟨decide_eq_false hnc, by rw [tc1, wecn], by rw [tc2, wecn]⟩
   · intro h
     rw [tc3, wecn]; exact h
-  · intro h hnf
+  · intro _ h hnf
     rw [sameTimer]
     exact (w6 h).1 hnf
-  · intro h
+  · intro _ h
     rw [tc3, wecn] at h
     have hc' := hclock' h
     rw [sameTimer]
@@ -3742,7 +3759,7 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
       have := Nat.min_le_left c'.rtt.rto.val seq.FAR.val
       omega
     · exact hne
-  · intro hece hon hng _
+  · intro _ hece hon hng _
     exact (hnc (hcut_of hece hon hng)).elim
 
 private theorem adv_open_fields_local {P : Fld → Prop}

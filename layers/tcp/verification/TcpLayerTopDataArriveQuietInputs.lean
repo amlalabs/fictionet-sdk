@@ -675,7 +675,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   obtain ⟨d1, -, -⟩ := TcpLayerTopDataGeneralGoAdvEcn.advance_una_inner_hold lwB lwE h3 f8
     (by rw [f3, e1buf]; exact hsend_buf) (by rw [f2, f1]; exact e1runs)
     (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
-    (by rw [f1, e1iss, e1una]; exact hiu) (by rw [f1, e1una]; exact hadv)
+    (by rw [f1, e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [f1, e1una]; exact hadv)
     (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
     (by rw [f6, e1cfg]; exact hvalid) (by rw [f5, e1rtt]; exact hbound)
     (by omega)
@@ -2277,6 +2277,11 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer hrtimer_armed
+      (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
@@ -2516,6 +2521,11 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer hrtimer_armed
+      (synRtoReinit_false_of_established _ (show established inc.agreed inc.proto = true by
+        unfold established
+        rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
+          decide_eq_true oldSynAcked]
+        rfl))
   have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=

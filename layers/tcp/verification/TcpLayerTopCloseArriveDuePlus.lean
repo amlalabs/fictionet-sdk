@@ -241,6 +241,12 @@ private theorem synAckHeadLog_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Ev
     show TcpLayerTopRowSynUnacked.SynAckHeadLog a (p ++ [Event.cwndReduced t])
     exact TcpLayerTopRowSynUnacked.head_snoc_quiet rfl rfl (fun _ _ => nofun) old
 
+private theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
+    (h : Reply.synAck ∈ owedReplies a (cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
+  cases cr with
+  | false => exact h
+  | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
+
 private theorem effProbeAny_cw (a : Agreed) (cr : Bool) (t : Nat) (p : List Event) :
     TcpLayerTopRowReads.effProbeAny a (cwOpt cr t p) = TcpLayerTopRowReads.effProbeAny a p := by
   cases cr with
@@ -316,6 +322,8 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
   have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 :=
     fun hfa => finAckOwed_of_tick_ack hfa (by rw [hrow1]; exact f1)
       (by rw [hrow1]; exact congrArg (·.fin) f11) f16 f13 hack_s (by rw [hrow1]) (by rw [hrow1])
+  have hackm : row.ack_owed = true → row1.ack_owed = true :=
+    TcpLayerTopRowReads.tickAck_mono f13 hack_s (by rw [hrow1])
   subst hrow1
   rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   · exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -323,12 +331,16 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
       rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
+      (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
         rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+        (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
+        (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -525,7 +537,14 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           rw [hrow1, hr2]
           rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
           · rfl
-          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl) }
+          · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+      synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
+        (fun h => by rw [hagreed, hproto] at h; exact h)
+        (congrArg (·.max) hsend) (congrArg (·.iss) hsend)
+        (TcpLayerTopRowReads.tickAck_mono (by rw [hr2]; exact f13) hack_s (by rw [hrow1]))
+        (congrArg (·.una) hsend)
+      seat_reads := TcpLayerTopRowReads.seatReads_of_state
+        ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -829,7 +848,12 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw))
         shift_off := TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_same old.2.1.closing_no_text
-          hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide))) }
+          hstate huna hiss (congrArg (·.len) (keptParts .sendBuffer (by decide)))
+        synack_ack := TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
+          (fun h => by rw [hagreed, hlogEq] at h; exact synAck_mem_cw h) hsmax hiss
+          (TcpLayerTopRowReads.tickAck_mono hr2_owed hack_s (by rw [hrow1])) huna
+        seat_reads := TcpLayerTopRowReads.seatReads_of_state
+          ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
@@ -2146,7 +2170,7 @@ theorem closing_due_kept_plus
         rw [eread']; simp
       let go : CloseGoStep := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
-        go (m := m) rel1 reads1 rows1 nb1 due1 curSlot
+        go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
           hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
           hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact

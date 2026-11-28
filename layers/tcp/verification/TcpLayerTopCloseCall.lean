@@ -1,5 +1,6 @@
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
+import TcpProtoSpec.Progress
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -270,8 +271,8 @@ private theorem crossingSyns_snoc_closeRequested (p : List Event) (t : Nat) :
 
 private theorem crossingOptionsSettled_snoc_closeRequested (p : List Event) (t : Nat) :
     crossingOptionsSettled (p ++ [Event.closeRequested t]) = crossingOptionsSettled p := by
-  unfold crossingOptionsSettled crossingAckSeen
-  rw [txs_snoc_closeRequested, rxs_snoc_closeRequested, ourSyns_snoc_closeRequested,
+  unfold crossingOptionsSettled
+  rw [TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl, ourSyns_snoc_closeRequested,
     peerSyns_snoc_closeRequested]
 
 private theorem passiveOpen_snoc_closeRequested (p : List Event) (t : Nat) :
@@ -609,8 +610,8 @@ private theorem lastTextSendAt_snoc_close (tr : List (Entry Msg)) (t : Nat) :
   rw [proj_snoc_close_user, txs_snoc_closeRequested]
 
 private theorem crossingAckSeen_snoc_closeRequested (p : List Event) (t : Nat) :
-    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
-  unfold crossingAckSeen; rw [txs_snoc_closeRequested, rxs_snoc_closeRequested]
+    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
 private theorem effProbeAny_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     TcpLayerTopRowReads.effProbeAny a (p ++ [Event.closeRequested t]) =
@@ -716,13 +717,16 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (lastAck : row'.last_ack_sent = row.last_ack_sent)
     (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
     (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
-    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) :
+    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
+    (isnEq : row'.isn = row.isn) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -825,6 +829,28 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     exfalso
     rw [state] at st
     rcases sync with h | h | h <;> rw [h] at st <;> simp [TcpLayerTopCloseSpec.finQueuedState] at st
+  · intro st hu hm
+    rw [agreed, hproto] at hm
+    have hm0 := TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.closeRequested t) rfl hm
+    rw [una, iss] at hu
+    rw [smax, iss, ackOwed]
+    rcases sync with h | h | h
+    · exact old.synack_ack (Or.inl h) hu hm0
+    · exact absurd hu (estUna h)
+    · exfalso
+      rw [state, h] at st
+      rcases st with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+  · intro st hmax
+    rw [ecn, retrans, isnEq]
+    rw [smax, iss] at hmax
+    rcases sync with h | h | h
+    · exact old.seat_reads (Or.inr h) hmax
+    · exfalso
+      rw [state, h] at st
+      rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+    · exfalso
+      rw [state, h] at st
+      rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -858,7 +884,9 @@ private theorem rowRecords_snoc_close
     (lastAck : row'.last_ack_sent = row.last_ack_sent)
     (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
     (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
-    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) :
+    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
+    (isnEq : row'.isn = row.isn) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -867,7 +895,7 @@ private theorem rowRecords_snoc_close
       (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
-      lastAck offer tsBytes tsBytesAt
+      lastAck offer tsBytes tsBytesAt estUna isnEq
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -2265,7 +2293,11 @@ private theorem call_close_sync
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) rfl hinc1_ent
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_ack) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; rfl) (by rw [hr1_eq']) (by rw [hr1_eq']))
+        (by rw [hr1_eq']) (by rw [hr1_eq']; rfl) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (fun hest hui => by
+          rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
+            e | e | e | e <;> rw [hest] at e <;> cases e)
+        (by rw [hr1_eq']))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

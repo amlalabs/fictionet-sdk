@@ -1844,17 +1844,46 @@ def rtoAtReaction (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) (k :
         (for the current value of RTO).
 -/
 
+/-- The re-initialisation of RFC 6298 §5, rule (5.7), happens at the received entry `e` after
+`pre`: a short SYN timeout was recorded (`shortSyn`) and `e` completes the
+handshake, which is `rtoStep`'s last clause ("the RTO MUST be re-initialized
+to 3 seconds when data transmission begins (i.e., after the three-way
+handshake completes)"). Only a received segment completes the handshake in a
+log of entered segments (`ShapeOk`), and a received entry leaves `shortSyn` as
+it was before `rtoStep`'s last clause. -/
+def synRtoReinit (p : RtoProfile) (a : Agreed) (pre : List (Entry Message)) (e : Entry Message) : Bool :=
+  (rtoAfter p a pre).shortSyn && established a (proj (pre ++ [e])) && !established a (proj pre)
+
+theorem synRtoReinit_false_of_established {p : RtoProfile} {a : Agreed} {pre : List (Entry Message)}
+    (e : Entry Message) (h : established a (proj pre) = true) : synRtoReinit p a pre e = false := by
+  simp [synRtoReinit, h]
+
+theorem synRtoReinit_false_of_unestablished {p : RtoProfile} {a : Agreed} {pre : List (Entry Message)}
+    {e : Entry Message} (h : established a (proj (pre ++ [e])) = false) :
+    synRtoReinit p a pre e = false := by
+  simp [synRtoReinit, h]
+
+theorem synRtoReinit_false_of_shortSyn {p : RtoProfile} {a : Agreed} {pre : List (Entry Message)}
+    (e : Entry Message) (h : (rtoAfter p a pre).shortSyn = false) : synRtoReinit p a pre e = false := by
+  simp [synRtoReinit, h]
+
 /-- The time of the last transmission of position `y` and the effective RTO
 governing its retransmission: initialized to the RTO in force at transmission,
 and updated whenever a subsequent `.rtt` measurement updates RTO (RFC 6298
 §§5, 5.3: accounts for both RTO collapse and RTO growth without conflating
-§5.5's post-expiry backoff). -/
+§5.5's post-expiry backoff), and when §5.7 re-initializes the RTO at the
+received segment that completes the handshake (`synRtoReinit`). The time of
+the transmission is kept in both updates. -/
 def lastSend (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option (Nat × Rat) :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
     | .sent x _ =>
       if streamSend a (proj pe.1) x.seg && occupies x.seg y then some (x.t, (rtoAfter p a pe.1).rto) else acc
     | .rtt _ _ =>
       acc.map fun (t0, _) => (t0, (rtoAfter p a (pe.1 ++ [pe.2])).rto)
+    | .received _ _ =>
+      if synRtoReinit p a pe.1 pe.2 then
+        acc.map fun (t0, _) => (t0, (rtoAfter p a (pe.1 ++ [pe.2])).rto)
+      else acc
     | _ => acc) none
 
 /- RFC 6298 §5, verbatim:

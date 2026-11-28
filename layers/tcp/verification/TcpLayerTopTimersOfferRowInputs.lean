@@ -2,15 +2,11 @@ import TcpLayerTopTimersOfferRow
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowsInvPlus
 
-/-! # Phase 4 (`TcpLayerTopTimersOfferRowInputs`): `DueOfferReceipt` and `OfferRowInputs` bridges
+/-! # Phase 4 (`TcpLayerTopTimersOfferRowInputs`): `OfferRowInputs` obligations
 
-Bridges `TcpTopRel` / `RowsInv` / `NotBeforeInv` / `DueInv` (and `TickRecordInputs` +
-`TickDeferredReceipt`) into `TcpLayerTopTimersOfferRow`:
+Proves `TcpLayerTopTimersOfferRow.OfferRowInputs` obligations from `TcpTopRel` /
+`RowsInv` / `NotBeforeInv` / `DueInv`:
 
-1. **`dueOffer_of_tick_inputs`**: unconditionally closes
-   `TcpLayerTopTimersOfferRow.DueOfferReceipt` via
-   `TcpLayerTopTimersTickRtoOk.offer_due_records`.
-2. **Provable `OfferRowInputs` obligations**:
    * `offerRow_rto_of_not_owes`: closes `OfferRowInputs.rto` when `row.owes = false`
      and `HasFourTuple row.state` via `DueInv.unacked_rto_armed` +
      `TcpLayerTopTimersTickRow.earliestOutstanding_of_row`.
@@ -18,10 +14,8 @@ Bridges `TcpTopRel` / `RowsInv` / `NotBeforeInv` / `DueInv` (and `TickRecordInpu
      proves `ackedStreamOffset inc.agreed inc.proto = 0` whenever `HasFourTuple`
      and `row.send.max = row.send.iss`, deriving `row.send_cold.urgent_active = true`
      from `0 < off`.
-3. **Minimal `OfferRowResidual`**: isolates ONLY the invariant gaps not carried by
-   `DueInv` / `RowsInv`, and composes into `offerRowInputs_of_residual`,
-   `offer_row_records_of_inputs`, and `prepare_records_of_offers_of_inputs`
-   (using `TcpLayerTopTimersProgressWrap.prepare_records_of_offers_at_prior`).
+   * `send_buf_len_le_u64_sub_limit`: the send buffer bound of `OfferRowInputs.seatClean`
+     from `RingWf`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -31,10 +25,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersChosen (effNow effNow_val)
 open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
-open TcpLayerTopTimersOfferRow (DueOfferReceipt OfferRowInputs DeniedNoAckClean
-  IdleRestartReceipt offer_row_records_at_prior)
-open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt offer_due_records)
-open TcpLayerTopTimersProgressWrap (prepare_records_of_offers_at_prior)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -45,27 +35,6 @@ section Bridges
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- Unconditionally discharge `DueOfferReceipt` from `TickRecordInputs` and
-`TickDeferredReceipt` via `TcpLayerTopTimersTickRtoOk.offer_due_records`. -/
-theorem dueOffer_of_tick_inputs
-    (tickInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (effNow s now))
-    (tickDeferred : TickDeferredReceipt laws config key) :
-    DueOfferReceipt mem laws config key := by
-  intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
-  obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
-    offer_due_records now rel reads rows notBefore due slot mutable hDue hDef
-      (tickInputs now rel reads slot) tickDeferred
-  obtain ⟨esTick, hRel, hAtTick, _, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
-  have hClock : ticked.clock = effNow s now := by
-    simpa only using hFrame.clock
-  exact ⟨ticked, planned, planBack, esTick, cs', hCall, hSlot, hMut, hClock,
-    hRel, hReads', hRows', hNb', hDue', hAtTick, hOnTick, hAtClk, hOnClk⟩
 
 private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
     s.clock.val ≤ (effNow s now).val := by
@@ -180,27 +149,8 @@ theorem offerRow_seatClean_urgent_active_of_pos {inc : Inc Msg} {row : conn.Conn
   rw [ackedStreamOffset_eq_zero_of_ourSyns_nil inc.agreed inc.proto hNoSyns]
   exact hPos
 
-/-- Minimal row-invariant residual isolating ONLY the clauses of `OfferRowInputs`
-not already entailed by `RowsInv` + `NotBeforeInv` + `DueInv` (and `TcpTopRel`):
-1. `rto_gap`: the flight-timer bound on four-tuple rows when `row.owes = true`
-   (where `DueInv.unacked_rto_armed` weakens to `RowReadyOrDeferred`).
-2. `seat_reduced`: `row.ecn.reduced_until.val < seq.CYCLE.val` when seating a due initial ISN.
-3. `denied_syn_next`: `row.send.next ≠ row.send.iss` on `denied` outside SYN-SENT. -/
-structure OfferRowResidual {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop where
-  rto_gap : HasFourTuple row.state → row.owes = true →
-    row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-    row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
-  seat_reduced : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
-    row.send.max = row.send.iss → row.ecn.reduced_until.val < seq.CYCLE.val
-  denied_syn_next : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
-    row.send.una.val < row.send.max.val →
-    ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = .Yes) →
-    conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val →
-    row.state ≠ .SynSent →
-    row.send.next ≠ row.send.iss
-
-private theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
+/-- The send buffer leaves room for `seq.LIMIT` below `U64.max`. -/
+theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {lwB : PoolProofs.Lawful bR bM} {row : conn.Conn Bf Rn}
     (hRing : RingWf lwB row.send_buffer) :
@@ -214,115 +164,12 @@ private theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   omega
 
-/-- Assemble `OfferRowInputs row (effNow s now)` from `TcpTopRel`, `SlotSome`,
-and the minimal `OfferRowResidual`, discharging every provable obligation from
-`RowsInv`, `NotBeforeInv`, and `DueInv` (including the send-buffer urgent offset
-bound via `RingWf` from `RowsInv.slot_wf`). -/
-theorem offerRowInputs_of_residual
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (slot : SlotSome mem s i row)
-    (residual : OfferRowResidual row (effNow s now)) :
-    OfferRowInputs row (effNow s now) := by
-  obtain ⟨_, _, rows, notBefore, due⟩ := rel.witness
-  have hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
-    send_buf_len_le_u64_sub_limit (rows.slot_wf i row slot).2.1
-  refine
-    { rto := fun four hold unaLtMax => by
-        cases ho : row.owes
-        · exact offerRow_rto_of_not_owes mem now rel rows notBefore due slot
-            four ho hold unaLtMax
-        · exact residual.rto_gap four ho hold unaLtMax
-      seatClean := fun hIsn hSt hMax =>
-        ⟨residual.seat_reduced hIsn hSt hMax, fun _ => hBuf⟩
-      deniedClean := residual.denied_syn_next }
-
-/-- Single-slot `Tcp.offer` discharge driven by `TickRecordInputs`,
-`TickDeferredReceipt`, `IdleRestartReceipt`, and `OfferRowResidual` via
-`TcpLayerTopTimersOfferRow.offer_row_records_at_prior` and `dueOffer_of_tick_inputs`. -/
-theorem offer_row_records_of_inputs
-    {s current : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
-    (now asked : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (hAsked : asked = now ∨ asked = effNow s now)
-    (currRel : TcpTopRel mem laws config key current (l ++ prior) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) prior)
-    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row))
-    (tickInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      {cs0 : Nat → List (Inc Msg)} (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
-      SlotSome mem s0 j r0 →
-      TickRecordInputs laws config key cs0 j r0 (effNow s0 now0))
-    (tickDeferred : TickDeferredReceipt laws config key)
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      SlotSome mem s0 j r0 →
-      OfferRowResidual r0 (effNow s0 now0)) :
-    let r := tcpHostForm config.receive_bytes key
-    ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
-      TcpTopRel mem laws config key next ((l ++ prior) ++ events) h ∧
-      r.At (r.clock l now) events ∧
-      OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) :=
-  offer_row_records_at_prior mem now asked rel hAsked currRel priorAt read
-    (dueOffer_of_tick_inputs mem tickInputs tickDeferred)
-    idleRestart
-    (by
-      intro _ _ _ now0 _ _ rel0 slot0
-      exact offerRowInputs_of_residual mem now0 rel0 slot0 (offerResidual now0 rel0 slot0))
-
-/-- Empty-or-occupied host scan preparation (`Tcp.prepare`) powered by
-`prepare_records_of_offers_at_prior` and `offer_row_records_of_inputs`. -/
-theorem prepare_records_of_offers_of_inputs
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
-    (tickInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      {cs0 : Nat → List (Inc Msg)} (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
-      SlotSome mem s0 j r0 →
-      TickRecordInputs laws config key cs0 j r0 (effNow s0 now0))
-    (tickDeferred : TickDeferredReceipt laws config key)
-    (idleRestart : IdleRestartReceipt mem laws config key)
-    (offerResidual : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      SlotSome mem s0 j r0 →
-      OfferRowResidual r0 (effNow s0 now0)) :
-    let r := tcpHostForm config.receive_bytes key
-    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopRel mem laws config key after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  obtain ⟨_, _, rows, _, _⟩ := rel.witness
-  obtain ⟨count, counted, _⟩ := rows.count_ok
-  refine prepare_records_of_offers_at_prior mem now rel count counted ?_
-  intro _ asked current prior i hAsked currRel priorAt inside
-  obtain ⟨present, back, actual, write⟩ := laws.rows.1 current.rows i
-  cases present with
-  | none =>
-    have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
-      unfold Tcp.offer
-      rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
-    refine ⟨none, current, [], offerNone, by simpa only [List.append_nil] using currRel, ?_, ?_⟩
-    · intro _ hmem; cases hmem
-    · intro hrec; simpa only [List.append_nil] using hrec
-  | some row =>
-    exact offer_row_records_of_inputs mem now asked rel hAsked currRel priorAt actual
-      tickInputs tickDeferred idleRestart offerResidual
-
 end Bridges
 
-#print axioms dueOffer_of_tick_inputs
 #print axioms offerRow_rto_of_not_owes
+#print axioms send_buf_len_le_u64_sub_limit
 #print axioms ackedStreamOffset_eq_zero_of_ourSyns_nil
 #print axioms offerRow_seatClean_acked_zero
 #print axioms offerRow_seatClean_urgent_active_of_pos
-#print axioms offerRowInputs_of_residual
-#print axioms offer_row_records_of_inputs
-#print axioms prepare_records_of_offers_of_inputs
 
 end TcpLayerTopTimersOfferRowInputs
