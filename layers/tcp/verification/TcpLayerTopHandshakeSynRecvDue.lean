@@ -172,13 +172,18 @@ theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
       simpa [TcpLayerTopHandshakeHostLog.totalOwn] using congrArg List.length readers.2.2.2.2.2.1
     rw [total, split, TcpLayerTopHandshakeHostLog.current_end]
     rfl
+  have rtoSome : (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true := by
+    unfold earliestRtoPosition
+    change ((earliestOutstanding inc.agreed inc.proto).or _).isSome = true
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp eoSome
+    rw [hy]; rfl
   rw [readBelow]
   exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [parsed]; exact noRstSpec,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
     pairEq ▸ local_, pairEq ▸ remote,
     by rw [parsed, ← pairEq, header]; unfold endsToPair; rw [localPort],
     by rw [parsed, ← pairEq, header]; unfold endsToPair; rw [remotePort],
-    Or.inr (Or.inr (Or.inl eoSome))⟩)⟩
+    Or.inr (Or.inr (Or.inl rtoSome))⟩)⟩
 
 /-- Generalization of `TcpLayerTopCloseArriveDue.time_wait_next_listener` to any
 4-tuple connection state (including `SYN-RECEIVED`): a second `find_for` match
