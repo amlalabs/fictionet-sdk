@@ -118,7 +118,7 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
     have hge := foldl_segLen_ge _ 0 hoin
     omega
   · exact hm.syn_recv_crossing_offer hsr
-      (fun h => conn.Crossing.noConfusion (haw.symm.trans h)) hpass
+      (fun h => conn.Crossing.noConfusion (haw.symm.trans h)) hsent
 
 #print axioms awaitedLog_of_reads
 
