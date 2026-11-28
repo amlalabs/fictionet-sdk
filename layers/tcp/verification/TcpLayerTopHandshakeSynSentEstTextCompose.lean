@@ -36,7 +36,7 @@ set_option autoImplicit false
 namespace TcpLayerTopHandshakeSynSentEstTextCompose
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFactsOk SynAckReactOk)
-open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk)
+open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk synWindowOk)
 
 /-- The native `<SYN,ACK>` branch that runs the text stage (ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS), the segment meeting
@@ -160,10 +160,10 @@ theorem leaf_cases (win : Nat) (sg : arrive.Seg)
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hu, hf⟩))))
 
 /-- `SynAckTextArriveOk` from the arrival of every leaf: the two proved here
-(`textOut_arriveOk`, `finIn_arriveOk`, with their named inputs) and the four
-named ones. -/
+(`textOut_arriveOk`, `finIn_arriveOk`, their window input from `synWindowOk`)
+and the four named ones. -/
 theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
-    (synw : SynWindowOk) (procRow : SynAckTextProcRowOk)
+    (procRow : SynAckTextProcRowOk)
     (finZero : SynAckLeafArriveOk finZeroLeaf) (urgText : SynAckLeafArriveOk urgTextLeaf)
     (urgZero : SynAckLeafArriveOk urgZeroLeaf) (urgFin : SynAckLeafArriveOk urgFinLeaf) :
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk := by
@@ -212,9 +212,9 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
     have textual := (controls hb0 ha0 hn0 hd0 hdec0).2.2.2.2.2 sg segment
     rcases leaf_cases (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) sg textual
       with leaf | leaf | leaf | leaf | leaf | leaf
-    · exact textOut_arriveOk facts react synw procRow rel target state sent quiet
+    · exact textOut_arriveOk facts react synWindowOk procRow rel target state sent quiet
         (lift _ (onlySeg _ leaf))
-    · exact finIn_arriveOk facts react synw procRow rel target state sent quiet
+    · exact finIn_arriveOk facts react synWindowOk procRow rel target state sent quiet
         (lift _ (onlySeg _ leaf))
     · exact finZero rel target state sent quiet (lift _ (onlySeg _ leaf))
     · exact urgText rel target state sent quiet (lift _ (onlySeg _ leaf))

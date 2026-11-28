@@ -480,6 +480,8 @@ theorem rowMatchesInc_noRoom
   frame_rest
   case listen_sync =>
     intro h; rw [cst] at h; cases h
+  case syn_sent_syns =>
+    intro h; rw [cst] at h; cases h
   case syn_recv_listen_carried =>
     intro h; rw [cst] at h; cases h
   case syn_unacked_no_text =>
