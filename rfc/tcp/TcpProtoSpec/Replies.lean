@@ -302,11 +302,10 @@ private theorem removeAnsweredRst_split (s : Segment) (q : Reply) (rest : List R
       · exact .inr (.inr ⟨rest', rfl⟩)
 
 omit hv in
-/-- What a segment answering the head `q` does to `owedReplies`: the head is
-discharged (and if `q.isAck`, every other owed ACK as well). -/
+/-- The segment discharges the head and any later reply it also covers. -/
 theorem owed_after_head_send (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply) (rest : List Reply)
     (ho : owedReplies a (pre r k) = q :: rest) (hrep : ReplyOk a (pre r k) x.seg q) :
-    owedReplies a (pre r (k + 1)) = if q.isAck then rest.filter (fun q => !q.isAck) else rest := by
+    owedReplies a (pre r (k + 1)) = rest.filter (fun q' => !(q.coalesces x.seg q')) := by
   rw [pre_succ, owedReplies_append, ho, hx]
   clear ho hx
   dsimp only [owedStep]
@@ -325,7 +324,19 @@ theorem owed_after_head_send (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply)
         · rfl
         · contradiction
       rw [hrm]
-      rfl
+      change rest = rest.filter (fun _ => true)
+      simp
+
+omit hv in
+theorem coalesces_isAck {head : Reply} {s : Segment} {q : Reply}
+    (h : head.coalesces s q = true) : q.isAck = true := by
+  cases head with
+  | ack _ | ackData => exact h
+  | rst _ => cases h
+  | synAck =>
+    cases q with
+    | ack _ => rfl
+    | ackData | synAck | rst _ => cases h
 
 omit hv in
 /-- `q'` is the owed reply `q` as it stands later: `q` itself, or, when `q` is
@@ -436,8 +447,9 @@ include htime hrep
 theorem owed_answered_settles : ∀ (L : Nat) (n : Nat) (l : List Reply) (q : Reply) (rest : List Reply),
     l.length ≤ L → owedReplies a (pre r n) = l ++ q :: rest →
     (∃ k x q', Settles a r n q q' ∧ n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q') ∨
-    (∃ q0, Settles a r n q q0 ∧ q0.isAck = true ∧
-      ∃ k x q', n ≤ k ∧ r k = .sent x ∧ q'.isAck = true ∧ ReplyOk a (pre r k) x.seg q') := by
+    (∃ q0, Settles a r n q q0 ∧
+      ∃ k x q', n ≤ k ∧ r k = .sent x ∧ q'.coalesces x.seg q0 = true ∧
+        ReplyOk a (pre r k) x.seg q') := by
   intro L
   induction L with
   | zero =>
@@ -504,77 +516,60 @@ theorem owed_answered_settles : ∀ (L : Nat) (n : Nat) (l : List Reply) (q : Re
         -- What the rest of the run does for the tracked reply `q'`, from entry `n + d + 1` on.
         have hlift : ∀ l0 rest0, l0.length ≤ L → owedReplies a (pre r (n + d + 1)) = l0 ++ q' :: rest0 →
             (∃ k x q'', Settles a r n q q'' ∧ n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q'') ∨
-            (∃ q0, Settles a r n q q0 ∧ q0.isAck = true ∧
-              ∃ k x q'', n ≤ k ∧ r k = .sent x ∧ q''.isAck = true ∧ ReplyOk a (pre r k) x.seg q'') := by
+            (∃ q0, Settles a r n q q0 ∧
+              ∃ k x q'', n ≤ k ∧ r k = .sent x ∧ q''.coalesces x.seg q0 = true ∧
+                ReplyOk a (pre r k) x.seg q'') := by
           intro l0 rest0 hl0 ho0
           rcases ih (n + d + 1) l0 q' rest0 hl0 ho0 with
-            ⟨k', x', q'', hs', hk', hx', hr'⟩ | ⟨q0, hs0, hq0, k', x', q'', hk', hx', hq'', hr'⟩
+            ⟨k', x', q'', hs', hk', hx', hr'⟩ | ⟨q0, hs0, k', x', q'', hk', hx', hq'', hr'⟩
           · exact .inl ⟨k', x', q'', settles_trans hs (settles_mono (by omega) hs'), by omega, hx', hr'⟩
-          · exact .inr ⟨q0, settles_trans hs (settles_mono (by omega) hs0), hq0,
+          · exact .inr ⟨q0, settles_trans hs (settles_mono (by omega) hs0),
               k', x', q'', by omega, hx', hq'', hr'⟩
-        cases hh : h.isAck with
+        cases hq : h.coalesces x.seg q' with
+        | true => exact .inr ⟨q', hs, n + d, x, h, by omega, hx, hq, hhd⟩
         | false =>
-          rw [hh] at hafter
-          simp only [Bool.false_eq_true, ↓reduceIte] at hafter
-          exact hlift l'' rest' hl'' hafter
-        | true =>
-          rw [hh] at hafter
-          simp only [↓reduceIte] at hafter
-          cases hqa : q'.isAck with
-          | true => exact .inr ⟨q', hs, hqa, n + d, x, h, by omega, hx, hh, hhd⟩
-          | false =>
-            rw [List.filter_append, List.filter_cons, hqa] at hafter
-            simp only [Bool.not_false, ↓reduceIte] at hafter
-            have hlf : (l''.filter fun q => !q.isAck).length ≤ L :=
-              Nat.le_trans (List.length_filter_le _ _) hl''
-            exact hlift _ _ hlf hafter
+          rw [List.filter_append, List.filter_cons, hq] at hafter
+          simp only [Bool.not_false, ↓reduceIte] at hafter
+          have hlf : (l''.filter fun q => !h.coalesces x.seg q).length ≤ L :=
+            Nat.le_trans (List.length_filter_le _ _) hl''
+          exact hlift _ _ hlf hafter
 
-/-- **Liveness of the replies.** In an endless run whose every prefix is a
-correct log, whose clock grows without bound and which meets `RepliesSent`,
-every reply owed after a prefix is sent later as a segment of that reply's
-form (`ReplyOk`), or, for an owed ACK, an ACK sent for an earlier owed ACK
-answers it too (MUST-58, MUST-59); an owed <SYN,ACK> that an arrival entering
-ESTABLISHED settled into the ACK of the peer's SYN (`settleOwed`, RFC 9293
-§3.10.7.4 fifth check) is answered by an ACK. -/
+/-- **Liveness of the replies.** In an endless correct run satisfying
+`RepliesSent`, a reply is sent in its own form or covered by a send that
+answers an earlier reply. `Settles` records a SYN-ACK obligation that the
+handshake turned into an ordinary ACK. -/
 theorem owed_answered : ∀ (L : Nat) (n : Nat) (l : List Reply) (q : Reply) (rest : List Reply),
     l.length ≤ L → owedReplies a (pre r n) = l ++ q :: rest →
     (∃ k x, n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q) ∨
-    ((q.isAck = true ∨ (q = .synAck ∧
-        ∃ j y, n ≤ j ∧ r j = .received y ∧ entersEstablished a (pre r j) y = true)) ∧
-      ∃ k x q', n ≤ k ∧ r k = .sent x ∧ q'.isAck = true ∧ ReplyOk a (pre r k) x.seg q') := by
+    (∃ q0, Settles a r n q q0 ∧
+      ∃ k x q', n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q' ∧
+        (q' = q0 ∨ q'.coalesces x.seg q0 = true)) := by
   intro L n l q rest hl ho
   rcases owed_answered_settles hv htime hrep L n l q rest hl ho with
-    ⟨k, x, q', hs, hk, hx, hr⟩ | ⟨q0, hs, hq0, answered⟩
-  · rcases hs with rfl | ⟨hq, hq', w⟩
+    ⟨k, x, q', hs, hk, hx, hr⟩ | ⟨q0, hs, k, x, q', hk, hx, hcov, hr⟩
+  · rcases hs with rfl | hsettled
     · exact .inl ⟨k, x, hk, hx, hr⟩
-    · exact .inr ⟨.inr ⟨hq, w⟩, k, x, q', hk, hx, hq', hr⟩
-  · rcases hs with rfl | ⟨hq, _, w⟩
-    · exact .inr ⟨.inl hq0, answered⟩
-    · exact .inr ⟨.inr ⟨hq, w⟩, answered⟩
+    · exact .inr ⟨q', .inr hsettled, k, x, q', hk, hx, hr, .inl rfl⟩
+  · exact .inr ⟨q0, hs, k, x, q', hk, hx, hr, .inr hcov⟩
 
-/-- **Every arrival that owes a reply is answered.** In such a run, an
-arrival whose processing forms a reply (`demandedReply`, RFC 9293
-§3.10.7.2–§3.10.7.4) is answered by a later segment of that reply's form,
-or, for an ACK, by an ACK sent for an earlier owed ACK, or, for a <SYN,ACK>
-a later arrival entering ESTABLISHED settled, by an ACK. -/
+/-- **Every arrival that owes a reply is answered.** The reply can be
+sent itself, settled by a later arrival, or covered by a send for an
+earlier reply. -/
 theorem arrival_answered (i : Nat) (x : Rx) (hi : r i = .received x) (q : Reply)
     (hq : demandedReply a (pre r i) x = some q) :
     (∃ k y, i < k ∧ r k = .sent y ∧ ReplyOk a (pre r k) y.seg q) ∨
-    ((q.isAck = true ∨ (q = .synAck ∧
-        ∃ j y, i < j ∧ r j = .received y ∧ entersEstablished a (pre r j) y = true)) ∧
-      ∃ k y q', i < k ∧ r k = .sent y ∧ q'.isAck = true ∧ ReplyOk a (pre r k) y.seg q') := by
+    (∃ q0, Settles a r (i + 1) q q0 ∧
+      ∃ k y q', i < k ∧ r k = .sent y ∧ ReplyOk a (pre r k) y.seg q' ∧
+        (q' = q0 ∨ q'.coalesces y.seg q0 = true)) := by
   have ho : owedReplies a (pre r (i + 1)) =
       settleOwed a (pre r i) x (owedReplies a (pre r i)) ++ q :: [] := by
     rw [pre_succ, owedReplies_append, hi]
     simp only [owedStep, not_ending_action hv i x hi, Bool.false_eq_true, ↓reduceIte, hq,
       beq_iff_eq, not_rstClose hv i x hi]
   rcases owed_answered hv htime hrep _ (i + 1) _ q [] (Nat.le_refl _) ho with
-    ⟨k, y, hk, hy, hr⟩ | ⟨hqa, k, y, q', hk, hy, hq', hr⟩
+    ⟨k, y, hk, hy, hr⟩ | ⟨q0, hs, k, y, q', hk, hy, hr, hcov⟩
   · exact .inl ⟨k, y, by omega, hy, hr⟩
-  · refine .inr ⟨?_, k, y, q', by omega, hy, hq', hr⟩
-    rcases hqa with h | ⟨h, j, z, hj, hz, he⟩
-    · exact .inl h
-    · exact .inr ⟨h, j, z, by omega, hz, he⟩
+  · exact .inr ⟨q0, hs, k, y, q', by omega, hy, hr, hcov⟩
 
 end Run
 
@@ -735,9 +730,17 @@ theorem idleRun_answered :
     decide +kernel
   refine ⟨ho, ?_⟩
   rcases owed_answered idleRun_valid idleRun_time idleRun_repliesSent 0 2 [] .ackData []
-      (Nat.le_refl _) (by simpa using ho) with h | ⟨hq, answered⟩
+      (Nat.le_refl _) (by simpa using ho) with h | ⟨q0, hs, k, x, q', hk, hx, hr, hcov⟩
   · exact .inl h
-  · exact .inr ⟨hq.resolve_right (fun ⟨h, _⟩ => by cases h), answered⟩
+  · have hq0 : q0 = .ackData := hs.resolve_right (fun ⟨h, _⟩ => by cases h)
+    subst q0
+    rcases hcov with rfl | hcov
+    · exact .inl ⟨k, x, hk, hx, hr⟩
+    · have hq' : q'.isAck = true := by
+        cases q' with
+        | ack _ | ackData => rfl
+        | synAck | rst _ => cases hcov
+      exact .inr ⟨rfl, k, x, q', hk, hx, hq', hr⟩
 
 #print axioms owed_grow
 #print axioms owed_answered

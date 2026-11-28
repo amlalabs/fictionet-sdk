@@ -182,7 +182,11 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
         · rename_i o' hrm
           exact mem_of_removeAnsweredRst hrm r hr
         · exact hdrop _ hr
-      · exact hdrop _ hr
+      · cases ho : owedReplies a tr with
+        | nil => simp [ho] at hr
+        | cons q rest =>
+          rw [ho] at hr
+          exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hr)
     | closed _ _ => simp at hr
     | cwndReduced _ => exact ih' r hr
     | pathMtuReduced _ _ => exact ih' r hr
