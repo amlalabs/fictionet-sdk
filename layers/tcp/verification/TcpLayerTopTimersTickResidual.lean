@@ -720,7 +720,9 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           syn_unseen := hrec.2.1.syn_unseen
           synack_head := hrec.2.1.synack_head
           shift_off := hrec.2.1.shift_off
-          closing_no_text := hrec.2.1.closing_no_text }
+          closing_no_text := hrec.2.1.closing_no_text
+          syn_recv_fresh := hrec.2.1.syn_recv_fresh
+          synack_owed := hrec.2.1.synack_owed }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
     · exact ⟨hrec.2.2.2.sack_board⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
@@ -1027,7 +1029,9 @@ theorem unheld_deferred_not_implied_by_records {Bf Rn : Type}
         syn_unseen := hreads.syn_unseen
         synack_head := hreads.synack_head
         shift_off := hreads.shift_off
-        closing_no_text := hreads.closing_no_text }
+        closing_no_text := hreads.closing_no_text
+        syn_recv_fresh := hreads.syn_recv_fresh
+        synack_owed := hreads.synack_owed }
   · intro _
     refine ⟨0, Nat.zero_le _, ?_⟩
     have hret : row'.timers.retransmit.val = seq.FAR.val - 1 := by

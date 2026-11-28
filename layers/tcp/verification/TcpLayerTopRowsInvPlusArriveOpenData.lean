@@ -694,6 +694,39 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
       karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h) }
 
+
+/-- A received segment that is not processed owes a <SYN,ACK> only if the log owed
+one before it: it owes an ACK or a reset at most (`demandedReply`), and settling
+(`settleOwed`) only turns an owed <SYN,ACK> into an ACK. -/
+theorem synAck_owed_of_snoc_np {a : Agreed} {p : List Event} {x : Rx}
+    (hne : x.d.action ≠ .process)
+    (h : Reply.synAck ∈ owedReplies a (p ++ [.received x])) : Reply.synAck ∈ owedReplies a p := by
+  rw [TcpLayerTopHandshakePreEstRxTrace.owedReplies_snoc_rx] at h
+  have hdem : ∀ r, demandedReply a p x = some r → r ≠ .synAck := by
+    intro r hr heq
+    subst heq
+    unfold demandedReply at hr
+    cases hact : x.d.action <;> simp [hact] at hr hne
+  have hmem : ∀ l : List Reply, Reply.synAck ∈ settleOwed a p x l → Reply.synAck ∈ l := by
+    intro l hl
+    rcases mem_settleOwed hl with hl | ⟨hq, _⟩
+    · exact hl
+    · cases hq
+  simp only [owedStep] at h
+  split at h
+  · simp at h
+  · cases hd : demandedReply a p x with
+    | none =>
+      simp only [hd] at h
+      exact hmem _ h
+    | some r =>
+      simp only [hd] at h
+      split at h
+      · exact absurd (List.mem_singleton.1 h).symm (hdem r hd)
+      · rcases List.mem_append.1 h with h | h
+        · exact hmem _ h
+        · exact absurd (List.mem_singleton.1 h).symm (hdem r hd)
+
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
@@ -779,7 +812,10 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       syn_unseen := synUnseen_of_same old.syn_unseen rfl rfl rfl rfl
       synack_head := synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
       shift_off := shiftOff_of_agreed old.shift_off rfl rfl
-      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl }
+      closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      synack_owed := fun four ntw o lt => hack_mono (old.synack_owed four ntw
+        (synAck_owed_of_snoc_np hne (by rw [hag, hproto] at o; exact o)) lt) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}

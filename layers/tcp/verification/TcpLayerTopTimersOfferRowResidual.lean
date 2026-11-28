@@ -603,6 +603,10 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
   shift_off := TcpLayerTopRowReads.shiftOff_of_agreed h.shift_off hst hag
   closing_no_text := TcpLayerTopRowReads.closingNoText_of_same h.closing_no_text hst
     (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
+  syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_kept h.syn_recv_fresh hst hcong hag
+    (by rw [hscold])
+  synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_log h.synack_owed hst rfl rfl
+    (by rw [hsend]) (Nat.le_of_eq (by rw [hsend])) hack
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)

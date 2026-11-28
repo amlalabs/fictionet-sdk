@@ -141,7 +141,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (sacked : row'.sacked = row.sacked)
-    (finAck : TcpLayerTopRowReads.FinAckOwed row') :
+    (finAck : TcpLayerTopRowReads.FinAckOwed row')
+    (noSynAck : Reply.synAck ∉ owedReplies inc.agreed inc.proto) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -195,7 +196,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           rw [agreed] at off ⊢
           exact rd.shift_off four notSS0 off
         closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
-          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion) }
+          rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv notSR
+        synack_owed := TcpLayerTopRowReads.synAckOwedAck_of_not_owed noSynAck }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm

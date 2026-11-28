@@ -474,6 +474,15 @@ theorem rowRecords_of_held_future
         change ack = true
         rw [hsame, hready]
         exact f13.trans owed
+  have hackKept : row.ack_owed = true → row1.ack_owed = true := by
+    intro owed
+    rcases hack with ⟨_, _, htrue, _⟩ | ⟨hsame, _⟩
+    · rw [hrow1]
+      exact htrue
+    · rw [hrow1]
+      change ack = true
+      rw [hsame, hready]
+      exact f13.trans owed
   have hlastAck : row1.last_ack_sent = row.last_ack_sent := by
     rw [hrow1, hready]
     change rowI.last_ack_sent = row.last_ack_sent
@@ -523,6 +532,7 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
+      hackKept
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords

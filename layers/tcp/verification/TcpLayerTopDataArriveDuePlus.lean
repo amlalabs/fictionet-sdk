@@ -158,6 +158,29 @@ private theorem isOpenDataState_ne_synReceived {st : conn.State} (h : IsOpenData
 private theorem isOpenDataState_ne_timeWait {st : conn.State} (h : IsOpenDataState st) :
     st ≠ .TimeWait := (open_ne h).2.1
 
+/-- `synack_owed` across a tick tail that keeps the state, ISS, SND.MAX and the
+owed <SYN,ACK>, and sets the ACK owed or keeps the old row's. -/
+private theorem synAckOwed_of_tail {Bf Rn : Type} {row row1 r2 : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {now at' : U64} {a' : Bool}
+    (old : SynAckOwedAck row inc)
+    (hstate : row1.state = row.state)
+    (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
+      Reply.synAck ∈ owedReplies inc.agreed inc.proto)
+    (hiss : row1.send.iss = row.send.iss) (hmax : row1.send.max.val ≤ row.send.max.val)
+    (howedR : r2.ack_owed = row.ack_owed)
+    (htail : if r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
+      then a' = true ∧ at' = seq.FAR
+      else a' = r2.ack_owed ∧ at' = r2.timers.ack)
+    (howed1 : row1.ack_owed = a') :
+    SynAckOwedAck row1 inc' := by
+  intro four ntw o lt
+  rw [howed1]
+  split at htail
+  · exact htail.1
+  · rw [htail.1, howedR]
+    rw [hiss] at lt
+    exact old (hstate ▸ four) (hstate ▸ ntw) (owed o) (by omega)
+
 private theorem finAckOwed_of_tail {Bf Rn : Type} {row row1 r2 : conn.Conn Bf Rn}
     {now at' : U64} {a' : Bool}
     (old : FinAckOwed row)
@@ -347,6 +370,9 @@ private theorem rowRecords_open_calm_tick
           synack_head := synackHead_of_log old.2.1.synack_head stEq rfl rfl
           shift_off := shiftOff_of_agreed old.2.1.shift_off stEq agEq
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
+          syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
+          synack_owed := synAckOwed_of_tail (r2 := rowI) old.2.1.synack_owed stEq id hissEq
+            (Nat.le_of_eq (by rw [hmaxEq])) r2owedEq hack_s (by rw [hrow1])
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -624,7 +650,11 @@ private theorem rowRecords_open_rto_backoff
       shift_off := shiftOff_of_agreed old.2.1.shift_off hstate hag
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
-      fin_ack_owed := hfinAck }
+      fin_ack_owed := hfinAck
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      synack_owed := fun four ntw o lt => howed_mono (old.2.1.synack_owed (hstate ▸ four)
+        (hstate ▸ ntw) (by rw [hagreed, hproto_cw, owedReplies_cw] at o; exact o)
+        (by rw [hiss, hsmax] at lt; exact lt)) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
@@ -795,6 +825,10 @@ private theorem rowRecords_open_ecn_release
         synack_head := synackHead_of_log old.2.1.synack_head hst1 hagreed hproto
         shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hag1
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
+        syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+        synack_owed := synAckOwed_of_tail old.2.1.synack_owed hst1
+          (fun o => by rw [hagreed, hproto] at o; exact o) hiss1 (Nat.le_of_eq (by rw [hmax1]))
+          (by rw [hr2eq]; exact rowedEq) hack_s (by rw [hrow1])
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1398,7 +1432,10 @@ private theorem rowRecords_open_deferred_backoff
       shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hwf.agreed
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
-      fin_ack_owed := hfinAck }
+      fin_ack_owed := hfinAck
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
+      synack_owed := fun four ntw o lt => hwf.ack_owed_mono (old.2.1.synack_owed (hst1 ▸ four)
+        (hst1 ▸ ntw) (by rw [hagreed, hproto] at o; exact o) (by rw [hiss1, hmax1] at lt; exact lt)) }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)
