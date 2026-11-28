@@ -1739,6 +1739,7 @@ fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mu
 pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
     let mut found = Vec::new();
     let mut isn: HashMap<(u16, u16), u32> = HashMap::new();
+    let mut sent_end: HashMap<(u16, u16), u32> = HashMap::new();
     for e in out.events.iter().filter(|e| e.sent) {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
@@ -1756,6 +1757,17 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
         let Some(start) = isn.get(&(t.sport, t.dport)) else {
             continue;
         };
+        let end = t.seq.wrapping_add(t.payload.len() as u32);
+        let prev = sent_end.get(&(t.sport, t.dport)).copied();
+        let old = prev.is_some_and(|h| (end.wrapping_sub(h) as i32) <= 0);
+        if !old {
+            sent_end.insert((t.sport, t.dport), end);
+        }
+        // A keep-alive may carry one garbage octet below SND.NXT (RFC 1122
+        // 4.2.3.6).
+        if old && t.payload.len() == 1 {
+            continue;
+        }
         let Some(c) = scenario.conns.iter().find(|c| {
             (c.subject_port, c.peer_port) == (t.sport, t.dport)
                 || (c.peer_port, c.subject_port) == (t.sport, t.dport)
