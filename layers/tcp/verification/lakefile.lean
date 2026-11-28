@@ -1050,6 +1050,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchProc
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvAwaited
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvAwaitedAgree
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
 -- Two Agreed values that read a log the same (Same): every endpoint rule reads the same under both.
 @[default_target] lean_lib TcpLayerTopAgreedSameBase
@@ -1066,6 +1068,25 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopAgreedSameOk
 -- HostReads of a record whose last log is read under an Agreed that reads it the same.
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwapSame
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingArm
+-- SYN-RECEIVED: the host reads the crossing SYN,ACK under the Agreed it completes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingLog
+-- SYN-RECEIVED: the Agreed the crossing SYN,ACK completes, and the arrival's rules under it.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingAgreed
+-- SYN-RECEIVED: the log after the crossing SYN,ACK, under the Agreed it completes.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowLog
+-- SYN-RECEIVED: what crossing_syn_ack takes on a row marked Arrived.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowNative
+-- SYN-RECEIVED: the match of the row the crossing SYN,ACK leaves.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowFields
+-- SYN-RECEIVED: ProcRowOk of the row the crossing SYN,ACK leaves.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRow
+-- SYN-RECEIVED: ProcRowOk of the crossing arm's final row from the arm's premises.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowStep
+-- SYN-RECEIVED: the crossing SYN,ACK keeps the ECN-Echo bit; ProcRowOk from the run.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingRowEce
+-- SYN-RECEIVED: SynRecvCrossingStepOk from the log and row halves and their named inputs.
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvCrossingStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
@@ -1120,6 +1141,9 @@ lean_lib TcpLayerTopTimersTickRecordInputs
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuiet
+
+@[default_target]
+lean_lib TcpLayerTopDataArriveQuietInputs
 
 @[default_target]
 lean_lib TcpLayerTopTimersPrepareCompose

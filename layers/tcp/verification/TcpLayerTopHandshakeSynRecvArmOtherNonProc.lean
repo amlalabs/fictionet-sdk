@@ -72,8 +72,6 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     -- The row's step and the classifier's `nonProc` outcome.
     {c' : conn.Conn Bf Rn} {rs : ReceiveState}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
-    (hnc : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
-      crossingSynAck inc.proto y = false)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
@@ -89,7 +87,10 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         act ceHon rs.queued none throttled))
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
-    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) :
+    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+    (hnc : crossingSynAck inc.proto
+      (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none throttled) = false) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -119,7 +120,7 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         reports_owed := (owing { row with now := eff } ak ow ch ece cm).reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
     (by rw [env.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
-    (hnc _ rfl)
+    hnc
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)

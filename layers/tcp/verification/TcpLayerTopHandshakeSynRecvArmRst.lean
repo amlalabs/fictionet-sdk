@@ -96,8 +96,6 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hnetR : network inc.pair = some netR)
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
-    (hnc : ∀ x : Rx, x.arrival = (arrOf srcA dstA segIn seg).arrival →
-      crossingSynAck inc.proto x = false)
     -- The classifier's `replyRst` outcome on the row after its clock step:
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -106,7 +104,10 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
-    (hack : seg.header.flags.ack = true) :
+    (hack : seg.header.flags.ack = true)
+    (hnc : crossingSynAck inc.proto
+      (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyRst false rs.queued none) = false) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hrel.clock_inv
@@ -256,7 +257,7 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hstep := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
-    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (hnc x rfl) hq hxt hb hfits
+    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack hnc hq hxt hb hfits
     hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem

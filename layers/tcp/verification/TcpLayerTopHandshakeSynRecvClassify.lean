@@ -103,6 +103,32 @@ private theorem synInWindow_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
       inRange32 (rxRcvNxt c) (rxRcvWnd c) arv.segment.header.seq :=
   synInWindow_eq a p _ env.windows
 
+/-! ## Decisions that are no crossing SYN,ACK -/
+
+/-- A decision on a segment without SYN, or with RST. -/
+private theorem cross_of_seg (p : List Event) (arv : Arrival)
+    (h : arv.segment.header.flags.syn = false ∨ arv.segment.header.flags.rst = true) :
+    ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false := by
+  intro x hx
+  subst hx
+  rcases h with h | h
+  · exact crossingSynAck_false_of_shape p x (Or.inl h)
+  · exact crossingSynAck_false_of_shape p x (Or.inr (Or.inl h))
+
+/-- A decision answered neither by processing nor by an ACK. -/
+private theorem cross_of_act (p : List Event) (c : conn.Conn B E) (t : Nat) (bts : Bytes)
+    (arv : Arrival) (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
+    (thr : Bool) (h1 : act ≠ .process) (h2 : act ≠ .replyAck) :
+    crossingSynAck p (openRxWithThrottle c t bts arv act ceHon q samp thr) = false :=
+  crossingSynAck_false_of_shape p _ (Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, h2⟩))))
+
+/-- A decision whose verdict is a PAWS rejection. -/
+private theorem cross_of_reject (p : List Event) (c : conn.Conn B E) (t : Nat) (bts : Bytes)
+    (arv : Arrival) (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
+    (thr : Bool) (h : rxVerd c arv.segment = .rejectSendAck) :
+    crossingSynAck p (openRxWithThrottle c t bts arv act ceHon q samp thr) = false :=
+  crossingSynAck_false_of_shape p _ (Or.inr (Or.inr (Or.inl h)))
+
 /-! ## The ACK stage -/
 
 /-- Past the first checks and the SYN check (`PostSyn` with the row itself):
@@ -118,7 +144,6 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr' : (Flags.ofNat sg.flags.val).rst = false)
@@ -139,9 +164,13 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     intro act ceHon q samp
     show arv.segment.header.flags.syn = false
     rw [hseg.flags]; exact hpost.1
+  -- No SYN past the SYN check: no decision on this arrival is a crossing SYN,ACK.
+  have crossNo : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false :=
+    cross_of_seg p arv (Or.inl (by rw [hseg.flags]; exact hpost.1))
   have hunproc := fun act ceHon (hne : act ≠ .process)
       (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc hnc act ceHon false hne hce1 hact
+    recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act ceHon false hne hce1
+      (crossNo _ rfl) hact
   by_cases hack : (Flags.ofNat sg.flags.val).ack = true
   · -- The ACK check.
     have has : arv.segment.header.flags.ack = true := by rw [hseg.flags]; exact hack
@@ -171,6 +200,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine Outcome.process ⟨hv1, hv2⟩ ⟨hrs, has⟩ (fun ceHon q samp => ?_)
           ⟨ack, w, mw, wl1, cm, step, c2, hack_l, hpast, hrange.2, hrange.1, hwv, hmwv, hwl1, hdef, hcms,
             by rw [← heq]; exact hstep, hng, fun hs => (hg hs).1⟩
+          (by rw [hseg.flags]; exact hpost.1) crossNo
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
         show RxAction.process = ackAction true true (sndState a p).una (sndState a p).nxt
@@ -183,7 +213,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         obtain ⟨e1, e2⟩ := ok_pair_inj hstep
         obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
         refine Outcome.replyRst (by rw [hrep, ← e1]; rfl) ?_ hrst_eq (by rw [hcc, ← e2]) has hrs
-          ⟨ack, hack_l, hrange.1, Nat.le_of_not_gt hpast⟩
+          ⟨ack, hack_l, hrange.1, Nat.le_of_not_gt hpast⟩ (crossNo _ rfl)
         refine hunproc .replyRst false (by decide) (fun hh => by cases hh) ?_
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
@@ -200,7 +230,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       refine Outcome.nonProc .replyAck false false (by rw [hrep, ← e1]; rfl) (Or.inr rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le true (true || c.owes) (fun _ => rfl)
           (fun _ => by simp))
-        (by simp) (fun _ => ⟨by simp, rfl⟩) (by simp)
+        (by simp) (fun _ => ⟨by simp, rfl⟩) (by simp) (crossNo _ rfl)
       refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
       refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
       refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_
@@ -214,7 +244,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rw [hrow]
     refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
       (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-      (fun h => by cases h) (by simp)
+      (fun h => by cases h) (by simp) (crossNo _ rfl)
     refine hunproc .dropSilent false (by decide) (fun h => by cases h) ?_
     exact actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
       (sr_no_ack rb key a p _ _ hrs (hsynX _ _ _ _) has rfl)
@@ -243,6 +273,10 @@ structure CrossingTimestampOutcome (c c' : conn.Conn B E) (sg : arrive.Seg)
     (rxInWin c arv.segment = true ∧ TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true)
   row : NonProcRow (crossingMarked c) c'
   owed : c'.owes = true ∧ c'.ack_owed = true
+  /-- No <RST>: an <RST> is read by the first check and never marked. -/
+  rst : arv.segment.header.flags.rst = false
+  /-- Past the Timestamps checks (RFC 7323 sections 3.2 and 5.3). -/
+  checks : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs
 
 private theorem crossing_mask_of_flags (fl : U8) (hs : (Flags.ofNat fl.val).syn = true)
     (ha : (Flags.ofNat fl.val).ack = true) :
@@ -306,8 +340,12 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hsent : c.send.iss.val < c.send.max.val)
-    (hnc : ¬ CrossingTimestampOutcome c c' sg arv reply →
-      ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
+    (hnc : ∀ x : Rx, x.arrival = arv → x.d.verdict = rxVerd c arv.segment → x.d.action = .replyAck →
+      c'.ack_owed = true → crossingSynAck p x = true →
+      c.send_cold.crossing = .Awaited ∧ seq.wire c.recv.irs = ok sg.seq ∧
+      (∃ ack, seq.lift_seq c.send.iss sg.ack = ok ack ∧ c.send.iss < ack ∧ ack ≤ c.send.max) ∧
+      (rxInWin c arv.segment = true → c.incarnation.ack_owed = true →
+        TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true))
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
     (Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply ∧
@@ -316,7 +354,6 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   by_cases crossing : CrossingTimestampOutcome c c' sg arv reply
   · exact Or.inr crossing
   refine Or.inl ⟨?_, crossing⟩
-  have ordinary := hnc crossing
   obtain ⟨hB, hB2, hW⟩ := recv_bounds env
   have hst := env.state
   have hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false :=
@@ -328,11 +365,12 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       effectiveRcvWnd a p (openRx c t bts arv act ceHon q samp) = rxRcvWnd c :=
     fun _ _ _ _ => env.eff_wnd _ rfl rfl
   have hunproc := fun act ceHon (hne : act ≠ .process)
-      (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hact =>
-    recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc ordinary act ceHon false hne hce1 hact
+      (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false) hcr hact =>
+    recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act ceHon false hne hce1 hcr hact
   by_cases hr : (Flags.ofNat sg.flags.val).rst = true
   · -- An <RST>.
     have hrs : arv.segment.header.flags.rst = true := by rw [hfl]; exact hr
+    have crossRst := cross_of_seg p arv (Or.inr hrs)
     obtain ⟨hrep, hreset⟩ := aogw_rst iR iM eR eM c sg bytes sack sack_len ce reply c' h hr
     have hmiss : rxMissing c arv.segment = false := by simp [rxMissing, hrs]
     have hrej : rxPawsRej c arv.segment = false := by simp [rxPawsRej, hrs]
@@ -369,8 +407,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         -- Reopened from TIME-WAIT: back to the saved TIME-WAIT (RFC 6191).
         have hsa := env.reopen_saved hftw
         have hpo : passiveOpen p = true := env.passive.mpr (Or.inr hftw)
-        refine Outcome.toListenRestore hrep ?_ hftw (htw_c hftw hsa)
-        refine hunproc .toListen false (by decide) (fun hh => by cases hh) (hactOk _ ?_)
+        refine Outcome.toListenRestore hrep ?_ hftw (htw_c hftw hsa) (crossRst _ rfl)
+        refine hunproc .toListen false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
         simp [hpo, openRx]
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
@@ -384,7 +422,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             ⟨rs', hr1, hr2,
               fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
               fun (_ : arv.segment.header.flags.rst = true) => ⟨m, hc1', hm, hcold⟩⟩
-          refine hunproc .toListen false (by decide) (fun hh => by cases hh) (hactOk _ ?_)
+            (crossRst _ rfl)
+          refine hunproc .toListen false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
           simp [hpo, openRx]
         | Active =>
           -- Opened actively: the connection is reset.
@@ -397,8 +436,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               · rw [hftw] at hh; cases hh
           obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hn hop
           refine Outcome.reset hrep ?_ hq hrs hop hftw
-            ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩
-          refine hunproc .reset false (by decide) (fun hh => by cases hh) (hactOk _ ?_)
+            ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩ (crossRst _ rfl)
+          refine hunproc .reset false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
           simp [hpo, openRx]
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
@@ -415,9 +454,9 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         let bit := c1'.incarnation.ack_owed
         let act := if bit then RxAction.replyAck else .dropSilent
         refine Outcome.nonProc act false (!bit) hrep (by dsimp [act]; split <;> simp)
-          ?_ hrow hece hreply ?_
-        · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc ordinary act false (!bit)
-            (ite_ne_process _) (by simp) ?_
+          ?_ hrow hece hreply ?_ (crossRst _ rfl)
+        · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false (!bit)
+            (ite_ne_process _) (by simp) (crossRst _ rfl) ?_
           refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
           refine synced_rst_challenge rb key a p _ _ hrs hq ?_ (challengeOk_of rb key bit)
           have window := heff act false rs.queued none
@@ -433,8 +472,8 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         rw [hcc]
         refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-          (fun hh => by cases hh) (by simp)
-        refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) ?_
+          (fun hh => by cases hh) (by simp) (crossRst _ rfl)
+        refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) (crossRst _ rfl) ?_
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
         refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
         rw [openRxWithThrottle_false, heff]; exact hw
@@ -447,10 +486,12 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       rw [hcc]
       have hmiss : rxMissing c arv.segment = true := by rw [← missingStamp_eq c hseg hrs]; exact hm
       have hv : rxVerd c arv.segment = .dropMissingTs := by simp [rxVerd, hmiss]
+      have crossD := cross_of_act p c t bts arv .dropSilent false rs.queued none false
+        (by decide) (by decide)
       refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
         (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-        (fun hh => by cases hh) (by simp)
-      exact hunproc .dropSilent false (by decide) (fun hh => by cases hh)
+        (fun hh => by cases hh) (by simp) crossD
+      exact hunproc .dropSilent false (by decide) (fun hh => by cases hh) crossD
         (actionOk_sr_missing rb key a p _ env.phase env.time_wait hv rfl)
     · have hm' : missingStamp c sg = false := Bool.eq_false_iff.mpr hm
       have hmiss : rxMissing c arv.segment = false := by
@@ -471,10 +512,11 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         rw [hcc]
         have hrej : rxPawsRej c arv.segment = true := by rw [← hprej]; exact hp
         have hv : rxVerd c arv.segment = .rejectSendAck := by simp [rxVerd, hmiss, hrej]
+        have crossP := cross_of_reject p c t bts arv .replyAck false rs.queued none false hv
         refine Outcome.nonProc .replyAck false false hrep (Or.inr rfl) ?_
           (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-          (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp)
-        exact hunproc .replyAck false (by decide) (fun hh => by cases hh)
+          (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp) crossP
+        exact hunproc .replyAck false (by decide) (fun hh => by cases hh) crossP
           (actionOk_sr_reject rb key a p _ env.phase env.time_wait hv rfl)
       · have hp' : pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
         have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
@@ -503,7 +545,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               · exact Or.inl h1
               · exact Or.inr ⟨h2, h1⟩
           have hstage := fun (hpost : PostSyn iR iM eR eM c sg c) =>
-            classify_ack_stage rb key net lwB lwE env t bts arv hseg ht hrecv hdisc ordinary h hr'
+            classify_ack_stage rb key net lwB lwE env t bts arv hseg ht hrecv hdisc h hr'
               hunsent hm' hpass hv1 hv2 hpass_spec hpost
           by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
           · -- The SYN check (RFC 9293 section 3.10.7.4, fourth check).
@@ -520,6 +562,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 RecvOk net (tcpLocalConfigOf rb key) a p
                   (openRx c t bts arv .toListen false rs.queued none) := fun hpo =>
               hunproc .toListen false (by decide) (fun hh => by cases hh)
+                (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
                 (actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
                   (sr_syn_listen rb key a p _ _ env.phase hpo hrs hss rfl))
             cases hftw : c.reopen.from_tw with
@@ -532,6 +575,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               have e2 : c' = c2 := TcpLayerArrive.ok_inj hsy2
               rw [e2]
               exact Outcome.toListenRestore hrep (hlistenOk hpo) hftw hrtw
+                (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
             | false =>
               have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
                 rw [hftw]; intro hh; cases hh.1
@@ -546,6 +590,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 exact Outcome.toListenPassive hrep (hlistenOk hpo) hop hftw
                   ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
                     fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
+                  (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
               | Active =>
                 -- Opened actively: the crossing mark, then the challenge ACK (RFC 5961
                 -- section 4.2).
@@ -569,16 +614,60 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
                 rw [e3] at e2
                 rcases hmark with same | ⟨hackf, hdue, _, haw, hpeer, ack, hlift, hlo, hhi, hshape⟩
-                · subst same
+                · subst c0
                   rw [e2]
                   obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hle
                   rw [← hc1] at hrow hece hreply
                   let bit := c1'.incarnation.ack_owed
                   let act := if bit then RxAction.replyAck else .dropSilent
+                  -- An ACK answers the SYN only when one is owed after it: then the
+                  -- caller's `hnc`.
+                  have crossS : crossingSynAck p
+                      (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) = false := by
+                    cases hb : c1'.incarnation.ack_owed with
+                    | false =>
+                      exact cross_of_act p c t bts arv act false rs.queued none (!bit)
+                        (by simp [act, bit, hb]) (by simp [act, bit, hb])
+                    | true =>
+                      -- A crossing SYN,ACK meets the native tests and finds the challenge
+                      -- ACK available: `crossing_syn_ack_challenged` would have marked it.
+                      cases hcs : crossingSynAck p
+                          (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) with
+                      | false => rfl
+                      | true =>
+                        exfalso
+                        obtain ⟨aw, peer, ⟨ack, lifted, lo, hi⟩, avail⟩ :=
+                          hnc _ rfl rfl (by simp [openRxWithThrottle, openRx, act, bit, hb])
+                            (by rw [e2, ite_eq_left_of_eq_true _ _ (eq_true hb)]; exact hb) hcs
+                        have hackf : (Flags.ofNat sg.flags.val).ack = true := by
+                          rw [← hfl]; exact (synAck_of_crossingSynAck hcs).2
+                        obtain ⟨due, hdue, heq⟩ := TcpLayerArrive.crossing_challenged_eq iR iM eR eM c sg
+                        -- With no ACK owed before, the ACK owed after is the challenge ACK.
+                        have availT : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true := by
+                          cases hco : c.incarnation.ack_owed with
+                          | true => exact avail hin hco
+                          | false =>
+                            have h1 : c1'.incarnation.ack_owed =
+                                (if sent then true else c.incarnation.ack_owed) := by rw [hc1]
+                            rw [hb, hco] at h1
+                            cases hs : sent with
+                            | true => rw [← hsentAv]; exact hs
+                            | false => simp [hs] at h1
+                        have hdueT : due = true := by
+                          rw [challenge_ack_due_eq] at hdue
+                          rw [← TcpLayerArrive.ok_inj hdue]; exact availT
+                        rw [heq, hackf, hdueT] at hc0
+                        simp only [Bool.and_self, ↓reduceIte] at hc0
+                        have marked := (TcpLayerArrive.crossing_arrived_result iR iM eR eM c sg ack hst aw
+                          peer lifted ⟨lo, hi⟩).symm.trans hc0
+                        have hcr : conn.Crossing.Arrived = conn.Crossing.Awaited :=
+                          (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing)
+                            (TcpLayerArrive.ok_inj marked)).trans aw
+                        cases hcr
                   refine Outcome.nonProc act false (!bit) hrep (by dsimp [act]; split <;> simp)
-                    ?_ hrow hece hreply ?_
-                  · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc ordinary act false
-                      (!bit) (ite_ne_process _) (by simp) ?_
+                    ?_ hrow hece hreply ?_ crossS
+                  · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false
+                      (!bit) (ite_ne_process _) (by simp) crossS ?_
                     refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
                     exact sr_syn_challenge rb key a p _ _ env.phase hpo hrs hss (challengeOk_of rb key bit)
                   · intro held
@@ -597,7 +686,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                   have owedAck : c1'.incarnation.ack_owed = true := by
                     rw [hc1, hsentT]; rfl
                   refine (crossing ⟨hrep, crossing_mask_of_flags sg.flags hsyn hackf, hst, haw, hpeer,
-                    ⟨ack, hlift, hlo, hhi⟩, Or.inr ⟨hin, avail⟩, ?_, ?_⟩).elim
+                    ⟨ack, hlift, hlo, hhi⟩, Or.inr ⟨hin, avail⟩, ?_, ?_, hrs, hv1, hv2⟩).elim
                   · rw [e2]; exact hrow
                   · have hif : (if c1'.ack_owed = true then { c1' with owes := true } else c1') =
                         { c1' with owes := true } := ite_eq_left_of_eq_true _ _ (eq_true owedAck)
@@ -626,11 +715,32 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               sg.text hB2 htwa
             have hcc : c' = { c with owes := true, incarnation.ack_owed := true } :=
               htw2 (fun hh => hntw hh.1)
+            -- A crossing SYN,ACK meets the native tests: `crossing_syn_ack_arrived` would
+            -- have marked it.
+            have crossO : crossingSynAck p
+                (openRxWithThrottle c t bts arv .replyAck false rs.queued none false) = false := by
+              cases hcs : crossingSynAck p
+                  (openRxWithThrottle c t bts arv .replyAck false rs.queued none false) with
+              | false => rfl
+              | true =>
+                exfalso
+                obtain ⟨aw, peer, ⟨ack, lifted, lo, hi⟩, -⟩ :=
+                  hnc _ rfl rfl rfl (by rw [hcc]) hcs
+                obtain ⟨hsyn1, hack1⟩ := synAck_of_crossingSynAck hcs
+                have mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) :=
+                  crossing_mask_of_flags sg.flags (by rw [← hfl]; exact hsyn1) (by rw [← hfl]; exact hack1)
+                simp only [mask, ↓reduceIte] at hcrossed
+                have marked := (TcpLayerArrive.crossing_arrived_result iR iM eR eM challenge sg ack hst aw
+                  peer lifted ⟨lo, hi⟩).symm.trans hcrossed
+                have hcr : conn.Crossing.Arrived = conn.Crossing.Awaited :=
+                  (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing)
+                    ((TcpLayerArrive.ok_inj marked).trans quiet)).trans aw
+                cases hcr
             rw [hcc]
             refine Outcome.nonProc .replyAck false false hrep (Or.inr rfl) ?_
               (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
-              (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp)
-            refine hunproc .replyAck false (by decide) (fun hh => by cases hh) ?_
+              (by simp) (fun _ => ⟨rfl, rfl⟩) (by simp) crossO
+            refine hunproc .replyAck false (by decide) (fun hh => by cases hh) crossO ?_
             refine actionOk_sr_outside rb key a p _ env.phase env.time_wait
               (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
               (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrs hinw ?_ rfl
@@ -660,7 +770,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               apply hntw
               simpa only [shape, challenge] using rejected.1)
             refine (crossing ⟨hrep, mask, hst, awaited, peer, ⟨ack, liftedAck, low, high⟩, Or.inl hv,
-              ?_, ?_⟩).elim
+              ?_, ?_, hrs, by rw [hv]; decide, by rw [hv]; decide⟩).elim
             · rw [final, shape]
               exact NonProcRow.owing (c := crossingMarked c) env.cold env.challenge_le true true
                 (fun _ => rfl) (fun _ => rfl)

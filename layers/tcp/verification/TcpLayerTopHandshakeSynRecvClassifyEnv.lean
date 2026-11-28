@@ -10,7 +10,10 @@ import TcpLayerTopDataGeneralClassify
 * `Outcome`: how a run of `arrive_open_general_with` on such a row ends, each
   case with the receiver's decision `openRx` (`TcpLayerTopDataGeneralRx`).
 * `recvOk_unprocessed_sr`: a decision that is not `.process` meets `RecvOk`
-  once it meets `ActionOk`.
+  once it meets `ActionOk` and is no crossing SYN,ACK.
+* `crossingSynAck_false_of_shape`: a decision on a segment without SYN, with
+  RST, PAWS-rejected or missing its TSopt, or answered other than by
+  processing or an ACK, is no crossing SYN,ACK (`crossingSynAckTests`).
 * `syn_pos_iff`: an acceptable SYN lies at or past RCV.NXT (the Rust's test)
   exactly when its sequence number is in the window (`rfc/tcp`).
 -/
@@ -123,6 +126,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
+      (hcross : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
   /-- An <RST> at RCV.NXT on an actively opened row: the connection is reset. -/
   | reset
       (hnone : reply = .None)
@@ -134,6 +138,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         ∃ (m : U8) (rs' : conn.ReopenState), c' = refusedRow c m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧
           rs'.from_tw = false ∧ rs'.saved = none)
+      (hcross : crossingSynAck p (openRx c t bts arv .reset false rs.queued none) = false)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a passively opened row:
   back to LISTEN (`listenRow`; through `reset` the cold mask is refreshed). -/
   | toListenPassive
@@ -146,6 +151,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         (arv.segment.header.flags.rst = true →
           ∃ m : U8, c' = { listenRow c rs' with incarnation.cold_mask := m, changed := true } ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
+      (hcross : crossingSynAck p (openRx c t bts arv .toListen false rs.queued none) = false)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a row reopened from
   TIME-WAIT: back to the saved TIME-WAIT (`restore_time_wait`). -/
   | toListenRestore
@@ -153,6 +159,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .toListen false rs.queued none))
       (hreopen : c.reopen.from_tw = true)
       (hrow : arrive.Conn.restore_time_wait iR iM eR eM c = ok c')
+      (hcross : crossingSynAck p (openRx c t bts arv .toListen false rs.queued none) = false)
   /-- An acceptable <ACK> at or below SND.UNA: dropped, the reset
   <SEQ=SEG.ACK><CTL=RST> answered. -/
   | replyRst
@@ -165,6 +172,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrst0 : arv.segment.header.flags.rst = false)
       (hrange : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.una.val)
+      (hcross : crossingSynAck p (openRx c t bts arv .replyRst false rs.queued none) = false)
   /-- An acceptable <ACK> past SND.UNA: the row goes to ESTABLISHED (or
   FIN-WAIT-1, `synAckedRow`) and `accept_ack` runs on that row;
   `.process` meets `ActionOk` whatever the processing decides. A `Step` other
@@ -188,6 +196,44 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
           c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
         (step = .Go → reply = .None))
+      (hsyn : arv.segment.header.flags.syn = false)
+      (hcross : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
+
+/-! ## Decisions that are no crossing SYN,ACK -/
+
+/-- `crossingSynAckTests` fails on a decision whose segment has no SYN or has
+RST, whose verdict is a PAWS rejection or a missing TSopt, or whose action is
+neither `.process` nor `.replyAck`. -/
+theorem crossingSynAck_false_of_shape (p : List Event) (x : Rx)
+    (h : x.seg.header.flags.syn = false ∨ x.seg.header.flags.rst = true ∨
+      x.d.verdict = .rejectSendAck ∨ x.d.verdict = .dropMissingTs ∨
+      (x.d.action ≠ .process ∧ x.d.action ≠ .replyAck)) :
+    crossingSynAck p x = false := by
+  apply crossingSynAck_false_of_tests
+  unfold crossingSynAckTests
+  split
+  · rcases h with h | h | h | h | ⟨h1, h2⟩
+    · simp [Segment.isSynAck, h]
+    · simp [h]
+    · simp [h]
+    · simp [h]
+    · have e1 : (x.d.action == .process) = false := by simpa using h1
+      have e2 : (x.d.action == .replyAck) = false := by simpa using h2
+      simp [e1, e2]
+  · rfl
+
+/-- A crossing SYN,ACK carries SYN and ACK. -/
+theorem synAck_of_crossingSynAck {p : List Event} {x : Rx} (h : crossingSynAck p x = true) :
+    x.seg.header.flags.syn = true ∧ x.seg.header.flags.ack = true := by
+  have ht := crossingSynAckTests_of h
+  unfold crossingSynAckTests at ht
+  split at ht
+  · have hsa : x.seg.isSynAck = true := by
+      revert ht
+      cases x.seg.isSynAck <;> simp
+    unfold Segment.isSynAck at hsa
+    exact (Bool.and_eq_true _ _).mp hsa
+  · cases ht
 
 /-! ## The decision of a segment that is not processed meets `RecvOk` -/
 
@@ -197,9 +243,9 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
+    (hnc : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
     RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := synced_of_sr a p env.phase
@@ -210,7 +256,7 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (fun _ _ h => absurd h hne)
   · have hb : (act == .process) = false := by simpa using hne
     unfold isHandshakeSyn
-    rw [hnc _ rfl]
+    rw [hnc]
     show ((act == .process || false) && _ && _) = false
     rw [hb]; rfl
   · intro hm
