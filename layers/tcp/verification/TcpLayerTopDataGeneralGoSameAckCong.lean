@@ -2359,9 +2359,9 @@ theorem same_ack_cong_sync_slice_third (lwB : PoolProofs.Lawful iR iM)
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl']; exact hfin)
   have hfinB : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by simp [hfin0]
-  obtain ⟨before, hbu, hbm, -, -, -, hframeB, hiffB, hout⟩ :=
+  obtain ⟨before, hbu, hbm, hbi, -, -, -, hframeB, hiffB, hout⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_decision lwB lwE env hest hgo hseg hak
-  have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin hbu hbm ht hfl
+  have hdupT := TcpLayerTopDataGeneralGoReact.same_ack_duplicate_test hseg hfin hbu hbm hbi hiu ht hfl
   obtain ⟨-, -, -, hfirst, -⟩ := hout
   obtain ⟨-, -, -, hlf, hrecovery, hrecover, hmssB, -⟩ := hfirst hdupT (hiffB.mpr hgd)
   obtain ⟨self2, self3, self4, ece, newSack, hframe2, hround2, hcold2, huna2, hmax2, -, hhas2,

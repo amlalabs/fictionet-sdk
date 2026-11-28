@@ -1353,7 +1353,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
             ((seg.flags &&& arrive.ECE) != 0#u8) then
           arrive.Conn.handle_ece iR iM eR eM prepared
           else ok prepared) = ok before ∧
-      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.send.iss = c.send.iss ∧
       before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
       before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧ EceAckFrame c.congestion before.congestion ∧
       AckDuplicateOutcome before after seg ack
@@ -1441,8 +1441,9 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent })
     (hbefore_alg : before.settings.algorithm = c.settings.algorithm)
     (hframe : EceAckFrame c.congestion before.congestion)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -1628,8 +1629,9 @@ extended history has that loss entry after it. -/
 theorem go_slice_third_duplicate_karn {before after : conn.Conn B E}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
     {tr : List (Entry Msg)} (t : Nat)
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece) :
     after.karn.active = false ∧
@@ -1813,8 +1815,9 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     {before after row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {urgent : Option Nat}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
-    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
-      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hdup : (((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
     (hout : AckDuplicateOutcome before after seg ack ece)
     (hrow : row.karn = after.karn) :

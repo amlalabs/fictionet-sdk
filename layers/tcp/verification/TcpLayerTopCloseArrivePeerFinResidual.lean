@@ -3717,10 +3717,11 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
         cases hid : r.idle with
         | Off => rw [hfw_off hid]; exact ⟨rfl, rfl, rfl, rfl⟩
         | On => obtain ⟨_, _, e, _, _⟩ := hfw_on hid; rw [e]; exact ⟨rfl, rfl, rfl, rfl⟩
-      obtain ⟨_, before, -, -, -, -, hbkarn, -, -, -, hdup⟩ := r_dup hnadv
+      obtain ⟨_, before, -, -, -, -, -, hbkarn, -, -, -, hdup⟩ := r_dup hnadv
       obtain ⟨hkseq, hksent, hkact, -⟩ := hdup
-      have hnodup : ((((ack = before.send.una) && (sg.text = 0#usize)) &&
-          (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) ≠ true := by
+      have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
+          (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+          (before.send.una > before.send.iss)) ≠ true := by
         simp [hfin_u8]
       have hka : r.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : r.karn = before.karn := by
@@ -3737,10 +3738,11 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
           try (rw [h0]; intro e; cases e)
         all_goals simp [IsOpenDataState, h0] at hst
       obtain ⟨hrtt2, -, hurgs2, -⟩ := hsame_tot hfw1 hns2 hns3 hrange hnadv
-      obtain ⟨_, before, -, -, -, -, hbkarn, -, -, -, hdup⟩ := hdup_tot hfw1 hns2 hns3 hrange hnadv
+      obtain ⟨_, before, -, -, -, -, -, hbkarn, -, -, -, hdup⟩ := hdup_tot hfw1 hns2 hns3 hrange hnadv
       obtain ⟨hkseq, hksent, hkact, -⟩ := hdup
-      have hnodup : ((((ack = before.send.una) && (sg.text = 0#usize)) &&
-          (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) ≠ true := by
+      have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
+          (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+          (before.send.una > before.send.iss)) ≠ true := by
         simp [hfin_u8]
       have hka : c2.karn.active = before.karn.active := hkact (Or.inl hnodup)
       have hrk : c2.karn = before.karn := by

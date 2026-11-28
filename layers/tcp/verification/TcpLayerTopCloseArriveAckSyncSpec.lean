@@ -791,6 +791,7 @@ private theorem accept_ack_stage_core
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -1530,7 +1531,7 @@ private theorem accept_ack_stage_core
         hvalid hbound hflight_usize adv
     exact ⟨step, c', self6, ⟨hrun_all, h3_st, h3_now, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
       basePersist, ⟨baseTw, h3_twf, baseWake⟩, sameAck,
-      (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
+      (fun hnadv => ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, rfl, h2_frame,
         duplicateAfter hnadv⟩),
       advancingObservation, fullHeldDeadline, advancingTimers,
       fun unacked => hna (hna' unacked), fun acked waiting => (hfa (hfa' acked)).1 (h3_st.trans waiting),
@@ -1728,6 +1729,7 @@ private theorem accept_ack_sync_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -3078,6 +3080,7 @@ theorem arrive_ack_with_sync_total_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -3698,6 +3701,7 @@ theorem accept_ack_stage_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧
@@ -3815,6 +3819,7 @@ theorem arrive_ack_with_stage_detail_spec
               arrive.Conn.handle_ece iR iM eR eM prepared
               else ok prepared) = ok before ∧
           before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+          before.send.iss = c.send.iss ∧
           before.karn = c.karn ∧ before.settings.algorithm = c.settings.algorithm ∧
           before.send_cold = { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent } ∧
           EceAckFrame c.congestion before.congestion ∧

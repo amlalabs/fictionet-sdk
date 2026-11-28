@@ -117,7 +117,8 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
             ((sg.flags &&& arrive.ECE) != 0#u8))) ∧
       (¬ c.send.una.val < ack.val →
         ∃ before : conn.Conn B E,
-          before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.karn = c.karn ∧
+          before.send.una = c.send.una ∧ before.send.max = c.send.max ∧ before.send.iss = c.send.iss ∧
+          before.karn = c.karn ∧
           (TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard before sg.window ↔
             TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
           TcpLayerTopCloseArriveAckSyncSpec.AckDuplicateOutcome before r sg ack
@@ -203,8 +204,8 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact Or.inr ⟨htw, hrtF⟩
   · obtain ⟨hrtt, -, -, hrt, -⟩ := r_same hadv
     exact ⟨hrtt, hrt⟩
-  · obtain ⟨mw, before, -, hprep, hbu, hbm, hbk, -, -, hframe, hout⟩ := r_dup hadv
-    exact ⟨before, hbu, hbm, hbk,
+  · obtain ⟨mw, before, -, hprep, hbu, hbm, hbi, hbk, -, -, hframe, hout⟩ := r_dup hadv
+    exact ⟨before, hbu, hbm, hbi, hbk,
       TcpLayerTopDataGeneralGoReact.dupGuard_prepared_iff lwE env.sacked
         (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong.1 hprep hbu hframe, hout,
       hc2.2.2.2.2.2.2⟩
@@ -1321,7 +1322,8 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hes2 : ∀ e ∈ es2, ReactEntry e)
     (hquiet : ¬ (ack = c.send.una ∧ sg.text = 0#usize ∧
       ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
-      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window)) :
+      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+      c.send.iss.val < c.send.una.val)) :
     Fld.karn_sync.holds lwB lwE l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
@@ -1332,23 +1334,26 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   have k_una : c'.send.una = c.send.una := by rw [s_una]; simp [hadv]
-  obtain ⟨before, hbu, hbm, hbk, hiff, hout, -⟩ := s_dup hadv
+  obtain ⟨before, hbu, hbm, hbi, hbk, hiff, hout, -⟩ := s_dup hadv
   -- the duplicate stage starts no fast retransmit
-  have hnot : ((((ack = before.send.una) && (sg.text = 0#usize)) &&
-      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) ≠ true ∨
+  have hnot : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
+      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) ≠ true ∨
       ¬ TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard before sg.window := by
-    by_cases hd : ((((ack = before.send.una) && (sg.text = 0#usize)) &&
-        (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true
+    by_cases hd : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
+        (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+        (before.send.una > before.send.iss)) = true
     · right
       intro hg
       apply hquiet
       have hdv := hd
       simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-      refine ⟨hdv.1.1.1.trans hbu, hdv.1.1.2, ?_, ?_, hiff.mp hg⟩
+      refine ⟨hdv.1.1.1.1.trans hbu, hdv.1.1.1.2, ?_, ?_, hiff.mp hg, ?_⟩
       · cases hx : ((sg.flags &&& arrive.FIN) != 0#u8)
         · rfl
         · simp [hx] at hd
-      · have := hdv.2; rw [hbm, hbu] at this; exact this
+      · have := hdv.1.2; rw [hbm, hbu] at this; exact this
+      · have := hdv.2; rw [hbi, hbu] at this; exact this
     · exact Or.inl hd
   obtain ⟨hseq, hsent, hactive, -, -⟩ := hout
   have hka : c'.karn.active = c.karn.active := by rw [s_karn, hactive hnot, hbk]
@@ -1400,7 +1405,8 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : ¬ c.send.una.val < ack.val)
     (hthird : ack = c.send.una ∧ sg.text = 0#usize ∧
       ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
-      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) :
+      TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+      c.send.iss.val < c.send.una.val) :
     Fld.karn_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
         TcpLayerTopDataGeneralGoReact.lossSuffix c c2 x.t reduced))) := by
@@ -1408,13 +1414,16 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     close_go_stage lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨before, hbu, hbm, -, hiff, hout, hcong⟩ := s_dup hadv
-  obtain ⟨hack_eq, hempty, hnofin, hflight, hguard⟩ := hthird
-  have hdup : ((((ack = before.send.una) && (sg.text = 0#usize)) &&
-      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true := by
+  obtain ⟨before, hbu, hbm, hbi, -, hiff, hout, hcong⟩ := s_dup hadv
+  obtain ⟨hack_eq, hempty, hnofin, hflight, hguard, issued⟩ := hthird
+  have hdup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&
+      (¬ ((sg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) &&
+      (before.send.una > before.send.iss)) = true := by
     have hf : before.send.una.val < before.send.max.val := by rw [hbu, hbm]; exact hflight
     simp only [Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨⟨⟨hack_eq.trans hbu.symm, hempty⟩, by simp [hnofin]⟩, hf⟩
+    refine ⟨⟨⟨⟨hack_eq.trans hbu.symm, hempty⟩, by simp [hnofin]⟩, hf⟩, ?_⟩
+    rw [hbi, hbu]
+    exact issued
   have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm')
     (inc := inc) (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup
     (hiff.mpr hguard) hout s_karn
@@ -2359,8 +2368,10 @@ theorem close_go_timing_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         hlift hadv hes2 htime w_rtt_native w_karn_covered
     · by_cases hthird : ack = c.send.una ∧ sg.text = 0#usize ∧
           ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ c.send.una.val < c.send.max.val ∧
-          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window
-      · obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv hthird
+          TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window ∧
+          c.send.iss.val < c.send.una.val
+      · obtain ⟨atUna, empty, noFin, flight, guard, _⟩ := hthird
+        obtain ⟨optUrg, reduced, hes⟩ := hes2_third ack hlift hadv ⟨atUna, empty, noFin, flight, guard⟩
         rw [w_rtt_stay ack hlift hadv, hes]
         exact close_go_karn_sync_third lwB lwE reduced env hst hrfin hseg hrst hsyn hack
           (Or.inl hverd) hgo hrun hlift hadv hthird
