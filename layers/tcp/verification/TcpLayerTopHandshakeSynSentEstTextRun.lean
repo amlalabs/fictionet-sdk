@@ -1146,6 +1146,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+<<<<<<< HEAD
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -1155,6 +1156,8 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.incarnation.last_send = offered.incarnation.last_send ∧
         after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
         after.retrans = offered.retrans ∧ after.recv.fin = false ∧
+=======
+>>>>>>> 09d19984df
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1497,6 +1500,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.retrans = offered.retrans ∧
         (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧ smss.val ≤ 1460 ∧
+<<<<<<< HEAD
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -1505,6 +1509,8 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.karn = offered.karn ∧
         after.incarnation.last_send = offered.incarnation.last_send ∧
         after.sacked = offered.sacked ∧ after.ack_owed = true ∧
+=======
+>>>>>>> 09d19984df
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
@@ -1750,6 +1756,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+<<<<<<< HEAD
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -1759,6 +1766,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
         after.incarnation.last_send = offered.incarnation.last_send ∧
         after.sacked = offered.sacked ∧ after.ends = offered.ends ∧ after.now = offered.now ∧
         after.retrans = offered.retrans ∧ after.ack_owed = true ∧
+=======
+>>>>>>> 09d19984df
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →

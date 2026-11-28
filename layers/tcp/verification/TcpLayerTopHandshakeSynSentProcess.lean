@@ -404,6 +404,7 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
     12 < row.send_cold.path_mss.val
 
+<<<<<<< HEAD
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
@@ -439,6 +440,21 @@ theorem synSentStampsOff_of_records {M Bf Rn Rw Ow : Type}
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
   exact (facts rel reads rows (records rel reads rows) slot state sent list matched).1.stamps_off
+=======
+/-- The selected SYN-SENT row still has Timestamps disabled. -/
+theorem synSent_stamps_off {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    {at_ : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent) :
+    row.agreed.stamps = .Off := by
+  obtain ⟨cs, _, rows, _, _, records⟩ := H.witness_records
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, _, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
+  exact (((records at_ row slot).last inc last).2.1.syn_sent state).stamps_off
+>>>>>>> 09d19984df
 
 /-! ## The split -/
 
@@ -534,7 +550,11 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
           (pathRoom rel selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
+<<<<<<< HEAD
           (stampsOff_of_plus facts H selected state sent)
+=======
+          (synSent_stamps_off H selected state)
+>>>>>>> 09d19984df
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=
         Nat.le_antisymm rel.clock_inv.owed_len_le (Nat.le_of_not_gt room)
       exact arrive_synSent_zeroMss_full rel prepare addresses network datagram decode unicast syns
@@ -718,7 +738,11 @@ theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
       prepareAfter := prepareAfter
       processOwedPos := afterTick.processOwedPos
       processTakenEmptyQueue := afterTick.processTakenEmptyQueue
+<<<<<<< HEAD
       stampsOff := stampsOff }
+=======
+      stampsOff := synSent_stamps_off H }
+>>>>>>> 09d19984df
   have due := arrive_synSent_due H.toRel prepare unsent inputs
   unfold SynSentRemainder
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast

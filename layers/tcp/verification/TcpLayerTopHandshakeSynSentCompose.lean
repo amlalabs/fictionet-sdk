@@ -1047,7 +1047,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some slot) :=
     TcpLayerTopDataTake.find_for_congr mem s { start with clock := eff } net _ _
       startCount startRows _ find
-  obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
+  obtain ⟨_, readsW, rows, notBefore, _⟩ := rel.witness
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
     (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
@@ -2424,7 +2424,11 @@ theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
     · exact arrive_synSent_zeroMss_bare_taken rel addresses network datagram decode unicast syns
         admitted find selected state sent quiet (inputs.pathRoom rel selected state)
         ⟨Bool.eq_false_iff.mpr hack, proc.2.1, proc.1, hv, hroom⟩
+<<<<<<< HEAD
         (inputs.stampsOff H selected state sent)
+=======
+        (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H selected state)
+>>>>>>> 09d19984df
   · by_cases hack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · exact inputs.synAckEst proto dg src dst net bytes decoded sy slot row v H
         addresses network datagram decode unicast syns admitted find selected state sent quiet
@@ -2584,8 +2588,13 @@ theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)
   exact connected_synSent_of_remainder H.toRel prepare
     (TcpLayerTopHandshakeSynSentProcess.synSentRemainder_of H prepare unsent tickInputs
+<<<<<<< HEAD
       prepareAfter afterTick pathRoom crossingOk facts react text stampsOff)
     stampsOff
+=======
+      prepareAfter afterTick pathRoom crossingOk facts react text)
+    (TcpLayerTopHandshakeSynSentProcess.synSent_stamps_off H)
+>>>>>>> 09d19984df
 
 #print axioms arriveObl_of_takenArriveObl
 #print axioms take_general_syn_sent_unsent

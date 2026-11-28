@@ -401,7 +401,11 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
+<<<<<<< HEAD
       (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id st)
+=======
+      (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl st)
+>>>>>>> 09d19984df
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
     rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl
 

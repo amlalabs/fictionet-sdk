@@ -575,9 +575,13 @@ theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
       omega
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
+<<<<<<< HEAD
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
     (records at_ row slot).last inc (by rw [list]; simp)
+=======
+  obtain ⟨fx, sackCong, rowR⟩ := facts baseRel reads rows records slot state sent list matched
+>>>>>>> 09d19984df
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
@@ -1283,9 +1287,13 @@ theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
       omega
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
+<<<<<<< HEAD
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
     (records at_ row slot).last inc (by rw [list]; simp)
+=======
+  obtain ⟨fx, sackCong, rowR⟩ := facts baseRel reads rows records slot state sent list matched
+>>>>>>> 09d19984df
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by omega

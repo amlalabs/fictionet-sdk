@@ -736,7 +736,11 @@ private theorem hostLinkMtuZero_take_row_tail {M Bf Rn Rw Ow : Type}
     {network : fictionet_proto_tcp.segment.Network}
     {sp dp : U16} {tsp : Bool} {tse : U32}
     {t : Rw} {reply : arrive.Reply} {reported : Bool}
+<<<<<<< HEAD
     {rst_tos : U8} {rst_hop : Option U8} {rst_tsv : U32} {relisten : Bool} {arr : Arrived}
+=======
+    {rst_tos : U8} {rst_hop : Option U8} {rst_ts_val : U32} {relisten : Bool} {arr : Arrived}
+>>>>>>> 09d19984df
     (hz2 : HostLinkMtuZero self2)
     (h : (do
       let self3 ←
@@ -753,7 +757,11 @@ private theorem hostLinkMtuZero_take_row_tail {M Bf Rn Rw Ow : Type}
       if b then ok (Arrived.Row at_, self4)
       else
         let ends ← ends_of network sp dp
+<<<<<<< HEAD
         let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop tsp rst_tsv tse
+=======
+        let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop tsp rst_ts_val tse
+>>>>>>> 09d19984df
         ok (Arrived.Row at_, self5)) = ok (arr, s')) :
     HostLinkMtuZero s' := by
   obtain ⟨self3, hs3, h⟩ := bind_ok_inv h
