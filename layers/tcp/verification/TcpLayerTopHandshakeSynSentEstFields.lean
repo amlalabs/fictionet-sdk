@@ -1089,10 +1089,13 @@ theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
     TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h)]
   have hsack : row.agreed.sack = TcpLayerTopHandshakeSynSentEstFacts.sackOf sack := by
+    have keep : ∀ (a : conn.Agreed) (e : conn.Ecn) (f : U8),
+        (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed a e f).sack = a.sack := by
+      intro a e f
+      unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+      split <;> rfl
     show row.incarnation.agreed.sack = _
-    rw [h.agreed]
-    unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
-    split <;> rfl
+    rw [h.agreed, keep]
   rw [hsack]
   refine ⟨?_, fun _ hne => ?_⟩
   · show _ ↔ x.seg.hasSackPermitted = true

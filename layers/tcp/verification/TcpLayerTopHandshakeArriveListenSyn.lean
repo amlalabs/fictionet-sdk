@@ -779,7 +779,7 @@ theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       -, hro_eq, -, hid_eq, had_eq, hka_eq, hut_eq, _, -, -, hch_eq, -,
       -, -, -, -, -, -, -, -, -, hrtt_min,
       hed_sh, hed_room, hps_far, hnega_f, -, -, -, hrcfg_eq,
-      -, -, -, -, -, -, -, _, -, -, synR2Eq, receivedShift⟩ := acceptedFacts
+      -, -, -, -, -, -, -, _, -, -, synR2Eq, receivedShift, -⟩ := acceptedFacts
   have hwf := hrows.slot_wf at_ row hslot
   have hcl_rep : row.reports.close = .None :=
     hrows.live_no_close_report at_ row hslot (by rw [hlis]; intro hc; cases hc)
