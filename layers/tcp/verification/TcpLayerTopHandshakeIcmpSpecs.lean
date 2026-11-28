@@ -1023,17 +1023,32 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         rw [← mssRead, Nat.min_eq_right (Nat.le_of_lt hcm)]
       have sameMss (same : row.agreed.send_mss = row.congestion.mss) : smss = mss := by
         simp [smss, same, hcm]
-      unfold pathMtuLower
       cases syn : row.incarnation.state with
       | SynReceived =>
         obtain ⟨cwnd, lowered, one, many⟩ :=
           TcpLayerCongestion.lowered_before_data_spec row.congestion mss
-        simp only [conn.Conn.state, syn, lowered, bind_ok]
+        have hrun : pathMtuLower row pmss smss mss ow = ok { row with
+            owes := ow,
+            incarnation.agreed := { row.agreed with send_mss := smss },
+            incarnation.congestion := { row.congestion with mss := mss, cwnd := cwnd },
+            incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
+          unfold pathMtuLower
+          rw [conn.Conn.state, syn]
+          simp only [lowered, bind_ok]
+        rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
           by simpa [PathMtuWindow, conn.Conn.state, syn, hcm] using And.intro one many, rfl⟩
       | _ =>
-        simp only [conn.Conn.state, syn, bind_ok]
+        have hrun : pathMtuLower row pmss smss mss ow = ok { row with
+            owes := ow,
+            incarnation.agreed := { row.agreed with send_mss := smss },
+            incarnation.congestion := { row.congestion with mss := mss },
+            incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
+          unfold pathMtuLower
+          rw [conn.Conn.state, syn]
+          simp only [bind_ok]
+        rw [hrun]
         exact ⟨_, rfl, pmss, smss, mss, ow, pathRead, sendRead, mssReadback,
           hsm_le, Nat.le_of_lt hcm, fun _ => hsm_le_mss, sameMss, how_m,
           by simp [PathMtuWindow, conn.Conn.state, syn], rfl⟩
@@ -1136,19 +1151,21 @@ private theorem path_mtu_exact_with_floor {B E : Type}
           if syn then
             let cg ← congestion.Congestion.lowered_before_data row.incarnation.congestion m
             ok { row with
-              owes := b
-              incarnation.state := st
-              incarnation.ends := { row.ends with network := n }
-              incarnation.agreed := { row.agreed with send_mss := i4, stamps := s }
-              incarnation.congestion := cg
-              incarnation.send_cold := { row.send_cold with path_mss := i3 } }
+              incarnation := { row.incarnation with
+                state := st,
+                ends := { row.incarnation.ends with network := n },
+                agreed := { row.incarnation.agreed with send_mss := i4, stamps := s },
+                congestion := cg,
+                send_cold := { row.incarnation.send_cold with path_mss := i3 } },
+              owes := b }
           else ok { row with
-            owes := b
-            incarnation.state := st
-            incarnation.ends := { row.ends with network := n }
-            incarnation.agreed := { row.agreed with send_mss := i4, stamps := s }
-            incarnation.congestion := { row.congestion with mss := m }
-            incarnation.send_cold := { row.send_cold with path_mss := i3 } }) =
+            incarnation := { row.incarnation with
+              state := st,
+              ends := { row.incarnation.ends with network := n },
+              agreed := { row.incarnation.agreed with send_mss := i4, stamps := s },
+              congestion := { row.incarnation.congestion with mss := m },
+              send_cold := { row.incarnation.send_cold with path_mss := i3 } },
+            owes := b }) =
           pathMtuLower row i3 i4 m b) := by
     intro n s hn hs
     subst hn
@@ -1156,17 +1173,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
     refine ⟨rfl, fun _ _ _ => rfl, ?_⟩
     intro b i4 m i3
     unfold pathMtuLower
-    change _ = (do
-      let cg ← match row.incarnation.state with
-        | .SynReceived => congestion.Congestion.lowered_before_data row.congestion m
-        | _ => ok { row.congestion with mss := m }
-      ok { row with
-        owes := b
-        incarnation.agreed := { row.agreed with send_mss := i4 }
-        incarnation.congestion := cg
-        incarnation.send_cold := { row.send_cold with path_mss := i3 } })
     cases read : row.incarnation.state <;>
-      simp only [read] <;> rfl
+      simp only [conn.Conn.state, read, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    all_goals try (congr 1; funext cg; congr 1; simp [read])
+    all_goals try (congr 1; simp [read])
   cases hn : row.ends.network with
   | V6 a b =>
     cases hs : row.agreed.stamps with
