@@ -10066,6 +10066,11 @@ theorem timer_row_emit_plus
     htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
     hstepP.valid_sent hstepP.sent_obl hstepP.syn_ack_ts
+    (by
+      have read := hR.1 nm hrm0.in_names
+      rw [hcs_nm] at read
+      exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
+        (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨TcpLayerTopTimersRowEmit.rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
     · have hown_eq : inc2.own = inc.own ++ sfx := by cases inc; rfl
