@@ -85,6 +85,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hurg : row1.reports.urgent = row.reports.urgent)
     (hurgr : row1.reports.urgent_remaining = row.reports.urgent_remaining)
     (hicmp : row1.reports.icmp = row.reports.icmp)
+    (habandoned : row1.reports.abandoned = row.reports.abandoned)
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
@@ -146,7 +147,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   -- the row was live, so it had no close report
   have hnone : row.reports.close = .None :=
     (slotInv_of_invs hci hRel.host_queue hRows oldNotBefore oldDue hslot).live_no_close_report hlive
-  have hrpr := rowPendingReports_closed (fresh := fresh) hcr hnone hclose hurg hurgr hicmp hr1
+  have hrpr := rowPendingReports_closed (fresh := fresh) hcr hnone hclose hurg hurgr hicmp habandoned hr1
   have hprs := closeEvs_prs (row0 := row) (row1 := row1) (l := l)
     (pendingReportsFrom_closeEntries (slotRecordId at_ row) (endsToPair row.ends) now.val adv
       fresh expired cause r)
@@ -859,7 +860,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl rfl
-    (Or.inr (Or.inl ⟨rfl, rfl⟩)) rfl rfl rfl rfl rfl (Bool.or_false _).symm
+    (Or.inr (Or.inl ⟨rfl, rfl⟩)) rfl rfl rfl rfl rfl rfl (Bool.or_false _).symm
     (by intro same; cases same) (fun _ same => by cases same)
     (fun cs0 hold0 cs' l' => reset_slot_inv hold0 replyTuple replyReset
       (fun same => by simp at same) (fun same => (Bool.or_eq_false_iff.1 same).1)
