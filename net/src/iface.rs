@@ -2652,11 +2652,11 @@ impl<'a> SocketSet<'a> {
         let Some(slots) = slice.get_mut(..end) else {
             return false;
         };
+        // Every TCP row's flag is read and cleared, with no branch on it:
+        // the same rows end cleared as when only set flags are cleared.
         for slot in slots {
-            if let Some(Socket::Tcp(s)) = &mut slot.socket
-                && s.conn.changed
-            {
-                any = true;
+            if let Some(Socket::Tcp(s)) = &mut slot.socket {
+                any |= s.conn.changed;
                 s.conn.changed = false;
             }
         }
