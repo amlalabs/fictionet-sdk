@@ -394,14 +394,26 @@ def SynAckTextArriveOk : Prop :=
       SynSentSynAckTextGuard mem row decoded bytes) →
     ArriveObl mem laws config key s l h now b
 
-/-- Named: a SYN-SENT row's learned path MSS leaves room past the Timestamps
-option (`TcpLayerTopRowPath.RowPathCong.path_floor` under `TcpTopInvPlus`). -/
+/-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/
 def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
-    TcpTopRel mem laws config key s l h → SlotSome mem s slot row → row.state = .SynSent →
-    12 < row.send_cold.path_mss.val
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h → SlotSome mem s slot row →
+    row.state = .SynSent → 12 < row.send_cold.path_mss.val
+
+/-- `PathRoomOk` from the row records: the path facts of the selected row's last
+log (`RowPathCong.path_floor`; native accepts no path MTU below the IP minimum,
+so a learned raw MSS is at least 28, and before any it is `FAR`). -/
+theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
+    PathRoomOk mem laws config key := by
+  intro s l h slot row H selected state
+  obtain ⟨cs, _, rowsPlus, _, _⟩ := H.witness
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨inc, last, _, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus.rows selected four
+  exact (rowsPlus.path selected last).path_floor four (by rw [state]; exact conn.State.noConfusion)
 
 /-! ## The split -/
 
@@ -490,11 +502,11 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
     by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
     · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
       · exact arrive_synSent_zeroMss_synAck rel target state sent quiet
-          (pathRoom rel selected state)
+          (pathRoom H selected state)
           (controls (fun _ d => SynSentZeroSynAckGuard laws s row d)
             ⟨ackSet, noRst, synSet, acceptable ackSet, mssRead, room⟩)
       · exact arrive_synSent_zeroMss_bare rel target state sent quiet
-          (pathRoom rel selected state)
+          (pathRoom H selected state)
           (controls (fun _ d => SynSentZeroBareGuard laws s row d)
             ⟨Bool.eq_false_iff.mpr ackSet, noRst, synSet, mssRead, room⟩)
     · have full : s.owed_len.val = ((owedLaw laws).view s.owed).length :=

@@ -429,16 +429,6 @@ theorem connected_synRecv_live
       current.state = .TimeWait →
       TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc rx →
       TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc rx)
-    (synRecvDueTwNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      TcpTopRel mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem laws config key after l' h (TcpLayerTopTimersChosen.effNow s now) b)
     (synRecvDueTwTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       (after.owed_len.val = 0 ∨
@@ -528,7 +518,6 @@ theorem connected_synRecv_live
           twChallenge := fun _ hact _ =>
             ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
               challengeCountOk _ _ _ _ hact.2.2.2⟩
-          twNoRoom := synRecvDueTwNoRoom
           twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
           prepareAfter := fun rel' pos =>
             TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -633,16 +622,6 @@ theorem connected_synRecv_live_of_rowReads
       current.state = .TimeWait →
       TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc rx →
       TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc rx)
-    (synRecvDueTwNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      TcpTopRel mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem laws config key after l' h (TcpLayerTopTimersChosen.effNow s now) b)
     (synRecvDueTwTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       (after.owed_len.val = 0 ∨
@@ -716,7 +695,6 @@ theorem connected_synRecv_live_of_rowReads
             have four : HasFourTuple _ := by rw [htw]; trivial
             ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
               ((rowReads _ _ _ _ four hact.2.2.2).challenge_sync four).2 config.receive_bytes key⟩
-          twNoRoom := synRecvDueTwNoRoom
           twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
           prepareAfter := fun rel' pos =>
             TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
