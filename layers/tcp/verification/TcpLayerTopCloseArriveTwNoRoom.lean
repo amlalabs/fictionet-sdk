@@ -2154,8 +2154,10 @@ theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
       rw [empty, Slice.len_val] at capacity
       omega
     exact TcpLayerTopCloseArriveReopen.timeWait_reopen_cases target ordinary
-      (fun stale => arrive_phase3_timeWait_stale_taken mem laws config key now b rel target
-        state notDue notTimeout unicast farRto stale offerRead)
+      (fun stale => by
+        obtain ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
+        exact (arrive_phase3_timeWait_stale_taken mem laws config key now b rel target
+          state notDue notTimeout unicast farRto stale offerRead hR hRows hNb hDue).toTaken)
       (fun zero => arrive_phase3_timeWait_noRoom_taken mem laws config key now b rel target
         state notDue notTimeout unicast farRto zero room offerRead)
       (TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_taken mem laws config key now b rel target

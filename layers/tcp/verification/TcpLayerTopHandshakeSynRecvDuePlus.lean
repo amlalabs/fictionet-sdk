@@ -3484,13 +3484,12 @@ private theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
           hnot_ut_if hunicast_b hrtoFar hoffer_after hcond
           (fun hord => by
             obtain ⟨cs1, hR1, rows1, hNb1, hDue1⟩ := hPlus_after.witness
-            exact TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_taken mem laws config key
+            exact (TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_taken mem laws config key
               (effNow s now) (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if
-              hnot_ut_if hunicast_b hrtoFar hoffer_after
-              ⟨cs1, hR1, rows1.rows, hNb1, hDue1, fun _ hact =>
+              hnot_ut_if hunicast_b hrtoFar hoffer_after hR1 rows1.rows hNb1 hDue1 (fun _ hact =>
                 ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
-                  ((rows1.reads hact.1 hact.2.2.1).challenge_sync hfour_tw).2 config.receive_bytes key⟩⟩
-              hord hstay_after)
+                  ((rows1.reads hact.1 hact.2.2.1).challenge_sync hfour_tw).2 config.receive_bytes key⟩)
+              hord hstay_after).toTaken)
       exact arriveObl_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast hbytes hdec
         hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
         hnotWake hnotFar hnowEq hRel_after hAt hOT hpublic htaken
