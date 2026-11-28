@@ -6360,35 +6360,6 @@ theorem peerFin_arrival_plus_of_leaf {M Bf Rn Rw Ow : Type}
     ArriveObl mem laws config key s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_leaf leaf) onDue
 
-/-- Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopRel` from `RowReads` and
-`PeerFinGoLeafResidual`. -/
-theorem peerFin_arrival_of_rowReads_and_leaf {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
-    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      HasFourTuple row.state →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      RowReads row inc)
-    (leaf : PeerFinGoLeafResidual)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerTopTimersChosen.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
-    (openRow : IsOpenDataState row.state) :
-    ArriveObl mem laws config key s l h now b :=
-  peerFin_arrival_of_rowReads_and_inputsResidual total rowReads (peerFinGoInputsResidual_of_leaf leaf)
-    timerTickRecordInputs timerTickDeferredReceipt peerFinDeferredControl now b rel selected openRow
-
 end LeafResidual
 
 #print axioms windowScaleSeen_take_false
@@ -6423,6 +6394,5 @@ end LeafResidual
 #print axioms peerFinGoPlusStep_of_leaf
 #print axioms peerFin_arrival_quiet_plus_of_leaf
 #print axioms peerFin_arrival_plus_of_leaf
-#print axioms peerFin_arrival_of_rowReads_and_leaf
 
 end TcpLayerTopCloseArrivePeerFinResidual
