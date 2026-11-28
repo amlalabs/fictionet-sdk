@@ -333,27 +333,41 @@ window scaling with the SYN,ACK's shift (capped at 14) and our receive shift
 when scaling was off and the SYN,ACK carries a Window Scale option; otherwise
 the shifts stay. -/
 theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)
-    (stamps : Option (U32 × U32)) (ws : Option U8)
+    (sg : arrive.Seg) (ws : Option U8)
     (arrived : c.incarnation.send_cold.crossing = .Arrived)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c stamps ws = ok c') :
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
     (c'.agreed.stamps = .On ↔
-      (c.agreed.stamps = .On ∨ (TcpLayerUser.connSynTimestampOffer c = true ∧ stamps.isSome = true))) ∧
+      (c.agreed.stamps = .On ∨ (TcpLayerUser.connSynTimestampOffer c = true ∧ sg.stamps.isSome = true))) ∧
     ((c.agreed.scaling = .On ∨ ws = none) →
       c'.agreed.send_shift = c.agreed.send_shift ∧ c'.agreed.receive_shift = c.agreed.receive_shift) ∧
     (c.agreed.scaling = .Off → ∀ sh, ws = some sh →
       c'.agreed.send_shift = (if sh > 14#u8 then 14#u8 else sh) ∧
       c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length) := by
   unfold arrive.Conn.crossing_syn_ack at h
+  generalize sg.stamps = stamps at h ⊢
   rw [arrived] at h
   simp only [bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨a, es⟩, hae, h⟩ := bind_ok_inv h
+  obtain ⟨ha, -, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.crossing_ecn_choice hae
+  have hast : a.stamps = c.incarnation.agreed.stamps := (congrArg (·.stamps) ha).trans rfl
+  have hasc : a.scaling = c.incarnation.agreed.scaling := (congrArg (·.scaling) ha).trans rfl
+  have hass : a.send_shift = c.incarnation.agreed.send_shift := (congrArg (·.send_shift) ha).trans rfl
+  have hars : a.receive_shift = c.incarnation.agreed.receive_shift :=
+    (congrArg (·.receive_shift) ha).trans rfl
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   rw [TcpLayerUser.syn_timestamp_offer_readback] at hb1
   have eb1 : b1 = TcpLayerUser.connSynTimestampOffer c := (ok_inj hb1).symm
   subst eb1
   obtain ⟨⟨st, b2⟩, hst, h⟩ := bind_ok_inv h
+  rw [hast] at hst
   obtain ⟨⟨i, i1, s1, c1, kr, rc⟩, h6, h⟩ := bind_ok_inv h
   obtain ⟨⟨sc, b3⟩, hsc, h⟩ := bind_ok_inv h
+  rw [hasc] at hsc
   obtain ⟨⟨i2, i3, s3⟩, h3, h⟩ := bind_ok_inv h
+  rw [hass, hars] at h3
   obtain ⟨e, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.refresh_frame iR iM eR eM _ _ h
   have hS : c'.incarnation.agreed.stamps = s1 :=
     (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl
@@ -914,7 +928,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg arv reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps ws = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg ws = ok c')
     (hws : ws.map (·.val) = arv.segment.wsValues.head?)
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -958,7 +972,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (congrArg (fun r : conn.Conn Bf Rn => r.recv_buffer) e1).trans rfl
   have hoff1 : TcpLayerUser.connSynTimestampOffer c1 = TcpLayerUser.connSynTimestampOffer row :=
     (congrArg TcpLayerUser.connSynTimestampOffer e1).trans rfl
-  obtain ⟨hSt, hKeep, hSet⟩ := crossing_syn_ack_agreed _ _ _ _ (bufLaw laws) c1 c' sg.stamps ws hArr hfin
+  obtain ⟨hSt, hKeep, hSet⟩ := crossing_syn_ack_agreed _ _ _ _ (bufLaw laws) c1 c' sg ws hArr hfin
   rw [hagr1, hoff1] at hSt
   rw [hagr1] at hKeep hSet
   rw [hbuf1, hcap] at hSet
@@ -1126,7 +1140,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg.stamps decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
     (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (aw : AwaitedLog row inc.proto)
     (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :

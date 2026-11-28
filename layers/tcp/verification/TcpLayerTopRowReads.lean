@@ -166,6 +166,16 @@ def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
     (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
 
+/-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK owes no
+ECN-Echo and its log has sent no ECT: it has sent only its SYN and SYN,ACKs
+(RFC 3168 section 6.1.2: ECT only on data), and it owes ECN-Echo only after
+taking CE-marked data, which it does from ESTABLISHED on. The crossing SYN,ACK
+reads it where a non-ECN-setup SYN,ACK turns ECN off (RFC 3168 section 6.1.1). -/
+def AwaitedQuiet {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → passiveOpen inc.proto = false →
+    row.incarnation.send_cold.crossing = .Awaited →
+    row.ecn.ece_owed = false ∧ ectEver inc.proto = false
+
 /-- A SYN-RECEIVED row has sent at most its SYN,ACK: SND.MAX <= ISS + 1 (RFC 9293
 section 3.10.7.4: in SYN-RECEIVED only the SYN,ACK occupies sequence space; data and
 a FIN wait for ESTABLISHED or leave SYN-RECEIVED). -/
@@ -220,6 +230,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   awaited_fresh : AwaitedFresh row inc
   synrecv_max : SynRecvMaxLe row
   awaited_open : AwaitedOpen row inc
+  awaited_quiet : AwaitedQuiet row inc
 
 section
 variable {Bf Rn : Type}
@@ -249,6 +260,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   awaited_open st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  awaited_quiet st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `synrecv_max` -/
 
@@ -853,6 +865,31 @@ theorem awaitedFresh_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     by rw [ours]; exact h7⟩
   rw [tsBytesAt]; omega
 
+/-! ## `awaited_quiet` -/
+
+theorem awaitedQuiet_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : AwaitedQuiet row inc := fun st => absurd st h
+
+theorem awaitedQuiet_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : AwaitedQuiet row inc :=
+  fun _ _ aw => absurd aw h
+
+theorem awaitedQuiet_of_passive {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : passiveOpen inc.proto = true) : AwaitedQuiet row inc := fun _ act => by
+  rw [h] at act; cases act
+
+/-- A step that keeps the state, the marker, the open's side, the owed ECN-Echo
+and whether the log sent ECT. -/
+theorem awaitedQuiet_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : AwaitedQuiet row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
+    (ece : row'.ecn.ece_owed = row.ecn.ece_owed)
+    (ect : ectEver inc'.proto = ectEver inc.proto) : AwaitedQuiet row' inc' := by
+  intro st act aw
+  obtain ⟨h1, h2⟩ := old (state ▸ st) (passive ▸ act) (marker ▸ aw)
+  exact ⟨by rw [ece]; exact h1, by rw [ect]; exact h2⟩
+
 /-- `no_kept_fin` gives no kept peer FIN (`keptPeerFin = none`). -/
 theorem keptPeerFin_none_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : SynSentFresh row inc) : keptPeerFin row = none := by
@@ -932,7 +969,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (finAck : FinAckOwed row → FinAckOwed row')
     (awaitedFresh : AwaitedFresh row inc → AwaitedFresh row' inc')
     (synMax : SynRecvMaxLe row → SynRecvMaxLe row')
-    (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc') :
+    (awaitedOpen : AwaitedOpen row inc → AwaitedOpen row' inc')
+    (awaitedQuiet : AwaitedQuiet row inc → AwaitedQuiet row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -954,6 +992,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   awaited_fresh := awaitedFresh old.awaited_fresh
   synrecv_max := synMax old.synrecv_max
   awaited_open := awaitedOpen old.awaited_open
+  awaited_quiet := awaitedQuiet old.awaited_quiet
 
 end
 
