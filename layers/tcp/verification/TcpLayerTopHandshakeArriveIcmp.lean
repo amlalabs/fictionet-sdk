@@ -2196,7 +2196,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         seq.lift_seq row.send.una quoted_seq = ok pos ∧
         (pos < row.send.una ∨ row.send.max ≤ pos) ∧
         ch = row.changed ∧ se = row.soft_error) ∨
-      ((said = .Hard ∨ said = .Soft) ∧ row.settings.reports = .Off ∧ ch = true ∧ se = some msg))
+      ((said = .Hard ∨ said = .Soft) ∧ row.settings.reports = .Off ∧ ch = true ∧ se = some msg) ∨
+      ((tcpErroredOf e).soft = false ∧
+        (∀ a pre limit, (tcpErroredOf e).pathMtuFeedback a pre limit = none) ∧
+        ch = row.changed ∧ se = row.soft_error))
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -2293,21 +2296,31 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hquiet : ie.soft = true → ie.seqInFlight inc.agreed (proj (entries inc.log)) = true →
       reportsOn tcpEndpointConfig (entries inc.log) = false := by
     intro hsoft hinf
-    rcases hroute with ⟨hq, -, -⟩ | ⟨qs, pos, hq, hlift, hout, -, -⟩ | ⟨-, hoff, -, -⟩
+    rcases hroute with ⟨hq, -, -⟩ | ⟨qs, pos, hq, hlift, hout, -, -⟩ | ⟨-, hoff, -, -⟩ | ⟨quiet, -, -, -⟩
     · rw [hsoft_quench hq] at hsoft; cases hsoft
     · rw [show proj (entries inc.log) = inc.proto from rfl, houtside qs pos hq hlift hout] at hinf
       cases hinf
     · have h7 := hrm.settings_sync.2.2.2.2.2.2.1
       rw [hoff] at h7; exact h7
+    · rw [quiet] at hsoft; cases hsoft
   have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (entries inc.log ++ [.icmp t ie]) := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, ⟨_, oldPmtu⟩, _⟩ := htrace
     by_cases hmtu : ∃ mtu, said = .TooBig mtu
-    · rcases hroute with ⟨hq, -, -⟩ | ⟨qs, pos, hq, hlift, hout, -, -⟩ | ⟨hhs, -, -, -⟩
+    · rcases hroute with ⟨hq, -, -⟩ | ⟨qs, pos, hq, hlift, hout, -, -⟩ | ⟨hhs, -, -, -⟩ | ⟨-, reject, -, -⟩
       · obtain ⟨mtu, hm⟩ := hmtu; rw [hm] at hq; cases hq
       · exact icmpPathMtuOk_snoc_of_outside_flight oldPmtu t ie (houtside qs pos hq hlift hout)
       · obtain ⟨mtu, hm⟩ := hmtu; rw [hm] at hhs; rcases hhs with h0 | h0 <;> cases h0
+      · exact icmpPathMtuOk_append_icmp oldPmtu t ie []
+          (fun i ti err => by cases i <;> simp)
+          (by
+            have noFeedback : ∀ a pre limit, ie.pathMtuFeedback a pre limit = none :=
+              reject
+            dsimp only
+            rw [noFeedback]
+            intro ti limit
+            simp)
     · exact icmpPathMtuOk_append_from_non_mtu_reading oldPmtu t ie []
         msg v6 reading (fun mtu hm => hmtu ⟨mtu, hm⟩) hv6_eq hkind_eq hcode_eq
         (by intro i ti err; cases i <;> simp) (by intro ti limit; simp)
@@ -3092,7 +3105,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by
         rw [hthl]
-        exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal)) }
+        exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_singleton] at he0
     subst he0
@@ -4107,7 +4123,12 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hthl]
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
-            (NoWireClose.conn (by intro _ equal; cases equal))) }
+            (NoWireClose.conn (by intro _ equal; cases equal)))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append
+          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1,
@@ -5163,7 +5184,12 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hthl]
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
-            (NoWireClose.conn (by intro _ equal; cases equal))) }
+            (NoWireClose.conn (by intro _ equal; cases equal)))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append
+          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1, x2,

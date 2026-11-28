@@ -40,3 +40,4 @@ package stackProofs where
 
 -- Whole stack compatibility over the layer theorems.
 @[default_target] lean_lib StackHeadlineJoinCore
+@[default_target] lean_lib StackHeadlineJoin

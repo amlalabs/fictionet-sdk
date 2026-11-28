@@ -1,3 +1,4 @@
+import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopRowsInvPlusAccept
 
@@ -108,11 +109,45 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq)
     st
 
+/-- `synSentFresh_after_sent` with its nine row fields from the native send: the
+segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
+text), so `TcpLayerTopTimersBurstSent.sent_synOnly_fields` keeps every one of them
+(the row had no previous loss end, `SynSentFresh.prev_loss_zero`). -/
+theorem synSentFresh_after_sent_syn
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {more : SendMore}
+    {built : output.Built} {now : U64}
+    (old : row.state = .SynSent → SynSentFresh row inc)
+    (hcore : SentCorePreserved row row')
+    (hsent : output.Conn.sent bR bM eR eM row built now = ok row')
+    (syn : (built.plan.flags &&& arrive.SYN) ≠ 0#u8)
+    (planNoAck : (built.plan.flags &&& arrive.ACK) = 0#u8)
+    (planNoText : built.plan.text = 0#u64)
+    (noRst : tx.seg.header.flags.rst = false) (noText : tx.seg.data = [])
+    (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx])) :
+    row'.state = .SynSent →
+      SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  intro st
+  have st0 : row.state = .SynSent := by
+    have st' : row'.incarnation.state = .SynSent := st
+    rcases hcore.state_step with same | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    · exact same.symm.trans st'
+    · exact absurd (h.symm.trans st') (by intro e; cases e)
+    · exact absurd (h.symm.trans st') (by intro e; cases e)
+    · exact absurd (h.symm.trans st') (by intro e; cases e)
+  obtain ⟨ack, unack, edge, tsBytes, tsAt, prevLoss, ece, hold, probeSince⟩ :=
+    TcpLayerTopTimersBurstSent.sent_synOnly_fields bR bM eR eM now row row' built syn planNoAck
+      planNoText (old st0).prev_loss_zero hsent
+  exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
+    hold probeSince ourSyn st
+
 end
 
 #print axioms appendOwn_sent_proto
 #print axioms owedReplies_snoc_sent_nil
 #print axioms bytesSent_snoc_sent_zero
 #print axioms synSentFresh_after_sent
+#print axioms synSentFresh_after_sent_syn
 
 end TcpLayerTopRowsInvPlusSynEmit

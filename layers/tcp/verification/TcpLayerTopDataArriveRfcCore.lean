@@ -509,14 +509,14 @@ theorem owedReplies_snoc_dropSilent (a : Agreed) (p : List Event) (x : Rx)
     owedReplies a (p ++ [.received x]) = owedReplies a p := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem owedReplies_snoc_replyAck (a : Agreed) (p : List Event) (x : Rx)
     (h : x.d.action = .replyAck) :
     owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem no_owed_rst_snoc_nonProcessReply (a : Agreed) (p : List Event) (x : Rx)
     (h : IsNonProcessReply x.d.action)
@@ -2823,8 +2823,11 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireClose : NoWireClose (toHostLog [ev]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
+  have noActiveOpen : NoActiveOpen (toHostLog [ev]) :=
+    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
+    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 #print axioms ack_mitigation_ext
 #print axioms ack_acceptable_ext

@@ -87,8 +87,13 @@ structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   /-- Entering TIME-WAIT stops the retransmission timer. -/
   tw_retransmit : c'.state = .TimeWait → c'.timers.retransmit = seq.FAR
 
-/-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`). -/
-theorem close_go_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+/-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`),
+for any segment the ACK check takes: acceptable, or outside the window with
+the zero-window allowance (RFC 9293 section 3.10.7.4, first check: "special
+allowance should be made to accept valid ACKs"), and a FIN on a row the ACK
+moved to TIME-WAIT too (eighth check, TIME-WAIT STATE: "Restart the 2 MSL
+time-wait timeout"), from `TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any`. -/
+theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
     (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
@@ -97,18 +102,20 @@ theorem close_go_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
     (hack : s.header.flags.ack = true)
-    (hverd : rxVerd c s = .accept)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
-      ok (reply, c'))
-    (hnotw : s.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+      ok (reply, c')) :
     CloseGoKeep c c' sg := by
-  obtain ⟨-, hst2, hrecv2, hshape, hrc, -, hrt', -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, hrecv2, hshape, hrc, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨hsend, hstate, hgen, hiss, hmax, hge, hle⟩ :=
-    TcpLayerTopCloseArriveClosingGoFields.close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack
-      hverd hgo hrun hnotw
+    TcpLayerTopCloseArriveClosingGoFields.close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn
+      hack hverd hgo hrun
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -192,7 +199,30 @@ theorem close_go_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       rw [hsend, a_una]; split <;> rfl
     rw [hu, hstate]; exact a_fin.2.2.2.1 at' hf
   · rw [hstate] at htw; exact a_fin.2.2.2.2.1 htw
-  · rw [hstate] at htw; rw [hrt']; exact a_fin.2.2.2.2.2 htw
+  · rcases htm with ⟨hrt', -⟩ | ⟨-, hrtF, -⟩
+    · rw [hstate] at htw; rw [hrt']; exact a_fin.2.2.2.2.2 htw
+    · exact hrtF
+
+#print axioms close_go_keep_any
+
+/-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`):
+`close_go_keep_any` for an acceptable segment. -/
+theorem close_go_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (_hnotw : s.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+    CloseGoKeep c c' sg :=
+  close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
 
 #print axioms close_go_keep
 

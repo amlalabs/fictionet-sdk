@@ -5864,8 +5864,9 @@ private theorem replace_pending_reply_apply {c : _root_.Link.Calls.Config}
       exact replace_pending_reply_no_cache_slot entry incomplete accepted inv.owed_start_lt full
 
 /-- Refusing admission for a full ring leaves an assigned solicitation's
-native station unchanged. The source update has been computed but has not run. -/
-theorem solicited_full_refused {s : ArrayLink} (env : ndwire.Envelope) (target : U128)
+native station at the pruned state `s_p`. The source update has been computed
+but has not run. -/
+theorem solicited_full_refused {s s_p : ArrayLink} (env : ndwire.Envelope) (target : U128)
     (slla : Option (Std.Array U8 6#usize)) (index : Usize) (own : nd.Own)
     (before learned : Option nd.Entry)
     (place : nd.Nd.own_place Mem s.nd target = ok index)
@@ -5873,19 +5874,24 @@ theorem solicited_full_refused {s : ArrayLink} (env : ndwire.Envelope) (target :
     (entry : s.nd.own.val[index.val]? = some own)
     (assigned : own.state = .Assigned)
     (full : s.owed_len.val = 8)
-    (cached : nd.Nd.entry Mem s.nd env.source = ok before)
+    (pruned : discovery.Link.prune_owed Mem s s.now = ok s_p)
+    (full_p : s_p.owed_len.val = 8)
+    (cached : nd.Nd.entry Mem s_p.nd env.source = ok before)
     (learn : nd.ns_learn env.source slla before = ok learned)
-    (guard : discovery.Link.replace_pending_reply Mem s env.source learned = ok (false, s)) :
-    discovery.Link.solicited Mem s s.now env target slla = ok s := by
+    (guard : discovery.Link.replace_pending_reply Mem s_p env.source learned = ok (false, s_p))
+    (reclaim : discovery.Link.reclaim_unready_owed Mem s_p s.now = ok (false, s_p)) :
+    discovery.Link.solicited Mem s s.now env target slla = ok s_p := by
   have hindex : Slice.index_usize s.nd.own.to_slice index = ok own := by
     simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, entry]
-  have hsize : s.owed.to_slice.len = 8#usize := by
+  have hsize : ∀ x : ArrayLink, x.owed.to_slice.len = 8#usize := fun x => by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Slice.length, Array.val_to_slice, LinkLayerArp.owed_len_8]
   have hfull : s.owed_len = 8#usize := UScalar.eq_of_val_eq full
-  simp only [discovery.Link.solicited, place, Std.bind_ok, inside, ↓reduceIte, mem_own_ref,
-    array_as_ref_eq, hindex, assigned, bind_ok_pair, uncurry_apply_pair, Bool.false_eq_true,
-    cached, learn, mem_owed_ref, hsize, hfull, guard]
+  have hfull_p : s_p.owed_len = 8#usize := UScalar.eq_of_val_eq full_p
+  simp only [discovery.Link.solicited, discovery.Link.admit_solicited, place, Std.bind_ok,
+    inside, ↓reduceIte, mem_own_ref, array_as_ref_eq, hindex, assigned, bind_ok_pair,
+    uncurry_apply_pair, Bool.false_eq_true, mem_owed_ref, hsize, hfull, pruned, cached,
+    learn, hfull_p, guard, reclaim]
 
 private theorem na_reply_nonzero_destination {address : Std.Array U8 6#usize}
     {source destination target : U128} {anycast : Bool} {reply : nd.Reply}
@@ -5901,7 +5907,7 @@ private theorem na_reply_nonzero_destination {address : Std.Array U8 6#usize}
   apply ip6Of_inj
   simpa [_root_.Link.Nd.Host.naReply, _root_.Link.Nd.isUnspecified, beq_iff_eq, sourceGiven] using hdst
 
-private def assignedReply (s : ArrayLink) (now : U64) (env : ndwire.Envelope) (target : U128)
+def assignedReply (s : ArrayLink) (now : U64) (env : ndwire.Envelope) (target : U128)
     (anycast dropPending : Bool) : Result ArrayLink := do
   let reply ← nd.na_reply false s.address env.source env.destination target anycast false true
   let (ready, physical, targetLink) ←
@@ -5931,15 +5937,16 @@ private def assignedReply (s : ArrayLink) (now : U64) (env : ndwire.Envelope) (t
         anycast_at := .Never, target_link := targetLink }
     ok queued
 
-private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
+theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (b : _root_.Link.Bytes) (f : _root_.Link.Eth.Frame)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
     (slla : Option (Std.Array U8 6#usize)) (os : List _root_.Link.Nd.Option')
     (idx : Usize) (o : nd.Own)
+    (dropPending : Bool)
     (admission : s.owed_len.val < 8 ∨
-      s.owed_len.val = 8 ∧ ∀ (before learned : Option nd.Entry),
+      dropPending = true ∧ s.owed_len.val = 8 ∧ ∀ (before learned : Option nd.Entry),
         nd.Nd.entry Mem s.nd env.source = ok before →
         nd.ns_learn env.source slla before = ok learned →
         ∃ initial, discovery.Link.replace_pending_reply Mem s env.source learned = ok (true, initial))
@@ -5969,7 +5976,7 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
           else ok initial
         else do
           let applied ← discovery.Link.apply6 Mem s s.now env.source after1 nd.NO_ACTIONS discovery.Confirmed.No
-          assignedReply applied s.now env target o.anycast true) = ok s' ∧
+          assignedReply applied s.now env target o.anycast dropPending) = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
       es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∧
       es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
@@ -6091,19 +6098,21 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
         else ok initial
       else do
         let applied ← discovery.Link.apply6 Mem s s.now env.source after nd.NO_ACTIONS discovery.Confirmed.No
-        assignedReply applied s.now env target o.anycast true) =
-          assignedReply s1 s.now env target o.anycast true ∧
+        assignedReply applied s.now env target o.anycast dropPending) =
+          assignedReply s1 s.now env target o.anycast dropPending ∧
       (s1.owed_len.val < 8 ∨
+        dropPending = true ∧
         reply.destination ≠ nd.ALL_NODES ∧ nd.Nd.resolved Mem s1.nd reply.destination = ok none ∧
         ∃ removed, discovery.Link.drop_oldest_unresolved Mem s1 reply.destination = ok removed ∧
           removed.owed_len.val < 8) := by
-    rcases admission with room | ⟨full, pending⟩
+    rcases admission with room | ⟨hdp_t, full, pending⟩
     · have notFull : s.owed_len ≠ 8#usize := by
         intro h
         have : s.owed_len.val = 8 := by rw [h]; rfl
         omega
       exact ⟨by simp only [notFull, ↓reduceIte, happ_ok, Std.bind_ok], Or.inl (by omega)⟩
-    · obtain ⟨initial, hinitial⟩ := pending before after hbefore_ok hns_ok
+    · subst hdp_t
+      obtain ⟨initial, hinitial⟩ := pending before after hbefore_ok hns_ok
       have fullNative : s.owed_len = 8#usize := UScalar.eq_of_val_eq full
       obtain ⟨localAddress, localRun, _, unavailable⟩ := LinkLayerNdCore.assigned_source_spec s.nd inv.own_len_le
         (fun i inside row atIndex => (inv.own_nonzero i inside row atIndex).1)
@@ -6127,14 +6136,13 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
       have sourceNotGroup : env.source ≠ nd.ALL_NODES := destination ▸ notGroup
       have haddress : removed.address = s1.address := by rw [fields]; rfl
       have hnd : removed.nd = s1.nd := by rw [fields]; rfl
-      refine ⟨?_, Or.inr ⟨notGroup, by rwa [destination], removed, by rwa [destination], room⟩⟩
+      refine ⟨?_, Or.inr ⟨rfl, notGroup, by rwa [destination], removed, by rwa [destination], room⟩⟩
       simp only [fullNative, ↓reduceIte, hinitial, bind_ok_pair, Std.bind_ok, uncurry_apply_pair,
         happlied, assignedReply, haddress, hrep_ok, notGroup, sourceNotGroup, hnd, destination,
         unresolved, hdrop, Bool.false_eq_true]
   rw [hbefore_ok, Std.bind_ok, hns_ok, Std.bind_ok, splice.1]
   unfold assignedReply
   rw [hrep_ok, Std.bind_ok]
-  simp only [↓reduceIte]
   let sol : _root_.Link.Calls.Solicited := ⟨s.now.val, ip, icmp, ip6Of target⟩
   have hanyc_eq : (q.nd.own.any fun x => x.address == ip6Of target && x.anycast) = o.anycast := by
     rw [Bool.eq_iff_iff, inv.own_eq]
@@ -6341,7 +6349,7 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
   by_cases hall : reply.destination = nd.ALL_NODES
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hall)]
     have hs1_len : s1.owed_len.val < 8 :=
-      afterAdmission.resolve_right (fun rejected => rejected.1 hall)
+      afterAdmission.resolve_right (fun rejected => rejected.2.1 hall)
     obtain ⟨m_grp, hm_grp, hm_mac⟩ := deps.group_link_spec nd.ALL_NODES
     simp only [hm_grp, bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
     have hmc_all : _root_.Link.Nd.isMulticast (ip6Of nd.ALL_NODES) = true := by
@@ -6377,7 +6385,7 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
     | some link =>
       simp only [bind_ok_triple, Std.bind_ok, uncurry_apply_pair, hopt_ok]
       have hs1_len : s1.owed_len.val < 8 := afterAdmission.resolve_right (fun rejected => by
-        have same := Result.ok_injective (hres_ok.symm.trans rejected.2.1)
+        have same := Result.ok_injective (hres_ok.symm.trans rejected.2.2.1)
         cases same)
       have hrel : ∀ en, q1.nd.cache (ip6Of reply.destination) = some en → en.reach ≠ .incomplete →
           en.linkAddr = some (macOf link) := by
@@ -6416,15 +6424,30 @@ private theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps :
         show _root_.Link.Nd.isUnspecified ip.src = false
         rw [hip_src]
         exact (ip6Of_ne_zero_iff env.source).mpr (fun h0 => hsrc_nz (by rw [h0, ip6Of_zero]))
-      obtain ⟨s2, q2, es_d, hdrop_ok, hs2_eq, hs2_len, hq2_own, hq2_cache, hrun_d, hkind_d, inv2⟩ :=
-        solicited_drop_part deps inv1 reply.destination sol (by rw [hs1_f.2.1])
-          hsol_unsp (by rw [hsol_src]; exact hall_inc1)
+      obtain ⟨s2, q2, es_d, hdrop_ok, hs2_eq, hs2_room, hq2_own, hq2_cache, hrun_d, hkind_d, inv2⟩ :
+          ∃ s2 q2 es_d,
+            (if dropPending = true then discovery.Link.drop_oldest_unresolved Mem s1 reply.destination else ok s1) = ok s2 ∧
+            s2 = { s1 with owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len } ∧
+            s2.owed_len.val < 8 ∧
+            q2.nd.own = q1.nd.own ∧ q2.nd.cache = q1.nd.cache ∧
+            Machines.Rfc.Runs (fun x => x = lift q1) (_root_.Link.Calls.Step c) es_d (lift q2) ∧
+            (∀ e ∈ es_d, ∃ s0, e = .dropUnresolvedNa s1.now.val s0) ∧
+            StateInv c s2 q2 := by
+        cases dropPending with
+        | false =>
+          have hs1_lt8 : s1.owed_len.val < 8 := afterAdmission.resolve_right (fun r => by cases r.1)
+          exact ⟨s1, q1, [], by simp, rfl, hs1_lt8, rfl, rfl, .nil rfl, by simp, inv1⟩
+        | true =>
+          obtain ⟨s2, q2, es_d, hdrop_ok, hs2_eq, hs2_len, hq2_own, hq2_cache, hrun_d, hkind_d, inv2⟩ :=
+            solicited_drop_part deps inv1 reply.destination sol (by rw [hs1_f.2.1])
+              hsol_unsp (by rw [hsol_src]; exact hall_inc1)
+          have hs2_room : s2.owed_len.val < 8 := by
+            rcases afterAdmission with room | ⟨_, _, _, removed, removal, room⟩
+            · omega
+            · have same := Result.ok_injective (hdrop_ok.symm.trans removal)
+              rwa [same]
+          exact ⟨s2, q2, es_d, by simpa using hdrop_ok, hs2_eq, hs2_room, hq2_own, hq2_cache, hrun_d, hkind_d, inv2⟩
       rw [hdrop_ok, Std.bind_ok]
-      have hs2_room : s2.owed_len.val < 8 := by
-        rcases afterAdmission with room | ⟨_, _, removed, removal, room⟩
-        · omega
-        · have same := Result.ok_injective (hdrop_ok.symm.trans removal)
-          rwa [same]
       have hs2_f : s2.address = s.address ∧ s2.now = s.now ∧ s2.nd = s1.nd := by
         rw [hs2_eq]; exact ⟨hs1_f.1, hs1_f.2.1, rfl⟩
       have hquiesc2 : TimersQuiescent s2 := by rw [hs2_eq]; exact hquiesc1
@@ -6490,11 +6513,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (env : ndwire.Envelope) (target : U128)
     (slla : Option (Std.Array U8 6#usize)) (os : List _root_.Link.Nd.Option')
-    (admission : s.owed_len.val < 8 ∨
-      s.owed_len.val = 8 ∧ ∀ (before learned : Option nd.Entry),
-        nd.Nd.entry Mem s.nd env.source = ok before →
-        nd.ns_learn env.source slla before = ok learned →
-        ∃ initial, discovery.Link.replace_pending_reply Mem s env.source learned = ok (true, initial))
+    (hroom : s.owed_len.val < 8)
     (hup_len : s.owed_up_len.val ≤ 32)
     (hquiesc : TimersQuiescent s)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
@@ -6766,16 +6785,23 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hsize : Slice.len s.owed.to_slice = 8#usize := by
         apply UScalar.eq_of_val_eq
         simp [Slice.len, Slice.length, Array.val_to_slice, s.owed.property]
+      have hne8 : s.owed_len ≠ 8#usize := fun h => by
+        have hval := congrArg UScalar.val h
+        have h8 : (8#usize).val = 8 := rfl
+        omega
       have admitted := solicited_assigned_branch deps inv b f ip icmp env target slla os idx o
-        admission hquiesc hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
+        true (Or.inl hroom) hquiesc hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
         hlt_val ho ho_addr host
       obtain ⟨s', es, q', hrun, related⟩ := admitted
+      obtain ⟨before, hbefore, -⟩ := deps.entry_spec s.nd env.source
+      obtain ⟨after1, hafter1, -⟩ := ns_learn_ok env.source slla before
       refine ⟨s', es, q', ?_, related⟩
-      by_cases full : s.owed_len = 8#usize <;>
-        simp only [mem_owed_ref, array_as_ref_eq, Std.bind_ok, hsize, full, ↓reduceIte] <;>
-        simp only [full, ↓reduceIte, assignedReply, Bool.false_eq_true,
-          Std.bind_ok, bind_ok_pair, uncurry_apply_pair] at hrun
-      all_goals exact hrun
+      simp only [hbefore, hafter1, hne8, ↓reduceIte, assignedReply, Bool.false_eq_true,
+        Std.bind_ok, bind_ok_pair, uncurry_apply_pair] at hrun
+      simp only [discovery.Link.admit_solicited, mem_owed_ref, array_as_ref_eq, Std.bind_ok,
+        hsize, hne8, hbefore, hafter1, ↓reduceIte, bind_ok_pair, uncurry_apply_pair,
+        Bool.false_eq_true]
+      exact hrun
     | Duplicate =>
       simp only [bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
       simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -7061,7 +7087,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', hsol_ok, hrun, hbel, hab, hup, hdn, htm, hcl, hrs, inv'⟩ :=
           solicited_spec deps inv_e b f ip icmp env target rd.slla os
-            (Or.inl (by have h1 := hroom (receives_accept_ns hrec_ns).1; omega)) hs_e_up hs_e_quiesc
+            (by have h1 := hroom (receives_accept_ns hrec_ns).1; omega) hs_e_up hs_e_quiesc
             hcarries hrecog hident_e rfl rfl hnlb hnmc hrec_ns hslla
         rw [hs_e_now] at hsol_ok
         rw [hsol_ok, Std.bind_ok]

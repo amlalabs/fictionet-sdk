@@ -463,7 +463,7 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (input : Bl)
-    (rel : TcpTopRel mem laws config key host log events)
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key host log events)
     (phase : IsPhase1Arrival mem host input)
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
@@ -474,12 +474,13 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     (synSent : ConnectedHandshakeArrival mem laws config key host log events now .SynSent)
     (synReceived : ConnectedHandshakeArrival mem laws config key host log events now .SynReceived) :
     ArriveObl mem laws config key host log events now input := by
+  have rel := carried.toRel
   cases input with
   | ProbeDue protocol notice => exact arrive_probe_due now protocol notice rel
   | Upward up =>
     cases up with
     | Error protocol error =>
-      exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error rel
+      exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error carried
     | Transport protocol datagram =>
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast
@@ -511,13 +512,15 @@ theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow : Type}
     (synReceived : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
       ConnectedHandshakeArrival mem laws config key s l h now .SynReceived) :
     ∀ {s l h} (now : U64) (b : Bl),
-      TcpTopRel mem laws config key s l h →
+      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b →
       ArriveObl mem laws config key s l h now b :=
-  fun now b rel phase => arrive_phase_one now b rel phase
-    (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
-      (prepareTotal now rel))
-    (listenerTimestamp rel) (synSent now rel) (synReceived now rel)
+  fun now b carried phase =>
+    let rel := carried.toRel
+    arrive_phase_one now b carried phase
+      (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
+        (prepareTotal now rel))
+      (listenerTimestamp rel) (synSent now rel) (synReceived now rel)
 
 #print axioms arrive_handshake_of_continuations
 

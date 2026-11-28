@@ -382,8 +382,13 @@ theorem owedReplies_synAck {a a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
        | none => owedReplies a p) := by
   rw [TcpLayerTopHandshakePreEstRxTrace.owedReplies_snoc_rx,
     ← TcpLayerTopHandshakeSynSentAgreedEventCommon.owedReplies_agreed a a' hnp]
+  have hps : peerSyn p = none := by
+    unfold peerSyn
+    rw [List.find?_eq_none]
+    intro r hr
+    simp [hnp r hr]
   unfold TcpProtoSpec.owedStep
-  simp only [hact]
+  simp only [hact, settleOwed_of_peerSyn_none (a := a') x _ hps]
   cases demandedReply a' p x <;> simp
 
 /-- `no_owed_rst`: the `<SYN,ACK>` adds no reset to the replies owed. -/

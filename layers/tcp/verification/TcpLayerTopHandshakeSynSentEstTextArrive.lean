@@ -266,7 +266,8 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -281,9 +282,10 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseRel clock selected
+    unicast synsRead _ baseObservation baseH clock selected
+  have baseRel := baseH.toRel
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -300,7 +302,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
   rw [synsRead] at syns
   obtain rfl := TcpLayerArrive.ok_inj syns
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := baseRel.witness
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := baseH.witness_records
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
@@ -452,7 +454,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       omega
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
-  obtain ⟨fx, sackCong⟩ := facts baseRel reads rows slot state sent list matched
+  obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
@@ -853,7 +855,8 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -868,7 +871,7 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     ArriveObl mem laws config key s l h now b :=
-  arrive_synSent_synAck_past rel target state sent quiet
+  arrive_synSent_synAck_past H target state sent quiet
     (fun hb ha hn hd hdec => by
       obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
       exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
@@ -890,7 +893,8 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -905,9 +909,10 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseRel clock selected
+    unicast synsRead _ baseObservation baseH clock selected
+  have baseRel := baseH.toRel
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -924,7 +929,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
   rw [synsRead] at syns
   obtain rfl := TcpLayerArrive.ok_inj syns
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, reads, rows, notBefore, due⟩ := baseRel.witness
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := baseH.witness_records
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
@@ -1076,7 +1081,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       omega
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
-  obtain ⟨fx, sackCong⟩ := facts baseRel reads rows slot state sent list matched
+  obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by omega
@@ -1427,7 +1432,8 @@ theorem arrive_synSent_synAck_text {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
@@ -1441,7 +1447,7 @@ theorem arrive_synSent_synAck_text {M Bf Rn Rw Ow : Type}
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     ArriveObl mem laws config key s l h now b :=
-  arrive_synSent_synAck_textOut rel target state sent quiet
+  arrive_synSent_synAck_textOut H target state sent quiet
     (fun hb addresses netRead datagram decode => by
       obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb addresses netRead datagram decode
       exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by

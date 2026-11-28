@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 public import FictionetLayerLink.Groups.Link_unheld_live
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,13 +42,20 @@ def Link.arp_frame
   let i := Slice.len s
   let self1 ←
     if self.owed_len = i
-    then discovery.Link.prune_owed memoryMemoryInst self self.now
+    then
+      do
+      let self2 ←
+        if self.now >= self.due
+        then discovery.Link.timers memoryMemoryInst self self.now
+        else ok self
+      if self2.owed_len > 0#usize
+      then discovery.Link.prune_owed memoryMemoryInst self2 self.now
+      else ok self2
     else ok self
-  let s1 ←
-    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
-  let i1 := Slice.len s1
-  if self1.owed_len = i1
-  then ok self1
-  else Link.arp memoryMemoryInst self1 self.now p
+  let (b, self2) ←
+    discovery.Link.reclaim_unready_owed memoryMemoryInst self1 self.now
+  if b
+  then Link.arp memoryMemoryInst self2 self.now p
+  else ok self2
 
 end fictionet_layer_link
