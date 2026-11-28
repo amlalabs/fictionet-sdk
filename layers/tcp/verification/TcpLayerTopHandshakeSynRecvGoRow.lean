@@ -87,7 +87,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
     (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
-    (hverd : rxVerd c seg = .accept)
+    (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -238,16 +238,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
   -- The receive tail.
-  obtain ⟨hreply, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post, -,
-    hc'⟩ :=
+  obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post,
+    hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
       (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2
+  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
   obtain ⟨hc5s, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
-      (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
-      (fun _ => hc5a) hc5b
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+      (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have post' := post
   dsimp only [ArriveTextOpenPost] at post'
   obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'

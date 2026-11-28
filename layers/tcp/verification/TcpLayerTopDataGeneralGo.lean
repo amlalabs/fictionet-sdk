@@ -752,7 +752,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (fun h0 _ => hce_back h0) (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 
 /-- The urgent report from the actual text stage, carried through the final
-write to `owes`, with the endpoint meaning of its exact remaining count: the
+writes to the ACK owed and `owes`, with the endpoint meaning of its exact remaining count: the
 text stage runs on a row `c5` that keeps the old row `c`'s receive side,
 urgent signal, reports and receive buffer, and that is not CLOSED (for
 `arrive_text`, ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2); `c` is matched,
@@ -772,8 +772,8 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hact : x.d.action = .process)
     (hest_after : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (htail : c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
-      c' = { c6 with owes := c6.owes || tailOwes c6 u }) :
+    (htail : c6.state ≠ .Closed →
+      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →
@@ -815,7 +815,7 @@ theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (by rw [hsig5]; exact hfloor.2)
   obtain ⟨hur, hok, hnew, hsome, hnone, hlo, hsignal⟩ := hu
   have hstate6 : c6.state ≠ .Closed := by rw [hpost.1]; exact h5open
-  obtain ⟨u, _, hfinal⟩ := htail hstate6
+  have hfinal := htail hstate6
   dsimp only
   refine ⟨hok, hnew, ?_, ?_, ?_, ?_, ?_⟩
   · intro hn
@@ -877,7 +877,8 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   go_text_urgent_open lwB lwE hm (by rw [hest]; trivial) (by rw [hest]; intro h; cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by rw [hk.2.2.2.1]; intro h; cases h)
-    hpost hseg hurgp hact hest_after hnxt htail
+    hpost hseg hurgp hact hest_after hnxt
+    (fun h => by obtain ⟨u, -, hc'⟩ := htail h; subst hc'; rfl)
 
 #print axioms go_slice_text_urgent
 

@@ -1,4 +1,4 @@
-import TcpLayerTopCloseArriveClosingGoTail
+import TcpLayerTopCloseArriveClosingGoTailAny
 import TcpLayerTopHandshakeSynRecvProcGo
 
 /-! # The receive tail of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoTail`)
@@ -15,11 +15,13 @@ buffers").
 
 * `open_tail_shape`: the receive tail after an ACK check that answered `Go`
   with a row `c2` in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 whose receiving
-  side is the old row's, for an acceptable segment without <RST>, <SYN> or
-  <FIN> on a receive side open and without a held FIN: the pre-text steps
+  side is the old row's, for a segment without <RST>, <SYN> or <FIN> that is
+  acceptable or let through by the zero-window allowance, on a receive side
+  open and without a held FIN: the pre-text steps
   (`TcpLayerTopCloseArriveClosingGoTail.pre_text_shape` reads them), the
   text stage with its post-condition (`TcpLayerTopDataProcText.ArriveTextOpenPost`),
-  and the final `owes`. It does not read the old row's state, so it serves
+  and the final `owes` (and, for a segment the allowance let through, the ACK
+  owed). It does not read the old row's state, so it serves
   SYN-RECEIVED, where `TcpLayerTopDataGeneralGoAdvTail.go_tail_keep`
   (ESTABLISHED) does not apply.
 * `synRecv_ack_row`: on a SYN-RECEIVED row, `accept_ack` on the row
@@ -36,6 +38,7 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralGo (tailOwes aogw_go_tail)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass)
+open TcpLayerTopCloseArriveClosingGoTailAny (aogw_go_tail_shape pre_text_shape_any)
 open TcpLayerTopDataProcText (ArriveTextOpenPost arrive_text_nofin_open_bytes_spec)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -50,16 +53,30 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+/-- The receive test's verdicts that let a segment past the first check to
+the ACK check (RFC 9293 section 3.10.7.4, first check): acceptable, or, at a
+zero receive window, let through by the allowance for "valid ACKs, URGs, and
+RSTs" (an <ACK> or <URG> at RCV.NXT, or an <ACK> at RCV.NXT + 1). -/
+abbrev GoVerdict (c : conn.Conn B E) (s : Segment) : Prop :=
+  rxVerd c s = .accept ∨
+    (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+      ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+       (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true)))
+
 /-- **The receive tail after an ACK check that opened the row** (RFC 9293
 section 3.10.7.4, sixth to eighth checks). The old row `c` has its receive
 bounds, ring, runs and room; its receive side is open, holds no FIN, and its
 early runs do not start at RCV.NXT. A segment without <RST>, <SYN> or <FIN>,
-with <ACK>, that the receive test accepts, whose ACK check answered `Go` with
-a row `c2` in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 with `c`'s receiving
-side: no reply, and the run's steps from `c2`: `heard` (`c3`), the Timestamps
-step (`c4`), the ECN steps (`c5`), the text stage (`c6`, with
-`ArriveTextOpenPost`), and the final row `c'`, `c6` with `owes` raised by
-`tailOwes`. -/
+with <ACK>, that the receive test accepts or that the zero-window allowance
+lets through (first check: "If the RCV.WND is zero, no segments will be
+acceptable, but special allowance should be made to accept valid ACKs, URGs,
+and RSTs"), whose ACK check answered `Go` with a row `c2` in ESTABLISHED,
+FIN-WAIT-1 or FIN-WAIT-2 with `c`'s receiving side: no reply, and the run's
+steps from `c2`: `heard` (`c3`), the Timestamps step (`c4`) and the CE step
+(`c5`), both only for an acceptable segment (`rxInWin`), the `<CWR>` step,
+the text stage (`c6`, with `ArriveTextOpenPost`), and the final row `c'`:
+for an acceptable segment `c6` with `owes` raised by `tailOwes`; for one let
+through by the allowance, `c6` owing an ACK, with `owes` raised. -/
 theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E}
     (hlo : 4294967296 ≤ c.recv.next.val) (hlim : c.recv.next.val < seq.LIMIT.val)
@@ -77,7 +94,7 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
     (hack : s.header.flags.ack = true) (hfin : s.header.flags.fin = false)
-    (hverd : rxVerd c s = .accept)
+    (hverd : GoVerdict c s)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -86,22 +103,24 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
     (h2recv : c2.recv = c.recv) :
     reply = .None ∧
-    ∃ (c3 c4 c5 c6 : conn.Conn B E) (u : U64),
+    ∃ (c3 c4 c5 c6 : conn.Conn B E),
       alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
-      (c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
-      (c3.agreed.stamps = .Off → c4 = c3) ∧
-      (ce = true → c4.agreed.ecn = .On →
+      (rxInWin c s = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
+      ((rxInWin c s = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
+      (rxInWin c s = true → ce = true → c4.agreed.ecn = .On →
         conn.Conn.refresh_cold_mask iR iM eR eM
           { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } } =
             ok c5) ∧
-      ((ce = true → c4.agreed.ecn = .Off) →
+      ((rxInWin c s = true → ce = true → c4.agreed.ecn = .Off) →
         c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
       c5.state = c2.state ∧ c5.recv = c.recv ∧ c5.recv_buffer = c.recv_buffer ∧
       c5.early = c.early ∧ c5.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       ArriveTextOpenPost lwB lwE c5 c6 sg bytes ∧
-      conn.Conn.unsent iR iM eR eM c6 = ok u ∧
-      c' = { c6 with owes := c6.owes || tailOwes c6 u } := by
+      ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+          c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
+       (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at hlim
     exact hlim
@@ -109,42 +128,50 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
+  have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
+    rcases hverd with h0 | h0
+    · exact Or.inl h0
+    · exact Or.inr h0.1
   have hmiss : rxMissing c s = false := by
     cases h0 : rxMissing c s
     · rfl
-    · simp [rxVerd, h0] at hverd
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c s = true := by
-    cases h0 : rxInWin c s
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
+    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
   have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
-      conn.Conn.receive_window iR iM eR eM c = ok W →
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
-    intro L W isAcc hL hW hacc
+  have hpass : ChecksPass iR iM eR eM c sg := by
+    refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW] at hW'
     obtain rfl := TcpLayerArrive.ok_inj hW'
-    rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
-    exact hin
-  have hpass : ChecksPass iR iM eR eM c sg :=
-    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
+    rcases hverd with h0 | ⟨-, hw0, hseq⟩
+    · have hin : rxInWin c s = true := by
+        cases h1 : rxInWin c s
+        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · rfl
+      left
+      rw [acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc]
+      exact hin
+    · right
+      exact (zeroWindowAllow_iff c hseg hlo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+    aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
-  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
+  have hIs : isAcc = rxInWin c s := by
+    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    rw [hW] at hW'
+    obtain rfl := TcpLayerArrive.ok_inj hW'
+    exact acceptable_eq c hseg hlo hB2 hwnd L W isAcc hL hWv hacc
   -- The receive storage the ACK check keeps.
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sack_len hgo
   have finKept := TcpLayerArrive.arrive_ack_with_go_early_fin iR iM eR eM c c2 sg sack sack_len hgo
   -- The pre-text steps.
   obtain ⟨hc5s, hcold5, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (iR := iR) (iM := iM) (eR := eR) (eM := eM)
-      (c2 := c2) hA (by rw [h2recv]; exact hlim) hc3 hc4a hc4b hc5a hc5b
+    pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+      (c2 := c2) (by rw [h2recv]; exact hlim) hc3 hc4a hc4b hc5a hc5b
   have h5st : c5.state = c2.state := by rw [hc5s]
   have h5recv : c5.recv = c.recv := by
     have e : c5.recv = c2.recv := by rw [hc5s]
@@ -190,10 +217,49 @@ theorem open_tail_shape (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [shape]
   have hnc6 : c6.state ≠ .Closed := by
     rw [hst6, h5st]; rcases h2st with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hreply, -, hfinal⟩ := htail hA
-  obtain ⟨u, hu, hc'⟩ := hfinal hnc6
-  exact ⟨hreply, c3, c4, c5, c6, u, hc3, hc4a hA, fun hs => hc4b (fun _ => hs), hc5a hA, hc5b,
-    h5st, h5recv, h5buf, h5early, h5fin, hc6, post, hu, hc'⟩
+  obtain ⟨hreply, hshape, hown⟩ := htail hnc6
+  refine ⟨hreply, c3, c4, c5, c6, hc3, by rw [← hIs]; exact hc4a, by rw [← hIs]; exact hc4b,
+    by rw [← hIs]; exact hc5a, by rw [← hIs]; exact hc5b, h5st, h5recv, h5buf, h5early, h5fin, hc6,
+    post, ?_⟩
+  rcases Bool.eq_false_or_eq_true isAcc with hA | hA
+  · -- Acceptable: the tail of `aogw_go_tail`, whose steps are the same calls.
+    left
+    obtain ⟨L', W', isAcc', c3', c4', c5', c6', hL', hW', hacc', hc3', hc4a', hc4b', hc5a', hc5b',
+      hc6', htail'⟩ :=
+      aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
+        hack' hgo
+    have hA' : isAcc' = true := by
+      obtain ⟨W0, hW0, hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [hW'] at hW0
+      obtain rfl := TcpLayerArrive.ok_inj hW0
+      rw [acceptable_eq c hseg hlo hB2 hwnd L' W' isAcc' hL' hWv hacc', ← hIs]
+      exact hA
+    have e3 : c3' = c3 := TcpLayerArrive.ok_inj (hc3'.symm.trans hc3)
+    rw [e3] at hc4a' hc4b'
+    have e4 : c4' = c4 := by
+      cases hS : c3.agreed.stamps
+      all_goals first
+        | exact TcpLayerArrive.ok_inj ((hc4a' hA' hS).symm.trans (hc4a hA hS))
+        | rw [hc4b' (fun _ => hS), hc4b (fun _ => hS)]
+    rw [e4] at hc5a' hc5b'
+    have e5 : c5' = c5 := by
+      by_cases hk : ce = true ∧ c4.agreed.ecn = .On
+      · exact TcpLayerArrive.ok_inj ((hc5a' hA' hk.1 hk.2).symm.trans (hc5a hA hk.1 hk.2))
+      · have hoff : ce = true → c4.agreed.ecn = .Off := fun hce => by
+          cases hE : c4.agreed.ecn
+          all_goals first | rfl | exact absurd ⟨hce, hE⟩ hk
+        rw [hc5b' hoff, hc5b (fun _ => hoff)]
+    rw [e5] at hc6'
+    have e6 : c6' = c6 := TcpLayerArrive.ok_inj (hc6'.symm.trans hc6)
+    rw [e6] at htail'
+    obtain ⟨-, -, hfinal⟩ := htail' hA'
+    obtain ⟨u, hu, hc'⟩ := hfinal hnc6
+    exact ⟨hIs.symm.trans hA, u, hu, hc'⟩
+  · -- Let through by the zero-window allowance: an ACK owed, `owes` raised.
+    right
+    obtain ⟨ho1, ho2⟩ := hown (Or.inr hA)
+    rw [ho1, ho2] at hshape
+    exact ⟨hIs.symm.trans hA, hshape⟩
 
 #print axioms open_tail_shape
 
