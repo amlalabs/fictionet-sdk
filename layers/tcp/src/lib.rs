@@ -1601,17 +1601,26 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::refused_chosen))]
     pub fn refused_chosen(&mut self, now: u64) {
-        let mtu = match self.prepared {
-            Prepared::Row(row) => match self.rows.row(row) {
-                Some(conn) => match conn.incarnation.ends.network {
-                    Network::V4 { .. } => self.link_mtu.0,
-                    Network::V6 { .. } => self.link_mtu.1,
-                },
-                None => 0,
+        if let Prepared::Row(row) = self.prepared {
+            let mtu = self.link_mtu_of(row);
+            self.too_large_chosen(now, mtu);
+            return;
+        }
+        self.unsent_chosen(now);
+    }
+
+    /// The `link_mtu` of the family of the row at `row`, or zero when no
+    /// row is there.
+    #[cold]
+    #[inline(never)]
+    fn link_mtu_of(&self, row: usize) -> u32 {
+        match self.rows.row(row) {
+            Some(conn) => match conn.incarnation.ends.network {
+                Network::V4 { .. } => self.link_mtu.0,
+                Network::V6 { .. } => self.link_mtu.1,
             },
-            Prepared::Reset | Prepared::Nothing => 0,
-        };
-        self.too_large_chosen(now, mtu);
+            None => 0,
+        }
     }
 
     /// IP refused the segment `choose` chose as larger than the path to its
