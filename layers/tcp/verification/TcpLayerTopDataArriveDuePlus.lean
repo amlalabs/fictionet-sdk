@@ -2395,6 +2395,8 @@ theorem open_data_due_tick_plus
     (tickSound : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
       {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64) {i0 : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s0 l0 h0 →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
+      RowsInvPlus mem laws config key s0 cs0 l0 →
       SlotSome mem s0 i0 r0 →
       TickRecordSoundResidual laws cs0 i0 r0 (effNow s0 now0))
     (deferredOrigin : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
@@ -2605,7 +2607,7 @@ theorem open_data_due_tick_plus
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hout : row.send.una.val < row.send.max.val
       · by_cases hr2 : RtoR2Hit row clocked.clock
-        · have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedSlot
+        · have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot
           have heffC : effNow clocked clocked.clock = clocked.clock := by
             unfold effNow; simp
           rw [heffC] at htickSound
@@ -2624,7 +2626,7 @@ theorem open_data_due_tick_plus
         · -- `TickRtoBackoff`
           have hbr : TickRtoBackoff row clocked.clock :=
             ⟨hnotTw, hdueClock, hnoIdle, hretDue, hout, hr2⟩
-          have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedSlot
+          have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot
           have heffC : effNow clocked clocked.clock = clocked.clock := by
             unfold effNow; simp
           have hinputs := tickRecordInputs_of_sound_residual clocked.clock
@@ -2811,7 +2813,7 @@ theorem open_data_due_tick_plus
                 earliestRtoPosition inc1.agreed (entries inc1.log) = none := by
               have hti := tickRecordInputs_of_sound_residual clocked.clock
                 steppedRel steppedReads steppedRowsPlus steppedSlot
-                (tickSound (cs0 := cs) clocked.clock steppedPlus steppedSlot)
+                (tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot)
               have heffC : effNow clocked clocked.clock = clocked.clock := by
                 unfold effNow; simp
               rw [heffC] at hti
@@ -3830,6 +3832,8 @@ theorem dataDue_plus_of_residuals
     (tickSound : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
       {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64) {i0 : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key s0 l0 h0 →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
+      RowsInvPlus mem laws config key s0 cs0 l0 →
       SlotSome mem s0 i0 r0 →
       TickRecordSoundResidual laws cs0 i0 r0 (effNow s0 now0))
     (deferredOrigin : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
