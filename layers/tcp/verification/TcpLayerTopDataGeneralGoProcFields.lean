@@ -16,8 +16,9 @@ congestion state, the ECN agreement and the reaction entries:
   (RFC 9293 section 3.10.7.4, `ended_and_owed_snoc_process_open`), its
   reaction entries add only `cwndReduced` events, which owe nothing
   (`owedReplies_cwnd`), and the run keeps `ack_owed` (`go_slice_arm`) and,
-  without text, RCV.NXT (`go_slice_ecn_tail`). `hnxt` is the case with text,
-  where RCV.NXT moves; `owed_sync` compares 32-bit serial numbers there.
+  without text, RCV.NXT (`go_slice_ecn_tail`). With text, RCV.NXT moves forward
+  inside the offered window, whose edge the run keeps, so each owed ACK stays at
+  or below it in 32-bit serial order (`owedWindow_after_receive`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -180,7 +181,7 @@ new log `inc.log ++ .received x m :: es` with any reaction entries `es`
 detections): the processed receive and its reaction owe nothing new, the run
 keeps `ack_owed`, and without text it keeps RCV.NXT. An ESTABLISHED row with
 SND.UNA past ISS owes no SYN-ACK (SND.NXT is at least SND.UNA, `hun_nx`).
-`hnxt` is the case with text, where RCV.NXT moves. -/
+With text, RCV.NXT moves up to at most the offered edge, which the run keeps. -/
 theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -207,10 +208,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
     (hact : x.d.action = .process) (haccept : x.d.verdict = .accept)
-    (hes : ∀ e ∈ es, ReactEntry e)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true) :
+    (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hphase : phase inc.agreed inc.proto = .synchronized := by
@@ -220,7 +218,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
     hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨-, -, hnext0⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
+  obtain ⟨-, -, -, hmono, hcap, hedge'⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
     hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   dsimp only [Fld.holds]
@@ -228,11 +226,10 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
-  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
-    by_cases h0 : sg.text = 0#usize
-    · rw [hnext0 h0]; exact hle32
-    · exact hnxt h0 n hr hle32
+    rw [hedge']
+    exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
   · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
   · exfalso
     have := congrArg UScalar.val hn

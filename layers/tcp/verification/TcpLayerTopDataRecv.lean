@@ -807,7 +807,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                 rw [hproto_eq] at mem
                 rcases hmatch0.owed_sync (hr_state ▸ hft) reply mem with ack | dataAck | syn
                 · obtain ⟨seq, eq, owed, bound⟩ := ack
-                  exact Or.inl ⟨seq, eq, hack_mono owed, by rw [hr_rnext]; exact bound⟩
+                  exact Or.inl ⟨seq, eq, hack_mono owed, by rw [hr_rnext, hr_redge]; exact bound⟩
                 · exact Or.inr (Or.inl ⟨dataAck.1, hack_mono dataAck.2⟩)
                 · exact Or.inr (Or.inr ⟨syn.1, by rw [hr_send]; exact syn.2⟩)
               receive_mss_ok := fun hft => by rw [hr_agreed]; exact hmatch0.receive_mss_ok (hr_state ▸ hft)

@@ -233,7 +233,7 @@ def RecordRepairClause {Message : Type} (a : Agreed) (tr : List (Entry Message))
       lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
     (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr3 i ≤ k →
            ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -267,7 +267,7 @@ theorem repair_old_open {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
     (hrep : repairs inc.agreed ((entries inc.log).take ir) x0 = true)
     (hprem : ∀ k, ir < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd (entries inc.log) ir ≤ k →
            ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -413,7 +413,7 @@ theorem record_repair_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Law
     rw [htr3, List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hss; exact hss
   have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
       (match e' with
-       | .lossDetected _ _ | .timerExpired _ => False
+       | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
        | .congestion _ c' =>
            reactionEnd tr i ≤ k →
            ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -502,6 +502,168 @@ theorem no_further_reactions (rb : Usize) (key : Std.Array U8 32#usize) (net : N
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- An advancing ACK at ISS sees a sent but still unacknowledged SYN
+in the old log. -/
+theorem not_established_of_initial_adv_ack
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    {ack : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (initial : row.send.una = row.send.iss)
+    (advances : row.send.una.val < ack.val) (within : ack.val ≤ row.send.max.val) :
+    established inc.agreed inc.proto = false := by
+  have sent : row.send.iss.val < row.send.max.val := by
+    rw [← initial]
+    exact advances.trans_le within
+  have synAcked := (matched.snd_sync four sent).2.2.2.1
+  unfold established
+  rw [synAcked, initial]
+  simp
+
+/-- An unestablished log with no pending endpoint obligations has no loss
+episode. The first loss would require a congestion record in the old log. -/
+theorem lossEpisode_none_before_establishment
+    {lcfg : LocalConfig} {net : Network} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
+    (records : CongestionRecordsOk lcfg net a tr)
+    (unestablished : established a (proj tr) = false)
+    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    (lossEpisode a tr).1 = none := by
+  classical
+  have noLoss : ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
+    intro e member t y equal
+    subst e
+    obtain ⟨j, atLoss⟩ := List.mem_iff_getElem?.mp member
+    have existsLoss : ∃ i : Nat, ∃ (time : Nat) (position : UInt32),
+        tr[i]? = some (Entry.lossDetected time position) := ⟨j, t, y, atLoss⟩
+    let i := Nat.find existsLoss
+    obtain ⟨time, position, firstLoss⟩ := Nat.find_spec existsLoss
+    have noEarlier : ∀ entry ∈ tr.take i, ∀ time position,
+        entry ≠ Entry.lossDetected time position := by
+      intro entry inPrefix time position equal
+      subst entry
+      obtain ⟨k, atIndex⟩ := List.mem_iff_getElem?.mp inPrefix
+      have earlier : k < i := by
+        have bound := (List.getElem?_eq_some_iff.mp atIndex).1
+        rw [List.length_take] at bound
+        omega
+      rw [List.getElem?_take_of_lt earlier] at atIndex
+      exact Nat.find_min existsLoss earlier ⟨time, position, atIndex⟩
+    have noEpisode : (lossEpisode a (tr.take i)).1 = none :=
+      lossEpisode_none_append a [] (tr.take i) rfl noEarlier
+    obtain ⟨k, _, _, _, _, atRecord, _⟩ :=
+      pending.2.2.2.2.2.2.1 i time position firstLoss noEpisode
+    have noRecord := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+      records unestablished (k + 1)
+    rw [List.take_add_one, atRecord] at noRecord
+    simp [congestionNow, List.reverse_append] at noRecord
+  exact lossEpisode_none_append a [] tr rfl noLoss
+
+/-- The ACK that first establishes the connection has no congestion growth
+to charge to preceding transmissions. Its initial congestion record and
+Karn witness are the readbacks of the handshake edge. -/
+theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
+    {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (oldRecords : CongestionRecordsOk lcfg net a tr)
+    (notEstablished : established a (proj tr) = false)
+    (record : CongestionRecordOk lcfg net a
+      (tr ++ Entry.received x m :: headEs x.t optRtt optUrg) cv)
+    (notRepair : repairs a tr x = false)
+    (rttWitness : ∀ r, optRtt = some r → ReceiveRttWitness a tr x r)
+    (rttObligation : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
+        lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
+      (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false := by
+  have noCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+    oldRecords notEstablished
+  let suffix : List (Entry M) := Entry.received x m :: headEs x.t optRtt optUrg
+  let tr3 := tr ++ suffix
+  have suffixNeutral : ∀ e ∈ suffix, ∀ t c, e ≠ .congestion t c := by
+    intro e mem t c eq
+    rcases List.mem_cons.mp mem with same | mem
+    · rw [same] at eq
+      cases eq
+    · subst e
+      have found : (headEs x.t optRtt optUrg : List (Entry M)).any Entry.isCongestion = true :=
+        List.any_eq_true.mpr ⟨.congestion t c, mem, rfl⟩
+      rw [TcpLayerTopDataGeneralGoAdvCong.headEs_noCong] at found
+      cases found
+  have noCongHead (k : Nat) : congestionNow (tr3.take k) = none := by
+    by_cases old : k ≤ tr.length
+    · rw [show tr3.take k = tr.take k from List.take_append_of_le_length old, noCong]
+    · have allOld : tr.take k = tr := List.take_of_length_le (by omega)
+      change congestionNow ((tr ++ suffix).take k) = none
+      rw [List.take_append, allOld,
+        TcpLayerTopDataGeneralGoAdvCong.congestionNow_append_noCong _ _
+          (fun e mem => suffixNeutral e (List.mem_of_mem_take mem)), ← List.take_length (l := tr), noCong]
+  have noCongNew (k : Nat) (inside : k ≤ tr3.length) :
+      congestionNow ((tr3 ++ [Entry.congestion x.t cv]).take k) = none := by
+    rw [List.take_append_of_le_length inside, noCongHead]
+  refine ⟨?_, ?_, rttWitness, ?_, (fun enabled => by cases enabled), ?_, rttObligation⟩
+  · intros
+    refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k _ => ?_)).trans (by simp)
+    rw [noCong]
+    cases tr[k]? <;> simp
+  · intros
+    refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k _ => ?_)).trans (by simp)
+    rw [noCong]
+    cases tr[k]? <;> simp
+  · intro c eq
+    have same : c = cv := (Option.some.inj eq).symm
+    subst c
+    change CongestionRecordOk lcfg net a tr3 cv ∧ _
+    refine ⟨record, ?_, ?_, ?_⟩
+    · intros
+      refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k mem => ?_)).trans (by simp)
+      have bound := List.mem_range.mp (List.mem_filter.mp mem).1
+      change k < tr3.length + 1 at bound
+      have neutral := noCongNew k (by omega)
+      dsimp only [tr3, suffix, headEs] at neutral
+      rw [neutral]
+      split <;> simp_all
+    · intro i x0 m0 hi hget hrepair reactionEndLT cubic hprefix pc prev
+      change congestionNow tr3 = some pc at prev
+      rw [show congestionNow tr3 = none from by
+        rw [← List.take_length (l := tr3)]
+        exact noCongHead _] at prev
+      cases prev
+    · intros
+      refine (TcpLayerTopDataGeneralGoAdvCong.sum_map_le _ _ (fun _ => 0) (fun k mem => ?_)).trans (by simp)
+      have bound := List.mem_range.mp (List.mem_filter.mp mem).1
+      change k < tr3.length + 1 at bound
+      have neutral := noCongNew k (by omega)
+      dsimp only [tr3, suffix, headEs] at neutral
+      rw [neutral]
+      split <;> simp_all
+  · rw [notRepair]
+    intro repair
+    cases repair
+
+#print axioms adv_reaction_ok_initial
+
+/-- The initial ACK can record an ECN reduction without a prior congestion
+record. The post-arrival state must still allow a window-reduction event. -/
+theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Network}
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
+    {optRtt optUrg : Option Nat} {cv : CongestionVars}
+    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false)
+    (canReduce :
+      let p := proj tr ++ [Event.received x]
+      ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
+        lastAck a p = false ∧ timeWait a p = false)
+    (ece : x.seg.header.flags.ece = true)
+    (mayMark : ecnMayMark (proj tr) = true)
+    (firstCut : reducedThisWindow a tr = false) :
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) true := by
+  obtain ⟨avoidance, repairs, rtt, congestion, _, repairRecord, sample⟩ := initial
+  refine ⟨avoidance, repairs, rtt, congestion, fun _ => ?_, repairRecord, sample⟩
+  obtain ⟨live, noReset, noAbort, noLastAck, noTimeWait⟩ := canReduce
+  exact ⟨live, noReset, noAbort, noLastAck, noTimeWait, Or.inr ⟨ece, mayMark, firstCut⟩⟩
 
 /-- **`AdvReactionOk` for every queue and urgent report** (the shape of
 `goStep_adv`'s `hreact`), for an ACK that advances SND.UNA outside fast

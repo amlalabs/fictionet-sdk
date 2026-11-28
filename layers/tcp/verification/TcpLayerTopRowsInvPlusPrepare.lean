@@ -10809,31 +10809,15 @@ theorem phaseFourTimersPlus_of_plus_inputs
 
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, `OfferRowGap`, & `MeetsRfc`) -/
 
-/-- Build `IdleRestartReceiptPlus` directly from `TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual`
-via `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
-theorem idleRestartReceiptPlus_of_residual
-    (idleResidual : TcpLayerTopTimersIdleRestart.IdleRestartPlusResidual mem laws config key) :
-    IdleRestartReceiptPlus mem laws config key := by
+/-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
+theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key := by
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut
     hclk hplan hpos hrun
-    (fun inc hlast => (idleResidual hRel hR hPlus hslot hplan hpos hrun hlast).2)
 
-/-- Build the `heldFuture` arm of `TickDeferredReceiptPlus` directly from `NoUnansweredOneSmssEce`
-via `TcpLayerTopTimersTickHeldFuture.tick_deferred_heldFuture_with_records` (`es = []`). -/
-theorem heldFuturePlus_of_noUnansweredEce
-    (noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-      {inc : Inc Msg},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      (cs (slotRecordId i row)).getLast? = some inc →
-      TcpLayerTopTimersTickRtoOk.TickHeldDeferred row s.clock →
-      ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row s.clock →
-      TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc) :
+/-- Record the pacing expiry without recording a retransmission timeout. -/
+theorem heldFuturePlus :
     SelectedTickReceiptPlus (mem := mem) laws config key
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
@@ -10855,23 +10839,19 @@ theorem heldFuturePlus_of_noUnansweredEce
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     r s.clock).trans run
-  obtain ⟨out, kept, _, rows', nb', due', recStep, _, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, live⟩ := inv.slot_wf
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, inc, last, _, _⟩ :=
+    live four
+  have notTimeWait := TcpLayerTopTimersTickHeldFuture.no_timeWait_of_rowReads
+    (rows.reads present last) guard.1.2
+  obtain ⟨out, _, kept, atNow, own, timed, cs', reads', rows', nb', due', other, recStep, _, _, _⟩ :=
     TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
-      rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2
-      (fun inc hlast => TcpLayerTopTimersTickHeldFuture.heldFutureResidual_of_rowReads
-        (rows.reads present hlast) (noUnansweredEce rel reads rows present hlast))
-      bumped tick
-  refine ⟨out, [], (fun _ _ _ h0 => absurd h0 List.not_mem_nil),
-    by simpa only [List.append_nil] using kept,
-    (fun _ he => absurd he List.not_mem_nil),
-    (fun _ he => absurd he List.not_mem_nil),
-    cs,
-    by simpa only [List.append_nil] using reads,
-    ⟨by simpa only [List.append_nil] using rows', recStep rows.2⟩,
-    by simpa only [List.append_nil] using nb',
-    by simpa only [List.append_nil] using due',
-    (fun _ _ => rfl),
-    (fun hrec => by simpa only [List.append_nil] using hrec)⟩
+      rel reads rows.1 notBefore dueBefore rfl present mutable guard.1 guard.2 notTimeWait bumped tick
+  refine ⟨out, _, ?_, kept, atNow, own, cs', reads', ⟨rows', recStep rows.2⟩,
+    nb', due', other, timed⟩
+  intro nm pair t present
+  have eq := List.mem_singleton.mp present
+  cases eq
 
 end PrepareStepPlusAndPhase4TimersPlus
 
@@ -10913,7 +10893,7 @@ end PrepareStepPlusAndPhase4TimersPlus
 #print axioms phase_four_timers_plus
 #print axioms prepareStepPlus_of_plus_inputs
 #print axioms phaseFourTimersPlus_of_plus_inputs
-#print axioms idleRestartReceiptPlus_of_residual
-#print axioms heldFuturePlus_of_noUnansweredEce
+#print axioms idleRestartReceiptPlus
+#print axioms heldFuturePlus
 
 end TcpLayerTopRowsInvPlusPrepare

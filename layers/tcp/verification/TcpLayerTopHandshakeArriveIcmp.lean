@@ -1164,13 +1164,13 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
           hEceTim.1 i x m hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [rtoAtReaction_snoc_icmp cfg.rto a tr t err hilt]⟩
-      · have hklt := lt_of_getElem?_snoc_ne hk (by simp [e])
+      · have hklt := ecnHoldExpiry_snoc_lt hk (by simp [e, Entry.ecnHoldExpiry?])
         have hilt : i < tr.length := by omega
         rw [getElem?_snoc_lt hilt] at hi
         rw [getElem?_snoc_lt hklt] at hk
         rw [take_snoc_le tr e (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt (by omega)])
         rw [rtoAtReaction_snoc_icmp cfg.rto a tr t err hilt]
         exact hEceTim.2 i x m hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -1361,7 +1361,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [reactionEnd_snoc_icmp tr t err hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1392,7 +1392,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [icmpRangeFilterSnoc (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

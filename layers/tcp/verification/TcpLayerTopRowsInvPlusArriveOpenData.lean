@@ -68,7 +68,6 @@ open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickResidual (TickRecordSoundResidual)
-open TcpLayerTopTimersTickHeldFuture (NoUnansweredOneSmssEce)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
@@ -1042,7 +1041,8 @@ theorem arrive_nonProcess_step_records
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
+      hflt_row hft_wf0.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hrn hack_mono
+      (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl (Nat.le_refl _) rfl rfl rfl hts_sync' hece_sync'
@@ -2604,79 +2604,6 @@ theorem finish_open_due_listener_zero_mss_plus
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
 
-/-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
-a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted
-and preserves `TcpTopInvPlus`. -/
-def ListenSynAcceptPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (src dst : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-    TcpTopInvPlus mem laws config key s l h →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-    network_of src dst = ok (some net) →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-    syns_of dg = ok sy →
-    syn_ignored decoded.fields.flags sy net = ok false →
-    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
-    SlotSome mem s slot row → row.state = .Listen →
-    (Flags.ofNat decoded.fields.flags.val).rst = false →
-    (Flags.ofNat decoded.fields.flags.val).ack = false →
-    (Flags.ofNat decoded.fields.flags.val).syn = true →
-    ListenSynMssUsable row decoded →
-    ∃ s' es,
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
-      TcpTopInvPlus mem laws config key s' (l ++ es)
-        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-      (tcpHostForm config.receive_bytes key).At
-        ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now)
-
-/-- Turn the selected native listener acceptance into a carried arrival. -/
-theorem listenSynAcceptPlus :
-    ListenSynAcceptPlus mem laws config key := by
-  intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
-    decode unicast syns admission find selected listens rst ack syn usable
-  obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
-  obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
-    arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
-      syns decode admission find selected listens unicast rst ack syn usable
-      (cs := cs) ⟨reads, rows.1, nb, due⟩
-  obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
-    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, _⟩ :=
-    facts
-  have runFields := (accept_syn_with_estimator_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run).1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, marker⟩ := accept_syn_probe_seen_clear
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run
-  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
-    rw [challenge]
-    simp [conn.ChallengeLimit.DEFAULT]
-  have challengeZero : accepted.challenge.count = 0#u32 := by
-    rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT <;> rfl
-  have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
-    otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
-  exact ⟨after, events, arrived,
-    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
-      rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
-
 /-- Second-lookup listener usable-MSS SYN accept arm over `TcpTopInvPlus`. -/
 theorem finish_open_due_listener_accept_plus
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -3506,12 +3433,6 @@ theorem openData_due_arrive_plus
         (toHostLog l) cs →
       RowsInvPlus mem laws config key s cs l →
       TickRecordSoundResidual laws cs at_ row (effNow s now))
-    (noUnansweredEce : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
@@ -3548,10 +3469,6 @@ theorem openData_due_arrive_plus
   have hrec0 := rowsPlus0.2
   have htickRes0 : TickRecordSoundResidual laws cs0 at_ row (effNow s now) :=
     tickRes cs0 reads0 rowsPlus0
-  have hnoEce0 : ∀ inc, (cs0 (slotRecordId at_ row)).getLast? = some inc →
-      TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-      NoUnansweredOneSmssEce inc :=
-    noUnansweredEce cs0 reads0 rowsPlus0
   -- 1. Unify `ce = true` (direct) and `ce = false` (`take_route` + `fold`) into a single start state.
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
@@ -3639,7 +3556,6 @@ theorem openData_due_arrive_plus
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
       hwakeStart (by rw [effEq]; exact htickRes0)
-      (fun inc hlast hheld hnd => hnoEce0 inc hlast (by rwa [effEq] at hheld) (by rwa [effEq] at hnd))
       deferred
   let clockEvents1 : List (CallsEv Msg) := if startNow > start.clock then [.clockTick startNow.val] else []
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
@@ -3900,15 +3816,6 @@ structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInvPlus mem laws config key s cs l →
     SlotSome mem s i row → IsOpenDataState row.state →
     TickRecordSoundResidual laws cs i row (effNow s now)
-  noUnansweredEce : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInvPlus mem laws config key s cs l →
-    SlotSome mem s i row → IsOpenDataState row.state →
-    (cs (slotRecordId i row)).getLast? = some inc →
-    TickHeldDeferred row (effNow s now) → ¬ DeferredDeadlineDue row (effNow s now) →
-    NoUnansweredOneSmssEce inc
   deferred : TickDeferredPlusReceipt laws config key
   deferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
@@ -3971,8 +3878,6 @@ theorem arrive_openData_plus
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       res.total
       (fun cs reads rowsP => res.tickRes now H.toRel reads rowsP hslot hopen)
-      (fun cs reads rowsP inc hlast hheld hnd =>
-        res.noUnansweredEce now H.toRel reads rowsP hslot hopen hlast hheld hnd)
       (fun _ => res.deferred)
       (fun defDue reached full =>
         res.deferredControl now (.Upward (.Transport proto dg)) H.toRel hslot hopen defDue reached full)

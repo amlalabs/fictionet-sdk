@@ -148,8 +148,6 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         ok (arrive.Reply.None, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
@@ -176,7 +174,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hsettled hclk hr_names hreads hsndStay
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hclk hr_names hreads hsndStay
     { no_pending_obl := rest.no_pending_obl
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
@@ -187,7 +185,7 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       urgent_sync := rest.urgent_sync
       alive_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_alive_sync hR hRows hslot
         hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hnotw hes
-        hsettled hreads hunseen
+        hreads hunseen
       syn_probe_unanswered :=
         TcpLayerTopCloseArriveClosingGoReplies.close_go_syn_probe_unanswered (bufLaw laws)
           (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hunseen

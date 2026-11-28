@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveReopenRfc
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` & `HostForm` RFC lemmas for non-reopen `TIME-WAIT` arrivals
 
@@ -703,15 +704,8 @@ theorem agreedOk_snoc_nonProcess {v : IpVersion} {rShift : Nat} {p : List Event}
     unfold handshakeSeen; rw [hps, hos]
   have hws : windowScaleSeen (p ++ [.received x]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hos]
-  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p := by
-    unfold crossingAckSeen
-    rw [txs_snoc_received_tw, hrxs]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some _ =>
-      dsimp only
-      have hbf : (x.d.action == .process) = false := beq_eq_false_iff_ne.mpr hnp
-      rw [List.any_append, List.any_cons, List.any_nil]; simp [hbf]
+  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_np p x hnp
   have hco : crossingOptionsSettled (p ++ [.received x]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hpss, hos]
   unfold AgreedOk at hAg ⊢
@@ -753,12 +747,7 @@ theorem agreedOk_snoc_tw_nonSyn {v : IpVersion} {rShift : Nat} {p : List Event} 
         simp only [Bool.or_eq_true] at hco0 ⊢
         rcases hco0 with hcas0 | hboth
         · left
-          unfold crossingAckSeen at hcas0 ⊢
-          rw [txs_snoc_received_tw,
-            show rxs (p ++ [.received x]) = rxs p ++ [x] by simp [rxs, List.filterMap_append, Event.rx?]]
-          cases hf : (txs p).find? (·.seg.isInitialSyn) with
-          | none => rw [hf] at hcas0; cases hcas0
-          | some ours => rw [hf] at hcas0; dsimp only at hcas0 ⊢; rw [List.any_append, hcas0]; rfl
+          exact TcpProtoSpec.Progress.crossingAckSeen_mono_snoc p _ hcas0
         · exact Or.inr hboth
       simp only [hco0, hco', ↓reduceIte] at hws_ag hts_ag ⊢
       exact ⟨hws_ag, hts_ag⟩
@@ -1150,6 +1139,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     exact forall_prefixes_snoc_tw hKeepAlive trivial
   · -- CongestionRecordsOk
     exact hCongRec.snoc_nonSend_nonRecord (entry_not_sent_of_received x m) (entry_not_cong_of_received x m)
+      (fun _ _ h => by dsimp only [e] at h; cases h)
   · -- CaPerRttOk
     intro i j s n xr mr hij hi hj hss hout
     have hj_le : j < tr.length + 1 := by
@@ -1189,12 +1179,12 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         hEceTim.1 i xr mr hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_tw (by omega)],
         by rwa [rtoAtReaction_snoc_nonReaction_tw cfg.rto a tr e hnr hilt]⟩
-    · have hklt := lt_of_getElem?_snoc_ne_tw hk (entry_not_tim_of_received x m tk).symm
+    · have hklt := ecnHoldExpiry_snoc_lt hk rfl
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hklt] at hk
       rw [take_snoc_le_tw tr e (by omega)] at hmay hred hcv
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_tw (by omega)])
       rw [rtoAtReaction_snoc_nonReaction_tw cfg.rto a tr e hnr hilt]
       exact hEceTim.2 i xr mr hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
@@ -1397,7 +1387,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         rw [reactionEnd_snoc_nonReaction_tw tr e hnr hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1434,7 +1424,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         rw [range_filter_snoc_tw (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2086,6 +2076,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     · exact forall_prefixes_snoc_tw hKeepAlive1 trivial
     · -- CongestionRecordsOk
       exact hCongRec1.snoc_nonSend_nonRecord hne_r_sent hne_r_cong
+        (fun _ _ h => by dsimp only [er] at h; cases h)
     · -- CaPerRttOk
       intro i j s n xr mr hij hi hj hss hout
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
@@ -2127,13 +2118,13 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
           have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr1 i hilt1
           rw [take_snoc_le_tw tr1 er hre_le]
         exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_tw (by omega)], by rwa [hrto_eq]⟩
-      · have hklt1 := lt_of_getElem?_snoc_ne_tw hk (hne_r_tim tk).symm
+      · have hklt1 := ecnHoldExpiry_snoc_lt hk rfl
         have hilt1 : i < tr1.length := by omega
         rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hklt1] at hk
         have hilt := hlt_tr_of_recv_proc i xr mr hi hact
         rw [take_snoc_le_tw tr1 er (by omega)] at hmay hred hcv
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_tw (by omega)])
         have hrto_eq : rtoAtReaction cfg.rto a (tr1 ++ [er]) i = rtoAtReaction cfg.rto a tr1 i := by
           unfold rtoAtReaction; rw [hre_tr1 i hilt]
@@ -2323,7 +2314,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         rw [hre_tr1 i hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ j →
                  ∀ pc', congestionNow (tr1.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2359,7 +2350,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         rw [range_filter_snoc_tw (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr1 j - 1 → ∀ e', tr1[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ k →
                  ∀ pc', congestionNow (tr1.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

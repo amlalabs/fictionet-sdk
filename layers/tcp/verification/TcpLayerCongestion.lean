@@ -121,6 +121,85 @@ theorem initial_window_rfc (mss iw : U64)
       simp only [h2', ↓reduceIte]
       exact mul_ok_val h
 
+/-- `congestion.initial_window_segments` is `TcpProtoSpec.initialWindowSegments`. -/
+theorem initial_window_segments_spec (mss : U64) :
+    ∃ k : U64, congestion.initial_window_segments mss = ok k ∧
+      k.val = TcpProtoSpec.initialWindowSegments mss.val := by
+  unfold congestion.initial_window_segments TcpProtoSpec.initialWindowSegments
+  by_cases h1 : mss.val > 2190
+  · have h1' : mss > 2190#u64 := h1
+    simp only [h1', h1, ↓reduceIte]
+    exact ⟨_, rfl, rfl⟩
+  · have h1' : ¬ (mss > 2190#u64) := h1
+    simp only [h1', h1, ↓reduceIte]
+    by_cases h2 : mss.val > 1095
+    · have h2' : mss > 1095#u64 := h2
+      simp only [h2', h2, ↓reduceIte]
+      exact ⟨_, rfl, rfl⟩
+    · have h2' : ¬ (mss > 1095#u64) := h2
+      simp only [h2', h2, ↓reduceIte]
+      exact ⟨_, rfl, rfl⟩
+
+/-- **`lowered_before_data`**: SMSS lowered to `mss`; cwnd one SMSS when it was
+at most one SMSS, and otherwise the smaller of cwnd and the initial window of
+`mss` (RFC 5681 section 3.1). -/
+theorem lowered_before_data_spec (c : congestion.Congestion) (mss : U64) :
+    ∃ cw : U64, congestion.Congestion.lowered_before_data c mss =
+        ok { c with cwnd := cw, mss := mss } ∧
+      (c.cwnd.val ≤ c.mss.val → cw.val = min c.cwnd.val mss.val) ∧
+      (c.mss.val < c.cwnd.val →
+        cw.val = min c.cwnd.val (TcpProtoSpec.initialWindow mss.val)) := by
+  unfold congestion.Congestion.lowered_before_data
+  by_cases h : c.cwnd.val ≤ c.mss.val
+  · have h' : c.cwnd <= c.mss := h
+    simp only [h', ↓reduceIte]
+    unfold seq.min64
+    by_cases hlt : c.cwnd.val < mss.val
+    · have hlt' : c.cwnd < mss := hlt
+      simp only [hlt', ↓reduceIte, bind_ok]
+      exact ⟨c.cwnd, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
+    · have hlt' : ¬ (c.cwnd < mss) := hlt
+      simp only [hlt', ↓reduceIte, bind_ok]
+      exact ⟨mss, rfl, fun _ => by omega, fun h2 => absurd h (by omega)⟩
+  · have h' : ¬ (c.cwnd <= c.mss) := h
+    simp only [h', ↓reduceIte]
+    obtain ⟨k, hk, hkv⟩ := initial_window_segments_spec mss
+    have hpos : 0 < k.val := by
+      rw [hkv]; unfold TcpProtoSpec.initialWindowSegments; split_ifs <;> omega
+    obtain ⟨q, hq, hqv⟩ := UScalar.div_spec c.cwnd (y := k) (by omega)
+    simp only [hk, hq, bind_ok]
+    have hIW : TcpProtoSpec.initialWindow mss.val = k.val * mss.val := by
+      unfold TcpProtoSpec.initialWindow; rw [hkv]
+    by_cases hm : mss.val ≤ q.val
+    · have hm' : mss <= q := hm
+      simp only [hm', ↓reduceIte]
+      have hle : k.val * mss.val ≤ c.cwnd.val := by
+        have := Nat.div_mul_le_self c.cwnd.val k.val
+        rw [hqv] at hm
+        calc k.val * mss.val ≤ k.val * (c.cwnd.val / k.val) := Nat.mul_le_mul_left _ hm
+          _ = c.cwnd.val / k.val * k.val := Nat.mul_comm _ _
+          _ ≤ c.cwnd.val := this
+      have hfits : k.val * mss.val ≤ UScalar.max .U64 := by
+        have width : UScalar.max .U64 = 2 ^ 64 - 1 := by
+          rw [UScalar.max_def]; simp [UScalarTy.numBits]
+        have hb : c.cwnd.val < 2 ^ 64 := c.cwnd.hBounds
+        rw [width]; omega
+      obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := k) (y := mss) hfits)
+      simp only [hp, bind_ok]
+      refine ⟨p, rfl, fun h2 => absurd h2 h, fun _ => ?_⟩
+      rw [hIW, hpv]; omega
+    · have hm' : ¬ (mss <= q) := hm
+      simp only [hm', ↓reduceIte]
+      refine ⟨c.cwnd, rfl, fun h2 => absurd h2 h, fun _ => ?_⟩
+      rw [hIW]
+      have : c.cwnd.val < k.val * mss.val := by
+        rw [hqv] at hm
+        have := Nat.lt_mul_of_div_lt (by omega : c.cwnd.val / k.val < mss.val) hpos
+        rw [Nat.mul_comm]; exact this
+      omega
+
+#print axioms lowered_before_data_spec
+
 /-- RFC 5681 §3.1 equation (4): `congestion.loss_threshold` equals
 `TcpProtoSpec.lossThreshold`. -/
 theorem loss_threshold_rfc (flight mss th : U64)

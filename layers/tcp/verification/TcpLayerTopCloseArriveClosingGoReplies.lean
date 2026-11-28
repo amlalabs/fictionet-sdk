@@ -729,8 +729,6 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (hunseen : c.send.una = c.send.iss → c.retrans.probe_seen = false) :
     Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
@@ -782,8 +780,8 @@ theorem close_go_alive_sync {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
         by_cases hsa : c.send.iss.val < c.send.una.val
         · exact TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR hst6 hlast hmatch0 hsa
             env.una_le_max
-        · exact TcpLayerTopCloseArriveClosingGoRest.close_shift_of_settled hR hlast hmatch0 hst
-            (hsettled (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)))
+        · exact TcpLayerTopCloseArriveClosingGoRest.close_shift hR hlast hmatch0 hst
+            hreads.shift_off
       have hes0 : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => by cases h
       have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
           (procInc inc [Entry.received x m]) := by
@@ -839,7 +837,7 @@ section NoPending
 
 open TcpLayerTopDataGeneralGo (segRel_of_take connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
-open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest go_slice_reads_open)
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
 /-- **`no_pending_obl` of the processed CLOSING or LAST-ACK row**: the host
@@ -874,8 +872,7 @@ theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     (samp : Option UInt32)
     (hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp))
-    (hsettled : c.send.una = c.send.iss →
-      crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hoff : TcpLayerTopRowReads.ShiftOff c)
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp) m optRtt none optCong
@@ -904,15 +901,10 @@ theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     intro _
     have h0 := (hmatch0.state_sync hft).2.2.2
     rcases hst with h1 | h1 <;> rw [h1] at h0 <;> exact h0
-  have hset : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true := by
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hiu | hge
-    · have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-        have hss := hmatch0.snd_sync hft (by have := env.una_le_max; omega)
-        rw [hss.2.2.2.1]; exact decide_eq_true hiu
-      have hestL : established inc.agreed inc.proto = true := by
-        unfold established; rw [env.peer_syn, hsynA]; rfl
-      exact (hmatch0.agreed_sync hft hnss).2.2.2.2.2 hestL
-    · exact hsettled (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega))
+  have hcompat : TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto x := by
+    intro hcross hunset _
+    exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss
+      hmatch0 (hmatch0.crossing_offers hft) (hoff hft hnss) hcross hunset
   have hpeer : (peerFinSeq inc.agreed inc.proto).isSome = true := by
     obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hnss
     rw [hpf]; exact hrfin
@@ -929,8 +921,9 @@ theorem close_go_no_pending_obl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
-  obtain ⟨-, hN⟩ := go_slice_reads_open config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hcs_nm env hmatch0 hset hla
+  obtain ⟨-, hN⟩ := TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open_compatible
+    config.receive_bytes key net
+    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hcs_nm env hmatch0 hcompat hla
     hnet hrecvx rfl hsyn hchallenge (fun _ h0 => by cases h0)
     (fun _ hnone => absurd hpeer (by
       cases hp : peerFinSeq inc.agreed inc.proto with

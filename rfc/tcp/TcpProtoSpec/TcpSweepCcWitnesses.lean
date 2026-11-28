@@ -462,7 +462,7 @@ def confirmedTrace : List (Entry Unit) :=
 sender can transmit." An SMSS smssLowered to 1 (which would let RFC 6675 `IsLost`
 fire on 3 SACKed octets, `sackIsLost`) and smssRaised back to 4 with no path
 change is rejected. -/
-theorem rfc5681_2_smss_rise_rejected : ¬ CongestionRecordsOk exWireConfig net smssAgreed raisedTrace := by
+theorem rfc5681_2_smss_rise_rejected : ¬ CongestionRecordsOk exWireConfig rtoStd net smssAgreed raisedTrace := by
   intro h
   have step := h.1 (smssPrefix, .congestion 13 smssRaised) (by simp [raisedTrace, smssPrefix, prefixes, prefixesAux])
   dsimp only at step

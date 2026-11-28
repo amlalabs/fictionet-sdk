@@ -2427,14 +2427,7 @@ theorem open_data_due_tick_plus
       ∀ {i0 r0 inc0}, SlotSome mem s0 i0 r0 →
       (cs0 (slotRecordId i0 r0)).getLast? = some inc0 →
       TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts r0 inc0)
-    (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
-      {l0 : List (CallsEv Msg)} {h0 : List LayerEv} {i0 : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
-      RowsInvPlus mem laws config key s0 cs0 l0 →
-      SlotSome mem s0 i0 r0 → (cs0 (slotRecordId i0 r0)).getLast? = some inc0 →
-      TickHeldDeferred r0 s0.clock → ¬ DeferredDeadlineDue r0 s0.clock →
-      NoUnansweredOneSmssEce inc0) :
+    :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
@@ -2960,15 +2953,11 @@ theorem open_data_due_tick_plus
                 obtain ⟨_, _, _, _, frame, _, _, _, _, _⟩ := htickOut
                 exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1
             · -- `heldFuture` (`closed = false`)
-              have hece := noUnansweredEce steppedRel steppedReads steppedRowsPlus steppedSlot hlast hheld hdead
-              have hresHF : ∀ inc1, (cs (slotRecordId at_ row)).getLast? = some inc1 →
-                  HeldFutureResidual row inc1 clocked.clock := by
-                intro inc1 hl1 _ _
-                rw [hlast] at hl1; obtain rfl := Option.some.inj hl1
-                exact ⟨fun htw => absurd htw hntw, fun _ => hece⟩
-              obtain ⟨keptRel, rows', nb', due', recStep, _, hgenEq, _, hstEq⟩ :=
+              let es := [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row)
+                (endsToPair row.ends) (.ecnHoldReleased clocked.clock.val)]
+              obtain ⟨keptRel, hatEv, _, hotEv, cs', reads', rows', nb', due', _, recStep, _, _, hstEq⟩ :=
                 tick_row_held_future_rel_with_last steppedRel steppedReads steppedRows steppedNB steppedDue
-                  rfl steppedSlot hmut hheld hdead hresHF hrun_bumped
+                  rfl steppedSlot hmut hheld hdead hntw hrun_bumped
               have hnoLis : backToListen row.state row1.state = false := by
                 rw [hstEq]; rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
               have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
@@ -2993,15 +2982,14 @@ theorem open_data_due_tick_plus
                   rw [srd]; simp⟩
               subst hclF
               rw [← hafterEq] at keptRel rows' nb' due' recStep
-              have hRecs1 : RecordsInv laws after cs := recStep steppedRec
-              have hPlus1 : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
+              have hRecs1 : RecordsInv laws after cs' := recStep steppedRec
+              have hPlus1 : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ es) h :=
                 ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,
-                  ⟨cs, steppedReads, ⟨rows', hRecs1⟩, nb', due'⟩,
+                  ⟨cs', reads', ⟨rows', hRecs1⟩, nb', due'⟩,
                   keptRel.no_wire_close, keptRel.open_first⟩
-              exact ⟨false, after, row1, [], stepClock, htick, hframe, curSlot,
-                hAtMerge (fun _ h0 => by cases h0),
-                hOTMerge (fun hrec => by simpa only [List.append_nil] using hrec),
-                Or.inr ⟨rfl, hstEq, by simpa only [List.append_nil, List.append_assoc] using hPlus1⟩⟩
+              exact ⟨false, after, row1, es, stepClock, htick, hframe, curSlot,
+                hAtMerge hatEv, hOTMerge hotEv,
+                Or.inr ⟨rfl, hstEq, by simpa only [List.append_assoc] using hPlus1⟩⟩
         · -- `row.ecn.timer_hold = false` (`TickDeferredDue`)
           have hdefDue : TickDeferredDue row clocked.clock :=
             ⟨hnotTw, hdueClock, hnoIdle, hretDue, hout, Bool.eq_false_iff.mpr hecnHold⟩
@@ -3864,14 +3852,6 @@ theorem dataDue_plus_of_residuals
       ∀ {i0 r0 inc0}, SlotSome mem s0 i0 r0 →
       (cs0 (slotRecordId i0 r0)).getLast? = some inc0 →
       TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts r0 inc0)
-    (noUnansweredEce : ∀ {s0 : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
-      {l0 : List (CallsEv Msg)} {h0 : List LayerEv} {i0 : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg},
-      TcpTopRel mem laws config key s0 l0 h0 →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs0 →
-      RowsInvPlus mem laws config key s0 cs0 l0 →
-      SlotSome mem s0 i0 r0 → (cs0 (slotRecordId i0 r0)).getLast? = some inc0 →
-      TickHeldDeferred r0 s0.clock → ¬ DeferredDeadlineDue r0 s0.clock →
-      NoUnansweredOneSmssEce inc0)
     (goPlus : DataQuietGoPlusStep) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
@@ -3940,7 +3920,7 @@ theorem dataDue_plus_of_residuals
   have dueStart : row.timers.wake.val ≤ (effNow start now).val ∧ row.timers.wake.val < seq.FAR.val := due
   obtain ⟨closed, after, current, tickEvents, step, tick, frame, currentSlot, atTime, onTime, branch⟩ :=
     open_data_due_tick_plus startInvPlus now startSlot openRow dueStart
-      tickSound deferredOrigin noUnansweredEce
+      tickSound deferredOrigin
   cases closed with
   | true =>
     rcases branch with ⟨_, curCl, keptRel⟩ | ⟨hf, _⟩

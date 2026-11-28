@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopDataGeneralGoAdvReact
+import TcpLayerTopCloseArriveClosingGoStep
 
 /-! # The processed row of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoStep`)
 
@@ -25,7 +26,7 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
   CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`)
   and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the queue
   and RTT sample of the decision with their witnesses, the ACK deadlines of
-  the old log, the settled crossing SYN options, the urgent report against
+  the old log, the urgent report against
   the log, the receive's own reactions with their RFC justifications and the
   reactions after them, the processed row's host-step clauses, and its
   `ProcRowOk`.
@@ -51,7 +52,8 @@ open TcpLayerTopHandshakeSynRecvDispatchProc TcpLayerTopDataGeneralGo
 open TcpLayerTopHandshakeSynRecvProcGo
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reaction_reactEntry)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest tailEs burstEs_append
-  reactions_at toHostLog_advRest validTraceUntimed_snoc_process_open_lastAck procOut_of_adv)
+  reactions_at toHostLog_advRest validTraceUntimed_snoc_process_open_compatible procOut_of_adv
+  CrossingAckCompatible)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataProcBurst (optEntry optCwnd)
@@ -78,7 +80,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     (env : SynRecvEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
@@ -117,10 +119,10 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened := by
-  have hV := validTraceUntimed_snoc_process_open_lastAck htr.2.2.2.2.1
+  have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htime last
-      (List.mem_of_getLast? hl)) hsyn hsettled hrecv
+      (List.mem_of_getLast? hl)) hsyn hcompat hrecv
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
@@ -148,7 +150,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hcs : cs nm = init ++ [inc])
     (env : SynRecvEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
@@ -198,7 +200,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_trace_synRecv rb key net lwB lwE env hm hsettled hla htr hrecv hact hsyn hchallenge
+  have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨hT, -⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -244,7 +246,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     {rs : List (Entry Msg)}
     (env : SynRecvEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
@@ -283,7 +285,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m ::
         (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened := by
-  have htr' := go_trace_synRecv rb key net lwB lwE env hm hsettled hla htr hrecv hact hsyn hchallenge
+  have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨-, hN⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -414,8 +416,6 @@ def SynRecvGoInputs : Prop :=
           (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
             tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
           AckDeferredBelow l (slotRecordId at_ row) r) ∧
-      -- the crossing SYN options are settled
-      (crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
       -- the urgent report against the log
       (∀ n, optUrg = some n →
         established inc.agreed (inc.proto ++ [.received x]) = true ∧
@@ -556,12 +556,21 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
     exact withSyn F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
   | false =>
-    obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs', hrq, hsamp, hfresh, hsettled,
+    obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs', hrq, hsamp, hfresh,
       hurg_ok, hurg_new, hreact, hrs, hrstep, gen, ends', hnc', hnl', clk, defbit, adv, hnone,
       hsome, hok⟩ :=
       inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
+    have hnss : row.state ≠ .SynSent := by rw [hsr]; intro h0; cases h0
+    -- An ACK that first settles crossed SYNs agrees with the offers in the log
+    -- (RFC 7323 sections 2.2 and 3.2): `crossing_settlement_options`.
+    have hcompat : ∀ y : Rx, CrossingAckCompatible inc.agreed inc.proto y := by
+      intro y hcross hunset _
+      exact TcpLayerTopCloseArriveClosingGoStep.crossing_settlement_options hRows hslot hft hnss
+        hm (hm.crossing_offers hft)
+        ((hRowsPlus.reads hslot (inc := inc) (by rw [hcs_nm]; simp)).shift_off hft hnss)
+        hcross hunset
     have hn : row.now.val ≤ eff.val := by
       rw [F.eff_eq]
       exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
@@ -608,7 +617,7 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
     have hreads := go_reads_synRecv config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := rs')
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-      hR hcs_nm env hm1 hsettled hla hnetI hrecvx rfl hsyn
+      hR hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
       (by constructor <;> intro impossible <;> cases impossible)
       hurg_ok hurg_new hports htimeH
       (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hfits

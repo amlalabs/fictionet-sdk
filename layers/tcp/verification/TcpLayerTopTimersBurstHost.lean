@@ -2875,18 +2875,18 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
   obtain ⟨candidate, calculated, shape⟩ :=
     TcpLayerTopHandshakeIcmpSpecs.path_mtu_spec _ _ _ _ old _ _ _
   obtain rfl := ok_inj (calculated.symm.trans mtu)
-  let adjusted (pmss smss cmss : U64) (owes : Bool) : conn.Conn Bf Rn :=
+  let adjusted (pmss smss cmss cwnd : U64) (owes : Bool) : conn.Conn Bf Rn :=
     { old with
       owes := owes,
       incarnation.agreed.send_mss := smss,
-      incarnation.congestion.mss := cmss,
+      incarnation.congestion := { old.congestion with mss := cmss, cwnd },
       incarnation.send_cold.path_mss := pmss }
-  have written : ∃ pmss smss cmss owes, candidate = adjusted pmss smss cmss owes := by
-    rcases shape with same | ⟨pmss, smss, cmss, owes, _, _, _, _, _, write⟩
-    · exact ⟨old.send_cold.path_mss, old.agreed.send_mss, old.congestion.mss, old.owes, same⟩
-    · exact ⟨pmss, smss, cmss, owes, write⟩
-  obtain ⟨pmss, smss, cmss, owes, rfl⟩ := written
-  let checked := adjusted pmss smss cmss owes
+  have written : ∃ pmss smss cmss cwnd owes, candidate = adjusted pmss smss cmss cwnd owes := by
+    rcases shape with same | ⟨pmss, smss, cmss, cwnd, owes, _, _, _, _, _, write⟩
+    · exact ⟨old.send_cold.path_mss, old.agreed.send_mss, old.congestion.mss, old.congestion.cwnd, old.owes, same⟩
+    · exact ⟨pmss, smss, cmss, cwnd, owes, write⟩
+  obtain ⟨pmss, smss, cmss, cwnd, owes, rfl⟩ := written
+  let checked := adjusted pmss smss cmss cwnd owes
   let mid : Tcp M Bf Rn Rw Ow := { s with rows := back (some checked) }
   obtain ⟨sameCount, atIndex⟩ := storage.2.1 s.rows i old back edit checked
   have checkedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count mid.rows = ok n :=

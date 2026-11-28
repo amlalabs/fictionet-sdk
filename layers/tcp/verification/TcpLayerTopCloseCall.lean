@@ -1,5 +1,6 @@
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
+import TcpProtoSpec.Progress
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -270,8 +271,8 @@ private theorem crossingSyns_snoc_closeRequested (p : List Event) (t : Nat) :
 
 private theorem crossingOptionsSettled_snoc_closeRequested (p : List Event) (t : Nat) :
     crossingOptionsSettled (p ++ [Event.closeRequested t]) = crossingOptionsSettled p := by
-  unfold crossingOptionsSettled crossingAckSeen
-  rw [txs_snoc_closeRequested, rxs_snoc_closeRequested, ourSyns_snoc_closeRequested,
+  unfold crossingOptionsSettled
+  rw [TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl, ourSyns_snoc_closeRequested,
     peerSyns_snoc_closeRequested]
 
 private theorem passiveOpen_snoc_closeRequested (p : List Event) (t : Nat) :
@@ -609,8 +610,8 @@ private theorem lastTextSendAt_snoc_close (tr : List (Entry Msg)) (t : Nat) :
   rw [proj_snoc_close_user, txs_snoc_closeRequested]
 
 private theorem crossingAckSeen_snoc_closeRequested (p : List Event) (t : Nat) :
-    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
-  unfold crossingAckSeen; rw [txs_snoc_closeRequested, rxs_snoc_closeRequested]
+    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p :=
+  TcpProtoSpec.Progress.crossingAckSeen_snoc_other p _ rfl rfl
 
 private theorem effProbeAny_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
     TcpLayerTopRowReads.effProbeAny a (p ++ [Event.closeRequested t]) =
@@ -1532,7 +1533,7 @@ private theorem call_close_sync
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hmay hred hc
         have hno_tim0 : ∀ j, i < j → j < (entries inc.log).length → ∀ e',
-            (entries inc.log)[j]? = some e' → match e' with | .timerExpired _ => False | _ => True :=
+            (entries inc.log)[j]? = some e' → e'.ecnHoldExpiry? = none :=
           fun j hij hjlt e' hj => hno_tim j hij (by simp; omega) e' (by rwa [List.getElem?_append_left hjlt])
         have hbase := e9 hr_ne_tw i x m hi hact hece hmay hred c hc hcwnd hno_tim0
         have hrto_eq : rtoAtReaction tcpEndpointConfig.rto inc1.agreed
