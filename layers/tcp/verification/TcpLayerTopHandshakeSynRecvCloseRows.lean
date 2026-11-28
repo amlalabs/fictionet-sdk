@@ -350,25 +350,16 @@ theorem close_due (H : CloseStep mem laws config key s s' cs l now at_ row row2 
     · exact Or.inr (Or.inl ⟨ha, hdef, Or.inr (Nat.le_trans hle_c hclk_le)⟩)
     · exact Or.inr (Or.inr h3')
   · intro i r0 inc0 t0 hact_i heo
-    obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed i r0 inc0 t0
+    obtain ⟨hlt, progress⟩ := hDue.unacked_rto_armed i r0 inc0 t0
       (close_active H hRows i r0 inc0 hact_i).2 heo
-    refine ⟨hlt, ?_⟩
-    rcases hdisj with hrd | hrt | hsat
-    · exact Or.inl hrd
-    · exact Or.inr (Or.inl hrt)
-    · exact Or.inr (Or.inr (by omega))
+    exact ⟨hlt, progress.imp id (Or.imp id (fun bound => bound.clock_mono hclk_le))⟩
   · intro i r0 inc0 b0 hact_i hpw hbuf
-    obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 (close_active H hRows i r0 inc0 hact_i).2 hpw hbuf
-    refine ⟨fun heq => ?_, fun hlt => ?_⟩
-    · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-      · exact Or.inr (Or.inr (Or.inr (by omega)))
-    · rcases hz2 hlt with hrd | hrt | hsat
-      · exact Or.inl hrd
-      · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (by omega))
+    obtain ⟨equal, ahead⟩ := hDue.zwp_armed i r0 inc0 b0
+      (close_active H hRows i r0 inc0 hact_i).2 hpw hbuf
+    have carry (bound : RtoProgressClock r0 s.clock) : RtoProgressClock r0 s'.clock :=
+      bound.clock_mono hclk_le
+    exact ⟨fun h => (equal h).imp id (Or.imp id (Or.imp id carry)),
+      fun h => (ahead h).imp id (Or.imp id carry)⟩
   · intro i r0 inc0 hact_i hfin
     rcases hDue.fin_queued_progress i r0 inc0 (close_active H hRows i r0 inc0 hact_i).2 hfin with
       a | b | c | e
