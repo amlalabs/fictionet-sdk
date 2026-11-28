@@ -2645,12 +2645,14 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         exact hhere ⟨hc, by change nxt1.val < c.recv.edge.val; omega⟩
       refine ⟨fun h => ?_, fun h => Or.inr ?_, hle''⟩
       · have hc : cnt = offd := of_decide_eq_true h
-        have := congrArg UScalar.val hc
-        have := hedge_hit hc
+        have e1 := congrArg UScalar.val hc
+        have e2 := hedge_hit hc
+        clear h hc hedge_hit hhere hnot hnot0 hrunS hmid hinner
         show nxt'.val = position.val + seg.text.val
         omega
       · have hne : ¬ cnt = offd := of_decide_eq_false h
         have hne' : cnt.val ≠ offd.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+        clear h hne hedge_hit hhere hnot hnot0 hrunS hmid hinner
         show nxt'.val = c.recv.edge.val
         omega
 
