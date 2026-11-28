@@ -1919,7 +1919,8 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       · obtain ⟨ce_cg, frame, round, hc2, hk2⟩ := adv_ece_congestion
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
-          hest hiu hgo hlift hadv hrange.2 hF hece_on.1 (by rw [← hseg.flags]; exact hece_on.2)
+          (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim
+          env.send_shift hgo hlift hadv hrange.2 hF hece_on.1 (by rw [← hseg.flags]; exact hece_on.2)
           hquiet
         have hk' : LossKeep c c' c'.send.una c.send.max := by
           have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htk.send_cold)
@@ -1948,7 +1949,8 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
         obtain ⟨bytes', cg, hcg, hc2, hk2, -⟩ := adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
-          hest hiu hgo hlift hadv hrange.2 hF
+          (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) env.next_lim
+          env.send_shift hgo hlift hadv hrange.2 hF
           (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold hquiet
         have hk' : LossKeep c c' c'.send.una c.send.max := by
           have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htk.send_cold)
@@ -1968,7 +1970,8 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
     obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ := adv_entry_row
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
-      (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu hgo hlift hadv hrange.2 env.cold hsum hent
+      (by rw [hest]; intro h; cases h) (by rw [hest]; intro h; cases h) hiu env.next_lim env.send_shift
+      hgo hlift hadv hrange.2 env.cold hsum hent
     have hneu : ∀ e ∈ (headEs t optRtt none : List (Entry Msg)), TcpLayerTopDataGeneralGoAdvCong.Neutral e :=
       fun e he => (headEs_quiet3 t optRtt none e he).1.neutral
     have hents : entries (procInc inc (Entry.received x m :: headEs t optRtt none)).log =

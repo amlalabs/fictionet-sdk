@@ -243,7 +243,9 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
     (hlim : c.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (notSynReceived : c.state ≠ .SynReceived) (notTimeWait : c.state ≠ .TimeWait)
-    (hiu : c.send.iss.val < c.send.una.val) {step : arrive.Step}
+    (hiu : c.send.iss.val < c.send.una.val)
+    (recvLimit : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    {step : arrive.Step}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2))
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
@@ -284,7 +286,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
   · obtain ⟨ce, x, d, frame, round, xcong, xcold, xuna, xmax, -, -, tail, branch⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
-        notSynReceived notTimeWait hiu hgo hlift hadv hle hf hE.1 hE.2
+        notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     obtain ⟨m1, m2, -⟩ := frame
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ :=
       entry_core (by rw [xcong]; show ce.mss.val ≤ 65535; rw [m1]; exact hmss)
@@ -305,7 +307,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         · exact absurd ⟨hk, h2⟩ hE
     obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
-        notSynReceived notTimeWait hiu hgo hlift hadv hle hf hnoece hcms
+        notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
         cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 ∧
         (cg.round_end.val = c.congestion.round_end.val ∨ cg.round_end.val = c.send.max.val) := by
@@ -809,8 +811,8 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     omega
   obtain ⟨r0, r1, r2, r3, r4, r5, r6, r7, r8, rFast, rOpen⟩ :=
     adv_entry_row (iR := iR) (iM := iM) lwE env.sacked hlim env.cong
-      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no) hiu hgo hlift hadv
-      range.2 env.cold hsum hent
+      (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no) hiu env.next_lim
+      env.send_shift hgo hlift hadv range.2 env.cold hsum hent
   -- the log
   have hnew : acksNew inc.agreed inc.proto x = true := by
     unfold acksNew
