@@ -802,7 +802,7 @@ theorem synRecv_go_open_fields_nocut
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hxt : x.t = c.now.val)
     (hcex : x.d.ceHonored = (ce && ecnOn c))
     (hnew : acksNew inc.agreed inc.proto x = true)
