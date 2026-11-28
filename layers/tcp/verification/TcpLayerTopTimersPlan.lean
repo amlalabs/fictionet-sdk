@@ -874,17 +874,19 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
     (hspan : hi - lo ≤ 1073741826) :
     ∀ (fuel : Nat) (above_bytes above_runs : U64) (i : Usize),
       i.val ≤ fuel → i.val ≤ len.val →
-      above_bytes.val ≤ 2 * mss.val → above_runs.val < 3 →
+      (∀ j (hj : j < len.val), j = i.val →
+        above_bytes.val + (rows.val[j]'(Nat.lt_of_lt_of_le hj hRuns.le_len)).start.val ≤ hi) →
+      (i.val = len.val → above_bytes.val = 0) → above_runs.val < 3 →
       ∃ e, assemble.lost_edge_loop rows mss dropped above_bytes above_runs i = ok e ∧ e.val ≤ hi := by
   intro fuel
   induction fuel with
   | zero =>
-    intro ab ar i hfuel _ _ _
+    intro ab ar i hfuel _ _ _ _
     have hi0 : ¬ (i > 0#usize) := fun h => by have : 0 < i.val := h; omega
     refine ⟨0#u64, ?_, Nat.zero_le _⟩
     rw [assemble.lost_edge_loop]; simp only [hi0, ↓reduceIte]
   | succ fuel ih =>
-    intro ab ar i hfuel hile hab har
+    intro ab ar i hfuel hile hab hab0 har
     have hm_u64 := uscalar_u64_max
     by_cases hpos : 0 < i.val
     · have hpos' : i > 0#usize := hpos
@@ -899,6 +901,15 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       have hrb1 : lo ≤ run.start.val := hrb.1
       have hrb2 : run.start.val < run.«end».val := hrb.2.1
       have hrb3 : run.«end».val ≤ hi := hrb.2.2
+      -- the octets counted so far lie above this run (the runs are apart)
+      have habEnd : ab.val + run.«end».val ≤ hi := by
+        by_cases hil : i.val < len.val
+        · have hap : run.«end».val < (rows.val[i1.val + 1]'(by
+              have := hRuns.le_len; omega)).start.val := hRuns.apart i1.val (by omega)
+          have hnext := hab (i1.val + 1) (by omega) (by omega)
+          omega
+        · have := hab0 (by omega)
+          omega
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
       have hi2v' : i2.val = run.«end».val - run.start.val := by simpa using hi2v.1
       have hab_b : ab.val + i2.val ≤ UScalar.max .U64 := by rw [hm_u64]; omega
@@ -920,18 +931,21 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       · have h3' : ¬ (ar1 >= 3#u64) := h3
         have hmul_b : (2#u64).val * mss.val ≤ UScalar.max .U64 := by
           rw [hm_u64]; change 2 * mss.val ≤ 18446744073709551615; omega
-        obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hmul_b)
-        have hi3v' : i3.val = 2 * mss.val := by simpa using hi3v
-        by_cases hgt : ab1.val > i3.val
-        · have hgt' : ab1 > i3 := hgt
-          refine ⟨run.start, ?_, by omega⟩
+        obtain ⟨i3, hi3, -⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) hmul_b)
+        by_cases hgt : (mss > 0#u64) && (ab1 > i3)
+        · refine ⟨run.start, ?_, by omega⟩
           rw [assemble.lost_edge_loop]
-          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt', bind_ok]
-        · have hgt' : ¬ (ab1 > i3) := hgt
-          obtain ⟨e, he, heli⟩ := ih ab1 ar1 i1 (by omega) (by omega) (by omega) (by omega)
+          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt, bind_ok]
+        · obtain ⟨e, he, heli⟩ := ih ab1 ar1 i1 (by omega) (by omega)
+            (fun j hj hji => by
+              subst hji
+              show ab1.val + run.start.val ≤ hi
+              omega)
+            (fun _ => by omega) (by omega)
           refine ⟨e, ?_, heli⟩
           rw [assemble.lost_edge_loop]
-          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt', bind_ok, he]
+          simp only [hpos', ↓reduceIte, hi1, hidx, hi2, hab1, har1, h3', hi3, hgt, bind_ok, he,
+            Bool.false_eq_true]
     · have hpos' : ¬ (i > 0#usize) := hpos
       refine ⟨0#u64, ?_, Nat.zero_le _⟩
       rw [assemble.lost_edge_loop]; simp only [hpos', ↓reduceIte]
@@ -947,7 +961,8 @@ theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
   have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk hsack
   exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.incarnation.congestion.mss
     row.sacked.dropped row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
-    row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _) (Nat.zero_le _) (by decide)
+    row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _)
+    (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
 
 private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize) (mx : U64)
     (hlen : len.val ≤ rows.val.length) :

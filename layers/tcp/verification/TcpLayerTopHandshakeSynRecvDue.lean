@@ -2521,7 +2521,7 @@ theorem finish_synRecv_due_closed_case_of_control {M Bf Rn Rw Ow : Type}
       rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, resetFlag] at nativeRst
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]; exact (Result.ok_injective nativeRst).symm
-      obtain ⟨suffix, related, later, timed⟩ :=
+      obtain ⟨suffix, related, later, timed, -⟩ :=
         TcpLayerTopHandshakeArriveDispatch.observe_closed_port_reset eff proto dg hRel_after
           hafter_clk view hnet unmatched wire (by rw [header]) (by rw [header]) wireRst
           inputBytes inputLocal (broadcast.trans hunicast) pairNet below
@@ -2793,7 +2793,7 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
         change wireSegment.header.flags.rst = false ∧ wireSegment.header.flags.ack = false ∧
           wireSegment.header.flags.syn = false
         rw [wireFlags, resetBit, ackBit, synBit, hnr, hna, hns]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨suffix, related, atSuf, onSuf⟩ :=
+    obtain ⟨suffix, related, atSuf, onSuf, -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment eff proto dg hRel_after
         hafter_clk hslot_after hlistens mutate hnet hfind_after pair inputLocal accepted
         (Bool.or_eq_false_iff.mpr ⟨notGroup, noSynDiscard⟩) ignores below
@@ -3033,15 +3033,18 @@ theorem finish_synRecv_due_listen_case_of_control {M Bf Rn Rw Ow : Type}
               (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
             change OptionChoice wireSegment.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
             rw [options.ts]; exact choice wireSegment.tsValues
-          obtain ⟨suffix, related, atSuf, onSuf⟩ :=
+          obtain ⟨_, readsAfter, rowsAfter, nbAfter, dueAfter⟩ := hRel_after.witness
+          obtain ⟨suffix, related, atSuf, onSuf, _⟩ :=
             TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel eff proto dg src dst net bytes sy input
               decoded wireSegment slot current hRel_after hnet hdec hign hfind_after hslot_after hlistens
               wireRst wireNoAck wireSyn (by cases net <;> exact received) header
-              mssChoice scaleChoice timestampChoice inputBytes inputLocal hmeta.1 hmeta.2.2 hmeta.2.1
+              mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal hmeta.1 hmeta.2.2
+              hmeta.2.1
               inputAdmitted notGroup localUnicast below eff offsetTs final acceptedRow seg ends effective
               seqField flagsField stampsMap endsLocal endsRemote (by cases net <;> exact endsNet)
               offsetRun acceptRun rfl rfl rfl rfl rfl rfl rfl rfl rfl hafter_clk sameCount
               (by rw [rowReads slot, ite_eq_left rfl]) (fun j other => by rw [rowReads j, ite_eq_right other])
+              readsAfter rowsAfter nbAfter dueAfter
           rw [suffixClock] at atSuf onSuf
           exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ heff_clk hAt hOT
             arrived related atSuf onSuf

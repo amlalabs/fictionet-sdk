@@ -115,9 +115,13 @@ def octetsAbove (b : Board) (s : Nat) : Nat :=
 /-- RFC 6675 §4 `IsLost (SeqNum)`: "true when either DupThresh
 discontiguous SACKed sequences have arrived above 'SeqNum' or more than
 (DupThresh - 1) * SMSS bytes with sequence numbers greater than 'SeqNum'
-have been SACKed. Otherwise, the routine returns false." -/
+have been SACKed. Otherwise, the routine returns false." The octet rule
+counts only with a positive SMSS, as the endpoint's `sackIsLost` (with an
+SMSS of zero no segment fits, and "(DupThresh - 1) * SMSS bytes" measures
+nothing). -/
 def isLost (b : Board) (smss s : Nat) : Bool :=
-  decide (dupThresh ≤ runsAbove b s) || decide ((dupThresh - 1) * smss < octetsAbove b s)
+  decide (dupThresh ≤ runsAbove b s) ||
+    (decide (0 < smss) && decide ((dupThresh - 1) * smss < octetsAbove b s))
 
 /-! ## `SetPipe` (RFC 6675 §4) -/
 
@@ -289,6 +293,11 @@ theorem witness_is_lost_octets_pos :
 2 * SMSS octets above it, which is not "more than (DupThresh - 1) * SMSS":
 it is not lost. Octet 23, with nothing above it, is not lost either. -/
 theorem witness_is_lost_neg : isLost exBoard 2 15 = false ∧ isLost exBoard 2 23 = false := by
+  decide
+
+/-- Negative witness: with SMSS 0, octet 15 has two sequences and 4 octets
+SACKed above it; the octet rule does not count, so it is not lost. -/
+theorem witness_is_lost_zero_smss : isLost exBoard 0 15 = false := by
   decide
 
 /-- Positive witness: `SetPipe` on the example with SMSS 2 and the first

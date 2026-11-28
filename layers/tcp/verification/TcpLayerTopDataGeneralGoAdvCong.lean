@@ -1300,13 +1300,13 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hest : c.state = .Established)
+    (hntw : c.state ≠ .TimeWait)
     (hsynx : x.seg.header.flags.syn = false) (hce0 : x.d.ceHonored = false)
     (hecn : c.agreed.ecn = .Off) (hoff : c.ecn.ece_owed = false)
     (hhold0 : c.ecn.timer_hold = false)
     (hru : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
       (TcpLayerTier1.eceDataEnd c.send).val ≤ c.ecn.reduced_until.val))
-    (hagr : c'.agreed = c.agreed) (hecnK : c'.ecn = c.ecn) (hst : c'.state = .Established)
+    (hagr : c'.agreed = c.agreed) (hecnK : c'.ecn = c.ecn)
     (huna : c.send.una.val ≤ c'.send.una.val) (hmax : c'.send.max = c.send.max)
     (hfin : c'.send.fin = c.send.fin) :
     Fld.ecn_sync.holds lwB lwE l' nm' c'
@@ -1334,9 +1334,8 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   have hagrI : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).agreed =
       inc.agreed := rfl
   have hproj : proj tr = inc.proto := rfl
-  rw [hent, hproto, hagrI, hagr, hst, hecnK]
+  rw [hent, hproto, hagrI, hagr, hecnK]
   obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, o11⟩ := hm.ecn_sync hft
-  have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hece0 : eceOn inc.proto = false := by
     cases h : eceOn inc.proto
     · rfl
@@ -1462,7 +1461,7 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
+  obtain ⟨-, vsend, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
@@ -1489,13 +1488,6 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     a_fa⟩ := inside range
-  have hst2 : c2.state = .Established := by
-    obtain ⟨hF, hT⟩ := a_fa
-    have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
-    have hne2 : c.state ≠ .Closing := by rw [hest]; intro hh; cases hh
-    have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
-    exact bool_cases' (fun h => (hF h).2.1.trans hest)
-      (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.1.trans hest)
   have fin2 : c2.send.fin = c.send.fin := by
     obtain ⟨hF, hT⟩ := a_fa
     have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
@@ -1517,9 +1509,10 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     have : TcpLayerTopDataGeneralGo.ecnB c2.agreed.ecn = false := by rw [agr2, hecn]; rfl
     rw [this, Bool.false_and]
     rfl
-  exact adv_ecn_sync_open hm hft hest hsyn (by rw [hcex, hoffc, Bool.and_false]) hecn hoff
-    hhold0 hru (by rw [tagr, agr2]) hecnK (by rw [vst, hst2])
-    (by rw [vsend, una2']; exact Nat.le_of_lt hadv) (by rw [vsend, max2]) (by rw [vsend, fin2])
+  exact adv_ecn_sync_open hm hft (by rw [hest]; intro h; cases h) hsyn
+    (by rw [hcex, hoffc, Bool.and_false]) hecn hoff hhold0 hru (by rw [tagr, agr2]) hecnK
+    (by rw [vsend, una2']; exact Nat.le_of_lt hadv) (by rw [vsend, max2])
+    (by rw [vsend, fin2])
 
 #print axioms adv_ecn_sync_slice
 
