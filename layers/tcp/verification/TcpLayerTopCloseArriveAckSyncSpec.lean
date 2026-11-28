@@ -1071,7 +1071,8 @@ private theorem accept_ack_stage_core
             (pa4 = self3.probe_answered ∨
               (pa4 = conn.Answered.Yes ∧ self3.retrans.probe_seen = true)))) ∧
         (¬ self3.send.iss.val < self3.send.una.val →
-          ret4 = self3.retrans ∧ os4 = self3.outstanding_since) := by
+          ret4.una_since = self3.retrans.una_since ∧
+          ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.outstanding_since) := by
       by_cases huw : (self2.send.una <= ack) && (ack <= self3.send.max)
       · obtain ⟨i2, hi2, _⟩ := ok_of_spec (lift_seq_spec self3.recv.next seg.seq (by rw [h3_rcv]; omega))
         have hle : c.send.una.val ≤ ack.val := by
@@ -1093,7 +1094,7 @@ private theorem accept_ack_stage_core
           refine ⟨offered, i2, ack, self3.cold_mask, self3.probe_answered, self3.outstanding_since,
             self3.retrans, by simp only [huw, ↓reduceIte, hi2, bind_ok, hk]; rfl,
             fun _ => ⟨i2, hi2', fun _ => ⟨hoff_eq, rfl, rfl⟩, fun hf => ?_⟩,
-            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
           rw [hwl1, hwl2] at hnew
           rw [hnew] at hf; cases hf
         · simp only [hnew, Bool.false_eq_true, ↓reduceIte] at hc4
@@ -1110,7 +1111,7 @@ private theorem accept_ack_stage_core
               by simp only [huw, ↓reduceIte, hi2, bind_ok, hkept hk]; rfl,
               fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                 fun _ => ⟨by simp only [hkc.1, hkc.2, and_self, ↓reduceIte]; rw [h3_win], h3_wl1, h3_wl2⟩⟩,
-              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
           · have hkc : ¬ (c.send.wl1 = i2 ∧ c.send.wl2 = ack) := fun h => hk ⟨hwl1 ▸ h.1, hwl2 ▸ h.2⟩
             obtain ⟨w, hwv, hnz, hz⟩ := hshr hk
             have hwv' : w.val = c.send.window.val - (ack.val - c.send.una.val) := by
@@ -1141,18 +1142,18 @@ private theorem accept_ack_stage_core
                     { s3_rx with incarnation.send := { s3_rx.send with window := w } }
                     (Nat.le_of_not_gt acked)
                 refine ⟨w, self3.send.wl1, self3.send.wl2, cm, self3.probe_answered,
-                  self3.outstanding_since, self3.retrans,
+                  self3.outstanding_since, { self3.retrans with probe_since := seq.FAR },
                   by simp only [huw, ↓reduceIte, hi2, bind_ok, hz hw0, hzwp]; rfl,
                   fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                     fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
                   fun h => absurd hle (by omega),
-                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
             · refine ⟨w, self3.send.wl1, self3.send.wl2, self3.cold_mask,
                 self3.probe_answered, self3.outstanding_since, self3.retrans,
                 by simp only [huw, ↓reduceIte, hi2, bind_ok, hnz hw0]; rfl,
                 fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                   fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
-                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
       · have hnot : ¬ c.send.una.val ≤ ack.val := by
           intro hle
           apply huw
@@ -1163,7 +1164,7 @@ private theorem accept_ack_stage_core
         exact ⟨self3.send.window, self3.send.wl1, self3.send.wl2, self3.cold_mask,
           self3.probe_answered, self3.outstanding_since, self3.retrans,
           by simp only [huw, Bool.false_eq_true, ↓reduceIte]; rfl,
-          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
+          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩
     obtain ⟨w4, wl1_4, wl2_4, cm4, pa4, os4, ret4, hs4_ok, h4_upd, h4_low, h4_zwp, ret4_before_syn⟩ := hs4
     let self4 : conn.Conn B E := { s3_rx with
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4 },
@@ -1182,8 +1183,7 @@ private theorem accept_ack_stage_core
         (ret5.probe_since = self3.retrans.probe_since ∨ ret5.probe_since = seq.FAR) ∧
         (os5 = self3.outstanding_since ∨ os5 = c.now) ∧
         (ret5.r1_advised = true → self3.retrans.r1_advised = true) ∧
-        (self4.send.iss.val < self4.send.una.val →
-          (self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) ∧
+        ((self3.send.window = 0#u64 ∨ w4 = 0#u64) → ret5.probe_since = seq.FAR) ∧
         (pa5 = self3.probe_answered ∨ (pa5 = conn.Answered.Yes ∧ c.retrans.probe_seen = true)) ∧
         (self4.send.iss.val < self4.send.una.val →
           w4 = 0#u64 → c.retrans.probe_seen = true → pa5 = conn.Answered.Yes) := by
@@ -1215,7 +1215,7 @@ private theorem accept_ack_stage_core
               r1_advised := false },
             by simp only [hz, ↓reduceIte, hzwp], hdef5.trans (hdef4.trans h3_def), hcms5,
             hret4.1, hret4.2.1, hret4.2.2, Or.inr h3_now, Or.inr rfl, Or.inr h3_now,
-            (fun h => by cases h), fun _ _ => rfl, ?_, ?_⟩
+            (fun h => by cases h), fun _ => rfl, ?_, ?_⟩
           · have hseen4 : self4.retrans.probe_seen = c.retrans.probe_seen := hret4.2.1
             cases hc : c.retrans.probe_seen
             · rw [hseen4, hc]
@@ -1231,13 +1231,13 @@ private theorem accept_ack_stage_core
             simp
         · obtain ⟨cm5, hzwp, hdef5, hcms5⟩ :=
             zwp_acked_before_syn_ack iR iM eR eM self4 (Nat.le_of_not_gt acked)
-          have ⟨ret4_eq, os4_kept⟩ := ret4_before_syn acked
-          exact ⟨cm5, pa4, os4, ret4, by simp only [hz, ↓reduceIte, hzwp],
+          obtain ⟨unaKept, r1Kept, osKept⟩ := ret4_before_syn acked
+          exact ⟨cm5, pa4, os4, { ret4 with probe_since := seq.FAR },
+            by simp only [hz, ↓reduceIte, hzwp]; rfl,
             hdef5.trans (hdef4.trans h3_def), hcms5, hret4.1, hret4.2.1, hret4.2.2,
-            Or.inl (congrArg conn.RetransLimits.una_since ret4_eq),
-            Or.inl (congrArg conn.RetransLimits.probe_since ret4_eq), Or.inl os4_kept,
-            by rw [ret4_eq]; exact id, fun h => (acked h).elim, hpa4,
-            fun h => (acked h).elim⟩
+            Or.inl unaKept, Or.inr rfl, Or.inl osKept,
+            by change ret4.r1_advised = true → _; rw [r1Kept]; exact id,
+            fun _ => rfl, hpa4, fun h => (acked h).elim⟩
       · have hw4_nz : self4.send.window ≠ 0#u64 := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hz; exact hz.2
         rcases h4_zwp with ⟨e1, e2, e3, e4⟩ | ⟨hw0, -⟩
@@ -1248,7 +1248,7 @@ private theorem accept_ack_stage_core
           exact ⟨self3.cold_mask, self3.probe_answered, self4.outstanding_since, self3.retrans,
             by simp only [hz, Bool.false_eq_true, ↓reduceIte]; rfl,
             h3_def, hcms4, h3_r2sm, h3_ps, h3_nao, Or.inl rfl, Or.inl rfl, Or.inl rfl,
-            id, fun _ h => (hz (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact h)).elim,
+            id, fun h => (hz (by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact h)).elim,
             Or.inl rfl, fun _ h => absurd h hw4_nz⟩
         · exact absurd hw0 hw4_nz
     obtain ⟨cm5, pa5, os5, ret5, hs5_ok, h5_def, h5_cms, h5_r2sm, h5_ps, h5_nao,
@@ -1483,10 +1483,7 @@ private theorem accept_ack_stage_core
           rw [u]; exact t_ut
       · intro hw
         show ret5.probe_since = seq.FAR
-        apply h5_probe _ (Or.inr hw)
-        change self3.send.iss.val < self3.send.una.val
-        rw [h3_iss, h3_una, if_pos adv]
-        omega
+        exact h5_probe (Or.inr hw)
     have hfa' (acked : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false) = true) :
