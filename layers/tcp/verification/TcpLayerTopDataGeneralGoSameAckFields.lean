@@ -1453,21 +1453,24 @@ reaction `rs`, from the run's row facts: either the reaction records no
 `cwndReduced` and the row keeps `cwr_owed` and `reduced_until`, or the
 reaction ends with `cwndReduced` and the row owes CWR with `reduced_until` at
 SND.MAX (RFC 3168 section 6.1.2). `hfloor` is the run's reset of the
-retransmission timer on an ECN-Echo at one segment. -/
+retransmission timer on an ECN-Echo at one segment. Any row out of TIME-WAIT:
+an old log not yet established has no congestion record (`hcongL`), so the
+ECN-Echo timer clause holds vacuously at the arrival there. -/
 theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
-    (hest : c.state = .Established)
-    (hestL : established inc.agreed inc.proto = true)
-    (hestL1 : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (hntw : c.state ≠ .TimeWait)
+    (hcongL : established inc.agreed inc.proto = false → congestionNow (entries inc.log) = none)
+    (hestL1 : established inc.agreed inc.proto = true →
+      established inc.agreed (inc.proto ++ [.received x]) = true)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
     (hun : (sndState inc.agreed (inc.proto ++ [.received x])).una =
       (sndState inc.agreed inc.proto).una)
     (hxt : x.t = c.now.val)
     (hrs : ∀ e ∈ rs, QuietReact e)
     (hagr : c'.agreed = c.agreed) (huna : c'.send.una = c.send.una)
-    (hmax : c'.send.max = c.send.max) (hst : c'.state = .Established)
+    (hmax : c'.send.max = c.send.max)
     (hece : c'.ecn.ece_owed =
       (if x.d.ceHonored = true then true
        else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
@@ -1496,9 +1499,8 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m rs
   have hagrI : (procInc inc (Entry.received x m :: rs)).agreed = inc.agreed := rfl
   have hproj : proj (entries inc.log) = inc.proto := rfl
-  rw [hent, hproto, hagrI, hagr, huna, hmax, hst]
+  rw [hent, hproto, hagrI, hagr, huna, hmax]
   obtain ⟨o1, o2, o3, o4, o5, o6, o7, o8, o9, o10⟩ := hm.ecn_sync hft
-  have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hws : CwndOnly (proj rs) := cwndOnly_proj (fun e he => quietReact_react (hrs e he))
   -- the protocol observers
   have eEct : ectEver (inc.proto ++ [.received x] ++ proj rs) = ectEver inc.proto := by
@@ -1591,6 +1593,12 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             entries inc.log := List.take_left' rfl
         rw [htake] at hmay hred hcv
         rw [hproj] at hmay
+        -- an old log with a congestion record is established
+        have hestL : established inc.agreed inc.proto = true := by
+          cases hE : established inc.agreed inc.proto
+          · rw [hcongL hE] at hcv; cases hcv
+          · rfl
+        have hestL1' := hestL1 hestL
         have hon : c.agreed.ecn = .On := o2 hmay
         have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
             c.send.max.val ≤ c.ecn.reduced_until.val) := by
@@ -1617,7 +1625,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
             show entries inc.log ++ Entry.received x m :: List.take k rs =
               (entries inc.log ++ [Entry.received x m]) ++ List.take k rs by simp]
           rw [(rto_append_quiet _ _ _ _ (by
-              rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received, hproj]; exact hestL1)
+              rw [TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received, hproj]; exact hestL1')
             (fun e he => hrs e (List.mem_of_mem_take he))).1]
           rw [TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _
             (by rw [hproj]; exact hestL) trivial]
@@ -1729,7 +1737,7 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
       rw [hss.2.2.2.1]; exact decide_eq_true hiu
     unfold established; rw [env.peer_syn, hsynA]; rfl
-  obtain ⟨ragr, runa, rmax, rst, rece, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12⟩ :=
+  obtain ⟨ragr, runa, rmax, -, rece, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12⟩ :=
     same_ack_ecn_row lwB lwE env hm hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hak
   have hack_una : x.seg.header.ack = (sndState inc.agreed inc.proto).una :=
@@ -1747,8 +1755,8 @@ theorem same_ack_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
     have : min c.rtt.rto.val seq.FAR.val = c.rtt.rto.val := Nat.min_eq_left (by omega)
     rw [this]; exact Nat.min_eq_left (by omega)
-  apply same_ack_ecn_sync hm hft hest hestL hestL1 hact hsyn hun hxt hes ragr runa rmax rst
-    ?_ hoff ?_ r7 r11 ?_ ?_
+  apply same_ack_ecn_sync hm hft hntw (fun h => by rw [hestL] at h; cases h) (fun _ => hestL1)
+    hact hsyn hun hxt hes ragr runa rmax ?_ hoff ?_ r7 r11 ?_ ?_
   · -- ECN-Echo owed
     rw [rece, hceh, hfl]
     have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
