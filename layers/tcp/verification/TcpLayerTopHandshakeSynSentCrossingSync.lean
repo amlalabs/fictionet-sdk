@@ -88,20 +88,15 @@ theorem ecnMayMark_noProc {p : List Event} (hp : NoProc p) : ecnMayMark p = fals
   rw [peerSyns_noProc hp]
   simp
 
-/-- No zero-window probe is counted while no segment is processed: no window
-was adopted, so the zero-window regime never held (RFC 9293 section 3.8.6.1). -/
-theorem probeTransmissions_snd_none_noProc (a : Agreed) {tr : List (Entry Msg)}
-    (h : NoProc (proj tr)) (y : UInt32) : (probeTransmissions a tr y).2 = none := by
+private theorem probeTransmissions_snd_none_of_no_regime (a : Agreed) {tr : List (Entry Msg)}
+    (noRegime : ∀ pe ∈ prefixes tr, zeroWindowRegime a (proj pe.1) = false) (y : UInt32) : (probeTransmissions a tr y).2 = none := by
   unfold probeTransmissions
   apply foldl_inv (fun acc : Nat × Option Nat => acc.2 = none) _ _ _ rfl
   intro pe hpe acc hacc
   obtain ⟨q, e⟩ := pe
-  have h1 := (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_mem_prefixes h hpe).1
+  have hz := noRegime (q, e) hpe
   cases e with
   | sent s n =>
-    have hz : zeroWindowRegime a (proj q) = false := by
-      unfold zeroWindowRegime
-      rw [(TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a _ h1).2, Bool.false_and]
     simp only [hz, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     exact hacc
   | received r n =>
@@ -115,21 +110,15 @@ theorem probeTransmissions_snd_none_noProc (a : Agreed) {tr : List (Entry Msg)}
     · exact hacc
     · rfl
 
-/-- No deferred origin carries a probe clock while no segment is processed: a
-deferral starts a probe clock only in the zero-window regime, which needs an
-adopted window. -/
-theorem deferredProbe_none_noProc (a : Agreed) {tr : List (Entry Msg)}
-    (h : NoProc (proj tr)) : (deferredRtoOrigin a tr).bind (·.probe) = none := by
+private theorem deferredProbe_none_of_no_regime (a : Agreed) {tr : List (Entry Msg)}
+    (noRegime : ∀ pe ∈ prefixes tr, zeroWindowRegime a (proj pe.1) = false) : (deferredRtoOrigin a tr).bind (·.probe) = none := by
   unfold deferredRtoOrigin
   apply foldl_inv (fun acc : Option DeferredSend => acc.bind (·.probe) = none) _ _ _ rfl
   intro pe hpe acc hacc
   obtain ⟨q, e⟩ := pe
-  have h1 := (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_mem_prefixes h hpe).1
+  have hz := noRegime (q, e) hpe
   cases e with
   | lowerDeferred t s syn =>
-    have hz : zeroWindowRegime a (proj q) = false := by
-      unfold zeroWindowRegime
-      rw [(TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a _ h1).2, Bool.false_and]
     dsimp only
     split
     · simp [hz]
@@ -149,18 +138,44 @@ theorem deferredProbe_none_noProc (a : Agreed) {tr : List (Entry Msg)}
       · exact hacc
   | _ => exact hacc
 
-/-- The probe clock is off while no segment is processed. -/
-theorem rtoProbeSince_none_noProc (a : Agreed) {tr : List (Entry Msg)}
-    (h : NoProc (proj tr)) (y : UInt32) : rtoProbeSince a tr y = none := by
-  have hd := deferredProbe_none_noProc a h
+private theorem rtoProbeSince_none_of_no_regime (a : Agreed) {tr : List (Entry Msg)}
+    (noRegime : ∀ pe ∈ prefixes tr, zeroWindowRegime a (proj pe.1) = false)
+    (y : UInt32) : rtoProbeSince a tr y = none := by
+  have hd := deferredProbe_none_of_no_regime a noRegime
   unfold rtoProbeSince
-  rw [probeTransmissions_snd_none_noProc a h y]
+  rw [probeTransmissions_snd_none_of_no_regime a noRegime y]
   cases ho : deferredRtoOrigin a tr with
   | none => rfl
   | some o =>
     have hp : o.probe = none := by simpa [ho] using hd
     simp only [Option.filter]
     split <;> simp [hp]
+
+/-- An unacknowledged SYN rules out a zero-window probe clock, even when
+the connection has processed a crossing SYN or an ACK that moves nothing. -/
+theorem rtoProbeSince_none_syn_unacked (a : Agreed) {tr : List (Entry Msg)}
+    (unacked : (sndState a (proj tr)).synAcked = false) (y : UInt32) :
+    rtoProbeSince a tr y = none := by
+  apply rtoProbeSince_none_of_no_regime a _ y
+  intro pe member
+  obtain ⟨suffix, equal⟩ := SendStream.prefixes_split member
+  have before : (sndState a (proj pe.1)).synAcked = false := by
+    cases acked : (sndState a (proj pe.1)).synAcked
+    · rfl
+    · have mono := SendStream.sndState_synAcked_append a (proj pe.1)
+        (proj (pe.2 :: suffix)) acked
+      have history : proj tr = proj pe.1 ++ proj (pe.2 :: suffix) := by
+        rw [equal, TcpLayerTopDataRfc.proj_append]
+      rw [history, mono] at unacked
+      cases unacked
+  unfold zeroWindowRegime
+  rw [before, Bool.false_and]
+
+/-- The probe clock is off while no segment is processed. -/
+theorem rtoProbeSince_none_noProc (a : Agreed) {tr : List (Entry Msg)}
+    (h : NoProc (proj tr)) (y : UInt32) : rtoProbeSince a tr y = none :=
+  rtoProbeSince_none_syn_unacked a
+    (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc a _ h).2 y
 
 /-- A received segment without ACK that leaves SND.UNA and the outstanding
 position `y` keeps the stall origin of `y` (RFC 9293 section 3.8.3). -/
@@ -805,8 +820,6 @@ end TcpLayerTopHandshakeSynSentCrossingSync
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.foldl_inv
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.peerSyns_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.ecnMayMark_noProc
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snd_none_noProc
-#print axioms TcpLayerTopHandshakeSynSentCrossingSync.deferredProbe_none_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.rtoProbeSince_none_noProc
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.stalledSince_snoc_crossing
 #print axioms TcpLayerTopHandshakeSynSentCrossingSync.probeTransmissions_snoc_crossing

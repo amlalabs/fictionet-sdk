@@ -306,17 +306,20 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hxa : x.arrival = arv) (hact : x.d.action = .process)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
   have htw : c.state ≠ .TimeWait := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hsend, -⟩ := close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨hsend, -⟩ := close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   dsimp only [Fld.holds]
   intro hft' hlt
   have h := go_snd_sync_open (m := m) (x := x) lwB lwE env hm hft htw hsa hshift hseg hsyn hack hxa
@@ -425,12 +428,15 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hxa : x.arrival = arv) (hact : x.d.action = .process)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e) :
     ∀ t0, earliestOutstanding (procInc inc (Entry.received x m :: es)).agreed
         (procInc inc (Entry.received x m :: es)).proto = some t0 →
@@ -438,11 +444,11 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   intro t0 ht0
   have hsnd := close_go_snd_sync (l' := l) (nm' := nm) (m := m) lwB lwE env hm hst hrfin
     (Or.inl hsa) hshift
-    hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
-  obtain ⟨-, hst2, -⟩ := TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-    hseg hrst hsyn hack hverd hgo hrun hnotw
+    hseg hrst hsyn hack hverd hxa hact hgo hrun hes
+  obtain ⟨-, hst2, -⟩ := TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+    hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨-, hstate, -, hiss, hmax, -, hle⟩ :=
-    close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+    close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by
     rw [hstate]; rcases hst2 with h | h | h <;> rw [h] <;> trivial
   have hiss' : c'.send.iss.val < c'.send.max.val := by

@@ -135,8 +135,13 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
-    (hxa : x.arrival = arv) (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = rxVerd c arv.segment)
     (hxt : x.t = c.now.val)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hq : x.d.queued = rs.queued)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -146,7 +151,6 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
@@ -171,21 +175,21 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
   refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hnotw hes hclk hr_names hreads
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hreads
     { no_pending_obl := rest.no_pending_obl
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync
       ecn_sync := rest.ecn_sync
       owed_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_owed_sync (bufLaw laws)
-        (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hact hacc hgo hrun hnotw hes
+        (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hact hacc hnxt hgo hrun hes
         hnoSynAck
       urgent_sync := rest.urgent_sync
       alive_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_alive_sync hR hRows hslot
-        hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hnotw hes
+        hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hes
         hreads hunseen
       syn_probe_unanswered :=
         TcpLayerTopCloseArriveClosingGoReplies.close_go_syn_probe_unanswered (bufLaw laws)
-          (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hunseen
+          (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hgo hrun hunseen
       retrans_sync := rest.retrans_sync
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend

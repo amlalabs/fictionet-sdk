@@ -530,7 +530,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   obtain rfl := TcpLayerArrive.ok_inj hc6
   have hncl6 : ({ c5 with incarnation.ack_owed := true } : conn.Conn Bf Rn).state ≠ .Closed := by
     change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h
-  obtain ⟨_, hc'shape, hc'owed⟩ := htail hncl6
+  obtain ⟨_, hc'shape, hc'owed, -⟩ := htail hncl6
   have hcw' : c'.state = .CloseWait := by rw [hc'shape]; exact hcw5
   have hrecv' : c'.recv = c.recv := by rw [hc'shape]; exact hrecv5
   have hrep' : c'.reports = c.reports := by rw [hc'shape]; exact hrep5

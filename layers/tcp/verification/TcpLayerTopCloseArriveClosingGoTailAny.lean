@@ -133,7 +133,7 @@ private theorem ka_match_eq {B E : Type} (c : conn.Conn B E) (k : conn.KeepAlive
 acceptable segment or one with the zero-window allowance (RFC 9293 §3.10.7.4, first check:
 "special allowance should be made to accept valid ACKs"), unless the text closed the row, no
 reply and the final row is the text stage's row but for the ACK owed (an unacceptable segment
-owes an ACK) and `owes`. -/
+owes an ACK) and `owes`; an ACK owed or our FIN queued or sent raises `owes`. -/
 theorem aogw_go_tail_shape {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -165,7 +165,9 @@ theorem aogw_go_tail_shape {B E : Type}
       (c6.state ≠ .Closed → reply = .None ∧
         c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
         (c6.incarnation.ack_owed = true →
-          c'.incarnation.ack_owed = true ∧ c'.owes = true)) := by
+          c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (c6.send.fin ≠ .None → c'.owes = true) ∧
+        (isAcc = false → c'.incarnation.ack_owed = true)) := by
   have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
   rw [has_rst, bind_ok, ite_f hr, hunsent] at h
@@ -265,7 +267,7 @@ theorem aogw_go_tail_shape {B E : Type}
     exact (ok_inj hc5).symm
   · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
     have k7 : ∃ ao : Bool, c7 = { c6 with incarnation.ack_owed := ao } ∧
-        (c6.incarnation.ack_owed = true → ao = true) := by
+        (c6.incarnation.ack_owed = true → ao = true) ∧ (isAcc = false → ao = true) := by
       cases hA : isAcc
       · rw [ite_f hA] at hc7
         obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
@@ -273,17 +275,16 @@ theorem aogw_go_tail_shape {B E : Type}
         try simp only [uncurry_apply_pair] at hc7
         obtain ⟨b11, hb11, hc7⟩ := bind_ok_inv hc7
         obtain rfl := ok_inj hc7
-        refine ⟨b11, rfl, fun hao => ?_⟩
-        -- `b11` is the kept `ack_owed` on a CLOSED row and `true` otherwise.
+        -- `b11` is the kept `ack_owed` on a CLOSED row and `true` otherwise; the row is not CLOSED.
         cases b10
         · rw [ite_f rfl] at hb11
-          exact (ok_inj hb11).symm
-        · rw [ite_t rfl] at hb11
-          exact (ok_inj hb11).symm.trans hao
+          have hb : b11 = true := (ok_inj hb11).symm
+          exact ⟨b11, rfl, fun _ => hb, fun _ => hb⟩
+        · exact absurd (hb10.mp rfl) hncl6
       · rw [ite_t hA] at hc7
         obtain rfl := ok_inj hc7
-        exact ⟨c6.incarnation.ack_owed, rfl, fun h => h⟩
-    obtain ⟨ao, hk7, hao7⟩ := k7
+        exact ⟨c6.incarnation.ack_owed, rfl, fun h => h, fun h => by cases h⟩
+    obtain ⟨ao, hk7, hao7, hout7⟩ := k7
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
     try simp only [uncurry_apply_pair] at h
     obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
@@ -298,20 +299,34 @@ theorem aogw_go_tail_shape {B E : Type}
       try simp only [uncurry_apply_pair] at h
       obtain ⟨⟨ka, b13⟩, hka, h⟩ := bind_ok_inv h
       try simp only [uncurry_apply_pair] at h
-      obtain ⟨rfl, -⟩ := fin_match_eq c7 f b11 hf
+      obtain ⟨rfl, hb11v⟩ := fin_match_eq c7 f b11 hf
       obtain ⟨rfl, -⟩ := resend_match_eq c7 r b12 hrr
       obtain ⟨rfl, -⟩ := ka_match_eq c7 ka b13 hka
       split at h
       · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩⟩
+        refine ⟨hr1.symm, ?_, fun hao => ⟨?_, ?_⟩, fun _ => ?_, fun hI => ?_⟩
         · rw [← hr2, hk7]
         · rw [← hr2, hk7]; exact hao7 hao
         · rw [← hr2]
+        · rw [← hr2]
+        · rw [← hr2, hk7]; exact hout7 hI
       · rename_i hcond
         obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr1.symm, ?_, fun hao => absurd ?_ hcond⟩
+        refine ⟨hr1.symm, ?_, fun hao => absurd ?_ hcond, fun hf6 => absurd ?_ hcond,
+          fun hI => absurd ?_ hcond⟩
         · rw [← hr2, hk7]
         · rw [hk7]; simp [hao7 hao]
+        · -- our FIN queued or sent raises `owes`
+          have hf7 : c7.send.fin ≠ .None := by rw [hk7]; exact hf6
+          have hb : b11 = false := by
+            rw [hb11v]
+            cases hx : c7.send.fin with
+            | None => exact absurd hx hf7
+            | Queued => rfl
+            | Sent _ => rfl
+          simp [hb]
+        · -- a segment outside the window owes an ACK
+          rw [hk7]; simp [hout7 hI]
     · exact absurd (hb10.mp hb) hncl7
 
 #print axioms aogw_go_tail_shape
@@ -679,6 +694,56 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
 
 #print axioms pre_text_shape_any
 
+/-- **The checks before the ACK check pass on a CLOSING or LAST-ACK row** for a segment the
+receive test accepts or one outside the window with the zero-window allowance (RFC 9293
+section 3.10.7.4, first check: "special allowance should be made to accept valid ACKs"): the
+segment has its TSopt, PAWS keeps it, and `arrive_open_general_with` goes on to the ACK
+check. -/
+theorem close_checks_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true)))) :
+    rxMissing c s = false ∧ rxPawsRej c s = false ∧ missingStamp c sg = false ∧
+      ChecksPass iR iM eR eM c sg := by
+  have hB2 : c.recv.next.val < 2 ^ 62 := by
+    have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
+    exact this
+  have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
+    rcases hverd with h0 | h0
+    · exact Or.inl h0
+    · exact Or.inr h0.1
+  have hmiss : rxMissing c s = false := by
+    cases h0 : rxMissing c s
+    · rfl
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
+  have hrej : rxPawsRej c s = false := by
+    cases h0 : rxPawsRej c s
+    · rfl
+    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
+  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
+  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
+  refine ⟨hmiss, hrej, hm', ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩⟩
+  obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+  rw [hW] at hW'
+  obtain rfl := TcpLayerArrive.ok_inj hW'
+  rcases hverd with h0 | ⟨-, hw0, hseq⟩
+  · have hin : rxInWin c s = true := by
+      cases h1 : rxInWin c s
+      · simp [rxVerd, hmiss, hrej, h1] at h0
+      · rfl
+    left
+    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
+    exact hin
+  · right
+    exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
+
+#print axioms close_checks_any
+
 
 /-- **The receive tail of a CLOSING or LAST-ACK arrival past the ACK check, any segment the
 ACK check takes** (RFC 9293 section 3.10.7.4). `TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`
@@ -689,7 +754,9 @@ send side, agreed options and idle settings, and `heard`'s keep-alive bookkeepin
 are `c2`'s (but for the delayed-ACK and idle timers and the wake time, which is exact or the
 timers as they were), or, for a FIN on a row in TIME-WAIT (eighth check: "Restart the 2 MSL
 time-wait timeout"), TIME-WAIT re-entered at the row's clock: every timer off but the 2 MSL
-timer, at `min (now + 2 MSL) FAR`. -/
+timer, at `min (now + 2 MSL) FAR`. Off that re-entry the delayed-ACK timer is `c2`'s. The cold
+mask stays sound with `c2`'s deferred bit, an ACK owed stays owed, our FIN queued or sent
+raises `owes`, and a segment outside the window leaves an ACK owed. -/
 theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
@@ -722,8 +789,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now) ∧
-    ((c'.timers.retransmit = c2.timers.retransmit ∧ c'.timers.time_wait = c2.timers.time_wait ∧
-      c'.timers.persist = c2.timers.persist ∧
+    ((c'.timers.retransmit = c2.timers.retransmit ∧ c'.timers.ack = c2.timers.ack ∧
+      c'.timers.time_wait = c2.timers.time_wait ∧ c'.timers.persist = c2.timers.persist ∧
       (c'.timers.wake.val = min c'.timers.retransmit.val
         (min c'.timers.ack.val (min c'.timers.time_wait.val
           (min c'.timers.persist.val c'.timers.idle.val))) ∨
@@ -769,7 +836,12 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
      c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } ∧
      c'.ecn.ece_owed =
       (if (rxInWin c s && ce && ecnB c2.agreed.ecn) = true then true
-       else (tailEcn c2 sg).ece_owed)) := by
+       else (tailEcn c2 sg).ece_owed) ∧
+     ColdMaskSound c' ∧
+     (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+     (c2.ack_owed = true → c'.ack_owed = true) ∧
+     (c2.send.fin ≠ .None → c'.owes = true) ∧
+     (rxInWin c s = false → c'.ack_owed = true)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -777,35 +849,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
-    rcases hverd with h0 | h0
-    · exact Or.inl h0
-    · exact Or.inr h0.1
-  have hmiss : rxMissing c s = false := by
-    cases h0 : rxMissing c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
-  have hrej : rxPawsRej c s = false := by
-    cases h0 : rxPawsRej c s
-    · rfl
-    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
-  have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
-  have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hpass : ChecksPass iR iM eR eM c sg := by
-    refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
-    obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-    rw [hW] at hW'
-    obtain rfl := TcpLayerArrive.ok_inj hW'
-    rcases hverd with h0 | ⟨-, hw0, hseq⟩
-    · have hin : rxInWin c s = true := by
-        cases h1 : rxInWin c s
-        · simp [rxVerd, hmiss, hrej, h1] at h0
-        · rfl
-      left
-      rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-      exact hin
-    · right
-      exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
+  obtain ⟨-, -, hm', hpass⟩ := close_checks_any lwB lwE env hseg hrst hsyn hverd
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape iR iM eR eM c sg bytes sack sack_len ce reply c' c2 hrun hr' hm' hpass hsyn'
       hack' hgo
@@ -833,6 +877,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
+  have h2mask : ColdMaskSound c2 := (hin2 hrange).1
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -,
@@ -852,7 +897,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
   -- `heard`, the Timestamps step and the ECN steps.
-  obtain ⟨hc5s, hcold5, hecn5, h5rt, -, h5tw, h5per, h5wake, -, -, h5off, h5on, h5ece⟩ :=
+  obtain ⟨hc5s, hcold5, hecn5, h5rt, h5ack, h5tw, h5per, h5wake, h5sound, h5def, h5off, h5on,
+    h5ece⟩ :=
     pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have k52 : c5.state = c2.state ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt ∧
@@ -879,7 +925,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     · exact ⟨htw.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hnc6 : c6.state ≠ .Closed := by
     rw [k65.1, k52.1]; rcases hst2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hreply, hc', -⟩ := htail hnc6
+  obtain ⟨hreply, hc', hao6, hfin6, hout6⟩ := htail hnc6
   have kc : c'.state = c6.state ∧ c'.now = c6.now ∧ c'.rtt = c6.rtt ∧ c'.retrans = c6.retrans ∧
       c'.outstanding_since = c6.outstanding_since ∧ c'.reopen = c6.reopen ∧ c'.send = c6.send ∧
       c'.agreed = c6.agreed ∧ c'.idle = c6.idle ∧ c'.keep_alive_ms = c6.keep_alive_ms ∧
@@ -900,7 +946,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     kc.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.1),
     kc.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.1.trans k52.2.2.2.2.2.2.2.2.2.2.1),
-    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_⟩
+    fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_, ?_, hrecv2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_⟩
   · obtain ⟨-, -, -, t4, t5, t6, -⟩ := h5off hoff
     exact ⟨kc.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.1.trans t4),
       kc.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (k65.2.2.2.2.2.2.2.2.2.2.2.2.1.trans t5),
@@ -919,7 +966,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         rw [hc', h]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl⟩
-      refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5tw, by rw [e]; exact h5per,
+      refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
+        by rw [e]; exact h5per,
         by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
@@ -930,7 +978,8 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         rw [hc', h]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl⟩
-      refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5tw, by rw [e]; exact h5per,
+      refine Or.inl ⟨by rw [e]; exact h5rt, by rw [e]; exact h5ack, by rw [e]; exact h5tw,
+        by rw [e]; exact h5per,
         by rw [e]; exact h5wake, by rw [ktwf, h]; exact k52.2.2.2.2.2.2.2.2.2.2.2.1,
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
@@ -963,6 +1012,43 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       rw [hc']
       rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
     rw [e, h5ece, hAcc]
+  · -- the cold mask: sound, with `c2`'s deferred bit (the TIME-WAIT re-entry keeps the state)
+    have hsound5 := h5sound h2mask
+    have hsound6 : ColdMaskSound c6 := by
+      rcases h6 with h | h | ⟨htw, tm, h, -⟩
+      · rw [h]; exact hsound5
+      · rw [h]; exact ⟨fun hc => hsound5.1 hc, hsound5.2⟩
+      · rw [h, show (conn.State.TimeWait) = c5.incarnation.state from htw.symm]
+        exact ⟨fun hc => hsound5.1 hc, hsound5.2⟩
+    rw [hc']
+    exact ⟨fun hc => hsound6.1 hc, hsound6.2⟩
+  · have e : c'.cold_mask = c5.cold_mask := by
+      rw [hc']
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [e]
+    exact h5def
+  · -- an ACK owed stays owed
+    intro hak
+    refine (hao6 ?_).1
+    rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
+    rw [hc5s]
+    exact hak
+  · -- our FIN queued or sent raises `owes`
+    intro hf
+    refine hfin6 ?_
+    have e : c6.send = c2.send := by
+      rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
+    rw [e]
+    exact hf
+  · -- a segment outside the window owes an ACK (RFC 9293 section 3.10.7.4, first check:
+    -- "send an acknowledgment in reply")
+    intro hout
+    have hAcc : isAcc = rxInWin c s := by
+      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [hW] at hW'
+      obtain rfl := TcpLayerArrive.ok_inj hW'
+      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
+    exact hout6 (hAcc.trans hout)
 
 #print axioms close_tail_any
 
