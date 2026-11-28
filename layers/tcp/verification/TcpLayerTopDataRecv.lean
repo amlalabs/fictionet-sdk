@@ -411,6 +411,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               (hrows.rx_shift_eq nm.row row hslot)
               rfl
               (hrows.pre_sync_clean nm.row row hslot)
+              (hrows.est_recv_fin nm.row row hslot)
               (hrows.send_max_le_buf nm.row row hslot)
               htr_ok hmatch' (by
                 refine ⟨hwf0.1, hwf0.2.1, hwf0.2.2.1, hwf0.2.2.2.1, hwf0.2.2.2.2.1, hwf0.2.2.2.2.2.1,
@@ -1107,6 +1108,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                     by rw [hr_send]; exact hps.2.2.1,
                     by rw [hr_agreed]; exact hps.2.2.2.1,
                     by rw [hr_rearly]; exact hps.2.2.2.2⟩)
+              (fun hest => by
+                rw [hr_rfin]; exact hrows.est_recv_fin nm.row row hslot (by rw [← hr_state]; exact hest))
               (fun hft => by
                 rw [hr_send, hr_sbuf, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
                 exact hrows.send_max_le_buf nm.row row hslot (hr_state ▸ hft))

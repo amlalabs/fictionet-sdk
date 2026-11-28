@@ -3072,6 +3072,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       live_no_reset := fun _ => by rw [htk.reset, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
       live_no_close_report := fun _ => by rw [hrep']; exact hRows.live_no_close_report at_ c hslot hncl
       est_fin_none := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
+      est_recv_fin := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
       rx_shift_eq := by rw [hrecv_buf']; exact hRows.rx_shift_eq at_ c hslot
       retrans_limits_wf := by rw [htk.retrans, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
       syn_una_iss_sync := hsyn_una

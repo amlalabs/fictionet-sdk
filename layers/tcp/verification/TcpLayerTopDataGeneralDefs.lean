@@ -133,6 +133,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
         live_no_reset := by xfer hRows.live_no_reset
         live_no_close_report := by xfer hRows.live_no_close_report
         est_fin_none := by xfer hRows.est_fin_none
+        est_recv_fin := by xfer hRows.est_recv_fin
         rx_shift_eq := by xfer hRows.rx_shift_eq
         retrans_limits_wf := by xfer hRows.retrans_limits_wf
         syn_una_iss_sync := by xfer hRows.syn_una_iss_sync
