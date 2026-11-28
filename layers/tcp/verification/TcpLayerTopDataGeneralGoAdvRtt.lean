@@ -551,11 +551,11 @@ theorem rtoProbeSince_received_react (a : Agreed) (tr : List (Entry Msg)) (r : R
       (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received r m])))) = true := by
     rw [hack, hproc, hzero, Bool.or_true]
     all_goals rfl
-  rw [TcpLayerTopInv.rtoProbeSince_append_keep a (tr ++ [.received r m]) es y
+  exact (TcpLayerTopInv.rtoProbeSince_append_keep a (tr ++ [Entry.received r m]) es y
       (fun e he => reactEntry_keeps_origin (hes e he))
       ((probeTransmissions_received_react a tr r m es y hes hack hproc hzero).trans
-        (TcpLayerTopInv.probeTransmissions_snoc_received_zw a tr r m y hzw).symm),
-    TcpLayerTopInv.rtoProbeSince_snoc_received_zw a tr r m y hzw]
+        (TcpLayerTopInv.probeTransmissions_snoc_received_zw a tr r m y hzw).symm)).trans
+    (TcpLayerTopInv.rtoProbeSince_snoc_received_zw a tr r m y hzw)
 
 open TcpLayerTopDataGeneralGoAckObs (proto_procInc) in
 /-- `RowMatchesInc.retrans_sync` of the row a partial advancing ACK left, for

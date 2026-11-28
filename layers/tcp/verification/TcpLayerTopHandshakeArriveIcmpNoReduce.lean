@@ -226,7 +226,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       have heq := hest_cmss hest
       rw [heq] at hlt_mss
       exact Nat.lt_irrefl _ hlt_mss
-    exact ⟨hpath', hest_cmss, hno_rescale, pmss, smss, cmss, ow, hsm_le, hcm_le, hsm_cm, hsm_eq,
+    refine ⟨hpath', hest_cmss, hno_rescale, pmss, smss, cmss, ow, hsm_le, hcm_le, hsm_cm, hsm_eq,
       how, fun hest => ?_, window, hshape⟩
     have same := hcm_eq.symm.trans (hest_cmss hest)
     refine ⟨same, ?_⟩
@@ -2560,7 +2560,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
         obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := previous
         have hrep := rowRepairHistory_append (c' := row') (inc' := inc') [.icmp t ie]
-          c14 hinc'_ent rfl (Nat.le_refl _) (Nat.le_refl _) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
+          c14 hinc'_ent rfl (Nat.le_refl _) (by rw [hcwnd_eq]) (Or.inl rfl) (Nat.le_refl _) (Nat.le_refl _) id
           (fun j x m hj => by
             match j with
             | 0 => simp at hj
