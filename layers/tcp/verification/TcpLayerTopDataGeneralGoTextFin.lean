@@ -1,5 +1,6 @@
 import TcpLayerTopCloseArriveFinTake
 import TcpLayerTopDataProcRfcFin
+import TcpLayerTopDataGeneralGoTextStay
 
 /-! # The receive queue of an accepted FIN segment (`TcpLayerTopDataGeneralGoTextFin`)
 
@@ -24,6 +25,16 @@ by case:
   FIN (`TcpLayerTopDataProcRfcFin.receiveQueueOk_open_fin_offered`): every held
   run ending below it, or the run reaching it cut at it with the FIN kept, or
   the runs from it dropped.
+
+`text_open_queue`: the same for an acceptable segment without FIN, whose
+run keeps no FIN (`arrive_text_nofin_open_bytes_with_fin_frame`), so the
+queue is the held runs' (`receiveArrival_open_nofin`).
+
+`text_fin_zero_queue`: the FIN segment let through by the zero-window
+allowance (not acceptable, RCV.WND = 0): the window `[RCV.NXT, RCV.EDGE)` is
+empty, so (A) queues nothing, and in (B) and (C) the row is the FIN-free one
+(the FIN is never kept below an empty edge), which holds no run; the decision
+queues nothing and takes nothing.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -376,8 +387,182 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       exact ⟨q, Nat.le_trans hw.1 h1, Nat.le_of_lt hqfp, (hb1sub q hin1).imp id (fun h => h.1), rfl⟩
     · simp at hyn
 
+/-- **`ReceiveQueueOk` of an accepted segment without FIN** (see the module
+comment): the decision queues the positions the row after `arrive_text` holds
+(and the FIN it keeps, none). -/
+theorem text_open_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {x : Rx}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin0 : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hnosyn : x.seg.header.flags.syn = false) (hnofin : x.seg.header.flags.fin = false)
+    (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
+    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
+      (keptPeerFin c').toList)
+    (hpeer : (peerSyn p).isSome = true)
+    (hest : established a (p ++ [.received x]) = true)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnext_lo : 4294967296 ≤ c.recv.next.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hrcv : RcvSyncAt lwE c a p) (hearly : RecvEarlyAt lwB lwE c a p)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
+    ReceiveQueueOk a p x := by
+  -- The Rust run: no FIN kept.
+  have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) (by rw [← hseg.flags]; exact hnosyn)
+  have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
+    and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
+  obtain ⟨c0, hc0, hpost, hnk0⟩ := arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c sg bytes
+    hstate hfin0 hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
+  have e0 : c' = c0 := TcpLayerArrive.ok_inj (hrun.symm.trans hc0)
+  rw [e0] at hq
+  have hk0 : keptPeerFin c0 = none := (keptPeerFin_none_iff c0).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
+  rw [hk0] at hq
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost] at htake
+  obtain ⟨-, -, -, -, hn_ge, hn_le, -, hruns', -, -, -, -, -, -, -, -, hcov, hstop, hb1sub,
+    -, -, -⟩ := htake
+  -- The segment's place and length in the log's terms.
+  have hpos_eq : x.seg.header.seq.toNat = sg.seq.val := hseg.seq_toNat
+  have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
+  have hdlen : x.seg.data.length ≤ 1073741824 := by have := hseg.text_le; omega
+  -- The receive state before.
+  obtain ⟨rs, hrs, hrn, hrfd, hrfin, -, hsa1, -, hqu⟩ := hrcv
+  have hrfd' : rs.finDone = false := by rw [hrfd, hfin0]
+  have hrfin' : rs.fin = none := (hrfin hfin0).trans
+    ((keptPeerFin_none_iff c).2 (fun ⟨_, lo, hi⟩ => hnoKept ⟨lo, hi⟩))
+  set b0 := boardOf (lwE.view c.early.rows) c.early.len with hb0
+  set b1 := boardOf (lwE.view c0.early.rows) c0.early.len
+  have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
+  have hb1_win : ∀ seg ∈ b1, c0.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns'.within
+  have hq0 : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs b0 := by
+    intro y
+    simpa only [hb0, hrfin', reduceCtorEq, or_false] using
+      queued_iff_board_or_fin lwB lwE c a p rs hrs hrfd' hqu hearly y
+  have hcov' : ∀ q, c.recv.next.val ≤ q → q < c0.recv.next.val →
+      inBoard b0 q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+           c.recv.edge.val) := by
+    rw [hpos_eq, hlen_eq]; exact hcov
+  have hstop' : ¬ (inBoard b0 c0.recv.next.val ∨
+      (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ c0.recv.next.val ∧
+       c0.recv.next.val <
+         min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+           c.recv.edge.val)) := by
+    rw [hpos_eq, hlen_eq]; exact hstop
+  have hb1sub' : ∀ q, inBoard b1 q →
+      inBoard b0 q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length)
+           c.recv.edge.val) := by
+    rw [hpos_eq, hlen_eq]; exact hb1sub
+  have hq1 : x.d.queued = boardSeqs b1 := hq.trans (List.append_nil _)
+  exact (receiveArrival_open_nofin a p x rs b0 b1 c.recv.next.val c0.recv.next.val
+    c.recv.edge.val hverd hact hnosyn (Or.inl hnofin) hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0
+    hnxt hwnd hnext_lo hle hspan hdlen hsa1 hn_ge hn_le hcov' hstop' hb1_win hb1sub' hq1).1
+
+/-- **`ReceiveQueueOk` of a FIN segment let through by the zero-window
+allowance** (see the module comment): nothing is queued, nothing taken. -/
+theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {a : Agreed} {p : List Event} {x : Rx}
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin0 : c.recv.fin = false)
+    (hseg : SegRel sg x.seg)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hnosyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = true)
+    (hverd : x.d.verdict ≠ .accept)
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c'.early.rows) c'.early.len) ++
+      (keptPeerFin c').toList)
+    (hzero : c.recv.edge.val = c.recv.next.val)
+    (hcms : ColdMaskSound c)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hrcv : RcvSyncAt lwE c a p)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c') :
+    ReceiveQueueOk a p x := by
+  have hfl : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
+  obtain ⟨c0, c1, -, hpost0, hnk0, hrun1, hcases⟩ :=
+    TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
+      hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
+      hedge hnot_at_next hbytes (Nat.lt_of_le_of_lt hseg.text_le (by decide)) hnoKept
+  have hc1 : c' = c1 := TcpLayerArrive.ok_inj (hrun.symm.trans hrun1)
+  rw [hc1] at hq
+  have hpost := hpost0
+  dsimp only [ArriveTextOpenPost] at hpost
+  obtain ⟨-, -, -, -, -, -, -, htake⟩ := hpost
+  dsimp only [TakeTextBytesPost, TcpLayerTopCloseArriveFinTake.finFree] at htake
+  obtain ⟨-, -, -, -, hn_ge, -, -, hruns', -⟩ := htake
+  -- The FIN-free run holds nothing: its window is empty.
+  have hb1_nil : boardSeqs (boardOf (lwE.view c0.early.rows) c0.early.len) = [] := by
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro y hy
+    obtain ⟨r, hr, q, h1, h2, -⟩ := exists_of_mem_boardSeqs hy
+    have hw : c0.recv.next.val ≤ r.1 ∧ r.2 ≤ c.recv.edge.val := hruns'.within r hr
+    omega
+  have hqnil : x.d.queued = [] := by
+    rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0⟩ | ⟨-, -, hc1B⟩ |
+      ⟨-, -, _ao, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
+    · -- (A) the FIN taken: no run held, no FIN kept.
+      have hk : keptPeerFin c1 = none :=
+        (keptPeerFin_none_iff c1).2 (fun ⟨h, _, _⟩ => by rw [hfinT] at h; cases h)
+      have e1 : boardOf (lwE.view c1.early.rows) c1.early.len = [] := by
+        rw [hlen0]; exact boardOf_zero
+      rw [hq, e1, hk]; rfl
+    · -- (B) the FIN-free row up to its ACK bit.
+      have hk : keptPeerFin c1 = none := by
+        rw [hc1B]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
+      rw [hq, hk, hc1B]
+      exact (List.append_nil _).trans hb1_nil
+    · -- (C) the FIN-free row up to its ACK bit.
+      have hk : keptPeerFin c1 = none := by
+        rw [hc1A]; exact (keptPeerFin_none_iff _).2 (fun ⟨_, lo, hi⟩ => hnk0 ⟨lo, hi⟩)
+      rw [hq, hk, hc1A]
+      exact (List.append_nil _).trans hb1_nil
+    · -- (C) a FIN kept strictly inside an empty window: impossible.
+      exfalso
+      omega
+  -- The receive state before holds nothing either.
+  obtain ⟨rs, hrs, -, -, hrfin, -, -, -, hqu⟩ := hrcv
+  have modelMarker : rs.fin = none := (hrfin hfin0).trans
+    ((keptPeerFin_none_iff c).2 (fun ⟨_, lo, hi⟩ => hnoKept ⟨lo, hi⟩))
+  have hrs_nil : rs.queued = [] := by
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro y hy
+    rcases hqu y hy with ⟨r, hr, q, h1, h2, -⟩ | finish
+    · have := hruns.within r hr
+      omega
+    · rw [modelMarker] at finish
+      cases finish
+  have htk : x.taken = false := by
+    unfold Rx.taken
+    rw [beq_false_of_ne hverd]; rfl
+  exact TcpLayerTopDataGeneralGoTextStay.receiveQueueOk_untaken a p x rs htk hrs
+    (hqnil.trans hrs_nil.symm)
+
 end Queue
 
 end TcpLayerTopDataGeneralGoTextFin
 
 #print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_queue
+#print axioms TcpLayerTopDataGeneralGoTextFin.text_open_queue
+#print axioms TcpLayerTopDataGeneralGoTextFin.text_fin_zero_queue
