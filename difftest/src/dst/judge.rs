@@ -711,7 +711,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
             }
             Udp::Outbound { open, size, v6 } => {
                 let refused = u.refused.is_some();
-                let fits = size + 8 + if v6 { 40 } else { 20 } <= 1500;
+                let fits = size + 8 + if v6 { 40 } else { 20 } <= usize::from(s.mtu);
                 // Beyond 1500 octets in-process receivers need not
                 // reassemble (RFC 1122 3.3.2 EMTU_R, RFC 8200 5); Linux does.
                 let reassembled = fits || out.real_time;

@@ -1249,7 +1249,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         order: 0,
         queues: [Vec::new(), Vec::new()],
         outages: Vec::new(),
-        mtu: 1500,
+        mtu: usize::from(scenario.mtu),
         strips: scenario
             .conns
             .iter()

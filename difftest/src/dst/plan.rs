@@ -329,6 +329,8 @@ pub struct Scenario {
     pub finish_at: i64,
     /// When the run is given up (µs).
     pub limit: i64,
+    /// Both hosts' device MTU and the link's starting MTU (IP octets).
+    pub mtu: u16,
 }
 
 const STATES: [TcpState; 10] = [
@@ -720,6 +722,7 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
         udp,
         finish_at: until,
         limit,
+        mtu: 1500,
     };
     if stress() {
         stressed(scenario)
@@ -839,6 +842,11 @@ fn stressed(mut s: Scenario) -> Scenario {
         s.events.push(Event { at, net });
     }
     s.events.sort_by_key(|e| e.at);
+    s.mtu = if conns.iter().any(|c| c.v6) {
+        r.pick(&[1280, 1500, 1500, 9000])
+    } else {
+        r.pick(&[576, 1000, 1280, 1500, 1500, 9000])
+    };
     s.conns = conns;
     s
 }
@@ -848,7 +856,7 @@ impl fmt::Display for Scenario {
         let c = &self.chaos;
         writeln!(
             f,
-            "seed {}{}: link delay {} us, jitter {} us, loss {} ppm, dup {} ppm, hold {} ppm by {} us, until {} us; scripts end at {} us, limit {} us",
+            "seed {}{}: link delay {} us, jitter {} us, loss {} ppm, dup {} ppm, hold {} ppm by {} us, until {} us; scripts end at {} us, limit {} us, MTU {}",
             self.seed,
             if self.linux { " (drawn for Linux)" } else { "" },
             c.delay_us,
@@ -859,7 +867,8 @@ impl fmt::Display for Scenario {
             c.hold_us,
             c.until,
             self.finish_at,
-            self.limit
+            self.limit,
+            self.mtu
         )?;
         for (i, k) in self.conns.iter().enumerate() {
             writeln!(

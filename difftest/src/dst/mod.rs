@@ -265,9 +265,13 @@ pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
     };
     guarded(p, || {
         label(p, scenario.seed, "subject");
-        let mut subject = p.subject.make(&subject_host(scenario.seed));
+        let mut subject_config = subject_host(scenario.seed);
+        subject_config.mtu = usize::from(scenario.mtu);
+        let mut subject = p.subject.make(&subject_config);
         label(p, scenario.seed, "peer");
-        let mut peer = world::SimPeer::new(peer_kind.make(&peer_host(scenario.seed ^ 0x55)));
+        let mut peer_config = peer_host(scenario.seed ^ 0x55);
+        peer_config.mtu = usize::from(scenario.mtu);
+        let mut peer = world::SimPeer::new(peer_kind.make(&peer_config));
         let out = world::run(scenario, subject.as_mut(), &mut peer);
         let judged = judge(scenario, &out);
         (out, judged)
