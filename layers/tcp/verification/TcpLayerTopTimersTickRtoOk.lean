@@ -524,7 +524,7 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (keepsCwr : r.ecn.cwr_owed = true → row.ecn.cwr_owed = true)
     (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
-    (hold : row.ecn.timer_hold = false)
+    (_hold : row.ecn.timer_hold = false)
     (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
     (maxKept : row.send.max = r.send.max)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
@@ -2450,7 +2450,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     active_open_syn_due := fun _ _ _ _ => Or.inl owed
     ack_deadline_armed := ?_
     unacked_rto_armed := fun _ _ _ _ =>
-      ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr retransmitArmed⟩
+      ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr (retransmitArmed.imp id Or.inl)⟩
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
     fin_queued_ready := fun _ _ _ _ _ => owed
