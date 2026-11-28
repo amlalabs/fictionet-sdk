@@ -335,7 +335,7 @@ retransmission count, and the advice marker. Pending advice stays queued. -/
 theorem alive_zwp_acked_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
+    (c : conn.Conn B E) (acked : c.send.iss.val < c.send.una.val) :
     ∃ c', alive.Conn.zwp_acked bR bM eR eM c = ok c' ∧
       c' = { c with
         incarnation.cold_mask := c'.incarnation.cold_mask
@@ -349,21 +349,9 @@ theorem alive_zwp_acked_readback {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound c' := by
-  unfold alive.Conn.zwp_acked
-  let a : conn.Answered := if c.incarnation.retrans.probe_seen then .Yes else c.incarnation.probe_answered
-  have ha : (if c.incarnation.retrans.probe_seen = true then ok conn.Answered.Yes else ok c.incarnation.probe_answered) = ok a := by
-    cases h : c.incarnation.retrans.probe_seen <;> simp [a, h]
-  obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
-    { c with
-      incarnation.probe_answered := a
-      incarnation.outstanding_since := c.now
-      incarnation.retrans := { c.incarnation.retrans with
-        una_since := c.now
-        probe_since := seq.FAR
-        retransmissions := 0#u8
-        r1_advised := false } }
-  rw [ha, bind_ok]
-  exact ⟨c', hc', hc'eq, hdef, refresh_cold_mask_sound bR bM eR eM _ c' hc'⟩
+  obtain ⟨cm, run, deferred, sound⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec bR bM eR eM c acked
+  exact ⟨_, run, rfl, deferred, sound⟩
 
 theorem alive_zwp_acked_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -378,11 +366,8 @@ theorem alive_zwp_acked_spec {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.incarnation.retrans.negative_advice_owed = c.incarnation.retrans.negative_advice_owed ∧
-      ColdMaskSound c' := by
-  obtain ⟨c', hc', heq, hdef, hs⟩ := alive_zwp_acked_readback bR bM eR eM c
-  refine ⟨c', hc', ?_, hdef, ?_, hs⟩
-  · rw [heq]
-  · rw [heq]
+      (ColdMaskSound c → ColdMaskSound c') :=
+  TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec bR bM eR eM c
 
 theorem alive_heard_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
