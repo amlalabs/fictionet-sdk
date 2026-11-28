@@ -3430,8 +3430,16 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       fin_ack_owed := finAckOwed_of_not_fin (by change row'.recv.fin = false; exact hfin0)
       awaited_fresh := awaitedFresh_of_not_awaited notAwaited
       synrecv_max := synRecvMaxLe_of_le (by change row'.send.max.val ≤ row'.send.iss.val + 1; rw [hmax, hiss]; omega)
+<<<<<<< HEAD
       awaited_open := awaitedOpen_of_not_awaited notAwaited
       awaited_quiet := awaitedQuiet_of_not_awaited notAwaited }
+=======
+      syn_unseen := synUnseen_of_probe_false (by change row'.retrans.probe_seen = false; exact hprobe_seen)
+      synack_head := synackHead_of_head (by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+        rw [hproto']
+        exact TcpLayerTopRowSynUnacked.head_single_received _ _) }
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -3719,8 +3727,16 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (fun oldFA => TcpLayerTopRowReads.finAckOwed_of_same oldFA rfl rfl rfl id)
     (fun _ => TcpLayerTopRowReads.awaitedFresh_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSynRecv)
+<<<<<<< HEAD
     (fun _ => TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSynRecv)
     (fun _ => TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSynRecv)
+=======
+    id
+    (fun hdh => by
+      unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hdh ⊢
+      rw [hag, hproto]
+      exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh)
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

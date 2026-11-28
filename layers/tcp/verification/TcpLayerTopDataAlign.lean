@@ -586,9 +586,9 @@ private theorem receiveState_reopen_rel {net₁ net₂ : Network} {cfg : LocalCo
       { next := y₂.seg.header.seq + 1, queued := y₂.d.queued, fin := none, finDone := false },
       ?_, ?_, by rw [hseg], rfl, rfl, rfl, rfl, rfl, hq2_sub⟩
     · simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, Rx.taken,
-        hd1, hv1, hf1, hq1, established, sndState, sndStep, SndState.init]
+        hd1, hv1, hf1, hq1, established, sndState, sndStep, SndState.init, ourFinSeq, txs]
     · simp [receiveState, withPrefix, withPrefixAux, receiveStep, receiveArrival, Rx.taken,
-        hd2, hv2, hf2, established, sndState, sndStep, SndState.init]
+        hd2, hv2, hf2, established, sndState, sndStep, SndState.init, ourFinSeq, txs]
   | append_singleton pre e ih =>
     have hs1 : Event.received y₁ :: (pre ++ [e]) = (Event.received y₁ :: pre) ++ [e] := rfl
     have hs2 : Event.received y₂ :: (pre ++ [e]) = (Event.received y₂ :: pre) ++ [e] := rfl
@@ -634,8 +634,10 @@ private theorem receiveState_reopen_rel {net₁ net₂ : Network} {cfg : LocalCo
       have hadd : receivePositions a₁ (.received y₁ :: pre) r = receivePositions a₂ (.received y₂ :: pre) r := by
         have hos : ourSyns (.received y₁ :: pre) = ourSyns (.received y₂ :: pre) := rfl
         unfold receivePositions; rw [hps, hos, hsa]
+      have hpsS := hpeq_pre.peerSyn_isSome_eq
+      have hfs : ourFinSeq (.received y₁ :: pre) = ourFinSeq (.received y₂ :: pre) := rfl
       rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
-      · left; rw [h_eq]; simp only [receiveArrival, hadd, hest]
+      · left; rw [h_eq]; simp only [receiveArrival, hadd, hest, hpsS, hfs]
       · rw [hq₁, hq₂]
         by_cases htk : r.taken = true
         · simp only [receiveArrival, htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
@@ -704,6 +706,7 @@ theorem ProtoEquiv.needsAck_imp {net₁ net₂ : Network} {cfg : LocalConfig} {a
         simp [established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
       simp only [List.take_zero, List.nil_append, needsAck, receiveState, receiveArrival, withPrefix,
         withPrefixAux, List.foldl_nil, Option.map_none, Option.getD_none, hest0,
+        show (ourFinSeq ([] : List Event)).isSome = false from rfl, Bool.and_false, Bool.or_false,
         Bool.false_eq_true, ↓reduceIte] at hneeds
       cases htk : y₁.taken <;> simp [htk, lt32_self_false] at hneeds
     | succ k =>
@@ -738,16 +741,21 @@ theorem ProtoEquiv.needsAck_imp {net₁ net₂ : Network} {cfg : LocalConfig} {a
           receivePositions a₂ (.received y₂ :: tail.take k) r₁ := by
         have hos : ourSyns (.received y₁ :: tail.take k) = ourSyns (.received y₂ :: tail.take k) := rfl
         unfold receivePositions; rw [hps, hos, hsa]
+      have hpsS := hpeq_tk.peerSyn_isSome_eq
+      have hfs : ourFinSeq (.received y₁ :: tail.take k) = ourFinSeq (.received y₂ :: tail.take k) :=
+        rfl
       rcases hrel with h_eq | ⟨s₁, s₂, hq₁, hq₂, hnx, hqu1, hfn1, hfn2, hfd1, hfd2, hsub2⟩ | ⟨s₁, s₂, hq₁, hq₂, hne⟩
       · unfold needsAck receiveArrival at hneeds ⊢
-        rwa [h_eq, hadd, hest] at hneeds
+        rwa [h_eq, hadd, hest, hpsS, hfs] at hneeds
       · unfold needsAck at hneeds ⊢
         have htk_r : r₁.taken = true := (Bool.and_eq_true _ _ |>.mp hneeds).1
         rw [hq₁] at hneeds; rw [hq₂]
         simp only [htk_r, Bool.true_and, receiveArrival, Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, Option.getD_some, Option.map_some, hfd1, hfd2, hfn1, hfn2, hadd, hest,
-          hnx, hqu1, List.nil_append] at hneeds ⊢
-        by_cases hest_t : established a₂ ((.received y₂ :: tail.take k) ++ [.received r₁]) = true
+          hpsS, hfs, hnx, hqu1, List.nil_append] at hneeds ⊢
+        by_cases hest_t : (established a₂ ((.received y₂ :: tail.take k) ++ [.received r₁]) ||
+            ((peerSyn (.received y₂ :: tail.take k)).isSome &&
+              (ourFinSeq (.received y₂ :: tail.take k)).isSome)) = true
         · simp only [hest_t, ↓reduceIte] at hneeds ⊢
           generalize hadd_def : receivePositions a₂ (.received y₂ :: tail.take k) r₁ = add at hneeds ⊢
           let finOpt := if r₁.seg.header.flags.fin && add.contains
@@ -830,6 +838,7 @@ theorem ProtoEquiv.acksRx_of_tx {net₁ net₂ : Network} {cfg : LocalConfig} {a
         simp [established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
       simp only [List.take_zero, List.nil_append, needsAck, receiveState, receiveArrival, withPrefix,
         withPrefixAux, List.foldl_nil, Option.map_none, Option.getD_none, hest0,
+        show (ourFinSeq ([] : List Event)).isSome = false from rfl, Bool.and_false, Bool.or_false,
         Bool.false_eq_true, ↓reduceIte] at hneeds₁
       cases htk : y₁.taken <;> simp [htk, lt32_self_false] at hneeds₁
     | succ m =>
@@ -838,34 +847,6 @@ theorem ProtoEquiv.acksRx_of_tx {net₁ net₂ : Network} {cfg : LocalConfig} {a
       have htk_i1 : (Event.received y₁ :: tail).take (m + 2) =
           (Event.received y₁ :: tail).take (m + 1) ++ [.received r₁] := by
         rw [List.take_add_one, hi1_orig]; simp
-      have hest_i1 : established a₁ ((Event.received y₁ :: tail).take (m + 2)) = true := by
-        rw [htk_i1]
-        by_contra hne_e
-        have hef : established a₁ ((Event.received y₁ :: tail).take (m + 1) ++ [.received r₁]) = false :=
-          Bool.eq_false_iff.mpr hne_e
-        unfold needsAck at hneeds₁
-        have htk_r : r₁.taken = true := (Bool.and_eq_true _ _ |>.mp hneeds₁).1
-        have h2' := (Bool.and_eq_true _ _ |>.mp hneeds₁).2
-        unfold receiveArrival at h2'
-        simp only [htk_r, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hef] at h2'
-        cases hrs : receiveState a₁ ((Event.received y₁ :: tail).take (m + 1)) with
-        | none =>
-          simp only [hrs, Option.map_none, Option.getD_none, Bool.false_eq_true, ↓reduceIte,
-            lt32_self_false] at h2'
-        | some s =>
-          simp only [hrs, Option.map_some, Option.getD_some] at h2'
-          cases hfd : s.finDone <;> simp only [hfd, Bool.false_eq_true, ↓reduceIte, lt32_self_false] at h2'
-      have htk_split : (Event.received y₁ :: tail).take k =
-          (Event.received y₁ :: tail).take (m + 2) ++
-          ((Event.received y₁ :: tail).drop (m + 2)).take (k - (m + 2)) := by
-        have h1' : ((Event.received y₁ :: tail).take k).take (m + 2) =
-            (Event.received y₁ :: tail).take (m + 2) := by
-          rw [List.take_take, Nat.min_eq_left (by omega)]
-        have h2' := (List.take_append_drop (m + 2) ((Event.received y₁ :: tail).take k)).symm
-        rw [h1', List.drop_take] at h2'; exact h2'
-      have hsyn_k1 : (sndState a₁ ((Event.received y₁ :: tail).take k)).synAcked = true := by
-        rw [htk_split]
-        exact synAcked_mono a₁ _ _ (Bool.and_eq_true _ _ |>.mp hest_i1).2
       have hsr1 : SendRules net₁ cfg a₁ ((Event.received y₁ :: tail).take k) tx :=
         (he₁ _ (withPrefix_getElem?_mem hk₁)).2.2.2.2.2.2.2.1
       have hsr2 : SendRules net₂ cfg a₂ ((Event.received y₂ :: tail).take k) tx :=
@@ -874,15 +855,14 @@ theorem ProtoEquiv.acksRx_of_tx {net₁ net₂ : Network} {cfg : LocalConfig} {a
       have htx_nrst : tx.seg.header.flags.rst = false := by
         have := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hacks₂).1).2
         simpa using this
-      have htx_nsyn : tx.seg.header.flags.syn = false := by
-        by_contra hsyn_t
-        have hsyn_eq : tx.seg.header.flags.syn = true := Bool.eq_true_of_not_eq_false hsyn_t
-        have hsa_f := (hsr1.2.2.2.2.2.1 hsyn_eq htx_ack).2.1
-        rw [hsyn_k1] at hsa_f; cases hsa_f
-      have hrn_k1 : RcvNxtOk a₁ ((Event.received y₁ :: tail).take k) tx.seg.header.ack :=
-        (hsr1.2.2.2.2.2.2.1 htx_nsyn htx_nrst).2.2.2.2
-      have hrn_k2 : RcvNxtOk a₂ ((Event.received y₂ :: tail).take k) tx.seg.header.ack :=
-        (hsr2.2.2.2.2.2.2.1 htx_nsyn htx_nrst).2.2.2.2
+      have hrn_k1 : RcvNxtOk a₁ ((Event.received y₁ :: tail).take k) tx.seg.header.ack := by
+        cases hsy : tx.seg.header.flags.syn with
+        | false => exact (hsr1.2.2.2.2.2.2.1 hsy htx_nrst).2.2.2.2
+        | true => exact (hsr1.2.2.2.2.2.1 hsy htx_ack).2.2
+      have hrn_k2 : RcvNxtOk a₂ ((Event.received y₂ :: tail).take k) tx.seg.header.ack := by
+        cases hsy : tx.seg.header.flags.syn with
+        | false => exact (hsr2.2.2.2.2.2.2.1 hsy htx_nrst).2.2.2.2
+        | true => exact (hsr2.2.2.2.2.2.1 hsy htx_ack).2.2
       have hrel_i1 : ReopenRxRel a₂ y₂
           (receiveState a₁ ((Event.received y₁ :: tail).take (m + 2)))
           (receiveState a₂ ((Event.received y₂ :: tail).take (m + 2))) :=

@@ -28,7 +28,8 @@ each a run of `TcpProtoSpec` by itself, joined by the network between them.
 The proof follows the RFC's own steps: the passive side's first segment is
 that <SYN>, which it processes in LISTEN and which owes the <SYN,ACK>
 (§3.10.7.2, `passive_first`); `Replies.owed_answered` gives that <SYN,ACK>,
-whose ACK field is the active side's ISS + 1 (`passive_syn_seg`); in
+whose ACK field is RCV.NXT (`passive_syn_seg`), the active side's ISS + 1
+while the passive side's RCV.NXT is the peer's ISN + 1 (`hackB`); in
 SYN-SENT the active side processes it (§3.10.7.3: "If SND.UNA < SEG.ACK =<
 SND.NXT, then the ACK is acceptable"), and its SYN is then acknowledged
 (`active_step`).
@@ -700,11 +701,12 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
   simp [owedStep, demandedReply, hact, hph]
 
 /-- A SYN segment of the passive side is a <SYN,ACK> whose ACK field is
-its peer's SYN's sequence number + 1 (§3.10.7.2 "<SEQ=ISS><ACK=RCV.NXT>
-<CTL=SYN,ACK>", RCV.NXT being SEG.SEQ+1). -/
+RCV.NXT (§3.10.7.2 "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"). RCV.NXT is the
+peer's SYN's sequence number + 1 until a segment taken in FIN-WAIT-1 moves
+it before our SYN is acknowledged (§3.10.7.4). -/
 theorem passive_syn_seg (m : Nat) (z : Tx) (hz : rb m = .sent z) (hsyn : z.seg.header.flags.syn = true) :
     z.seg.header.flags.ack = true ∧ z.seg.header.flags.rst = false ∧
-      ∃ ps, peerSyn (pre rb m) = some ps ∧ z.seg.header.ack = ps.seg.header.seq + 1 := by
+      (peerSyn (pre rb m)).isSome = true ∧ RcvNxtOk a (pre rb m) z.seg.header.ack := by
   have hs := (sendOk_at hv m z hz).2.1
   unfold SendRules at hs
   have hrst : z.seg.header.flags.rst = false := by
@@ -719,9 +721,8 @@ theorem passive_syn_seg (m : Nat) (z : Tx) (hz : rb m = .sent z) (hsyn : z.seg.h
       have hp := hpass (m + 1)
       rw [pre_succ, hz] at hp
       simp [passiveOpen, ourSyns_sent, Segment.isSyn, hsyn, Segment.isInitialSyn, h] at hp
-  obtain ⟨hps, _, hall⟩ := hs.2.2.2.2.2.1 hsyn hack
-  obtain ⟨ps, hps'⟩ := Option.isSome_iff_exists.1 hps
-  exact ⟨hack, hrst, ps, hps', hall ps hps'⟩
+  obtain ⟨hps, _, hnxt⟩ := hs.2.2.2.2.2.1 hsyn hack
+  exact ⟨hack, hrst, hps, hnxt⟩
 
 end Passive
 
@@ -735,7 +736,10 @@ and it sends the replies it owes (`RepliesSent`). Once the active side has
 sent its <SYN>, its connection becomes established: the peer's <SYN,ACK>
 is taken and its own SYN acknowledged (RFC 9293 §3.5 Figure 6, §3.10.7.2,
 §3.10.7.3). The passive side's <SYN,ACK> leaves room for data
-(`noSendRoom`, `hroomB`): one that leaves none may be answered with a reset. -/
+(`noSendRoom`, `hroomB`): one that leaves none may be answered with a reset.
+Its ACK field is the peer's ISN + 1 (`hackB`): RCV.NXT, which a segment
+taken in FIN-WAIT-1 before the passive side's SYN is acknowledged would
+move (§3.10.7.4). -/
 theorem active_established
     {SecretA : Type} {cfgOfA : SecretA → LocalConfig} {secA : SecretA} {netA : Network} {tolA : Nat}
     {aA : Agreed} {ra : Nat → Event}
@@ -748,6 +752,8 @@ theorem active_established
     (hab : Carries ra rb) (hba : Carries rb ra)
     (htimeB : ∀ t, ∃ n, t ≤ (rb n).time) (hrepB : RepliesSent aB rb)
     (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
+    (hackB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true →
+      ∀ ps, peerSyn (pre rb m) = some ps → z.seg.header.ack = ps.seg.header.seq + 1)
     (i0 : Nat) (x0 : Tx) (hx0 : ra i0 = .sent x0) (hsyn0 : x0.seg.isInitialSyn = true) :
     ∃ n, established aA (pre ra n) = true := by
   have hsyn0' : x0.seg.header.flags.syn = true := by
@@ -761,7 +767,9 @@ theorem active_established
         z.seg.header.ack = x0.seg.header.seq + 1 ∧
         ∃ i_s xs, ra i_s = .sent xs ∧ xs.seg.header.flags.syn = true ∧ xs.t < z.t := by
     intro m z hz hs
-    obtain ⟨hack, hrst, ps, hps, hak⟩ := passive_syn_seg hvb hpass m z hz hs
+    obtain ⟨hack, hrst, hpsS, -⟩ := passive_syn_seg hvb hpass m z hz hs
+    obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.1 hpsS
+    have hak := hackB m z hz hs ps hps
     obtain ⟨hmem, hpsyn, _⟩ := peerSyn_mem hps
     obtain ⟨j, hjlt, hj⟩ := mem_rxs_pre.1 hmem
     obtain ⟨i_s, xs, hi_s, _, hseg, _, _, _, hlt_xs⟩ := hab.taken j ps hj

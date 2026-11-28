@@ -562,9 +562,12 @@ theorem receiveState_crossing {a' : Agreed} {p : List Event} {x : Rx} {syn : Seg
       q.finDone = false := by
     unfold receiveArrival
     simp only [htaken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_none]
+    have hps0 := TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp
     refine ⟨_, rfl, ?_, ?_⟩
-    · simp only [hest, Bool.false_eq_true, ↓reduceIte]
-    · simp only [hest, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hest, hps0, Option.isSome_none, Bool.false_and, Bool.or_false, Bool.false_eq_true,
+        ↓reduceIte]
+    · simp only [hest, hps0, Option.isSome_none, Bool.false_and, Bool.or_false, Bool.false_eq_true,
+        ↓reduceIte]
       split
       · rename_i hc
         simp only [Option.any_some]

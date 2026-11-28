@@ -1584,8 +1584,13 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          fin_ack_owed := h.2.1.fin_ack_owed
          awaited_fresh := h.2.1.awaited_fresh
          synrecv_max := h.2.1.synrecv_max
+<<<<<<< HEAD
          awaited_open := h.2.1.awaited_open
          awaited_quiet := h.2.1.awaited_quiet },
+=======
+         syn_unseen := h.2.1.syn_unseen
+         synack_head := h.2.1.synack_head },
+>>>>>>> rebuild/claude-tcp-16-close-go
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
   · exact
@@ -1609,8 +1614,13 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
          fin_ack_owed := h.2.1.fin_ack_owed
          awaited_fresh := h.2.1.awaited_fresh
          synrecv_max := h.2.1.synrecv_max
+<<<<<<< HEAD
          awaited_open := h.2.1.awaited_open
          awaited_quiet := h.2.1.awaited_quiet },
+=======
+         syn_unseen := h.2.1.syn_unseen
+         synack_head := h.2.1.synack_head },
+>>>>>>> rebuild/claude-tcp-16-close-go
        ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
        ⟨h.2.2.2.sack_board⟩⟩
 
@@ -2667,6 +2677,7 @@ theorem timer_row_unsent_of_emitResidual {M Bf Rn Rw Ow : Type}
 end UnsentCondAndTimerRowUnsent
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
 /-! ## Section 4: End-to-End `MeetsRfc` Join Eliminating `hostLinkMtuZero` and `timerRowUnsentCond` -/
 
@@ -3299,6 +3310,8 @@ theorem tcp_meets_rfc_plus_joined_rel_of_emitResidual {M Bf Rn Rw Ow : Type}
 
 end AssemblyJoinOfEmitResidual
 >>>>>>> rebuild/agy-tcp-tick-record-fields
+=======
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 #print axioms hostLinkMtuZero_owe_with_ts
 #print axioms hostLinkMtuZero_settle_listen

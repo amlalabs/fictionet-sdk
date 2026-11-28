@@ -233,6 +233,15 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
 
+private theorem synAckHeadLog_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Event)
+    (old : TcpLayerTopRowSynUnacked.SynAckHeadLog a p) :
+    TcpLayerTopRowSynUnacked.SynAckHeadLog a (cwOpt cr t p) := by
+  cases cr with
+  | false => exact old
+  | true =>
+    show TcpLayerTopRowSynUnacked.SynAckHeadLog a (p ++ [Event.cwndReduced t])
+    exact TcpLayerTopRowSynUnacked.head_snoc_quiet rfl rfl (fun _ _ => nofun) old
+
 private theorem effProbeAny_cw (a : Agreed) (cr : Bool) (t : Nat) (p : List Event) :
     TcpLayerTopRowReads.effProbeAny a (cwOpt cr t p) = TcpLayerTopRowReads.effProbeAny a p := by
   cases cr with
@@ -501,10 +510,17 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (by rw [hstate]; exact hco.ne_synReceived)
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
+<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived)
       awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
         (by rw [hstate]; exact hco.ne_synReceived) }
+=======
+      syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate
+        (congrArg (·.iss) hsend) (congrArg (·.una) hsend) (congrArg (·.probe_seen) hretrans)
+      synack_head := TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
+        hproto }
+>>>>>>> rebuild/claude-tcp-16-close-go
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -795,10 +811,19 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstate]; exact hco.ne_synReceived)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
           (by rw [hstate]; exact hco.ne_synReceived) }
+=======
+        syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
+          hprobe_seen
+        synack_head := fun four ntw => by
+          unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+          rw [hagreed, hlogEq]
+          exact synAckHeadLog_cw _ _ _ _ (old.2.1.synack_head (hstate ▸ four) (hstate ▸ ntw)) }
+>>>>>>> rebuild/claude-tcp-16-close-go
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

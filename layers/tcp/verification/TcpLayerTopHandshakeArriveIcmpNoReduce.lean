@@ -1641,10 +1641,16 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (fun t => by rw [hproto]) (by rw [hag, hproto]) (by rw [hproto]))
       (fun old => TcpLayerTopRowReads.synRecvMaxLe_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
+<<<<<<< HEAD
       (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]) (by rw [hshape]) (TcpLayerTopRowReads.awaitedLogOk_of_eq hrx htx))
       (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old (by rw [hshape]) (by rw [hshape]) passive
         (by rw [hshape]) (by rw [hproto]))
+=======
+      (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (by rw [hshape]))
+      (fun hd => TcpLayerTopRowSynUnacked.owedHead_of_log hd hag hproto)
+>>>>>>> rebuild/claude-tcp-16-close-go
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

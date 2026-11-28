@@ -318,7 +318,9 @@ private theorem receiveArrival_finInv_core (a : Agreed) (pre : List Event) (r : 
     suffices ∀ (fin0 : Option UInt32), (∀ f, fin0 = some f → le32 old.next f = true) →
         let qs := (old.queued ++ receivePositions a pre r).filter fun y =>
           le32 old.next y && (match fin0 with | none => true | some f => le32 y f)
-        let n := if established a (pre ++ [.received r]) then consumePositions qs.length old.next qs else old.next
+        let n := if (established a (pre ++ [.received r]) ||
+            ((peerSyn pre).isSome && (ourFinSeq pre).isSome)) then
+          consumePositions qs.length old.next qs else old.next
         let q : ReceiveState :=
           { next := n, queued := qs.filter (fun y => le32 n y), fin := fin0,
             finDone := fin0.any (fun f => lt32 f n) }
@@ -339,7 +341,9 @@ private theorem receiveArrival_finInv_core (a : Agreed) (pre : List Event) (r : 
         dsimp only [qs] at hy
         rw [List.mem_filter] at hy
         exact (Bool.and_eq_true _ _ |>.mp hy.2).2
-      set n := if established a (pre ++ [.received r]) then consumePositions qs.length old.next qs else old.next
+      set n := if (established a (pre ++ [.received r]) ||
+          ((peerSyn pre).isSome && (ourFinSeq pre).isSome)) then
+        consumePositions qs.length old.next qs else old.next
       have hn_inv : (lt32 f n = true → f = n - 1) ∧ (lt32 f n = false → le32 n f = true) := by
         dsimp only [n]
         split
@@ -358,6 +362,69 @@ private theorem receiveArrival_finInv_core (a : Agreed) (pre : List Event) (r : 
         exact no_position_after_next_before_fin n y after before
   · simp only [↓reduceIte, Option.map_some, RcvFinInv]
     exact hold_inv
+
+/-- The positions an arrival offers are at or past the receive state's RCV.NXT
+(`RcvNxtOk` once the peer's SYN is in; the SYN's own positions before). -/
+private theorem receivePositions_le_old {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {a : Agreed} {pre : List Event} {r : Rx}
+    (hpre_evs : ∀ pe ∈ withPrefix pre, EventOk net (cfgOf secret) a pe)
+    (hev_last : EventOk net (cfgOf secret) a (pre, .received r)) :
+    ∀ y ∈ receivePositions a pre r,
+      le32 ((receiveState a pre).getD
+        { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false }).next y = true := by
+  have hisSome_pre := receiveState_isSome_iff_peerSyn_of_valid hpre_evs
+  have hrecv := hev_last.2.2.2.2.2.2
+  have hlen_lt : r.seg.segLen < 2 ^ 31 := by
+    have hrec := hrecv.1
+    have hmax : r.bytes.length ≤ maxSegmentLen net := hrec.2.1
+    have hdata_eq : r.seg.data = payload r.bytes := hrec.2.2.2.2.2.2.1
+    have hdata_le : r.seg.data.length ≤ r.bytes.length := by
+      rw [hdata_eq]; unfold payload; simp [List.length_drop]
+    have hms : maxSegmentLen net ≤ 65535 := by cases net <;> simp [maxSegmentLen]
+    unfold Segment.segLen
+    cases r.seg.header.flags.syn <;> cases r.seg.header.flags.fin <;> simp <;> omega
+  intro y hy
+  unfold receivePositions at hy
+  rw [List.mem_filter] at hy
+  obtain ⟨hym, hyf⟩ := hy
+  cases hps : (peerSyn pre).isNone
+  · simp only [hps, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hyf
+    have hps_s : (peerSyn pre).isSome = true := by
+      cases h0 : peerSyn pre <;> simp [h0] at hps ⊢
+    have hsy : synced a pre = true := by
+      unfold synced phase
+      cases established a pre <;> cases (ourFinSeq pre).isSome <;> simp [hps_s]
+    have hrn_ok := (hrecv.2.2.2.2.2.2.2.2.2.2 hsy).2.1
+    unfold RcvNxtOk at hrn_ok
+    cases hrs : receiveState a pre with
+    | none =>
+      rw [hrs, hps_s] at hisSome_pre; cases hisSome_pre
+    | some rs =>
+      rw [hrs] at hrn_ok
+      simp only [Option.getD_some]
+      rw [← hrn_ok]; exact hyf.1
+  · simp only [hps, ↓reduceIte, bne_iff_ne] at hyf
+    have hnone : receiveState a pre = none := by
+      have hps_f : (peerSyn pre).isSome = false := by
+        cases h0 : peerSyn pre <;> simp [h0] at hps ⊢
+      rw [hps_f] at hisSome_pre
+      cases h0 : receiveState a pre with
+      | none => rfl
+      | some _ => rw [h0] at hisSome_pre; cases hisSome_pre
+    rw [hnone]; simp only [Option.getD_none]
+    rw [List.mem_map] at hym
+    obtain ⟨i, hi, rfl⟩ := hym
+    have hilt : i < r.seg.segLen := List.mem_range.mp hi
+    have hi0 : i ≠ 0 := by
+      intro h0; subst h0; simp at hyf
+    rw [le32_iff_sub_lt]
+    have hsz : UInt32.size = 4294967296 := rfl
+    have h1 : (1 : UInt32).toNat = 1 := rfl
+    have hseq : r.seg.header.seq.toNat < 4294967296 := r.seg.header.seq.toNat_lt
+    have hi_tn : (UInt32.ofNat i).toNat = i := UInt32.toNat_ofNat_of_lt' (by omega)
+    rw [UInt32.toNat_sub, UInt32.toNat_add, UInt32.toNat_add, hi_tn, h1]
+    omega
 
 private theorem receiveState_finInv_of_valid {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
@@ -410,58 +477,86 @@ private theorem receiveState_finInv_of_valid {Secret : Type}
         | some rs =>
           rw [hrs] at hinv_pre
           exact hinv_pre
-      · refine receiveArrival_finInv_core a pre r (receiveState a pre) hinv_pre htk ?_
-        have hrecv := hev_last.2.2.2.2.2.2
-        have hlen_lt : r.seg.segLen < 2 ^ 31 := by
-          have hrec := hrecv.1
-          have hmax : r.bytes.length ≤ maxSegmentLen net := hrec.2.1
-          have hdata_eq : r.seg.data = payload r.bytes := hrec.2.2.2.2.2.2.1
-          have hdata_le : r.seg.data.length ≤ r.bytes.length := by
-            rw [hdata_eq]; unfold payload; simp [List.length_drop]
-          have hms : maxSegmentLen net ≤ 65535 := by cases net <;> simp [maxSegmentLen]
-          unfold Segment.segLen
-          cases r.seg.header.flags.syn <;> cases r.seg.header.flags.fin <;> simp <;> omega
-        intro y hy
-        unfold receivePositions at hy
-        rw [List.mem_filter] at hy
-        obtain ⟨hym, hyf⟩ := hy
-        cases hps : (peerSyn pre).isNone
-        · simp only [hps, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hyf
-          have hps_s : (peerSyn pre).isSome = true := by
-            cases h0 : peerSyn pre <;> simp [h0] at hps ⊢
-          have hsy : synced a pre = true := by
-            unfold synced phase
-            cases established a pre <;> cases (ourFinSeq pre).isSome <;> simp [hps_s]
-          have hrn_ok := (hrecv.2.2.2.2.2.2.2.2.2.2 hsy).2.1
-          unfold RcvNxtOk at hrn_ok
-          cases hrs : receiveState a pre with
-          | none =>
-            rw [hrs, hps_s] at hisSome_pre; cases hisSome_pre
-          | some rs =>
-            rw [hrs] at hrn_ok
-            simp only [Option.getD_some]
-            rw [← hrn_ok]; exact hyf.1
-        · simp only [hps, ↓reduceIte, bne_iff_ne] at hyf
-          have hnone : receiveState a pre = none := by
-            have hps_f : (peerSyn pre).isSome = false := by
-              cases h0 : peerSyn pre <;> simp [h0] at hps ⊢
-            rw [hps_f] at hisSome_pre
-            cases h0 : receiveState a pre with
-            | none => rfl
-            | some _ => rw [h0] at hisSome_pre; cases hisSome_pre
-          rw [hnone]; simp only [Option.getD_none]
-          rw [List.mem_map] at hym
-          obtain ⟨i, hi, rfl⟩ := hym
-          have hilt : i < r.seg.segLen := List.mem_range.mp hi
-          have hi0 : i ≠ 0 := by
-            intro h0; subst h0; simp at hyf
-          rw [le32_iff_sub_lt]
-          have hsz : UInt32.size = 4294967296 := rfl
-          have h1 : (1 : UInt32).toNat = 1 := rfl
-          have hseq : r.seg.header.seq.toNat < 4294967296 := r.seg.header.seq.toNat_lt
-          have hi_tn : (UInt32.ofNat i).toNat = i := UInt32.toNat_ofNat_of_lt' (by omega)
-          rw [UInt32.toNat_sub, UInt32.toNat_add, UInt32.toNat_add, hi_tn, h1]
-          omega
+      · exact receiveArrival_finInv_core a pre r (receiveState a pre) hinv_pre htk
+          (receivePositions_le_old hpre_evs hev_last)
+
+private theorem lt32_false_of_le32 {n f : UInt32} (h : le32 n f = true) : lt32 f n = false := by
+  cases hlt : lt32 f n
+  · rfl
+  · exfalso
+    have h1 := (le32_iff_sub_lt n f).mp h
+    have h2 := (lt32_iff_sub_pos_lt f n).mp hlt
+    have hf : f.toNat < 4294967296 := f.toNat_lt
+    have hn : n.toNat < 4294967296 := n.toNat_lt
+    rw [UInt32.toNat_sub] at h1 h2
+    omega
+
+/-- **An arrival that may not move RCV.NXT consumes no FIN** (RFC 9293
+section 3.10.7.2, LISTEN: "any other control or text should be queued for
+processing later"; `receiveArrival` advances RCV.NXT only once `established`,
+or in FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED, section 3.10.7.4): on a
+valid trace, when the receive state before has not consumed the peer's FIN,
+the log with the arrival is not established and the arrival does not find the
+peer's SYN processed with our FIN sent, the arrival leaves the FIN
+unconsumed. -/
+theorem receiveArrival_finDone_false {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {a : Agreed} {pre : List Event} {r : Rx}
+    (hpre_evs : ∀ pe ∈ withPrefix pre, EventOk net (cfgOf secret) a pe)
+    (hev_last : EventOk net (cfgOf secret) a (pre, .received r))
+    (hready : (established a (pre ++ [.received r]) ||
+      ((peerSyn pre).isSome && (ourFinSeq pre).isSome)) = false)
+    (hold : ∀ rs, receiveState a pre = some rs → rs.finDone = false) :
+    ∀ q, receiveArrival a pre (receiveState a pre) r = some q → q.finDone = false := by
+  have hinv := receiveState_finInv_of_valid hpre_evs
+  have hle := receivePositions_le_old hpre_evs hev_last
+  intro q
+  unfold receiveArrival
+  cases htk : r.taken
+  · simp only [htk, Bool.not_false, ↓reduceIte]
+    exact hold q
+  · simp only [htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hold_inv : RcvFinInv (some ((receiveState a pre).getD
+        { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false })) := by
+      cases hrs : receiveState a pre with
+      | none => simp [RcvFinInv]
+      | some rs => rw [hrs] at hinv; exact hinv
+    have hdone : ((receiveState a pre).getD
+        { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false }).finDone =
+        false := by
+      cases hrs : receiveState a pre with
+      | none => rfl
+      | some rs => exact hold rs hrs
+    set old := (receiveState a pre).getD
+      { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false }
+    simp only [hdone, Bool.false_eq_true, ↓reduceIte, hready]
+    intro hq
+    rw [← Option.some.inj hq]
+    have key : ∀ fin0 : Option UInt32, (∀ f, fin0 = some f → le32 old.next f = true) →
+        fin0.any (fun f => lt32 f old.next) = false := by
+      intro fin0 h0
+      cases fin0 with
+      | none => rfl
+      | some f => exact lt32_false_of_le32 (h0 f rfl)
+    apply key
+    intro f hf
+    split at hf
+    · rename_i hcond
+      have hmem : r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1) ∈ receivePositions a pre r := by
+        have hc2 := (Bool.and_eq_true _ _ |>.mp hcond).2
+        exact List.contains_iff_mem.mp hc2
+      cases hof : old.fin with
+      | none =>
+        rw [hof] at hf; obtain rfl := Option.some.inj hf
+        exact hle _ hmem
+      | some f0 =>
+        rw [hof] at hf; obtain rfl := Option.some.inj hf
+        split
+        · exact hle _ hmem
+        · exact hold_inv.2.1 hdone f0 hof
+    · exact hold_inv.2.1 hdone f hf
+
+#print axioms receiveArrival_finDone_false
 
 /-- Once the peer's FIN has been consumed (`rs.finDone = true`) on a valid trace,
 `peerFinSeq a p = some (rs.next - 1)`. -/

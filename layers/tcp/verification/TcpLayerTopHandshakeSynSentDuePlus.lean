@@ -552,10 +552,17 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           (by rw [hstSs]; exact fun h => nomatch h)
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h) }
+=======
+        syn_unseen := TcpLayerTopRowReads.synUnseen_of_same old.2.1.syn_unseen hstate hiss huna
+          hprobe_seen
+        synack_head := TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
+          hproto_eq }
+>>>>>>> rebuild/claude-tcp-16-close-go
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

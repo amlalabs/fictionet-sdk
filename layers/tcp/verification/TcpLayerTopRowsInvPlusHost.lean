@@ -2965,11 +2965,18 @@ private theorem deferred_row_arm_step_plus
                   (by rw [hproto]) (by rw [hproto])
                 synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same reads0.synrecv_max
                   hst_arm (by rw [hshape]) (by rw [hshape])
+<<<<<<< HEAD
                 awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open
                   hst_arm (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                   (fun h => by rw [hproto]; exact h)
                 awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hst_arm
                   (by rw [hshape]) (by rw [hproto]) (by rw [hshape]) (by rw [hproto]) }
+=======
+                syn_unseen := TcpLayerTopRowReads.synUnseen_of_same reads0.syn_unseen hst_arm
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                synack_head := TcpLayerTopRowReads.synackHead_of_log reads0.synack_head hst_arm rfl
+                  hproto }
+>>>>>>> rebuild/claude-tcp-16-close-go
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3784,12 +3791,19 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
             (by rw [hproto]) synRecv passive awaited stamps offered
         synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_same reads0.synrecv_max
           hpres.state (by rw [hpres.send]) (by rw [hpres.send])
+<<<<<<< HEAD
         awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same reads0.awaited_open hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc])
           (by rw [hpres.agreed]) (by rw [hpres.agreed]) (fun h => by rw [hproto]; exact h)
         awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same reads0.awaited_quiet hpres.state
           (by change row'.send_cold.crossing = row.send_cold.crossing; rw [hsc]) (by rw [hproto])
           hstep.ecn_ece (by rw [hproto]) }
+=======
+        syn_unseen := TcpLayerTopRowReads.synUnseen_of_same reads0.syn_unseen hpres.state
+          (by rw [hpres.send]) (by rw [hpres.send]) hkept.probe_seen
+        synack_head := TcpLayerTopRowReads.synackHead_of_log reads0.synack_head hpres.state hagreed
+          hproto }
+>>>>>>> rebuild/claude-tcp-16-close-go
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6650,8 +6664,17 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       fin_ack_owed := TcpLayerTopRowReads.finAckOwed_of_far hr'_ta
       awaited_fresh := TcpLayerTopRowReads.awaitedFresh_of_not_synRecv (by rw [hrts_st]; simp)
       synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv (by rw [hrts_st]; simp)
+<<<<<<< HEAD
       awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv (by rw [hrts_st]; simp)
       awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv (by rw [hrts_st]; simp) }
+=======
+      syn_unseen := TcpLayerTopRowReads.synUnseen_of_probe_false
+        (by change row'.retrans.probe_seen = false; exact hr'_pseen)
+      synack_head := TcpLayerTopRowReads.synackHead_of_head (by
+        unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+        rw [hproto]
+        exact TcpLayerTopRowSynUnacked.head_nil _) }
+>>>>>>> rebuild/claude-tcp-16-close-go
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=

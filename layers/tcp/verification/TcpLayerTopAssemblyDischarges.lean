@@ -10,7 +10,10 @@ import TcpLayerTopHandshakeSynSentPlusJoin
 import TcpLayerTopHandshakeSynRecvDuePlus
 import TcpLayerTopHandshakeSynRecvDispatch
 import TcpLayerTopHandshakeSynRecvCrossingStep
+<<<<<<< HEAD
 import TcpLayerTopHandshakeSynRecvKeepsAwaited
+=======
+>>>>>>> rebuild/claude-tcp-16-close-go
 import TcpLayerTopDataArriveQuietResidual
 import TcpLayerTopCloseArrivalInputs
 import TcpLayerTopCloseArriveTwLeaves
@@ -143,6 +146,7 @@ theorem listenerTimestamp_of_rowMatchesInc
 theorem twRowFacts_of_tcpTopInvPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 <<<<<<< HEAD
+<<<<<<< HEAD
     (now : U64) (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopRel mem laws config key s0 l0 h0 →
@@ -216,6 +220,8 @@ theorem twRowFacts_of_tcpTopInvPlus
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react
     (synAckTextArriveOk_live react procRow finZero urgText urgZero urgFin) stampsOff
 =======
+=======
+>>>>>>> rebuild/claude-tcp-16-close-go
     (hRel : TcpTopInvPlus mem laws config key s l h) (b : Bl) :
     TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
   idle_off_probes i row hasFin sel htw _ := by
@@ -234,7 +240,10 @@ theorem twRowFacts_of_tcpTopInvPlus
       ((rowsPlus.1.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     exact (rowsPlus.reads hslot last).ecn_off_quiet four
+<<<<<<< HEAD
 >>>>>>> 1955e7804d
+=======
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
 theorem closeGoStep_of_inputs_live :
@@ -961,6 +970,10 @@ theorem connected_synRecv_crossing_plus_joined
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (effNow s now) (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
+=======
+    (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
+>>>>>>> rebuild/claude-tcp-16-close-go
     (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
@@ -1056,7 +1069,11 @@ theorem connected_synRecv_crossing_plus_joined
     (fun haw inc hm hpassive =>
       (rowReads l (slotRecordId slot row) row inc four hm).awaited_syns state hpassive haw)
     hreopened
+<<<<<<< HEAD
     (fun _ => TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited)
+=======
+    (fun _ => generalKeepsAwaited)
+>>>>>>> rebuild/claude-tcp-16-close-go
     (fun _ => TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm_of crossingInputs)
     (fun inc hm =>
       ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
@@ -1176,6 +1193,10 @@ theorem arrive_phase_one_plus
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (effNow s now) (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
+=======
+    (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
+>>>>>>> rebuild/claude-tcp-16-close-go
     (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1201,7 +1222,11 @@ theorem arrive_phase_one_plus
         (fun hempty H' target htw hdue hret hut =>
           synRecvDueTwTakenEmptyQueue now H hempty H' target htw hdue hret hut)
         (fun H' hclk => synRecvDueAwaitedTaken now H H' hclk)
+<<<<<<< HEAD
         crossingInputs synRecvGoInputs)
+=======
+        generalKeepsAwaited crossingInputs synRecvGoInputs)
+>>>>>>> rebuild/claude-tcp-16-close-go
 
 end Phase1Plus
 
@@ -2761,6 +2786,10 @@ theorem tcp_meets_rfc_discharged
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
           after l' h (effNow s now) (.Upward (.Transport proto dg)))
+<<<<<<< HEAD
+=======
+    (generalKeepsAwaited : TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
+>>>>>>> rebuild/claude-tcp-16-close-go
     (crossingInputs : TcpLayerTopHandshakeSynRecvCrossingStep.SynRecvCrossingStepInputs)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
@@ -2916,7 +2945,11 @@ theorem tcp_meets_rfc_discharged
     arrive_phase_one_plus prepareTotal hprepTotalPlus rowReads htickSound synSentFirstNoFast
       synSentUnsent pathRoom react savedTwRecords synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
+<<<<<<< HEAD
       crossingInputs synRecvGoInputs
+=======
+      generalKeepsAwaited crossingInputs synRecvGoInputs
+>>>>>>> rebuild/claude-tcp-16-close-go
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
