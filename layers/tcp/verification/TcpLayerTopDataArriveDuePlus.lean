@@ -2538,10 +2538,6 @@ theorem open_data_due_tick_plus
   have steppedRec : RecordsInv laws clocked cs := recordsInv_of_rows_eq records sameRowsS
   have steppedRowsPlus : RowsInvPlus mem laws config key clocked cs (l ++ clockEvents) :=
     ⟨steppedRows, steppedRec⟩
-  have steppedPlus : TcpTopInvPlus mem laws config key clocked (l ++ clockEvents) h :=
-    ⟨steppedRel.kept, steppedRel.clock_inv, steppedRel.host_queue,
-      ⟨cs, steppedReads, steppedRowsPlus, steppedNB, steppedDue⟩,
-      steppedRel.no_wire_close, steppedRel.open_first⟩
   have deferredInputs : DeferredHostInputs mem clocked cs :=
     TcpLayerTopTimersTickResidual.deferredHostInputs_of_rowsInvPlus steppedReads steppedRowsPlus
   have steppedSlot : SlotSome mem clocked at_ row := by
@@ -2700,12 +2696,8 @@ theorem open_data_due_tick_plus
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hout : row.send.una.val < row.send.max.val
       · by_cases hr2 : RtoR2Hit row clocked.clock
-        · have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot
-          have heffC : effNow clocked clocked.clock = clocked.clock := by
-            unfold effNow; simp
-          rw [heffC] at htickSound
-          have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
-            steppedRel steppedReads steppedRowsPlus steppedSlot htickSound
+        · have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
+            (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
           have hretry := (hinputs.2.1 hft hout hr2).2
           obtain ⟨_, _, _, _, _, _, hrow1_cl, _, _, _, _, _, _, _, _⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
@@ -2719,12 +2711,8 @@ theorem open_data_due_tick_plus
         · -- `TickRtoBackoff`
           have hbr : TickRtoBackoff row clocked.clock :=
             ⟨hnotTw, hdueClock, hnoIdle, hretDue, hout, hr2⟩
-          have htickSound := tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot
-          have heffC : effNow clocked clocked.clock = clocked.clock := by
-            unfold effNow; simp
-          have hinputs := tickRecordInputs_of_sound_residual clocked.clock
-            steppedRel steppedReads steppedRowsPlus steppedSlot htickSound
-          rw [heffC] at hinputs
+          have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
+            (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
           obtain ⟨hres, hretry⟩ := hinputs.1 hbr init inc hcs_eq
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wfF⟩ := inv.slot_wf
           obtain ⟨_, hiss, _, _, _, hflight, _⟩ := wfF hft
@@ -2904,12 +2892,8 @@ theorem open_data_due_tick_plus
             -- `TickEcnRelease` `.None`
             have noRetry : ∀ inc1, (cs (slotRecordId at_ row)).getLast? = some inc1 →
                 earliestRtoPosition inc1.agreed (entries inc1.log) = none := by
-              have hti := tickRecordInputs_of_sound_residual clocked.clock
-                steppedRel steppedReads steppedRowsPlus steppedSlot
-                (tickSound (cs0 := cs) clocked.clock steppedPlus steppedReads steppedRowsPlus steppedSlot)
-              have heffC : effNow clocked clocked.clock = clocked.clock := by
-                unfold effNow; simp
-              rw [heffC] at hti
+              have hti := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
+                (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
               exact hti.2.2 hbrEcn hfh
             obtain ⟨⟨events, hatEv, hownEv, hotEv, hrelAfter, cs', reads', rows', nb', due', off,
                 pre, inc1, hcs1, hres1⟩, hgenEq, _, hstEq⟩ :=
@@ -3983,7 +3967,6 @@ theorem dataDue_plus_of_residuals
   have dueStart : row.timers.wake.val ≤ (effNow start now).val ∧ row.timers.wake.val < seq.FAR.val := due
   obtain ⟨closed, after, current, tickEvents, step, tick, frame, currentSlot, atTime, onTime, branch⟩ :=
     open_data_due_tick_plus startInvPlus now startSlot openRow dueStart
-      tickSound
   cases closed with
   | true =>
     rcases branch with ⟨_, curCl, keptRel⟩ | ⟨hf, _⟩

@@ -70,7 +70,6 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
 open TcpLayerTopTimersChosen (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopTimersTickResidual (TickRecordSoundResidual)
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusArrive
@@ -3545,8 +3544,6 @@ theorem openData_due_arrive_plus
   have hrel0 := H.toRel
   have hrows0 := rowsPlus0.1
   have hrec0 := rowsPlus0.2
-  have htickRes0 : TickRecordSoundResidual laws cs0 at_ row (effNow s now) :=
-    tickRes cs0 reads0 rowsPlus0
   -- 1. Unify `ce = true` (direct) and `ce = false` (`take_route` + `fold`) into a single start state.
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
@@ -3633,8 +3630,7 @@ theorem openData_due_arrive_plus
   obtain ⟨closed, after1, cT0, events1, cs1, hstep, htick, frame, curSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
-      hwakeStart (by rw [effEq]; exact htickRes0)
-      deferred
+      hwakeStart deferred
   let clockEvents1 : List (CallsEv Msg) := if startNow > start.clock then [.clockTick startNow.val] else []
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
   have hnow1_t : (effNow start startNow).val = t := by
@@ -3953,7 +3949,6 @@ theorem arrive_openData_plus
       H haddr hnet hbytes hdec hunicast hsy hign hfind hslot hopen rfl hdue
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotal now H))
-      (fun _ reads rowsP => tickCore reads rowsP)
       (fun _ => deferred)
       (fun defDue _ _ =>
         TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus

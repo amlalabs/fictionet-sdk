@@ -2540,9 +2540,6 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       fun _ => ⟨closedFalse, rfl, frame.clock, row1, currentSlot, state',
         now', send', hendsEq, quiet, far'⟩, fun _ => rfl⟩
 
-/-! ## Section 6: Specialized `TickRecordInputs` producers for sent `SYN-RECEIVED` rows -/
-
-
 /-! ## Section 7: `SynRecvProcArmTakenPlus`, `SynRecvDuePlusInputs`, `arrive_synRecv_due_sent_plus`, `synRecv_due_arrive_plus`, `synRecv_unsent_route_plus`, and `connected_synRecv_plus` -/
 
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `SynRecvProcArmTaken`
