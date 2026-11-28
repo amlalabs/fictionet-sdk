@@ -2299,7 +2299,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     intro _ hlt; rw [hunaEqMax'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rto_sync hm hst hnp hnest hrtt
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_retrans_timer_ge_lastSend hm hst hnp
-      hrt huna hmx
+      hrt huna hmx hnest
   · simp only [TcpLayerTopFrame.Fld.holds,
       crossingInc_agreed,
       TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
@@ -2741,8 +2741,6 @@ private theorem take_general_synSent_unsent_crossing {M Bf Rn Rw Ow : Type}
   rw [eread, ite_eq_right ne]
   exact other j ne
 
-/-- `TakenArriveObl` for a quiet unsent `SYN-SENT` row receiving a bare `<SYN>`
-with positive effective send MSS (`SYN-SENT → SYN-RECEIVED`). -/
 /-- `heard` keeps the ISS choice: it writes only the keep-alive and idle fields
 (`idle_on`, `arm_idle`). -/
 private theorem heard_isn {B E : Type}
@@ -2857,8 +2855,9 @@ private theorem crossing_recovery_unsent {B E : Type}
   have noneAfter : earliestOutstanding a (proj (entries inc.log ++ [.received x more])) = none := by
     rw [protoAfter]
     unfold earliestOutstanding
-    simp [TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil a _
-      (by rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, noSyns])]
+    have hno' : ourSyns (inc.proto ++ [.received x]) = [] := by
+      rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received inc.proto x, noSyns]
+    simp [TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil a _ hno']
   have deferred : deferredRtoOrigin a (entries inc.log ++ [.received x more]) =
       deferredRtoOrigin inc.agreed (entries inc.log) := by
     have step : deferredRtoOrigin a (entries inc.log ++ [.received x more]) =
@@ -2922,7 +2921,9 @@ private theorem crossing_recovery_unsent {B E : Type}
           rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries, deferred] at ho
           rw [retrans] at held ⊢
           rw [retransmitKept]
-          exact oldDef.idle_probe_sync four (unaIss.trans maxIss.symm) held o ho }
+          have h := oldDef.idle_probe_sync four (unaIss.trans maxIss.symm) held o ho
+          simp only [unaEq, issEq, unaIss, ne_eq, not_true_eq_false, false_and, ↓reduceIte] at h ⊢
+          exact h }
     show ∀ pre, pre <+:
         entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log →
       ∀ o, deferredRtoOrigin a pre = some o → o.syn = !(sndState a (proj pre)).synAcked
@@ -3133,7 +3134,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := fun _ _ => ?_
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
-        ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
+        ⟨opened.1, (by rw [opened.2.1]; intro h; cases h),
           loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1, earlyFar⟩
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by rw [una, maxRead, unaIss, maxIss])

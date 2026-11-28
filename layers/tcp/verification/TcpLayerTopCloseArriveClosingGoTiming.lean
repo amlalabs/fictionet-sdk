@@ -565,7 +565,8 @@ theorem lastSend_rto_le (a : Agreed) :
         rw [hno]
         simp only [Bool.false_eq_true, ↓reduceIte, le_refl]
       · have hnrx : ∀ x m, e ≠ .received x m := fun x m h => hrx ⟨x, m, h⟩
-        have hest := established_snoc_entry a pre e he hnrx
+        have hest := established_snoc_entry a pre e
+          (by cases e with | wire ev => cases ev <;> exact he | _ => trivial) hnrx
         unfold rtoStep
         dsimp only
         rw [hest]
@@ -1365,7 +1366,7 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have result := TcpLayerTopDataGeneralGoReact.karn_reaction_append_any lwB lwE
     (es := optEntry optRtt (Entry.rtt t) ++ es2)
     (split_react (optRtt := optRtt) (t := t) hes2) received
-  simp only [procInc, List.map_cons, List.map_nil, List.nil_append, List.append_assoc,
+  simp only [procInc, List.map_cons, List.map_nil, List.append_assoc,
     List.singleton_append] at result ⊢
   exact result
 
