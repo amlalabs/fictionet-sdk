@@ -3559,27 +3559,23 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
               (∃ ack, seq.lift_seq current.send.iss sg'.ack = ok ack ∧
                 current.send.iss < ack ∧ ack ≤ current.send.max) := by
             intro x hx _ _ _ cross
-            cases passive : passiveOpen inc'.proto with
-            | true =>
-              rw [TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen
-                _ _ passive] at cross
-              cases cross
-            | false =>
-              have hxseg : SegRel sg' x.seg := by
-                show SegRel sg' x.arrival.segment
-                rw [hx]; exact hsegRel'
-              obtain ⟨peer, own⟩ :=
-                (hRowsPlus_after.reads hslot_after hgl').awaited_syns hsr1 passive hawaited
-              have unaIss := congrArg UScalar.val env'.una_iss
-              have issUna := env'.send_iss_una
-              have unaNext := env'.send_una_nxt
-              have nextMax := env'.send_nxt_max
-              have span := env'.send_span
-              obtain ⟨irs, covering⟩ :=
-                TcpLayerTopHandshakeSynRecvAwaitedAgree.native_tests_of_crossingSynAck
-                  { current with now := eff' } inc'.proto sg' x hxseg cross (by omega)
-                  env'.send_max_lim (by omega) peer own
-              exact ⟨hawaited, irs, covering⟩
+            have reads := hRowsPlus_after.reads hslot_after hgl'
+            have active := (reads.awaited_open hsr1 hawaited).1.1
+            have hxseg : SegRel sg' x.seg := by
+              show SegRel sg' x.arrival.segment
+              rw [hx]; exact hsegRel'
+            obtain ⟨peer, own⟩ :=
+              reads.awaited_syns hsr1 active hawaited
+            have unaIss := congrArg UScalar.val env'.una_iss
+            have issUna := env'.send_iss_una
+            have unaNext := env'.send_una_nxt
+            have nextMax := env'.send_nxt_max
+            have span := env'.send_span
+            obtain ⟨irs, covering⟩ :=
+              TcpLayerTopHandshakeSynRecvAwaitedAgree.native_tests_of_crossingSynAck
+                { current with now := eff' } inc'.proto sg' x hxseg cross (by omega)
+                env'.send_max_lim (by omega) peer own
+            exact ⟨hawaited, irs, covering⟩
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
