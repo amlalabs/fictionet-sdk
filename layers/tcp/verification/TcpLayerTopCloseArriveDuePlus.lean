@@ -323,13 +323,15 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl rfl hle_now rfl
       (fun hss => absurd hss hco.ne_synSent)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id rfl rfl rfl
+      rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun hss => absurd hss hco.ne_synSent)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
-        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id rfl rfl rfl
+        rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
+      (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -610,9 +612,9 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
     h.backoff (row' := rowT) four' hout hnxt iss una smax flightLe recover since count
       agreed log quiet flight rfl
       (fun old => karnBefore old) (fun old => rtoEst old) (fun old => lastSend old) (fun old => karnAfter old)
-      (fun _ => (origin h.deferred_origin).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun o => (origin o).append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl
         (by simp) (fun _ h => by cases h))
-      (fun _ => (sinceFar h.una_since_far).of_same id rfl rfl rfl rfl rfl)
+      (fun u => (sinceFar u).of_same id rfl rfl rfl rfl rfl)
   exact
     { newreno_sync := hrecT.newreno_sync
       limited_sync := hrecT.limited_sync
@@ -624,7 +626,7 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row row' : conn.Conn Bf 
       rto_est_sync := hrecT.rto_est_sync
       last_send_sync := hrecT.last_send_sync
       karn_after := hrecT.karn_after
-      deferred_origin := origin h.deferred_origin
+      deferred_origin := fun f => origin (h.deferred_origin (four' f))
       una_since_far := sinceFar h.una_since_far }
 
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}

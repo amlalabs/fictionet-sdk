@@ -438,6 +438,8 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
   all_goals try rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
   all_goals apply rowRecords_of_append_finAckOwed (es := []) old
   all_goals first
+    | exact fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)
+    | exact fun u => u.of_same id rfl rfl rfl rfl rfl
     | rfl
     | exact SendColdKept.of_eq rfl
     | exact hle_now
@@ -890,7 +892,7 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       last_send_sync := fun t0 ht0 => by
         rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
       shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
-      syn_prefix := by rw [hag, hdrop]; exact old.1.deferred_origin.syn_prefix_sync }
+      syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync }
 
 /-- Derive `SavedTwRecords` directly from `HostReads` and `RowsInvPlus`:
 the first 13 clauses come straight from `SavedEst.twRecords`, and `shift_off`
@@ -1130,7 +1132,7 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       last_send_sync := fun _ t0 ht0 => by
         rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0
       karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1
-      deferred_origin :=
+      deferred_origin := fun _ =>
         { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
           flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
           non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
@@ -1383,12 +1385,12 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
       karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.1.karn_after
         (fun _ => hft) (congrArg (·.stamps) hagRow) hkarn (congrArg (·.una) hsend)
         (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h)
-      deferred_origin := TcpLayerTopRowRecovery.DeferredOriginRowInv.of_disarmed
+      deferred_origin := fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
         ((congrArg (·.first_handoff) hretrans).trans hnoHf) (by rw [hrow1, hr2])
         (by
           rw [hag, hent]
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val
-            old.1.deferred_origin.syn_prefix_sync)
+            (old.1.deferred_origin hft).syn_prefix_sync)
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2]) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece

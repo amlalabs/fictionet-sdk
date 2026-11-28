@@ -564,7 +564,12 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
               (old.deferred_origin h4t).syn_prefix_sync
               (deferredRtoOrigin_snoc_received_none inc.agreed _ x m
                 (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
-                ((old.handoff_sync h4t huna_max).2 hfh0))) }
+                ((old.handoff_sync h4t huna_max).2 hfh0)))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [stay.send_una, stay.send_max, huna_max] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [stay.retrans, oldHandoff htw] at hd; cases hd }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -1259,7 +1264,12 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
             exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
               (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
                 (old.deferred_origin h4t).syn_prefix_sync hdef1)
-              (by rw [deferredRtoOrigin_snoc_sent]; exact hdef1)) }
+              (by rw [deferredRtoOrigin_snoc_sent]; exact hdef1))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [R.send, huna_max] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [hhandoff, oldHandoff htw] at hd; cases hd }
 
 /-- `RowReads` preserved across `RestoreRow row c` and `rstInc inc x m tx more`
 (`TIME-WAIT` no-room `<RST>` reply). -/
@@ -1813,6 +1823,11 @@ theorem rowRecovery_tw_reopen
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
         · exact hdef))
+    (UnaSinceFar.of_disarmed (by
+      first
+        | (rw [facts.timers]; done)
+        | (rw [facts.timers]; rfl)
+        | simp [facts.timers, conn.Timers.NONE]))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
@@ -2274,7 +2289,12 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_append_none inc.agreed _ es
           (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
             (old.deferred_origin h4t).syn_prefix_sync hdef1o)
-          hdef1o (fun tr e he => hdef_snoco tr e (hreact e he))) }
+          hdef1o (fun tr e he => hdef_snoco tr e (hreact e he)))
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hflt | hd
+        · rw [huna_max', hsmax] at hflt
+          exact absurd hflt (Nat.lt_irrefl _)
+        · rw [hhandoff] at hd; cases hd }
 
 /-- `RowReads` across `CLOSING -> TIME-WAIT` (`TwEntered`). Note `c'.probes_unanswered = 0#u8`
 follows from `heard` clearing `probes_unanswered` when `row.idle = .On`, and from

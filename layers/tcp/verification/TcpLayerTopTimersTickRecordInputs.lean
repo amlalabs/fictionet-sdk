@@ -587,7 +587,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       | some o =>
         rw [ho] at hany
         have hos : o.syn = true := by simpa using hany
-        have hpre := hrec.deferred_origin.syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
+        have hpre := (hrec.deferred_origin four).syn_prefix_sync (entries inc.log) (List.prefix_refl _) o ho
         rw [hos] at hpre
         apply hsynIff.mp
         change (sndState inc.agreed (proj (entries inc.log))).synAcked = false
@@ -599,7 +599,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
         ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true := by
       intro hsyn pre hpre _ origin horigin
       have hpf := synAcked_prefix_false inc.agreed hpre (hsynIff.mpr hsyn)
-      rw [hrec.deferred_origin.syn_prefix_sync pre hpre origin horigin, hpf]
+      rw [(hrec.deferred_origin four).syn_prefix_sync pre hpre origin horigin, hpf]
       rfl
     exact ⟨res.resent_range branch init inc hcs,
       hcnt, hstall, hsyn1, hsyn2,

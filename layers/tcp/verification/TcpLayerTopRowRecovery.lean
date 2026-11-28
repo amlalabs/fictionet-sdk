@@ -666,7 +666,7 @@ theorem syn_prefix_sync_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat
 the row fields the record reads and appends only quiet entries keeps it. -/
 theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {es : List (Entry Msg)} (h : DeferredOriginRowInv row inc)
-    (state : row'.state = row.state) (isn : row'.isn = row.isn)
+    (state : row'.state = row.state)
     (send : row'.send = row.send)
     (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -706,9 +706,96 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
   syn_prefix_sync := sync
   idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
 
+/-- **Arming the retry timer for a first segment held below TCP**
+(`arm_deferred_first`): the log gains `.lowerDeferred t SND.UNA syn` with
+`syn` the SYN state, the row marks the hand-off `Deferred`, starts the probe
+clock at `t` in the zero-window regime and arms the timer at
+`t.saturating_add(rto)`. An origin started at the clock's last value has the
+saturated timer (`idle_probe_sync`'s second case). -/
+theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {t : U64} {rto : Nat}
+    (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked)
+    (live : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .TimeWait)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (idle : row.send.una = row.send.max)
+    (handoff : row'.retrans.first_handoff = .Deferred)
+    (probe : row'.retrans.probe_since =
+      (if row.send.una != row.send.iss then
+        if row.send.window = 0#u64 then t else row.retrans.probe_since
+      else row.retrans.probe_since))
+    (deadline : row'.timers.retransmit.val = min (t.val + rto) seq.FAR.val)
+    (flight : earliestOutstanding inc.agreed inc.proto = none)
+    (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++
+      [.lowerDeferred t.val (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss))])
+    (synIff : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
+    (zwIff : row.send.una ≠ row.send.iss →
+      (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64)) :
+    DeferredOriginRowInv row' inc' := by
+  have hflight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
+  have horigin := deferredRtoOrigin_snoc_lowerDeferred inc.agreed (entries inc.log) t.val
+    (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss)) hflight noOrigin
+  refine
+    { unheld_deferred := fun _ _ _ _ _ _ => handoff
+      flight_no_handoff := fun hfl => by
+        rw [send, idle] at hfl; exact absurd hfl (Nat.lt_irrefl _)
+      non_live_no_handoff := fun hnl => by
+        rw [state] at hnl
+        rcases hnl with h | h | h
+        · exact absurd h live.1
+        · exact absurd h live.2.1
+        · exact absurd h live.2.2
+      syn_prefix_sync := ?_
+      idle_probe_sync := ?_ }
+  · rw [agreed, log]
+    intro pre hpre o ho
+    rcases prefix_snoc_cases hpre with hp | rfl
+    · exact sync pre hp o ho
+    · rw [horigin] at ho
+      obtain rfl := Option.some.inj ho
+      rw [proj_snoc_lowerDeferred]
+      change decide (row.send.una = row.send.iss) = !(sndState inc.agreed inc.proto).synAcked
+      by_cases h : row.send.una = row.send.iss
+      · simp [h, synIff.mpr h]
+      · have hacked : (sndState inc.agreed inc.proto).synAcked = true := by
+          cases hs : (sndState inc.agreed inc.proto).synAcked
+          · exact absurd (synIff.mp hs) h
+          · rfl
+        simp [h, hacked]
+  · intro _ _ _ o ho
+    rw [agreed, log, horigin] at ho
+    obtain rfl := Option.some.inj ho
+    change (if zeroWindowRegime inc.agreed inc.proto then some t.val else none) = _ ∨ _
+    rw [send, probe]
+    by_cases hsyn : row.send.una = row.send.iss
+    · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
+        unfold zeroWindowRegime
+        rw [synIff.mpr hsyn]; rfl
+      left
+      simp [hnotZw, hsyn]
+    · by_cases hw : row.send.window = 0#u64
+      · have hzw : zeroWindowRegime inc.agreed inc.proto = true := (zwIff hsyn).mpr hw
+        have hbne : (row.send.una != row.send.iss) = true := bne_iff_ne.mpr hsyn
+        by_cases hfar : t = seq.FAR
+        · right
+          refine ⟨by simp [hzw, hfar], by simp [hbne, hw, hfar], ?_⟩
+          apply UScalar.eq_of_val_eq
+          rw [deadline, hfar]
+          omega
+        · left
+          simp [hzw, hsyn, hw, hbne, hfar]
+      · have hnotZw : zeroWindowRegime inc.agreed inc.proto = false := by
+          cases hz : zeroWindowRegime inc.agreed inc.proto
+          · rfl
+          · exact absurd ((zwIff hsyn).mp hz) hw
+        left
+        simp [hnotZw, hw]
+
 /-- The deferred first-handoff record of a row with no hand-off pending and no
 retransmission timer armed. -/
-theorem DeferredOriginRowInv.of_disarmed {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (handoff : row.retrans.first_handoff = .None)
     (disarmed : row.timers.retransmit = seq.FAR)
     (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
