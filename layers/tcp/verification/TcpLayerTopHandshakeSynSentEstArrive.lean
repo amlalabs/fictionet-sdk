@@ -445,8 +445,10 @@ def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The reactions of a bare `<SYN,ACK>` on the SYN-SENT row `c` (the slot's
 row at the call's clock) whose native run leaves `after`, as `SynAckReactOk`
 states them, given the row facts `R`, the native row `after`
-(`SynAckRowFacts`), the RTT estimator's validity, and the decision carrying
-the native RTT sample (`synAckSample`, RFC 7323 section 4.1). -/
+(`SynAckRowFacts`), the RTT estimator's validity, the decision carrying
+the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
+timestamp offset the configuration gives the connection (`RowsInv`'s
+`ts_offset_sync`), and the log's ports through the arrival. -/
 def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
@@ -488,6 +490,9 @@ def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     x.d.rttSampleTicks = synAckSample c seg tv →
     tsOkNow a' (inc.proto ++ [.received x]) = TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg →
     (∀ e ∈ entries inc.log, e.time ≤ x.t) →
+    c.send_cold.ts_offset.val =
+      tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296 →
+    ConnectionPortsOk (inc.proto ++ [.received x]) →
     ∃ rtt : Option Nat,
       ((rtt = none ∧ after.rtt = dataRtt) ∨
         ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
@@ -971,7 +976,7 @@ theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
       maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
       good arrival hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw
-      callTime.symm htsHead htv rfl htsOk entryTimes
+      callTime.symm htsHead htv rfl htsOk entryTimes offset hports
   let cg := congOf after
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
     (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
@@ -1164,7 +1169,7 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
       ⟨(facts rel' reads rows slot st sn list matched).1,
         (facts rel' reads rows slot st sn list matched).2, trivial⟩)
     (fun _ hm hst sent maxBound una fx noProc htr _ _ ackSet lifted good run _ _ _ hdata ha hact
-        hackf _ _ hackw htime htsHead _ _ _ _ =>
+        hackf _ _ hackw htime htsHead _ _ _ _ _ _ =>
       react hm hst sent maxBound una fx noProc htr ackSet lifted good run hdata ha hact hackf
         hackw htime htsHead)
 
