@@ -224,7 +224,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl st)
-      rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+      rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
@@ -232,7 +232,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl st)
-        rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
+        rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
         rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
@@ -479,6 +479,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
+      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -1347,10 +1348,14 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
         ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec,
           hsy, hign, hfind_after, hslot_after, rfl⟩
       obtain ⟨action, outcomeQuiet⟩ := quiet.2.2
+      obtain ⟨record, last, _, _⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_ss1
+      have stampsOff : current.agreed.stamps = .Off :=
+        (((afterRowsPlus.2 slot current hslot_after).last record last).2.1.syn_sent hss1).stamps_off
       have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
-        refine arrive_synSent_quiet_taken (outcome := action) hRel_after htarg_after hss1 hsent1
-          (by rw [hclkAfter]; exact hnotWake) ?_
+        refine arrive_synSent_quiet_taken_of_stamps_off (outcome := action)
+          hRel_after htarg_after hss1 hsent1 (by rw [hclkAfter]; exact hnotWake) ?_ stampsOff
         intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
         have sameDatagram : dg' = dg := by cases transport; rfl
         subst dg'

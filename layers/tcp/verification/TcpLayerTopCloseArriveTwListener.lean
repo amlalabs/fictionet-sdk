@@ -311,7 +311,13 @@ theorem finish_listener_reset_ack
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
   have run : Tcp.take_general mem starting net bytes sy ce now = ok (.Row index, final) :=
     (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answered marks).2 final
-      (by intro impossible; cases impossible) enqueue
+      (by intro impossible; cases impossible)
+      (by
+        have listenZero : TcpLayerTopCloseSpec.resetTimestampValue ready = 0#u32 := by
+          unfold TcpLayerTopCloseSpec.resetTimestampValue
+          rw [show ready.incarnation.state = .Listen from listens]
+        rw [listenZero]
+        exact enqueue)
   have arrived := publicRun _ _ run
   have finalClock : final.clock = clock :=
     (owe_with_ts_clock enqueue).trans clockAfter

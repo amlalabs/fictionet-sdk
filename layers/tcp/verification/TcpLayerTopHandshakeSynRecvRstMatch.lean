@@ -82,7 +82,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {net : Network} {t : Nat} {stamp : Option UInt32}
-    {hold : UInt32 → Bool} {more : SendMore}
+    {hold : UInt32 → Bool} {more : SendMore} {tsval : UInt32}
     (hst : row.state = .SynReceived)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : x.d.action = .replyRst)
@@ -95,8 +95,8 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     (hheld : ∀ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q →
       ∀ y ∈ q.queued, hold y = true ∨ q.fin = some y)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (TcpLayerTopHandshakeConnRstStep.rstInc inc x m (replyRstTx net x.seg t stamp hold)
-        more).log) inc.start.isReopened)
+      (entries (TcpLayerTopHandshakeConnRstStep.rstInc inc x m (replyRstTx net x.seg t stamp hold
+        (tsval := tsval)) more).log) inc.start.isReopened)
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
@@ -107,7 +107,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
         row.last_ack_sent.val ≤ row.recv.next.val ∧
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row.ecn.ece_owed = true) :
-    let tx := replyRstTx net x.seg t stamp hold
+    let tx := replyRstTx net x.seg t stamp hold (tsval := tsval)
     RowMatchesInc lwB lwE (l ++ [.connRstOwe t nm inc.pair x m tx more]) nm row
       (TcpLayerTopHandshakeConnRstStep.rstInc inc x m tx more) := by
   intro tx
@@ -116,7 +116,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     simp [TcpLayerTopHandshakeConnRstStep.rstInc, TcpLayerTopRecoverable.extendLast,
       TcpLayerTopFrame.Inc.appendOwn, List.append_assoc]
   rw [hinc] at hno' ⊢
-  have hqr : QuietRst tx := quietRst_replyRst net x.seg t stamp hold
+  have hqr : QuietRst tx := quietRst_replyRst net x.seg t stamp hold tsval
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hne_ss : row.state ≠ .SynSent := by rw [hst]; intro h; cases h
@@ -128,7 +128,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     | false => rfl
     | true => unfold phase at h; rw [he] at h; simp at h
   have hafter := TcpLayerTopHandshakeSynRecvRstTrace.connRst_after net inc.agreed inc.proto x t stamp
-    hold (owedReplies inc.agreed inc.proto) rfl hm.no_owed_rst hact hack hm.not_ended
+    hold (owedReplies inc.agreed inc.proto) rfl hm.no_owed_rst hact hack hm.not_ended tsval
   have hnar1 : awaitingRstClose (inc.proto ++ [.received x]) = false :=
     TcpLayerTopHandshakeSynRecvRstRx.awaitingRstClose_snoc_replyRst_rx _ _ hact
   -- The arrival and the reset are of the frame's event classes.
