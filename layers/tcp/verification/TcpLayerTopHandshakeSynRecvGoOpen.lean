@@ -230,13 +230,11 @@ theorem synRecv_go_ecn_native
       c'.ecn.reduced_until = c.ecn.reduced_until) ∧
     (c.ecn.timer_hold = true → c'.ecn.timer_hold = true) ∧
     (eceCut c sg → c.congestion.cwnd.val ≤ c.congestion.mss.val → c'.ecn.timer_hold = true) ∧
-    (c.now.val + c.rtt.rto.val < seq.FAR.val → c'.ecn.timer_hold = true →
-      (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
+    (c'.ecn.timer_hold = true →
+      ((c.timers.retransmit ≠ seq.FAR ∨ c.ecn.timer_hold = true) →
+        c.timers.retransmit.val ≤ c'.timers.retransmit.val) ∧
       (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤
-        c'.timers.retransmit.val ∧
-      (c'.timers.retransmit =
-          core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c') ∨
-        c'.timers.retransmit ≠ seq.FAR)) := by
+        c'.timers.retransmit.val) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -366,7 +364,7 @@ theorem synRecv_go_ecn_native
   have e_rtt : c'.rtt = c2.rtt := by rw [hc', shape6, hc5s]
   have echo' : c2.ecn.ece_owed = c.ecn.ece_owed := echo
   have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [h2agr]
-  refine ⟨?_, fun hc => ?_, fun hc => ?_, fun h => ?_, fun hc hcw => ?_, fun hclock hh => ?_⟩
+  refine ⟨?_, fun hc => ?_, fun hc => ?_, fun h => ?_, fun hc hcw => ?_, fun hh => ?_⟩
   · rw [e_ecn, tc4, echo', hon, h2agr]
   · obtain ⟨a1, a2⟩ := cut hc
     rw [e_ecn]
@@ -386,9 +384,9 @@ theorem synRecv_go_ecn_native
       exact hh
     have hrto : TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 c2 := by
       unfold TcpLayerTopCloseSpec.connRtoU64; rw [e_rtt]
-    obtain ⟨m1, m2, m3⟩ := timer h2nt hclock hh2
+    obtain ⟨m1, m2⟩ := timer h2nt hh2
     rw [e_rt, hrto]
-    exact ⟨m1, m2, m3⟩
+    exact ⟨m1, m2⟩
 
 #print axioms synRecv_go_ecn_native
 
@@ -448,8 +446,8 @@ theorem synRecv_go_ecn_sync
       UInt32.ofNat c'.send.una.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
+    (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
+    (_hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))).rto ≤
@@ -485,11 +483,13 @@ theorem synRecv_go_ecn_sync
   have hb : TcpLayerTopDataGeneralGo.ecnB c.agreed.ecn = ecnOn c := by
     unfold TcpLayerTopDataGeneralGo.ecnB ecnOn; rfl
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c')).val =
-      c.now.val + c'.rtt.rto.val := by
+      min (c.now.val + c'.rtt.rto.val) seq.FAR.val := by
     rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
-    have : min c'.rtt.rto.val seq.FAR.val = c'.rtt.rto.val := Nat.min_eq_left (by omega)
-    rw [this]; exact Nat.min_eq_left (by omega)
+    by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
+    · rw [Nat.min_eq_left fits]
+    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits))]
+      omega
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
       eceCut c sg := by
@@ -505,7 +505,7 @@ theorem synRecv_go_ecn_sync
       (hmay hc)
   refine adv_ecn_sync_row hm hft hntw (Or.inr hnoCong) hact hsynx env.snd_una huna' hxt
     (headEs_advQuiet t optRtt optUrg cv) k.agreed (Nat.le_of_lt k.una_gt) ?_ k.max
-    ?_ hoff ?_ ?_ ?_ ?_ hrto' ?_
+    ?_ hoff ?_ ?_ ?_ hrto' ?_
   · -- SND.UNA moves by the SYN alone
     have := k.una_le; have := congrArg UScalar.val k.max
     have := congrArg UScalar.val hui
@@ -523,22 +523,13 @@ theorem synRecv_go_ecn_sync
   · -- the hold kept
     exact n4
   · -- the timer under the hold moved only later
-    intro _ h hnf
-    exact (n6 hclock (n4 h)).1 hnf
-  · -- a held timer is set
     intro _ h
-    rcases (n6 hclock h).2.2 with he | hne
-    · rw [he]
-      apply TcpLayerTopDataGeneralGoAdvEcn.sat_ne_far
-      rw [TcpLayerTopDataGeneralGo.connRtoU64_val_far]
-      have := Nat.min_le_left c'.rtt.rto.val seq.FAR.val
-      omega
-    · exact hne
+    exact (n6 (n4 h)).1 (Or.inr h)
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro _ hece hon hng hcw
     have hh2 := n5 (hcut_of hece hon hng) hcw
     refine ⟨hh2, ?_⟩
-    have hr := (n6 hclock hh2).2.1
+    have hr := (n6 hh2).2
     rw [hsat] at hr
     exact_mod_cast hr
 

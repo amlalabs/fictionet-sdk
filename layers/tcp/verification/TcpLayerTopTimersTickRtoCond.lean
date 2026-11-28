@@ -271,16 +271,15 @@ theorem rto_te_cond {net : Network} {now : U64}
       refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
       exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
-    have lower : r.timers.retransmit ≠ seq.FAR →
-        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
-          (r.timers.retransmit.val : Rat) := by
-      intro _
-      exact (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
-        (fun j h1 h2 e' he => by
-          have hx := hno j h1 h2 e' he
-          cases e' <;> exact hx)).2
-    have h := lower finite
+    obtain ⟨_, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
+    have capped := (e9 hntw i x m' hget hact hece hmay hred c hc hcwnd
+      (fun j h1 h2 e' he => by
+        have hx := hno j h1 h2 e' he
+        cases e' <;> exact hx)).2
+    have deadlineFinite : r.timers.retransmit.val < seq.FAR.val :=
+      lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far _)
+        (fun equal => finite (UScalar.eq_of_val_eq equal))
+    have h := ecnDeadline_le_of_finite deadlineFinite capped
     have hr : ((r.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
       exact_mod_cast hret
     exact le_trans h hr

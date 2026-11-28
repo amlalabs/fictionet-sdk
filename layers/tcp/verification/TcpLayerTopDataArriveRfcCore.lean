@@ -1466,11 +1466,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
             exact Nat.le_trans (Nat.le_of_eq (hsum_gen _ _ (by simp [e_rx])
               (fun k hk => by rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]))) (hca2 h2)
       ecn_sync := fun _ => by
-        obtain ⟨he1, he2, he3, -, he5, he6, he7, he8, he9, he10⟩ := hm.ecn_sync hft
+        obtain ⟨he1, he2, he3, -, he5, he6, he7, he9, he10⟩ := hm.ecn_sync hft
         rw [hproto_eq, hent_eq, hecn_obs.1, hecn_obs.2.1, hecn_obs.2.2.1, hecn_obs.2.2.2,
             hcong_obs.2.2.2.2.2, hagreed, hecn_cwr, hecn_red, hecn_hold, hsend, htimers, hstate,
             peerSyn_snoc_nonProcess _ _ hne]
-        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, he8, ?_,
+        refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
           TcpLayerTopInv.reductionWindow_keep he10
             (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
             (stream_calls_snoc_rx inc.agreed (entries inc.log) x m).2.2.1

@@ -705,6 +705,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
+    (hHoldClock : EcnHoldClock c s.clock)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -1609,20 +1610,17 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   -- `unacked_rto_armed` and the retransmission half of `zwp_armed`.
   have h_unacked : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto = some t0 →
       c'.send.una.val < c'.send.max.val ∧
-      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) := by
+      (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) := by
     intro t0 ht0
     rw [hinc'] at ht0
-    obtain ⟨-, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws) (runsLaw laws)
+    obtain ⟨sameNow, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest
       hrfin hnoKept hfin hverd hbytes hlift hadv hsa hshift hes harr_x hact_x t0 ht0
-    refine ⟨hlt, Or.inr ?_⟩
-    rcases harm with h | h
-    · exact Or.inl h
-    · exact Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow' _))
+    have live : c.state ≠ .TimeWait := by rw [hest]; intro impossible; cases impossible
+    exact ⟨hlt, Or.inr (ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
+      (by rw [sameNow]; exact hnow'))⟩
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
-      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val := by
+      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
     intro hlt
     have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
     have hlt' : c'.send.iss.val < c'.send.max.val := by

@@ -892,8 +892,9 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (old : RowMatchesInc lwB lwE l nm row inc)
-    (empty : row.send.una = row.send.max) (disarmed : row.timers.retransmit = seq.FAR)
-    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64) :
+    (empty : row.send.una = row.send.max)
+    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64)
+    (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc lwB lwE l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
         una_since := now
@@ -911,17 +912,17 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
     retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
     tw_retransmit_clear := fun tw => (notTw tw).elim }
   intro tuple
-  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed, window⟩ := old.ecn_sync tuple
-  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, ?_, window⟩
-  · intro notTw held
-    exact (hold notTw held disarmed).elim
-  · intro notTw
-    dsimp only
-    intro i x m read process ece eligible window c current below noTimer
-    have exception := (delayed notTw i x m read process ece eligible window c current below noTimer).1
-    exact (hold notTw exception disarmed).elim
+  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, window⟩ := old.ecn_sync tuple
+  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, window⟩
+  intro live
+  dsimp only
+  intro i x m read process ece eligible window c current below noTimer
+  have held := (delayed live i x m read process ece eligible window c current below noTimer).1
+  refine ⟨held, ?_⟩
+  change min _ (seq.FAR.val : Rat) ≤ (deadline.val : Rat)
+  rw [kept held]
+  exact min_le_right _ _
 
-set_option maxHeartbeats 2000000 in
 /-- Lower deferral at the selected row's prepare clock. The first unsent
 segment can arm its retransmission timer without altering the protocol log. -/
 theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -991,11 +992,13 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       (old : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm row inc) :
       RowMatchesInc (bufLaw laws) (runsLaw laws) log nm marked inc := by
     have matched : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm armed inc := by
-      rcases armFields with rfl | ⟨empty, stopped, _, _, rfl, _, _⟩
+      rcases armFields with rfl | ⟨empty, stopped, deadline, wake, rfl, clock, _⟩
       · exact old
       · by_cases tw : row.state = .TimeWait
         · rw [armTw tw]; exact old
-        · exact rowMatches_first_arm old empty stopped tw _ _ _ _
+        · apply rowMatches_first_arm old empty tw _ _ deadline wake
+          intro held
+          simpa only [held, ↓reduceIte, stopped] using clock
     exact (rmi_with _ _ _ _ _ _ _ _).2 matched
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
@@ -1405,7 +1408,13 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
-            simpa only [shape, deferRow, max_eq_right minimum] using le_of_eq when.symm
+            have bound : min ((effNow s now).val + row.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
+              rw [when]
+              split
+              · rw [oldTimer]
+                exact min_le_right _ _
+              · exact le_rfl
+            simpa only [shape, deferRow, max_eq_right minimum] using bound
       persist_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

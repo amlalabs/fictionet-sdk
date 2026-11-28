@@ -287,6 +287,13 @@ def abortResetOwed (ends : conn.Ends) (seqNo : U32) (tos : U8) (hop : Option U8)
 
 /-! ## Host-level invariants (`ClockInv` and `HostQueueInv`) -/
 
+/-- A saturated ECN pacing timer on a live connection requires a clock near
+its limit. TIME-WAIT stops the retransmission timer. -/
+def EcnHoldClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  HasFourTuple row.state → row.state ≠ .TimeWait →
+    row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
+    seq.FAR.val / 2 ≤ clock.val
+
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
@@ -303,6 +310,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
                       0 < n.val → s.turn.val < n.val
   deferred_clock  : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ s.clock.val
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
+  row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
@@ -1224,6 +1232,87 @@ theorem owedWindow_self (x e : Nat) (h : e - x ≤ 1073741824) :
   rw [UInt32.sub_self, UInt32.toNat_zero]
   omega
 
+private theorem cappedDeadline_le_of_lt {required clock cap : Rat}
+    (finite : clock < cap) (bound : min required cap ≤ clock) : required ≤ clock := by
+  by_cases fits : required ≤ cap
+  · rwa [min_eq_left fits] at bound
+  · rw [min_eq_right (le_of_lt (lt_of_not_ge fits))] at bound
+    exact (not_le_of_gt finite bound).elim
+
+/-- A finite native timer covers the full interval carried by its capped deadline. -/
+theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
+    (finite : timer.val < seq.FAR.val)
+    (bound : min required (seq.FAR.val : Rat) ≤ (timer.val : Rat)) :
+    required ≤ (timer.val : Rat) :=
+  cappedDeadline_le_of_lt (by exact_mod_cast finite) bound
+
+theorem EcnHoldClock.of_closed {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (closed : row.state = .Closed) : EcnHoldClock row clock := by
+  intro four
+  rw [closed] at four
+  exact False.elim four
+
+theorem EcnHoldClock.of_time_wait {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (waiting : row.state = .TimeWait) : EcnHoldClock row clock :=
+  fun _ live => (live waiting).elim
+
+theorem EcnHoldClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : EcnHoldClock before beforeClock)
+    (state : after.state = before.state)
+    (hold : after.ecn.timer_hold = true → before.ecn.timer_hold = true)
+    (timer : after.timers.retransmit = before.timers.retransmit)
+    (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock after afterClock :=
+  fun four live held far =>
+    (prior (state ▸ four) (state ▸ live) (hold held) (timer.symm.trans far)).trans clock
+
+theorem EcnHoldClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (prior : EcnHoldClock row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : EcnHoldClock row afterClock :=
+  prior.of_frame rfl id rfl clock
+
+theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
+    (saturated : seq.FAR.val ≤ clock + max 1000 rto) : seq.FAR.val / 2 ≤ clock := by
+  have far : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  rw [far] at saturated ⊢
+  omega
+
+/-- A saturated retransmission deadline is either explained by the current
+RTO or by a pacing hold allocated near the host clock limit. -/
+def RtoProgressClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val ∨
+    (row.ecn.timer_hold = true ∧ seq.FAR.val / 2 ≤ clock.val)
+
+theorem RtoProgressClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (progress : RtoProgressClock before beforeClock)
+    (rto : before.rtt.rto.val ≤ after.rtt.rto.val)
+    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true)
+    (clock : beforeClock.val ≤ afterClock.val) : RtoProgressClock after afterClock :=
+  progress.imp
+    (fun bound => by omega)
+    (fun ⟨held, near⟩ => ⟨hold held, near.trans clock⟩)
+
+theorem RtoProgressClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (progress : RtoProgressClock row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : RtoProgressClock row afterClock :=
+  progress.of_frame le_rfl id clock
+
+theorem RtoProgressClock.unheld {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {clock : U64} (progress : RtoProgressClock row clock) (off : row.ecn.timer_hold = false) :
+    seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val :=
+  progress.resolve_right (fun held => by rw [off] at held; cases held.1)
+
+theorem RtoProgressClock.near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {clock : U64} (progress : RtoProgressClock row clock) (rtoBound : row.rtt.rto.val ≤ 60000) :
+    seq.FAR.val / 2 ≤ clock.val :=
+  progress.elim (rto_clock_near_max rtoBound) And.right
+
+theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (prior : EcnHoldClock row clock) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (held : row.ecn.timer_hold = true) (far : row.timers.retransmit = seq.FAR) :
+    RtoProgressClock row clock :=
+  Or.inr ⟨held, prior four live held far⟩
+
 /-! ## The zero-window probe clock (`rtoProbeSince`) across one log entry
 
 `RowMatchesInc.retrans_sync` reads the probe clock as the spec's `rtoProbeSince`:
@@ -1648,7 +1737,6 @@ structure RowMatchesInc {Bf Rn : Type}
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
-    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR) ∧
     (row.state ≠ .TimeWait →
       let tr := entries inc.log
       ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
@@ -1658,8 +1746,8 @@ structure RowMatchesInc {Bf Rn : Type}
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
         row.ecn.timer_hold = true ∧
-        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
-          (row.timers.retransmit.val : Rat)) ∧
+        min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
@@ -2718,17 +2806,17 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+      RtoProgressClock row s.clock)
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
       RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
         (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) ∧
+        RtoProgressClock row s.clock) ∧
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+        RtoProgressClock row s.clock)
   fin_queued_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
