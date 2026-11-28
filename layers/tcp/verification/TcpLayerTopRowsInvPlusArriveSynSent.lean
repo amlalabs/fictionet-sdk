@@ -1408,7 +1408,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
           last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
           deferred_origin := fx.recovery.deferred_origin,
           una_since_far := fx.recovery.una_since_far
-          flight_cover := fx.recovery.flight_cover },
+          flight_cover := fx.recovery.flight_cover
+          resent_sync := fx.recovery.resent_sync },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := peerSyn_none_of_synSent state matched
