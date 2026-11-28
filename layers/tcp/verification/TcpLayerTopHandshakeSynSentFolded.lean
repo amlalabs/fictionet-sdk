@@ -148,11 +148,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
-<<<<<<< HEAD
     (stampsOff : SynSentStampsOff mem laws config key) :
-=======
-    (stampsOff : row.agreed.stamps = .Off) :
->>>>>>> 09d19984df
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -441,11 +437,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-<<<<<<< HEAD
         (stampsOff baseRel reads rows slot state sent)
-=======
-        stampsOff
->>>>>>> 09d19984df
     have endMatch : ends = row.ends :=
       TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
         sourceEq.symm destEq.symm))
@@ -877,12 +869,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now)
-<<<<<<< HEAD
     (stampsOff : SynSentStampsOff mem laws config key) :
-=======
-    (stampsOff : ∀ {at_ : Usize} {row : conn.Conn Bf Rn},
-      SlotSome mem s at_ row → row.state = .SynSent → row.agreed.stamps = .Off) :
->>>>>>> 09d19984df
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -921,11 +908,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
         syns, ignore, find, selected, rfl⟩
     obtain ⟨action, outcome⟩ := quiet.2.2
-<<<<<<< HEAD
     refine arrive_synSent_quiet (outcome := action) rel target state quiet.1 quiet.2.1 ?_ stampsOff
-=======
-    refine arrive_synSent_quiet (outcome := action) rel target state quiet.1 quiet.2.1 ?_ (stampsOff selected state)
->>>>>>> 09d19984df
     intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
     have sameDatagram : dg' = dg := by cases transport; rfl
     subst dg'
