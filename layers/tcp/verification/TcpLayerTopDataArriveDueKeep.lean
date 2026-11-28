@@ -912,11 +912,8 @@ theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-/-- A take that answers `ok` ran `arrive_row_with` on the selected open row
-to an `ok` result. The proof reads both translations of `Tcp.take_general`:
-with the SYN-SENT premise of
-`no_opening_reset` that came with it), so one alternative of each `first` is
-unused on either base. -/
+/-- A successful take ran `arrive_row_with` on the selected open row
+and obtained an `ok` result. -/
 theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
