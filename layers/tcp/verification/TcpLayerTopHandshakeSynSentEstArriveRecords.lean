@@ -181,7 +181,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         reopened_settled := fun st => absurd st notSR
         fin_ack_owed := finAck
         awaited_fresh := fun st => absurd st notSR
-        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR }
+        synrecv_max := TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv notSR
+        awaited_open := TcpLayerTopRowReads.awaitedOpen_of_not_synRecv notSR
+        awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_not_synRecv notSR }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
