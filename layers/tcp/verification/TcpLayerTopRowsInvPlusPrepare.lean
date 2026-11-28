@@ -5993,6 +5993,81 @@ def SelectedTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
       | some allowed => ∃ es, allowed es ∧ TickRowRecordsAfterPlus laws config key s' cs l h
           (slotRecordId i r) s.clock es
 
+/-- A deferred expiry keeps the selected records and exposes its native close outcome. -/
+def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
+  ∀ (s after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (h : List LayerEv) (slot : Usize) (row : conn.Conn Bf Rn) (closed : Bool),
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInvPlus mem laws config key s cs l →
+    NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s slot row → guard row s.clock →
+    Tcp.tick_row_for_take mem s slot s.clock = ok (closed, after) →
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h slot row s.clock closed after ∧
+    TickRowRecordsPlus laws config key after cs l h (slotRecordId slot row) s.clock ∧
+    (TcpLayerTopTimersTickRtoShape.RtoR2Hit row s.clock →
+      TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s.clock closed) ∧
+    row.retrans.first_handoff = .Deferred
+
+theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {guard : conn.Conn Bf Rn → U64 → Prop}
+    (receipt : SelectedDeferredTickReceiptPlus laws config key guard) :
+    SelectedTickReceiptPlus laws config key guard := by
+  intro s after cs l h slot row closed rel reads rows nb due selected branch tick
+  obtain ⟨out, records, _, _⟩ := receipt s after cs l h slot row closed rel reads rows nb due
+    selected branch tick
+  exact ⟨out, records⟩
+
+/-- Restore the selected records and keep the timer's exact event suffix. -/
+theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {s after : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {slot : Usize} {row : conn.Conn Bf Rn} {clock : U64}
+    (kept : TcpLayerTopTimersTickDeferredReceipt.TickRowRecordsKeep laws config key s after cs l h slot row clock)
+    (old : RecordsInv laws s cs)
+    (restore : TcpLayerTopTimersTickDeferredReceipt.TwRestoreRecords laws after cs slot row) :
+    TickRowRecordsPlus laws config key after cs l h (slotRecordId slot row) clock := by
+  obtain ⟨events, rel, atNow, own, next, reads, rows, nb, due, other, onTime, preserve⟩ := kept
+  exact ⟨events, rel, atNow, own, next, reads, ⟨rows, preserve old restore⟩, nb, due, other, onTime⟩
+
+/-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
+theorem selectedDeferredTickReceiptsPlus_of_native
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    (origins : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem laws config key s cs l →
+      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs)
+    (restore : ∀ {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem laws config key s cs l →
+      NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      SlotSome mem s slot row →
+      TcpLayerTopTimersTickDeferredReceipt.TwRestoreRecords laws after cs slot row) :
+    SelectedDeferredTickReceiptPlus laws config key TcpLayerTopTimersTickRtoOk.TickDeferredDue ∧
+    SelectedDeferredTickReceiptPlus laws config key
+      (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
+        TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now) := by
+  constructor
+  · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
+    obtain ⟨out, kept, installed, marker⟩ :=
+      TcpLayerTopTimersTickDeferredReceipt.tick_deferred_unheld_receipt_with_r2
+        rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
+    exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2
+      (restore rel reads rows nb due selected), installed, marker⟩
+  · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
+    obtain ⟨out, kept, installed⟩ :=
+      TcpLayerTopTimersTickDeferredReceipt.tick_deferred_heldExpiry_receipt_with_r2
+        rel reads rows.1 nb due selected branch (origins rel reads rows nb due) tick
+    exact ⟨out, tickRowRecordsPlus_of_deferredKeep kept rows.2
+      (restore rel reads rows nb due selected), installed, branch.1.2⟩
+
 /-- `RowsInvPlus` upgrade of `TickDeferredReceipt`. -/
 structure TickDeferredReceiptPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
