@@ -1271,7 +1271,7 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
     (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val)
-    (timeout : row'.congestion.recovery = .Timeout)
+    (timeout : row'.state = .SynSent → row'.congestion.recovery = .Timeout)
     (karnBefore : KarnBefore row inc → KarnBefore row' inc')
     (rtoEst : RtoEst row inc → RtoEst row' inc')
     (lastSend : LastSendLe row inc → LastSendLe row' inc')
@@ -1344,8 +1344,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   · intro _ hidle
     rw [una, smax] at hidle
     exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt flight)
-  · intro _ _
-    exact timeout
+  · intro hss _
+    exact timeout hss
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
