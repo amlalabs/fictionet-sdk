@@ -148,15 +148,22 @@ pub fn peer_of(seed: u64) -> Kind {
     stacks[r.weighted(&weights)]
 }
 
-/// Whether the scenario has IPv6 fragments: lwIP 2.1.3, as built here,
-/// aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
-/// p->payload to ip6 header failed") on some, so lwIP sits those out.
+/// Whether the scenario can make IPv6 fragments: lwIP 2.1.3, as built
+/// here, aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
+/// p->payload to ip6 header failed", seed 77) and crashes in `ip6_frag`
+/// fragmenting its own TCP segment after a Packet Too Big (seed 10819),
+/// so lwIP sits those out.
 #[must_use]
 pub fn v6_fragments(scenario: &Scenario) -> bool {
-    scenario.udp.iter().any(|u| match u.udp {
+    let udp = scenario.udp.iter().any(|u| match u.udp {
         plan::Udp::Inbound { v6, fragments, .. } => v6 && fragments.is_some(),
         plan::Udp::Outbound { v6, size, .. } => v6 && size + 48 > 1500,
-    })
+    });
+    let smaller_path = scenario
+        .events
+        .iter()
+        .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, plan::Icmp::TooBig(_))));
+    udp || (smaller_path && scenario.conns.iter().any(|c| c.v6))
 }
 
 /// The in-process pairings of a scenario: every stack under test against
@@ -985,7 +992,7 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
     if summary.lwip_skipped > 0 {
         let _ = writeln!(
             t,
-            "  lwIP sat out {} seeds with IPv6 fragments (it aborts in ip6_reass, ip6_frag.c:655; seed 77)",
+            "  lwIP sat out {} seeds that can make IPv6 fragments (it aborts in ip6_reass, ip6_frag.c:655, seed 77; crashes in ip6_frag, seed 10819)",
             summary.lwip_skipped
         );
     }
