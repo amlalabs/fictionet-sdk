@@ -139,36 +139,6 @@ theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
     now effective slot d sg ring clock decode segment admitted find tick readRing full true owesReset
     (fun impossible => by cases impossible)
 
-/-- When `syn_sent_unsent` is `true` after the row tick, `Tcp.take_general`
-leaves the segment untaken and returns the ticked host state. -/
-theorem take_general_syn_sent_unsent {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
-    (ce : Bool) (now effective : U64) (slot : Usize)
-    (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (clock : Tcp.step_clock mem tcp now = ok (effective, start))
-    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
-    (segment : arrive.seg_of d (Slice.len bytes) = ok sg)
-    (admitted : syn_ignored sg.flags sy net = ok false)
-    (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port =
-      ok (some slot))
-    (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
-    (unsent : Tcp.syn_sent_unsent mem stepped slot = ok true) :
-    Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
-  unfold Tcp.take_general
-  rw [clock, bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [decode, bind_ok]
-  dsimp only
-  rw [segment, bind_ok, admitted, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  cases stamp : sg.stamps
-  case' some p => cases p
-  all_goals
-    simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
-    rw [unsent, bind_ok]
-    simp only [↓reduceIte]
-
 private theorem lastCall_append_singleton {Message α : Type}
     (init : List (Entry Message)) (e : Entry Message) (f : UserCall → Option α) :
     lastCall (init ++ [e]) f =
@@ -344,8 +314,8 @@ theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
     Or.inl ⟨Or.inr (Or.inr ⟨hphase, hactive⟩), by rw [parsed]; exact ackSpec⟩⟩)⟩
 
 /-- **Provable slice of `synSentUnsent`:** a non-`<RST>` `<ACK>` arriving for a
-quiet unsent `SYN-SENT` row (`row.send.max ≤ row.send.iss`) when `OwesPrepare`
-holds leaves the segment offered (`.Untaken`) and advances the host and row
+quiet unsent `SYN-SENT` row (`row.send.max ≤ row.send.iss`) with a full reset ring and `OwesPrepare`
+leaves the segment offered (`.Untaken`) and advances the host and row
 clocks. -/
 theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -357,6 +327,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (owe : OwesPrepare (tcpTakes mem) s now)
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -476,22 +447,18 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨_, _, unaNext, nextMax, _, _⟩ :=
+  obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
     (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
-  have unaEqIss : row.send.una = row.send.iss :=
-    (rows.syn_una_iss_sync slot row selected tuple).1 (Or.inl state)
-  have maxEqIss : row.send.max = row.send.iss := by
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
     apply UScalar.eq_of_val_eq
-    have h1 : row.send.una.val = row.send.iss.val := congrArg UScalar.val unaEqIss
-    omega
-  have unsentTrue : Tcp.syn_sent_unsent mem next slot = ok true := by
-    rw [TcpLayerTier1.syn_sent_unsent_spec mem next slot stepped update.at_row]
-    change ok (match row.state with
-      | .SynSent => decide (row.send.max = row.send.iss)
-      | _ => false) = ok true
-    simp [state, maxEqIss]
-  have taken := take_general_syn_sent_unsent mem start start next net bytes sy ce eff eff slot
-    decoded sg clockStart decode segRead segAdmitted startFind tick unsentTrue
+    rw [Slice.len_val, update.owed, update.owed_len, equiv.1, equiv.2.2.1]
+    exact full
+  have taken := take_general_syn_sent_unsent_ack_full mem start start next net bytes sy ce
+    eff eff slot decoded sg stepped _ clockStart decode segRead segAdmitted startFind tick
+    update.at_row state unaLimit unsent (by rw [flags]; exact noRst)
+    (by rw [flags]; exact ackSet) ((owedLaw laws).as_ref next.owed) fullNext
   have arrive := finish .Untaken next (takeEq.trans taken)
   have control := synSent_unsent_ack_controlOnly (proto := proto) rel selected state unsent
     addresses network datagram decode segRead find (by rw [flags]; exact noRst)
@@ -525,6 +492,7 @@ theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (owe : OwesPrepare (tcpTakes mem) s now)
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -544,7 +512,7 @@ theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
-    (synSent_unsent_quiet_ack_arriveObl_with rel owe addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet
+    (synSent_unsent_quiet_ack_arriveObl_with rel owe full addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet
       hreads hrows hnb hdue)
 
 #print axioms synSent_unsent_quiet_ack_arriveObl_with
@@ -2623,7 +2591,7 @@ theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
     stampsOff
 
 #print axioms arriveObl_of_takenArriveObl
-#print axioms take_general_syn_sent_unsent
+#print axioms take_general_syn_sent_unsent_ack_full
 #print axioms synSent_unsent_ack_controlOnly
 #print axioms synSent_unsent_quiet_ack_arriveObl
 #print axioms takenArriveObl_of_arriveObl_of_queued_reset
