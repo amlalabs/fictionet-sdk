@@ -3762,7 +3762,7 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
-  h.of_snoc (ReopenKept.of_same rfl rfl)
+  h.of_snoc (ReopenKept.of_same rfl rfl hle)
     (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
 
 /-- `RecordsInv` preserved across a `SYN-SENT` `dropSilent` arrival. -/
