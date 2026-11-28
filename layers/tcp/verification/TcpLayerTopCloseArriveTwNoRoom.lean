@@ -1792,7 +1792,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
             (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
             ((old.handoff_sync h4t huna_max).2 hfh0)
         DeferredOriginRowInv.of_timeWait
-          (by first | exact R.state.trans htw | exact R.state)
+          R.state
           (hhandoff.trans hfh0)
           (by
             rw [hag, hent12]

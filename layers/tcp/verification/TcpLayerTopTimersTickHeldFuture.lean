@@ -156,7 +156,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
         inc.agreed (entries inc.log) release rfl
         (fun _ _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h) (fun _ h => by dsimp only [release] at h; cases h),
       fun y => TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt tcpEndpointConfig.rto
-        inc.agreed (entries inc.log) release y trivial⟩
+        inc.agreed (entries inc.log) release y trivial trivial⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
     obtain ⟨_, hstall, _, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
