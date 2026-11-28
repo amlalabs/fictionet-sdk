@@ -236,8 +236,8 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => rxs (proj tr))
       (fun tr e q => rxs_snoc_quiet tr e q) _ es quiet
   have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by
-    unfold passiveOpen ourSyns
-    rw [htx]
+    unfold passiveOpen peerSyn
+    rw [hrx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [congestion]) sendCold.limited
@@ -428,7 +428,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
     RowRecords lwE { row with now := x } inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
-      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id st)
+      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
     rfl rfl rfl rfl id
 

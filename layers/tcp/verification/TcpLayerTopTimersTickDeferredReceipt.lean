@@ -3062,7 +3062,10 @@ private theorem deferred_return_tw_branch
   have hfol := TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.linked_last_follows none pre prev inc hlk
   obtain ⟨y, z, my, hlastp, hcarry⟩ : ∃ y z my, prev.log.getLast? = some (.entry (.received y my)) ∧
       inc.carried = reopenCarried prev.log z my := by
-    have h3 := hfol.2.2; rw [show inc.toConn.start = .reopened from hreop] at h3; exact h3
+    have h3 := hfol.2.2
+    rw [show inc.toConn.start = .reopened from hreop] at h3
+    obtain ⟨y, z, my, last, _, carried⟩ := h3
+    exact ⟨y, z, my, last, carried⟩
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [hm.phase_eq]; simp [rowPhase, hst]
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
     TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
@@ -4294,7 +4297,8 @@ private theorem deferred_backoff_rowRecords
             active := by rw [hwf.opened]; exact sf0.active
             recover_iss := by rw [hwf.congestion, hwf.send]; exact sf0.recover_iss
             handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
-            not_fast := by rw [hwf.congestion]; exact sf0.not_fast })
+            not_fast := by rw [hwf.congestion]; exact sf0.not_fast
+            unsent_ts_offer := by rw [hwf.send, hwf.send_cold]; exact sf0.unsent_ts_offer })
       (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr hwf.state
         probeSeen hwf.probe_answered
         (by simp [TcpLayerTopRowReads.effProbeAny, hag, hproto]))

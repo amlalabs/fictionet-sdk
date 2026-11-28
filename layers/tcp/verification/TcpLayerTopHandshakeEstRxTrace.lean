@@ -217,6 +217,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (hnab : tr.any Entry.abortCall = false)
     (hno_loss : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y)
     (hact : x.d.action = .process)
+    (hact_open : (peerSyn (proj tr)).isNone = true → x.seg.isSyn = true →
+      x.d.activeOpen = openedActively tr)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hloc : m.localAddress = net.localAddress)
     (hrr : x.arrival.returnRoute = none)
@@ -1057,10 +1059,16 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         exact this [] suf pe hpe
       exact estBurst_forall_mem (P := fun e => (e = .received x m → pe.1 = []) →
           match e with
-          | .received x1 _ => phase a (proj (tr ++ pe.1)) = .start → x1.d.action = .process →
-              listening (tr ++ pe.1) = true ∨ reopened = true ∧ (tr ++ pe.1).all Entry.setting = true
+          | .sent x1 _ => x1.seg.isInitialSyn = true → openedActively (tr ++ pe.1) = true
+          | .received x1 _ =>
+            (phase a (proj (tr ++ pe.1)) = .start → x1.d.action = .process →
+              listening (tr ++ pe.1) = true ∨ (reopened = true ∧ (tr ++ pe.1).all Entry.setting = true) ∨
+              activeOpening (tr ++ pe.1) = true) ∧
+            ((peerSyn (proj (tr ++ pe.1))).isNone = true → x1.seg.isSyn = true → x1.d.action = .process →
+              x1.d.activeOpen = openedActively (tr ++ pe.1))
           | _ => True)
-        (fun h0 hph _ => by rw [h0 rfl, List.append_nil] at hph; exact absurd hph hphase_ns)
+        (fun h0 => ⟨fun hph _ => by rw [h0 rfl, List.append_nil] at hph; exact absurd hph hphase_ns,
+          fun hps hsyn _ => by rw [h0 rfl, List.append_nil] at hps ⊢; exact hact_open hps hsyn⟩)
         (fun _ _ _ => trivial) (fun _ => trivial) (fun _ _ _ => trivial) pe.2 hmem hne_rec
     -- UserTimeoutOk
     · refine ⟨fun i ti hi hexp => ?_, fun i ti hi hexp _ => ?_⟩
@@ -1212,7 +1220,10 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           · rw [htk_tr_u]; exact hn0
     · have receivedOffer : TimestampOfferOk a (tr ++ [.received x m]) reopened :=
         timestampOfferOk_snoc (fun _ _ h => nomatch h)
-          (fun _ _ _ h => by rw [hntw] at h; cases h) hTsOffer
+          (fun _ _ _ h => by
+            rcases h with htw | ⟨hph, _, _⟩
+            · rw [hntw] at htw; cases htw
+            · exact absurd hph hphase_ns) hTsOffer
       have receivedThrottle : ChallengeThrottleOk (cfgOf secret) cfg a (tr ++ [.received x m]) :=
         hThrottle.snoc (fun _ _ found => by cases found; exact hchallenge)
       have receivedIsn := hIsn.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)

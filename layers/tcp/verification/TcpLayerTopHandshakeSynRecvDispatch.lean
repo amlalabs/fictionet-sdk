@@ -213,11 +213,12 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    -- An actively opened row not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK.
+    -- A row that sent an initial SYN and is no longer awaiting a crossing took the peer's SYN,ACK.
     (hnc : row.incarnation.send_cold.crossing ≠ .Awaited → ∀ inc : Inc Msg,
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
+      (ourSyns inc.proto).any (·.isInitialSyn) = true →
+      (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     -- A row awaiting the crossing SYN,ACK (see the module comment).
     (hagree : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
@@ -342,25 +343,21 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             ({ row with now := eff } : conn.Conn Bf Rn).send.iss < ack ∧
             ack ≤ ({ row with now := eff } : conn.Conn Bf Rn).send.max) := by
         intro x hx _ _ _ hcs
-        cases passive : passiveOpen inc.proto with
-        | true =>
-          rw [TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive] at hcs
-          cases hcs
-        | false =>
-          have hsx : SegRel sg x.seg := by
-            show SegRel sg x.arrival.segment
-            rw [hx]; exact hseg
-          obtain ⟨peerIrs, ourIss⟩ := hagree pending inc hgl hm passive
-          have hun := congrArg UScalar.val env.una_iss
-          have hiu := env.send_iss_una
-          have hun' := env.send_una_nxt
-          have hnm := env.send_nxt_max
-          have hsp := env.send_span
-          obtain ⟨peer, cover⟩ :=
-            TcpLayerTopHandshakeSynRecvAwaitedAgree.native_tests_of_crossingSynAck
-              { row with now := eff } inc.proto sg x hsx hcs (by omega) env.send_max_lim (by omega)
-              peerIrs ourIss
-          exact ⟨pending, peer, cover⟩
+        have active := ((hreads pending inc hgl hm).awaited_open hsr pending).1.1
+        have hsx : SegRel sg x.seg := by
+          show SegRel sg x.arrival.segment
+          rw [hx]; exact hseg
+        obtain ⟨peerIrs, ourIss⟩ := hagree pending inc hgl hm active
+        have hun := congrArg UScalar.val env.una_iss
+        have hiu := env.send_iss_una
+        have hun' := env.send_una_nxt
+        have hnm := env.send_nxt_max
+        have hsp := env.send_span
+        obtain ⟨peer, cover⟩ :=
+          TcpLayerTopHandshakeSynRecvAwaitedAgree.native_tests_of_crossingSynAck
+            { row with now := eff } inc.proto sg x hsx hcs (by omega) env.send_max_lim (by omega)
+            peerIrs ourIss
+        exact ⟨pending, peer, cover⟩
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent hncA hgen with
@@ -392,10 +389,10 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       have ordinary : ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival →
           crossingSynAck inc.proto y = false := by
         intro y _
-        cases passive : passiveOpen inc.proto with
-        | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ passive
-        | false =>
-          rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns, hnc pending inc hgl hm passive]
+        cases initial : (ourSyns inc.proto).any (·.isInitialSyn) with
+        | false => exact TcpLayerTopRowReads.crossingSynAck_false_of_no_initialSyn y initial
+        | true =>
+          rw [TcpProtoSpec.Progress.crossingSynAck_eq_peerSyns, hnc pending inc hgl hm initial]
           simp
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
@@ -465,10 +462,11 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    -- An actively opened row not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK.
+    -- A row that sent an initial SYN and is no longer awaiting a crossing took the peer's SYN,ACK.
     (hnc : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
+      (ourSyns inc.proto).any (·.isInitialSyn) = true →
+      (peerSyns inc.proto).any (·.isSynAck) = true)
     (hproc : SynRecvProcArm)
     (hchallenge : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →

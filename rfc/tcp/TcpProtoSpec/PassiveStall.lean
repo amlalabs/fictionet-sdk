@@ -195,20 +195,18 @@ theorem passiveRun_valid (n : Nat) : ValidTrace peerCfgOf 0 peerNet 0 peerAgreed
     (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (acked_of passiveLog_finished (by decide +kernel)) n
 
-theorem passiveRun_passive (n : Nat) : passiveOpen (pre passiveRun n) = true := by
+theorem passiveRun_passive (n : Nat) : !(ourSyns (pre passiveRun n)).any (·.isInitialSyn) = true := by
   rcases Nat.lt_or_ge n 4 with h | h
   · rw [show pre passiveRun n = pre (extend passiveLog) n from rfl,
       extend_pre_le passiveLog n (by simp [passiveLog]; omega)]
-    have : ∀ n < 4, passiveOpen (passiveLog.take n) = true := by decide +kernel
+    have : ∀ n < 4, !(ourSyns (passiveLog.take n)).any (·.isInitialSyn) = true := by decide +kernel
     exact this n h
   · obtain ⟨d, rfl⟩ : ∃ d, n = 4 + d := ⟨n - 4, by omega⟩
     rw [show pre passiveRun (4 + d) = pre (extend passiveLog) (passiveLog.length + d) from rfl, extend_pre_ge]
     induction d with
     | zero => simp only [tailOf, List.range_zero, List.map_nil, List.append_nil]; decide +kernel
     | succ d ih =>
-      rw [tailOf_snoc]
-      unfold passiveOpen at ih ⊢
-      rw [ourSyns_notSent _ _ rfl]
+      rw [tailOf_snoc, ourSyns_notSent _ _ rfl]
       exact ih (by omega)
 
 /-- After its log, a run owes nothing for ever. -/
@@ -344,7 +342,7 @@ established, and the passive side never is. -/
 theorem stall :
     (∀ n, ValidTrace exWireCfgOf 0 exNet 0 agreed (pre activeRun n)) ∧
     (∀ n, ValidTrace peerCfgOf 0 peerNet 0 peerAgreed (pre passiveRun n)) ∧
-    (∀ n, passiveOpen (pre passiveRun n) = true) ∧
+    (∀ n, !(ourSyns (pre passiveRun n)).any (·.isInitialSyn) = true) ∧
     exNet.localGroup = false ∧ peerNet.localGroup = false ∧
     Carries activeRun passiveRun ∧ Carries passiveRun activeRun ∧
     (∀ t, ∃ n, t ≤ (passiveRun n).time) ∧ RepliesSent peerAgreed passiveRun ∧

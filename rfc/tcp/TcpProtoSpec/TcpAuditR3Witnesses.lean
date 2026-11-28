@@ -3715,6 +3715,7 @@ theorem h2_lookup_dispatch_discarded_syn_neg :
 /-! ### 2H `T5` `CloseCause.toListenTimeout` (`#365`/`#370`): Passive/reopened SYN-RECEIVED R2 return -/
 
 private def t5PassiveSynRx : Rx := mkRx 10 1000 0 fSyn 0
+private def t5ActiveSynRx : Rx := { t5PassiveSynRx with d := { t5PassiveSynRx.d with activeOpen := true } }
 private def t5SynAckTx : Tx := mkTx 10 5000 1001 fSynAck
 private def t5ActiveSynTx : Tx := mkTx 5 5000 0 fSyn
 
@@ -3722,7 +3723,7 @@ private def t5SynRecPre : List Event :=
   [.received t5PassiveSynRx, .sent t5SynAckTx]
 
 private def t5ActiveSynRecPre : List Event :=
-  [.sent t5ActiveSynTx, .received t5PassiveSynRx, .sent t5SynAckTx]
+  [.sent t5ActiveSynTx, .received t5ActiveSynRx, .sent t5SynAckTx]
 
 private def t5TrPos : List (Entry Unit) :=
   [.received t5PassiveSynRx rMore,

@@ -83,7 +83,9 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
       row'.send.iss.val < row'.send.max.val → row'.retrans.first_handoff = .None)
-    (recovery : row'.congestion.recovery = row.congestion.recovery) :
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (issLeMax : row.send.iss.val ≤ row.send.max.val)
+    (maxForward : row.send.max.val ≤ row'.send.max.val) :
     row'.state = .SynSent →
       SynSentFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro st
@@ -112,7 +114,12 @@ theorem synSentFresh_after_sent {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx
     (fun o => by rw [proto]; exact ourSyn o)
     (by show row'.incarnation.agreed.ecn = row.incarnation.agreed.ecn; rw [hcore.agreed_eq])
     (by show row'.incarnation.opened = row.incarnation.opened; exact hcore.opened_eq)
-    recover handoff (fun x => by rw [recovery]; exact x) st
+    recover handoff (fun x => by rw [recovery]; exact x)
+    (fun _ before heq => by
+      have hmax := congrArg UScalar.val heq
+      have hiss : row'.send.iss.val = row.send.iss.val := congrArg UScalar.val hcore.send_iss_eq
+      have hsame : row.send.max = row.send.iss := UScalar.eq_of_val_eq (by omega)
+      exact hcore.send_cold_active_ts_offer_eq.trans (before hsame)) st
 
 /-- `synSentFresh_after_sent` with its ten row fields from the native send: the
 segment is our SYN alone (`output.Conn.sent` of a plan with a SYN, no ACK and no
@@ -131,6 +138,7 @@ theorem synSentFresh_after_sent_syn
     (planNoAck : (built.plan.flags &&& arrive.ACK) = 0#u8)
     (planNoText : built.plan.text = 0#u64)
     (noRst : tx.seg.header.flags.rst = false) (noText : tx.seg.data = [])
+    (issLeMax : row.send.iss.val ≤ row.send.max.val)
     (ourSyn : OurSynIss row inc.proto → OurSynIss row' (inc.proto ++ [.sent tx]))
     (recover : row.congestion.recover = row.send.iss → row'.congestion.recover = row'.send.iss)
     (handoff : (row.send.iss.val < row.send.max.val → row.retrans.first_handoff = .None) →
@@ -150,7 +158,10 @@ theorem synSentFresh_after_sent_syn
       planNoText (old st0).prev_loss_zero hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor bR bM eR eM now row row' built hsent
   exact synSentFresh_after_sent old hcore noRst noText ack unack edge tsBytes tsAt prevLoss ece
-    hold probeSince ourSyn recover handoff cursor.recovery st
+    hold probeSince ourSyn recover handoff cursor.recovery issLeMax (by
+      change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
+      rw [cursor.max_val]
+      exact Nat.le_max_right _ _) st
 
 end
 

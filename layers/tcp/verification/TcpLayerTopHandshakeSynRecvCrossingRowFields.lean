@@ -180,12 +180,12 @@ theorem f_no_owed_rst (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB
   exact hm.no_owed_rst
 
 theorem f_syn_recv_passive (hm : RowMatchesInc lwB lwE l nm row inc)
-    (hst : row.state = .SynReceived) :
+    (hst : row.state = .SynReceived) (hne : x.d.action ≠ .process) :
     Fld.syn_recv_passive.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _
-  rw [passiveOpen_snoc_rx]
+  rw [passiveOpen_snoc_nonProcess _ _ hne]
   exact hm.syn_recv_passive hst
 
 theorem f_syn_recv_listen_carried (hm : RowMatchesInc lwB lwE l nm row inc)
@@ -737,7 +737,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact f_no_owed_rst L hm
-  · exact f_syn_recv_passive hm F.state
+  · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_listen_carried hm F.state hpass
   · exact f_agreed_scaling_sync L hm F
   · exact f_unsent_syn_no_syns F

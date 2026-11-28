@@ -104,8 +104,11 @@ theorem phase_snoc_quiet : phase a (p ++ [.sent x]) = phase a p := by
   rw [established_snoc_quiet a p x hq, peerSyn_snoc_sent, ourFinSeq_snoc_quiet p x hq,
     ourSyns_snoc_quiet p x hq]
 
-theorem passiveOpen_snoc_quiet : passiveOpen (p ++ [.sent x]) = passiveOpen p := by
-  unfold passiveOpen; rw [ourSyns_snoc_quiet p x hq]
+omit hq in
+theorem passiveOpen_snoc_quiet (_hq : QuietRst x) :
+    passiveOpen (p ++ [.sent x]) = passiveOpen p := by
+  unfold passiveOpen
+  rw [peerSyn_snoc_sent]
 
 omit hq in
 theorem receiveState_snoc_quiet

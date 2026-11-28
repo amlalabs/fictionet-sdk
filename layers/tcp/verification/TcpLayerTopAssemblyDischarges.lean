@@ -370,8 +370,8 @@ theorem connected_synRecv_crossing_plus_joined
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute hprep sent sendMax
     (fun _ _ _ _ _ hm => hm.crossing_offers four)
-    (fun hnotAw inc hgl _ hpassive =>
-      (hRowsPlus.reads selected hgl).crossing_taken state hpassive hnotAw)
+    (fun hnotAw inc hgl _ initial =>
+      (hRowsPlus.reads selected hgl).crossing_taken state initial hnotAw)
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
     (fun haw inc hgl _ hpassive =>
       (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)
@@ -789,7 +789,15 @@ theorem timer_row_unsent_plus_of_minimal
     (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened tx more htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
-    hstepP.valid_sent hstepP.sent_obl hstepP.syn_ack_ts
+    hstepP.valid_sent hstepP.sent_obl
+    (fun hsyn hno => hstepP.syn_ack_ts hsyn (by
+      change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+      simpa using hno))
+    (by
+      have read := hR.1 nm hrm0.in_names
+      rw [hcs_nm] at read
+      exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
+        (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
     · have hown_eq : inc2.own = inc.own ++ sfx := by cases inc; rfl

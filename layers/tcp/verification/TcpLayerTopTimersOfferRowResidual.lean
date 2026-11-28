@@ -512,6 +512,7 @@ private theorem synSentFresh_of_unchanged {row row' : conn.Conn Bf Rn} {inc : In
   recover_iss := by rw [hcong, hsend]; exact h.recover_iss
   handoff_sent := by rw [hsend, hretrans]; exact h.handoff_sent
   not_fast := by rw [hcong]; exact h.not_fast
+  unsent_ts_offer := by rw [hsend, hscold]; exact h.unsent_ts_offer
 
 private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowReads row inc)

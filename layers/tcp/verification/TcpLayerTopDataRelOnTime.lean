@@ -171,7 +171,7 @@ private theorem linked_entries_time_le {Secret : Type}
           exact hc_log y (entries_mem_mono hmem_lc y hy)
         | reopened =>
           rw [hds] at hfol
-          obtain ⟨x0, y0, m0, hgl, hcar_d⟩ := hfol
+          obtain ⟨x0, y0, m0, hgl, ⟨_, hcar_d⟩⟩ := hfol
           rw [hcar_d] at hy
           rw [reopenCarried, entries_append, List.mem_append] at hy
           rcases hy with hy | hy

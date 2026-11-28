@@ -655,7 +655,7 @@ private theorem mem_inc_entries_time_le {Secret M : Type}
               · exact ha_all y (List.mem_append_right _ (List.mem_of_mem_filter hy)) tb htb
             | reopened =>
               rw [hst] at hfol
-              obtain ⟨x0, y0, m0, -, hd_eq⟩ := hfol
+              obtain ⟨x0, y0, m0, -, _, hd_eq⟩ := hfol
               intro y hy tb htb
               rw [hd_eq, reopenCarried, List.mem_append] at hy
               rcases hy with hy | hy

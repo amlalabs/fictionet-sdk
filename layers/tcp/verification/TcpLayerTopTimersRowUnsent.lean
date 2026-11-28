@@ -4,6 +4,7 @@ import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersEmitRow
 import TcpLayerTopTimersEmitSent
+import TcpLayerTopTimersRowEmit
 import TcpLayerTopHandshakeConnOps
 import TcpLayerTopTimersSendRfc
 import TcpLayerTopTimersSendEndpoint
@@ -5985,7 +5986,8 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
   sent_obl : ∀ net, TcpProtoSpec.HostForm.network inc.pair = some net →
     TcpLayerTopTimersSendEndpoint.SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (TcpProtoSpec.entries inc.log) tx more
-  timestamp_ok : tx.seg.isSynAck = true → TcpProtoSpec.passiveOpen inc.proto = true →
+  timestamp_ok : tx.seg.isSynAck = true →
+    (TcpProtoSpec.ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, TcpProtoSpec.peerInitialSyn inc.proto = some syn →
       (!tx.seg.tsValues.isEmpty) =
         (match (TcpProtoSpec.txs inc.proto).find? (fun tx0 => tx0.seg.isSynAck) with
@@ -6110,6 +6112,40 @@ private theorem unsent_on_time {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           exact hn_act ⟨i, r0, hs', hne0, rfl,
             TcpLayerTopFrameHost.match_other hslot_step i r0 inc0 hi hm0⟩
       exact ⟨hnm_l, hold, hno_l⟩
+
+private theorem unsent_sent_endpoint {Message Secret : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
+    (inc : Inc Message) (tx : Tx) (more : SendMore)
+    (endpoint : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (entryTime : ∀ entry ∈ entries inc.log, entry.time ≤ tx.t)
+    (noReset : tx.seg.header.flags.rst = false)
+    (notEnded : ended inc.proto = false) (noAbort : (entries inc.log).any Entry.abortCall = false)
+    (valid : ValidTraceUntimed cfgOf secret net 0 inc.agreed
+      (proj (entries inc.log ++ [.sent tx more])))
+    (sent : TcpLayerTopTimersSendEndpoint.SentEndpointObl net (cfgOf secret)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more)
+    (timestamp : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
+      ∀ syn, peerInitialSyn inc.proto = some syn →
+        (!tx.seg.tsValues.isEmpty) =
+          (match (txs inc.proto).find? (fun first => first.seg.isSynAck) with
+          | some first => !first.seg.tsValues.isEmpty
+          | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
+              !syn.tsValues.isEmpty))
+    (opened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true) :
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.sent tx more]) inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.sent tx more]) inc.start.isReopened := by
+  exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
+    cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+    tx more endpoint noPending entryTime (fun h => by rw [noReset] at h; cases h)
+    notEnded noAbort valid sent
+    (fun hsyn hpassive => timestamp hsyn (by
+      change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+      simpa using hpassive)) opened
 
 private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
@@ -6274,18 +6310,24 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       hv_extra.2.1 hv_extra.2.2.1 hv_extra.2.2.2.1 hv_extra.2.2.2.2.1
       hmatch0.not_ended hmatch0.not_pending_abort hv_extra.2.2.2.2.2.1 hv_extra.2.2.2.2.2.2
       (hcond.send_ok net hnet)
+  have hvalid_entries : TcpProtoSpec.ValidTraceUntimed
+      (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+      (proj (entries inc.log ++ [.sent hcond.tx hcond.more])) := by
+    rw [← hinc_entries]
+    exact hvalid2
   have hendp2 : TcpProtoSpec.EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc2.agreed (TcpProtoSpec.entries inc2.log) inc2.start.isReopened ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc2.agreed
         (TcpProtoSpec.entries inc2.log) inc2.start.isReopened := by
     rw [hinc_entries]
-    exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
-      (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
-      (TcpProtoSpec.entries inc.log) inc.start.isReopened hcond.tx hcond.more hendp0 hno0
-      ht_entries (fun h => absurd h (by rw [hcond.no_rst]; decide))
-      hmatch0.not_ended hmatch0.no_abort_call
-      (by rw [← hinc_entries]; exact hvalid2)
-      (hcond.sent_obl net hnet) hcond.timestamp_ok
+    exact unsent_sent_endpoint (tcpLocalConfigOf config.receive_bytes) key net inc hcond.tx hcond.more
+      hendp0 hno0 ht_entries hcond.no_rst hmatch0.not_ended hmatch0.no_abort_call
+      hvalid_entries (hcond.sent_obl net hnet) hcond.timestamp_ok
+      (by
+        have read := hreads'.1 nm hmatch0.in_names
+        rw [hcs_nm] at read
+        exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hmatch0 hready.live read
+          (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_entries)
   have hok2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun e he => ?_, hendp2.1⟩
     simp only [inc2, Inc.appendOwn, List.mem_append, List.mem_singleton] at he
@@ -6653,9 +6695,8 @@ private theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) [ev] := by
     intro e he t' ht'
     rw [List.mem_singleton] at he; subst he
-    simp only [tcpHostForm, TcpProtoSpec.HostCalls.form, TcpProtoSpec.HostCalls.CallsEv.time,
-      ev, Option.some.injEq] at ht'
-    rw [← ht', hcond.t_eq, hclk_eq_form]
+    change some hcond.tx.t = some t' at ht'
+    rw [← Option.some.inj ht', hcond.t_eq, hclk_eq_form]
   have hOn2 : OnTime (tcpHostForm config.receive_bytes key) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) :=

@@ -400,7 +400,7 @@ theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
-      (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id st)
+      (fun os => TcpLayerTopRowReads.ourSynIss_of_send os rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
     rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id
 
@@ -3021,7 +3021,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
               active := by rw [hopen]; exact sf0.active
               recover_iss := by rw [hcong, hsend]; exact sf0.recover_iss
               handoff_sent := by rw [hsend, hret]; exact sf0.handoff_sent
-              not_fast := by rw [hcong]; exact sf0.not_fast }
+              not_fast := by rw [hcong]; exact sf0.not_fast
+              unsent_ts_offer := by rw [hsend, hscold]; exact sf0.unsent_ts_offer }
         probe_sync := fun hf => by
           rw [hret, hpa]; exact hrd0.probe_sync (hft.mp hf)
         crossing_taken := by
@@ -4521,7 +4522,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               active := by rw [m_open]; exact sf0.active
               recover_iss := by rw [m_cong, hmarked_send]; exact sf0.recover_iss
               handoff_sent := by rw [hmarked_send]; exact sf0.handoff_sent
-              not_fast := by rw [m_cong]; exact sf0.not_fast })
+              not_fast := by rw [m_cong]; exact sf0.not_fast
+              unsent_ts_offer := by rw [hmarked_send, m_sc]; exact sf0.unsent_ts_offer })
         (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr hmarked_state rfl m_pa
           (by simp [TcpLayerTopRowReads.effProbeAny, show inc2.agreed = inc.agreed from rfl, hproto']))
         (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct hmarked_state
@@ -4597,7 +4599,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
                   (Or.inl (hmarked_state ▸ hss))
                 rw [← hUnaIss, unaMax] at flight
                 exact (Nat.lt_irrefl _ flight).elim
-              not_fast := sf1.not_fast }
+              not_fast := sf1.not_fast
+              unsent_ts_offer := sf1.unsent_ts_offer }
         probe_sync := fun hf => by
           obtain ⟨hp1, hp2⟩ := hRd_pre.probe_sync hf
           exact ⟨by rw [m_ps]; exact hp1, fun ha => by rw [m_ps]; exact hp2 ha⟩
@@ -5236,7 +5239,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 active := by rw [g_open]; exact sf0.active
                 recover_iss := by rw [g_cong, g_send]; exact sf0.recover_iss
                 handoff_sent := by rw [g_send, g_ret]; exact sf0.handoff_sent
-                not_fast := by rw [g_cong]; exact sf0.not_fast })
+                not_fast := by rw [g_cong]; exact sf0.not_fast
+                unsent_ts_offer := by rw [g_send, g_sc]; exact sf0.unsent_ts_offer })
           (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr g_st
             (congrArg (·.probe_seen) g_ret) g_pa
             (by simp [TcpLayerTopRowReads.effProbeAny, hinc'_ag, hinc'_proto]))
@@ -5857,7 +5861,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (kept .probeAnswered (by decide))
           (by rw [hafter_ag, logEq]; exact effProbeAny_cw _ _ _ _))
         (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct state hrow_cross
-          (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
+          (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.ourSyns_cw])
           (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.peerSyns_cw]; exact id))
         (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca state hrow_cross
           (by rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.passiveOpen_cw])
@@ -6876,7 +6880,11 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               handoff_sent := fun flight => by
                 rw [hSeatNowEq] at flight
                 exact (Nat.lt_irrefl _ flight).elim
-              not_fast := by rw [hSeatNowEq]; exact sf0.not_fast }
+              not_fast := by rw [hSeatNowEq]; exact sf0.not_fast
+              unsent_ts_offer := fun _ => by
+                have hsc_offer : seatedNow.send_cold.active_ts_offer = row.send_cold.active_ts_offer := by
+                  rw [hSeatNowEq]; dsimp only; split <;> rfl
+                exact hsc_offer.trans (sf0.unsent_ts_offer hMaxIss) }
         probe_sync := fun _ => by
           rw [hSeatNowEq]; exact hrd0.probe_sync four0
         crossing_taken := fun hsr hp hc => by
@@ -7144,7 +7152,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
             handoff_sent := by rw [hrest_eq]; exact sf0.handoff_sent
             not_fast := by
               rw [hrest_eq]
-              exact (show c2.recovery ≠ .Fast by rw [hrec_eq]; exact sf0.not_fast) })
+              exact (show c2.recovery ≠ .Fast by rw [hrec_eq]; exact sf0.not_fast)
+            unsent_ts_offer := by rw [hrest_eq]; exact sf0.unsent_ts_offer })
       (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq])
         (by simp [TcpLayerTopRowReads.effProbeAny, hag, hproto_eq]))
@@ -10154,7 +10163,15 @@ theorem timer_row_emit_plus
     0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened tx more
     htr0 hrm0.no_pending_obl hent_time
     (fun hr => by rw [hno_rst] at hr; cases hr) hrm0.not_ended hrm0.no_abort_call
-    hstepP.valid_sent hstepP.sent_obl hstepP.syn_ack_ts
+    hstepP.valid_sent hstepP.sent_obl
+    (fun hsyn hno => hstepP.syn_ack_ts hsyn (by
+      change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+      simpa using hno))
+    (by
+      have read := hR.1 nm hrm0.in_names
+      rw [hcs_nm] at read
+      exact TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready0.live read
+        (show (init ++ [inc])[init.length]? = some inc by simp) hstepP.valid_sent)
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨TcpLayerTopTimersRowEmit.rowNet row.ends.network, hnet0, fun ev0 hev0 => ?_, ?_⟩
     · have hown_eq : inc2.own = inc.own ++ sfx := by cases inc; rfl
@@ -10649,7 +10666,8 @@ theorem path_mtu_resized_rowRecords
         (by rw [ha_shape]) (by rw [ha_shape])
         (fun hr => by rw [ha_shape]; exact hr)
         (fun hh => by rw [ha_shape]; exact hh)
-        (fun hn => by rw [ha_shape]; exact hn))
+        (fun hn => by rw [ha_shape]; exact hn)
+        (fun _ h => by rw [ha_shape]; exact h))
       (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by
@@ -10658,11 +10676,11 @@ theorem path_mtu_resized_rowRecords
           simp))
       (fun hold_ct => TcpLayerTopRowReads.crossingTaken_of_same hold_ct
         (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hos_eq])
         (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev]; exact id))
       (fun hold_ca => TcpLayerTopRowReads.crossingAwaited_of_same hold_ca
         (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (by rw [hproto', TcpProtoSpec.Progress.peerSyns_quiet hq_ev,
               TcpProtoSpec.Progress.crossingAckSeen_quiet hq_ev]; exact id))
       (fun hold_uw => TcpLayerTopRowReads.unsentWnd_of_same hold_uw
@@ -10670,7 +10688,7 @@ theorem path_mtu_resized_rowRecords
       (fun hold_uc => TcpLayerTopRowReads.unsentCrossing_of_same hold_uc
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]))
       (fun hold_as => TcpLayerTopRowReads.awaitedSyns_of_same hold_as
-        (by rw [ha_shape]) (by rw [ha_shape]) (by unfold passiveOpen; rw [hos_eq])
+        (by rw [ha_shape]) (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (fun s => ⟨TcpLayerTopRowReads.peerSynIrs_of_same s.1 (by rw [ha_shape])
           (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]),
           TcpLayerTopRowReads.ourSynIss_of_same s.2 (by rw [ha_shape]) (by rw [ha_shape]) htxs_eq⟩))
@@ -10683,7 +10701,7 @@ theorem path_mtu_resized_rowRecords
         (by unfold TcpLayerUser.connSynTimestampOffer; rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
-        (by unfold passiveOpen; rw [hos_eq])
+        (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev])
         (fun t0 => by unfold bytesSent; rw [htxs_eq])
         (by
           rw [hag', hproto']
@@ -10698,7 +10716,7 @@ theorem path_mtu_resized_rowRecords
         (TcpLayerTopRowReads.awaitedLogOk_of_eq
           (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev]) htxs_eq))
       (fun hold => TcpLayerTopRowReads.awaitedQuiet_of_same hold (by rw [ha_shape])
-        (by rw [ha_shape]) (by unfold passiveOpen; rw [hos_eq]) (by rw [ha_shape])
+        (by rw [ha_shape]) (by rw [hproto']; unfold passiveOpen; rw [TcpProtoSpec.Progress.peerSyn_quiet hq_ev]) (by rw [ha_shape])
         (by unfold ectEver; rw [htxs_eq]))
       (fun u => TcpLayerTopRowSynUnacked.unseen_of_same u (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]))

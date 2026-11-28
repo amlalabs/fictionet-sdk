@@ -119,26 +119,15 @@ theorem ourSynIss_snoc_synAck {row row' : conn.Conn Bf Rn} {p : List Event} {t :
 
 /-- A SYN-RECEIVED step whose log gains no processed initial SYN and no SYN of ours, on a
 row that keeps its state, marker, IRS, ISS and SND.MAX (a dropped or challenged arrival, an
-ACK this end sends) keeps `awaited_syns`. -/
+ACK this end sends) keeps `awaited_syns` when it keeps the peer's OPEN marker. -/
 theorem awaitedSyns_append {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {q : List Event}
     (old : AwaitedSyns row inc) (state : row'.state = row.state)
     (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
     (irs : row'.recv.irs = row.recv.irs) (iss : row'.send.iss = row.send.iss)
     (smax : row'.send.max = row.send.max) (hproto : inc'.proto = inc.proto ++ q)
     (hrx : ∀ r ∈ rxs q, (r.seg.isInitialSyn && r.d.action == .process) = false)
-    (htx : ∀ t ∈ txs q, t.seg.isSyn = false) : AwaitedSyns row' inc' := by
-  have hsyns : ourSyns (inc.proto ++ q) = ourSyns inc.proto := by
-    unfold ourSyns
-    rw [txs_append, List.map_append, List.filter_append]
-    have hnil : (List.map (·.seg) (txs q)).filter (·.isSyn) = [] := by
-      rw [List.filter_eq_nil_iff]
-      intro s hs
-      obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hs
-      simp [htx t ht]
-    rw [hnil, List.append_nil]
-  have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by
-    unfold passiveOpen
-    rw [hproto, hsyns]
+    (htx : ∀ t ∈ txs q, t.seg.isSyn = false)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto) : AwaitedSyns row' inc' := by
   refine awaitedSyns_of_same old state marker passive (fun syns => ?_)
   rw [hproto]
   exact ⟨peerSynIrs_append syns.1 irs hrx, ourSynIss_append_noSyn syns.2 iss smax htx⟩
@@ -212,24 +201,19 @@ The row half (no send shift without scaling) is the native agreement's
 theorem awaitedOpen_of_crossing {after : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
     (hnp : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
     (hproto : inc'.proto = inc.proto ++ [.received x])
-    (hinit : x.seg.isInitialSyn = true)
+    (hactive : passiveOpen inc'.proto = false) (hinit : x.seg.isInitialSyn = true)
     (hours : ∀ s ∈ ourSyns inc.proto, s.isInitialSyn = true) (hsent : ourSyns inc.proto ≠ [])
     (hshift : after.agreed.scaling = .Off → after.agreed.send_shift.val = 0) :
     AwaitedOpen after inc' := by
   intro _ _
   refine ⟨?_, hshift⟩
-  rw [hproto]
   have hos : ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto := by
     unfold ourSyns
     rw [txs_append]
     simp [txs, Event.tx?]
-  refine ⟨?_, ?_, ?_⟩
-  · unfold passiveOpen
-    rw [hos]
-    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hsent
-    simp only [Bool.not_eq_false']
-    exact List.any_eq_true.mpr ⟨s, hs, hours s hs⟩
-  · intro r hr hp
+  refine ⟨hactive, ?_, ?_, ?_⟩
+  · rw [hproto]
+    intro r hr hp
     rw [TcpLayerTopHandshakeSynSentAgreedBase.rxs_append'] at hr
     rcases List.mem_append.mp hr with hr | hr
     · exact absurd hp (hnp r hr)
@@ -238,8 +222,11 @@ theorem awaitedOpen_of_crossing {after : conn.Conn Bf Rn} {inc inc' : Inc Msg} {
       subst hr
       exact hinit
   · intro s hs
-    rw [hos] at hs
+    rw [hproto, hos] at hs
     exact hours s (List.mem_of_mem_head? hs)
+  · rw [hproto, hos]
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hsent
+    exact List.any_eq_true.mpr ⟨s, hs, hours s hs⟩
 
 end crossing
 

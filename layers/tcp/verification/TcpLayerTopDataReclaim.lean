@@ -960,7 +960,12 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> trivial
   -- 42. SynRequiresOpenOk
   · unfold SynRequiresOpenOk; rw [forall_snoc]; refine ⟨hSynReq, ?_⟩
-    rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> trivial
+    rcases he with rfl | rfl | ⟨_, rfl, _⟩
+    · trivial
+    · have flags := (abortRstTx_seg net p.localSocket.port p.remoteSocket.port
+          (sndState a (proj tr)).nxt t).1
+      simp [Segment.isInitialSyn, Segment.isSyn, flags]
+    · trivial
   -- 43. UserTimeoutOk
   · refine ⟨?_, ?_⟩
     · intro i t0 hi hexp

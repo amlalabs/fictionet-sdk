@@ -5240,13 +5240,14 @@ theorem emit_obs_kept_all {M Bf Rn Rw Ow : Type}
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
     (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more)
-    (hsyn_ack_ts : tx.seg.isSynAck = true → passiveOpen inc.proto = true →
+    (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!tx.seg.tsValues.isEmpty) =
           (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
            | some first => !first.seg.tsValues.isEmpty
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
-               !syn.tsValues.isEmpty)) :
+               !syn.tsValues.isEmpty))
+    (opened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair tx.t tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -5301,7 +5302,10 @@ theorem emit_obs_kept_all {M Bf Rn Rw Ow : Type}
     exact (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       tx more htr0 hno0 ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
-      hne hrm0.no_abort_call hvu'' hobl hsyn_ack_ts).2
+      hne hrm0.no_abort_call hvu'' hobl
+      (fun hsyn hpassive => hsyn_ack_ts hsyn (by
+        change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
+        simpa using hpassive)) opened).2
   case calls =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hlog, TcpLayerTopHandshakeSynRecvRstObsEnd.entries_snoc_sent]
     have hlc : ∀ {α : Type} (f : UserCall → Option α),
@@ -6122,13 +6126,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
     (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more)
-    (hsyn_ack_ts : tx.seg.isSynAck = true → passiveOpen inc.proto = true →
+    (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!tx.seg.tsValues.isEmpty) =
           (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
            | some first => !first.seg.tsValues.isEmpty
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
                !syn.tsValues.isEmpty))
+    (opened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true)
     (hwire_ts : tx.seg.isSynAck = true →
       (!tx.seg.tsValues.isEmpty) = (match row.incarnation.agreed.stamps with
         | .On => true | .Off => false))
@@ -6150,7 +6155,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   have hlog' : inc2.log = inc.log ++ [.entry (.sent tx more)] := appendOwn_log inc sfx
   have hobs := emit_obs_kept_all (mem := mem) (laws := laws) (config := config) (key := key)
     (l := l) (at_ := at_) (row := row) (inc := inc) (planSeq := s'.built.plan.seq) (tx := tx) (more := more)
-    hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts
+    hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts opened
   have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
   have hwf0 := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
@@ -6244,9 +6249,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   case crossing_offers => exact htr_res.crossing_offers
   case syn_recv_crossing_offer =>
     change row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
-      passiveOpen inc2.proto = false →
+      (ourSyns inc2.proto).any (·.isInitialSyn) = true →
       (ourSyns inc2.proto).any (fun s => !s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row'
-    intro hsr' hcr' hpass'
+    intro hsr' hcr' initial'
     have hsr := (hsr_imp hsr').1
     have hcr : row.send_cold.crossing ≠ .Settled := fun h =>
       hcr' (hcore.send_cold_crossing_eq.trans h)
@@ -6257,9 +6262,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     rw [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
     cases hsyn : tx.seg.isSyn with
     | false =>
-      have hp : passiveOpen inc.proto = false := by
-        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn] using hpass'
-      simpa [hsyn, hoff] using hrm0.syn_recv_crossing_offer hsr hcr hp
+      have initial : (ourSyns inc.proto).any (·.isInitialSyn) = true := by
+        simpa [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn] using initial'
+      simpa [hsyn, hoff] using hrm0.syn_recv_crossing_offer hsr hcr initial
     | true =>
       have hbit : s'.built.plan.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
       have hack : tx.seg.header.flags.ack = true :=
@@ -6267,9 +6272,9 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
       have hflag : tx.seg.header.flags.syn = true := hsyn
       have hsa : tx.seg.isSynAck = true := by simp [Segment.isSynAck, hflag, hack]
       have hni : tx.seg.isInitialSyn = false := by simp [Segment.isInitialSyn, hack]
-      have hp : passiveOpen inc.proto = false := by
-        simpa [hproto', passiveOpen, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn, hni] using hpass'
-      have hold := hrm0.syn_recv_crossing_offer hsr hcr hp
+      have initial : (ourSyns inc.proto).any (·.isInitialSyn) = true := by
+        simpa [hproto', TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, hsyn, hni] using initial'
+      have hold := hrm0.syn_recv_crossing_offer hsr hcr initial
       have hwire : (!tx.seg.tsValues.isEmpty) = false ∨ TcpLayerUser.connSynTimestampOffer row = true := by
         cases hpin : TcpLayerUser.connSynTimestampOffer row
         · left
@@ -6279,7 +6284,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
           have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hphase
           have hne : ourSyns inc.proto ≠ [] := by
             intro hn
-            simp [passiveOpen, hn] at hp
+            simp [hn] at initial
           have hseen : handshakeSeen inc.proto = true := by
             simp [handshakeSeen, hpeer, hne]
           have hlog_ne : inc.proto ≠ [] := by
@@ -6371,16 +6376,7 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
     rw [hproto', hcore.opened_eq, hre]
     have hpo : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
       unfold passiveOpen
-      rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
-      cases hsyn : tx.seg.isSyn
-      · simp [hsyn]
-      · have his : tx.seg.isInitialSyn = false := by
-          unfold Segment.isInitialSyn
-          have hb1 : s'.built.plan.flags.val.testBit 1 = true := by
-            unfold Segment.isSyn at hsyn; rw [hsyn_bit] at hsyn; exact hsyn
-          have hack_t : tx.seg.header.flags.ack = true := hack_iff.mpr (hff.syn_recv_syn_has_ack hsr hb1)
-          simp [hack_t]
-        simp [hsyn, his]
+      rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
     rw [hpo]; exact hrm0.syn_recv_passive hsr
   case syn_recv_reopened =>
     intro hsr' hreo
@@ -7068,17 +7064,17 @@ theorem syn_ack_ts_after_emit {B E : Type}
     (hprev_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
       (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk)
     (hfirst_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
-      seg.isSynAck = true → passiveOpen inc.proto = true →
+      seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)) :
-    seg.isSynAck = true → passiveOpen inc.proto = true →
+    seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
           (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
            | some first => !first.seg.tsValues.isEmpty
            | none => passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened &&
                !syn.tsValues.isEmpty) := by
-  intro hsa hpo syn hsyn_peer
+  intro hsa noInitial syn hsyn_peer
   have hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st := ⟨_, lwB.as_ref row.send_buffer.storage⟩
   have hts_row := write_syn_ack_ts_iff bR bM eR eM row b len out out' seg ready hspan hbuf
     hwr hencs hsyn_bit hack_iff hsa
@@ -7088,7 +7084,6 @@ theorem syn_ack_ts_after_emit {B E : Type}
       intro _
       have := hrm0.syn_sent_syns hss
       -- In `SynSent`, `plan` calls `plan_syn arrive.SYN` (which has ACK = false) or `plan_ack` (which has SYN = false)!
-      -- Wait: `hsa` says `seg.isSynAck = true`, and `hpo` says `passiveOpen inc.proto = true`, while `SynSent` has `peerSyn = none`!
       have hps_none : peerSyn inc.proto = none := by
         have hp := hrm0.phase_eq; unfold rowPhase at hp; rw [hss] at hp
         unfold phase at hp
@@ -7115,7 +7110,7 @@ theorem syn_ack_ts_after_emit {B E : Type}
   rw [hts_row, ← hag_ts]
   cases hfind : (txs inc.proto).find? (fun u => u.seg.isSynAck) with
   | some first => exact (hprev_ts first hfind).symm
-  | none => exact hfirst_ts hfind hsa hpo syn hsyn_peer
+  | none => exact hfirst_ts hfind hsa noInitial syn hsyn_peer
 
 /-- **`RowEmitStepResidual.reopens_ok` discharge**: preserves `IncReopens` across
 `[.entry (.sent tx more)]` unconditionally whenever `inc.start ≠ .reopened ∧ inc.start.isResumed = false`
@@ -7737,7 +7732,7 @@ structure RowEmitMinimalStep {M Bf Rn Rw Ow : Type}
   hprev_syn_ack_ts : ∀ first, (txs inc.proto).find? (fun u => u.seg.isSynAck) = some first →
     (!first.seg.tsValues.isEmpty) = inc.agreed.tsOk
   hfirst_syn_ack_ts : (txs inc.proto).find? (fun u => u.seg.isSynAck) = none →
-    seg.isSynAck = true → passiveOpen inc.proto = true →
+    seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
     ∀ syn, peerInitialSyn inc.proto = some syn →
       inc.agreed.tsOk = (passiveSynOffer inc.agreed (entries inc.log) inc.start.isReopened && !syn.tsValues.isEmpty)
   hreop_first_syn : inc.start = .reopened → seg.isSyn = true →
@@ -8058,7 +8053,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
     sent_obl_of_minimal hft hrm0 hfinOk ready.plan_facts.seq_le_max hbuf_lt hnet_eq rfl hno_rst
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hmin.hfin_cursor hmin.hka hmin.hwu hmin.hurg_active hmin.hstream_obl
-  have hsyn_ack_ts : seg.isSynAck = true → passiveOpen inc.proto = true →
+  have hsyn_ack_ts : seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
           (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
@@ -8085,6 +8080,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       hff hrm0 rfl rfl hno_rst hseq hdlen hsyn hfin hmin.ack_iff hack hmin.win_le
       hmin.seq_ge hend_span hmin.sr_fin_buf hmin.fin_resent_at hmin.early_fin_bound
       htr0 hht_le hvu' hsent_obl hsyn_ack_ts
+      (TcpLayerTopTimersRowEmit.openedActively_of_initial_send hrm0 ready.live hrec
+        (show (init ++ [inc])[init.length]? = some inc by simp) hvalid_sent)
       (write_syn_ack_ts_iff _ _ _ _ row s'.built hd.len out out' seg ready hspan hbuf hwr hencs hsyn
         hmin.ack_iff) hmin.touched_res
   exact
