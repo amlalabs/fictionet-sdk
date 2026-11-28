@@ -102,7 +102,10 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
         have idle : tw.send.max.val ≤ tw.send.una.val := Nat.le_of_eq (congrArg UScalar.val hunaMax.symm)
         ⟨(old.1.resent_sync four).2.1, (old.1.resent_sync four).2.2.1,
           by rw [hag, hdrop]; exact old.1.resent_sync.bit_off four idle,
-          old.1.resent_sync.not_timeout four idle⟩ }
+          old.1.resent_sync.not_timeout four idle⟩
+      sack_nil := by
+        rw [hag, hdrop]
+        exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax]) }
 
 /-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
 TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/

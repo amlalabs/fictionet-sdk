@@ -8196,6 +8196,7 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
     (hold : RecordsInv laws s' cs)
     (hcore : SentCorePreserved row row')
     (hpost : SentPost (bufLaw laws) row row' b now end1)
+    (hmax : row.send.max.val ≤ row'.send.max.val)
     (hrec_new : RowRecovery row inc →
       TcpLayerTopRowRecovery.KarnAfter row' (Inc.appendOwn inc [.entry (.sent tx more)]) →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
@@ -8213,7 +8214,7 @@ theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
     RecordsInv laws s'' cs' :=
-  recordsInv_after_emit H hold hcore hpost.path_mss_eq
+  recordsInv_after_emit H hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hstate seq hkarn hmarkEnd hnewMark hfresh hnewOnly hrd_new
     (reopenKept_after_emit hcore hpost)

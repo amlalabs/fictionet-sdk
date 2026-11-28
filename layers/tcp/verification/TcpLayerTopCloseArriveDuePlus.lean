@@ -571,6 +571,9 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       (congrArg (·.stamps) hag) (fun _ => by rw [hproto])
   have hSack1 : RowSackCong lwE row1 afterInc :=
     RowSackCong.of_empty (by rw [hsacked]; exact sacked_len_zero_of_una_eq_max hsackInv huna)
+      (fun _ => by
+        rw [hagreed, hentries]
+        exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across a legacy ECN timer-hold release on any `IsCloseOrOpenState` row.** -/
@@ -904,6 +907,9 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
+      (fun _ => by
+        rw [hagreed, hentries]
+        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/

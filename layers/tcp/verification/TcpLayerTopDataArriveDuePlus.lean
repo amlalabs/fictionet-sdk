@@ -97,14 +97,15 @@ private theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
     (huna : row.send.una = row.send.max)
-    (hlen : row'.sacked.len = row.sacked.len) :
+    (hlen : row'.sacked.len = row.sacked.len)
+    (hist : HasFourTuple row'.state → sackedBlocksSinceRto inc'.agreed (entries inc'.log) = []) :
     RowSackCong lwE row' inc' := by
   have hlen0 : row.sacked.len.val = 0 := by
     have hruns : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.una.val := by
       change TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val at hsack
       rwa [← huna] at hsack
     exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
-  exact RowSackCong.of_empty (by rw [hlen, hlen0])
+  exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist
 
 /-- Appending non-`.sent` protocol events preserves `effProbeAny`. -/
 private theorem effProbeAny_append_no_sent (a : Agreed) (p es : List Event)
@@ -377,7 +378,8 @@ private theorem rowRecords_open_calm_tick
             (congrArg (·.timer_hold) ecnEq) hunaEq hmaxEq rtEq (congrArg (·.rto) rttEq) hnow1 }
     · exact old.2.2.1.of_same (RowPathCong.same_state stEq) enEq pmEq cmEq
         (congrArg (·.stamps) agEq) (fun _ => rfl)
-    · exact ⟨fun four => by rw [skEq]; exact old.2.2.2.sack_board (stEq ▸ four)⟩
+    · exact old.2.2.2.of_same_hist (fun four => stEq ▸ four) (by rw [skEq]) (fun _ => rfl)
+        hunaEq (Nat.le_of_eq (by rw [hmaxEq])) (by rw [skEq])
   subst hrow1
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -683,6 +685,9 @@ private theorem rowRecords_open_rto_backoff
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
+      (fun _ => by
+        rw [hagreed, hentries]
+        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- `RowRecords` across `TickEcnRelease` (with `first_handoff = .None`) on an open data row. -/
@@ -878,6 +883,9 @@ private theorem rowRecords_open_ecn_release
     have hsack1 : RowSackCong (runsLaw laws) row1 inc' :=
       rowSackCong_of_una_eq_max hinv.slot_wf.2.2.2.2.2.2.1 huna
         (by rw [hrow1, hr2eq, skEq])
+        (fun _ => by
+          rw [hagreed, hentries]
+          exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
     exact ⟨hrec1, hreads1, hpath1, hsack1⟩
   rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
   · exact mk_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1516,6 +1524,9 @@ private theorem rowRecords_open_deferred_backoff
           exact ⟨(by intro h; cases h), (by intro h; cases h)⟩)
   have hSack1 : RowSackCong (runsLaw laws) row1 inc' :=
     rowSackCong_of_una_eq_max hS.slot_wf.2.2.2.2.2.2.1 huna (by rw [hwf.sacked])
+      (fun _ => by
+        rw [hagreed, hentries, hwb]
+        exact TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff _ _ _ _ _ _ _)
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- Unified waiting deferred RTO backoff (`unheld` or `heldExpiry` with `¬ RtoR2Hit`)

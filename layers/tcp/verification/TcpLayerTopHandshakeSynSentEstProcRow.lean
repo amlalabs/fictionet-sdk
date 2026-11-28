@@ -330,8 +330,8 @@ theorem apart_pos : ∀ (b : TcpProtoSpec.SackRecovery.Board), TcpProtoSpec.Sack
 
 /-- RFC 2018 section 5.1: SACK blocks are read from processed ACKs only, so a
 log with no processed segment holds none. -/
-theorem sackedBlocks_nil_of_noProc {E : List (Entry Msg)} (h : NoProc (proj E)) :
-    sackedBlocksSinceRto E = [] := by
+theorem sackedBlocks_nil_of_noProc {a : Agreed} {E : List (Entry Msg)} (h : NoProc (proj E)) :
+    sackedBlocksSinceRto a E = [] := by
   induction E using List.reverseRecOn with
   | nil => rfl
   | append_singleton pre e ih =>
@@ -339,14 +339,13 @@ theorem sackedBlocks_nil_of_noProc {E : List (Entry Msg)} (h : NoProc (proj E)) 
       unfold proj; rw [List.filterMap_append]
     rw [hsplit] at h
     have hpre := ih (TcpLayerTopHandshakeSynSentAgreedBase.noProc_append_left h)
-    unfold sackedBlocksSinceRto at hpre ⊢
-    rw [List.foldl_append, hpre]
+    rw [sackedBlocksSinceRto_snoc, hpre]
     cases e with
     | received r mm =>
       have hr : r.d.action ≠ .process := h r (by
         simp [rxs, proj, Entry.event?, Event.rx?, List.filterMap_append])
-      simp [hr]
-    | _ => simp
+      simp [sackHistStep, hr]
+    | _ => rfl
 
 theorem ite_ecn_scaling (p : Prop) [Decidable p] (a : conn.Agreed) :
     (if p then { a with ecn := conn.Ecn.On } else a).scaling = a.scaling := by

@@ -92,6 +92,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     (sv.send.max = sv.send.iss → sv.send_cold.timer_resent_end.val = 0) ∧
     (timerResentPosition prev.agreed (entries prev.log.dropLast) 0).1 = false ∧
     sv.congestion.recovery ≠ .Timeout
+  /-- The SACK history of the TIME-WAIT log is empty (SND.UNA = SND.MAX there). -/
+  sack_nil : sackedBlocksSinceRto prev.agreed (entries prev.log.dropLast) = []
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

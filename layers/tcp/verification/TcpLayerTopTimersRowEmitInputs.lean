@@ -1342,22 +1342,31 @@ theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
       subst he
       refine ⟨?_, ?_⟩ <;> intro h <;> cases h)
 
-/-- **100% unconditional preservation of `RowSackCong` across `Layer.emit`!** -/
+/-- Preservation of `RowSackCong` across `Layer.emit`: the board, SND.UNA and the
+dropped marker are kept (`SentCorePreserved`), and SND.MAX does not go down
+(`hmax`, `SentCursor.max_val`). -/
 theorem rowSackCong_after_emit {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hs : RowSackCong lwE row inc)
-    (hcore : SentCorePreserved row row') :
+    (hcore : SentCorePreserved row row')
+    (hmax : row.send.max.val ≤ row'.send.max.val) :
     RowSackCong lwE row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   hs.of_append (fun four => hcore.hasFourTuple_iff.mp four)
     (by rw [hcore.sacked_eq])
+    rfl
     (by rw [appendOwn_entries])
     (fun e he t0 => by
       simp only [entries, List.mem_singleton] at he
       subst he
       intro hc; cases hc)
+    (fun e he x m => by
+      simp only [entries, List.mem_singleton] at he
+      subst he
+      intro hc; cases hc)
+    hcore.send_una_eq hmax (by rw [hcore.sacked_eq])
 
 /-- Unconditional preservation of `RowReads.challenge_sync` across `Layer.emit` when
 `row'.state = row.state` (`SentCorePreserved.now_eq`, `SentCorePreserved.challenge_eq`). -/
@@ -1636,6 +1645,7 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
       (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hold : RecordsInv laws s' cs)
     (hcore : SentCorePreserved row row')
+    (hmax : row.send.max.val ≤ row'.send.max.val)
     (hpm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : row'.congestion.mss = row.congestion.mss)
     (hrec_new : RowRecovery row inc →
@@ -1666,7 +1676,7 @@ theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
   exact recordsInv_after H hold
     ⟨hrec_new hrec0 hka, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
-      rowSackCong_after_emit hs0 hcore⟩
+      rowSackCong_after_emit hs0 hcore hmax⟩
     hkept
 
 end ResidualAndAssembly

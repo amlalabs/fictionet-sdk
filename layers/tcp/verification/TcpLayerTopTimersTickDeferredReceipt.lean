@@ -4378,10 +4378,20 @@ private theorem deferred_backoff_rowRecords
           rw [g_pmss]; rw [hwf.state] at hntw'
           exact hpath0.path_floor hft hntw' }
   · -- `RowSackCong (runsLaw laws) row1 inc'`
-    refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_ }
-    rw [hwf.sacked] at hrn
-    obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
-    exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+    refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
+             sack_right := fun _ blk hb => ?_
+             sack_above := fun _ rn hrn _ p hp1 hp2 => ?_
+             sack_hist := fun _ blk hb => ?_ }
+    · rw [hwf.sacked] at hrn
+      obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
+      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+    · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
+      cases hb
+    · rw [hwf.sacked] at hrn
+      obtain ⟨hlo, hhi⟩ := hsack.within rn hrn
+      exact absurd (lt_of_le_of_lt (le_trans hlo hp1) (lt_of_lt_of_le hp2 hhi)) hnot_lt
+    · rw [hag, hent0, TcpLayerTopTimersTickRtoRmiLog.sackedBlocks_rtoBackoff] at hb
+      cases hb
 
 private theorem deferred_backoff_branch
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
