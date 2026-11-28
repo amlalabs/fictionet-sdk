@@ -4963,6 +4963,33 @@ private theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     · exact Or.inr (Or.inr hfull)
   · intro hlt; obtain ⟨h1, h2, h3⟩ := r_lt hlt; rw [hc2r]; exact ⟨h1, h2, h3⟩
 
+/-- The reaction list a leaf pins on an advancing ACK: none outside a SACK entry, the
+entry's loss reaction (`entryReaction`) in one. Every entry is a reaction at the arrival's time
+and none is an RTT sample. -/
+theorem pinned_reactions {c c2 c' : conn.Conn Bf Rn} {ack : U64} {t : Nat} {red : Bool}
+    {rs : List (Entry Msg)}
+    (hpin : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack → rs = [])
+    (hpinE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack →
+      rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t red) :
+    ∀ e ∈ rs, (Reaction e ∧ e.time = t) ∧ e.isRtt = false := by
+  by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
+  · rw [hpinE hent]
+    intro e he
+    simp only [TcpLayerTopDataGeneralGoAdvCongCc.entryReaction, List.mem_cons] at he
+    rcases he with rfl | rfl | he
+    · exact ⟨⟨Or.inr (Or.inr (Or.inr ⟨_, _, rfl⟩)), rfl⟩, rfl⟩
+    · exact ⟨⟨Or.inr (Or.inl ⟨_, _, rfl⟩), rfl⟩, rfl⟩
+    · cases red
+      · simp [TcpLayerTopDataProcBurst.optCwnd] at he
+      · simp only [TcpLayerTopDataProcBurst.optCwnd, ↓reduceIte, List.mem_singleton] at he
+        subst he
+        exact ⟨⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), rfl⟩, rfl⟩
+  · rw [hpin hent]
+    intro e he
+    cases he
+
+#print axioms pinned_reactions
+
 /-- **Discharged `Established → CloseWait` advancing-ACK bare in-order `<FIN>` `ProcRowOk`**:
 discharges ALL 34 outer `ProcRowOk` fields + **55/59 `RowMatchesInc` fields** (`urgent_sync`,
 `retrans_sync`, `last_send_rto`, `retrans_timer_ge_lastSend` from `rto_sync`, `alive_sync` from
@@ -5038,8 +5065,6 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
         let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           x m optRtt none optCong emitCwndRed ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (∀ e ∈ rs, e.isRtt = false) ∧
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
         Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
@@ -5072,8 +5097,10 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
-  obtain ⟨optCong, emitCwndRed, rs, hreact, hrs, hrs_nortt, hstep, hcong', hpin, hpinE, hclock⟩ :=
-    hleaf
+  obtain ⟨optCong, emitCwndRed, rs, hreact, hstep, hcong', hpin, hpinE, hclock⟩ := hleaf
+  have hrs_all := pinned_reactions (fun h => (hpin h).2.2) (fun h => (hpinE h).2.2)
+  have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he => (hrs_all e he).1
+  have hrs_nortt : ∀ e ∈ rs, e.isRtt = false := fun e he => (hrs_all e he).2
   refine ⟨optCong, emitCwndRed, rs, hreact, hrs, hstep, ?_⟩
   let samp := sampOf c sg.stamps ack tv
   let optRtt := rttOf c sg.stamps ack tv
@@ -7765,8 +7792,6 @@ structure PeerFinGoLeafResidual : Prop where
         let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           x m optRtt none optCong emitCwndRed ∧
-        (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
-        (∀ e ∈ rs, e.isRtt = false) ∧
         ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
           (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
         Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
