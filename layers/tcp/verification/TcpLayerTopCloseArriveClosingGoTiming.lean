@@ -475,7 +475,7 @@ theorem established_snoc_other (a : Agreed) (p : List Event) (ev : Event)
 /-- An entry other than a received segment keeps `established` (`ShapeOk`: the entry is
 not a `.wire` sent or received segment). -/
 theorem established_snoc_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
-    (hshape : (match e with | .wire (.sent _) | .wire (.received _) => False | _ => True))
+    (hshape : ShapeOk [e])
     (hr : ∀ x m, e ≠ .received x m) :
     established a (proj (tr ++ [e])) = established a (proj tr) := by
   rw [TcpProtoSpec.SendStream.proj_append]
@@ -493,7 +493,7 @@ theorem established_snoc_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry M
       | wire ev' =>
         simp only [Entry.event?, Option.some.injEq] at hev
         subst hev
-        exact hshape
+        exact hshape _ List.mem_cons_self
       | received x' m => exact hr x' m rfl
       | user t c => cases c <;> simp [Entry.event?] at hev
       | _ => simp [Entry.event?] at hev
@@ -524,7 +524,6 @@ theorem lastSend_rto_le (a : Agreed) :
   | append_singleton pre e ih =>
     intro hshape
     have hpre : ShapeOk pre := fun e' he' => hshape e' (List.mem_append_left _ he')
-    have he := hshape e (List.mem_append_right _ List.mem_cons_self)
     have ih' := ih hpre
     intro y t0 r0 h
     have hstep : lastSend tcpEndpointConfig.rto a (pre ++ [e]) y = (match e with
@@ -566,7 +565,8 @@ theorem lastSend_rto_le (a : Agreed) :
         rw [hno]
         simp only [Bool.false_eq_true, ↓reduceIte, le_refl]
       · have hnrx : ∀ x m, e ≠ .received x m := fun x m h => hrx ⟨x, m, h⟩
-        have hest := established_snoc_entry a pre e he hnrx
+        have hest := established_snoc_entry a pre e
+          (fun entry member => hshape entry (List.mem_append_right pre member)) hnrx
         unfold rtoStep
         dsimp only
         rw [hest]
@@ -1370,7 +1370,7 @@ theorem close_go_karn_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have result := TcpLayerTopDataGeneralGoReact.karn_reaction_append_any lwB lwE
     (es := optEntry optRtt (Entry.rtt t) ++ es2)
     (split_react (optRtt := optRtt) (t := t) hes2) received
-  simp only [procInc, List.map_cons, List.map_nil, List.nil_append, List.append_assoc,
+  simp only [procInc, List.map_cons, List.map_nil, List.append_assoc,
     List.singleton_append] at result ⊢
   exact result
 
