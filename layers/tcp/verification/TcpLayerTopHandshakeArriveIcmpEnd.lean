@@ -9,6 +9,7 @@ import TcpLayerTopHandshakeSynRecvCloseStep
 import TcpLayerTopHandshakeSynRecvBoundLocal
 import TcpLayerTopTimersTickReturnListenLog
 import TcpLayerTopHandshakeIcmpNoMatch
+import TcpLayerTopHandshakeArriveIcmpNoReduce
 import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusSteps
@@ -6803,6 +6804,36 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               (reductionTailProto reported current) rfl oldClock newClock
                               retainedNames batchRel batchReads batchRows
                               (onTime recoverable)
-                        · exact ?_
+                        · have noScale :=
+                            (TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_no_reduce_row_facts
+                              mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                              mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                              mem.coreconvertAsRefSelf_RunsSliceRunInst
+                              mem.coreconvertAsMutSelf_RunsSliceRunInst
+                              config.receive_bytes key matchedPath pathCong hft livePath mtu qtl qihl
+                              path cut).2.2.1
+                          have row1Read : row1 = reduced := by
+                            obtain ⟨_, issBound, _, _, maxBound, _⟩ := hf_i
+                            have inFlight : row.send.una.val < row.send.max.val :=
+                              Nat.lt_of_le_of_lt huna_le hpos_lt
+                            have opening := (hrows.syn_una_iss_sync at_ row hslot hft).1
+                            rwa [if_neg (noScale opening issBound inFlight maxBound)] at capped
+                          refine (TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_plus
+                            now eff p e at_ row reduced msg v6 mtu qseq pos qtl qihl carried heff
+                            (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
+                            selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
+                            (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
+                            path cut ?_).toArriveObl
+                          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                          all_goals try (unfold final; split <;> rfl)
+                          · unfold final
+                            split
+                            · exact Or.inl rfl
+                            · exact Or.inr rfl
+                          · unfold final
+                            split <;> exact (hback_of row1).1
+                          · intro j
+                            unfold final
+                            split <;> simpa only [row1Read] using (hback_of row1).2 j
 
 end TcpLayerTopHandshakeArriveIcmpEnd
