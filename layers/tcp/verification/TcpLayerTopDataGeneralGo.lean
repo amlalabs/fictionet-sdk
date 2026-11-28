@@ -1927,7 +1927,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     rw [huna, not_lt32_una_of_outstanding lwB lwE env y hout] at hlt
     cases hlt
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := none) (optUrg := optUrg)
-    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact
+    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact hsyn
     (fun h => by
       have impossible : timeWait inc.agreed inc.proto = true := h
       rw [env.time_wait] at impossible
