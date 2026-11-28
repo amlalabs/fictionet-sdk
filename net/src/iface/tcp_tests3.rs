@@ -161,19 +161,26 @@ fn test_congestion_window_limits_data_in_flight() {
     recv_nothing(&mut s, 10);
 }
 
+/// The first segment is acknowledged, so the duplicate ACKs of the second
+/// cover more than recover, which starts at the ISS (RFC 6582 section 3.2
+/// steps 1 and 2).
 #[test]
 fn test_congestion_window_doesnt_limit_fast_retransmit() {
     let mut s = established_mss(1024, 8192, 64);
     s.send(0, &ack(0, 65535));
     let all = [b'x'; 8192];
     s.send_slice(&all).unwrap();
-    for i in 0..4 {
+    for _ in 0..4 {
         let _ = s.pull(0).expect("segment");
-        let _ = i;
     }
     recv_nothing(&mut s, 0);
+    s.send(5, &ack(1024, 65535));
+    for _ in 0..2 {
+        let _ = s.pull(5).expect("segment");
+    }
+    recv_nothing(&mut s, 5);
     for _ in 0..3 {
-        s.send(10, &ack(0, 65535));
+        s.send(10, &ack(1024, 65535));
     }
     // The fast retransmit goes though cwnd is full.
     recv_exact(
@@ -181,7 +188,7 @@ fn test_congestion_window_doesnt_limit_fast_retransmit() {
         20,
         &Repr {
             control: Control::Psh,
-            ..text(0, &all[..1024])
+            ..text(1024, &all[1024..2048])
         },
     );
 }
@@ -446,16 +453,21 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
 }
 
 /// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
-/// SMSS of 3: the initial window is four segments, the third duplicate ACK
-/// resends the first alone (RFC 5681 section 3.2, step 3), and the window
-/// inflated to ssthresh + 3 SMSS lets one new segment go (step 5). Under
-/// RFC 5681 section 4.3, at most half the outstanding segments (4 / 2 = 2)
-/// may be sent per RTT during loss recovery, so a fourth duplicate ACK
-/// inflates cwnd while holding `FFF` until the recovery ACK arrives.
+/// SMSS of 3: the initial window is four segments. `aaa` is acknowledged
+/// (cwnd 15), so `eee` and `FFF` go, and the duplicate ACKs of `BBB` cover
+/// more than recover, which starts at the ISS (RFC 6582 section 3.2 steps
+/// 1 and 2). The third duplicate ACK resends `BBB` alone (RFC 5681 section
+/// 3.2, step 3); ssthresh is 7 and the window inflated to ssthresh + 3 SMSS
+/// = 16 leaves no room past the 15 octets in flight. Under RFC 5681
+/// section 4.3, at most half the outstanding segments (5 / 2 = 2) may be
+/// sent per RTT during loss recovery: a fourth duplicate ACK inflates cwnd
+/// and `ggg` goes, a fifth inflates it again while holding `HHH`. The
+/// partial ACK resends `FFF` (RFC 6582 section 3.2 step 5); the full ACK
+/// ends recovery and `HHH` goes.
 #[test]
 fn test_fast_retransmit_after_triple_duplicate_ack() {
     let mut s = established_mss(3, 64, 64);
-    s.send_slice(b"aaaBBBcccDDDeeeFFF").unwrap();
+    s.send_slice(b"aaaBBBcccDDDeeeFFFgggHHH").unwrap();
     recv_exact(
         &mut s,
         1000,
@@ -489,19 +501,26 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
         },
     );
     recv_nothing(&mut s, 1015);
-    for time in [1050, 1055, 1060] {
-        s.send(time, &ack(0, 256));
+    s.send(1050, &ack(3, 256));
+    recv(&mut s, 1050, &[text(12, b"eee"), text(15, b"FFF")]);
+    for time in [1055, 1060, 1065] {
+        s.send(time, &ack(3, 256));
     }
-    recv(&mut s, 1100, &[text(0, b"aaa"), text(12, b"eee")]);
-    // A fourth duplicate inflates cwnd by one segment more, but RFC 5681
-    // section 4.3 caps recovery to e.segments / 2 = 2 segments per RTT.
+    recv(&mut s, 1100, &[text(3, b"BBB")]);
+    assert_eq!(s.conn.incarnation.congestion.ssthresh, 7);
+    assert_eq!(s.conn.incarnation.congestion.cwnd, 16);
     let cwnd_before = s.conn.incarnation.congestion.cwnd;
-    s.send(1102, &ack(0, 256));
+    s.send(1102, &ack(3, 256));
     assert_eq!(s.conn.incarnation.congestion.cwnd, cwnd_before + 3);
-    recv_nothing(&mut s, 1110);
+    recv(&mut s, 1110, &[text(18, b"ggg")]);
+    s.send(1112, &ack(3, 256));
+    assert_eq!(s.conn.incarnation.congestion.cwnd, cwnd_before + 6);
+    recv_nothing(&mut s, 1113);
     s.send(1115, &ack(15, 256));
     recv(&mut s, 1116, &[text(15, b"FFF")]);
-    s.send(1120, &ack(18, 256));
+    s.send(1120, &ack(21, 256));
+    recv(&mut s, 1121, &[text(21, b"HHH")]);
+    s.send(1130, &ack(24, 256));
     assert_eq!(s.send_queue(), 0);
 }
 
@@ -541,9 +560,12 @@ fn test_fast_retransmit_duplicate_detection_with_window_update() {
     assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
     s.send(1000, &ack(0, 400));
     assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-    // The next duplicate (window 400 again) is the third: fast retransmit.
+    // The next duplicate (window 400 again) is the third. It acknowledges
+    // only the SYN, so it does not cover more than recover, which starts
+    // at the ISS (RFC 6582 section 3.2 steps 1 and 2): no fast retransmit.
     s.send(1000, &ack(0, 400));
-    recv(&mut s, 1000, &[text(0, b"abc")]);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 3);
+    recv_nothing(&mut s, 1000);
 }
 
 #[test]
