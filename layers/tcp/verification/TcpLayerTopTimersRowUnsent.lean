@@ -621,9 +621,6 @@ theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Me
   | Reset => rw [hprep] at h; exact hostLinkMtuZero_unsent_chosen mem hz h
   | Row at_ =>
     rw [hprep] at h
-    obtain ⟨mtu, _, h⟩ := bind_ok_inv h
-    unfold Tcp.too_large_chosen at h
-    rw [hprep] at h
     obtain ⟨⟨o, back⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     cases o with
@@ -631,19 +628,13 @@ theorem hostLinkMtuZero_too_large_chosen {M Bf Rn Rw Ow : Type} (mem : memory.Me
       simp only at h
       exact hostLinkMtuZero_unsent_chosen mem (s := { s with rows := back none, prepared := .Row at_ }) hz h
     | some c =>
-<<<<<<< HEAD
-=======
       dsimp only at h
->>>>>>> rebuild/claude-fix-pmtu-repair
       obtain ⟨c1, _, h⟩ := bind_ok_inv h
       split at h
       · obtain rfl := ok_inj h
         exact hz
-<<<<<<< HEAD
       · exact hostLinkMtuZero_unsent_chosen mem
           (s := { s with rows := back (some c1), prepared := .Row at_ }) hz h
-=======
-      · exact hostLinkMtuZero_unsent_chosen mem (s := _) (by exact hz) h
 
 theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
@@ -659,7 +650,6 @@ theorem hostLinkMtuZero_unsent {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
     rw [hprep] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     exact hostLinkMtuZero_too_large_chosen mem hz h
->>>>>>> rebuild/claude-fix-pmtu-repair
 
 theorem hostLinkMtuZero_emit {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
@@ -784,7 +774,6 @@ theorem refused_chosen_row_eq_unsent_chosen {M Bf Rn Rw Ow : Type}
     split
     · rename_i hj; subst hj; exact hrow.symm
     · rfl
-<<<<<<< HEAD
   · unfold Tcp.refused_chosen
     rw [hp]
     dsimp only
@@ -797,15 +786,6 @@ theorem refused_chosen_row_eq_unsent_chosen {M Bf Rn Rw Ow : Type}
     rw [hz_eq]
     cases hnet : row.incarnation.ends.network <;>
       simp only [hnet, bind_ok, uncurry_apply_pair, path_mtu_zero_noop, hnot, ↓reduceIte]
-=======
-  · unfold Tcp.refused_chosen Tcp.link_mtu_of Tcp.too_large_chosen
-    have hnot : ¬ (row.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss) :=
-      Nat.lt_irrefl _
-    have hz_eq : s.link_mtu = (0#u32, 0#u32) := hz
-    cases hnet : row.incarnation.ends.network <;>
-      simp only [hp, hrow, hmut, hnet, hz_eq, bind_ok, uncurry_apply_pair, path_mtu_zero_noop,
-        hnot, ↓reduceIte]
->>>>>>> rebuild/claude-fix-pmtu-repair
 
 end Section1_LinkMtuZero
 

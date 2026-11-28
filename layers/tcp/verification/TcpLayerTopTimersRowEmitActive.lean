@@ -5041,17 +5041,11 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfin_ack : TcpLayerTopRowReads.FinAckOwed row')
     (hawaited_fresh : TcpLayerTopRowReads.AwaitedFresh row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hsynrecv_max : TcpLayerTopRowReads.SynRecvMaxLe row')
-<<<<<<< HEAD
-<<<<<<< HEAD
     (hsyn_unseen : row'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen row')
     (hfour_back : HasFourTuple row'.state → HasFourTuple row.state)
-    (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait) :
-=======
-    (hshift_off : TcpLayerTopRowReads.ShiftOff row') :
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+    (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
+    (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row') :
->>>>>>> rebuild/claude-tcp-16-idle-restart
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hproto2 : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
@@ -5175,9 +5169,6 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       fin_ack_owed := hfin_ack
       awaited_fresh := hawaited_fresh
       synrecv_max := hsynrecv_max
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
       awaited_open := by
         intro hsr' haw'
         obtain ⟨hlog, hshift⟩ := hrr0.awaited_open (hst_synRecv hsr') (hcrossing_eq ▸ haw')
@@ -5197,21 +5188,15 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         unfold ectEver
         rw [hproto2, TcpLayerTopTimersSendRfc.txs_snoc_sent, List.any_append]
         simp [htx_no_ect_synRecv hsr0, ectEver] at hect ⊢
-        exact hect }
-=======
+        exact hect
       syn_unseen := hsyn_unseen
       synack_head := fun four ntw => by
         unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
         rw [hag2, hproto2]
         exact TcpLayerTopRowSynUnacked.head_snoc_sent
-          (hrr0.synack_head (hfour_back four) (htw_back ntw)) }
->>>>>>> rebuild/claude-tcp-16-close-go
-=======
-      shift_off := hshift_off }
->>>>>>> rebuild/claude-tcp-16-peerfin-leaf
-=======
+          (hrr0.synack_head (hfour_back four) (htw_back ntw))
+      shift_off := hshift_off
       closing_no_text := hclosing_no_text }
->>>>>>> rebuild/claude-tcp-16-idle-restart
 
 end OwedCongSendRulesAndRowReads
 
