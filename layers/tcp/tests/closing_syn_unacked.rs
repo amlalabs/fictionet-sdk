@@ -15,8 +15,8 @@
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
-    runs_for,
+    Arenas, COLD_TX, Config, Conn, Memory, NO_RESET, Owed, RESETS, Recovery, Run, State, Syns, Tcp,
+    layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary};
 
@@ -483,4 +483,64 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
         b.rows[0].incarnation.send.iss
     );
     assert_eq!(b.rows[0].incarnation.retrans.una_since, stall);
+}
+
+/// Duplicate ACKs need outstanding data (RFC 5681 section 2): our SYN and
+/// FIN are not data. A passive row closed in SYN-RECEIVED (FIN-WAIT-1,
+/// SND.UNA = ISS, SND.MAX = ISS+2) takes four identical pure ACKs at
+/// SEG.ACK = ISS. None counts as a duplicate: no fast recovery and no
+/// fast retransmit of the SYN,ACK.
+#[test]
+fn same_ack_at_iss_is_not_a_duplicate() {
+    let mut b = made();
+    let mut out = [0u8; 0];
+    let name = match b.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: 0,
+            local_port: 80,
+            bound: TcpBound::Any,
+        },
+        &[],
+        &mut out,
+    ) {
+        TcpHostAnswer::Named(n) => n,
+        other => panic!("passive OPEN answered {other:?}"),
+    };
+    let _ = b.take(&A_TO_B, &from_a(IRS, 0, F_SYN), Syns::Taken, 0);
+    let got = drain(&mut b, 0);
+    assert_eq!(flags(&got[0]), F_SYN | F_ACK);
+    let iss = got[0].fields.sequence;
+    let answer = b.host_call(
+        10,
+        TcpHostCall::Close {
+            name: TcpName {
+                row: name.row,
+                generation: name.generation,
+            },
+        },
+        &[],
+        &mut out,
+    );
+    assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
+    let _ = drain(&mut b, 10);
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let cwnd = b.rows[0].incarnation.congestion.cwnd;
+    for t in [20u64, 21, 22, 23] {
+        let _ = b.take(&A_TO_B, &from_a(IRS + 1, iss, F_ACK), Syns::Taken, t);
+        assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+        assert_eq!(
+            b.rows[0].incarnation.send.una,
+            b.rows[0].incarnation.send.iss
+        );
+        let got = drain(&mut b, t);
+        assert!(
+            !got.iter().any(|d| flags(d) & F_SYN != 0),
+            "no SYN,ACK resent at {t}"
+        );
+    }
+    let congestion = b.rows[0].incarnation.congestion;
+    assert_eq!(congestion.duplicate_acks, 0);
+    assert!(!matches!(congestion.recovery, Recovery::Fast));
+    assert_eq!(congestion.cwnd, cwnd);
 }
