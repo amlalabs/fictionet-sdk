@@ -3696,16 +3696,6 @@ structure SynRecvDueInputsCs {M Bf Rn Rw Ow : Type}
     current.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
       current.incarnation.challenge.window_ms.val
-  twNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-    {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-    TcpTopRel mem laws config key after l' h →
-    TargetsRow mem after b slot current hasFin →
-    current.state = .TimeWait →
-    after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-      TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-      TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-    ArriveObl mem laws config key after l' h (effNow s now) b
   twTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
     (after.owed_len.val = 0 ∨
@@ -4156,7 +4146,6 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
         (inputs.tickInputs cs slot row reads rows hslot hsr).toCs l rows hslot
       twStay := inputs.twStay
       twChallenge := inputs.twChallenge
-      twNoRoom := inputs.twNoRoom
       twTakenEmptyQueue := inputs.twTakenEmptyQueue
       prepareAfter := inputs.prepareAfter
       awaitedTaken := inputs.awaitedTaken
