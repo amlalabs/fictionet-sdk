@@ -2193,7 +2193,7 @@ theorem reports_close_of_notify {r r' : conn.Reports} {b : Bool} {P : Prop}
     (hoff : b = false → r' = r) : r'.close = r.close := by
   cases b with
   | false => exact congrArg conn.Reports.close (hoff rfl)
-  | true => exact congrArg conn.Reports.close (hon rfl).1
+  | true => rw [(hon rfl).1]
 
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in

@@ -1462,7 +1462,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (seg.text == 0)
             & !has(seg.flags, FIN)
             & (self.incarnation.send.max > una)
+            & (una > self.incarnation.send.iss)
         {
+            // RFC 5681 section 2: a duplicate ACK needs outstanding data;
+            // with our SYN unacknowledged (SND.UNA = ISS) only the SYN and
+            // our FIN are outstanding, and they are not data.
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {

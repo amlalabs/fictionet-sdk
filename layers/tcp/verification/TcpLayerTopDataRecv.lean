@@ -1230,7 +1230,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
                   (by rw [hrow'_eq]) (by rw [hrow'_eq]; rfl) (by rw [hsc]) (by rw [hsc])
                   (fun old => TcpLayerTopRowReads.closingNoText_of_same old hr_state
                     (by rw [hr_send]) (by rw [hr_send]) (by rw [hrow'_eq]))
-                  (by rw [hr_timers]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+                  (by rw [hr_timers]) (by rw [hrow'_eq]) marker)
             exact key _ (ite_eq_left hid')
           exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

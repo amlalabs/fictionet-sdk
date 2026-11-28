@@ -1104,7 +1104,7 @@ theorem synLost_single (x : Rx) : synLost [.received x] = false := by
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isInitialSyn).length) ||
     decide (1 < ([x].filter fun r => r.d.action == .process && r.seg.isSynAck).length)) = false
   simp only [List.filter_nil, List.filter_cons, List.length_nil]
-  split <;> split <;> decide
+  split <;> split <;> simp
 
 /-! ## `synrecv_max` -/
 
