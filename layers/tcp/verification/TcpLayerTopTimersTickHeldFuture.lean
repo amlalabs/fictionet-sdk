@@ -531,7 +531,7 @@ theorem rowRecords_of_held_future
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
-    rowRecords_of_append_finAckOwed (es := [release]) hold hstate hsend hcong hretrans
+    rowRecords_of_append_finAckOwed (es := [release]) (dropped := by rw [hsacked]) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
       (by rw [hretrans]) hpa (by rw [protoEq]; rfl)
       (fun old => TcpLayerTopRowReads.crossingTaken_of_same old hstate
