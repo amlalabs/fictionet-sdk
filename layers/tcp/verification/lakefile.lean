@@ -1121,3 +1121,6 @@ lean_lib TcpLayerTopDataArriveQuiet
 lean_lib TcpLayerTopTimersPrepareCompose
 
 @[default_target] lean_lib TcpLayerTopDataCloseDueCompose
+
+@[default_target]
+lean_lib TcpLayerTopHandshakeArriveIcmpNoReduce
