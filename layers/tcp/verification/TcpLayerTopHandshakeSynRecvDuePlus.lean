@@ -2841,18 +2841,6 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key after l' h →
     0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now)
-  /-- Live `TIME-WAIT` zero-send-room reopen with reset-ring room (`0 < owed_len` path),
-  receiving `TcpTopInvPlus` on `after`. -/
-  twNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-    {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-    TcpTopInvPlus mem laws config key after l' h →
-    TargetsRow mem after b slot current hasFin →
-    current.state = .TimeWait →
-    after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-      TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-      TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-    ArriveObl mem laws config key after l' h (effNow s now) b
   /-- Non-reopen (`reopenTwScope = false`) live `TIME-WAIT` arrival on `after` (`0 < owed_len`
   and `RST = false`), receiving `TcpTopInvPlus` on `after` and the already-discharged
   `offer_timestamps` and `TwStayOpen` (`twStay_of_plus`) callbacks. -/
@@ -3168,7 +3156,10 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
         TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live mem laws config key (effNow s now)
           (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if hnot_ut_if hunicast_b
           hrtoFar hoffer_after (inputs.prepareAfter hPlus_after)
-          (fun hroom hzero => inputs.twNoRoom hPlus_after htarg_after htw hroom hzero)
+          (fun hroom hzero =>
+            TcpLayerTopCloseArriveTwNoRoom.arrive_phase3_timeWait_noRoom mem laws config key
+              (effNow s now) (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if
+              hnot_ut_if hunicast_b hrtoFar hzero hroom hoffer_after)
           (fun hord =>
             inputs.twOrdinary hPlus_after htarg_after htw hnot_tw_if hnot_ut_if hunicast_b
               hrtoFar hoffer_after hstay_after hord)
@@ -3590,16 +3581,6 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
         (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
     (synRecvAwaited : SynRecvRoute mem laws config key s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (synRecvDueTwNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
-      TcpTopInvPlus mem laws config key after l' h →
-      TargetsRow mem after b slot current hasFin →
-      current.state = .TimeWait →
-      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
-        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
-        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
-      ArriveObl mem laws config key after l' h (effNow s now) b)
     (synRecvDueTwOrdinary : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       TcpTopInvPlus mem laws config key after l' h →
@@ -3694,7 +3675,6 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
       prepareAfter := fun H_after pos =>
         TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
           (effNow s now) H_after.toRel pos (prepareTotal (effNow s now) H_after)
-      twNoRoom := synRecvDueTwNoRoom
       twOrdinary := synRecvDueTwOrdinary
       twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
       awaitedTaken := synRecvDueAwaitedTaken
