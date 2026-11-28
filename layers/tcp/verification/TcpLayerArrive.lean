@@ -834,6 +834,7 @@ theorem advance_una_frame (x d : conn.Conn B E) (ack : U64) (stamps : Option (U3
 theorem handle_ece_frame (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1385,6 +1386,7 @@ private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
 private theorem handle_ece_ack_storage (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     ackReceiveStorage d = ackReceiveStorage x := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← ok_inj h]
   · obtain ⟨_, _, h⟩ := bind_ok_inv h

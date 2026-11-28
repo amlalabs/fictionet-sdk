@@ -2248,6 +2248,7 @@ def eceGuardedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
 theorem handle_ece_guarded_wit :
     arrive.Conn.handle_ece asRef asMut asRefRuns asMutRuns eceGuardedRow = ok eceGuardedRow := by
   unfold arrive.Conn.handle_ece
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
   simp [eceGuardedRow, row,
     show (100#u64 < 200#u64) from by decide]
 

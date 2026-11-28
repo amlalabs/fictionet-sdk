@@ -1545,8 +1545,8 @@ theorem handle_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : arrive.Conn.handle_ece iR iM eR eM c = ok c') :
-    ((c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val) → c' = c) ∧
-    (c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < c.incarnation.send.max.val →
+    ((c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) → c' = c) ∧
+    (c.incarnation.ecn.reduced_until.val ≤ c.incarnation.send.una.val → c.incarnation.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd c.incarnation.send).val →
       c'.incarnation.ecn.cwr_owed = true ∧
       c'.incarnation.ecn.reduced_until = c.incarnation.send.max ∧
       (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val →
@@ -1577,14 +1577,15 @@ theorem handle_ece_rfc
             (c'.incarnation.congestion.ssthresh.val : ℝ) ≤ s_rfc.ssthresh ∧
             c'.incarnation.cc.cubic.epoch_active = false))) := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rename_i hguard
-    have hgp : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by
+    have hgp : c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hguard
       exact hguard
     exact ⟨fun _ => (ok_inj h).symm, fun h1 h2 => by omega⟩
   · rename_i hnoguard
-    have hnotg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val) := by
+    have hnotg : ¬ (c.incarnation.send.una.val < c.incarnation.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd c.incarnation.send).val ≤ c.incarnation.ecn.reduced_until.val) := by
       intro hg; apply hnoguard
       simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
     obtain ⟨flight, hflight, h⟩ := bind_ok_inv h

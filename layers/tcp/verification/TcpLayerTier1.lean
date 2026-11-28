@@ -40,6 +40,25 @@ set_option autoImplicit false
 
 namespace TcpLayerTier1
 
+/-- The end of transmitted data excludes a sent FIN's sequence number. -/
+def eceDataEnd (send : conn.Sending) : U64 :=
+  match send.fin with
+  | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
+  | _ => send.max
+
+theorem eceDataEnd_read (send : conn.Sending) :
+    conn.Sending.data_end send = ok (eceDataEnd send) := by
+  unfold conn.Sending.data_end eceDataEnd
+  cases h : send.fin <;> simp [h, bind_ok]
+
+theorem eceDataEnd_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
+    eceDataEnd a = eceDataEnd b := by
+  simp only [eceDataEnd, hf, hm]
+
+theorem eceDataEnd_le_max (send : conn.Sending) : (eceDataEnd send).val ≤ send.max.val := by
+  cases h : send.fin <;> simp [eceDataEnd, h, RttProofs.saturating_sub_u64_val]
+
+
 /-- A deferred retry covers the transmitted end once the SYN has gone. -/
 theorem waiting_first_ecn_read {B E : Type} (row : conn.Conn B E) :
     (if row.incarnation.send.max != row.incarnation.send.iss then

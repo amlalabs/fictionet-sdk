@@ -1202,6 +1202,7 @@ theorem handle_ece_round_cold {c d : conn.Conn B E} (hmss : c.congestion.mss.val
     rw [hshape]; exact ⟨rfl, rfl⟩
   refine ⟨?_, hcold⟩
   unfold arrive.Conn.handle_ece at hd'
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at hd'
   split at hd'
   · rw [← ok_inj hd']; exact Or.inl rfl
   · obtain ⟨fl, -, hd'⟩ := bind_ok_inv hd'
