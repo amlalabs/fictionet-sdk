@@ -642,7 +642,7 @@ theorem arrive_text_bare_fin (c c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : 
   rw [arrive_text_stages iR iM eR eM c seg bytes c.recv.next hstate hsyn hpos, hurg, bind_ok]
   have hts := textStage_bare iR iM eR eM c1 seg bytes c.recv.next htext
   have hat : c.recv.next = c1.incarnation.recv.next := hnext1.symm
-  rw [if_pos hat] at hts
+  rw [ite_eq_left hat] at hts
   rw [hts, bind_ok]
   exact finStep_whole iR iM eR eM _ seg c.recv.next hfin
 
@@ -1026,12 +1026,12 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       have hts := textStage_bare iR iM eR eM c1 sg bytes pos htext0
       have hts0 := textStage_bare iR iM eR eM c1 (finFree sg) bytes pos htext0
       by_cases hp : pos = c1.incarnation.recv.next
-      · rw [if_pos hp] at hts hts0
+      · rw [ite_eq_left hp] at hts hts0
         have hpv : pos.val = c1.recv.next.val := congrArg UScalar.val hp
         obtain rfl := hzero _ true hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
         exact Or.inl ⟨_, true, hts, rfl,
           fun _ => by show c1.recv.next.val = pos.val + sg.text.val; omega, fun h => by cases h⟩
-      · rw [if_neg hp] at hts hts0
+      · rw [ite_eq_right hp] at hts hts0
         have hpv : pos.val ≠ c1.recv.next.val := fun h => hp (UScalar.eq_of_val_eq h)
         obtain rfl := hzero _ false hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
         exact Or.inl ⟨_, false, hts, rfl, fun h => by cases h,

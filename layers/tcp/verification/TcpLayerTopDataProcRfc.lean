@@ -473,7 +473,7 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
   have hcand : cand = some (UInt32.ofNat (pos + r.seg.data.length)) := by
     have h1 : cand = (match rs.fin with
         | some f => some (if lt32 fpos f then fpos else f)
-        | none => some fpos) := if_pos hoffers
+        | none => some fpos) := ite_eq_left hoffers
     rw [h1, hrfin]
     exact congrArg some hfpos
   -- The positions eligible with the FIN: held or brought, from RCV.NXT up to the FIN.
@@ -519,7 +519,7 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
     rw [hest, Bool.true_or]
   have hnext : next = UInt32.ofNat nxt' := by
     show (if ready then consumePositions qs.length rs.next qs else rs.next) = _
-    rw [hready, if_pos rfl, hrn]
+    rw [hready, ite_eq_left rfl, hrn]
     exact hcons
   have hfd : finDone = false := by
     show cand.any (fun f => lt32 f next) = false
@@ -537,11 +537,11 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
     have hd : discard = false := by rw [hdisc, hc]; rfl
     refine ⟨?_, ?_⟩
     · show (if discard then rs.fin.filter (le32 next) else cand) = _
-      rw [hd, if_neg Bool.false_ne_true, hcand]
+      rw [hd, ite_eq_right Bool.false_ne_true, hcand]
     · intro y
       show y ∈ (if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
         else qs.filter (le32 next)) ↔ _
-      rw [hd, if_neg Bool.false_ne_true, hnext, List.mem_filter, hqs]
+      rw [hd, ite_eq_right Bool.false_ne_true, hnext, List.mem_filter, hqs]
       constructor
       · rintro ⟨⟨q, h1, h2, hdisj, rfl⟩, hle1⟩
         refine ⟨q, ?_, h2, hdisj, rfl⟩
@@ -594,12 +594,12 @@ theorem receiveArrival_open_fin_offered (a : Agreed) (p : List Event) (r : Rx) (
           omega
     refine ⟨?_, ?_⟩
     · show (if discard then rs.fin.filter (le32 next) else cand) = none
-      rw [hd, if_pos rfl, hrfin]
+      rw [hd, ite_eq_left rfl, hrfin]
       rfl
     · intro y
       show y ∈ (if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
         else qs.filter (le32 next)) ↔ _
-      rw [hd, if_pos rfl, hnext, List.mem_filter, hmemD]
+      rw [hd, ite_eq_left rfl, hnext, List.mem_filter, hmemD]
       constructor
       · rintro ⟨⟨q, h1, h2, hdisj, rfl⟩, hle1⟩
         refine ⟨q, ?_, h2, hdisj, rfl⟩
@@ -802,7 +802,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
   have hcand : cand = some (UInt32.ofNat (pos + r.seg.data.length)) := by
     have h1 : cand = (match rs.fin with
         | some f => some (if lt32 fpos f then fpos else f)
-        | none => some fpos) := if_pos hoffers
+        | none => some fpos) := ite_eq_left hoffers
     rw [h1, hrfin]
     exact congrArg some hfpos
   have hqs : ∀ y, y ∈ qs → ∃ q, nxt ≤ q ∧ q ≤ pos + r.seg.data.length ∧ y = UInt32.ofNat q := by
@@ -856,7 +856,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
     rw [hest, Bool.true_or]
   have hnext : next = UInt32.ofNat (pos + r.seg.data.length + 1) := by
     show (if ready then consumePositions qs.length rs.next qs else rs.next) = _
-    rw [hready, if_pos rfl, hrn]
+    rw [hready, ite_eq_left rfl, hrn]
     exact hcons
   have hfd : finDone = true := by
     show cand.any (fun f => lt32 f next) = true
@@ -869,7 +869,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
   have hqueue : queue = [] := by
     show (if discard then (elig rs.fin (added.filter (· != fpos))).filter (le32 next)
       else qs.filter (le32 next)) = []
-    rw [hd, if_neg Bool.false_ne_true, hnext]
+    rw [hd, ite_eq_right Bool.false_ne_true, hnext]
     apply List.filter_eq_nil_iff.mpr
     intro y hy
     obtain ⟨q, h1, h2, rfl⟩ := hqs y hy
@@ -877,7 +877,7 @@ theorem receiveArrival_open_fin_taken (a : Agreed) (p : List Event) (r : Rx) (rs
     exact Bool.false_ne_true
   have hfinOut : finOut = some (UInt32.ofNat (pos + r.seg.data.length)) := by
     show (if discard then rs.fin.filter (le32 next) else cand) = _
-    rw [hd, if_neg Bool.false_ne_true, hcand]
+    rw [hd, ite_eq_right Bool.false_ne_true, hcand]
   rw [hnext, hqueue, hfinOut, hfd]
 
 
