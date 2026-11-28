@@ -1,7 +1,6 @@
 import TcpLayerTopHandshakeSynSentDuePlus
 import TcpLayerTopHandshakeSynSentEstReact
 import TcpLayerTopHandshakeSynSentCrossingCompose
-import TcpLayerTopTimersOfferRowResidual
 import TcpLayerTopRowsInvPlusPrepare
 import TcpLayerTopRowsInvPlusArriveSynSentSteps
 

@@ -593,7 +593,9 @@ theorem timerResentRange_not_implied_by_rowRecords {Bf Rn : Type}
           shift_off := hrec.2.1.shift_off
           closing_no_text := hrec.2.1.closing_no_text
           synack_ack := hrec.2.1.synack_ack
-          seat_reads := hrec.2.1.seat_reads }
+          seat_reads := hrec.2.1.seat_reads
+          syn_recv_fresh := hrec.2.1.syn_recv_fresh
+          rto_armed := hrec.2.1.rto_armed }
     · exact ⟨hrec.2.2.1.path_sync, hrec.2.2.1.mss_path, hrec.2.2.1.path_floor⟩
     · exact ⟨hrec.2.2.2.sack_board⟩
   obtain ⟨m1, rec1, c1, b1⟩ := keepAll r.send.una
