@@ -227,7 +227,7 @@ theorem offerRowInputs_of_residual
     OfferRowInputs row (effNow s now) := by
   obtain ⟨_, _, rows, notBefore, due⟩ := rel.witness
   have hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
-    send_buf_len_le_u64_sub_limit (rows.slot_wf i row slot).1
+    send_buf_len_le_u64_sub_limit (rows.slot_wf i row slot).2.1
   refine
     { rto := fun four hold unaLtMax => by
         cases ho : row.owes
