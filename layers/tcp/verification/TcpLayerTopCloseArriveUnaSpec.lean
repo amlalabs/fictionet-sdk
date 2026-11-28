@@ -1250,7 +1250,10 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x stamps ack c'.incarnation.rtt valid) := by
+          AckRttObservation iR iM eR eM x stamps ack c'.incarnation.rtt valid ∧
+          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
+          x.incarnation.agreed = c.incarnation.agreed ∧
+          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
   set fin_at : U64 := match c.incarnation.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
@@ -1869,7 +1872,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           exact ⟨u.trans h_now, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
         · exact coldActive.trans s1_ua
       · intro synEdge
-        exact ⟨c1, hvalid, rfl, synRtt synEdge, observed⟩
+        exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, rfl, rfl, rfl, rfl⟩
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -2110,7 +2113,10 @@ theorem advance_una_inner_syn_observation (lwB : PoolProofs.Lawful iR iM) (lwE :
         ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
           x.incarnation.rtt_config = c.incarnation.rtt_config ∧
           fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
-          AckRttObservation iR iM eR eM x stamps ack row.incarnation.rtt valid) := by
+          AckRttObservation iR iM eR eM x stamps ack row.incarnation.rtt valid ∧
+          x.now = c.now ∧ x.incarnation.karn = c.incarnation.karn ∧
+          x.incarnation.agreed = c.incarnation.agreed ∧
+          x.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) := by
   obtain ⟨row, facts, _, _, _, _, _, _, _, syn⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, syn⟩
