@@ -1,0 +1,163 @@
+import TcpLayerTopRowsInvPlusArrive
+
+/-! # Carried matched arrivals
+
+The arrivals that `TcpLayerTopRecordsPreservedArriveJoin.ArriveMatchedLeaves` still names,
+over the carried relation `TcpTopInvPlus`, each with exactly the type of its field there:
+
+* `arrive_transport_discarded_unicast_plus` (`discardedUnicast`): a unicast segment that does
+  not decode. `Tcp.take` drops it and either keeps the row table or has copied the payload
+  into one established row's free receive space (`take_decode_error_shape`).
+
+Each `_records` form is the arrival's obligation at a named witness (`ArriveOblRecords`);
+each `_plus` form is the obligation over the carried relation (`ArriveOblPlus`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeConnSpecs
+open TcpLayerTopHandshakeHostSpecs TcpLayerTopHandshakeArriveBase
+open TcpLayerTopHandshakeDiscardedHelpers
+open TcpLayerTopRowsInvPlus TcpLayerTopArriveOver
+open TcpLayerTopRowsInvPlusArrive
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusArriveMatched
+
+section
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-! ## A unicast segment that does not decode -/
+
+/-- A unicast segment that does not decode, at a named witness: the host records the discard,
+and `Tcp.take` either keeps the row table or has copied the payload into one row's free
+receive space, which keeps that row's records. -/
+theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
+    (rel : TcpTopRel mem laws config key s l h)
+    (hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
+      time ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (localAddress : input.ip.localAddress = tcpToAddr dst)
+    (pairNet : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+      some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
+    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      Tcp.take mem s net bytes sy now = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
+    ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨eff, clock, effVal, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let he : HostEv Msg := .discarded t (tcpToAddr src) (tcpToAddr dst) input (decodeErrorOf decErr)
+  have swapped := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) wire
+  obtain ⟨rel1, atNow, onTime, reads1, rows1, notBefore1, due1⟩ := step_host_non_conn_event_with
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he rel effVal hostTime
+    (fun _ _ hc => by simp [he] at hc) rfl rfl
+    (fun _ _ _ => ⟨localAddress, netSwap (netOf net), pairNet _ _, by rwa [inputBytes]⟩)
+    (fun _ _ _ hc => by simp [he] at hc)
+    (by simp [he, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [he, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [he, CallsEv.down, HostEv.down, downs, answer]) reads rows notBefore due
+  obtain ⟨s_out, took, same | ⟨at_, row, r_buf, back, slot, early0, bufLen, bufStart, bufLive,
+      bufBytes, rowMut, out⟩⟩ :=
+    TcpLayerTopHandshakeArriveDiscarded.take_decode_error_shape now eff net bytes sy decErr rows
+      decode clock
+  · obtain ⟨rel', rows', notBefore', due'⟩ :=
+      tcpTopRel_of_rowsEquiv_with same rel1 rows1 notBefore1 due1
+    have count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_out.rows =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := same.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have rowsEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_out.rows j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := same.2.2.2.2.2.2.2.2.2.2.2.2.2
+    exact ⟨.Done, s_out, finish .Dropped s_out took, trivial,
+      Or.inl ⟨[.host he], ⟨rel', recordsStep_of_rowsSame count rowsEq reads1 rows' notBefore' due'⟩,
+        atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  · subst out
+    let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
+    obtain ⟨count2, rows2⟩ := laws.rows.2.1 s.rows at_ row back rowMut row2
+    have other : ∀ j, j ≠ at_ →
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) j =
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      intro j hne
+      rw [rows2 j]
+      simp [hne]
+    have atRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row2)) at_ =
+        ok (some row2) := by
+      rw [rows2 at_]
+      simp
+    obtain ⟨rel', rows', notBefore', due'⟩ := tcpTopRel_replace_recv_buf_free_with
+      (s_a := { s1 with rows := back (some row2) }) (s_b := s1)
+      at_ row r_buf early0 bufLen bufStart bufLive bufBytes
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count2 other atRow slot rel1 reads1 rows1
+      notBefore1 due1
+    exact ⟨.Done, { s1 with rows := back (some row2) }, finish .Dropped _ took, trivial,
+      Or.inl ⟨[.host he], ⟨rel', ⟨cs, reads1, rows', notBefore', due',
+        fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow⟩⟩,
+        atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+/-- **A unicast segment that does not decode, carried.** The type of
+`ArriveMatchedLeaves.discardedUnicast`. With the CE mark, `Tcp.take_with_ce` only steps the
+clock (`arrive_transport_discarded_same_plus`); without it, see
+`arrive_transport_discarded_unicast_records`. -/
+theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
+      time ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (localAddress : input.ip.localAddress = tcpToAddr dst)
+    (pairNet : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+      some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (wire : Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)))
+    (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes sy true now
+       else Tcp.take mem s net bytes sy now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  cases ce with
+  | true =>
+    obtain ⟨eff, clock, effVal, -, -⟩ := step_clock_spec mem s now
+    have took : Tcp.take_with_ce mem s net bytes sy true now = ok (.Dropped, { s with clock := eff }) := by
+      unfold Tcp.take_with_ce
+      simp only [↓reduceIte]
+      unfold Tcp.take_general
+      rw [clock, bind_ok]; simp only [uncurry_apply_pair, decode, bind_ok]; rfl
+    exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input decErr H
+      effVal hostTime (finish .Dropped { s with clock := eff } (by simpa using took)) inputBytes localAddress pairNet
+      below wire
+  | false =>
+    exact arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+      arrive_transport_discarded_unicast_records now proto dg src dst net bytes sy input decErr
+        H.toRel hostTime decode inputBytes localAddress pairNet below wire
+        (fun r s' took => finish r s' (by simpa using took)) reads rows notBefore due
+
+end
+
+#print axioms arrive_transport_discarded_unicast_records
+#print axioms arrive_transport_discarded_unicast_plus
+
+end TcpLayerTopRowsInvPlusArriveMatched

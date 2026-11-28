@@ -1231,6 +1231,7 @@ lean_lib TcpLayerTopHandshakeSynRecvGoCong
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 lean_lib TcpLayerTopDataArriveDuePlus
 <<<<<<< HEAD
 =======
@@ -1253,3 +1254,6 @@ lean_lib TcpLayerTopRowsInvPlusArriveSynRecv
 =======
 lean_lib TcpLayerTopTimersTickDeferredPlus
 >>>>>>> rebuild/claude-tcp-16-tick-deferred-plus
+=======
+lean_lib TcpLayerTopRowsInvPlusArriveMatched
+>>>>>>> rebuild/claude-tcp-16-arrive-matched-records
