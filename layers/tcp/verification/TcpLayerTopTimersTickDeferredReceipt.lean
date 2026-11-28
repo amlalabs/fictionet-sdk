@@ -1035,7 +1035,8 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
+  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
+    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, _⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨_, hth2⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
@@ -1232,7 +1233,8 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, hnet, hown, htr⟩ := hok
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
+  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
+    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, hcntAfter⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
@@ -4001,12 +4003,12 @@ private theorem deferred_backoff_rmi
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, hru⟩ := hm.ecn_sync four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
       fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
-      (fun _ h0 => by cases h0), ?_, by
+      ?_, by
         rw [hwb]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans

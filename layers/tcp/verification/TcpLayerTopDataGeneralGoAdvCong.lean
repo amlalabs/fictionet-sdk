@@ -1333,13 +1333,13 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       inc.agreed := rfl
   have hproj : proj tr = inc.proto := rfl
   rw [hent, hproto, hagrI, hagr, hst, hecnK]
-  obtain ⟨o1, o2, o3, o4, o5, o6, -, -, o9, -, o11⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, -, o9, -, o11⟩ := hm.ecn_sync hft
   have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hece0 : eceOn inc.proto = false := by
     cases h : eceOn inc.proto
     · rfl
     · rw [o4.mp h] at hoff; cases hoff
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]; exact o1
   · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]; exact o2
   · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx,
@@ -1358,8 +1358,6 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     rcases hg with h | h
     · left; omega
     · right; exact h
-  · intro _ hh
-    rw [hhold0] at hh; cases hh
   · intro _ i y my hi hpr hecey hmay hred cv0 hcv hcw hnote
     by_cases hlt : i < tr.length
     · have hi' : tr[i]? = some (.received y my) := by

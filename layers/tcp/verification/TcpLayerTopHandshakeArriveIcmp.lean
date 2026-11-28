@@ -2632,11 +2632,11 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
-          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7, e8,
+          by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
             rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.lro_snoc_other _ _ (.icmp _ _) trivial,
@@ -3137,20 +3137,20 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at heo
           obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed at_ row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ heo
           dsimp only [row']
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -3642,11 +3642,11 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           · simp [getElem?_append2_eq2]
           · intro k hk; rw [getElem?_append2_lt hk, take_append2_le _ _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
-          by rw [hinc'_ent, reducedThisWindow_append2_icmp_report]; exact e7, e8,
+          by rw [hinc'_ent, reducedThisWindow_append2_icmp_report]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
             rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_report,
@@ -4181,20 +4181,20 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · rw [hinc'_proto] at heo
           obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed at_ row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ heo
           dsimp only [row']
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -4760,11 +4760,11 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         exact Nat.le_trans (Nat.le_of_eq hsum_eq)
           (Nat.le_trans (hres.2 h) (maxSmss_append2_icmp_cong_ge (entries inc.log) t ie cv i0 hi0_lt))
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
-          by rw [hinc'_ent, reducedThisWindow_append2_icmp_cong _ _ _ _ _ _ hpc_now]; exact e7, e8,
+          by rw [hinc'_ent, reducedThisWindow_append2_icmp_cong _ _ _ _ _ _ hpc_now]; exact e7,
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
             rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_cong _ _ _ _ _ _ hpc_now,
@@ -5274,20 +5274,20 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at heo
           obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed at_ row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ heo
           dsimp only [row']
-          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => hfar.clock_mono hclk_le))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono hclk_le))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

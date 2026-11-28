@@ -812,7 +812,7 @@ theorem prepare_none_finished_of_rel
             | _ => trivial
           have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
           have hrto_le : row.rtt.rto.val ≤ 60000 := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-          have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by rw [far_val] at hsat ⊢; omega
+          have hhalf := hsat.near_max hrto_le
           have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inr (Or.inl huna_lt)⟩
           exact hno_near hhalf hnw
     -- Helper: `FinishedAckOkCalls` for active row

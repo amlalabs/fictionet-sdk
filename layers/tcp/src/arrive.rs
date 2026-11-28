@@ -1462,7 +1462,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (seg.text == 0)
             & !has(seg.flags, FIN)
             & (self.incarnation.send.max > una)
+            & (una > self.incarnation.send.iss)
         {
+            // RFC 5681 section 2: a duplicate ACK needs outstanding data;
+            // with our SYN unacknowledged (SND.UNA = ISS) only the SYN and
+            // our FIN are outstanding, and they are not data.
             self.duplicate(seg.window, ece_block, new_sack);
         }
         if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
@@ -1569,9 +1573,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_ssthresh = self.incarnation.congestion.ssthresh;
         let algo = self.settings.algorithm;
         if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss {
+            // Under an earlier hold a FAR deadline is the saturated one, not
+            // a stopped timer: it is kept.
+            let held = self.incarnation.ecn.timer_hold;
             self.incarnation.ecn.timer_hold = true;
             let at = self.now.saturating_add(self.rto_ms());
-            if (self.incarnation.timers.retransmit == FAR)
+            if ((self.incarnation.timers.retransmit == FAR) & !held)
                 | (at > self.incarnation.timers.retransmit)
             {
                 self.set_retransmit(at);
@@ -1806,8 +1813,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.set_retransmit(FAR);
             } else {
                 // The full ACK may have raised the RTO while keeping the ECN hold.
+                // Under the hold a FAR deadline is the saturated one: kept.
                 let at = self.now.saturating_add(self.rto_ms());
-                if (self.incarnation.timers.retransmit == FAR)
+                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
                     | (at > self.incarnation.timers.retransmit)
                 {
                     self.set_retransmit(at);
@@ -1820,7 +1828,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let at = self.now.saturating_add(self.rto_ms());
             if ((self.incarnation.cold_mask & COLD_RX) == 0)
                 || !self.incarnation.ecn.timer_hold
-                || (self.incarnation.timers.retransmit == FAR)
+                || ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
                 || (at > self.incarnation.timers.retransmit)
             {
                 self.set_retransmit(at);

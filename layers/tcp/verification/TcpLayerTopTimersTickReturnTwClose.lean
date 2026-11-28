@@ -111,7 +111,8 @@ theorem return_tw_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       { twOf rowI saved mask with
         reports := { (twOf rowI saved mask).reports with
           close := conn.CloseReport.Normal, pending := true } } = ok row1)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -284,7 +285,8 @@ theorem return_tw_close_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       { twOf rowI saved mask with
         reports := { (twOf rowI saved mask).reports with
           close := conn.CloseReport.Normal, pending := true } } = ok row1)
-    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hrt : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
