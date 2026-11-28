@@ -1726,6 +1726,7 @@ impl<'a> SocketSet<'a> {
                 owed_len: 0,
                 key: [0; 32],
                 cookies: Cookies::Off,
+                listeners: [fictionet_layer_tcp::NO_LISTENER; fictionet_layer_tcp::LISTENERS],
                 turn: 0,
                 prepared: Prepared::Nothing,
                 built: Built::NONE,
@@ -1944,6 +1945,7 @@ impl<'a> SocketSet<'a> {
             Socket::Dns(_) => AddedKind::Dns,
         };
         let drawn = matches!(&socket, Socket::Tcp(s) if s.port_drawn);
+        let listens = matches!(&socket, Socket::Tcp(s) if s.is_listening());
         let index = if matches!(kind, AddedKind::Udp) {
             self.insert_udp_slot(socket)
         } else {
@@ -1953,7 +1955,29 @@ impl<'a> SocketSet<'a> {
         if drawn {
             self.settle_drawn_ports();
         }
+        if listens {
+            self.admit_listen(index);
+        }
         SocketHandle(index)
+    }
+
+    /// The checked part of the passive OPEN of the TCP socket at `at`, in
+    /// LISTEN: it joins the listener the set keeps for its port and bound,
+    /// or starts one, which keeps the port listening while the connections
+    /// it makes are open. A socket whose listener conflicts with another
+    /// on its port (RFC 9293 MUST-42) is closed. A socket set listening
+    /// after it was added is checked the same way when a segment first
+    /// reaches it.
+    #[cold]
+    #[inline(never)]
+    fn admit_listen(&mut self, at: usize) {
+        if matches!(
+            self.tcp.admit_listen(at),
+            Err(fictionet_layer_tcp::CallError::PortInUse)
+        ) && let Some(Socket::Tcp(s)) = &mut self.tcp.rows.storage[at].socket
+        {
+            s.conn.close_row();
+        }
     }
 
     fn insert_front_slot(&mut self, socket: Socket<'a>) -> usize {

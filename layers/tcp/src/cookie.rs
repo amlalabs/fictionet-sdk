@@ -201,6 +201,14 @@ pub const fn ts_options(echo: u32) -> TsOptions {
 /// `TCP_SYNCOOKIE_VALIDITY`, two minutes).
 const RECENT_MS: u64 = 2 * COUNT_MS;
 
+/// Where a cookie ACK with no row in LISTEN goes.
+pub enum Room {
+    /// To this row, back in LISTEN for it.
+    Row(usize),
+    /// Nowhere yet: the listener has no row free.
+    Wait,
+}
+
 impl<M: Memory> Tcp<M> {
     /// Gives the host its SYN cookie key, from its own entropy source:
     /// from then on a SYN its listener has no room for gets a cookie.
@@ -239,12 +247,12 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// A SYN `seg` with no row in LISTEN for it, from `source_port` to
-    /// `destination_port` over `network`, when its listener's rows are all
-    /// in handshakes (the queue overflows): with a cookie key a SYN
-    /// cookie's SYN,ACK is owed (RFC 4987 section 3.6; Linux
-    /// `tcp_syncookies` 1), else the SYN is dropped, as Linux drops it.
-    /// `None` when it is no such SYN. The caller has checked the owed
-    /// queue has room.
+    /// `destination_port` over `network`, when its listener is kept with
+    /// every row of it in a handshake or a connection (the queue is full):
+    /// with a cookie key a SYN cookie's SYN,ACK is owed (RFC 4987 section
+    /// 3.6; Linux `tcp_syncookies` 1), else the SYN is dropped, as Linux
+    /// drops it. `None` when it is no such SYN. The caller has checked the
+    /// owed queue has room.
     #[cold]
     #[inline(never)]
     pub(crate) fn overflow(
@@ -259,18 +267,28 @@ impl<M: Memory> Tcp<M> {
         if (seg.flags & (SYN | ACK | RST | FIN)) != SYN {
             return None;
         }
-        self.half_open(network, destination_port)?;
-        if self.owe_cookie(network, seg, options, source_port, destination_port, now) {
+        let listener = self.listener_of_peer(network, destination_port)?;
+        if self.owe_cookie(
+            listener,
+            network,
+            seg,
+            options,
+            source_port,
+            destination_port,
+            now,
+        ) {
             Some(Arrived::Closed)
         } else {
             Some(Arrived::Dropped)
         }
     }
 
-    /// Owes the SYN cookie's SYN,ACK for `seg`; `false` without a cookie
-    /// key.
+    /// Owes the SYN cookie's SYN,ACK for `seg`, offering what the row
+    /// `listener` of its listener offers; `false` without a cookie key.
+    #[allow(clippy::too_many_arguments)]
     fn owe_cookie(
         &mut self,
+        listener: usize,
         network: &Network,
         seg: &Seg,
         options: &segment::Summary,
@@ -279,9 +297,6 @@ impl<M: Memory> Tcp<M> {
         now: u64,
     ) -> bool {
         let Cookies::On { key, .. } = self.cookies else {
-            return false;
-        };
-        let Some(listener) = self.half_open(network, destination_port) else {
             return false;
         };
         let Some(row) = self.rows.row(listener) else {
@@ -335,11 +350,15 @@ impl<M: Memory> Tcp<M> {
         )
     }
 
-    /// An ACK `seg` that completes a cookie handshake for a listener all of
-    /// whose rows are in handshakes: the oldest half-open row goes back to
-    /// LISTEN to take it, since this peer has completed its handshake and
-    /// that one has not (Linux keeps such a connection in its accept
-    /// queue). The row, now in LISTEN, or `None`.
+    /// An ACK `seg` that completes a cookie handshake for a listener with
+    /// no row in LISTEN: the oldest half-open row goes back to LISTEN to
+    /// take it, since this peer has completed its handshake and that one
+    /// has not (Linux keeps such a connection in its accept queue). With
+    /// none, while the listener is kept, the ACK waits: it is dropped, as
+    /// Linux drops it with its accept queue full, and the peer's next
+    /// segment, which carries the same cookie, opens in the next row the
+    /// user sets listening. `None` when it carries no good cookie or the
+    /// port no longer listens.
     #[cold]
     #[inline(never)]
     pub(crate) fn cookie_room(
@@ -349,14 +368,17 @@ impl<M: Memory> Tcp<M> {
         source_port: u16,
         destination_port: u16,
         now: u64,
-    ) -> Option<usize> {
+    ) -> Option<Room> {
         self.cookie_of(network, seg, source_port, destination_port, now)?;
-        let at = self.half_open(network, destination_port)?;
+        let Some(at) = self.half_open(network, destination_port) else {
+            self.listener_of_peer(network, destination_port)?;
+            return Some(Room::Wait);
+        };
         let row = self.rows.row_mut(at)?;
         row.passive_back_to_listen();
         if matches!(row.incarnation.state, State::Listen) {
             self.reports_owed |= row.reports.pending;
-            Some(at)
+            Some(Room::Row(at))
         } else {
             None
         }
@@ -430,7 +452,7 @@ impl<M: Memory> Tcp<M> {
 }
 
 /// The SYN cookie's SYN,ACK for the SYN `seg` with `options` to the
-/// listener whose row `row` is in a handshake, for `ends`, at `now`.
+/// listener whose row `row` is, for `ends`, at `now`.
 fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[crate::Run]>>(
     row: &crate::Conn<B, E>,
     key: &[u8; 32],
@@ -444,7 +466,10 @@ fn cookie_syn_ack<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]> + AsMut<[
         _ => None,
     };
     let capacity = row.recv_buffer.capacity();
-    let ours = row.receive_mss();
+    let ours = match ends.network {
+        Network::V6 { .. } => crate::conn::MSS_V6,
+        Network::V4 { .. } => crate::conn::MSS_V4,
+    };
     let offer_shift = crate::output::shift_for(capacity);
     let ecn_enabled = matches!(row.incarnation.ecn.enabled, Ecn::On);
     // Without Timestamps a cookie keeps no options but the MSS (Linux

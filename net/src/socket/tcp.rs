@@ -41,7 +41,14 @@
 //!   interval (MUST-26), with no data (SHLD-12).
 //! - A listening socket becomes the connection of the first SYN it takes,
 //!   as smoltcp's does, and returns to LISTEN when that connection is
-//!   reset in SYN-RECEIVED.
+//!   reset in SYN-RECEIVED. The port keeps listening meanwhile, unlike
+//!   smoltcp's: the set keeps a listener for it while a connection it made
+//!   is open, sockets listening on the same port and address are its
+//!   accept slots, and a SYN with no slot free gets a SYN cookie (RFC 4987
+//!   section 3.6), whose ACK opens in the next socket set listening there.
+//!   A socket listening on an overlapping other address of the port is
+//!   closed when it is added to the set, or when a segment first reaches
+//!   it (MUST-42).
 //! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,

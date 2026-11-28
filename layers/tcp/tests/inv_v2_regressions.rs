@@ -6584,8 +6584,16 @@ fn syn_received_with_second_listener(seed: u32, second: bool) -> (Host, Network)
     assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
     if second {
         // An overlapping other bound: one on the same bound would join
-        // row 0's listener as an accept slot.
-        srv.listen(1, 80, Bound::V4(A_IP))
+        // row 0's listener as an accept slot. The checked OPEN refuses it
+        // while row 0's listener is kept; a row set listening without the
+        // check (as a socket listening after it joined its set) is admitted
+        // only when a segment reaches it.
+        assert_eq!(
+            srv.listen(1, 80, Bound::V4(A_IP)),
+            Err(fictionet_layer_tcp::CallError::PortInUse)
+        );
+        srv.rows[1]
+            .open_passive(80, Bound::V4(A_IP))
             .expect("second listener while row 0 is in SYN-RECEIVED");
         assert_eq!(srv.rows[1].incarnation.state, State::Listen);
     }

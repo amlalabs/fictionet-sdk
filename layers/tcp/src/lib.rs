@@ -20,6 +20,7 @@ mod congestion;
 mod conn;
 mod cookie;
 mod icmp;
+mod listener;
 mod memory;
 mod output;
 mod ring;
@@ -51,6 +52,7 @@ pub use conn::{
 };
 pub use cookie::{Cookie, TsOptions};
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
+pub use listener::{LISTENERS, Listener, NO_LISTENER};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
 pub use output::{Built, Plan, Planned, shift_for};
 pub use ring::Ring;
@@ -334,6 +336,9 @@ pub struct Tcp<M: Memory> {
     pub key: [u8; 32],
     /// Whether a SYN the listener has no room for gets a SYN cookie.
     pub cookies: Cookies,
+    /// The listeners: each port and bound a passive OPEN listens on, kept
+    /// while a row it opened is open.
+    pub listeners: [Listener; LISTENERS],
     /// The row a pull looks at first.
     pub turn: usize,
     /// What `prepare` chose.
@@ -651,6 +656,7 @@ impl<M: Memory> Tcp<M> {
             owed_len: 0,
             key,
             cookies: Cookies::Off,
+            listeners: [NO_LISTENER; LISTENERS],
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
@@ -1133,10 +1139,14 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        let found = match self.find_for(network, source_port, destination_port) {
+        let found = match self.find_admitted(network, source_port, destination_port) {
             Some(at) => Some(at),
-            // A cookie ACK for a listener whose rows are all in handshakes.
-            None => self.cookie_room(network, &seg, source_port, destination_port, now),
+            // A cookie ACK for a listener with no row in LISTEN.
+            None => match self.cookie_room(network, &seg, source_port, destination_port, now) {
+                Some(cookie::Room::Row(at)) => Some(at),
+                Some(cookie::Room::Wait) => return Arrived::Dropped,
+                None => None,
+            },
         };
         let Some(at) = found else {
             if self.owed_len == self.owed.as_ref().len() {
@@ -2183,26 +2193,36 @@ impl<M: Memory> Tcp<M> {
     /// # Errors
     ///
     /// As `Conn::open_passive`; `InsufficientResources` when there is no
-    /// such row to hold the connection; `PortInUse` when another live
-    /// non-SYN row already holds the port with overlapping address binding.
+    /// such row to hold the connection or every listener record is taken;
+    /// `PortInUse` when another listener (a row in LISTEN or a record kept
+    /// for its connections) already holds the port with an overlapping
+    /// other address binding. One on the same binding joins it as another
+    /// accept slot.
     #[cfg_attr(feature = "trace", traced(host::listen))]
     pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
         if self.rows.row(at).is_none() {
             return Err(CallError::InsufficientResources);
         }
-        if self.listen_conflicts(at, port, bound) {
+        if self.listen_conflicts(at, port, bound) | self.listener_conflicts(port, bound) {
             return Err(CallError::PortInUse);
         }
         let Some(row) = self.rows.row_mut(at) else {
             return Err(CallError::InsufficientResources);
         };
-        match row.open_passive(port, bound) {
-            Ok(()) => Ok(Name {
-                row: at,
-                generation: row.generation,
-            }),
-            Err(e) => Err(e),
+        if let Err(e) = row.open_passive(port, bound) {
+            return Err(e);
         }
+        let generation = row.generation;
+        if let Err(e) = self.admit_listen(at) {
+            if let Some(row) = self.rows.row_mut(at) {
+                row.close_row();
+            }
+            return Err(e);
+        }
+        Ok(Name {
+            row: at,
+            generation,
+        })
     }
 
     /// Unified host-level application call entry point (RFC 9293 sections

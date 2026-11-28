@@ -406,6 +406,7 @@ fn header(line: &str) -> Result<Host, String> {
             owed_len: 0,
             key: [0; 32],
             cookies: Cookies::Off,
+            listeners: [crate::NO_LISTENER; crate::LISTENERS],
             turn: 0,
             prepared: Prepared::Nothing,
             built: Built::NONE,
