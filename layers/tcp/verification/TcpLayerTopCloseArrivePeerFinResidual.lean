@@ -9,6 +9,7 @@ import TcpLayerTopDataGeneralGoSameAckFields
 import TcpLayerTopDataGeneralGoAdvEcn
 import TcpLayerTopDataGeneralGoAdvTailFields
 import TcpLayerTopDataArriveQuietResidual
+import TcpLayerTopDataGeneralGoProcAnswer
 
 /-! # Discharging `PeerFinGoInputsResidual` for open-data peer-`<FIN>` arrivals
 
@@ -968,7 +969,7 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     c'.nagle = c.nagle ∧ c'.opened = c.opened ∧ c'.tos = c.tos ∧ c'.hop_limit = c.hop_limit ∧
     c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
     (c'.idle = .On → c'.probes_unanswered = 0#u8 ∧ c'.last_heard = c.now ∧ c'.keep_alive_from = c.now) ∧
-    c'.outstanding_since = c2.outstanding_since := by
+    c'.outstanding_since = c2.outstanding_since ∧ c'.probe_answered = c2.probe_answered := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -1170,7 +1171,8 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     by rw [hc'eq]; change c5.tx_base_sum = _; rw [hc5shape],
     by rw [hc'eq]; change c5.tx_max_len = _; rw [hc5shape],
     hcfg_keep.1, hcfg_keep.2.1, hcfg_keep.2.2.1, hcfg_keep.2.2.2,
-    hkam', hutm', hidle_cl.2.2.2.2.2, hos'⟩
+    hkam', hutm', hidle_cl.2.2.2.2.2, hos',
+    by rw [hc'eq]; change c5.probe_answered = _; rw [hc5shape]⟩
   case wake =>
     rw [htm_eq]
     rcases h5wake with hw | hw
@@ -5848,11 +5850,6 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hpr_off : c.idle = .Off → c.probes_unanswered = 0#u8)
-    (hzwp :
-      let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] (sampOf c sg.stamps ack tv)
-      (c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
-        (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
-          TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true)
     (hleaf :
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
@@ -5938,7 +5935,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   obtain ⟨hcms', hrt_c2, hrt_ack, _, htw_far, htwf_false, hrto_fl, hpers_fl, hpers_w, hut_v, hidle_pos,
       hidle_ex, hwake_eq, hftw, hkam_wf, hutm_wf, hidle_iff, hrlo, hrhi, hkaf, hus, hos, hlh, hps,
       hidle', had_eq, hch_eq, hsum_eq, hlen_eq, hnag', hop', htos', hhop', hkam', hutm', hon_pr,
-      hos_eq⟩ :=
+      hos_eq, hpa_eq⟩ :=
     peerFin_closeWait_dup_timers hRows hNB hslot hcs_nm hmatch0 env hcw hrfin hseg hrst hsyn hack
       hfin hchecks.1 hchecks.2 hgo hrun hclk
   obtain ⟨-, -, -, -, -, g_iss, g_max, g_uge, g_un, g_nm, -, -, -, -, -, -, -, g_agr, g_ends,
@@ -6416,6 +6413,33 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     cases hid : c.idle with
     | On => exact (hon_pr (hidle'.trans hid)).1
     | Off => rw [hpr_off_eq hid, hpr_off hid]
+  -- The zero-window probe answer (RFC 9293 section 3.8.6.1): from the old row's probe record
+  -- (`RowReads.probe_sync`), the ACK stage's answer and the new row's window read against the
+  -- log with the receive appended (`proc_zwp`); the receive tail keeps the answer and the window.
+  have hzwp : (c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
+      (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
+        TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true := by
+    have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
+      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+    have hft' : HasFourTuple c'.state := by rw [hcw_st]; trivial
+    have hiu' : c'.send.iss.val < c'.send.una.val := by
+      have := congrArg UScalar.val g_iss; omega
+    have hum' : c'.send.una.val ≤ c'.send.max.val := Nat.le_trans g_un g_nm
+    have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
+        (slotRecordId at_ c) c' (procInc inc [Entry.received x m]) := by
+      dsimp only [Fld.holds] at hsnd ⊢
+      intro h1 h2
+      have h := hsnd h1 h2
+      rwa [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es hes] at h
+    have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
+    exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
+      env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hfl hgo hpa_eq (by rw [htk.send])
+      (by rw [← htk.send]; exact hiu') hrec.2.1.probe_sync hft hwnd hntw'
   have halive' : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc (l := l) (nm := slotRecordId at_ c)
@@ -7481,7 +7505,7 @@ theorem peerFin_hpr_off {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 and `bare_in_order_fw` (`FinWait2 → TimeWait`, `Established` old-ACK) with only the narrow
 unproved leaf fields (`hpr_off` comes from `peerFin_hpr_off` over the `RowRecords` premise):
 - `closeWait_dup_leaf` (accepted, or the zero-window allowance): only `cong_sync`, `ecn_sync`,
-  `hzwp`, `ReactionStep` — `owed_sync` is
+  `ReactionStep` — `hzwp` comes from `proc_zwp`, `owed_sync` is
   100% unconditional, `AdvReactionOk` + `rto/last/karn/urgent` are discharged on non-advancing,
   `rto/last/karn/urgent` on advancing, and `retrans_sync` and `retrans_timer_ge_lastSend` on both;
 - `est_bare_adv_leaf`: only `AdvReactionOk`, `ReactionStep`, `cong_sync`, `hzwp` and the clock
@@ -7566,9 +7590,6 @@ structure PeerFinGoLeafResidual : Prop where
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
-      ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
-        (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
-          TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto) = true) ∧
       ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),
         let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
         let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -8159,12 +8180,12 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
     have hclk_le : s.clock.val ≤ s'.clock.val := by
       rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     have hpr_off := peerFin_hpr_off hRows hslot (by rw [hcw]; trivial) hrec
-    obtain ⟨hzwp, hsub⟩ := leaf.closeWait_dup_leaf (s' := s') hrel hR hRows hNB hDue hslot hcw
+    have hsub := leaf.closeWait_dup_leaf (s' := s') hrel hR hRows hNB hDue hslot hcw
       hrfin hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst
       hsrc hret hverd hrst hsyn hack hfin hchecks hingress hact hgo hrun hlift hlo hhi htv
     exact peerFin_closeWait_dup_procRowOk hrel hR hRows hNB hslot hcw hrfin hcs_nm hmatch0 hrec env
       offers hnow hrecv hseg hdisc hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hchecks hact
-      hgo hrun hlift htv hclk_le hpr_off hzwp hsub
+      hgo hrun hlift htv hclk_le hpr_off hsub
   est_bare_adv := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hest hfresh hnoKept hroom hcs_nm hmatch0 hrec
