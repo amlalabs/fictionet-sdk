@@ -736,7 +736,7 @@ private theorem hostLinkMtuZero_take_row_tail {M Bf Rn Rw Ow : Type}
     {network : fictionet_proto_tcp.segment.Network}
     {sp dp : U16} {tsp : Bool} {tse : U32}
     {t : Rw} {reply : arrive.Reply} {reported : Bool}
-    {rst_tos : U8} {rst_hop : Option U8} {relisten : Bool} {arr : Arrived}
+    {rst_tos : U8} {rst_hop : Option U8} {rst_ts_val : U32} {relisten : Bool} {arr : Arrived}
     (hz2 : HostLinkMtuZero self2)
     (h : (do
       let self3 ←
@@ -753,7 +753,7 @@ private theorem hostLinkMtuZero_take_row_tail {M Bf Rn Rw Ow : Type}
       if b then ok (Arrived.Row at_, self4)
       else
         let ends ← ends_of network sp dp
-        let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop tsp 0#u32 tse
+        let self5 ← Tcp.owe_with_ts mem self4 ends reply rst_tos rst_hop tsp rst_ts_val tse
         ok (Arrived.Row at_, self5)) = ok (arr, s')) :
     HostLinkMtuZero s' := by
   obtain ⟨self3, hs3, h⟩ := bind_ok_inv h
@@ -790,7 +790,6 @@ private theorem ite_ok_fast {α : Type} {P : Prop} {p : Prop} [Decidable p]
   | isFalse _ => exact hb h
   | isTrue _ => exact ha h
 
-set_option maxHeartbeats 400000 in
 theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -879,13 +878,13 @@ theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
                     simp only [Bool.false_eq_true, ↓reduceIte] at h
                     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                     simp only [uncurry_apply_pair] at h
-                    obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+                    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
                     simp only [uncurry_apply_pair] at h
                     exact hostLinkMtuZero_take_row_tail mem hz2 h
               · intro h
                 obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                 simp only [uncurry_apply_pair] at h
-                obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+                obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
                 simp only [uncurry_apply_pair] at h
                 exact hostLinkMtuZero_take_row_tail mem hz2 h
         | false =>
@@ -916,13 +915,13 @@ theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
                   simp only [Bool.false_eq_true, ↓reduceIte] at h
                   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                   simp only [uncurry_apply_pair] at h
-                  obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+                  obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
                   simp only [uncurry_apply_pair] at h
                   exact hostLinkMtuZero_take_row_tail mem hz2 h
             · intro h
               obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
               simp only [uncurry_apply_pair] at h
-              obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+              obtain ⟨⟨_, _, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
               simp only [uncurry_apply_pair] at h
               exact hostLinkMtuZero_take_row_tail mem hz2 h
 
