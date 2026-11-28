@@ -70,7 +70,7 @@ variable {M B E Rw Ow : Type}
 /-- **`owed_sync` of the processed SYN-RECEIVED row.** The arrival
 enters ESTABLISHED (`synRecv_go_established`), so the replies owed after it are
 the old ones settled, and for a segment outside the window the ACK it demands,
-which the run owes (`synRecv_go_outside_owes`) (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
+which the run owes (`synRecv_go_send`) (`settleOwed`, RFC 9293 section 3.10.7.3: a <SYN,ACK>
 still owed becomes the ACK of the peer's SYN at RCV.NXT), and the reaction
 entries owe nothing (`owedReplies_cwnd`). An owed ACK stays owed through the
 run (`hkeep`, `synRecv_go_ack_armed`) and RCV.NXT moves up to at most the
@@ -136,9 +136,11 @@ theorem synRecv_go_owed_sync
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   -- the arrival settles what is owed
   -- A segment outside the window (the zero-window allowance) also demands an ACK at RCV.NXT
-  -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_outside_owes`).
-  have hz := fun hout => (synRecv_go_outside_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
-    hack hfin hverd hrfin hnoKept hbytes hgo hrun hout).1
+  -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_send`).
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes⟩ :=
+    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
+      hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
+  have hz := fun hout => (outsideOwes hout).1
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
         settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ∨
       (owedReplies inc.agreed (inc.proto ++ [.received x]) =

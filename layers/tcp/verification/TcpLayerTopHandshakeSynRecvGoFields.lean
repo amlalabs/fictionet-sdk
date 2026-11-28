@@ -40,7 +40,8 @@ set_option autoImplicit false
 namespace TcpLayerTopHandshakeSynRecvGoFields
 
 /-- The receive tail preserves the ACK stage send record and row generation,
-including when the segment carries a FIN. -/
+including when the segment carries a FIN. The final stage also raises
+the send-ready flag for our FIN and owes an ACK outside the receive window. -/
 theorem synRecv_go_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
@@ -84,7 +85,9 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
         (c'.send.fin = .None ∨ c'.send.fin = .Queued) →
         (c'.state = c2.state ∧ c'.recv.fin = c.recv.fin) ∨
           (((c2.state = .Established ∧ c'.state = .CloseWait) ∨
-            (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) := by
+            (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) ∧
+      (c'.send.fin ≠ .None → c'.owes = true) ∧
+      (rxInWin c seg = false → c'.ack_owed = true ∧ c'.owes = true) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -203,18 +206,36 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
     k'.2.trans k2.2.2.2.2,
     by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
-    advancing, hin2, h2, (fun hfin => recvFin.trans ((h6state hfin).2.trans recvBefore)), ?_⟩
-  intro notWait2 unsent
-  have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
-    rw [h5state]
-    rcases h2 with est | wait1 | wait2
-    · exact Or.inl est
-    · exact Or.inr wait1
-    · exact absurd wait2 notWait2
-  have send := congrArg (fun row : conn.Conn B E => row.send) hc'
-  change c'.send = c6.send at send
-  rw [afterOwes, recvFin, ← h5state, ← h5recv]
-  exact h6fin beforeFin (by rw [← send]; exact unsent)
+    advancing, hin2, h2, (fun hfin => recvFin.trans ((h6state hfin).2.trans recvBefore)), ?_, ?_, ?_⟩
+  · intro notWait2 unsent
+    have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
+      rw [h5state]
+      rcases h2 with est | wait1 | wait2
+      · exact Or.inl est
+      · exact Or.inr wait1
+      · exact absurd wait2 notWait2
+    have send := congrArg (fun row : conn.Conn B E => row.send) hc'
+    change c'.send = c6.send at send
+    rw [afterOwes, recvFin, ← h5state, ← h5recv]
+    exact h6fin beforeFin (by rw [← send]; exact unsent)
+  · intro fin
+    have fin6 : c6.send.fin ≠ .None := by rw [hc'] at fin; exact fin
+    rcases hfinal with ⟨-, u, -, ready⟩ | ⟨-, outside⟩
+    · rw [ready]
+      show (c6.owes || TcpLayerTopDataGeneralGo.tailOwes c6 u) = true
+      unfold TcpLayerTopDataGeneralGo.tailOwes
+      cases hf : c6.send.fin
+      · exact absurd hf fin6
+      · simp
+      · simp
+    · subst outside
+      rfl
+  · intro outside
+    rcases hfinal with ⟨inside, -⟩ | ⟨-, ready⟩
+    · rw [outside] at inside
+      cases inside
+    · rw [ready]
+      exact ⟨rfl, rfl⟩
 
 #print axioms synRecv_go_send
 
