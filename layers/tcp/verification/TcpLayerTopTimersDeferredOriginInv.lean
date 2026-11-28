@@ -3548,6 +3548,25 @@ private theorem deferredRtoOrigin_snoc_received_probe (a : Agreed) (tr : List (E
     exact Or.inr ⟨rfl, o0, ho0, rfl⟩
   · exact Or.inl ho
 
+private theorem deferredOriginProbe_append (a : Agreed) : ∀ (es0 : List (Entry Msg)) (tr0 : List (Entry Msg)),
+    (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
+    ∀ o1, deferredRtoOrigin a (tr0 ++ es0) = some o1 →
+      (∃ o0, deferredRtoOrigin a tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
+  intro es0
+  refine List.reverseRecOn es0 ?_ ?_
+  · intro tr0 _ o1 ho1
+    simp only [List.append_nil] at ho1
+    exact Or.inl ⟨o1, ho1, rfl⟩
+  · intro pre0 e0 ih0 tr0 h0 o1 ho1
+    rw [← List.append_assoc] at ho1
+    rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
+    · rw [nonTimerProtoMut_append_deferredOrigin a [e0] (tr0 ++ pre0)
+        (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
+      exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
+    · rcases deferredRtoOrigin_snoc_received_probe a (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
+      · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
+      · exact Or.inr hp0
+
 /-- **Non-modifying / drop / challenge arrivals:** preserves `DeferredOriginInv` whenever slots
 keep their origin fields and either log nothing or only `.received` / `NonTimerProtoMut` entries
 whose `probe` outcome stays consistent with `probe_since`. -/
@@ -3610,26 +3629,8 @@ theorem deferredOriginInv_arrive_non_modifying {M Bf Rn Rw Ow : Type} {mem : mem
           rw [hrhs]
           have hprob_none : o.probe = none := by
             -- Induct on es: NonTimerProtoMut preserves deferredRtoOrigin, .received either keeps it or sets probe := none.
-            have hind : ∀ (es0 : List (Entry Msg)) (tr0 : List (Entry Msg)),
-                (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-                ∀ o1, deferredRtoOrigin inc.agreed (tr0 ++ es0) = some o1 →
-                  (∃ o0, deferredRtoOrigin inc.agreed tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
-              intro es0
-              refine List.reverseRecOn es0 ?_ ?_
-              · intro tr0 _ o1 ho1
-                simp only [List.append_nil] at ho1
-                exact Or.inl ⟨o1, ho1, rfl⟩
-              · intro pre0 e0 ih0 tr0 h0 o1 ho1
-                rw [← List.append_assoc] at ho1
-                rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-                · rw [nonTimerProtoMut_append_deferredOrigin inc.agreed [e0] (tr0 ++ pre0)
-                    (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
-                  exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
-                · rcases deferredRtoOrigin_snoc_received_probe inc.agreed (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
-                  · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
-                  · exact Or.inr hp0
             rw [hag, hlog] at ho
-            rcases hind es (entries inc.log) hes o ho with ⟨o0, ho0, hoeq⟩ | hpnone
+            rcases deferredOriginProbe_append inc.agreed es (entries inc.log) hes o ho with ⟨o0, ho0, hoeq⟩ | hpnone
             · have hi0 := hi.idle_probe_sync (hst ▸ h4) (hsend ▸ hum) (hfh ▸ hdef) o0 ho0
               rw [hsend, hpr] at hrhs
               rw [hoeq, hi0, hrhs]
@@ -3785,6 +3786,18 @@ theorem deferredOriginRowInv_accept_syn
       syn_prefix_sync := hsync_none
       idle_probe_sync := fun _ _ hdef _ _ => by rw [hfh_none] at hdef; cases hdef }
 
+private theorem no_unheld_origin_of_flight_far_or_hold {row : conn.Conn Bf Rn}
+    (guard : row.send.una.val < row.send.max.val ∨
+      row.timers.retransmit = seq.FAR ∨ row.ecn.timer_hold = true)
+    (empty : row.send.una = row.send.max) (armed : row.timers.retransmit ≠ seq.FAR)
+    (unheld : row.ecn.timer_hold = false) : False := by
+  rcases guard with flight | off | held
+  · rw [empty] at flight
+    exact Nat.lt_irrefl _ flight
+  · exact armed off
+  · rw [held] at unheld
+    cases unheld
+
 /-- **Modifying arrive (`SynSent`):** preserves `DeferredOriginRowInv` across all `arrive_syn_sent`
 outcomes (`badAck`, `rstDrop`, `noSyn`, `rstAck` -> `.Closed`, simultaneous-open crossing ->
 `SynReceived` keeping `una = iss`, and `synAck` -> `Established`). -/
@@ -3798,8 +3811,8 @@ theorem deferredOriginRowInv_synSent
     (hinv : DeferredOriginRowInv c inc)
     (hss : c.state = .SynSent)
     (huna_iss : c.send.una = c.send.iss)
-    (hshift : shift.val ≤ 14)
-    (hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift = ok (rep, c'))
+    (_hshift : shift.val ≤ 14)
+    (_hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift = ok (rep, c'))
     (hes : (c'.state = .Closed → ∀ e ∈ es, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm) ∨
         (∃ t c, e = .wire (.closed t c))) ∧
       (c'.state ≠ .Closed → ∀ e ∈ es, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)))
@@ -3819,7 +3832,9 @@ theorem deferredOriginRowInv_synSent
     (hclosed_or_est :
       (c'.state = .Closed → c'.retrans.first_handoff = .None) ∧
       (c'.state ≠ .SynSent → c'.state ≠ .SynReceived → c'.state ≠ .Closed →
-        c'.retrans.first_handoff = .None) ∧
+        c'.retrans.first_handoff = .None ∧
+          (c'.send.una.val < c'.send.max.val ∨ c'.timers.retransmit = seq.FAR ∨
+            c'.ecn.timer_hold = true)) ∧
       c'.state ≠ .Listen ∧ c'.state ≠ .TimeWait) :
     DeferredOriginRowInv c' (Inc.appendOwn inc (es.map Ev.entry)) := by
   have hag : (Inc.appendOwn inc (es.map Ev.entry)).agreed = inc.agreed :=
@@ -3838,11 +3853,11 @@ theorem deferredOriginRowInv_synSent
         (fun e he => (hes.2 hcl e he).imp_right Or.inl) pre hpre o ho
   cases hst' : c'.state with
   | Closed =>
-    exact deferredOriginRowInv_closed_or_listen (Or.inl rfl) (hclosed_or_est.1 hst') hsync'
+    exact deferredOriginRowInv_closed_or_listen (Or.inl hst') (hclosed_or_est.1 hst') hsync'
   | Listen => exact absurd hst' hclosed_or_est.2.2.1
   | TimeWait => exact absurd hst' hclosed_or_est.2.2.2
   | SynSent =>
-    obtain ⟨hisn, hsend, hret, hhold, hfh, hpr, hno_clear⟩ := hstay_fields hst'
+    obtain ⟨hisn, hsend, hret, hhold, hfh, _, _⟩ := hstay_fields hst'
     refine
       { unheld_deferred := fun _ _ _ hum hf hh => by
           rw [hfh]
@@ -3858,23 +3873,8 @@ theorem deferredOriginRowInv_synSent
           simp only [ne_eq, not_true_eq_false, false_and, ↓reduceIte]
           -- By una_iss + flight_no_handoff, o.probe = none on SynSent (no ZWP probe can be active).
           have hprob_none : o.probe = none := by
-            have hind : ∀ (es0 tr0 : List (Entry Msg)),
-                (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-                ∀ o1, deferredRtoOrigin inc.agreed (tr0 ++ es0) = some o1 →
-                  (∃ o0, deferredRtoOrigin inc.agreed tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
-              intro es0
-              refine List.reverseRecOn es0 (fun tr0 _ o1 ho1 => by simp at ho1; exact Or.inl ⟨o1, ho1, rfl⟩) ?_
-              intro pre0 e0 ih0 tr0 h0 o1 ho1
-              rw [← List.append_assoc] at ho1
-              rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-              · rw [nonTimerProtoMut_append_deferredOrigin inc.agreed [e0] (tr0 ++ pre0)
-                  (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
-                exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
-              · rcases deferredRtoOrigin_snoc_received_probe inc.agreed (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
-                  · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
-                  · exact Or.inr hp0
             rw [hag, hlog] at ho
-            rcases hind es (entries inc.log) (hes.2 (by simp [hst'])) o ho with ⟨o0, ho0, hoeq⟩ | hp0
+            rcases deferredOriginProbe_append inc.agreed es (entries inc.log) (hes.2 (by simp [hst'])) o ho with ⟨o0, ho0, hoeq⟩ | hp0
             · have hi0 := hinv.idle_probe_sync (by rw [hss]; trivial) (hsend ▸ hum) (hfh ▸ hdef) o0 ho0
               rw [huna_iss] at hi0
               simp only [ne_eq, not_true_eq_false, false_and, ↓reduceIte] at hi0
@@ -3882,7 +3882,7 @@ theorem deferredOriginRowInv_synSent
             · exact hp0
           exact hprob_none }
   | SynReceived =>
-    obtain ⟨hisn, hiss, huna, hmax, hret, hhold, hfh, hpr⟩ := hcross_fields hst'
+    obtain ⟨hisn, hiss, huna, hmax, hret, hhold, hfh, _⟩ := hcross_fields hst'
     refine
       { unheld_deferred := fun _ _ _ hum hf hh => by
           rw [hfh]
@@ -3897,23 +3897,8 @@ theorem deferredOriginRowInv_synSent
         idle_probe_sync := fun h4 hum hdef o ho => by
           rw [huna, hiss, huna_iss]
           simp only [ne_eq, not_true_eq_false, false_and, ↓reduceIte]
-          have hind : ∀ (es0 tr0 : List (Entry Msg)),
-              (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-              ∀ o1, deferredRtoOrigin inc.agreed (tr0 ++ es0) = some o1 →
-                (∃ o0, deferredRtoOrigin inc.agreed tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
-            intro es0
-            refine List.reverseRecOn es0 (fun tr0 _ o1 ho1 => by simp at ho1; exact Or.inl ⟨o1, ho1, rfl⟩) ?_
-            intro pre0 e0 ih0 tr0 h0 o1 ho1
-            rw [← List.append_assoc] at ho1
-            rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-            · rw [nonTimerProtoMut_append_deferredOrigin inc.agreed [e0] (tr0 ++ pre0)
-                (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
-              exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
-            · rcases deferredRtoOrigin_snoc_received_probe inc.agreed (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
-                · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
-                · exact Or.inr hp0
           rw [hag, hlog] at ho
-          rcases hind es (entries inc.log) (hes.2 (by simp [hst'])) o ho with ⟨o0, ho0, hoeq⟩ | hp0
+          rcases deferredOriginProbe_append inc.agreed es (entries inc.log) (hes.2 (by simp [hst'])) o ho with ⟨o0, ho0, hoeq⟩ | hp0
           · have hi0 := hinv.idle_probe_sync (by rw [hss]; trivial)
               (by rw [← huna, ← hmax]; exact hum) (hfh ▸ hdef) o0 ho0
             rw [huna_iss] at hi0
@@ -3921,9 +3906,10 @@ theorem deferredOriginRowInv_synSent
             exact hoeq.trans hi0
           · exact hp0 }
   | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    have hfh_none := hclosed_or_est.2.1 (by simp [hst']) (by simp [hst']) (by simp [hst'])
+    obtain ⟨hfh_none, guard⟩ := hclosed_or_est.2.1 (by simp [hst']) (by simp [hst']) (by simp [hst'])
     exact
-      { unheld_deferred := fun _ _ _ _ _ _ => hfh_none
+      { unheld_deferred := fun _ _ _ empty armed unheld =>
+          (no_unheld_origin_of_flight_far_or_hold guard empty armed unheld).elim
         due_clean_fh := fun _ => hfh_none
         flight_no_handoff := fun _ => hfh_none
         non_live_no_handoff := fun _ => hfh_none
@@ -3952,7 +3938,10 @@ theorem deferredOriginRowInv_synReceived
           c'.send.una ≠ c'.send.iss → c'.send.window = 0#u64 → c'.retrans.probe_since ≠ seq.FAR →
           deferredRtoOrigin inc.agreed (entries inc.log ++ es) =
             deferredRtoOrigin inc.agreed (entries inc.log))) ∨
-      ((c'.state = .Established ∨ c'.state = .FinWait1) ∧ c'.retrans.first_handoff = .None)) :
+      ((c'.state = .Established ∨ c'.state = .FinWait1) ∧
+        c'.retrans.first_handoff = .None ∧
+        (c'.send.una.val < c'.send.max.val ∨ c'.timers.retransmit = seq.FAR ∨
+          c'.ecn.timer_hold = true))) :
     DeferredOriginRowInv c' (Inc.appendOwn inc (es.map Ev.entry)) := by
   have hag : (Inc.appendOwn inc (es.map Ev.entry)).agreed = inc.agreed :=
     TcpLayerTopFrame.appendOwn_agreed _ _
@@ -3968,7 +3957,7 @@ theorem deferredOriginRowInv_synReceived
         (hes.1 hnl) pre hpre o ho
     · exact syn_prefix_sync_append_general inc.agreed es (entries inc.log) hinv.syn_prefix_sync
         (fun e he => (hes.2 hnl e he).imp_right Or.inl) pre hpre o ho
-  rcases houtcome with ⟨hnl, hfh⟩ | ⟨hst', hisn, hsend, hret, hhold, hfh, hpr, hno_clear⟩ | ⟨hopen, hfh⟩
+  rcases houtcome with ⟨hnl, hfh⟩ | ⟨hst', hisn, hsend, hret, hhold, hfh, hpr, hno_clear⟩ | ⟨_, hfh, guard⟩
   · exact
       { unheld_deferred := fun h1 h2 h3 _ _ _ => by
           rcases hnl with h | h | h
@@ -4008,29 +3997,15 @@ theorem deferredOriginRowInv_synReceived
             rw [hrhs]
             have hnot_nl : ¬ (c'.state = .Closed ∨ c'.state = .Listen ∨ c'.state = .TimeWait) := by
               simp [hst']
-            have hind : ∀ (es0 tr0 : List (Entry Msg)),
-                (∀ e ∈ es0, NonTimerProtoMut e ∨ (∃ rx rm, e = .received rx rm)) →
-                ∀ o1, deferredRtoOrigin inc.agreed (tr0 ++ es0) = some o1 →
-                  (∃ o0, deferredRtoOrigin inc.agreed tr0 = some o0 ∧ o1.probe = o0.probe) ∨ o1.probe = none := by
-              intro es0
-              refine List.reverseRecOn es0 (fun tr0 _ o1 ho1 => by simp at ho1; exact Or.inl ⟨o1, ho1, rfl⟩) ?_
-              intro pre0 e0 ih0 tr0 h0 o1 ho1
-              rw [← List.append_assoc] at ho1
-              rcases h0 e0 (by simp) with hnt | ⟨rx, rm, rfl⟩
-              · rw [nonTimerProtoMut_append_deferredOrigin inc.agreed [e0] (tr0 ++ pre0)
-                  (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hnt)] at ho1
-                exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 ho1
-              · rcases deferredRtoOrigin_snoc_received_probe inc.agreed (tr0 ++ pre0) rx rm o1 ho1 with hsame | ⟨hp0, _⟩
-                  · exact ih0 tr0 (fun x hx => h0 x (List.mem_append_left _ hx)) o1 hsame
-                  · exact Or.inr hp0
             rw [hag, hlog] at ho
-            rcases hind es (entries inc.log) (hes.2 hnot_nl) o ho with ⟨o0, ho0, hoeq⟩ | hp0
+            rcases deferredOriginProbe_append inc.agreed es (entries inc.log) (hes.2 hnot_nl) o ho with ⟨o0, ho0, hoeq⟩ | hp0
             · have hi0 := hinv.idle_probe_sync (by rw [hsr]; trivial) (hsend ▸ hum) (hfh ▸ hdef) o0 ho0
               rw [hsend, hpr] at hrhs
               rw [hoeq, hi0, hrhs]
             · exact hp0 }
   · exact
-      { unheld_deferred := fun _ _ _ _ _ _ => hfh
+      { unheld_deferred := fun _ _ _ empty armed unheld =>
+          (no_unheld_origin_of_flight_far_or_hold guard empty armed unheld).elim
         due_clean_fh := fun _ => hfh
         flight_no_handoff := fun _ => hfh
         non_live_no_handoff := fun _ => hfh
