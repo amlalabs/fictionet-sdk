@@ -3749,7 +3749,8 @@ theorem lastSend_snoc_sent (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- **`RowMatchesInc.retrans_sync` discharge** across `Layer.emit` (all 4 conjuncts:
-`stalledSince`, `outstanding_since = una_since` when idle-on, `probeTransmissions`, and `r1_advised`). -/
+`stalledSince`, `outstanding_since = una_since` when idle-on, `rtoProbeSince`, and `r1_advised`).
+A first send of a segment the layer below deferred keeps its probe clock. -/
 theorem retrans_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -3778,8 +3779,8 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
         streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) = false →
         row'.retrans.probe_since = row.retrans.probe_since) ∧
       (row.send.max.val = row.send.una.val →
-        (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 = none ∧
-        row.retrans.probe_since = seq.FAR))
+        rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+          (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)))
     (hr1_eq : row'.retrans.r1_advised = row.retrans.r1_advised)
     (hr1_fresh_false : row.send.max.val = row.send.una.val → row.retrans.r1_advised = false)
     (huna_le_max : row.send.una.val ≤ row.send.max.val)
@@ -3792,7 +3793,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
         some row'.retrans.una_since.val ∧
       (row'.idle = conn.Idle.On → row'.outstanding_since = row'.retrans.una_since) ∧
       (row'.send.window = 0#u64 →
-        (probeTransmissions inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val)).2 =
+        rtoProbeSince inc2.agreed (entries inc2.log) (UInt32.ofNat row'.send.una.val) =
           (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val)) ∧
       (row'.retrans.r1_advised = true →
         reportsOn tcpEndpointConfig (entries inc2.log) = true →
@@ -3810,17 +3811,31 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
   have hidle' : row'.idle = row.idle := hcore.idle_eq
   have hwin' : row'.send.window = row.send.window := hcore.send_window_eq
   rw [hent2, hag2, huna', hidle', hwin']
-  by_cases hlt0 : row.send.una.val < row.send.max.val
-  · obtain ⟨hs0, hos0, hpr0, hr10⟩ := hrm0.retrans_sync hft hlt0
-    obtain ⟨hus_eq, hos_eq⟩ := huna_lt_step hlt0
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl, hs0, hus_eq]
-      split <;> rfl
-    · intro hid; rw [hos_eq hid, hus_eq, hos0 hid]
-    · intro hw0
+  have probeAfter : row.send.window = 0#u64 →
+      rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+        (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) →
+      rtoProbeSince inc.agreed (entries inc.log ++ [.sent tx more]) (UInt32.ofNat row.send.una.val) =
+        (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) := by
+    intro hw0 hpr0'
+    obtain ⟨hpt, hpf, _⟩ := hprobe_step hlt' hw0
+    simp only [rtoProbeSince] at hpr0' ⊢
+    rw [deferredRtoOrigin_snoc_sent]
+    generalize (((deferredRtoOrigin inc.agreed (entries inc.log)).filter
+      (fun o => o.seq == UInt32.ofNat row.send.una.val)).bind (·.probe)) = D at hpr0' ⊢
+    cases D with
+    | some p =>
+      simp only [Option.some_or] at hpr0' ⊢
+      have hfar : row.retrans.probe_since ≠ seq.FAR := by
+        intro h; rw [h] at hpr0'; simp at hpr0'
+      have hsame : row'.retrans.probe_since = row.retrans.probe_since := by
+        cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
+            streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
+        | true => exact (hpt hc).2 hfar
+        | false => exact hpf hc
+      rw [hsame]; exact hpr0'
+    | none =>
+      simp only [Option.none_or] at hpr0' ⊢
       rw [probeTransmissions_snoc_sent, show proj (entries inc.log) = inc.proto from rfl]
-      obtain ⟨hpt, hpf, _⟩ := hprobe_step hlt' hw0
-      have hpr0' := hpr0 hw0
       cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
           streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
       | true =>
@@ -3832,6 +3847,15 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
           simp [hfar, hsame_ps]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, hpr0', hpf hc]
+  by_cases hlt0 : row.send.una.val < row.send.max.val
+  · obtain ⟨hs0, hos0, hpr0, hr10⟩ := hrm0.retrans_sync hft hlt0
+    obtain ⟨hus_eq, hos_eq⟩ := huna_lt_step hlt0
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [stalledSince_snoc_sent, show proj (entries inc.log) = inc.proto from rfl, hs0, hus_eq]
+      split <;> rfl
+    · intro hid; rw [hos_eq hid, hus_eq, hos0 hid]
+    · intro hw0
+      exact probeAfter hw0 (hpr0 hw0)
     · intro hr1 hrep
       rw [hr1_eq] at hr1
       have hrep0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
@@ -3883,16 +3907,7 @@ theorem retrans_sync_after_emit {Bf Rn : Type}
       simp only [hss_tx, hocc_tx, Bool.and_true, ↓reduceIte, hnone, Option.none_or, hus', ht_now]
     · intro hid; rw [hos' hid, hus']
     · intro hw0
-      obtain ⟨hpt, hpf, hfresh_pr⟩ := hprobe_step hlt' hw0
-      obtain ⟨hnone_pr, hfar0⟩ := hfresh_pr hmu
-      rw [probeTransmissions_snoc_sent, show proj (entries inc.log) = inc.proto from rfl]
-      cases hc : (zeroWindowRegime inc.agreed inc.proto && !tx.seg.header.flags.syn &&
-          streamSend inc.agreed inc.proto tx.seg && occupies tx.seg (UInt32.ofNat row.send.una.val)) with
-      | true =>
-        obtain ⟨hnow_ps, hne_far⟩ := (hpt hc).1 hfar0
-        simp [hnone_pr, hnow_ps, hne_far, ht_now]
-      | false =>
-        simp [hnone_pr, hpf hc, hfar0]
+      exact probeAfter hw0 ((hprobe_step hlt' hw0).2.2 hmu)
     · intro hr1; rw [hr1_eq, hr1_fresh_false hmu] at hr1; cases hr1
 
 /-- **`RowMatchesInc.retrans_timer_ge_lastSend` discharge** across `Layer.emit`:
