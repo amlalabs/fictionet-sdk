@@ -755,16 +755,17 @@ theorem tcp_meets_rfc_plus_joined_dataPlus {M Bf Rn Rw Ow : Type}
     hprep
     records
 
-/-- Helper export: complete `SynAckTextArriveOk` from all six URG/FIN/text leaves. -/
+/-- Helper export: complete `SynAckTextArriveOk` from the URG/FIN/text leaves, with the
+proved `facts` (`TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`) and
+`react` (`TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`). -/
 theorem synAckTextArriveOk_joined
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
     (synw : TcpLayerTopHandshakeSynSentEstTextArrive.SynWindowOk)
     (procRow : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk)
     (urgProcRow : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk) :
     TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
-  TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react synw procRow
-    urgProcRow
+  TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves
+    TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
+    TcpLayerTopHandshakeSynSentEstReact.synAckReactOk synw procRow urgProcRow
 
 /-- Helper export: `SynRecvCrossingArm` from `SynRecvCrossingStepInputs`. -/
 theorem synRecvCrossingArm_joined
