@@ -618,13 +618,6 @@ private theorem owe_with_ts_equiv {M Bf Rn Rw Ow : Type}
       exact ⟨{ a with owed := back places1, owed_len := len1 }, rfl,
         ⟨rfl, hstart, rfl, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow⟩⟩
 
-private theorem syn_sent_unsent_equiv {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (hobs : TcpRowsEquiv mem a b) (slot : Usize) :
-    Tcp.syn_sent_unsent mem a slot = Tcp.syn_sent_unsent mem b slot := by
-  unfold Tcp.syn_sent_unsent
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 slot]
-
 /-- Pure Aeneas `TcpRowsEquiv` transfer across an open tick (`closed = false`):
 if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `TcpRowsEquiv` to `after` with `current` quiet at `eff`, then any run of
@@ -1091,50 +1084,40 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
         rw [hrA j, hr1 j]; split
         · rfl
         · exact hobsA.2.2.2.2.2.2.2.2.2.2.2.2.2 j
-    rw [syn_sent_unsent_equiv hobsA slot]
-    obtain ⟨unsent, hunsent, htg_after0⟩ := bind_ok_inv htg_after0
-    rw [hunsent, bind_ok]
-    cases unsent with
-    | true =>
-      simp only [↓reduceIte] at htg_after0 ⊢
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htg_after0)
-      exact ⟨after, rfl, hobsA⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at htg_after0 ⊢
-      obtain ⟨places, hasr, htg_after0⟩ := bind_ok_inv htg_after0
-      have hasrA : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed = ok places := by
-        rw [howed_eq]; exact hasr
-      rw [hasrA, bind_ok]
-      have hfull_iff : after.owed_len = Slice.len places ↔ after1.owed_len = Slice.len places := by rw [hlen_eq]
-      by_cases hfull : after1.owed_len = Slice.len places
-      · have hfullA : after.owed_len = Slice.len places := hfull_iff.mpr hfull
-        simp only [eq_true hfull, ↓reduceIte] at htg_after0
-        simp only [eq_true hfullA, ↓reduceIte]
-        rw [row_would_owe_reset_equiv hobsA slot sg]
-        obtain ⟨wr, hwr, htg_after0⟩ := bind_ok_inv htg_after0
-        rw [hwr, bind_ok]
-        cases wr with
+    obtain ⟨places, hasr, htg_after0⟩ := bind_ok_inv htg_after0
+    have hasrA : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed = ok places := by
+      rw [howed_eq]; exact hasr
+    rw [hasrA, bind_ok]
+    have hfull_iff : after.owed_len = Slice.len places ↔ after1.owed_len = Slice.len places := by rw [hlen_eq]
+    by_cases hfull : after1.owed_len = Slice.len places
+    · have hfullA : after.owed_len = Slice.len places := hfull_iff.mpr hfull
+      simp only [eq_true hfull, ↓reduceIte] at htg_after0
+      simp only [eq_true hfullA, ↓reduceIte]
+      rw [row_would_owe_reset_equiv hobsA slot sg]
+      obtain ⟨wr, hwr, htg_after0⟩ := bind_ok_inv htg_after0
+      rw [hwr, bind_ok]
+      cases wr with
+      | true =>
+        simp only [↓reduceIte] at htg_after0 ⊢
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htg_after0)
+        exact ⟨after, rfl, hobsA⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at htg_after0 ⊢
+        rw [listen_syn_would_owe_reset_equiv hobsA slot sg decoded.options.mss]
+        obtain ⟨ow, how, htg_after0⟩ := bind_ok_inv htg_after0
+        rw [how, bind_ok]
+        cases ow with
         | true =>
           simp only [↓reduceIte] at htg_after0 ⊢
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htg_after0)
           exact ⟨after, rfl, hobsA⟩
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at htg_after0 ⊢
-          rw [listen_syn_would_owe_reset_equiv hobsA slot sg decoded.options.mss]
-          obtain ⟨ow, how, htg_after0⟩ := bind_ok_inv htg_after0
-          rw [how, bind_ok]
-          cases ow with
-          | true =>
-            simp only [↓reduceIte] at htg_after0 ⊢
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htg_after0)
-            exact ⟨after, rfl, hobsA⟩
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at htg_after0 ⊢
-            exact hbody _ _ htg_after0
-      · have hfullA : after.owed_len ≠ Slice.len places := mt hfull_iff.mp hfull
-        simp only [eq_false hfull, ↓reduceIte] at htg_after0
-        simp only [eq_false hfullA, ↓reduceIte]
-        exact hbody _ _ htg_after0
+          exact hbody _ _ htg_after0
+    · have hfullA : after.owed_len ≠ Slice.len places := mt hfull_iff.mp hfull
+      simp only [eq_false hfull, ↓reduceIte] at htg_after0
+      simp only [eq_false hfullA, ↓reduceIte]
+      exact hbody _ _ htg_after0
 
 /-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
 targeting a non-`Established` row to recover `a = .Done` and `Tcp.take_general`. -/
