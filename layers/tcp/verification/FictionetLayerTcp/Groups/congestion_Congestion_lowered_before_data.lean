@@ -5,8 +5,10 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Crossing
+public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -16,6 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcp.Groups.congestion_initial_window
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 @[expose] public section
@@ -35,6 +38,20 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::lowered_before_data]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.Congestion.lowered_before_data
+  (self : congestion.Congestion) (mss : Std.U64) :
+  Result congestion.Congestion
+  := do
+  if self.cwnd <= self.mss
+  then ok { self with cwnd := mss, mss }
+  else
+    let i ← congestion.initial_window mss
+    let mss1 ← seq.min64 self.cwnd i
+    ok { self with cwnd := mss1, mss }
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::crossing_syn_ack]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.crossing_syn_ack
@@ -101,8 +118,10 @@ def arrive.Conn.crossing_syn_ack
           let i2 ← seq.sub0 a.send_mss arrive.TIMESTAMPS_LEN
           let i3 ←
             seq.sub0 self.incarnation.congestion.mss arrive.TIMESTAMPS_LEN
-          ok (value, i2, conn.Stamps.On,
-            { self.incarnation.congestion with mss := i3 },
+          let c2 ←
+            congestion.Congestion.lowered_before_data
+              self.incarnation.congestion i3
+          ok (value, i2, conn.Stamps.On, c2,
             { self.incarnation.karn with active := false },
             { self.incarnation.recv_cold with ts_recent_at := self.now })
       else
