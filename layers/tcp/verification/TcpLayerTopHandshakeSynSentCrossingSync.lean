@@ -315,10 +315,10 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hsyn : x.seg.isSyn = true) (hinit : x.seg.isInitialSyn = true)
     (hce : x.d.ceHonored = false)
-    (hece : row.ecn.ece_owed = false) (hhold : row.ecn.timer_hold = false)
+    (hece : row.ecn.ece_owed = false) (_hhold : row.ecn.timer_hold = false)
     (hece' : row'.ecn.ece_owed = row.ecn.ece_owed) (hcwr' : row'.ecn.cwr_owed = row.ecn.cwr_owed)
     (hru : row'.ecn.reduced_until = row.ecn.reduced_until)
-    (hth : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (_hth : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hecnA : row.agreed.ecn = .On → row'.agreed.ecn = .On)
     (hecnS : row.ecn.enabled = .On → x.seg.isEcnSetupSyn = true → row'.agreed.ecn = .On)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max) :
@@ -329,7 +329,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, o10⟩ := hold hft
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row'.agreed.ecn = .On := by
     intro t ht hte hxe
@@ -381,7 +381,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he _ => ?_, ?_, fun hp' => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ?_⟩
+    fun hr => ?_, fun _ => ?_, ?_⟩
   · rw [hect] at he
     exact hecnA (o1 he)
   · simp only [ecnMayMark, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
@@ -410,8 +410,6 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
   · rw [huna, hmx, hru] at hr
     rw [hred]
     exact o7 hr
-  · rw [hth, hhold] at hh
-    cases hh
   · intro i x0 m0 hi hp0 _ hmay _ _ _ _ _
     exfalso
     by_cases hlt : i < (entries inc.log).length
