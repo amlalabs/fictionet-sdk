@@ -1460,6 +1460,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type}
       live_no_reset := hCR.live_no_reset
       live_no_close_report := hCR.live_no_close_report
       est_fin_none := hCR.est_fin_none
+      est_recv_fin := hCR.est_recv_fin
       rx_shift_eq := hCR.rx_shift_eq
       retrans_limits_wf := hCR.retrans_limits_wf
       syn_una_iss_sync := hCR.syn_una_iss_sync

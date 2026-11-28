@@ -884,7 +884,8 @@ theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
   unfold alive.Conn.zwp_acked at h
   split at h
-  · exact refresh_cold_mask_frame iR iM eR eM _ d h
+  · obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
+    exact ⟨r1, r2, r3⟩
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
     exact ⟨r1, r2, r3⟩
@@ -1406,7 +1407,8 @@ private theorem zwp_acked_ack_storage (x d : conn.Conn B E) (h : alive.Conn.zwp_
     ackReceiveStorage d = ackReceiveStorage x := by
   unfold alive.Conn.zwp_acked at h
   split at h
-  · exact refresh_cold_mask_ack_storage iR iM eR eM _ d h
+  · have h1 := refresh_cold_mask_ack_storage iR iM eR eM _ d h
+    exact h1
   · obtain ⟨_, _, h⟩ := bind_ok_inv h
     exact (refresh_cold_mask_ack_storage iR iM eR eM _ d h :)
 

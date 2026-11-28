@@ -342,6 +342,7 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
         live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
         est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
+        est_recv_fin := fun i r hs => hrows.est_recv_fin i r ((hslot_iff i r).mp hs)
         rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
         retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
         syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
@@ -572,6 +573,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
         cold_mask_sound := hrows.cold_mask_sound, live_no_reset := hrows.live_no_reset
         live_no_close_report := hrows.live_no_close_report, est_fin_none := hrows.est_fin_none
+        est_recv_fin := hrows.est_recv_fin
         rx_shift_eq := hrows.rx_shift_eq, retrans_limits_wf := hrows.retrans_limits_wf
         syn_una_iss_sync := hrows.syn_una_iss_sync, ts_offset_sync := hrows.ts_offset_sync
         receive_shift_sync := hrows.receive_shift_sync, pre_sync_clean := hrows.pre_sync_clean

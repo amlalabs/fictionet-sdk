@@ -145,6 +145,7 @@ private theorem rowsWitnessAt_of_same_rows_same_hostLog
         live_no_close_report := fun i row hs =>
           hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
         est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
+        est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).mp hs)
         rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
         retrans_limits_wf := fun i row hs =>
           hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
@@ -455,6 +456,10 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
         rw [heq]; exact hRows.est_fin_none i row hs
+      est_recv_fin := fun i row' hs' => by
+        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
+        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+        rw [heq]; exact hRows.est_recv_fin i row hs
       rx_shift_eq := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -941,6 +946,10 @@ private theorem rowsWitnessAt_of_pull_up
           rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
           · subst hji; subst hr'; exact hRows.est_fin_none j r hslotI
           · exact hRows.est_fin_none j r' hs0
+        est_recv_fin := fun j r' hs => by
+          rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
+          · subst hji; subst hr'; exact hRows.est_recv_fin j r hslotI
+          · exact hRows.est_recv_fin j r' hs0
         rx_shift_eq := fun j r' hs => by
           rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
           · subst hji; subst hr'; exact hRows.rx_shift_eq j r hslotI
@@ -1533,6 +1542,10 @@ theorem pull_of_same_hostLog
               rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
               · subst hji; subst hr'; exact hRows.est_fin_none j r0 hslotI
               · exact hRows.est_fin_none j r' hs0
+            est_recv_fin := fun j r' hs => by
+              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
+              · subst hji; subst hr'; exact hRows.est_recv_fin j r0 hslotI
+              · exact hRows.est_recv_fin j r' hs0
             rx_shift_eq := fun j r' hs => by
               rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
               · subst hji; subst hr'; exact hRows.rx_shift_eq j r0 hslotI
@@ -2110,6 +2123,10 @@ theorem deferred_row_unarmed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           rcases hslotBack j r' hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
           · exact hRows.est_fin_none j row ⟨n, hn, hat_lt, hrow_at⟩
           · exact hRows.est_fin_none j r' hs0
+        est_recv_fin := fun j r' hs => by
+          rcases hslotBack j r' hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
+          · exact hRows.est_recv_fin j row ⟨n, hn, hat_lt, hrow_at⟩
+          · exact hRows.est_recv_fin j r' hs0
         rx_shift_eq := fun j r' hs => by
           rcases hslotBack j r' hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
           · exact hRows.rx_shift_eq j row ⟨n, hn, hat_lt, hrow_at⟩
@@ -3141,6 +3158,7 @@ private theorem deferred_row_arm_step_plus
             live_no_reset := by rw [hshape]; exact hold.live_no_reset
             live_no_close_report := by rw [hshape]; exact hold.live_no_close_report
             est_fin_none := by rw [hshape]; exact hold.est_fin_none
+            est_recv_fin := by rw [hshape]; exact hold.est_recv_fin
             rx_shift_eq := by rw [hshape]; exact hold.rx_shift_eq
             retrans_limits_wf := by rw [hshape]; exact hold.retrans_limits_wf
             syn_una_iss_sync := by rw [hshape]; exact hold.syn_una_iss_sync
@@ -4106,6 +4124,8 @@ private theorem step_local_setting_bump_plus
           obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.live_no_close_report j r0 hs0
         est_fin_none := fun j r' hs => by
           obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.est_fin_none j r0 hs0
+        est_recv_fin := fun j r' hs => by
+          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.est_recv_fin j r0 hs0
         rx_shift_eq := fun j r' hs => by
           obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.rx_shift_eq j r0 hs0
         retrans_limits_wf := fun j r' hs => by
@@ -5217,6 +5237,10 @@ theorem step_status_or_setting_conn_plus
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
         · rw [hpres.send]; exact hRows.est_fin_none i row hslot (hpres.state ▸ hst)
         · exact hRows.est_fin_none j rj hsj0 hst
+      est_recv_fin := fun j rj hsj hst => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
+        · rw [hpres.recv]; exact hRows.est_recv_fin i row hslot (hpres.state ▸ hst)
+        · exact hRows.est_recv_fin j rj hsj0 hst
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
         · rw [hpres.recv_buffer]; exact hRows.rx_shift_eq i row hslot
@@ -6156,6 +6180,10 @@ theorem step_flush_row_reset_owed_plus
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · cases hst
           · exact hRows.est_fin_none j rj hsj0 hst
+        est_recv_fin := fun j rj hsj hst => by
+          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
+          · cases hst
+          · exact hRows.est_recv_fin j rj hsj0 hst
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · exact hRows.rx_shift_eq at_ row hslot
@@ -6518,6 +6546,7 @@ private theorem call_open_passive_refused_port_in_use_plus
       live_no_reset := hRows.live_no_reset
       live_no_close_report := hRows.live_no_close_report
       est_fin_none := hRows.est_fin_none
+      est_recv_fin := hRows.est_recv_fin
       rx_shift_eq := hRows.rx_shift_eq
       retrans_limits_wf := hRows.retrans_limits_wf
       syn_una_iss_sync := hRows.syn_una_iss_sync
@@ -7030,6 +7059,7 @@ private theorem tcpTopInvPlus_of_fresh_open_splice
       live_no_reset := hRows_rel'.live_no_reset
       live_no_close_report := hRows_rel'.live_no_close_report
       est_fin_none := hRows_rel'.est_fin_none
+      est_recv_fin := hRows_rel'.est_recv_fin
       rx_shift_eq := hRows_rel'.rx_shift_eq
       retrans_limits_wf := hRows_rel'.retrans_limits_wf
       syn_una_iss_sync := hRows_rel'.syn_una_iss_sync
@@ -7572,6 +7602,10 @@ private theorem step_fresh_open_passive_plus
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hr'_st] at established; cases established
         · exact hrows.est_fin_none j rj hsj established
+      est_recv_fin := fun j rj hsj established => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · rw [hr'_st] at established; cases established
+        · exact hrows.est_recv_fin j rj hsj established
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
