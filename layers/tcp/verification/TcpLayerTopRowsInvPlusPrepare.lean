@@ -5844,7 +5844,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           TcpLayerTopRowsInvPlusSynRto.synSentFresh_after_rto
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            slot branch run hold_ss (hold_ss (state ▸ hss)).not_fast hss)
+            slot branch run hold_ss hss)
         (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr state hrow_pseen
           (kept .probeAnswered (by decide))
           (by rw [hafter_ag, logEq]; exact effProbeAny_cw _ _ _ _))
