@@ -1624,7 +1624,8 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
-    (h : RowRecords lwE after inc) :
+    (h : RowRecords lwE after inc)
+    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
     RowRecords lwE (unsentAfterSent after) inc :=
   ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
     h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
@@ -1676,7 +1677,22 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type}
          | None | Fast =>
            rw [hrec] at hnxt
            exact h2 (Or.inr ⟨hnxt, hsa⟩)
-         fw1_syn_cong := h.2.1.fw1_syn_cong },
+     fw1_syn_cong := fun state una => by
+       obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
+       refine ⟨base, fun loss => ?_⟩
+       rcases loss with lost | ⟨next, synAck⟩
+       · exact small (.inl lost)
+       · dsimp only [unsentAfterSent, conn.Conn.send] at next
+         cases mode : after.incarnation.congestion.recovery with
+         | Timeout =>
+           rw [mode] at next
+           have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
+           have oldNext : after.send.next = after.send.iss :=
+             UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
+           exact small (.inr ⟨oldNext, synAck⟩)
+         | None | Fast =>
+           rw [mode] at next
+           exact small (.inr ⟨next, synAck⟩) },
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist⟩⟩
 
@@ -1702,7 +1718,8 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hkept : ReopenKept row after)
-    (hmax : row.send.max.val ≤ after.send.max.val) :
+    (hmax : row.send.max.val ≤ after.send.max.val)
+    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val) :
     RecordsInv laws s'' cs' := by
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
@@ -1713,7 +1730,7 @@ theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax⟩
   exact recordsInv_after H hold
-    (rowRecords_unsentAfterSent after _ hrec_after)
+    (rowRecords_unsentAfterSent after _ hrec_after nextBounds)
     hkept
 
 /-- Unconditional `RecordsInv` preservation when `Layer.unsent` runs on `.Nothing` or

@@ -912,13 +912,22 @@ theorem timer_row_unsent_plus_of_minimal
       (fun _ hftw' => hreop_cases.elim
         (fun heq => ⟨by rw [← heq]; exact hftw', congrArg (·.saved) heq⟩)
         (fun hfalse => by rw [hfalse] at hftw'; cases hftw'))
+  obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
+  have nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
+    change after.incarnation.send.iss.val ≤ after.incarnation.send.next.val ∧
+      after.incarnation.send.next.val ≤ after.incarnation.send.max.val
+    rw [hcore_after.send_iss_eq, cursor.next_val, cursor.max_val]
+    split
+    · exact ⟨ready0.iss_next, ready0.next_max.trans (Nat.le_max_right _ _)⟩
+    · exact ⟨ready0.iss_next.trans (Nat.le_max_right _ _),
+        Nat.max_le.mpr ⟨Nat.le_max_left _ _, ready0.next_max.trans (Nat.le_max_right _ _)⟩⟩
   have hRec'' : RecordsInv laws s'' cs' :=
     recordsInv_after_unsent rfl hStep hRowsP.2 hcore_after hpm_eq hcm_eq
-      hstepP.recovery_after hstepP.reads_after hReopKept (by
-        obtain ⟨_, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
+      hstepP.recovery_after hstepP.reads_after hReopKept
+      (by
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
-        rw [cur.max_val]
-        exact Nat.le_max_right _ _)
+        rw [cursor.max_val]
+        exact Nat.le_max_right _ _) nextBounds
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢
