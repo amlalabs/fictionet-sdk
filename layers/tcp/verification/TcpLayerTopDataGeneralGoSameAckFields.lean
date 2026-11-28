@@ -1657,7 +1657,7 @@ theorem same_ack_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
             min ((c.now.val : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
               (seq.FAR.val : Rat) ≤
             min ((c.now.val : Rat) + (c.rtt.rto.val : Rat)) (seq.FAR.val : Rat) :=
-          min_le_min_right (seq.FAR.val : Rat) (add_le_add_left bound (c.now.val : Rat))
+          min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) bound)
         exact hstep.trans hr
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j := ⟨i - (entries inc.log).length - 1, by omega⟩
