@@ -2910,10 +2910,10 @@ private theorem take_window_rk {B E : Type}
     obtain ⟨w0, _, h⟩ := bind_ok_inv h
     split at h
     · rename_i hw0
-      obtain ⟨cm, hzwp, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM
+      obtain ⟨_, hzwp, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM
         { y with incarnation.send := { y.incarnation.send with window := w0 } }
       rw [hzwp] at h
-      rw [← ok_inj h]
+      rw [← ok_inj h, fields]
       exact ⟨hy_keep.1, hy_keep.2.1, Or.inr hw0⟩
     · rw [← ok_inj h]
       exact ⟨hy_keep.1, hy_keep.2.1, Or.inl ⟨hy_keep.2.2.1, hy_keep.2.2.2⟩⟩

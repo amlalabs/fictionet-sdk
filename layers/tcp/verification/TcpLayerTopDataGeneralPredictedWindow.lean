@@ -81,29 +81,35 @@ theorem zwp_acked_again (x y : conn.Conn B E)
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok y) :
     alive.Conn.zwp_acked iR iM eR eM y = ok y := by
   unfold alive.Conn.zwp_acked at h
-  obtain ⟨a, ha, h⟩ := bind_ok_inv h
-  obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with incarnation := { x.incarnation with
-      probe_answered := a
-      outstanding_since := x.now
-      retrans := { x.incarnation.retrans with
-        una_since := x.now
-        probe_since := seq.FAR
-        retransmissions := 0#u8
-        r1_advised := false } } }
-  rw [hm] at h
-  have hy := (ok_inj h).symm
-  subst hy
-  have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
-  unfold alive.Conn.zwp_acked
-  dsimp only
-  have ha' : (if x.retrans.probe_seen then ok conn.Answered.Yes else ok a : Result conn.Answered) =
-      ok a := by
-    split at ha
-    · rename_i hps; simp only [hps, ↓reduceIte]; exact ha
-    · rename_i hps; simp only [hps, Bool.false_eq_true, ↓reduceIte]
-  rw [ha', bind_ok]
-  exact hagain
+  split at h
+  · rename_i unacked
+    rw [← ok_inj h]
+    exact TcpLayerTopCloseArriveSyncSpec.zwp_acked_before_syn_ack iR iM eR eM x unacked
+  · rename_i unacked
+    obtain ⟨a, ha, h⟩ := bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+      { x with incarnation := { x.incarnation with
+        probe_answered := a
+        outstanding_since := x.now
+        retrans := { x.incarnation.retrans with
+          una_since := x.now
+          probe_since := seq.FAR
+          retransmissions := 0#u8
+          r1_advised := false } } }
+    rw [hm] at h
+    have hy := (ok_inj h).symm
+    subst hy
+    have hagain := TcpLayerTopCloseArriveAckOfSynSpec.refresh_cold_mask_again_spec iR iM eR eM _ m hm
+    unfold alive.Conn.zwp_acked
+    rw [if_neg (show ¬ x.send.una ≤ x.send.iss from unacked)]
+    dsimp only
+    have ha' : (if x.retrans.probe_seen then ok conn.Answered.Yes else ok a : Result conn.Answered) =
+        ok a := by
+      split at ha
+      · rename_i hps; simp only [hps, ↓reduceIte]; exact ha
+      · rename_i hps; simp only [hps, Bool.false_eq_true, ↓reduceIte]
+    rw [ha', bind_ok]
+    exact hagain
 
 /-- What `zwp_acked` keeps. -/
 theorem zwp_acked_frame (x y : conn.Conn B E)
@@ -111,20 +117,23 @@ theorem zwp_acked_frame (x y : conn.Conn B E)
     y.state = x.state ∧ y.idle = x.idle ∧ y.send = x.send ∧ y.agreed = x.agreed ∧
       y.recv = x.recv ∧ y.now = x.now := by
   unfold alive.Conn.zwp_acked at h
-  obtain ⟨a, -, h⟩ := bind_ok_inv h
-  obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with incarnation := { x.incarnation with
-      probe_answered := a
-      outstanding_since := x.now
-      retrans := { x.incarnation.retrans with
-        una_since := x.now
-        probe_since := seq.FAR
-        retransmissions := 0#u8
-        r1_advised := false } } }
-  rw [hm] at h
-  have hy := (ok_inj h).symm
-  subst hy
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  split at h
+  · rw [← ok_inj h]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨a, -, h⟩ := bind_ok_inv h
+    obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+      { x with incarnation := { x.incarnation with
+        probe_answered := a
+        outstanding_since := x.now
+        retrans := { x.incarnation.retrans with
+          una_since := x.now
+          probe_since := seq.FAR
+          retransmissions := 0#u8
+          r1_advised := false } } }
+    rw [hm] at h
+    have hy := (ok_inj h).symm
+    subst hy
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- What `take_window` keeps. -/
 theorem take_window_frame (x y : conn.Conn B E) (p u a w : U64)

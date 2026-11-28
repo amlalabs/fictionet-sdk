@@ -304,8 +304,10 @@ theorem arm_idle_kc (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x
 theorem zwp_acked_kc (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     Kc d = Kc x := by
   unfold alive.Conn.zwp_acked at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  exact (refresh_cold_mask_kc iR iM eR eM _ d h :)
+  split at h
+  · rw [← ok_inj h]
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    exact (refresh_cold_mask_kc iR iM eR eM _ d h :)
 
 theorem init_recovery_budget_kc (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) : Kc d = Kc x := by
