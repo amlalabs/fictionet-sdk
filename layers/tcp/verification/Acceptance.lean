@@ -2405,7 +2405,7 @@ theorem witness_arrive_open_with :
       rfl).1 (Or.inl (by decide))
     have hcw := congrArg (fun c => c.incarnation.congestion.cwnd) h
     simp [eceGuardedRow, testCubicCong] at hcw)
-  (pin := 17900032359487470668)
+  (pin := 14094357109684402574)
 
 #rfc_acceptance TcpLayerSackEcn.ecn_syn_flags_rfc
   (witness := by
