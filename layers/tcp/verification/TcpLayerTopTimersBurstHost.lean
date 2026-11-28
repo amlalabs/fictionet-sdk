@@ -760,12 +760,15 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
       rowMssBudget after = rowMssBudget row := by
   obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, idle, checksum, loss⟩ := wf.ft tuple
   unfold output.Conn.backoff_waiting_first at run
+  rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok] at run
   obtain ⟨rtt, expiry, run⟩ := bind_ok_inv run
   obtain ⟨rto, _, run⟩ := bind_ok_inv run
   simp only [lift, bind_ok] at run
   let pending : conn.Conn B E :=
     { row with
       incarnation.rtt := rtt
+      incarnation.ecn.reduced_until := if row.send.max = row.send.iss then
+        row.ecn.reduced_until else row.send.max
       incarnation.timers.retransmit := core.num.U64.saturating_add now rto }
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected

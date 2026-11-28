@@ -910,7 +910,9 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   sacked : row1.sacked = row.sacked
   karn : row1.karn = row.karn
   resend : row1.resend = row.resend
-  ecn : row1.ecn = { row.ecn with timer_hold := false }
+  ecn : row1.ecn = { row.ecn with
+    timer_hold := false
+    reduced_until := if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
   outstanding_since : row1.outstanding_since = row.outstanding_since
@@ -1239,6 +1241,12 @@ private theorem waiting_rowMatchesInc
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
     obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
+    have markerBound :
+        (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
+          row.send.max.val := by
+      split
+      · exact hru
+      · exact Nat.le_refl _
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
@@ -1247,7 +1255,7 @@ private theorem waiting_rowMatchesInc
         rw [hwb_def]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) hru⟩
+            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
     have hilt : i < (entries inc.log).length := by
       by_contra hge
@@ -1791,7 +1799,7 @@ private theorem deferred_backoff_step_plus
         user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
         reset := m15, congestion := m16, cc := m17, agreed := m18, send_cold := hmarkedSc,
         recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
-        sacked := m24, karn := m25, resend := m26, ecn := m27, probes_unanswered := m28,
+        sacked := m24, karn := m25, resend := m26, ecn := by rw [m27, m2], probes_unanswered := m28,
         last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
         challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
         nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
