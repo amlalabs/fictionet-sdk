@@ -4375,6 +4375,139 @@ private theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
           exact ⟨at_, row, hslot, idRead, member⟩
         · exact ⟨j, c, (clockSlot j c).mp old, idRead, member⟩
 
+private theorem no_new_ack_after_path_reduction {inc next : Inc Msg} {time mtu : Nat}
+    (protocol : next.proto = inc.proto ++ [.pathMtuReduced time mtu])
+    (agreement : next.agreed = inc.agreed) : TcpLayerTopFrameHostDue.NoNewAck inc next := by
+  intro idx rx received needs unanswered
+  rw [protocol] at received
+  rw [protocol, agreement] at needs unanswered
+  by_cases before : idx < inc.proto.length
+  · rw [List.getElem?_append_left before] at received
+    rw [List.take_append_of_le_length (Nat.le_of_lt before)] at needs unanswered
+    refine ⟨received, needs, fun k tx after sent => unanswered k tx after ?_⟩
+    have bound := (List.getElem?_eq_some_iff.mp sent).1
+    rwa [List.getElem?_append_left bound]
+  · rw [List.getElem?_append_right (Nat.le_of_not_lt before)] at received
+    cases offset : idx - inc.proto.length <;> simp [offset] at received
+
+private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {clockLog batch : List (CallsEv Msg)} {t : Nat}
+    {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {incPath next : Inc Msg}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+      clockLog batch t at_ row row1 init incPath next)
+    (pathDue : DueInv mem laws sClock csPath clockLog)
+    (oldActive : ActiveRowInc mem laws sClock csPath clockLog at_ row incPath)
+    (selectedPath : SlotSome mem sClock at_ row)
+    (rowShape : row1 = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := sendMss },
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+    (keepsOwes : row.owes = true → row1.owes = true)
+    (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
+    (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
+    (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next) :
+    TcpLayerTopFrameHostDue.ChangedDue mem laws final csNext (clockLog ++ batch) at_ row1 next := by
+  have recordRead := TcpLayerTopFrameHost.recordId_eq step
+  have readyAfter (ready : RowReadyOrDeferred row) : RowReadyOrDeferred row1 := by
+    rcases ready with owed | deferred
+    · exact Or.inl (keepsOwes owed)
+    · exact Or.inr (by rw [rowShape]; exact deferred)
+  have clockFloor (before : seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
+      seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
+    rw [rowShape]
+    exact Nat.le_trans before (Nat.add_le_add_right step.clk_le _)
+  have dueProgress {armed : Prop}
+      (before : RowReadyOrDeferred row ∨ armed ∨
+        seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
+      RowReadyOrDeferred row1 ∨ armed ∨
+        seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
+    rcases before with ready | timer | saturated
+    · exact Or.inl (readyAfter ready)
+    · exact Or.inr (Or.inl timer)
+    · exact Or.inr (Or.inr (clockFloor saturated))
+  have timerRead : row1.timers = row.timers := by rw [rowShape]
+  have sendRead : row1.send = row.send := by rw [rowShape]
+  refine
+    { owed_conn_replies := fun _ pending => ?_
+      active_open_syn_due := fun _ state unsent => ?_
+      ack_deadline_armed := fun idx rx _ seen needs unanswered => ?_
+      unacked_rto_armed := fun time _ onFlight => ?_
+      zwp_armed := fun window _ read hasData => ?_
+      fin_queued_progress := fun _ queued => ?_
+      fin_queued_ready := fun _ queued matched hasData => ?_
+      unsent_progress := fun _ four notSyn hasData matched => ?_
+      pending_reset_tracked := fun pending => ?_ }
+  · rw [repliesRead] at pending
+    exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
+  · rw [rowShape] at state unsent
+    rw [sendRead, timerRead]
+    rcases pathDue.active_open_syn_due at_ row incPath oldActive state unsent with
+      ready | ⟨flight, armed | saturated⟩
+    · exact Or.inl (readyAfter ready)
+    · exact Or.inr ⟨flight, Or.inl armed⟩
+    · exact Or.inr ⟨flight, Or.inr (clockFloor saturated)⟩
+  · obtain ⟨seenOld, needsOld, unansweredOld⟩ := dueAck idx rx seen needs unanswered
+    obtain ⟨notClosed, notListen, notSyn, deadline⟩ :=
+      pathDue.ack_deadline_armed at_ row incPath idx rx oldActive
+        seenOld needsOld unansweredOld
+    refine ⟨by rw [rowShape]; exact notClosed, by rw [rowShape]; exact notListen,
+      by rw [rowShape]; exact notSyn, ?_⟩
+    rcases deadline with ⟨ack, owed⟩ | ⟨ack, deferred, reason⟩ | timer
+    · exact Or.inl ⟨by rw [rowShape]; exact ack, keepsOwes owed⟩
+    · refine Or.inr (Or.inl ⟨by rw [rowShape]; exact ack,
+        by rw [rowShape]; exact deferred, ?_⟩)
+      rcases reason with logged | passed
+      · exact Or.inl (by rw [recordRead]; exact
+          ackDeferredBelow_mono (fun _ found => List.mem_append_left _ found) logged)
+      · exact Or.inr (Nat.le_trans passed step.clk_le)
+    · exact Or.inr (Or.inr (by rw [rowShape]; exact timer))
+  · rw [TcpLayerTopFrameHostDue.earliestOutstanding_congr sndRead] at onFlight
+    obtain ⟨less, armed⟩ := pathDue.unacked_rto_armed at_ row incPath time oldActive onFlight
+    refine ⟨by rw [rowShape]; exact less, ?_⟩
+    rcases armed with ready | armed | far
+    · exact Or.inl (readyAfter ready)
+    · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
+    · exact Or.inr (Or.inr (clockFloor far))
+  · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
+    rw [rowShape] at hasData
+    obtain ⟨persist, retransmit⟩ :=
+      pathDue.zwp_armed at_ row incPath window oldActive read hasData
+    constructor
+    · intro same
+      rw [sendRead] at same
+      rw [sendRead, timerRead]
+      rcases persist same with ready | timer | armed | far
+      · exact Or.inl (readyAfter ready)
+      · exact Or.inr (Or.inl timer)
+      · exact Or.inr (Or.inr (Or.inl armed))
+      · exact Or.inr (Or.inr (Or.inr (clockFloor far)))
+    · intro ahead
+      rw [rowShape] at ahead
+      rw [timerRead]
+      exact dueProgress (retransmit ahead)
+  · rw [rowShape] at queued
+    rcases pathDue.fin_queued_progress at_ row incPath oldActive queued with
+      ready | flight | timer | saturated
+    · exact Or.inl (readyAfter ready)
+    · exact Or.inr (Or.inl (by rw [rowShape]; exact flight))
+    · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
+    · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
+  · apply readyAfter
+    rw [rowShape] at queued matched hasData
+    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
+  · rw [rowShape] at four notSyn hasData matched
+    rw [timerRead]
+    exact dueProgress
+      (pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched)
+  · apply keepsOwes
+    rw [rowShape] at pending
+    exact pathDue.pending_reset_tracked at_ row selectedPath pending
+
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -4951,6 +5084,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                       have legacySelection (ipv4 : v6 = false) (zero : mtu = 0#u32) :=
                         path_mtu_legacy_plateau _ _ _ _ (selectedIPv4 ipv4) (zero ▸ path)
                       have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
+                      have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
                       let final : Tcp M Bf Rn Rw Ow :=
                         if row.reports.pending then
                           { s1 with rows := row_mut_back (some row1), reports_owed := true }
@@ -6626,7 +6760,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             unfold SlotSome
                             rw [clockRows]
                           have newSlot := TcpLayerTopFrameHost.slot_at step
-                          have recordRead := TcpLayerTopFrameHost.recordId_eq step
                           have finalAdvice : final.advice_owed = s.advice_owed := by
                             unfold final
                             split <;> rfl
@@ -6639,123 +6772,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           have postQueue : HostQueueInv mem laws final (l ++ reductionTailCalls reported current) :=
                             path_reduction_queue hRel.host_queue step hslot newSlot clockSlot rowShape owedRead
                               owedLen owedStart deferredMask deferredAt finalAdvice finalReportsOff owedLog reportLog
-                          have dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next := by
-                            intro idx rx received needs unanswered
-                            change (incAfterReductionTail reported current).proto[idx]? = some (.received rx) at received
-                            have nextProtocol : next.proto = incPath.proto ++ [pathEvent] :=
-                              reductionTailProto reported current
-                            have sameAgreement : next.agreed = incPath.agreed := rfl
-                            rw [reductionTailProto] at received
-                            rw [nextProtocol, sameAgreement] at needs unanswered
-                            by_cases before : idx < incPath.proto.length
-                            · rw [List.getElem?_append_left before] at received
-                              rw [List.take_append_of_le_length (Nat.le_of_lt before)] at needs unanswered
-                              refine ⟨received, needs, fun k tx after sent => unanswered k tx after ?_⟩
-                              have bound := (List.getElem?_eq_some_iff.mp sent).1
-                              rw [List.getElem?_append_left bound]
-                              exact sent
-                            · rw [List.getElem?_append_right (Nat.le_of_not_lt before)] at received
-                              cases offset : idx - incPath.proto.length <;> simp [offset] at received
-                          have keepsOwes (ready : row.owes = true) : row1.owes = true := by
-                            obtain ⟨_, _, _, _, _, _, _, _, _, owesRead, _⟩ := nativeEffect
-                            exact owesRead ready
-                          have readyAfter (ready : RowReadyOrDeferred row) : RowReadyOrDeferred row1 := by
-                            rcases ready with owed | deferred
-                            · exact Or.inl (keepsOwes owed)
-                            · exact Or.inr (by rw [rowShape]; exact deferred)
-                          have clockFloor (before : seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
-                              seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
-                            rw [rowShape]
-                            exact Nat.le_trans before (Nat.add_le_add_right step.clk_le _)
-                          have dueProgress {armed : Prop}
-                              (before : RowReadyOrDeferred row ∨ armed ∨
-                                seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
-                              RowReadyOrDeferred row1 ∨ armed ∨
-                                seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
-                            rcases before with ready | timer | saturated
-                            · exact Or.inl (readyAfter ready)
-                            · exact Or.inr (Or.inl timer)
-                            · exact Or.inr (Or.inr (clockFloor saturated))
-                          have timerRead : row1.timers = row.timers := by rw [rowShape]
-                          have sendRead : row1.send = row.send := by rw [rowShape]
-                          have dueChecks : TcpLayerTopFrameHostDue.ChangedDue mem laws
-                              final csNext ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
-                              at_ row1 next := by
-                            refine
-                              { owed_conn_replies := fun _ pending => ?_
-                                active_open_syn_due := fun _ state unsent => ?_
-                                ack_deadline_armed := fun idx rx _ seen needs unanswered => ?_
-                                unacked_rto_armed := fun time _ onFlight => ?_
-                                zwp_armed := fun window _ read hasData => ?_
-                                fin_queued_progress := fun _ queued => ?_
-                                fin_queued_ready := fun _ queued matched hasData => ?_
-                                unsent_progress := fun _ four notSyn hasData matched => ?_
-                                pending_reset_tracked := fun pending => ?_ }
-                            · rw [repliesRead] at pending
-                              exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
-                            · rw [rowShape] at state unsent
-                              rw [sendRead, timerRead]
-                              rcases pathDue.active_open_syn_due at_ row incPath oldActive state unsent with
-                                ready | ⟨flight, armed | saturated⟩
-                              · exact Or.inl (readyAfter ready)
-                              · exact Or.inr ⟨flight, Or.inl armed⟩
-                              · exact Or.inr ⟨flight, Or.inr (clockFloor saturated)⟩
-                            · obtain ⟨seenOld, needsOld, unansweredOld⟩ := dueAck idx rx seen needs unanswered
-                              obtain ⟨notClosed, notListen, notSyn, deadline⟩ :=
-                                pathDue.ack_deadline_armed at_ row incPath idx rx oldActive
-                                  seenOld needsOld unansweredOld
-                              refine ⟨by rw [rowShape]; exact notClosed, by rw [rowShape]; exact notListen,
-                                by rw [rowShape]; exact notSyn, ?_⟩
-                              rcases deadline with ⟨ack, owed⟩ | ⟨ack, deferred, reason⟩ | timer
-                              · exact Or.inl ⟨by rw [rowShape]; exact ack, keepsOwes owed⟩
-                              · refine Or.inr (Or.inl ⟨by rw [rowShape]; exact ack,
-                                  by rw [rowShape]; exact deferred, ?_⟩)
-                                rcases reason with logged | passed
-                                · exact Or.inl (by rw [recordRead]; exact
-                                    ackDeferredBelow_mono (fun _ found => List.mem_append_left _ found) logged)
-                                · exact Or.inr (Nat.le_trans passed step.clk_le)
-                              · exact Or.inr (Or.inr (by rw [rowShape]; exact timer))
-                            · rw [TcpLayerTopFrameHostDue.earliestOutstanding_congr sndRead] at onFlight
-                              obtain ⟨less, armed⟩ := pathDue.unacked_rto_armed at_ row incPath time oldActive onFlight
-                              refine ⟨by rw [rowShape]; exact less, ?_⟩
-                              rcases armed with ready | armed | far
-                              · exact Or.inl (readyAfter ready)
-                              · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
-                              · exact Or.inr (Or.inr (clockFloor far))
-                            · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
-                              rw [rowShape] at hasData
-                              obtain ⟨persist, retransmit⟩ :=
-                                pathDue.zwp_armed at_ row incPath window oldActive read hasData
-                              constructor
-                              · intro same
-                                rw [sendRead] at same
-                                rw [sendRead, timerRead]
-                                rcases persist same with ready | timer | armed | far
-                                · exact Or.inl (readyAfter ready)
-                                · exact Or.inr (Or.inl timer)
-                                · exact Or.inr (Or.inr (Or.inl armed))
-                                · exact Or.inr (Or.inr (Or.inr (clockFloor far)))
-                              · intro ahead
-                                rw [rowShape] at ahead
-                                rw [timerRead]
-                                exact dueProgress (retransmit ahead)
-                            · rw [rowShape] at queued
-                              rcases pathDue.fin_queued_progress at_ row incPath oldActive queued with
-                                ready | flight | timer | saturated
-                              · exact Or.inl (readyAfter ready)
-                              · exact Or.inr (Or.inl (by rw [rowShape]; exact flight))
-                              · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
-                              · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
-                            · apply readyAfter
-                              rw [rowShape] at queued matched hasData
-                              exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
-                            · rw [rowShape] at four notSyn hasData matched
-                              rw [timerRead]
-                              exact dueProgress
-                                (pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched)
-                            · apply keepsOwes
-                              rw [rowShape] at pending
-                              exact pathDue.pending_reset_tracked at_ row selectedPath pending
+                          have dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next :=
+                            no_new_ack_after_path_reduction (reductionTailProto reported current) rfl
+                          have dueChecks :=
+                            path_reduction_due_checks step pathDue oldActive selectedPath
+                              rowShape keepsOwes repliesRead sndRead dueAck
                           have postDue : DueInv mem laws final csNext (l ++ reductionTailCalls reported current) := by
                             rw [logSplit]
                             exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks
