@@ -4,7 +4,6 @@ import TcpLayerTopRowsInvPlusClose
 import TcpLayerTopDataPhaseSelectPlus
 import TcpLayerTopCloseArriveDuePlus
 import TcpLayerTopDataArriveQuietResidual
-import TcpLayerTopRecordsPreservedArriveJoin
 import TcpLayerTopFrameHostDue
 import TcpLayerTopDataArriveRst
 import TcpLayerTopDataGeneralGo
@@ -19,8 +18,7 @@ import TcpLayerTopChallengeWire
 /-! # Carried open-data arrival leaf over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveOpenData`)
 
 Discharges the `openData` matched-arrival leaf of
-`TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves` and
-`TcpLayerTopRecordsPreservedArriveJoin.ArriveMatchedLeaves.openData` directly into
+`TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves` into
 `ArriveOblPlus` (carrying `TcpTopInvPlus` / `RowsInvPlus` across both quiet and due arrivals,
 for both `FIN = false` and `FIN = true`, and both `CE = false` and `CE = true`):
 
@@ -4650,8 +4648,7 @@ structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
   goRecords : OpenGoRowRecords
 
 /-- **Drop-in `openData` matched-arrival leaf over `TcpTopInvPlus`:**
-exact signature match for `TcpLayerTopRecordsPreservedArriveJoin.ArriveMatchedLeaves.openData`
-and `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`. -/
+the open-data leaf of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`. -/
 theorem arrive_openData_plus
     (res : OpenDataArriveResidual mem laws config key)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
