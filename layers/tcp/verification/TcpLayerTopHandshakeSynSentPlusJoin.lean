@@ -176,44 +176,53 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
     (fun slot row selected state _ => stampsOff slot row selected state)
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns admitted find selected state notSent
-  by_cases quietAck : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
-      row.timers.wake < seq.FAR) ∧
-      ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
-      ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
-  · obtain ⟨quiet, noRst, ackSet⟩ := quietAck
-    by_cases full : s.owed_len.val = ((owedLaw laws).view s.owed).length
+  let remaining := unsent proto dg src dst net bytes decoded sy slot row addresses network datagram
+    decode unicast syns admitted find selected state notSent
+  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR
+  · exact remaining
+  have takeQuiet (outcome : RxAction) (supported : outcome = .replyRst ∨ outcome = .dropSilent)
+      (guard : SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome) :
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
+    have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
+      ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
+        syns, admitted, find, selected, rfl⟩
+    refine arrive_synSent_quiet_nonProcess_of_stampsOff H.toRel target
+      state (.inr supported) due ?_ (stampsOff slot row selected state)
+    intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
+    have sameDatagram : dg' = dg := by cases transport; rfl
+    subst dg'
+    rw [addresses] at addresses'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addresses')
+    rw [network] at network'
+    obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj network')
+    rw [datagram] at datagram'
+    obtain rfl := TcpLayerArrive.ok_inj datagram'
+    rw [decode] at decode'
+    have sameDecode : decoded = decoded' := by cases TcpLayerArrive.ok_inj decode'; rfl
+    subst decoded'
+    exact guard
+  have invalidAck (ack : U64) : ((ack <= row.send.iss) || (ack > row.send.max)) = true := by
+    apply Bool.or_eq_true_iff.mpr
+    by_cases below : ack.val ≤ row.send.iss.val
+    · exact Or.inl (decide_eq_true below)
+    · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
+  by_cases rst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = true
+  · exact takeQuiet .dropSilent (.inr rfl)
+      ⟨.inr rst, fun _ ack _ => (invalidAck ack).trans rst.symm⟩
+  have noRst := Bool.eq_false_iff.mpr rst
+  by_cases ack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
+  · by_cases full : s.owed_len.val = ((owedLaw laws).view s.owed).length
     · have owe := prepare (by rw [full]; exact H.toRel.clock_inv.owed_cap_pos)
       exact TcpLayerTopHandshakeSynSentCompose.synSent_unsent_quiet_ack_arriveObl H.toRel owe full
-        addresses network datagram decode unicast syns admitted find selected state notSent quiet noRst ackSet
-    · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
-      have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
-        ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
-          syns, admitted, find, selected, rfl⟩
-      have room := lt_of_le_of_ne H.toRel.clock_inv.owed_len_le full
-      have guard : SynSentReplyResetGuard row decoded.fields.flags decoded.fields.acknowledgment := by
-        refine ⟨ackSet, noRst, ?_⟩
-        intro ack _
-        apply Bool.or_eq_true_iff.mpr
-        by_cases below : ack.val ≤ row.send.iss.val
-        · exact Or.inl (decide_eq_true below)
-        · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
-      refine arrive_synSent_quiet_nonProcess_of_stampsOff (outcome := .replyRst) H.toRel target
-        state (.inr rfl) quiet ?_ (stampsOff slot row selected state)
-      intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
-      have sameDatagram : dg' = dg := by cases transport; rfl
-      subst dg'
-      rw [addresses] at addresses'
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addresses')
-      rw [network] at network'
-      obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj network')
-      rw [datagram] at datagram'
-      obtain rfl := TcpLayerArrive.ok_inj datagram'
-      rw [decode] at decode'
-      have sameDecode : decoded = decoded' := by cases TcpLayerArrive.ok_inj decode'; rfl
-      subst decoded'
-      exact ⟨guard, room⟩
-  · exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram
-      decode unicast syns admitted find selected state notSent
+        addresses network datagram decode unicast syns admitted find selected state notSent due noRst ack
+    · have room := lt_of_le_of_ne H.toRel.clock_inv.owed_len_le full
+      exact takeQuiet .replyRst (.inl rfl) ⟨⟨ack, noRst, fun n _ => invalidAck n⟩, room⟩
+  by_cases syn : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true
+  · exact remaining
+  · exact takeQuiet .dropSilent (.inr rfl)
+      ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 
