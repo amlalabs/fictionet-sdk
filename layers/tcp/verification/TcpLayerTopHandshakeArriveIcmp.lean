@@ -3674,8 +3674,8 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           r2,
           fun hw0 => by
             rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
-              ⟨fun _ _ h => by cases h, fun _ _ _ h => by cases h, fun _ _ h => by cases h⟩
-              ⟨fun _ _ h => by cases h, fun _ _ _ h => by cases h, fun _ _ h => by cases h⟩
+              ⟨fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+              ⟨fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
               (probeTransmissions_append2_icmp_report _ _ _ _ _ _ hout)]
             exact r3 hw0,
           fun hr1 hron => by
@@ -4796,8 +4796,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           r2,
           fun hw0 => by
             rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_append2_keep _ _ _ _ _
-              ⟨fun _ _ h => by cases h, fun _ _ _ h => by cases h, fun _ _ h => by cases h⟩
-              ⟨fun _ _ h => by cases h, fun _ _ _ h => by cases h, fun _ _ h => by cases h⟩
+              ⟨fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+              ⟨fun _ _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
               (probeTransmissions_append2_icmp_cong _ _ _ _ _ _ hout)]
             exact r3 hw0,
           fun hr1 hron => by

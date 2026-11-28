@@ -5274,10 +5274,10 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     omega
   obtain ⟨n_slot, hn_cnt, hn_lt, hn_row⟩ := hslot
   have hslot_keep : SlotSome mem s' at_ row := ⟨n_slot, hn_cnt, hn_lt, hn_row⟩
-  obtain ⟨preparedRow, preparedSlot, _, _, _, _, effective, rowClock, _⟩ :=
+  obtain ⟨preparedRow, ⟨_, _, _, hprep_row⟩, _, _, _, _, effective, rowClock, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ hRel hprep hsel hRel'
   have preparedEq : preparedRow = row :=
-    Option.some.inj (ok_inj (preparedSlot.2.2.2.symm.trans hn_row))
+    Option.some.inj (ok_inj (hprep_row.symm.trans hn_row))
   subst preparedRow
   have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := (hRows'.slot_wf at_ row hslot_keep).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft

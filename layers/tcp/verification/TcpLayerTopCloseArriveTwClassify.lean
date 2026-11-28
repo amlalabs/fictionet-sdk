@@ -2535,7 +2535,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
         (Or.inr htm1) (Or.inr ⟨htm2, rfl, rfl⟩) (Or.inr htm3)
         (by dsimp only; rw [hnr1_now]; exact htw_ex') ⟨htm4, rfl, rfl⟩ hwk'
         (by decide) (fun _ => rfl)
-        (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+        (Or.inl env.hc1_pres.challenge)
     · have hc2_eq : c2 = nr1 := hfires_f hfir
       have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) = false :=
         Bool.eq_false_iff.mpr (fun h => hfir (hfires_iff.mpr h))
@@ -2561,7 +2561,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
          by dsimp only [nr1]; rw [hnr_uta]; exact env.hc1_idle.2.2.1⟩
         (by dsimp only [nr1]; rw [hnr_tim]; exact env.hc1_step.wake_eq)
         (by decide) (fun _ => rfl)
-        (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+        (Or.inl env.hc1_pres.challenge)
   · -- CASE 1b: `pawsBool = true, rst = false` → `.replyAck`
     have hc2_eq : c2 = { c1 with owes := true, incarnation.ack_owed := true } := h1_paws hpaws
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
@@ -2595,7 +2595,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
        by dsimp only; rw [hnr_uta]; exact env.hc1_idle.2.2.1⟩
       (by dsimp only; rw [hnr_tim]; exact env.hc1_step.wake_eq)
       (by decide) (fun _ => rfl)
-      (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+      (Or.inl env.hc1_pres.challenge)
 
 private theorem rst_window_iff {base pos : U64} {s : U32} {W : Nat}
     (hB : 4294967296 ≤ base.val) (hlim : base.val < 2 ^ 62) (hW : W ≤ 1073741824)
@@ -2780,7 +2780,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
          by rw [hnr_uta]; exact env.hc1_idle.2.2.1⟩
         (by rw [hnr_tim]; exact env.hc1_step.wake_eq)
         (by decide) (fun h => by cases h)
-        (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+        (Or.inl env.hc1_pres.challenge)
     -- CASE 2a-ii: in-window non-exact `<RST>` → challenge ACK
     obtain ⟨challenged, run, sent, ch, frame, _, _, hch_le', available, hch_start, hch_used⟩ :=
       TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
@@ -3239,7 +3239,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
       env.hc1_step.wake_eq
       (by decide) (fun _ => rfl)
-      (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+      (Or.inl env.hc1_pres.challenge)
   · -- Acceptable ACK (`.process`): heard, note_timestamp, CWR/CE, arrive_text, owes.
     obtain ⟨rfl, maxw', hmaxw_v, hnt_sp, -⟩ := hgood_sp hbad_p
     have hncond : ¬ (c1.send.una = c1.send.iss ∧ c1.send.una.val < ack.val) := by
@@ -3720,7 +3720,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
         ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
         env.hc1_step.wake_eq
         (by decide) (fun h => by cases h)
-        (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+        (Or.inl env.hc1_pres.challenge)
     · exact tw_branch_ack_go env hgate hfin_prev hrst_f hsyn_f hack_f sack sack_len ce hce_of hce_to
         (h2_ack hsyn_f hack_f)
   · -- `rst = false, syn = true` → RFC 5961 challenge ACK
@@ -3884,7 +3884,7 @@ private theorem tw_branch_miss {M Bf Rn Rw Ow : Type}
     ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
     env.hc1_step.wake_eq
     (by decide) (fun h => by cases h)
-    (Or.inl (by first | exact env.hc1_pres.challenge | exact hnr_ch.trans env.hc1_pres.challenge | (dsimp only; rw [hnr_ch]; exact env.hc1_pres.challenge)))
+    (Or.inl env.hc1_pres.challenge)
 
 private theorem tw_paws_rxEff {Bf Rn : Type}
     {row c1 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
