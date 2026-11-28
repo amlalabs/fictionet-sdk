@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveReopenRfc
+import TcpProtoSpec.Progress
 
 /-! # Pure `TcpProtoSpec` & `HostForm` RFC lemmas for non-reopen `TIME-WAIT` arrivals
 
@@ -703,15 +704,8 @@ theorem agreedOk_snoc_nonProcess {v : IpVersion} {rShift : Nat} {p : List Event}
     unfold handshakeSeen; rw [hps, hos]
   have hws : windowScaleSeen (p ++ [.received x]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hos]
-  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p := by
-    unfold crossingAckSeen
-    rw [txs_snoc_received_tw, hrxs]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some _ =>
-      dsimp only
-      have hbf : (x.d.action == .process) = false := beq_eq_false_iff_ne.mpr hnp
-      rw [List.any_append, List.any_cons, List.any_nil]; simp [hbf]
+  have hcas : crossingAckSeen (p ++ [.received x]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_np p x hnp
   have hco : crossingOptionsSettled (p ++ [.received x]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hpss, hos]
   unfold AgreedOk at hAg ⊢
@@ -753,12 +747,7 @@ theorem agreedOk_snoc_tw_nonSyn {v : IpVersion} {rShift : Nat} {p : List Event} 
         simp only [Bool.or_eq_true] at hco0 ⊢
         rcases hco0 with hcas0 | hboth
         · left
-          unfold crossingAckSeen at hcas0 ⊢
-          rw [txs_snoc_received_tw,
-            show rxs (p ++ [.received x]) = rxs p ++ [x] by simp [rxs, List.filterMap_append, Event.rx?]]
-          cases hf : (txs p).find? (·.seg.isInitialSyn) with
-          | none => rw [hf] at hcas0; cases hcas0
-          | some ours => rw [hf] at hcas0; dsimp only at hcas0 ⊢; rw [List.any_append, hcas0]; rfl
+          exact TcpProtoSpec.Progress.crossingAckSeen_mono_snoc p _ hcas0
         · exact Or.inr hboth
       simp only [hco0, hco', ↓reduceIte] at hws_ag hts_ag ⊢
       exact ⟨hws_ag, hts_ag⟩

@@ -2316,17 +2316,14 @@ def ourSynAcked (tr : List Event) : Bool :=
   ((withPrefix tr).foldl synAckStep SndState.init).synAcked
 
 /-- A processed ACK has completed this side of a simultaneous open
-(RFC 9293 §3.10.7.4). Once this happens, later SYNACKs cannot negotiate a
-previously absent timestamp option (RFC 7323 §3.2). -/
+(RFC 9293 §3.10.7.4): our initial SYN was sent, and a processed ACK
+acknowledged it (`ourSynAcked`: SND.UNA < SEG.ACK =< SND.NXT while SND.UNA is
+ISS, SND.NXT being the sequence space actually sent before that ACK, so a
+cumulative ACK of our SYN and a FIN sent after it counts as well). Once this
+happens, later SYNACKs cannot negotiate a previously absent timestamp option
+(RFC 7323 §3.2). -/
 def crossingAckSeen (p : List Event) : Bool :=
-  match (txs p).find? (·.seg.isInitialSyn) with
-  | none => false
-  | some ours =>
-    let len := ((txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq)).foldl
-      (fun n t => max n t.seg.segLen) 0
-    (rxs p).any fun r => r.d.action == .process && r.seg.header.flags.ack &&
-      lt32 ours.seg.header.seq r.seg.header.ack &&
-      le32 r.seg.header.ack (ours.seg.header.seq + UInt32.ofNat len)
+  (txs p).any (·.seg.isInitialSyn) && ourSynAcked p
 
 /-- A legitimate SYNACK in a simultaneous open (RFC 7323 §3.2, §5.2).
 Its SYN repeats the peer ISN, so normal TCP may answer the duplicate with
@@ -3552,6 +3549,22 @@ theorem ourSynAcked_eq (a : Agreed) (tr : List Event) :
       obtain ⟨g1, g2, g3, g4⟩ := synAckStep_agrees a st st' pe h1 h2 h3 h4
       exact ih _ _ g1 g2 g3 g4
   exact hgen _ _ _ rfl rfl rfl rfl
+
+/-- On an established log with crossed SYNs the crossed handshake is
+completed by a processed ACK of our SYN (RFC 9293 §3.10.7.4). -/
+theorem crossingAckSeen_of_established (a : Agreed) {tr : List Event}
+    (h : established a tr = true) (hc : crossingSyns tr = true) : crossingAckSeen tr = true := by
+  unfold crossingAckSeen
+  rw [ourSynAcked_eq a]
+  unfold established at h
+  unfold crossingSyns at hc
+  simp only [Bool.and_eq_true] at h hc ⊢
+  refine ⟨?_, h.2⟩
+  obtain ⟨s, hs, hsi⟩ := List.any_eq_true.mp hc.1
+  unfold ourSyns at hs
+  obtain ⟨hs_map, _⟩ := List.mem_filter.mp hs
+  obtain ⟨t, ht, hseg⟩ := List.mem_map.mp hs_map
+  exact List.any_eq_true.mpr ⟨t, ht, by rw [hseg]; exact hsi⟩
 
 /-- A crossing SYN,ACK is a SYN-RECEIVED notion: on a synchronized log no
 SYN,ACK crosses (RFC 9293 §3.10.7.4 fourth check, RFC 5961 §4.2). -/

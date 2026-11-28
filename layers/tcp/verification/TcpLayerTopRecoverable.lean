@@ -5,6 +5,7 @@ import TcpProtoSpec.WireRoundTrip
 import TcpLayerTopInv
 import TcpLayerTopHandshakeReclaim
 import TcpLayerTopHandshakeHostLog
+import TcpProtoSpec.Progress
 
 /-! # Recoverability of a TCP host log: the delete step through `HostReads`
 
@@ -4435,23 +4436,9 @@ theorem agreedOk_snoc_abortTx (v : IpVersion) (r : Nat) (net : Network) (pair : 
     unfold crossingSyns; rw [hoss, hrxs]
   have hws : windowScaleSeen (p ++ [.sent (abortTx net pair seqNo t)]) = windowScaleSeen p := by
     unfold windowScaleSeen; rw [hpss, hoss]
-  have hcas : crossingAckSeen (p ++ [.sent (abortTx net pair seqNo t)]) = crossingAckSeen p := by
-    unfold crossingAckSeen
-    have htx_init : (txs (p ++ [.sent (abortTx net pair seqNo t)])).find? (·.seg.isInitialSyn) =
-        (txs p).find? (·.seg.isInitialSyn) := by
-      simp [txs, List.filterMap_append, Event.tx?, List.find?_append,
-        abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg, Segment.isInitialSyn]
-    have htx_syn : (txs (p ++ [.sent (abortTx net pair seqNo t)])).filter
-        (fun x => x.seg.isSyn && x.seg.header.seq == ((txs p).find? (·.seg.isInitialSyn) |>.map (·.seg.header.seq)).getD 0) =
-        (txs p).filter (fun x => x.seg.isSyn && x.seg.header.seq == ((txs p).find? (·.seg.isInitialSyn) |>.map (·.seg.header.seq)).getD 0) := by
-      simp [txs, List.filterMap_append, Event.tx?, List.filter_append,
-        abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg, Segment.isSyn]
-    rw [htx_init, hrxs]
-    cases (txs p).find? (·.seg.isInitialSyn) with
-    | none => rfl
-    | some ours =>
-      simp [txs, List.filterMap_append, Event.tx?, List.filter_append,
-        abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg, Segment.isSyn]
+  have hcas : crossingAckSeen (p ++ [.sent (abortTx net pair seqNo t)]) = crossingAckSeen p :=
+    TcpProtoSpec.Progress.crossingAckSeen_snoc_sent p _ (by
+      simp [abortTx, WireRoundTrip.sent, WireRoundTrip.frame, abortSeg, Segment.isInitialSyn])
   have hcos : crossingOptionsSettled (p ++ [.sent (abortTx net pair seqNo t)]) = crossingOptionsSettled p := by
     unfold crossingOptionsSettled; rw [hcas, hoss, hpss]
   unfold AgreedOk at h ⊢
