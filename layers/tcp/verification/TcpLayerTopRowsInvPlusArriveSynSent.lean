@@ -3757,7 +3757,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     have hp := pairNetwork
     unfold HostForm.network at hp
     cases hla : inc.pair.localSocket.address <;> cases hra : inc.pair.remoteSocket.address <;>
-      simp [hla, hra] at hp <;> subst hp <;> rfl
+      simp [hla, hra] at hp <;> dsimp only [net'] <;> rw [← hp] <;> rfl
   have hcap : ∀ cap, (tcpLocalConfigOf config.receive_bytes key).maxSndWndCap = some cap →
       (sndState a' (inc.proto ++ [.received x])).maxWnd ≤ cap :=
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
@@ -3793,8 +3793,10 @@ theorem arrive_synSent_synAck_bare_taken_plus
       key net' 0 a' inc.proto x htr'.2.2.2.2.1
       (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj entryTimes) matched.not_ended
       matched.not_awaiting_rst
-      (by rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.pendingAbort_agreed a' inc.agreed noProc];
-          exact matched.not_pending_abort)
+      (by
+        have hpa : pendingAbort a' inc.proto = pendingAbort inc.agreed inc.proto :=
+          TcpLayerTopHandshakeSynSentAgreedEventCommon.pendingAbort_agreed a' inc.agreed noProc
+        rw [hpa]; exact matched.not_pending_abort)
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.lastAck_false a' noProc)
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false a' noProc) hports hcap agreedOk receive
   have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl
@@ -3863,7 +3865,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   have traceAll : ∀ n, network inc.pair = some n →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
-        (entries inc.log ++ TcpLayerTopHandshakeSynSentEstKept.estBurst Msg x m rtt cg none)
+        (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg none)
         inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk (s' := afterHost)
@@ -3888,7 +3890,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
     cases hadv : base.advice_owed
     · rw [baseRel.host_queue.advice_owed_sound hadv at_ row slot]; rfl
     · simp
-  have hkept : ReopenKept row after := ReopenKept.of_not_synReceived (by rw [hf.state]; exact conn.State.noConfusion)
+  have hkept : ReopenKept row after :=
+    ReopenKept.of_not_synReceived (by show after.incarnation.state ≠ .SynReceived; rw [hf.state]; exact conn.State.noConfusion)
   have hcgN_mss : cgN.mss = smss := by
     have hop := hf.opened
     unfold congestion.Congestion.opened at hop
@@ -3930,21 +3933,19 @@ theorem arrive_synSent_synAck_bare_taken_plus
           repeat' split
           all_goals rfl
         rw [hstA]
-        unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy
-        change (if (if TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome then conn.Stamps.On else .Off) = .On then 12 else 0) ≤
-          (if core.option.Option.is_some sg.stamps && TcpLayerUser.connSynTimestampOffer row then 12 else 0)
-        cases sg.stamps <;> cases TcpLayerUser.connSynTimestampOffer row <;> decide
+        unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy TcpLayerUser.connSynTimestampOffer
+        cases hs : sg.stamps <;> cases ho : row.incarnation.send_cold.active_ts_offer <;>
+          cases hset : row.settings.offer_timestamps <;> simp [hs, ho, hset]
       omega
     · exact oldRec.2.2.2.of_append (fun _ => fourTuple) (by rw [hf.sacked])
-        (TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries inc a' x m rtt cg none)
+        TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries
         (fun e he _ => by
-          unfold TcpLayerTopHandshakeSynSentEstKept.estBurst at he
-          simp only [List.mem_cons, List.mem_append] at he
-          rcases he with rfl | h1 | h2 | h3
+          unfold TcpLayerTopHandshakeEstRxTrace.estBurst at he
+          simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false] at he
+          rcases he with (rfl | h1) | rfl
           · exact nofun
           · cases rtt <;> simp at h1; subst h1; exact nofun
-          · simp at h2; subst h2; exact nofun
-          · cases none <;> simp at h3)
+          · exact nofun)
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     arrive_process_step_records_of_out (b := b) (now := effective) baseRel
       reads rows notBefore due slot fourTuple list matched reading out clockAtMax rfl rfl rfl rfl rfl
@@ -4529,12 +4530,15 @@ theorem finish_synSent_due_closed_plus
                      !(netSwap (netOf net)).remoteGroup
                  sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
             cases net <;> exact (ok_inj hign_rfc).symm
-          rw [netOf_source_of_network hnet] at h1
-          unfold TcpProtoSpec.discardsSyn at h1 ⊢
-          cases net <;>
-            simpa [HostForm.Arriving.arrival, arr, broadcast, sourceValid,
-              TcpLayerTopHandshakeArriveBase.netSwap, TcpLayerTopCloseArriveUntaken.netSwap,
-              TcpLayerTopHandshakeArriveBase.netOf, TcpSegmentRfc.netOf] using h1
+          have hdisc_congr : ∀ a1 a2 : TcpProtoSpec.Arrival,
+              a1.segment = a2.segment → a1.broadcastDestination = a2.broadcastDestination →
+              a1.sourceValid = a2.sourceValid → a1.sourceUnspecified = a2.sourceUnspecified →
+              TcpProtoSpec.discardsSyn a1 = TcpProtoSpec.discardsSyn a2 := by
+            intro a1 a2 h1s h1b h1v h1u
+            unfold TcpProtoSpec.discardsSyn
+            rw [h1s, h1b, h1v, h1u]
+          exact (hdisc_congr arr.arrival _ rfl broadcast sourceValid
+            (congrArg unspecifiedSource (netOf_source_of_network hnet).symm)).trans h1
         have hnot_bcast : inputSpec.facts.broadcastDestination = false := broadcast.trans hunicast
         have hpair_eq : arr.pair =
             ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
