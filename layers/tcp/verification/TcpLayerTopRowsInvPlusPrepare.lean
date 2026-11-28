@@ -9748,6 +9748,10 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
+      TcpLayerTopInv.ClockInv mem laws config.receive_bytes key s' l →
+      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
+      s'.prepared = .Row at_ →
       RowEmitPlusStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
 
 private theorem activeOpen_of_open_not_listens_emit_local (l : List (Ev Msg))
@@ -9869,7 +9873,7 @@ theorem timer_row_emit_plus
       rel' hslot hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
     hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
-    hencs hseq hack hdlen hsyn hfin
+    hencs hseq hack hdlen hsyn hfin rel'.clock_inv ⟨_, _, prep⟩ selected
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
