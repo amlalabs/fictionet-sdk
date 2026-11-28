@@ -2266,7 +2266,8 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
             current.state = .SynReceived ∧ current.now = eff ∧
             current.send = row.send ∧ current.ends = row.ends ∧
             ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake < seq.FAR) ∧
-            current.incarnation.tw_at_far = false) := by
+            current.incarnation.tw_at_far = false) ∧
+        (TickHeldDeferred row eff ∧ ¬ DeferredDeadlineDue row eff → events = []) := by
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -2303,7 +2304,11 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
     | false =>
       obtain ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho⟩ :=
         hdefDue (Or.inl ⟨hhold, hret⟩) hut
-      exact ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho, fun no => (no hret).elim⟩
+      exact ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho, fun no => (no hret).elim,
+        fun branch => by
+          have held := branch.1.1.2.2.2.2.2
+          rw [hhold] at held
+          cases held⟩
     | true =>
       have hecnBr : TickEcnRelease row s0.clock :=
         ⟨hnotTw, ⟨hwake.1, hwake.2⟩, hut, hret, hnotOut, hhold⟩
@@ -2335,12 +2340,17 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
         have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.open_first⟩
-        exact ⟨out, events, cs', hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime', fun no => (no hret).elim⟩
+        exact ⟨out, events, cs', hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime', fun no => (no hret).elim,
+          fun branch => by
+            have pending := branch.1.2
+            rw [hhf] at pending
+            cases pending⟩
       | Deferred =>
         by_cases hdd : DeferredDeadlineDue row s0.clock
         · obtain ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho⟩ :=
             hdefDue (Or.inr ⟨hhold, hhf, hdd, hret⟩) hut
-          exact ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho, fun no => (no hret).elim⟩
+          exact ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho, fun no => (no hret).elim,
+            fun branch => (branch.2 hdd).elim⟩
         · -- 3. `heldFuture` (`TickHeldDeferred ∧ ¬ DeferredDeadlineDue`).
           have hheld : TickHeldDeferred row s0.clock := ⟨hecnBr, hhf⟩
           have hresSlot : ∀ inc, (cs (slotRecordId slot row)).getLast? = some inc →
@@ -2365,7 +2375,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
             by simpa only [List.append_nil] using due',
             fun _ h0 => absurd h0 List.not_mem_nil,
             fun hr => by simpa only [List.append_nil] using hr,
-            fun no => (no hret).elim⟩
+            fun no => (no hret).elim, fun _ => rfl⟩
   · -- 4. Calm tick (`events = []`).
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
@@ -2496,7 +2506,7 @@ theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
       fun _ h0 => absurd h0 List.not_mem_nil,
       fun hr => by simpa only [List.append_nil] using hr,
       fun _ => ⟨closedFalse, rfl, frame.clock, row1, currentSlot, state',
-        now', send', hendsEq, quiet, far'⟩⟩
+        now', send', hendsEq, quiet, far'⟩, fun _ => rfl⟩
 
 /-! ## Section 6: Specialized `TickRecordInputs` producers for sent `SYN-RECEIVED` rows -/
 
@@ -4047,7 +4057,7 @@ theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
   obtain ⟨_, _, closed, after, _, _, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 (effNow s now) inv hslot_s0
       (Or.inl ⟨wake.1, wake.2⟩)
-  obtain ⟨out, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm⟩ :=
+  obtain ⟨out, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm, _⟩ :=
     synRecv_unsent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq
       hslot_s0 hsr maxIss wake tick
       (fun _ _ due => (noRto due).elim)
