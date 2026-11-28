@@ -2898,6 +2898,10 @@ private theorem deferred_row_arm_step_plus
                 (by unfold TcpLayerTopRowRecovery.lastTextSendAt
                     rw [hent, (snoc_lowerDeferred_observers inc.agreed (entries inc.log)
                       s.clock.val (UInt32.ofNat row.send.una.val) syn).1]))
+              (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old
+                (fun hf => by rw [hshape] at hf; exact hf)
+                (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                rfl hent (fun _ _ h0 => nomatch h0))
           · refine
               { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same reads0.ka_off_probes
                   hst_arm (by rw [hshape]) (by rw [hshape])
@@ -3696,6 +3700,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           rw [hlog]
           exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _
             (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)))
+      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun hf => hpres.state ▸ hf)
+        (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
+        hagreed hlog (fun _ _ => nofun))
   · refine
       { ka_off_probes := fun hft hka => by
           rcases hkept.ka_off_probes hka with hka0 | h0
@@ -6560,7 +6567,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none
         simp [RttProofs.tcp, emptyEst, RttSpec.Precision.ContainsEstimate]
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_none (by
-        unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl) }
+        unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl)
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hr'_prb

@@ -1069,8 +1069,8 @@ of urgent data when SEG.UP is at least 2, none otherwise). -/
 theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l es : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
-    {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore}
     {urg : Option Nat}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
@@ -1146,7 +1146,8 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
-        ((∀ f ∈ synAckNine,
+        (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
+          (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
@@ -1407,8 +1408,8 @@ called and no FIN of ours sent before the `<SYN,ACK>`. -/
 theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l es : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
-    {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore}
     {urg : Option Nat}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
@@ -1478,7 +1479,8 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
         after.retrans = offered.retrans ∧
         (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (offered.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧ smss.val ≤ 1460 ∧
-        ((∀ f ∈ synAckNine,
+        (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
+          (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
@@ -1643,8 +1645,8 @@ also the text run on the row before the text and the urgent report queued. -/
 theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l es : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
-    {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
+    {a' : Agreed} {x : Rx} {m : RecvMore}
     {urg : Option Nat}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
@@ -1718,7 +1720,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
         (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
-        ((∀ f ∈ synAckNine,
+        (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
+          (∀ f ∈ synAckNine,
             f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
