@@ -670,6 +670,7 @@ theorem seat_iss_spec {B E : Type}
       user.Conn.seat_iss bR bM eR eM c iss =
         ok { c with
               incarnation.send := { c.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
+              incarnation.congestion := { c.incarnation.congestion with recover := start },
               incarnation.isn := conn.Isn.Seated,
               incarnation.send_cold := { c.incarnation.send_cold with urgent := urg } } ∧
       start.val = seq.CYCLE.val + iss.val ∧
@@ -697,6 +698,7 @@ theorem seat_iss_spec {B E : Type}
     exact congrArg ok (congrArg (fun sc =>
       { c with
         incarnation.send := { c.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { c.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated, incarnation.send_cold := sc }) hsc.symm)
 
 /-! ## `quoted_ends`, `listen`, and `Tcp.flush_row_reset` -/

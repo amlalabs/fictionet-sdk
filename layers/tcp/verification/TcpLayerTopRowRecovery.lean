@@ -1175,12 +1175,16 @@ ISS + 1 (RFC 6582 section 3.2: `recover` is initialized to ISS), which the
 native row has as `recover = ISS` with SND.UNA = ISS and SND.MAX = ISS + 1
 (`firstSyn`); any other send keeps the end, and the native send keeps ISS,
 SND.UNA and `recover` and does not lower SND.MAX. A send before our SYN is
-sent is the first SYN (`pre`). -/
+sent is the first SYN (`pre`). The ISS, and with it SND.UNA, SND.MAX and
+`recover`, may be seated in the step that sends the first SYN, so the
+native send keeps them only once our SYN is out (`una`, `smax`, `recover`). -/
 theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Tx} {m : SendMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
     (four' : HasFourTuple row'.state → HasFourTuple row.state)
-    (una : row'.send.una = row.send.una) (smax : row.send.max.val ≤ row'.send.max.val)
-    (recover : row'.congestion.recover = row.congestion.recover)
+    (una : row.send.iss.val < row.send.max.val → row'.send.una = row.send.una)
+    (smax : row.send.iss.val < row.send.max.val → row.send.max.val ≤ row'.send.max.val)
+    (recover : row.send.iss.val < row.send.max.val →
+      row'.congestion.recover = row.congestion.recover)
     (pre : row.send.iss.val < row.send.max.val ∨
       ((sndState inc.agreed (proj (entries inc.log))).iss = none ∧ x.seg.isSyn = true))
     (firstSyn : (sndState inc.agreed (proj (entries inc.log))).iss = none → x.seg.isSyn = true →
@@ -1215,7 +1219,8 @@ theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
       · exact hp
       · exact absurd (by simp [hp1, hp2]) hcond
     obtain ⟨hold, holdNone⟩ := h.newreno_sync (four' hf) hsyn
-    rw [una, recover]
+    have hmax := smax hsyn
+    rw [una hsyn, recover hsyn]
     refine ⟨fun e he => ?_, fun he => holdNone he⟩
     obtain ⟨hE, h1, h2⟩ := hold e he
     exact ⟨hE, h1, by omega⟩
