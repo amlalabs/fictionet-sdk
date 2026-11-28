@@ -283,10 +283,10 @@ theorem peerFinDeferredControl_of_plus
       DueInv mem laws s cs l →
       ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
         DeferredOriginResidual row inc) :
-    TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key :=
-  fun _ _ rel selected openRow defDue _ _ =>
-    fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel selected.target
-      (hasFourTuple_of_isOpenDataState openRow) defDue
+    TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key := by
+  intro _ _ _ _ _ _ _ rel selected openRow defDue _ _
+  exact fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel selected.target
+    (hasFourTuple_of_isOpenDataState openRow) defDue
 
 /-! ## Discharge 3: `DataDeferredControl` -/
 
@@ -305,10 +305,10 @@ theorem dataDeferredControl_of_plus
       DueInv mem laws s cs l →
       ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
         DeferredOriginResidual row inc) :
-    TcpLayerTopDataArriveDueClose.DataDeferredControl mem laws config key :=
-  fun _ _ rel target openRow defDue _ _ =>
-    fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel target
-      (hasFourTuple_of_isOpenDataState openRow) defDue
+    TcpLayerTopDataArriveDueClose.DataDeferredControl mem laws config key := by
+  intro _ _ _ _ _ _ _ rel target openRow defDue _ _
+  exact fourTuple_deferred_controlOnly_of_plus plusRecords originResidual rel target
+    (hasFourTuple_of_isOpenDataState openRow) defDue
 
 #print axioms rtoPos_of_deferredDue
 #print axioms fourTuple_deferred_controlOnly_of_plus
