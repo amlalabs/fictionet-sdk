@@ -350,37 +350,6 @@ private theorem add_ok {ty : UScalarTy} (x y : UScalar ty) (h : x.val + y.val �
     ∃ z : UScalar ty, x + y = ok z ∧ z.val = x.val + y.val :=
   TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := x) (y := y) h)
 
-/-- An accepted segment lies in the receive window (`rxVerd`, RFC 9293 section 3.10.7.4). -/
-theorem rxInWin_of_accept {c : conn.Conn B E} {seg : Segment}
-    (hverd : rxVerd c seg = .accept) : rxInWin c seg = true := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  cases h0 : rxInWin c seg
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
-  · rfl
-
-/-- A segment let through by the zero-window allowance (`rxVerd = .outsideWindow`) lies outside
-the receive window. -/
-theorem rxInWin_of_outside {c : conn.Conn B E} {seg : Segment}
-    (hverd : rxVerd c seg = .outsideWindow) : rxInWin c seg = false := by
-  have hmiss : rxMissing c seg = false := by
-    cases h0 : rxMissing c seg
-    · rfl
-    · simp [rxVerd, h0] at hverd
-  have hrej : rxPawsRej c seg = false := by
-    cases h0 : rxPawsRej c seg
-    · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  cases h0 : rxInWin c seg
-  · rfl
-  · simp [rxVerd, hmiss, hrej, h0] at hverd
-
 /-- Helper: when `rxVerd c seg = .accept`, `arrive.acceptable` returns `true`. -/
 private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
