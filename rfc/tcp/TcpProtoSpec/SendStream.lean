@@ -3299,10 +3299,10 @@ theorem sndStep_wnd_isSome_of_range (a : Agreed) (st : SndState) (pre : List Eve
   simp [hp, hack, hiss, hw, h1, h2]
 
 /-- A segment the synchronized checks process (`SyncedActionOk`) carries an
-ACK ("if the ACK bit is off, drop the segment and return"); with the RFC 5961
-ACK check, MAX.SND.WND uncapped and 0, its ACK lies in [SND.UNA, SND.NXT]
-("All incoming segments whose ACK value doesn't satisfy the above condition
-MUST be discarded and an ACK sent back"). -/
+ACK (RFC 9293 §3.10.7.4 fifth check: "if the ACK bit is off, drop the segment
+and return"); with the RFC 5961 ACK check, MAX.SND.WND uncapped and 0, its ACK
+lies in [SND.UNA, SND.NXT] ("All incoming segments whose ACK value doesn't
+satisfy the above condition MUST be discarded and an ACK sent back"). -/
 theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Event} {r : Rx}
     (hmit : cfg.rfc5961Ack = true) (hcap : cfg.maxSndWndCap = none)
     (hmw : (sndState a p).maxWnd = 0) (h : SyncedActionOk cfg a p r .process) :
@@ -3332,10 +3332,8 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
           refine ⟨hack, ?_⟩
           have hg : cfg.maxSndWndCap.getD (sndState a p).maxWnd = 0 := by rw [hcap]; exact hmw
           rw [hmit, hg] at h
-          have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una := by
-            first
-            | exact UInt32.sub_zero _
-            | simp
+          have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una :=
+            UInt32.sub_zero _
           by_cases hr : le32 (sndState a p).una r.seg.header.ack = true ∧
               le32 r.seg.header.ack (sndState a p).nxt = true
           · exact hr
@@ -3344,7 +3342,7 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
                 (sndState a p).nxt 0 r.seg.header.ack = .replyAck := by
               unfold ackAction
               rw [h0]
-              exact if_pos ⟨rfl, hr⟩
+              exact ite_eq_left ⟨rfl, hr⟩
             rw [hrep] at h
             cases h
 
@@ -3378,18 +3376,18 @@ theorem process_ack_of_wnd_none {net : Network} {cfg : LocalConfig} {a : Agreed}
   cases hph : phase a p
   case start =>
     rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => by rcases h with h | h <;> cases h, fun hack => ?_⟩
+    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
     exfalso
-    rw [if_pos hack, hp] at hao
+    rw [ite_eq_left hack, hp] at hao
     split at hao <;> cases hao
   case synSent =>
     rw [hph] at hao; dsimp only at hao
-    refine ⟨fun h => by rcases h with h | h <;> cases h, fun hack => ?_⟩
+    refine ⟨fun h => (by rcases h with h | h <;> cases h), fun hack => ?_⟩
     by_cases hc : r.seg.header.flags.ack = true ∧
         (le32 r.seg.header.ack ((sndState a p).iss.getD 0) = true ∨
           lt32 (sndState a p).nxt r.seg.header.ack = true)
     · exfalso
-      rw [if_pos hc, hp] at hao
+      rw [ite_eq_left hc, hp] at hao
       split at hao <;> cases hao
     · -- SYN-SENT: ISS < SEG.ACK =< SND.NXT, with SND.UNA = ISS and SND.NXT - ISS
       -- between 1 and 2^31.

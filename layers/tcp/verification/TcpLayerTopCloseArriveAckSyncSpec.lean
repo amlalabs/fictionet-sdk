@@ -273,7 +273,7 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
         row.send.una.val - 1 < row.congestion.recover.val ∨
         row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val
       · rw [stopped short]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, _, _, _, _, _, _, kept⟩ := entered short
+      · obtain ⟨_, _, _, _, _, _, _, _, _, kept⟩ := entered short
         exact kept
     refine ⟨next.cold_mask, next.congestion, next.cc, next.send_cold, next.resend,
       ?_, ?_, wf, deferred, ?_, fields⟩

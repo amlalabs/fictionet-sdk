@@ -1181,8 +1181,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       · simp only [hfl, ↓reduceIte]
         exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hfl]⟩⟩
       · simp only [hfl, ↓reduceIte]
-        simpa [hn] using
+        obtain ⟨row', hok, hpost⟩ :=
           finish 40#u64 0#u64 (by decide) (by decide) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
+        exact ⟨row', hok, by simpa [hn] using hpost⟩
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
@@ -1190,8 +1191,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
       · simp only [hfl, ↓reduceIte]
         exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hfl]⟩⟩
       · simp only [hfl, ↓reduceIte]
-        simpa [arrive.TIMESTAMPS_LEN, hn] using
+        obtain ⟨row', hok, hpost⟩ :=
           finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl) (by intro _; rw [hn]; rfl)
+        exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN, hn] using hpost⟩
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
@@ -1247,8 +1249,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hfl, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hfl]⟩⟩
         · simp only [hfl, ↓reduceIte]
-          simpa [hn, hm0] using
+          obtain ⟨row', hok, hpost⟩ :=
             finish 20#u64 0#u64 (by decide) (by decide) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
+          exact ⟨row', hok, by simpa [hn, hm0] using hpost⟩
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
@@ -1304,8 +1307,9 @@ private theorem path_mtu_exact_with_floor {B E : Type}
         · simp only [hfl, ↓reduceIte]
           exact ⟨row, rfl, Or.inl ⟨rfl, by simp [pathMtuReject, hn, quotedNetworkIpv6, hm0, hfl]⟩⟩
         · simp only [hfl, ↓reduceIte]
-          simpa [arrive.TIMESTAMPS_LEN, hn, hm0] using
+          obtain ⟨row', hok, hpost⟩ :=
             finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl) (fun zero => (hm0 zero).elim)
+          exact ⟨row', hok, by simpa [arrive.TIMESTAMPS_LEN, hn, hm0] using hpost⟩
 
 /-- A report below the family floor preserves the whole native row. -/
 theorem path_mtu_below_floor {B E : Type}

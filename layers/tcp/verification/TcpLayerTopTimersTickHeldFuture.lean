@@ -159,9 +159,10 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
         inc.agreed (entries inc.log) release y trivial⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
-    obtain ⟨_, hstall, hprobes, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+    obtain ⟨_, hstall, _, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
       inc.agreed y t es (entries inc.log) hstall_q hout
-    exact ⟨hstall, hprobes, fun k hss =>
+    exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) hstall_q hout, fun k hss =>
       TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
   case pfx => exact ⟨es, rfl⟩
   case karnF =>
@@ -362,6 +363,7 @@ theorem rowRecords_of_held_future
     {mask : U8} {deadline : U64} {ack : Bool} {ackAt persist wake : U64}
     (hold : RowRecords lwE row inc)
     (hnow_le : row.now.val ≤ now.val)
+    (hidle : ¬ row.send.una.val < row.send.max.val)
     (hk : IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now)
     (hready : ready = { rowI with
       incarnation.ecn.timer_hold := false,
@@ -565,6 +567,7 @@ theorem rowRecords_of_held_future
         hackm (by rw [hsend]))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
         hred hisn (by rw [hretrans]))
+      (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle (by rw [hsend]; exact Nat.le_of_not_lt hidle))
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
@@ -955,7 +958,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rw [hrow1, hr2eq]
           exact m9)
         hrowClock)
-      (fun old => (rowRecords_of_held_future old hnow_le hk_row hr2eq (tick_ack_cases hack_s) hrow1
+      (fun old => (rowRecords_of_held_future old hnow_le held.1.2.2.2.2.1 hk_row hr2eq
+        (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by
           have hlt := held.1.2.2.2.1.2
           rw [hfar] at hlt

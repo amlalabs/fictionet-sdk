@@ -54,7 +54,7 @@ theorem recvOk_go {B E : Type}
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (ce : Bool) (hce : ce = true → arv.ce = true)
-    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hreq : ecnRequired p = true → c.agreed.ecn = .On)
     (q : List UInt32) (samp : Option UInt32)
     (hact : ActionOk (tcpLocalConfigOf rb key) a p
@@ -86,9 +86,9 @@ theorem recvOk_go {B E : Type}
   · intro h
     simp only [Bool.and_eq_true] at h
     exact ⟨hce h.1, hrst⟩
-  · intro hc _ _ _ hr
+  · intro hc hacc _ _ hr
     have he := hreq hr
-    rw [hce_back hc he]
+    rw [hce_back hc hacc he]
     simp [ecnOn, he]
 
 /-! ## The burst after the arrival -/

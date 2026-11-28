@@ -569,7 +569,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         rcases hcase with hflt | hd
         · rw [stay.send_una, stay.send_max, huna_max] at hflt
           exact absurd hflt (Nat.lt_irrefl _)
-        · rw [stay.retrans, oldHandoff htw] at hd; cases hd }
+        · rw [stay.retrans, oldHandoff htw] at hd; cases hd
+      flight_cover := flightCover_of_idle
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max])) }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -584,7 +586,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       (c'.challenge.window_ms.val ≤ c'.now.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
-            (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
+            (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val))
+    (huna_max : row.send.una = row.send.max) :
     RowReads c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))
   have hag : inc'.agreed = inc.agreed := rfl
@@ -642,7 +645,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       closing_no_text := closingNoText_of_not_closing (by rw [stay.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw stay.state
       seat_reads := seatReads_of_tw stay.state
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := rtoArmed_of_una_eq_max (by rw [stay.send_una, stay.send_max]; exact huna_max) }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -674,7 +678,7 @@ theorem rowRecords_tw_stay
       entries (inc.carried ++ inc.own) ++ [.received x m]
     rw [← List.append_assoc, entries_snoc_entry]
   refine ⟨rowRecovery_tw_stay old.1 old.2.1.tw_no_handoff htw stay hest huna_max hu hnxt hu' hlast_send,
-    rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal,
+    rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max,
     RowPathCong.of_idle (fun _ => stay.state),
     old.2.2.2.of_append (fun _ => four_of_timeWait htw) (by rw [stay.sacked]) hent
       (fun e he t => by simp at he; subst he; exact nofun)⟩
@@ -1243,6 +1247,7 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [R.send, huna_max] at hy1; rw [R.send] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [R.send, huna_max]))
       rto_est_sync := rtoEst_of_same old.rto_est_sync (fun _ => h4t) R.rtt
         (by rw [hag, rstInc_entries, rtoAfter_estimate_append _ _ _ _
               (fun e he => by
@@ -1291,7 +1296,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     (hx_ne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
     (htx_syn : tx.seg.header.flags.syn = false)
-    (htx_data : tx.seg.data = []) :
+    (htx_data : tx.seg.data = [])
+    (huna_max : row.send.una = row.send.max) :
     RowReads c (rstInc inc x m tx more) := by
   let inc2 := rstInc inc x m tx more
   have hst_eq : c.state = row.state := R.state.trans htw.symm
@@ -1355,7 +1361,8 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       closing_no_text := closingNoText_of_not_closing (by rw [R.state]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw (hst_eq.trans htw)
       seat_reads := seatReads_of_tw (hst_eq.trans htw)
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := rtoArmed_of_una_eq_max (by rw [R.send]; exact huna_max) }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1386,7 +1393,7 @@ theorem rowRecords_tw_noRoom
   ⟨rowRecovery_tw_noRoom old.1 old.2.1.tw_no_handoff htw R hest hhandoff hlast_send
       huna_max hu hnxt hx_ne htx_syn htx_data,
    rowReads_tw_noRoom old.2.1 htw R hprobes0 hhandoff hprobe_seen hprobe_ans hece
-      hchal_win hchal_cnt hx_ne hnc htx_syn htx_data,
+      hchal_win hchal_cnt hx_ne hnc htx_syn htx_data huna_max,
    RowPathCong.of_idle (fun _ => R.state),
    RowSackCong.of_empty (by rw [R.sacked]; rfl)⟩
 
@@ -1819,7 +1826,8 @@ theorem rowReads_tw_reopen
       seat_reads := seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
       syn_recv_fresh := synRecvFresh_of_cong
         ⟨facts.cong_mss, by rw [facts.cong_recovery]; intro h; cases h,
-          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩ }
+          by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]⟩
+      rto_armed := rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max]) }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2199,6 +2207,7 @@ theorem rowRecovery_closing_to_timeWait {row c' : conn.Conn Bf Rn}
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
       karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ y hy1 hy2 _ => by
         rw [huna_max'] at hy1; rw [hsmax] at hy2; omega
+      flight_cover := flightCover_of_idle (Nat.le_of_eq (by rw [hsmax, huna_max']))
       rto_est_sync := hrtoEst
       last_send_sync := lastSendLe_of old.last_send_sync (fun _ => h4t) hlast_send
         (fun t0 ht0 => Or.inl (by
@@ -2259,7 +2268,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       (c'.probe_answered = .Yes → c'.retrans.probe_seen = true))
     (heff_probes : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ .received x m :: es) :
+    (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (huna_max : c'.send.una = c'.send.max) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -2318,7 +2328,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       closing_no_text := closingNoText_of_not_closing (by rw [htw]; exact conn.State.noConfusion)
       synack_ack := synAckAck_of_tw htw
       seat_reads := seatReads_of_tw htw
-      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv }
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := rtoArmed_of_una_eq_max huna_max }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside
@@ -2375,7 +2386,8 @@ theorem rowRecords_closing_to_timeWait
   ⟨rowRecovery_closing_to_timeWait old.1 hcl htw hiss hsmax huna_max' hadv hflight
       hu hu' hnxt' hbefore_out hrecover hloss hhandoff hrtoEst hlast_send hag hlog hreact,
    rowReads_closing_to_timeWait old.2.1 hcl htw hprobes_on_or_off hagreed_ecn hshift hece_off
-      hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog,
+      hmay hhandoff hnow_le hchal hprobe_seen hprobe_ans heff_probes hag hlog
+      (huna_max'.trans hsmax.symm),
    rowPathCong_closing_to_timeWait htw,
    rowSackCong_closing_to_timeWait hsacked (huna_max'.trans hsmax.symm)⟩
 

@@ -491,7 +491,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     sndState a' (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log)) ∧
     ∀ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true →
       stalledSince a' (entries inc'.log) y = stalledSince inc.agreed (entries inc.log) y ∧
-      probeTransmissions a' (entries inc'.log) y = probeTransmissions inc.agreed (entries inc.log) y ∧
+      rtoProbeSince a' (entries inc'.log) y = rtoProbeSince inc.agreed (entries inc.log) y ∧
       ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
   | .congF => FieldKept .cong_sync nm l l' inc inc'
