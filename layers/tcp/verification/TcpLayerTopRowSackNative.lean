@@ -257,7 +257,7 @@ theorem histOk_add {U M D D' l e : Nat} {b b' : List (Nat × Nat)} {H : List Sac
         (fun x hx => List.mem_append_left _ hx)
         (fun _ => ⟨blk, List.mem_append_right _ (List.mem_singleton_self _), hl, he⟩)
         hok.above
-  · refine hist_after_add hold hD ?_ ?_ hok.hist
+  · refine hist_after_add (l := l) (e := e) hold hD ?_ ?_ hok.hist
     · intro x hx
       rcases hmem x hx with hx | rfl
       · exact Or.inl hx
@@ -296,9 +296,9 @@ theorem runs_add_at_dropped (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E)
     have hlt' : start < stop := hlt
     have hcond : (core.option.Option.is_none (none : Option Usize) && decide (start < stop)) =
         true := by
-      simp only [core.option.Option.is_none, decide_eq_true hlt', Bool.and_self]
+      simp [core.option.Option.is_none, hlt']
     dsimp only
-    rw [if_pos hcond]
+    simp only [hcond, ↓reduceIte]
     split
     · exact Nat.le_refl _
     · rename_i hd
@@ -409,6 +409,7 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
     have hvalid_iff :
         (((left > sending.una) && (left < right)) && (right <= sending.max)) = true ↔
           specValid sending.una.val sending.max.val (TcpSegmentRfc.blk sack.val[j.val]) = true := by
+      unfold TcpSegmentRfc.blk
       rw [← block_valid hU hUM hspan sack.val[j.val].left sack.val[j.val].right, ← hleftv,
         ← hrightv]
       simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -450,7 +451,7 @@ theorem ingest_loop_hist (lwE : PoolProofs.Lawful eR eM) (sending : conn.Sending
         cases inspect <;> cases learned <;> try exact ⟨false, rfl⟩
         obtain ⟨lo, hi, hhole⟩ :=
           TcpLayerTopCloseArriveAckSpec.runs_first_hole_total eR eM lwE runs left right hruns.1
-        exact ⟨decide (lo < hi), by simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true,
+        exact ⟨decide (lo < hi), by simp only [↓reduceIte, Bool.false_eq_true,
           hhole, bind_ok, uncurry_apply_pair]⟩
       obtain ⟨isNew, hisNew⟩ := hnew
       obtain ⟨runs', covered', learned', hrec, hruns', hok''⟩ :=
@@ -573,6 +574,40 @@ theorem sackedBlocks_snoc_same_ack (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
         exact hv.1.2
       · cases hb
 
+/-- The SACK history clause across the ACK check's SACK step: the scoreboard
+it leaves (`same_ack_congestion`: kept when no block is read, or the row of
+`ingest_sack_blocks`) holds the clause against the history with `added`
+appended, where `added` is the spec-valid blocks read when SACK is on, and
+nothing when no block is read. -/
+theorem sack_step_hist (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (r : assemble.Runs E)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (mw : U64)
+    (hr : ((¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) ∧ r = c.sacked) ∨
+      (c.agreed.sack = conn.Sack.On ∧ ∃ (inspect learned : Bool) (c1 : conn.Conn B E),
+        arrive.Conn.ingest_sack_blocks iR iM eR eM
+          ({ c with incarnation.send := { c.send with max_window := mw } } : conn.Conn B E)
+          sack sack_len inspect = ok (learned, c1) ∧ r = c1.sacked))
+    (hlen : sack_len.val ≤ 4)
+    (hinv : RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hU : 4294967296 ≤ c.send.una.val) (hulim : c.send.una.val < seq.LIMIT.val)
+    (hUM : c.send.una.val ≤ c.send.max.val)
+    (hspan : c.send.max.val - c.send.una.val < 2147483648) {H added : List SackBlock}
+    (hok : HistOk c.send.una.val c.send.max.val c.sacked.dropped.val
+      (boardOf (lwE.view c.sacked.rows) c.sacked.len) H)
+    (hadd : c.agreed.sack = conn.Sack.On →
+      ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
+        (specValid c.send.una.val c.send.max.val) = added)
+    (hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = []) :
+    RunsInv lwE r c.send.una.val c.send.max.val ∧
+      HistOk c.send.una.val c.send.max.val r.dropped.val (boardOf (lwE.view r.rows) r.len)
+        (H ++ added) := by
+  rcases hr with ⟨why, rfl⟩ | ⟨on, inspect, learned, c1, hing, rfl⟩
+  · rw [hnone why, List.append_nil]
+    exact ⟨hinv, hok⟩
+  · obtain ⟨-, hinv', hok'⟩ :=
+      ingest_sack_blocks_hist iR iM lwE _ c1 sack sack_len inspect hing hlen hinv hU hulim hUM hspan hok
+    rw [← hadd on]
+    exact ⟨hinv', hok'⟩
+
 end TcpLayerTopRowSackNative
 
 #print axioms TcpLayerTopRowSackNative.boardCovered_add_at
@@ -586,3 +621,4 @@ end TcpLayerTopRowSackNative
 #print axioms TcpLayerTopRowSackNative.ingest_loop_hist
 #print axioms TcpLayerTopRowSackNative.ingest_sack_blocks_hist
 #print axioms TcpLayerTopRowSackNative.sackedBlocks_snoc_same_ack
+#print axioms TcpLayerTopRowSackNative.sack_step_hist
