@@ -4892,8 +4892,9 @@ structure DataQuietGoLeafResidual : Prop where
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
           ok (arrive.Reply.None, c') →
       seq.lift_seq c.send.una sg.ack = ok ack →
-      -- Not one of the three discharged `Established` slices:
-      ¬ (c.state = .Established ∧ c.recv.fin = false ∧ ¬ TcpLayerArrive.KeptFin c ∧
+      -- Not one of the three discharged `Established` slices (an ESTABLISHED row has
+      -- `recv.fin = false` by `RowsInv.est_recv_fin`):
+      ¬ (c.state = .Established ∧ ¬ TcpLayerArrive.KeptFin c ∧
           rxVerd c arv.segment = .accept ∧
           ((c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg) ∨
            (arv.segment.header.flags.urg = false ∧
@@ -4978,7 +4979,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
           hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
           hrst hsyn hack hfin hingress hact hgo hrun hlift
           (by
-            rintro ⟨_, _, _, _, h1 | ⟨h2, _⟩⟩
+            rintro ⟨_, _, _, h1 | ⟨h2, _⟩⟩
             · exact hadv_slice h1
             · exact hurg h2)
           hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
@@ -5040,7 +5041,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
               hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
               hrst hsyn hack hfin hingress hact hgo hrun hlift
               (by
-                rintro ⟨_, _, _, _, h1 | ⟨_, _, h2 | h3⟩⟩
+                rintro ⟨_, _, _, h1 | ⟨_, _, h2 | h3⟩⟩
                 · exact hadv_slice h1
                 · exact hthird h2
                 · exact hsame_kept h3)
@@ -5049,14 +5050,14 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
           hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
           hrst hsyn hack hfin hingress hact hgo hrun hlift
           (by
-            rintro ⟨_, _, _, _, h1 | ⟨_, h2, _⟩⟩
+            rintro ⟨_, _, _, h1 | ⟨_, h2, _⟩⟩
             · exact hadv_slice h1
             · exact hak h2)
           hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   · exact leaf.other_go hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow
       hrecv hdec hsg hbts harv hrep hdisc hce hce_back hnet hloc hdst hsrc hrr hv1 hv2
       hrst hsyn hack hfin hingress hact hgo hrun hlift
-      (fun ⟨h1, h2, h3, h4, _⟩ => hbase ⟨h1, h2, h3, h4⟩)
+      (fun ⟨h1, h3, h4, _⟩ => hbase ⟨h1, hRows.est_recv_fin at_ c hslot h1, h3, h4⟩)
       hclk howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
 
 section Producers
