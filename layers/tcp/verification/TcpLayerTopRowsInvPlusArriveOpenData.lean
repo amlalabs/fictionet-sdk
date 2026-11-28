@@ -14,6 +14,7 @@ import TcpLayerTopCloseArriveOpenDueClose
 import TcpLayerTopCloseArriveDue
 import TcpLayerTopDataTakeFast
 import TcpLayerTopChallengeWire
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # Carried open-data arrival leaf over `TcpTopInvPlus` (`TcpLayerTopRowsInvPlusArriveOpenData`)
 
@@ -693,7 +694,18 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
       karn_after := karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
-        (fun _ _ h => by cases h) }
+        (fun _ _ h => by cases h)
+      deferred_origin := fun four =>
+        { unheld_deferred := (old.deferred_origin four).unheld_deferred
+          flight_no_handoff := (old.deferred_origin four).flight_no_handoff
+          non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
+          syn_prefix_sync := by
+            rw [hag, hlog]
+            exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
+              (old.deferred_origin four).syn_prefix_sync
+          idle_probe_sync := fun four' una held o ho =>
+            (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
+      una_since_far := old.una_since_far }
 
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
@@ -783,7 +795,9 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       closing_no_text := closingNoText_of_same old.closing_no_text rfl rfl rfl rfl
       synack_ack := synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
         rfl rfl hack_mono rfl
-      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl }
+      seat_reads := seatReads_of_same old.seat_reads rfl rfl rfl rfl rfl rfl
+      syn_recv_fresh := synRecvFresh_of_not_synRecv notSynRecv
+      rto_armed := rtoArmed_of_same old.rto_armed rfl rfl rfl rfl rfl rfl (Nat.le_refl _) }
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}

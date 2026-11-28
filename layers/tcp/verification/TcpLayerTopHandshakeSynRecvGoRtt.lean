@@ -298,7 +298,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, r_rtt⟩ :=
+    -, -, r_rtt, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
       hnoKept hbytes hgo hrun
   obtain ⟨ack, xr, valid, hlift, hadv, cfg, began, obs, xnow, xkarn, xagr, xoff⟩ := r_rtt hui

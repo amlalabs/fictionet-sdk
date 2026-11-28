@@ -1,9 +1,9 @@
 import TcpLayerTopHandshakeSynSentDuePlus
 import TcpLayerTopHandshakeSynSentEstReact
 import TcpLayerTopHandshakeSynSentCrossingCompose
-import TcpLayerTopTimersOfferRowResidual
 import TcpLayerTopRowsInvPlusPrepare
 import TcpLayerTopRowsInvPlusArriveSynSentSteps
+import TcpLayerTopRowDeferredOriginRx
 
 /-! # The SYN-SENT arrival over the carried relation, unsent and due arms included
 
@@ -2815,6 +2815,7 @@ private theorem crossing_recovery_unsent {B E : Type}
     (noSyns : ourSyns inc.proto = [])
     (ackOff : x.seg.header.flags.ack = false)
     (notEst : established a (inc.proto ++ [.received x]) = false)
+    (oldClock : row.now.val ≤ clock.val)
     (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -2884,6 +2885,54 @@ private theorem crossing_recovery_unsent {B E : Type}
     rw [marker, active off]
   have oldHandoff := old.handoff_sync four (unaIss.trans maxIss.symm)
   have seqEq : UInt32.ofNat after.send.una.val = UInt32.ofNat row.send.una.val := by rw [unaEq]
+  have kept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow bR bM eR eM row clock
+    oldClock mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound after
+    run
+  have retransmitKept : after.timers.retransmit = row.timers.retransmit :=
+    kept .timersRetransmit (by decide)
+  have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧
+      after.ecn.cwr_owed = row.ecn.cwr_owed ∧
+      after.ecn.reduced_until = row.ecn.reduced_until ∧
+      after.ecn.timer_hold = row.ecn.timer_hold := kept .ecnState (by decide)
+  have defOrig : TcpLayerTopRowRecovery.DeferredOriginRowInv after
+      (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more) := by
+    have oldDef := old.deferred_origin four
+    refine
+      { unheld_deferred := fun _ _ _ _ armed unheld => by
+          rw [retrans]
+          rw [retransmitKept] at armed
+          rw [ecnKept.2.2.2] at unheld
+          exact oldDef.unheld_deferred (by rw [state]; exact conn.State.noConfusion)
+            (by rw [state]; exact conn.State.noConfusion)
+            (by rw [state]; exact conn.State.noConfusion)
+            (unaIss.trans maxIss.symm) armed unheld
+        flight_no_handoff := fun out => absurd out notOut
+        non_live_no_handoff := fun nl => by
+          exfalso
+          rcases nl with h | h | h <;>
+            (change after.incarnation.state = _ at h; rw [stateAfter] at h; cases h)
+        syn_prefix_sync := ?_
+        idle_probe_sync := fun _ _ held o ho => by
+          change deferredRtoOrigin a
+            (entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log) =
+              some o at ho
+          rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries, deferred] at ho
+          rw [retrans] at held ⊢
+          rw [retransmitKept]
+          exact oldDef.idle_probe_sync four (unaIss.trans maxIss.symm) held o ho }
+    show ∀ pre, pre <+:
+        entries (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a x more).log →
+      ∀ o, deferredRtoOrigin a pre = some o → o.syn = !(sndState a (proj pre)).synAcked
+    rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries]
+    refine TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received a _ x more ?_
+    intro pre hpre o ho
+    have hnp' : TcpLayerTopHandshakeSynSentAgreedBase.NoProc (proj pre) :=
+      TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefix noProc
+        (by obtain ⟨r, hr⟩ := hpre; exact ⟨r, hr⟩)
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc inc.agreed a hnp']
+      at ho
+    rw [← TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc inc.agreed a _ hnp']
+    exact oldDef.syn_prefix_sync pre hpre o ho
   refine
     { newreno_sync := fun _ sent => absurd sent notSent
       limited_sync := fun _ est => by
@@ -2924,7 +2973,10 @@ private theorem crossing_recovery_unsent {B E : Type}
           simp [txs, List.filterMap_append, Event.tx?]
         rw [sameTx])
       karn_after := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_karn_after
-        old.karn_after state noProc oldOff keepMarker unaEq maxEq }
+        old.karn_after state noProc oldOff keepMarker unaEq maxEq
+      deferred_origin := fun _ => defOrig
+      una_since_far := old.una_since_far.of_same (fun _ => four) (by rw [unaEq])
+        (by rw [maxEq]) (by rw [retrans]) (by rw [retrans]) retransmitKept }
   · have d0 : row.retrans.first_handoff = .Deferred := by rw [← retrans]; exact held
     obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := oldHandoff.1 d0
     refine ⟨o, ?_, ?_, ?_, ?_, ?_⟩
@@ -3018,6 +3070,11 @@ private theorem crossing_row_reads_unsent {B E : Type}
   have probeAnswered : after.probe_answered = row.probe_answered := kept .probeAnswered (by decide)
   have ece := kept .ecnState (by decide)
   simp only [TcpLayerTopFrame.Part.Same] at ece
+  have loss := kept .sendColdLoss (by decide)
+  simp only [TcpLayerTopFrame.Part.Same] at loss
+  have opened := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_congestion_opened bR bM eR eM
+    { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive
+    shiftBound after run
   have seen : after.retrans.probe_seen = row.retrans.probe_seen := by rw [retrans]
   have handoffEq : after.retrans.first_handoff = row.retrans.first_handoff := by rw [retrans]
   have phaseNew : phase a inc.proto = .start :=
@@ -3063,7 +3120,12 @@ private theorem crossing_row_reads_unsent {B E : Type}
         rw [st]
         exact conn.State.noConfusion)
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
-      seat_reads := fun _ _ => ?_ }
+      seat_reads := fun _ _ => ?_
+      syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
+        ⟨opened.1, by rw [opened.2]; intro h; cases h,
+          loss.2.2.2.2.2.2.trans fresh.prev_loss_zero⟩
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
+        (by rw [una, maxRead, unaIss, maxIss]) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8
@@ -3694,7 +3756,8 @@ private theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
     refine ⟨?_, ?_, TcpLayerTopRowsInvPlusArriveSynSent.crossing_path_sack sb.state_eq stampsEq
       noAck noRst synSet roomSeat positive shiftBound arrival oldRec.2.2.1 oldRec.2.2.2⟩
     · exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
-        noSyns specAckOff hestFalse noAck noRst synSet roomSeat positive shiftBound arrival
+        noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
+        arrival
     · exact crossing_row_reads_unsent sb.state_eq sb.max_iss unaSeat oldRec.2.1 noProc noSyns
         phaseStart hfin0 oldClockSeat rfl settledAfter noAck noRst synSet roomSeat positive
         shiftBound arrival
