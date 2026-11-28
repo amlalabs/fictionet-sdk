@@ -1440,7 +1440,7 @@ private def sentTupStep {B E : Type}
               let at2 ← lift (core.num.U64.saturating_add now rto)
               ok (es3, at2)
           let (i61, b16) ←
-            if (i43 = seq.FAR) || (at1 > i43)
+            if ((i43 = seq.FAR) && (¬ es4.timer_hold)) || (at1 > i43)
             then ok (at1, true)
             else ok (i43, timer_changed2)
           ok (i61,

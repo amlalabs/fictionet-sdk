@@ -1435,7 +1435,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 } else {
                     now.saturating_add(rto)
                 };
-                if (self.incarnation.timers.retransmit == FAR)
+                // Under the ECN hold a FAR deadline is the saturated one: kept.
+                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
                     | (at > self.incarnation.timers.retransmit)
                 {
                     self.incarnation.timers.retransmit = at;
