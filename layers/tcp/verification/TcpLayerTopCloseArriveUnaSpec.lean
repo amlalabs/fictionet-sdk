@@ -259,7 +259,9 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
     (hhi : hi ≤ seq.LIMIT.val) (mss dropped : U64) (hmss : mss.val ≤ 65535) :
     ∀ fuel (above_bytes above_runs : U64) (i : Usize),
       i.val ≤ fuel → i.val ≤ len.val →
-      above_bytes.val ≤ 2 * mss.val → above_runs.val ≤ 2 →
+      (∀ j (hj : j < len.val), j = i.val →
+        above_bytes.val + (rows.val[j]'(Nat.lt_of_lt_of_le hj hok.le_len)).start.val ≤ hi) →
+      (i.val = len.val → above_bytes.val = 0) → above_runs.val ≤ 2 →
       ∃ edge : U64, assemble.lost_edge_loop rows mss dropped above_bytes above_runs i = ok edge ∧
         edge.val ≤ hi := by
   have h0u : (0#usize).val = 0 := rfl
@@ -270,12 +272,12 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
   intro fuel
   induction fuel with
   | zero =>
-    intro above_bytes above_runs i hfuel _ _ _
+    intro above_bytes above_runs i hfuel _ _ _ _
     have hi0 : i = 0#usize := UScalar.eq_of_val_eq (by omega)
     rw [assemble.lost_edge_loop]; subst hi0
     exact ⟨0#u64, by simp, Nat.zero_le _⟩
   | succ k ih =>
-    intro above_bytes above_runs i hfuel hile hab har
+    intro above_bytes above_runs i hfuel hile hab hab0 har
     rw [assemble.lost_edge_loop]
     by_cases hpos : i > 0#usize
     · have hpv : 0 < i.val := hpos
@@ -288,6 +290,15 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       have hrun_lt : run.start.val < run.«end».val := by simpa [hrun_eq] using hb.2.1
       have hrun_hi : run.«end».val ≤ hi := by simpa [hrun_eq] using hb.2.2
       have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; decide
+      -- the octets counted so far lie above this run (the runs are apart)
+      have habEnd : above_bytes.val + run.«end».val ≤ hi := by
+        by_cases hil : i.val < len.val
+        · have hap := hok.apart i1.val (by omega)
+          rw [← hrun_eq] at hap
+          have hnext := hab (i1.val + 1) (by omega) (by omega)
+          omega
+        · have := hab0 (by omega)
+          omega
       obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
       obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec
         (UScalar.add_spec (x := above_bytes) (y := i2) (by rw [u64_max_eq]; omega))
@@ -303,14 +314,17 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       · exact ⟨run.start, by simp [h3], by omega⟩
       · have har1_le : ar1.val ≤ 2 := by
           have : ¬ (3 ≤ ar1.val) := h3; omega
-        obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
+        obtain ⟨i3, hi3, -⟩ := ok_of_spec
           (UScalar.mul_spec (x := 2#u64) (y := mss) (by rw [u64_max_eq, h2_64]; omega))
         simp only [h3, ↓reduceIte, hi3, bind_ok]
-        by_cases hgt : ab1 > i3
-        · exact ⟨run.start, by simp [hgt], by omega⟩
-        · have hab1_le : ab1.val ≤ 2 * mss.val := by
-            have : ¬ (i3.val < ab1.val) := hgt; rw [hi3v, h2_64] at this; omega
-          obtain ⟨edge, hedge, hed_le⟩ := ih ab1 ar1 i1 (by omega) (by omega) hab1_le har1_le
+        by_cases hgt : (mss > 0#u64) && (ab1 > i3)
+        · exact ⟨run.start, by simp only [hgt, ↓reduceIte], by omega⟩
+        · obtain ⟨edge, hedge, hed_le⟩ := ih ab1 ar1 i1 (by omega) (by omega)
+            (fun j hj hji => by
+              subst hji
+              rw [← hrun_eq]
+              omega)
+            (fun _ => by omega) har1_le
           exact ⟨edge, by simp only [hgt, ↓reduceIte, hedge], hed_le⟩
     · exact ⟨0#u64, by simp [hpos], Nat.zero_le _⟩
 
@@ -324,7 +338,7 @@ theorem runs_lost_edge_total {E : Type}
   rw [lwE.as_ref, bind_ok]
   exact lost_edge_loop_total (lwE.view r.rows) r.len lo hi
     (TcpLayerSackInv.runsInv_to_sliceRunsOk hinv) hhi mss r.dropped hmss r.len.val 0#u64 0#u64 r.len
-    (Nat.le_refl _) (Nat.le_refl _) (Nat.zero_le _) (by decide)
+    (Nat.le_refl _) (Nat.le_refl _) (fun _ _ hji => by omega) (fun _ => rfl) (by decide)
 
 /-- Entering SACK recovery leaves the row alone when the native loss test stops. -/
 theorem enter_sack_recovery_no_change {B E : Type}
