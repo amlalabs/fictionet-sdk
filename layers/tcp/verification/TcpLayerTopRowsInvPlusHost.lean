@@ -3071,7 +3071,8 @@ private theorem deferred_row_arm_step_plus
                 synack_ack := TcpLayerTopRowReads.synAckAck_of_same reads0.synack_ack hst_arm rfl
                   hproto (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
                 seat_reads := TcpLayerTopRowReads.seatReads_of_armed reads0.seat_reads hst_arm
-                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hseated }
+                  (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hseated
+                rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hshape]; exact huna) }
           · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hst_arm)
               (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
               hent (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -3914,7 +3915,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           (by rw [hpres.send])
         seat_reads := TcpLayerTopRowReads.seatReads_of_same reads0.seat_reads hpres.state
           (by rw [hpres.send]) (by rw [hpres.send]) hstep.ecn_red (by rw [hpres.isn])
-          hkept.first_handoff }
+          hkept.first_handoff
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_same reads0.rto_armed hpres.state hstep.ecn_th
+          (by rw [hpres.send]) (by rw [hpres.send]) hpres.timer_retx (by rw [hpres.rtt]) hnow_ge }
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
@@ -6805,7 +6808,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rw [hrts_st]; rintro (e | e | e) <;> cases e)
       seat_reads := TcpLayerTopRowReads.seatReads_of_zero (by
         change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
-        (by change row'.retrans.first_handoff = .None; exact hr'_fh) }
+        (by change row'.retrans.first_handoff = .None; exact hr'_fh)
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
+        (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max]) }
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=

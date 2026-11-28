@@ -897,7 +897,8 @@ theorem arrive_synSent_synAck_past_records {M Bf Rn Rw Ow : Type}
         hf.state (Or.inl (by rw [hA]; exact hf.state)) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
-        (TcpLayerTopRowReads.finAckOwed_of_owed haoA))
+        (TcpLayerTopRowReads.finAckOwed_of_owed haoA)
+        (by dsimp only [conn.Conn.send]; rw [hf.send]; exact ackVal.trans maxEq.symm))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := by rw [hA]; exact hf.state
         rw [e]; intro e'; cases e'))
@@ -1593,7 +1594,8 @@ theorem arrive_synSent_synAck_finIn_records {M Bf Rn Rw Ow : Type}
             (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inr closeWait) hsendK hcongK hretA hscK hagK hendsA hkaK hprK hecnK hnowA
-        hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK))
+        hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
+        (by dsimp only [conn.Conn.send]; rw [hf.send]; exact ackVal.trans maxEq.symm))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime

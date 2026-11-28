@@ -141,7 +141,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (sacked : row'.sacked = row.sacked)
-    (finAck : TcpLayerTopRowReads.FinAckOwed row') :
+    (finAck : TcpLayerTopRowReads.FinAckOwed row')
+    (idle : row.send.una.val = row.send.max.val) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -198,7 +199,9 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
           rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)
         synack_ack := TcpLayerTopRowReads.synAckAck_of_state (by
           rcases st' with e | e <;> rw [e] <;> rintro (h | h | h) <;> cases h)
-        seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩ }
+        seat_reads := TcpLayerTopRowReads.seatReads_of_state ⟨notSS, notSR⟩
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_idle
+          (by rw [send]; exact Nat.le_of_eq idle.symm) }
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
