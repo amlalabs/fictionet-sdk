@@ -2512,7 +2512,14 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       row_now_le := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         change r'.now.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le }
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs' => by
+        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
+        change EcnHoldClock r' s2.clock
+        rw [h2_clk, hs1_clk]
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
+        · exact EcnHoldClock.of_closed rfl }
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup_local nm ost.aborts host_nd, ?_, ?_⟩
@@ -3449,7 +3456,27 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le }
+          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs => by
+        obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
+        change EcnHoldClock r' s1.clock
+        rw [hs1_clk]
+        rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
+        · have prior := hci.row_ecn_hold_clock j row hs0
+          rcases armFields with same | ⟨_, _, deadline, _, shape, deadlineValue, _⟩
+          · unfold marked
+            rw [same]
+            exact prior.of_frame rfl id rfl hclk_le
+          · unfold marked
+            rw [shape]
+            intro four live held far
+            change row.ecn.timer_hold = true at held
+            change deadline = seq.FAR at far
+            have sameTimer : deadline = row.timers.retransmit := by
+              apply UScalar.eq_of_val_eq
+              simpa only [held, ↓reduceIte] using deadlineValue
+            exact (prior four live held (sameTimer.symm.trans far)).trans hclk_le }
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
@@ -7958,6 +7985,7 @@ private theorem slotInv_update_cc_local
     fun inc ha => TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha rfl rfl
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -8149,7 +8177,8 @@ private theorem rel_of_slot_update_in_cs_plus
         rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
       deferred_clock := fun hm => by
         rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le }
+      row_now_le := fun j r hs => (hall j r hs).row_now_le
+      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock }
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match
