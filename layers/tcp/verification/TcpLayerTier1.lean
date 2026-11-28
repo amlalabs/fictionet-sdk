@@ -314,14 +314,12 @@ private theorem hold_fin_loop_cases {B E : Type}
       holdFinLoop iR iM eR eM c at_ i = ok c' →
       c' = c ∨
         (∃ (tbl : E) (n : Usize),
-          c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl,
-            early.len := n } ∧
+          c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl, early.len := n } ∧
           0 < n.val ∧ n.val ≤ c.early.len.val) ∨
         ∃ (n : Usize) (mask : U8),
           conn.Conn.refresh_cold_mask iR iM eR eM
             { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := n } = ok c' ∧
-          c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR,
-            early.len := n } ∧
+          c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := n } ∧
           n.val < c.early.len.val := by
   intro fuel
   induction fuel with
@@ -390,14 +388,12 @@ private theorem hold_fin_loop_exact {B E : Type}
             ((run.start.val < at_.val ∧ ∃ (tbl : E) (n : Usize), n.val = index.val + 1 ∧
                 (lwE.view tbl).val =
                   (lwE.view c.early.rows).val.set index.val { run with «end» := at_ } ∧
-                c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl,
-                  early.len := n }) ∨
+                c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl, early.len := n }) ∨
               (at_.val ≤ run.start.val ∧ ∃ mask : U8,
                 conn.Conn.refresh_cold_mask iR iM eR eM
                   { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := index } =
                     ok c' ∧
-                c' = { c with incarnation.cold_mask := mask,
-                  incarnation.recv_cold.early_fin := seq.FAR, early.len := index }))) := by
+                c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index }))) := by
   intro fuel
   induction fuel with
   | zero =>
@@ -429,9 +425,7 @@ private theorem hold_fin_loop_exact {B E : Type}
         by_cases starts : r.start < at_
         · have starts' : r.start.val < at_.val := starts
           obtain ⟨back, hmut, hback⟩ := lwE.as_mut c.early.rows
-          refine ⟨{ c with incarnation.recv_cold.early_fin := at_,
-              early.rows := back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }),
-              early.len := j }, ?_,
+          refine ⟨{ c with incarnation.recv_cold.early_fin := at_, early.rows := back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }), early.len := j }, ?_,
             Or.inr ⟨i, r, below, hget, reach', before, Or.inl ⟨starts',
               back (Slice.set (lwE.view c.early.rows) i { r with «end» := at_ }), j, index, ?_, rfl⟩⟩⟩
           · unfold holdFinLoop arrive.Conn.hold_fin_loop
@@ -480,14 +474,12 @@ theorem hold_fin_cases {B E : Type}
     (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
     c' = c ∨
       (∃ (tbl : E) (n : Usize),
-        c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl,
-          early.len := n } ∧
+        c' = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl, early.len := n } ∧
         0 < n.val ∧ n.val ≤ c.early.len.val) ∨
       ∃ (n : Usize) (mask : U8),
         conn.Conn.refresh_cold_mask iR iM eR eM
           { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := n } = ok c' ∧
-        c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR,
-          early.len := n } ∧
+        c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := n } ∧
         n.val < c.early.len.val := by
   unfold arrive.Conn.hold_fin at run
   split at run
@@ -499,8 +491,7 @@ theorem hold_fin_frame {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (at_ : U64)
     (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
-    ∃ mask rc tbl len, c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold := rc,
-      early.rows := tbl, early.len := len } := by
+    ∃ mask rc tbl len, c' = { c with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len } := by
   rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨tbl, n, rfl, _, _⟩ |
     ⟨n, mask, -, rfl, _⟩
   · exact ⟨_, _, _, _, rfl⟩
@@ -568,14 +559,12 @@ theorem hold_fin_exact {B E : Type}
             ((run.start.val < at_.val ∧ ∃ (tbl : E) (n : Usize), n.val = index.val + 1 ∧
                 (lwE.view tbl).val =
                   (lwE.view c.early.rows).val.set index.val { run with «end» := at_ } ∧
-                final = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl,
-                  early.len := n }) ∨
+                final = { c with incarnation.recv_cold.early_fin := at_, early.rows := tbl, early.len := n }) ∨
               (at_.val ≤ run.start.val ∧ ∃ mask : U8,
                 conn.Conn.refresh_cold_mask iR iM eR eM
                   { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := index } =
                     ok final ∧
-                final = { c with incarnation.cold_mask := mask,
-                  incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))) := by
+                final = { c with incarnation.cold_mask := mask, incarnation.recv_cold.early_fin := seq.FAR, early.len := index })))) := by
   obtain ⟨final, run, _⟩ := hold_fin_returns iR iM lwE c at_ fits
   refine ⟨final, run, ?_⟩
   unfold arrive.Conn.hold_fin at run

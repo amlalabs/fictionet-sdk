@@ -2953,8 +2953,7 @@ private theorem inorder_next_after_take (x y1' y2 : conn.Conn B E) (fin wh : Boo
     (k2 : ¬ J → y1'.incarnation.recv.fin = x.incarnation.recv.fin)
     (k2f : J → y1'.incarnation.recv.fin = true)
     (k2e : y1'.incarnation.recv.edge = x.incarnation.recv.edge)
-    (hy2f : (((fin && wh) = false) ∧ (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask,
-            incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
+    (hy2f : (((fin && wh) = false) ∧ (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
         ((fin && wh) = true ∧
           ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
             (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
@@ -3087,8 +3086,7 @@ theorem arrive_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     obtain ⟨y2, hy2, h⟩ := bind_ok_inv h
     -- The third branch keeps a FIN that came ahead of RCV.NXT; it records the FIN and shortens the held run table.
     have hy2f : ((((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = false) ∧
-          (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask,
-            incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
+          (y2 = y1' ∨ ∃ mask rc tbl len, y2 = { y1' with incarnation.cold_mask := mask, incarnation.recv_cold := rc, early.rows := tbl, early.len := len })) ∨
         (((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
           ((arrive.Conn.arrive_fin iR iM eR eM y1' = ok y2 ∧
             (y1'.incarnation.recv.fin || decide (y1'.incarnation.recv.next < y1'.incarnation.recv.edge)) = true) ∨
