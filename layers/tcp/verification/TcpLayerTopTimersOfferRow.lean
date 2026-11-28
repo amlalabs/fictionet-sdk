@@ -1387,6 +1387,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       now := eff,
       incarnation.send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start },
+      incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
@@ -1421,6 +1422,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
         now := eff,
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
@@ -1446,7 +1448,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       rw [hTextBefore, hMaxIss, written_eq_sendStream_length] at hw
       omega
   refine TcpLayerTopFrame.rowMatchesInc_row_step hm
-    [.sendIss, .sendUna, .sendNext, .sendMax, .sendWl, .sendColdUrgent, .now]
+    [.sendIss, .sendUna, .sendNext, .sendMax, .sendWl, .sendColdUrgent, .congestion, .now]
     (fun p hp => by
       cases p <;> first
         | exact absurd (by decide) hp
@@ -1635,6 +1637,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       now := eff,
       incarnation.send := { row.incarnation.send with
         iss := start, una := start, next := start, max := start, wl2 := start },
+      incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
@@ -2898,6 +2901,7 @@ private theorem offer_tail_single_pass
         now := effNow s now,
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
+        incarnation.congestion := { row.incarnation.congestion with recover := start },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold :=
           if row.incarnation.send_cold.urgent_active then
