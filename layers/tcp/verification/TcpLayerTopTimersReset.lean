@@ -523,11 +523,11 @@ private theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inr hc1)
       unacked_rto_armed := fun i row inc t0 ha ht0 => by
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 (hact_back i row inc ha) ht0
-        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hfar => by omega))⟩
+        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
       zwp_armed := fun i row inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hfar => by omega))),
-               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hfar => by omega))⟩
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun bound => bound.clock_mono hclk_le))),
+               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
       fin_queued_progress := fun i row inc ha hfin =>
         (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => by omega)))
@@ -607,7 +607,9 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         owed_start_lt := hci.owed_start_lt
         turn_bound := hci.turn_bound
         deferred_clock := fun hne => le_trans (hci.deferred_clock hne) (Nat.le_of_lt hgtv)
-        row_now_le := fun i row hs => le_trans (hci.row_now_le i row hs) (Nat.le_of_lt hgtv) }
+        row_now_le := fun i row hs => le_trans (hci.row_now_le i row hs) (Nat.le_of_lt hgtv)
+        row_ecn_hold_clock := fun i row hs =>
+          (hci.row_ecn_hold_clock i row hs).clock_mono (Nat.le_of_lt hgtv) }
     have hQ' : HostQueueInv mem laws { s with clock := now } (l ++ [.clockTick now.val]) :=
       { owed_match := ⟨ost, host', host_rest⟩
         deferred_rows_sync := hq.deferred_rows_sync
@@ -848,7 +850,8 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
           owed_start_lt := hci1.owed_start_lt
           turn_bound := hci1.turn_bound
           deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
-          row_now_le := hci1.row_now_le }
+          row_now_le := hci1.row_now_le
+          row_ecn_hold_clock := hci1.row_ecn_hold_clock }
       host_queue :=
         { owed_match := hq1.owed_match
           deferred_rows_sync := fun hex => by
@@ -919,7 +922,6 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
   intro i x m read process ece eligible window c current below noTimer
   have held := (delayed live i x m read process ece eligible window c current below noTimer).1
   refine ⟨held, ?_⟩
-  change min _ (seq.FAR.val : Rat) ≤ (deadline.val : Rat)
   rw [kept held]
   exact min_le_right _ _
 
@@ -1102,7 +1104,21 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le }
+          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs => by
+        obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs
+        have old := hci.row_ecn_hold_clock j r0 hs0
+        change EcnHoldClock r' s1.clock
+        rw [hs1_clk]
+        rcases slot with rfl | ⟨_, rfl, rfl⟩
+        · exact old.clock_mono hclk_le
+        · rcases armFields with same | ⟨_, stopped, _, _, shape, _, _⟩
+          · simpa only [marked, same, deferRow, EcnHoldClock] using old.clock_mono hclk_le
+          · intro four live held _
+            have oldFour : HasFourTuple r0.state := by simpa only [marked, shape, deferRow] using four
+            have oldLive : r0.state ≠ .TimeWait := by simpa only [marked, shape, deferRow] using live
+            have oldHeld : r0.ecn.timer_hold = true := by simpa only [marked, shape, deferRow] using held
+            exact (old oldFour oldLive oldHeld stopped).trans hclk_le }
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
@@ -1408,7 +1424,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
-            have bound : min ((effNow s now).val + row.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
+            have bound : min ((effNow s now).val + r0.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
               rw [when]
               split
               · rw [oldTimer]
@@ -1521,25 +1537,25 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r0 inc t0 ha0 ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
         · exact ⟨by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s1.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s1.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s1.clock)
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r0 inc bb ha0 hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hf => by omega))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun bound => bound.clock_mono hclk_le))),
+                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
         · exact ⟨fun _ => Or.inl (hready_defer armed), fun _ => Or.inl (hready_defer armed)⟩
       fin_queued_progress := fun j r' inc ha hfin => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
@@ -2077,7 +2093,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       row_now_le := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         change r'.now.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le }
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs' => by
+        obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs'
+        change EcnHoldClock r' s2.clock
+        rw [h2_clk, hs1_clk]
+        rcases slot with rfl | ⟨_, rfl, rfl⟩
+        · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
+        · exact EcnHoldClock.of_closed rfl }
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup nm ost.aborts host_nd, ?_, ?_⟩
@@ -2352,21 +2375,21 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed j r' inc t0 (hact_back j r' inc ha) ht0
         change r'.send.una.val < r'.send.max.val ∧
           (RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-            seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+            RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨hlt, hr.imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
       zwp_armed := fun j r' inc bb ha hpw hlen => by
         obtain ⟨hz1, hz2⟩ := hdue.zwp_armed j r' inc bb (hact_back j r' inc ha) hpw hlen
         change (r'.send.una = r'.send.next →
             RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
               (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val) ∧
+              RtoProgressClock r' s2.clock) ∧
           (r'.send.una.val < r'.send.next.val →
             RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
-              seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val)
+              RtoProgressClock r' s2.clock)
         rw [h2_clk, hs1_clk]
-        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun hf => by omega))),
-               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hf => by omega))⟩
+        exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun hz3 => hz3.imp id (fun bound => bound.clock_mono hclk_le))),
+               fun hl => (hz2 hl).imp id (fun h => h.imp id (fun bound => bound.clock_mono hclk_le))⟩
       fin_queued_progress := fun j r' inc ha hfin =>
         (hdue.fin_queued_progress j r' inc (hact_back j r' inc ha) hfin).imp id
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
@@ -2832,7 +2855,12 @@ private theorem pop_owed_rel_core
       row_now_le := fun j r' hs' => by
         have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
-        exact le_trans (hci.row_now_le j r' hs0) hclk_le }
+        exact le_trans (hci.row_now_le j r' hs0) hclk_le
+      row_ecn_hold_clock := fun j r' hs' => by
+        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
+        change EcnHoldClock r' s1.clock
+        rw [hs1_clk]
+        exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le }
   have hslot_eq : s''.rows = s.rows := hs1_rows
   have hQ' : HostQueueInv mem laws s'' (l ++ [ev]) :=
     { owed_match := by
