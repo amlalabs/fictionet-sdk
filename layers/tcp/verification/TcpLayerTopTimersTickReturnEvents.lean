@@ -40,12 +40,16 @@ and the excessive-retransmission report when the marks raised it. -/
 theorem rowPendingReports_r1 {A B : conn.Conn Bf Rn} (hB : B.reports = r1Reports A) :
     ∀ x, x ∈ rowPendingReports B ↔
       x ∈ rowPendingReports A ∨ (r1Fresh A = true ∧ x = .excessiveRetransmission) := by
+  have abandoned : (r1Reports A).abandoned = A.reports.abandoned := by
+    unfold r1Reports
+    split <;> rfl
   intro x
   unfold rowPendingReports
   rw [hB, TcpLayerTopTimersTickReturnRows.r1Reports_close,
     TcpLayerTopTimersTickReturnRows.r1Reports_urgent,
     TcpLayerTopTimersTickReturnRows.r1Reports_urgent_remaining,
-    TcpLayerTopTimersTickReturnRows.r1Reports_icmp, TcpLayerTopTimersTickReturnRows.r1Reports_r1]
+    TcpLayerTopTimersTickReturnRows.r1Reports_icmp, TcpLayerTopTimersTickReturnRows.r1Reports_r1,
+    abandoned]
   cases A.reports.close <;> cases A.reports.r1 <;> cases r1Fresh A <;> simp <;> tauto
 
 /-- The pending flag still says whether reports are pending after the R1 marks. -/
