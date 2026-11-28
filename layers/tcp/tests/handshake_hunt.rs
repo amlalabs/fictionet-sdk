@@ -1383,6 +1383,82 @@ fn non_ecn_setup_crossed_syn_ack_turns_ecn_off() {
     }
 }
 
+/// RFC 3168 section 6.1.1 on the challenge path: with the RFC 5961
+/// section 7 limit spent and an ACK still owed from an earlier SYN, the
+/// owed ACK answers the crossed SYN,ACK, so it is the crossing SYN,ACK. One
+/// that is not ECN-setup turns ECN off and clears ECE; an ECN-setup one
+/// keeps ECN on. The owed ACK still goes out.
+#[test]
+fn non_ecn_setup_crossed_syn_ack_turns_ecn_off_with_the_challenge_limit_spent() {
+    let ece = fictionet_layer_tcp::ECE;
+    let cwr = fictionet_layer_tcp::CWR;
+    for (syn_ack_flags, on) in [(0, false), (ece | cwr, false), (ece, true)] {
+        let mut a = made(1, 4 * 65536, 7);
+        a.connect(0, a_ends(), 0).unwrap();
+        a.rows[0].set_ecn(true);
+        let got = drain(&mut a, 0);
+        assert_eq!(got.len(), 1);
+        let iss = got[0].0.fields.sequence;
+        let irs = 5000;
+        let syn = bytes_of(
+            &B_TO_A,
+            &from_b(irs, 0, F_SYN | ece | cwr, Summary::absent()),
+            &[],
+        );
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(
+            a.rows[0].incarnation.agreed.ecn,
+            fictionet_layer_tcp::Ecn::On
+        );
+        let sent = drain(&mut a, 1);
+        assert!(
+            sent.iter()
+                .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
+        );
+        a.rows[0].set_challenge_ack_limit(1);
+        let again = bytes_of(
+            &B_TO_A,
+            &from_b(irs.wrapping_add(1), 0, F_SYN, Summary::absent()),
+            &[],
+        );
+        assert_eq!(a.take(&B_TO_A, &again, Syns::Taken, 2), Arrived::Row(0));
+        let row = &a.rows[0].incarnation;
+        assert!(row.ack_owed, "the SYN's challenge ACK is owed");
+        assert_eq!(row.challenge.count, 1, "the limit is spent");
+        let syn_ack = bytes_of(
+            &B_TO_A,
+            &from_b(
+                irs,
+                iss.wrapping_add(1),
+                F_SYN | F_ACK | syn_ack_flags,
+                Summary::absent(),
+            ),
+            b"hello",
+        );
+        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 3), Arrived::Row(0));
+        let row = &a.rows[0].incarnation;
+        assert_eq!(row.state, State::SynReceived);
+        assert_eq!(row.challenge.count, 1);
+        assert_eq!(
+            row.agreed.ecn,
+            if on {
+                fictionet_layer_tcp::Ecn::On
+            } else {
+                fictionet_layer_tcp::Ecn::Off
+            },
+            "SYN,ACK flags {syn_ack_flags:#x}",
+        );
+        if !on {
+            assert!(!row.ecn.ece_owed);
+        }
+        let replies = drain(&mut a, 3);
+        assert!(
+            replies.iter().any(|(d, _)| d.fields.flags & F_ACK != 0),
+            "an ACK goes out"
+        );
+    }
+}
+
 /// RFC 7323 section 3.2: Timestamps are on only when both SYNs carried
 /// TSopt. A SET Timestamps in the crossing SYN-RECEIVED, after this end's
 /// SYN has gone, changes the next handshake only: the crossed SYN,ACK is
