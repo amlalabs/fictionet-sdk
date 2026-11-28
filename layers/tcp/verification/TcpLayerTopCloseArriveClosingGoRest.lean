@@ -798,29 +798,29 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have lf := close_go_log_fields (r := r) (m := m) lwB lwE env hm hst hrfin hseg hrst hsyn hack
     hverd hxa hact hacc hgo hrun hnotw hes
   obtain ⟨rf1, rf2, rf3, rf4, rf5⟩ := close_go_recv_fields (l' := l ++ r) (nm' := nm) (m := m)
-    lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hes hnxt hq hle
+    lwB lwE env hm hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hes hnxt hq hle
   have hsnd : Fld.snd_sync.holds lwB lwE (l ++ r) nm c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hsa : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
-        (Or.inl hsa) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
+        (Or.inl hsa) hshift hseg hrst hsyn hack (Or.inl hverd) hxa hact hgo hrun hes
     · have hui : c.send.una = c.send.iss :=
         UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
       by_cases hadv : c.send.una.val < c'.send.una.val
       · exact close_go_snd_sync_syn lwB lwE env hm hst hrfin hui hiss_max hshift hseg hrst hsyn
-          hack hverd hxa hact hgo hrun hnotw hes hadv
+          hack (Or.inl hverd) hxa hact hgo hrun hes hadv
       · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync lwB lwE env hm hst hrfin
           (Or.inr ⟨UScalar.eq_of_val_eq (by have := k.una_ge; omega),
             TcpLayerTopRowPeerFinSynAcked.wnd_isSome_of_peerFin lwB lwE
               htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 rfl rfl hm hft hnss hrfin⟩)
-          hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hnotw hes
+          hshift hseg hrst hsyn hack (Or.inl hverd) hxa hact hgo hrun hes
   obtain ⟨sf1, sf2, sf3⟩ := close_go_state_fields (l' := l ++ r) (nm' := nm) (m := m) lwB lwE
-    env hm hst hrfin hseg hrst hsyn hack hverd hxa hgo hrun hnotw hes hq hsnd hiss_max
+    env hm hst hrfin hseg hrst hsyn hack (Or.inl hverd) hxa hgo hrun hes hq hsnd hiss_max
     hfin_flight hkao
   obtain ⟨wf1, wf2⟩ := close_go_send_fields (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE
     env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw hes hiss_max hsmb hfinpos
   have aa := close_go_ack_allowance (l' := l ++ r) (nm' := nm) (m := m) lwB lwE env hm hst hrfin
-    hseg hrst hsyn hack hverd hact hgo hrun hnotw hes
+    hseg hrst hsyn hack (Or.inl hverd) hact hgo hrun hes
   have co := close_go_crossing_offers (l' := l ++ r) (nm' := nm) (m := m) lwB lwE k hm hst
     hno_syn hes
   have sr := close_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) lwB lwE k hm hes
