@@ -817,3 +817,99 @@ fn udp_queued_while_the_address_is_tentative_goes_once_it_is_assigned() {
         "a datagram queued while the source was tentative must be sent once DAD ends"
     );
 }
+
+/// An Ethernet frame from B to A carrying a UDP datagram from port 9 to
+/// `port` with four octets of data.
+fn eth_udp6_b_to_a(port: u16) -> Vec<u8> {
+    let mut udp = Vec::new();
+    udp.extend_from_slice(&9u16.to_be_bytes());
+    udp.extend_from_slice(&port.to_be_bytes());
+    udp.extend_from_slice(&12u16.to_be_bytes());
+    udp.extend_from_slice(&[0, 0, 1, 2, 3, 4]);
+    let mut sum: u32 = 0;
+    let mut add = |bytes: &[u8]| {
+        for pair in bytes.chunks(2) {
+            sum += (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+        }
+    };
+    add(&B.to_be_bytes());
+    add(&A.to_be_bytes());
+    add(&(udp.len() as u32).to_be_bytes());
+    add(&[0, 0, 0, 17]);
+    add(&udp);
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    udp[6..8].copy_from_slice(&(!(sum as u16)).to_be_bytes());
+    let mut f = Vec::new();
+    f.extend_from_slice(&[2, 0, 0, 0, 0, 1]);
+    f.extend_from_slice(&[2, 0, 0, 0, 0, 2]);
+    f.extend_from_slice(&0x86ddu16.to_be_bytes());
+    f.extend_from_slice(&[0x60, 0, 0, 0]);
+    f.extend_from_slice(&(udp.len() as u16).to_be_bytes());
+    f.push(17);
+    f.push(64);
+    f.extend_from_slice(&B.to_be_bytes());
+    f.extend_from_slice(&A.to_be_bytes());
+    f.extend_from_slice(&udp);
+    if f.len() < 60 {
+        f.resize(60, 0);
+    }
+    f
+}
+
+/// While the ICMPv6 errors owed to B fill IP's queue and wait for Neighbor
+/// Discovery to resolve B, `poll_at` stays in the future and A sends
+/// nothing; once B's Neighbor Advertisement arrives, the errors go out.
+#[test]
+fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
+    let mut w = World::new(Medium::Ethernet);
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    w.a.poll(Instant::from_millis(1000), &mut w.da, &mut w.sa);
+    w.log.borrow_mut().clear();
+    let t = Instant::from_millis(1100);
+    for _ in 0..3 {
+        w.da.rx.borrow_mut().push_back(eth_udp6_b_to_a(40200));
+    }
+    w.a.poll(t, &mut w.da, &mut w.sa);
+    assert!(
+        w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
+        "A asks for B's link address"
+    );
+    let sent = w.log.borrow().len();
+    let at = w.a.poll_at(t, &w.sa);
+    assert!(
+        at.is_some_and(|x| x > t),
+        "poll_at must be in the future, got {at:?} at {t:?}"
+    );
+    for _ in 0..5 {
+        w.a.poll(t, &mut w.da, &mut w.sa);
+        assert_eq!(
+            w.log.borrow().len(),
+            sent,
+            "nothing sent while B is unresolved"
+        );
+        assert_eq!(w.a.poll_at(t, &w.sa), at, "poll_at stays put");
+    }
+    let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    na.extend_from_slice(&B.to_be_bytes());
+    na.extend_from_slice(&[2, 1, 2, 0, 0, 0, 0, 2]);
+    let na = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, na);
+    w.log.borrow_mut().clear();
+    w.da.rx.borrow_mut().push_back(na);
+    w.a.poll(t, &mut w.da, &mut w.sa);
+    let unreachable = w
+        .log
+        .borrow()
+        .iter()
+        .filter(|f| f.len() >= 56 && f[0..6] == [2, 0, 0, 0, 0, 2] && f[20] == 58 && f[54] == 1)
+        .count();
+    assert!(
+        unreachable >= 1,
+        "the Destination Unreachable errors go to B"
+    );
+    assert!(
+        w.a.poll_at(t, &w.sa).is_none_or(|x| x > t),
+        "nothing left to do at once"
+    );
+}

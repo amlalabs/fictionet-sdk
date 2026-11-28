@@ -187,11 +187,34 @@ impl Stack {
             | (self.ip.host.want_wake <= now)
     }
 
-    /// Whether the IP layer currently has queued ICMP messages to send.
+    /// Whether the IP layer currently has queued ICMP messages to send that
+    /// are not waiting for the link to resolve the first one's next hop.
     #[must_use]
     #[inline]
-    pub const fn has_ip_owed(&self) -> bool {
-        self.ip.host.icmp.len > 0
+    pub fn has_ip_owed(&self) -> bool {
+        (self.ip.host.icmp.len > 0) && !self.ip_head_waits_on_link()
+    }
+
+    /// Whether the first ICMP message IP owes waits on the link: the link
+    /// answers [`Sending::Later`] for it, address resolution for its next
+    /// hop is under way (the link asked for it when it answered `Later`
+    /// before), and a link timer is set to answer it. Until that timer, a
+    /// reply or a failure, nothing about the message can change, so it
+    /// asks for no poll at once and holds back no other sending.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn ip_head_waits_on_link(&self) -> bool {
+        let Some(head) = self.ip.host.icmp.front() else {
+            return false;
+        };
+        if self.link.wake() == u64::MAX {
+            return false;
+        }
+        match self.link.header(&head.requested) {
+            Sending::Later => self.link.resolving(head.requested.next_hop),
+            Sending::Now(_) | Sending::Never(_) => false,
+        }
     }
 
     /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send
