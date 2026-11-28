@@ -675,7 +675,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   obtain ⟨d1, -, -⟩ := TcpLayerTopDataGeneralGoAdvEcn.advance_una_inner_hold lwB lwE h3 f8
     (by rw [f3, e1buf]; exact hsend_buf) (by rw [f2, f1]; exact e1runs)
     (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
-    (by rw [f1, e1iss, e1una]; exact hiu) (by rw [f1, e1una]; exact hadv)
+    (by rw [f1, e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [f1, e1una]; exact hadv)
     (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
     (by rw [f6, e1cfg]; exact hvalid) (by rw [f5, e1rtt]; exact hbound)
     (by omega)

@@ -3730,9 +3730,10 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
     unfold eceBlock ecnOn
     rw [hon, ece_bit, ← hfl]
     simp [hece]
-  refine adv_ecn_sync_row hm hft hest hestL hact hsyn env.snd_una
+  refine adv_ecn_sync_row hm hft (by rw [hest]; intro impossible; cases impossible)
+    (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
-    (by rw [tagr, agr2]) (vst.trans est2) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
+    (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
     ?_ hoff ?_ ?_ ?_ ?_ (by rw [hlog]; exact hrto') ?_
   · rw [tc4, hcex, hfl, wecn]
@@ -3744,10 +3745,10 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
     exact ⟨decide_eq_false hnc, by rw [tc1, wecn], by rw [tc2, wecn]⟩
   · intro h
     rw [tc3, wecn]; exact h
-  · intro h hnf
+  · intro _ h hnf
     rw [sameTimer]
     exact (w6 h).1 hnf
-  · intro h
+  · intro _ h
     rw [tc3, wecn] at h
     have hc' := hclock' h
     rw [sameTimer]
@@ -3758,7 +3759,7 @@ theorem adv_ecn_sync_slice_nocut_of_hold_clock {B E : Type}
       have := Nat.min_le_left c'.rtt.rto.val seq.FAR.val
       omega
     · exact hne
-  · intro hece hon hng _
+  · intro _ hece hon hng _
     exact (hnc (hcut_of hece hon hng)).elim
 
 private theorem adv_open_fields_local {P : Fld → Prop}
