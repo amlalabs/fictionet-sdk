@@ -5331,6 +5331,13 @@ theorem rto_deadline_armed {Bf Rn : Type} (c : conn.Conn Bf Rn) :
     omega
   · exact Or.inl hfin
 
+/-- Saturating a bounded RTO puts the current clock in its upper half. -/
+theorem rto_deadline_near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (rtoBound : row.rtt.rto.val ≤ 60000)
+    (saturated : core.num.U64.saturating_add row.now (TcpLayerTopCloseSpec.connRtoU64 row) = seq.FAR) :
+    seq.FAR.val / 2 ≤ row.now.val :=
+  rto_clock_near_max rtoBound ((rto_deadline_armed row).resolve_left (fun finite => finite saturated))
+
 #print axioms rto_deadline_armed
 
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify

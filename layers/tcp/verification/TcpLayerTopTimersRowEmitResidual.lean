@@ -4336,7 +4336,7 @@ theorem changedNotBefore_after_emit {M Bf Rn Rw Ow : Type}
         dsimp only [conn.Conn.rtt_config]; rw [hcore.rtt_config_eq]; exact hNB.rtt_min_floor at_ row hslot
       timers_wake_eq := hpost.wake_eq (hNB.timers_wake_eq at_ row hslot) }
   · -- `rto_floor`
-    obtain ⟨_, _, hret, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge hsent
+    obtain ⟨_, _, hret, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row' s'.built ready.rto_ge hsent
     dsimp only [conn.Conn.timers, conn.Conn.rtt] at hne ⊢
     rcases hret with hkept | halloc
     · rw [hcore.now_eq, hcore.rtt_eq, hkept]
@@ -5704,6 +5704,27 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
           rw [hiss]; simpa using hout'
     exact hrm0.last_send_rto hft hest' y t0 r0 hout0 hls'
 
+/-- A send retains a saturated hold or allocates it at the effective send clock. -/
+theorem ecn_hold_clock_after_emit {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {row row' : conn.Conn Bf Rn}
+    {b : output.Built} {beforeClock now endSeq : U64}
+    (run : output.Conn.sent bR bM eR eM row b now = ok row')
+    (post : SentPost lwB row row' b now endSeq)
+    (rtoLower : 1000 ≤ row.rtt.rto.val) (rtoUpper : row.rtt.rto.val ≤ 60000)
+    (prior : EcnHoldClock row beforeClock) (clockMono : beforeClock.val ≤ now.val) :
+    EcnHoldClock row' now := by
+  obtain ⟨_, _, timer, _, _⟩ := sent_retransmit_timer bR bM eR eM now row row' b rtoLower run
+  intro held far
+  rcases timer with retained | allocated
+  · exact (prior (post.ecn_hold_le held) (retained.symm.trans far)).trans clockMono
+  · change row'.timers.retransmit.val =
+      min (now.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
+    rw [far] at allocated
+    apply rto_clock_near_max rtoUpper
+    omega
+
 /-- **Discharge of `RowMatchesInc.ecn_sync` across `Layer.emit`**, using
 `TcpLayerTopInv.reductionWindow_send` for the reduction window. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
@@ -5718,7 +5739,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     (_hcur : SentCursor row b.plan row' end1)
     (hpost : SentPost lwB row row' b now end1)
     (hsent : output.Conn.sent bR bM eR eM row b now = ok row')
-    (hrto_ge : 1 ≤ row.incarnation.rtt.rto.val)
+    (hrto_ge : 1000 ≤ row.incarnation.rtt.rto.val)
     (_hnow_eq : row.now = now)
     (_hno_rst : tx.seg.header.flags.rst = false)
     (htx_ect : tx.ect = true → row.agreed.ecn = .On)
