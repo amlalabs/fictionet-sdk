@@ -306,11 +306,11 @@ theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
         { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
-    obtain ⟨hseq, hack, hflags, hwin, _, _, htext, hstamp⟩ := F.sg_fields
+    obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
       (netOf net) hrec_raw hseg_hdr hrep
-      hseq hack hflags hwin htext hstamp F.text_limit
+      hseq hack hflags hwin hurg htext hstamp F.text_limit
     have hrecvR : Received (netSwap (netOf net)) segIn.bytes
         (.accept (arrOf srcA dstA segIn seg).arrival.segment) := by
       rw [hbytes_eq]; exact received_swap _ _ _ hrec_raw

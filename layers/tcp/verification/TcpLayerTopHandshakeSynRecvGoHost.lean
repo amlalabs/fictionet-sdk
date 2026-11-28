@@ -9,14 +9,6 @@ sixth check, ESTABLISHED STATE: "If the URG bit is set, RCV.UP <-
 max(RCV.UP,SEG.UP), and signal the user that the remote side has urgent data
 if the urgent pointer (RCV.UP) is in advance of the data consumed".
 
-`synRecv_go_host_clauses`: the two urgent-report clauses against the log
-that `SynRecvGoInputs` names, for the urgent report the text stage makes
-(`TcpLayerTopDataGeneralGoTextUrg.urgentReport`), on a segment without <FIN>
-in the window (`TcpLayerTopDataGeneralGo.go_text_urgent_open`: the steps
-before the text stage keep the receiving side, the urgent signal, the reports
-and the receive buffer, as `synRecv_go_urgent_fields` reads them). The
-premises are `synRecv_go_urgent_fields`'.
-
 The host-step clauses (generation, ends, not CLOSED or LISTEN, the clock,
 the deferred cold bit, the negative advice owed) and the processed row's
 reports, for any segment past the ACK check, with or without <FIN>:
@@ -28,7 +20,9 @@ reports, for any segment past the ACK check, with or without <FIN>:
   the text stage keeps RCV.NXT at most the receive edge, so its closing
   `reset` does not run); its reports are the row's with the urgent report set
   (`UrgentSet`) when the run's report `urgentReport` is `some n`, and the
-  row's when it is `none` (`note_urgent`, `arrive_note_urgent_exact_spec`).
+  row's when it is `none`, and the remaining count is RCV.UP less the octets
+  consumed (`note_urgent`, `arrive_note_urgent_exact_spec`), which
+  `TcpLayerTopDataGeneralGo.go_urgent_report_log` reads against the log.
 
 The decision's queue (`ReceiveQueueOk`) is the first conjunct of
 `synRecv_go_recv_fields`.
@@ -47,108 +41,6 @@ open TcpLayerTopHandshakeSynRecvGoMatch
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoHost
-
-/-- **The urgent report of the processed SYN-RECEIVED row** (see the module
-comment). `hest1` is `synRecv_go_established`. -/
-theorem synRecv_go_host_clauses {M B E Rw Ow : Type}
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
-    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
-    (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hph : phase inc.agreed inc.proto = .synReceived)
-    (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
-    -- the receive premises of `open_tail_shape`
-    (hlo : 4294967296 ≤ c.recv.next.val)
-    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
-    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
-      (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
-    (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
-    {sg : arrive.Seg} {bytes : Slice U8}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
-    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
-    (hverd : rxVerd c seg = .accept)
-    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
-    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
-    {x : Rx}
-    (hxseg : x.seg = seg) (hurgp : x.seg.header.urgent.toNat = sg.urgent.val)
-    (hact : x.d.action = .process)
-    (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
-    ∃ optUrg : Option Nat,
-      -- the urgent report against the log
-      (∀ n, optUrg = some n →
-        established inc.agreed (inc.proto ++ [.received x]) = true ∧
-        (peerFinSeq inc.agreed inc.proto).isNone = true ∧
-        ∃ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff ∧
-          (receivedStream (entries inc.log)).length < uOff ∧
-          (match rcvUpOffset inc.agreed inc.proto with
-           | none => true
-           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
-               decide (v < uOff)) = true ∧
-          n = uOff - (receivedStream (entries inc.log)).length) ∧
-      (established inc.agreed (inc.proto ++ [.received x]) = true →
-        (peerFinSeq inc.agreed inc.proto).isNone = true →
-        ∀ uOff, rxUrgentOffset inc.agreed inc.proto x = some uOff →
-          (receivedStream (entries inc.log)).length < uOff →
-          (match rcvUpOffset inc.agreed inc.proto with
-           | none => true
-           | some v => decide (v ≤ (receivedStream (entries inc.log)).length) ||
-               decide (v < uOff)) = true →
-          ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) := by
-  have hst : c.state = .SynReceived := state
-  have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
-  -- The text stage and its urgent report (as `synRecv_go_urgent_fields`).
-  obtain ⟨-, -, hst', h3, -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
-      hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ :=
-    synRecv_go_ack_send state wf hgo
-  have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
-  have edge : c.recv.edge.val < seq.LIMIT.val := by omega
-  have recvLimit := nxtEdge.trans_lt edge
-  have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-    rw [← hst']; exact h3
-  obtain ⟨-, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, -,
-    -, post, hu, hc'⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
-      hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-  obtain ⟨hc5s, hcold5, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.pre_text_shape (c2 := c2) (isAcc := true) rfl
-      (by rw [h2recv]; exact recvLimit) hc3 (fun _ => hc4a) (fun h => hc4b (h rfl))
-      (fun _ => hc5a) hc5b
-  have hsig5 : c5.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by
-    rw [hcold5, h2cold]
-  have hrep5 : c5.reports = c.reports := by
-    rw [← h2rep, hc5s]
-  have h5open : c5.state ≠ .Closed := by
-    rw [h5st]; rcases h2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨hok, hnew, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGo.go_text_urgent_open (bufLaw laws) (runsLaw laws) (c' := c') (x := x)
-      hm hft hnss (by rw [hph]; intro h; cases h) hrfin h5recv hsig5 hrep5 h5buf h5open post
-      (by rw [hxseg]; exact hseg) hurgp hact hest1 hnxt (fun _ => ⟨u, hu, hc'⟩)
-  exact ⟨TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg, hok, hnew⟩
-
-#print axioms synRecv_go_host_clauses
 
 /-! ## The host fields for any segment past the ACK check -/
 
@@ -315,7 +207,12 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     TextHostFrame c c' ∧ c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧
       (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) ∧
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
-        TcpLayerTopDataGeneralGo.UrgentSet c c' n) := by
+        TcpLayerTopDataGeneralGo.UrgentSet c c' n) ∧
+      (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
+        c'.reports.urgent_remaining.val =
+          max c.recv.urgent.val
+            (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+            (c.recv.next.val - c.recv_buffer.len.val)) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -463,7 +360,11 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     TcpLayerTopDataGeneralGoTextUrg.bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags)
   have repShape : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
         c'.reports = { c.reports with urgent := true,
-          urgent_remaining := c'.reports.urgent_remaining, pending := true }) ∧
+          urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+        c'.reports.urgent_remaining.val =
+          max c.recv.urgent.val
+            (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
+            (c.recv.next.val - c.recv_buffer.len.val)) ∧
       (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = false → c'.reports = c.reports) := by
     cases hu : (Flags.ofNat sg.flags.val).urg with
     | false =>
@@ -496,7 +397,9 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
       refine ⟨fun ht => ?_, fun hf => ?_⟩
       · rw [key] at ht
         rw [outRep, out1]
-        exact (hrep_t ht).1.trans (by rw [inRep])
+        refine ⟨(hrep_t ht).1.trans (by rw [inRep]), ?_⟩
+        rw [(hrep_t ht).2, inFin, inRecvC, inBufC]
+        simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
       · rw [key] at hf
         rw [outRep, out1, hrep_f hf, inRep]
   have hnone : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none →
@@ -515,13 +418,14 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
     · rw [hn] at h0
       simp at h0
       subst h0
-      have e := repShape.1 hn
+      have e := (repShape.1 hn).1
       unfold TcpLayerTopDataGeneralGo.UrgentSet
       exact ⟨(congrArg conn.Reports.pending e).trans rfl,
         (congrArg conn.Reports.close e).trans rfl, (congrArg conn.Reports.icmp e).trans rfl,
         (congrArg conn.Reports.r1 e).trans rfl, (congrArg conn.Reports.abandoned e).trans rfl,
         (congrArg conn.Reports.urgent e).trans rfl, rfl⟩
-  exact ⟨((host2.trans inHost).trans textHost).trans finalHost, ncl, nls, hnone, hsome⟩
+  exact ⟨((host2.trans inHost).trans textHost).trans finalHost, ncl, nls, hnone, hsome,
+    fun ht => (repShape.1 ht).2⟩
 
 #print axioms synRecv_go_host
 
