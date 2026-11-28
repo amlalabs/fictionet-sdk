@@ -265,20 +265,20 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
           process =>
         TcpLayerTopHandshakeSynSentProcess.process_after_tick prepareAfterRel pathRoom crossingOk
-          facts react textOk proto dg src dst net bytes decoded sy slot current H'.toRel clock
+          facts react textOk proto dg src dst net bytes decoded sy slot current H' clock
           addresses network datagram decode unicast syns admitted find selected state sent quiet
           process
       processTakenEmptyQueue := fun proto dg src dst net bytes decoded sy slot current hempty H'
           clock addresses network datagram decode unicast syns admitted find selected state hnow
           sent quiet process =>
         TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process pathRoom crossingOk facts react
-          textOk proto dg src dst net bytes decoded sy slot current hempty H'.toRel clock
+          textOk proto dg src dst net bytes decoded sy slot current hempty H' clock
           addresses network datagram decode unicast syns admitted find selected state hnow sent
           quiet process }
   exact TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent inputs
     (fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
         syns admitted find selected state sent quiet process =>
-      TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process rel prepare pathRoom crossingOk
+      TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom crossingOk
         facts react textOk addresses network datagram decode unicast syns admitted find selected
         state sent quiet process)
 
