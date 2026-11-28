@@ -84,7 +84,9 @@ theorem go_slice_ecn_tail
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.agreed = c2.agreed ∧ c'.ecn = tailEcnCe c2 sg ce ∧
-      (sg.text = 0#usize → c'.recv.next = c.recv.next) := by
+      (sg.text = 0#usize → c'.recv.next = c.recv.next) ∧
+      (c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.next.val ≤ c.recv.edge.val ∧
+        c'.recv.edge = c.recv.edge) := by
   let view := fun x : conn.Conn B E => (x.agreed, x.ecn)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
@@ -233,7 +235,7 @@ theorem go_slice_ecn_tail
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, -, -, -, -, -, -, htake⟩ := hpost
   dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨-, -, -, -, hge, -, -, -, -, -, -, -, -, -, -, -, hq, -⟩ := htake
+  obtain ⟨-, -, -, -, hge, hcap, -, -, -, -, -, -, -, -, -, -, hq, -⟩ := htake
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
   have v6 : c6.agreed = c5.agreed ∧ c6.ecn = c5.ecn := by rw [heq]; exact ⟨rfl, rfl⟩
   -- no text: RCV.NXT stays, since no octet at RCV.NXT is in the early board
@@ -252,8 +254,14 @@ theorem go_slice_ecn_tail
     · rw [h0v, Nat.add_zero] at hhi
       exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le hhi (Nat.min_le_left _ _))
         (Nat.le_trans (Nat.le_max_left _ _) hlo))
+  -- the text stage moves RCV.NXT forward up to the offered edge and keeps the edge
+  have hwin : c.recv.next.val ≤ c6.recv.next.val ∧ c6.recv.next.val ≤ c.recv.edge.val ∧
+      c6.recv.edge = c.recv.edge := by
+    have e6 : c6.recv.edge = c5.recv.edge := congrArg (fun x : conn.Conn B E => x.recv.edge) heq
+    rw [h5recv] at e6 hcap hge
+    exact ⟨hge, hcap, e6⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
-  exact ⟨v6.1.trans v5.1, v6.2.trans v5.2, hnext⟩
+  exact ⟨v6.1.trans v5.1, v6.2.trans v5.2, hnext, hwin⟩
 
 #print axioms go_slice_ecn_tail
 
@@ -1913,7 +1921,9 @@ the record's new log `inc.log ++ .received x m :: es` with a quiet reaction
 `es`: the processed receive and its reaction owe nothing new
 (`ended_and_owed_snoc_process_open`), the run keeps `ack_owed`
 (`go_slice_arm`), SND.NXT and ISS, and without text it keeps RCV.NXT
-(`go_slice_ecn_tail`). `hnxt` is the case with text, where RCV.NXT moves. -/
+(`go_slice_ecn_tail`). With text, RCV.NXT moves forward inside the offered
+window, whose edge the run keeps, so an owed ACK stays at or below it
+(`owedWindow_after_receive`). -/
 theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -1940,10 +1950,7 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
     (hact : x.d.action = .process) (haccept : x.d.verdict = .accept)
-    (hes : ∀ e ∈ es, QuietReact e)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, TcpProtoSpec.Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true) :
+    (hes : ∀ e ∈ es, QuietReact e) :
     Fld.owed_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hphase : phase inc.agreed inc.proto = .synchronized := by
@@ -1953,8 +1960,8 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
     hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨-, -, hnext0⟩ := go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle hedge
-    hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  obtain ⟨-, -, -, hmono, hcap, hedge'⟩ := go_slice_ecn_tail lwB lwE env hm hwf hruns hroom
+    hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   -- SND.NXT and ISS: the ACK check on a segment that acknowledges SND.UNA keeps them
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom
@@ -1988,11 +1995,10 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _
       (cwndOnly_proj (fun e he => quietReact_react (hes e he))), howed] at hr
-  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
-    by_cases h0 : sg.text = 0#usize
-    · rw [hnext0 h0]; exact hle32
-    · exact hnxt h0 n hr hle32
+    rw [hedge']
+    exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
   · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
   · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
     rw [vsend, next2, iss2]; exact hn
@@ -2069,7 +2075,7 @@ premise `hlatch`), `karn_sync` (`TcpLayerTopDataGeneralGoReact.same_ack_karn_qui
 with `hstamps`: the run keeps the timestamp agreement),
 `retrans_timer_ge_lastSend` and `ack_allowance_sync` (carried over the
 reaction), `ecn_sync` (`same_ack_ecn_sync_quiet`, with `hoff` and `hclock`),
-`owed_sync` (`same_ack_owed_sync_slice`, with `hnxt` for a segment with text).
+`owed_sync` (`same_ack_owed_sync_slice`).
 Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
 `reactionStep_nil` when the reaction is empty), `halive`,
@@ -2186,9 +2192,6 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, TcpProtoSpec.Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true)
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
@@ -2311,7 +2314,7 @@ theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak rfl hverd (quietReaction_quiet c c' _ _) hnxt
+      hnoKept hfin hverd hbytes hak rfl hverd (quietReaction_quiet c c' _ _)
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
@@ -2592,7 +2595,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     subst hx
     exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
       timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak rfl hverd (lossSuffix_quiet c c' _ _) (fun h0 => absurd hthird.1 h0)
+      hnoKept hfin hverd hbytes hak rfl hverd (lossSuffix_quiet c c' _ _)
   exact take_general_go_slice_react hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet
     hfar hroute hgo hrun hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg
     hak hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (lossSuffix_quiet c c' c.now.val (ecnOn c)) (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val (ecnOn c)) e he).2) hstep hx hinc' hl' hb

@@ -289,7 +289,8 @@ theorem f_last_send_rto (L : CrossingLogFacts inc a' x rs) (hest : established i
   cases h
 
 theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
-    (hrn : x.d.rcvNxt = UInt32.ofNat row.recv.next.val) :
+    (hrn : x.d.rcvNxt = UInt32.ofNat row.recv.next.val)
+    (hwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
     Fld.owed_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
@@ -301,10 +302,14 @@ theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
     · exact Or.inl ⟨n, rfl, rfl, hle⟩
     · exact Or.inr (Or.inl ⟨rfl, rfl⟩)
     · exact Or.inr (Or.inr ⟨rfl, hn⟩)
-  · refine Or.inl ⟨x.d.rcvNxt, rfl, rfl, ?_⟩
-    show le32 x.d.rcvNxt (UInt32.ofNat row.recv.next.val) = true
-    rw [hrn]
-    simp [le32]
+  · refine Or.inl ⟨x.d.rcvNxt, rfl, rfl, ?_, ?_⟩
+    · show le32 x.d.rcvNxt (UInt32.ofNat row.recv.next.val) = true
+      rw [hrn]
+      simp [le32]
+    · show (UInt32.ofNat row.recv.next.val - x.d.rcvNxt).toNat +
+        (row.recv.edge.val - row.recv.next.val) < 2147483648
+      rw [hrn]
+      exact TcpLayerTopInv.owedWindow_self _ _ hwin
 
 theorem f_receive_mss_ok (hm : RowMatchesInc lwB lwE l nm row inc) :
     Fld.receive_mss_ok.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
@@ -746,7 +751,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_ts_sync L hm F ha_ts ha_paws hts_now hts_some hts_sync hinv hxt hseq hrst hwin hfresh
   · exact f_cong_sync L hest
   · exact f_ecn_sync L hm F hce hmay hquiet
-  · exact f_owed_sync L hm hrn
+  · exact f_owed_sync L hm hrn hwin
   · exact f_receive_mss_ok hm
   · exact f_syn_ack_peer_sync L hm
   · exact f_ecn_setup_syn_ack L hm F
