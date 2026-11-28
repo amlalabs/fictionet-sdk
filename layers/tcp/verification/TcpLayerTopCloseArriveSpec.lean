@@ -1240,7 +1240,9 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [TcpLayerArrive.syn_recovery_readback, bind_ok, uncurry_apply_pair] at run
         obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [TcpLayerArrive.crossing_recovery_readback, bind_ok] at run
         obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run

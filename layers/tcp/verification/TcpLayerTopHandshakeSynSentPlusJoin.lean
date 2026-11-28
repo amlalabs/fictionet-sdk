@@ -3124,7 +3124,7 @@ private theorem crossing_row_reads_unsent {B E : Type}
       synack_ack := TcpLayerTopRowReads.synAckAck_of_ack ackOwed
       seat_reads := fun _ _ => ?_
       syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_cong
-        ⟨opened.1, by rw [opened.2.1]; intro h; cases h,
+        ⟨opened.1, by rw [opened.2.1]; cases row.incarnation.congestion.recovery <;> decide,
           loss.2.2.2.2.2.2.trans fresh.prev_loss_zero, opened.2.2.1⟩
       rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by rw [una, maxRead, unaIss, maxIss])
