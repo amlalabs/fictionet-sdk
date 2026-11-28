@@ -114,7 +114,7 @@ structure CloseGoRestFields {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
   last_send_rto : Fld.last_send_rto.holds lwB lwE l nm row inc
   karn_sync : Fld.karn_sync.holds lwB lwE l nm row inc
 
-/-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row, its reply fields
+/-- **`ProcRowOk` of the processed CLOSE-WAIT, CLOSING or LAST-ACK row, its reply fields
 read from the old row** (`RowReads.synack_head` and `syn_unseen`, SND.UNA =
 ISS included):
 `close_go_procRowOk` with `owed_sync` (`close_go_owed_sync`, `hnoSynAck` by
@@ -136,7 +136,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hcl : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -159,12 +160,13 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hes : ∀ e ∈ es, ReactEntry e)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
+    (hcw_rto : c.state = .CloseWait → c'.send.una.val < c'.send.max.val →
+      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
     (hreads : TcpLayerTopRowReads.RowReads c inc)
     (rest : CloseGoRestFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
-  have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inr hcl
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
@@ -181,8 +183,8 @@ theorem close_go_procRowOk_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
     htr.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 hmatch0 hst hiss_max hrfin hun_nx (hreads.synack_head hft hntw)
   have hunseen := unseen_of_reads (hreads.syn_unseen hntw) hst
-  refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hcl hrfin hseg hrst hsyn
-    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hreads
+  refine close_go_procRowOk hR hRows hNB hDue hslot hcs_nm hmatch0 env hst hrfin hseg hrst hsyn
+    hack hverd hxa hact hacc hxt hnxt hq hgo hrun hes hclk hr_names hcw_rto hreads
     { no_pending_obl := rest.no_pending_obl
       ts_sync := rest.ts_sync
       cong_sync := rest.cong_sync

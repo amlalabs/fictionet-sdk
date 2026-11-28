@@ -1097,7 +1097,8 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
          incarnation.cold_mask := c.incarnation.cold_mask, incarnation.timers := c.incarnation.timers, incarnation.congestion := c.incarnation.congestion,
          incarnation.ecn := c.incarnation.ecn, incarnation.cc := { c.incarnation.cc with cubic := c.incarnation.cc.cubic } } : conn.Conn B E) = c := rfl
   unfold arrive.Conn.handle_ece
-  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (c.incarnation.send.max <= c.incarnation.ecn.reduced_until)) = true
+  simp only [TcpLayerTier1.eceDataEnd_read, bind_ok]
+  by_cases hguard : ((c.incarnation.send.una < c.incarnation.ecn.reduced_until) || (TcpLayerTier1.eceDataEnd c.incarnation.send <= c.incarnation.ecn.reduced_until)) = true
   · refine ⟨c.incarnation.cold_mask, c.incarnation.timers, c.incarnation.congestion, c.incarnation.ecn, c.incarnation.cc.cubic, ?_,
       hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
       fun _ => Nat.le_refl _, ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩⟩
@@ -1109,7 +1110,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
     simp only [hfl, bind_ok]
     by_cases hle : c.incarnation.congestion.cwnd <= c.incarnation.congestion.mss
     · simp only [hle, ↓reduceIte]
-      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max, timer_hold := true }
+      set ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send, timer_hold := true }
       set c_ecn : conn.Conn B E := { c with incarnation.ecn := ecn1 }
       have hrto := TcpLayerTopCloseSpec.rto_ms_spec iR iM eR eM c_ecn
       simp only [hrto, bind_ok, lift]
@@ -1239,7 +1240,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
           recovery := r, round_end := i4, recover := i5, repair := r1 }
-      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := c.incarnation.send.max }
+      let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
       let s2 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.ecn := ecn1, incarnation.cc := { c.incarnation.cc with cubic := cb } }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, c.incarnation.timers, cg1, ecn1, cb, ?_,
@@ -1295,14 +1296,15 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     d.ecn.ece_owed = x.ecn.ece_owed ∧
     (x.ecn.timer_hold = true → d.ecn.timer_hold = true) ∧
     (d.ecn.timer_hold = true → x.ecn.timer_hold = true ∨
-      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ x.send.max.val ≤ x.ecn.reduced_until.val) ∧
+      (¬ (x.send.una.val < x.ecn.reduced_until.val ∨ (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) ∧
         x.congestion.cwnd.val ≤ x.congestion.mss.val)) := by
   unfold arrive.Conn.handle_ece at h
+  rw [TcpLayerTier1.eceDataEnd_read, bind_ok] at h
   split at h
   · rw [← TcpLayerArrive.ok_inj h]; exact ⟨rfl, id, fun h => Or.inl h⟩
   rename_i hnoguard
   have hnotg : ¬ (x.send.una.val < x.ecn.reduced_until.val ∨
-      x.send.max.val ≤ x.ecn.reduced_until.val) := by
+      (TcpLayerTier1.eceDataEnd x.send).val ≤ x.ecn.reduced_until.val) := by
     intro hg; apply hnoguard
     simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hg
   obtain ⟨flight, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -1315,7 +1317,7 @@ theorem handle_ece_hold {iR : core.convert.AsRef B (Slice U8)}
     obtain ⟨⟨i1, cc1⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
     obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     have he : self1.ecn =
-        ({ x.ecn with cwr_owed := true, reduced_until := x.send.max, timer_hold := true } :
+        ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
           conn.EcnState) := by
       split at hself1
       · unfold conn.Conn.set_retransmit at hself1
@@ -1358,7 +1360,7 @@ theorem handle_ece_hold_source {iR : core.convert.AsRef B (Slice U8)}
       · exact (previous already).elim
       · obtain ⟨_, cut⟩ := TcpLayerSackEcn.handle_ece_rfc iR iM eR eM x _ run
         have lower : x.ecn.reduced_until.val ≤ x.send.una.val := by omega
-        have upper : x.ecn.reduced_until.val < x.send.max.val := by omega
+        have upper : x.ecn.reduced_until.val < (TcpLayerTier1.eceDataEnd x.send).val := by omega
         obtain ⟨_, rto, rtoRun, set, _⟩ := (cut lower upper).2.2.1 small
         rw [TcpLayerTopCloseSpec.rto_ms_spec] at rtoRun
         obtain rfl := TcpLayerArrive.ok_inj rtoRun

@@ -2160,12 +2160,14 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := by
     subst hx
-    exact (TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row
-      (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none)
-      (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
-      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
-      hnoKept hfin hverd hbytes hak).2.2.2.2.2.2.2.2.2.1
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, retained, -⟩ :=
+      TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row
+        (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none)
+        (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+        timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hrfin
+        hnoKept hfin hverd hbytes hak
+    exact retained
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc0 hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hak hce_back none

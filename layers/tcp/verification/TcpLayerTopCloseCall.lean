@@ -1634,17 +1634,24 @@ private theorem call_close_sync
       ecn_sync := fun _ => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft_r
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
+        -- CLOSE queues the FIN (`Fin::Queued`): no FIN is sent, the data end stays SND.MAX.
+        have hde1 : TcpLayerTier1.eceDataEnd r1.send = TcpLayerTier1.eceDataEnd r.send := by
+          rw [hr1_eq']
+          unfold TcpLayerTier1.eceDataEnd
+          rw [hfin_none]
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
           by rw [hinc1_proto, ecnRequired_snoc_closeRequested, peerSyn_snoc_closeRequested, hr1_eq']; exact e3,
           by rw [hinc1_proto, eceOn_snoc_closeRequested, hr1_eq']; exact e4,
           by rw [hinc1_proto, cwrPending_snoc_closeRequested, hr1_eq']; exact e5,
           by rw [hinc1_proto, ectEver_snoc_closeRequested, cwrPending_snoc_closeRequested, hr1_eq']; exact e6,
-          fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e7 hlt0,
+          fun hlt0 => by
+            rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hde1] at hlt0; rw [hr1_eq'] at hlt0
+            exact e7 hlt0,
           fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_,
           by
             rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
-              ackedStreamOffset_snoc_closeRequested, hr1_eq']
+              ackedStreamOffset_snoc_closeRequested, hde1, hr1_eq']
             exact e10⟩
         rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
         have hilt : i < (entries inc.log).length := by
