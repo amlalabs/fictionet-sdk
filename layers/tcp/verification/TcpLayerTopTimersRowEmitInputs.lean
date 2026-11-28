@@ -1415,7 +1415,7 @@ structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
   syn_ack_ts :
-    seg.isSynAck = true → passiveOpen inc.proto = true →
+    seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!seg.tsValues.isEmpty) =
           (match (txs inc.proto).find? (fun u => u.seg.isSynAck) with
