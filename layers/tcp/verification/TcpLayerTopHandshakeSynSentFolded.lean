@@ -116,9 +116,6 @@ def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     s.owed_len.val < ((owedLaw laws).view s.owed).length
   | _ => False
 
-/-- Named: a SYN-SENT row whose SYN was sent has no Timestamps in use (OPEN sets
-`agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
-reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route. Its selected row has already
 sent its SYN and has no due work at the arrival clock. -/
