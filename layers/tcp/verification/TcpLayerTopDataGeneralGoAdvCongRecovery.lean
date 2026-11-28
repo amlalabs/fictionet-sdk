@@ -167,7 +167,7 @@ window), and of the cold send state neither the loss fields nor the round's
 send count. -/
 theorem recovery_acked_rk {x d : conn.Conn B E}
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
-    (∃ w, d.congestion = { x.congestion with cwnd := w }) ∧ ColdKeep x d ∧
+    (∃ w, d.congestion = { x.congestion with cwnd := w } ∧ w.val ≤ x.congestion.cwnd.val) ∧ ColdKeep x d ∧
       d.send = x.send ∧ (x.congestion.recovery ≠ .Fast → d.congestion = x.congestion) ∧
       (d.send_cold.ep_partial = x.send_cold.ep_partial ∨ d.send_cold.ep_partial = .Seen) ∧
       d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent := by
@@ -176,14 +176,14 @@ theorem recovery_acked_rk {x d : conn.Conn B E}
   · cases hp : x.incarnation.congestion.repair with
     | Partial =>
       rw [h2 hf hp]
-      exact ⟨⟨x.congestion.cwnd, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun hn => absurd hf hn,
+      exact ⟨⟨x.congestion.cwnd, rfl, Nat.le_refl _⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun hn => absurd hf hn,
         Or.inr rfl, rfl⟩
     | Sack =>
-      obtain ⟨r, cw, room, e⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hf hp)
+      obtain ⟨r, cw, room, e, bound⟩ := TcpLayerArrive.sack_recovery_changes iR iM eR eM x d (h3 hf hp)
       rw [e]
-      exact ⟨⟨cw, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun hn => absurd hf hn, Or.inl rfl, rfl⟩
+      exact ⟨⟨cw, rfl, bound⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun hn => absurd hf hn, Or.inl rfl, rfl⟩
   · rw [h1 hf]
-    exact ⟨⟨x.congestion.cwnd, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun _ => rfl, Or.inl rfl,
+    exact ⟨⟨x.congestion.cwnd, rfl, Nat.le_refl _⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun _ => rfl, Or.inl rfl,
       rfl⟩
 
 /-- The controller's step of `advance_una_cold` without ECN-Echo in fast
@@ -325,7 +325,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
     · simp only [Bool.false_eq_true, ↓reduceIte] at hx4
       obtain ⟨x5, hx5, hx4⟩ := bind_ok_inv hx4
       obtain ⟨hcg, sc5, sd5⟩ := fast_controller_step (iR := iR) (iM := iM) hfast3 hx5
-      obtain ⟨⟨w, hw⟩, k4, sd4, kept, pk4, sent4⟩ := recovery_acked_rk hx4
+      obtain ⟨⟨w, hw, -⟩, k4, sd4, kept, pk4, sent4⟩ := recovery_acked_rk hx4
       have k35 : ColdKeep x x5 := ColdKeep.trans k3 (ColdKeep.of_eq sc5)
       have pa5 : x5.send_cold.ep_partial = x.send_cold.ep_partial :=
         (congrArg (·.ep_partial) sc5).trans pa3
@@ -369,7 +369,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
         simp only [hgt', ↓reduceIte] at hx4
         obtain ⟨cg, hcg, hx4⟩ := bind_ok_inv hx4
         obtain ⟨i, hi, hx4⟩ := bind_ok_inv hx4
-        obtain ⟨⟨w, hw⟩, k4, sd4, -, pk4, sent4⟩ := recovery_acked_rk hx4
+        obtain ⟨⟨w, hw, -⟩, k4, sd4, -, pk4, sent4⟩ := recovery_acked_rk hx4
         refine ⟨fun _ => ?_, fun h => absurd h hgt, ColdKeep.trans k3 k4, sd4.trans s3, sent4⟩
         unfold PartialAck
         rw [hw]
