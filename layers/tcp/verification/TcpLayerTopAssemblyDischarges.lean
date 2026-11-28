@@ -61,8 +61,9 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      unconditionally (`TcpLayerTopRowsInvPlusHost`, `TcpLayerTopRowsInvPlusArrive`,
      `Phase4TimersPlusHz`), the unicast decode-error arrival
      (`TcpLayerTopRowsInvPlusArriveMatched`) and the ICMP arrival
-     (`TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`), leaving the 5 matched-connection
-     `ArriveMatchedRecords` leaves, each an `ArriveOblPlus` producer for its own step.
+     (`TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`) and the `LISTEN` usable-SYN arrival
+     (`TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus`), leaving the 4
+     matched-connection `ArriveMatchedRecords` leaves, each an `ArriveOblPlus` producer for its own step.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1564,29 +1565,6 @@ over the carried relation (`ArriveOblPlus`) for that step, with the step's plain
 the state the step itself reaches. -/
 structure ArriveMatchedRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (src dst : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-    TcpTopInvPlus mem laws config key s l h →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-    network_of src dst = ok (some net) →
-    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-    syns_of dg = ok sy →
-    syn_ignored decoded.fields.flags sy net = ok false →
-    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
-    SlotSome mem s slot row → row.state = .Listen →
-    (Flags.ofNat decoded.fields.flags.val).rst = false →
-    (Flags.ofNat decoded.fields.flags.val).ack = false →
-    (Flags.ofNat decoded.fields.flags.val).syn = true →
-    ListenSynMssUsable row decoded →
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) →
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
   synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1694,10 +1672,7 @@ theorem arriveMatchedLeaves_of_producers
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=
         TcpLayerTopRowsInvPlusArriveMatched.arrive_transport_discarded_unicast_plus
-      listenSynUsable := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
-          hslot hst hrst hack hsyn hms =>
-        matchedRec.listenSynUsable now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
-          a7 a8 hslot hst hrst hack hsyn hms (hOblAll now _ H)
+      listenSynUsable := TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus
       synSent := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst =>
         matchedRec.synSent now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6
@@ -1823,8 +1798,8 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers together with `ArriveMatchedRecords`:
   `timerTickDeferredReceipt`, `timerOfferRowResidual`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
 - **Carrier:** all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
-  and the unicast decode-error and ICMP arrivals deleted, leaving only `ArriveMatchedRecords` (5
-  matched-connection leaves, each an `ArriveOblPlus` producer for its own step). -/
+  and the unicast decode-error, ICMP and `LISTEN` usable-SYN arrivals deleted, leaving only
+  `ArriveMatchedRecords` (4 matched-connection leaves, each an `ArriveOblPlus` producer for its own step). -/
 theorem tcp_meets_rfc_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -1887,9 +1862,10 @@ theorem tcp_meets_rfc_discharged
       row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
       row.send.max = row.send.iss → row.retrans.first_handoff = .None)
     (rowEmitMinimal : RowEmitMinimalPlusResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    -- The 5 matched-connection `arrive` leaves, each an `ArriveOblPlus` producer for its
+    -- The 4 matched-connection `arrive` leaves, each an `ArriveOblPlus` producer for its
     -- own step given that step's plain `ArriveObl` (all 12 non-`arrive`, all non-matched
-    -- `arrive`, the unicast decode-error and the ICMP transitions discharged unconditionally):
+    -- `arrive`, the unicast decode-error, ICMP and `LISTEN` usable-SYN transitions
+    -- discharged unconditionally):
     (matchedArriveRecords : ArriveMatchedRecords mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
     ∃ Rel,
       Rel s₀ [] [] ∧
