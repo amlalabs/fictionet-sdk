@@ -1415,6 +1415,14 @@ structure SentPost {B E : Type}
     (c1.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ c1.incarnation.keep_alive_from = now) ∧
     (c1.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ c1.incarnation.outstanding_since = now) ∧
     (c.settings.keep_alive_ms = seq.FAR → c1.incarnation.keep_alive_owed = conn.KeepAlive.No)
+  probes_unanswered_eq : c1.incarnation.probes_unanswered =
+    match c.incarnation.idle with
+    | .On =>
+      if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+          (b.plan.flags &&& arrive.FIN) = 0#u8 then
+        core.num.U8.saturating_add c.incarnation.probes_unanswered 1#u8
+      else c.incarnation.probes_unanswered
+    | .Off => c.incarnation.probes_unanswered
   una_since_le : c.incarnation.retrans.una_since.val ≤ now.val → c1.incarnation.retrans.una_since.val ≤ now.val
   probe_since_ok : (c.incarnation.retrans.probe_since = seq.FAR ∨ c.incarnation.retrans.probe_since.val ≤ now.val) →
     (c1.incarnation.retrans.probe_since = seq.FAR ∨ c1.incarnation.retrans.probe_since.val ≤ now.val)
@@ -3086,36 +3094,56 @@ theorem sent_post_spec {B E : Type}
       self2.recv_buffer = c.recv_buffer ∧
       (c.incarnation.idle = .Off →
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧
-        self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
       (self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∨ self2.incarnation.keep_alive_from = now) ∧
       (self2.incarnation.outstanding_since = c.incarnation.outstanding_since ∨ self2.incarnation.outstanding_since = now) ∧
       (c.settings.keep_alive_ms = seq.FAR → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
-      (c.incarnation.keep_alive_owed = conn.KeepAlive.No → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) := by
+      (c.incarnation.keep_alive_owed = conn.KeepAlive.No → self2.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
+      self2.incarnation.probes_unanswered =
+        match c.incarnation.idle with
+        | .On =>
+          if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+              (b.plan.flags &&& arrive.FIN) = 0#u8 then
+            core.num.U8.saturating_add c.incarnation.probes_unanswered 1#u8
+          else c.incarnation.probes_unanswered
+        | .Off => c.incarnation.probes_unanswered := by
     cases idle with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hs2
       obtain rfl := ok_inj hs2
-      exact ⟨hcms1, hs1_st, hs1_snd, hs1_rcv, hs1_ag, hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm,
+      refine ⟨hcms1, hs1_st, hs1_snd, hs1_rcv, hs1_ag, hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm,
         hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_pa, hs1_kaa, hs1_uta, hs1_tso, hs1_pm, hs1_set,
         hs1_ow, hs1_rst, hs1_reop, hs1_sb, hs1_rb,
-        fun _ => ⟨hs1_kao, hs1_pu, hs1_kaf, hs1_os⟩,
-        Or.inl hs1_kaf, Or.inl hs1_os, fun hfar => hs1_kao.trans (hka_off hfar), fun hno => hs1_kao.trans hno⟩
+        fun _ => ⟨hs1_kao, hs1_kaf, hs1_os⟩,
+        Or.inl hs1_kaf, Or.inl hs1_os, fun hfar => hs1_kao.trans (hka_off hfar), fun hno => hs1_kao.trans hno, ?_⟩
+      have off : c.incarnation.idle = .Off := by
+        cases mode : c.incarnation.idle
+        · rfl
+        · rw [mode] at hidle_iff
+          cases hidle_iff
+      rwa [off]
     | true =>
       simp only [↓reduceIte, TcpLayerTopTimersEmitSent.idle_sent_spec] at hs2
       obtain rfl := ok_inj hs2
       refine ⟨⟨fun hct => hcms1.1 hct, fun hcr => hcms1.2 hcr⟩, hs1_st, hs1_snd, hs1_rcv, hs1_ag,
         hs1_cg, hs1_cc, hs1_ecn, hs1_rtt, hs1_tm, hs1_ret, hs1_idl, hs1_ao, hs1_las, hs1_pa,
         hs1_kaa, hs1_uta, hs1_tso, hs1_pm, hs1_set, hs1_ow, hs1_rst, hs1_reop, hs1_sb, hs1_rb,
-        (fun hoff => by rw [hoff] at hidle_iff; cases hidle_iff), ?_, ?_, ?_, ?_⟩
+        (fun hoff => by rw [hoff] at hidle_iff; cases hidle_iff), ?_, ?_, ?_, ?_, ?_⟩
       · dsimp only; split; exact Or.inr rfl; exact Or.inl hs1_kaf
       · dsimp only; split; exact Or.inr rfl; exact Or.inl hs1_os
       · intro hfar; dsimp only; split; rfl; exact hs1_kao.trans (hka_off hfar)
       · intro hno; dsimp only; split; rfl; exact hs1_kao.trans hno
+      · have on : c.incarnation.idle = .On := by
+          cases mode : c.incarnation.idle
+          · rw [mode] at hidle_iff
+            cases hidle_iff
+          · rfl
+        dsimp only
+        simp only [on, hs1_snd, hs1_pu, decide_eq_true_eq]
   obtain ⟨hcms2, hs2_st, hs2_snd, hs2_rcv, hs2_ag, hs2_cg, hs2_cc, hs2_ecn, hs2_rtt, hs2_tm,
     hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set,
-    hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_os, hs2_ka_far, hs2_ka_no⟩ := hs2_f
+    hs2_ow, hs2_rst, hs2_reop, hs2_sb, hs2_rb, hs2_ioff, hs2_kaf, hs2_os, hs2_ka_far, hs2_ka_no, hs2_pu⟩ := hs2_f
   -- Step 3: end1 + after_fin_sent
   set syn_fin : U8 := b.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   obtain ⟨⟨self3, end1⟩, hs3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -3545,12 +3573,13 @@ theorem sent_post_spec {B E : Type}
       persist_eq := hpers_out
       idle_off := fun hoff => by
         obtain ⟨o1, o2, o3⟩ := hioff_out hoff
-        obtain ⟨i1, i2, i3, i4⟩ := hs2_ioff hoff
+        obtain ⟨i1, i3, i4⟩ := hs2_ioff hoff
         exact ⟨o1.trans (hs6_kaa.trans (hs5_kaa.trans (hs4_kaa.trans hs3_kaa))),
           o2.trans (hs6_uta.trans (hs5_uta.trans (hs4_uta.trans hs3_uta))),
           o3.trans (hs6_tm_i.trans (hs5_tm_i.trans (by rw [hs4_tm, hs3_tm]))),
           hc1_kao.trans (hs6_kao.trans (hs5_kao.trans (hs4_kao.trans (hs3_kao.trans i1)))),
-          hc1_pu.trans (hs6_pu.trans (hs5_pu.trans (hs4_pu.trans (hs3_pu.trans i2)))),
+          by
+            rw [hc1_pu, hs6_pu, hs5_pu, hs4_pu, hs3_pu, hs2_pu, hoff],
           hc1_kaf.trans (hs6_kaf.trans (hs5_kaf.trans (hs4_kaf.trans (hs3_kaf.trans i3)))),
           hc1_os.trans (hs6_os.trans (hs5_os.trans (hs4_os.trans (hs3_os.trans i4))))⟩
       idle_on := fun hon => by
@@ -3559,6 +3588,7 @@ theorem sent_post_spec {B E : Type}
           by rw [hc1_kaf, hs6_kaf, hs5_kaf, hs4_kaf, hs3_kaf]; exact hs2_kaf,
           by rw [hc1_os, hs6_os, hs5_os, hs4_os, hs3_os]; exact hs2_os,
           fun hfar => by rw [hc1_kao, hs6_kao, hs5_kao, hs4_kao, hs3_kao]; exact hs2_ka_far hfar⟩
+      probes_unanswered_eq := by rw [hc1_pu, hs6_pu, hs5_pu, hs4_pu, hs3_pu, hs2_pu]
       una_since_le := fun hle => by
         rw [hc1_ret]; exact hs6_us (by rw [hs5_ret, hs4_ret, hs3_ret]; exact hle)
       probe_since_ok := fun hp => by
