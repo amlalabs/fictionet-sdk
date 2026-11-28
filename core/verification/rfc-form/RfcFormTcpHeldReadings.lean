@@ -831,7 +831,10 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
       · split at h <;> (rw [ht] at h; cases h)
       · split at h
         · rw [ht] at h; cases h
-        · split at h <;> (rw [ht] at h; cases h)
+        · split at h
+          · rw [ht] at h
+            rcases h with h | ⟨_, h⟩ <;> cases h
+          · rw [ht] at h; cases h
     | synSent =>
       rw [hph] at h; dsimp only at h
       split at h
@@ -1273,17 +1276,23 @@ theorem start_rx_active_of_active {Secret Message : Type}
     rw [List.mem_filter] at hs
     obtain ⟨s0, hs0_mem, rfl⟩ := List.mem_map.mp hs.1
     obtain ⟨ev0, hev0_mem, hev0_tx⟩ := List.mem_filterMap.mp hs0_mem
-    cases ev0 <;> simp [Event.tx?] at hev0_tx
-    subst hev0_tx
-    rw [← before] at hev0_mem
-    obtain ⟨en0, hen0_mem, hen0_proj⟩ := List.mem_filterMap.mp hev0_mem
+    have sent : Event.sent s0 ∈ q := by
+      cases ev0 <;> simp [Event.tx?] at hev0_tx
+      rw [← hev0_tx]
+      exact hev0_mem
+    rw [← before] at sent
+    obtain ⟨en0, hen0_mem, hen0_proj⟩ := List.mem_filterMap.mp sent
     obtain ⟨ms, rfl⟩ : ∃ ms, en0 = .sent s0 ms := by
       cases en0 <;> simp [Entry.event?] at hen0_proj
       case sent s' ms => exact ⟨ms, by rw [hen0_proj]⟩
       case user t c => cases c <;> simp [Entry.event?] at hen0_proj
       case wire ev =>
-        subst hen0_proj
-        exact (trace.1 _ (by rw [whole]; exact List.mem_append_left _ hen0_mem)).elim
+        have member : Entry.wire ev ∈ entries z.log := by
+          rw [whole]
+          exact List.mem_append_left _ hen0_mem
+        have impossible := trace.1 (.wire ev) member
+        rw [hen0_proj] at impossible
+        exact False.elim impossible
     obtain ⟨preS, mid, hsplitS⟩ := List.append_of_mem hen0_mem
     have wholeS : entries z.log = preS ++ Entry.sent s0 ms :: (mid ++ Entry.received r m :: l₂) := by
       rw [whole, hsplitS, List.append_assoc]; rfl
