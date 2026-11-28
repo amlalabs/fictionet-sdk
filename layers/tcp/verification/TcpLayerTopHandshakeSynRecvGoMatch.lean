@@ -186,11 +186,11 @@ variable {B E : Type}
 
 /-- The parts of the processed SYN-RECEIVED row that are the old row's, its
 state, its send sequence numbers, and the ACK window the ACK stage records. -/
-structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
-  state : c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2
-  /-- FIN-WAIT-1 and FIN-WAIT-2 only after a CLOSE queued a FIN (RFC 9293
-  section 3.10.4, SYN-RECEIVED STATE). -/
-  closed_fin : c'.state ≠ .Established → c.send.fin ≠ .None
+structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool) : Prop where
+  state : (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∨
+    (hasFin = true ∧ (c'.state = .CloseWait ∨ c'.state = .Closing))
+  /-- FIN-WAIT-1, FIN-WAIT-2 and CLOSING follow a CLOSE that queued our FIN. -/
+  fin_of_close : c'.state ≠ .Established → c'.state ≠ .CloseWait → c.send.fin ≠ .None
   /-- FIN-WAIT-2 only when the ACK covers a FIN we sent. -/
   fw2_sent : c'.state = .FinWait2 → ∃ at' : U64, c.send.fin = .Sent at'
   iss : c'.send.iss = c.send.iss
@@ -215,6 +215,17 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   /-- No negative-advice reply is raised or cleared by the ACK. -/
   negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
 
+theorem SynRecvGoKeep.open_state {c c' : conn.Conn B E} {sg : arrive.Seg}
+    (k : SynRecvGoKeep c c' sg false) :
+    c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 :=
+  k.state.resolve_right (fun h => Bool.noConfusion h.1)
+
+theorem SynRecvGoKeep.closed_fin {c c' : conn.Conn B E} {sg : arrive.Seg}
+    (k : SynRecvGoKeep c c' sg false) (hne : c'.state ≠ .Established) :
+    c.send.fin ≠ .None := by
+  apply k.fin_of_close hne
+  rcases k.open_state with h | h | h <;> rw [h] <;> intro h <;> cases h
+
 /-- **What the processed SYN-RECEIVED row keeps** (`SynRecvGoKeep`). The
 receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_keep {M Rw Ow : Type}
@@ -237,7 +248,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
+    (ownFin : seg.header.flags.fin = true → c.send.fin = .None ∨ c.send.fin = .Queued)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -247,12 +259,10 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
-    SynRecvGoKeep c c' sg := by
-  obtain ⟨ack, hsend, hstFin, h3Fin, hgen', hiss', hmax', huna', hadv, hle, -⟩ :=
+    SynRecvGoKeep c c' sg seg.header.flags.fin := by
+  obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, h2, finTransition⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  have hst' := hstFin hfin
-  have h3 := h3Fin hfin
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -312,7 +322,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
+  obtain ⟨cms2, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
     hidle2, -, -, -, -, hopened2, -, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
     -, hset2, -, -, -, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
   dsimp only at afterAck
@@ -350,13 +360,12 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         · rw [hs, e] at h2; cases h2
         · rw [hs, f] at h2; cases h2
   -- The receive tail.
-  have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-    rw [← hst']; exact h3
-  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+  obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -,
+    frame, -, -, hfinal⟩ :=
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2
-      hrecv2
+      edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
+      (fun _ => cms2)
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
@@ -364,31 +373,63 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have post' := post
-  dsimp only [ArriveTextOpenPost] at post'
-  obtain ⟨shape6, -⟩ := post'
+  unfold TcpLayerTopCloseArriveFinTake.TailFrame at frame
   have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧ c'.nagle = c2.nagle ∧
       c'.idle = c2.idle ∧ c'.opened = c2.opened ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
       c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.tos = c2.tos ∧ c'.hop_limit = c2.hop_limit ∧
       c'.settings = c2.settings ∧ c'.has_rx_ack_window = c2.has_rx_ack_window ∧
       c'.last_rx_ack_window = c2.last_rx_ack_window := by
-    rw [hc', shape6, hc5s]
+    rw [hc', frame, hc5s]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨kNow, kEnds, kAgr, kNagle, kIdle, kOpened, kKam, kUtm, kTos, kHop, kSet, kHas, kLast⟩ := k
   have kNao : c'.retrans.negative_advice_owed = c2.retrans.negative_advice_owed := by
-    rw [hc', shape6, hc5s]
-  have hclosed : c'.state ≠ .Established → c.send.fin ≠ .None := by
+    rw [hc', frame, hc5s]
+  have transitions : c'.state = c2.state ∨
+      (seg.header.flags.fin = true ∧
+        ((c2.state = .Established ∧ c'.state = .CloseWait) ∨
+          (c2.state = .FinWait1 ∧ c'.state = .Closing))) := by
+    cases hf : seg.header.flags.fin
+    · exact Or.inl (hstFin hf)
+    · have unsent := ownFin hf
+      have notWait2 : c2.state ≠ .FinWait2 := by
+        intro wait
+        obtain ⟨at', sent⟩ := hfin2.2.2 wait
+        rw [sent] at unsent
+        rcases unsent with h | h <;> cases h
+      rcases finTransition notWait2 (by rw [hsend, hfin2.1]; exact unsent) with stayed | taken
+      · exact Or.inl stayed.1
+      · exact Or.inr ⟨rfl, taken.1⟩
+  have hclosed2 : c2.state ≠ .Established → c.send.fin ≠ .None := by
     intro hne hnone
-    have hf : opened.state = .FinWait1 := hfin2.2.1 (by rw [← hst']; exact hne)
+    have hf : opened.state = .FinWait1 := hfin2.2.1 hne
     change (if TcpLayerTopHandshakeSynRecvClassifyAck.finNone c.incarnation.send.fin then
       conn.State.Established else .FinWait1) = .FinWait1 at hf
     have hn : c.incarnation.send.fin = .None := hnone
     rw [hn] at hf
     simp [TcpLayerTopHandshakeSynRecvClassifyAck.finNone] at hf
+  have hclosed : c'.state ≠ .Established → c'.state ≠ .CloseWait → c.send.fin ≠ .None := by
+    intro hne notCloseWait
+    rcases transitions with stayed | ⟨_, closeWait | closing⟩
+    · apply hclosed2
+      rw [← stayed]
+      exact hne
+    · exact absurd closeWait.2 notCloseWait
+    · exact hclosed2 (by rw [closing.1]; nofun)
+  have hstate : (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∨
+      (seg.header.flags.fin = true ∧ (c'.state = .CloseWait ∨ c'.state = .Closing)) := by
+    rcases transitions with stayed | ⟨flag, closeWait | closing⟩
+    · exact Or.inl (by rw [stayed]; exact h2)
+    · exact Or.inr ⟨flag, Or.inl closeWait.2⟩
+    · exact Or.inr ⟨flag, Or.inr closing.2⟩
+  have hwait2 (h : c'.state = .FinWait2) : ∃ at' : U64, c.send.fin = .Sent at' := by
+    rcases transitions with stayed | ⟨_, closeWait | closing⟩
+    · exact hfin2.2.2 (stayed.symm.trans h)
+    · rw [closeWait.2] at h; cases h
+    · rw [closing.2] at h; cases h
   exact
-    { state := h3
-      closed_fin := hclosed
-      fw2_sent := fun h => hfin2.2.2 (by rw [← hst']; exact h)
+    { state := hstate
+      fin_of_close := hclosed
+      fw2_sent := hwait2
       iss := hiss', max := hmax', una_gt := by rw [huna']; exact hadv
       una_le := by rw [huna', hmax']; exact hle
       fin := by rw [hsend]; exact hfin2.1
@@ -525,12 +566,12 @@ latch (`hsnd'`, the processed row's `snd_sync`). -/
 theorem synRecv_go_established {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : SynRecvGoKeep c c' sg) (hph : phase inc.agreed inc.proto = .synReceived)
+    (k : SynRecvGoKeep c c' sg false) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hsynx : x.seg.header.flags.syn = false)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsnd' : Fld.snd_sync.holds lwB lwE l nm c' (procInc inc (Entry.received x m :: es))) :
     established inc.agreed (inc.proto ++ [.received x]) = true := by
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
   have hacked : c'.send.iss.val < c'.send.una.val ∧ c'.send.una.val ≤ c'.send.max.val := by
     have := k.una_gt; have := congrArg UScalar.val k.iss
@@ -613,7 +654,7 @@ sets the acknowledged-SYN latch (`hsnd'`, the processed row's `snd_sync`,
 theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l r : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : SynRecvGoKeep c c' sg)
+    (k : SynRecvGoKeep c c' sg false)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -627,12 +668,12 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hsnd' : Fld.snd_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es))) :
     SynRecvGoLogFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
   have hnss' : c'.state ≠ .SynSent := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnsr' : c'.state ≠ .SynReceived := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   -- FIN-WAIT-2 needs a FIN we sent, which SYN-RECEIVED has not.
   have hnfw2 : c'.state ≠ .FinWait2 := by
     intro h
@@ -725,14 +766,14 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       not_awaiting_rst := ?_, not_pending_abort := ?_, no_owed_rst := ?_, listening_eq := ?_,
       phase_eq := ?_, live_sync := ?_, state_sync := ?_, agreed_scaling_sync := ?_,
       agreed_sync := ?_, rx_ack_window_sync := ?_, fin_in_closing := ?_,
-      listen_sync := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_sent_syns := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_recv_passive := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_recv_reopened := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_recv_not_resumed := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      syn_recv_listen_carried := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      tw_una_max := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
-      tw_retransmit_clear := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
+      listen_sync := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      syn_sent_syns := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      syn_recv_passive := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      syn_recv_reopened := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      syn_recv_not_resumed := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      syn_recv_listen_carried := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      tw_una_max := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
+      tw_retransmit_clear := hoff _ (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl),
       unsent_syn_no_syns := hoffA _ rfl, syn_unacked_no_text := hoffA _ rfl,
       syn_ack_peer_sync := hoffA _ rfl, ecn_setup_syn_ack := hoffA _ rfl,
       syn_probe_unanswered := hoffA _ rfl, crossing_offers := ?_ }
@@ -790,11 +831,11 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       tcpEndpointConfig (entries inc.log) x m hact hsynx hm.not_ended).2.2.2.2.2.2.2.2.2.1
     rw [hentries, TcpLayerTopDataGeneralGoAdvRow.listening_react _ _ hes, hl1, hm.listening_eq,
       hst]
-    rcases k.state with h | h | h <;> rw [h]
+    rcases k.open_state with h | h | h <;> rw [h]
   · change phase inc'.agreed inc'.proto = rowPhase c'
     rw [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.phase_cwnd _ _ _ hws, hph1]
     unfold rowPhase
-    rcases k.state with h | h | h <;> rw [h]
+    rcases k.open_state with h | h | h <;> rw [h]
   · intro _
     refine ⟨?_, fun h => absurd h hnss'⟩
     change connectionLive inc.agreed (entries inc'.log) inc.start.isReopened = true
@@ -818,7 +859,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       ourFinAcked inc'.agreed inc'.proto =
         (match c'.state with | .FinWait2 | .TimeWait => true | _ => false)
     rw [hproto, hagreed, o_tw, o_cl, o_la, o_ofa, htw1, hcl1, hla1, hfa1', hpf0, la0]
-    rcases k.state with h | h | h
+    rcases k.open_state with h | h | h
     · rw [h]; simp
     · rw [h]; simp
     · exact absurd h hnfw2
@@ -863,7 +904,7 @@ theorem synRecv_go_settings_reads {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : SynRecvGoKeep c c' sg) (hm : RowMatchesInc lwB lwE l nm c inc)
+    (k : SynRecvGoKeep c c' sg false) (hm : RowMatchesInc lwB lwE l nm c inc)
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hset : ∀ e ∈ es, e.setting = false := by
@@ -1243,8 +1284,9 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
       (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, hsend, hstFin, h3Fin, -, -, -, -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
@@ -1481,8 +1523,9 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
     · exact absurd h h6st
     · exact h
   -- The fields of `c'`, against `c`.
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   have hcagr : c'.agreed = c.agreed := k.agreed
   have hcnow : c'.now = c.now := k.now
   have hcedge : c'.recv.edge = c.recv.edge := by
@@ -2118,14 +2161,14 @@ theorem synRecv_go_urgent_sync
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hdiff : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (k : SynRecvGoKeep c c' sg) (hes : ∀ e ∈ es, ReactEntry e)
+    (k : SynRecvGoKeep c c' sg false) (hes : ∀ e ∈ es, ReactEntry e)
     (hsnd' : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)))
     (hurg : c'.send_cold.urgent = c.send_cold.urgent)
     (huact : c'.send_cold.urgent_active =
       (if c.send_cold.urgent_active && (c'.send.una >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active)) :
     Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
   have hki := congrArg UScalar.val k.iss
   have hkm := congrArg UScalar.val k.max
@@ -2992,8 +3035,9 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     r_pa1, r_pa2, r_off, r_on, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
@@ -3006,9 +3050,9 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
   have hsnd0 := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := []) state wf hm hui
     hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     hxseg hact (fun _ h => absurd h List.not_mem_nil)
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hntw : c'.state ≠ .TimeWait := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hiu' : c'.send.iss.val < c'.send.una.val := by
     have := k.una_gt; have := congrArg UScalar.val k.iss; have := congrArg UScalar.val hui
     omega
@@ -3086,8 +3130,9 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
       (c.ack_owed = true → c'.ack_owed = true) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
@@ -3181,16 +3226,16 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
   obtain ⟨-, hrcv', -, -⟩ := synRecv_go_recv_fields (l' := l') (nm' := nm) (m := m) (es := [])
     state wf hm hph hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo
     hrun hxseg hdata hact hacc hnxt hrwnd hq hnil hest1
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   have hnss' : c'.state ≠ .SynSent := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨rs', hrs', hrs'n, -⟩ := hrcv' hft' hnss'
   have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
     rw [TcpLayerTopDataGeneralGoProcAlive.proto_procInc inc x m []]; exact List.append_nil _
   have ha1 : (procInc inc [Entry.received x m]).agreed = inc.agreed := rfl
   rw [hp1, ha1] at hrs'
   have hst' : c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent := by
-    refine ⟨?_, ?_, hnss'⟩ <;> rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    refine ⟨?_, ?_, hnss'⟩ <;> rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   intro idx rx hidx hneed hnoack
   refine ⟨hst'.1, hst'.2.1, hst'.2.2, ?_⟩
   by_cases hlt : idx < inc.proto.length
@@ -3277,7 +3322,7 @@ SND.MAX, so after it SND.UNA = SND.MAX = ISS + 1: nothing is outstanding. -/
 
 /-- **SND.UNA = SND.MAX = ISS + 1 on the processed row**, from the old row's
 SND.MAX <= ISS + 1 (`hsynmax`, `RowReads.synrecv_max`). -/
-theorem synRecv_go_una_max {c c' : conn.Conn B E} {sg : arrive.Seg} (k : SynRecvGoKeep c c' sg)
+theorem synRecv_go_una_max {c c' : conn.Conn B E} {sg : arrive.Seg} (k : SynRecvGoKeep c c' sg false)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1) :
     c'.send.una = c'.send.max ∧ c'.send.una.val = c.send.iss.val + 1 ∧
       c.send.max.val = c.send.iss.val + 1 := by
@@ -3292,7 +3337,7 @@ theorem synRecv_go_retrans_sync {bR : core.convert.AsRef B (Slice U8)} {bM : cor
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
-    (k : SynRecvGoKeep c c' sg) (hui : c.send.una = c.send.iss)
+    (k : SynRecvGoKeep c c' sg false) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1) :
     Fld.retrans_sync.holds lwB lwE l nm c' inc' :=
   TcpLayerTopHandshakeSynSentEstFields.synAck_retrans_sync (synRecv_go_una_max k hui hsynmax).1
@@ -3304,7 +3349,7 @@ theorem synRecv_go_retrans_timer_ge_lastSend
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
-    (k : SynRecvGoKeep c c' sg) (hui : c.send.una = c.send.iss)
+    (k : SynRecvGoKeep c c' sg false) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1) :
     Fld.retrans_timer_ge_lastSend.holds lwB lwE l nm c' inc' :=
   TcpLayerTopHandshakeSynSentEstFields.synAck_retrans_timer_ge_lastSend
@@ -3317,7 +3362,7 @@ theorem synRecv_go_last_send_rto {bR : core.convert.AsRef B (Slice U8)} {bM : co
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg} {sg : arrive.Seg}
-    (k : SynRecvGoKeep c c' sg) (hui : c.send.una = c.send.iss)
+    (k : SynRecvGoKeep c c' sg false) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     (hsnd' : Fld.snd_sync.holds lwB lwE l nm c' inc') :
     Fld.last_send_rto.holds lwB lwE l nm c' inc' := by
@@ -3341,7 +3386,7 @@ theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.c
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc inc' : Inc Msg}
     {sg : arrive.Seg}
-    (k : SynRecvGoKeep c c' sg) (hui : c.send.una = c.send.iss)
+    (k : SynRecvGoKeep c c' sg false) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hkarn : c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) :
@@ -3383,7 +3428,7 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
       inc.agreed (entries inc.log) inc.start.isReopened)
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
-    (k : SynRecvGoKeep c c' sg) (hes : ∀ e ∈ es, ReactEntry e)
+    (k : SynRecvGoKeep c c' sg false) (hes : ∀ e ∈ es, ReactEntry e)
     (hlen : c'.send_buffer.len.val = c.send_buffer.len.val)
     (hsnd' : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
     Fld.sent_before.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
@@ -3562,8 +3607,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hsynmax : c.send.max.val ≤ c.send.iss.val + 1 := hreads.synrecv_max hst
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
   have hsnd := synRecv_go_snd_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hui hshift hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
@@ -3683,7 +3729,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | crossing_offers => exact logf.crossing_offers
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
-      (by rcases k.state with h | h | h <;> rw [h] <;> rfl)
+      (by rcases k.open_state with h | h | h <;> rw [h] <;> rfl)
 
 #print axioms synRecv_go_rowMatchesInc
 
@@ -3803,8 +3849,9 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
       (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
         c'.generation.val > 0) := by
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   obtain ⟨-, r_rring, r_sring, r_rlen, r_slen, r_elen, r_klen, r_board, r_runs, r_ad, r_ch,
     r_irs, r_nmono, r_nedge, r_edge, r_room, r_un, r_nm, r_win, r_mw, r_rcfg, r_rtt, r_tx, r_cong,
     -, -⟩ :=
@@ -3817,9 +3864,9 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
   obtain ⟨o_ci, -, -, -, o_ml, o_span, -, -, o_ss, o_rs, o_cirs, o_in, -, o_ew, o_es, o_el,
     o_rv, -, -, -, -, -, -, -, -, -, -, -, -, ⟨_, _, _, o_gen⟩⟩ := w_four hft
   have hncl' : c'.state ≠ .Closed := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnl' : c'.state ≠ .Listen := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hiu := congrArg UScalar.val hui
   have hki := congrArg UScalar.val k.iss
   have hkm := congrArg UScalar.val k.max
@@ -3982,8 +4029,9 @@ theorem synRecv_go_procRowOk
     (hecn_hold_clock : EcnHoldClock c' s'.clock) :
     ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
-  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun hf => by rw [hfin] at hf; cases hf) hverd hrfin
     hnoKept hbytes hgo hrun
+  rw [hfin] at k
   have hid : slotRecordId at_ c' = slotRecordId at_ c := by
     unfold slotRecordId
     rw [k.generation]
@@ -4007,8 +4055,8 @@ theorem synRecv_go_procRowOk
       old_kaf old_us old_os old_lh old_ps hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd
       hrfin hnoKept hbytes hgo hrun old_cfg.2 hclk
   have hntw : c'.state ≠ .TimeWait := by
-    rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
+    rcases k.open_state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hft' : HasFourTuple c'.state := by rcases k.open_state with h | h | h <;> rw [h] <;> trivial
   obtain ⟨heq, hu1, -⟩ := synRecv_go_una_max k hui (old_reads.synrecv_max state)
   have hki := congrArg UScalar.val k.iss
   -- nothing outstanding after the ACK: SND.MAX = ISS + 1 is the text start
