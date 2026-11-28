@@ -354,8 +354,8 @@ theorem flight_le_outstandingSegments {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     unfold TcpLayerTopCloseArriveCcSpec.recoverySynLen
     by_cases hc : row.send.una.val = row.incarnation.send.iss.val ∧
         row.send.una.val < row.send.max.val
-    · exact Or.inl ⟨by simp only [hc, ↓reduceIte], hc⟩
-    · exact Or.inr ⟨by simp only [hc, ↓reduceIte], hc⟩
+    · exact Or.inl ⟨by split <;> [rfl; contradiction], hc⟩
+    · exact Or.inr ⟨by split <;> [contradiction; rfl], hc⟩
   have hF : ∀ p, (match row.incarnation.send.fin with
         | .Sent q => some q.val
         | _ => none) = some p →
@@ -5154,7 +5154,7 @@ theorem dataQuietGoPlusStep_of_leaf (leaf : DataQuietGoLeafResidual) : DataQuiet
         · by_cases hsame_kept : c2.congestion.recovery = c.congestion.recovery ∧
               c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent
           · have hstep_cut :=
-              leaf.established_same_quiet hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env
+              leaf.established_same_quiet (m := m) hrel hR hRows hNB hDue hslot hcs_nm hmatch0 hrec env
                 hnow hseg hnet hrr hest hrfin hnoKept hverd hurg hrst hsyn hack hfin hak hgo hrun
                 hthird hsame_kept.1 hsame_kept.2
             have hretrans :
