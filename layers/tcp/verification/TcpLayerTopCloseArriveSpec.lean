@@ -1569,6 +1569,7 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
   have hseat_ok : ∃ sc', user.Conn.seat_iss iR iM eR eM c 0#u32 =
       ok { c with
         incarnation.send := { c.incarnation.send with iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE },
+        incarnation.congestion := { c.incarnation.congestion with recover := seq.CYCLE },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold := sc' } := by
     unfold user.Conn.seat_iss
