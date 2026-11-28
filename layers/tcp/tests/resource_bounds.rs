@@ -264,3 +264,80 @@ fn crossed_handshake_keeps_send_room() {
     let text: usize = drain(&mut b, 131).iter().map(|x| x.1).sum();
     assert!(text > 0, "B sends no text");
 }
+
+/// T7: the ACK acceptance window's low edge is capped at what was ever
+/// acknowledged, as Linux's `tcp_ack` (`min(max_window, bytes_acked)`):
+/// on a fresh connection a segment whose ACK lies 30000 octets before
+/// anything this end sent is dropped with its text, where RFC 5961 section
+/// 5.2's SND.UNA - MAX.SND.WND alone took it.
+#[test]
+fn ack_of_octets_never_sent_is_dropped() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    let s = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext,
+            bnext.wrapping_sub(30_000),
+            F_ACK,
+            Summary::absent(),
+        ),
+        b"injected",
+    );
+    let _ = b.take(&to_b(X), &s, Syns::Taken, 5);
+    assert_eq!(b.rows[0].recv_buffer.len, 0, "the text was taken");
+    // An ACK of what was acknowledged is still taken, with its text.
+    let s = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
+        b"taken",
+    );
+    let _ = b.take(&to_b(X), &s, Syns::Taken, 6);
+    assert_eq!(b.rows[0].recv_buffer.len, 5);
+}
+
+/// T7: once text was acknowledged the low edge is SND.UNA less the octets
+/// acknowledged (when that is within MAX.SND.WND): an ACK of the first
+/// octet after the SYN is old but in range, and its text is taken; one
+/// below it is not.
+#[test]
+fn ack_window_low_edge_is_the_first_octet_sent() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    b.rows[0].send(&[7u8; 100]).unwrap();
+    let _ = drain(&mut b, 2);
+    let a = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext,
+            bnext.wrapping_add(100),
+            F_ACK,
+            Summary::absent(),
+        ),
+        &[],
+    );
+    let _ = b.take(&to_b(X), &a, Syns::Taken, 3);
+    let below = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext,
+            bnext.wrapping_sub(1),
+            F_ACK,
+            Summary::absent(),
+        ),
+        b"no",
+    );
+    let _ = b.take(&to_b(X), &below, Syns::Taken, 4);
+    assert_eq!(b.rows[0].recv_buffer.len, 0);
+    let edge = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
+        b"yes",
+    );
+    let _ = b.take(&to_b(X), &edge, Syns::Taken, 5);
+    assert_eq!(b.rows[0].recv_buffer.len, 3);
+}

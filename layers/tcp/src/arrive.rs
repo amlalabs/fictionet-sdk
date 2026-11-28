@@ -1362,8 +1362,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
         // SEG.ACK below SND.UNA - MAX.SND.WND or past SND.NXT is answered
         // with an ACK and dropped, before per-state processing (including
-        // SYN-RECEIVED).
-        let low = sub0(self.incarnation.send.una, self.incarnation.send.max_window);
+        // SYN-RECEIVED). Once our SYN is acknowledged the low edge is also
+        // capped at the first octet after it, never below what this end
+        // sent, as Linux's `tcp_ack` (`min(max_window, bytes_acked)`).
+        let una = self.incarnation.send.una;
+        let iss = self.incarnation.send.iss;
+        let low = if una > iss {
+            max64(sub0(una, self.incarnation.send.max_window), iss + 1)
+        } else {
+            sub0(una, self.incarnation.send.max_window)
+        };
         if (ack < low) | (ack > self.incarnation.send.max) {
             self.incarnation.ack_owed = true;
             return Step::Drop;
