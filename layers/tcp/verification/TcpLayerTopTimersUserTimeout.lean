@@ -197,7 +197,8 @@ theorem proj_snoc_nonTxRx_sndState {M : Type} (a : Agreed) (tr : List (Entry M))
     | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
-  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | idleRestart _ _
+  | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl
@@ -228,7 +229,8 @@ theorem proj_snoc_nonTxRx_probesAnswered {M : Type} (a : Agreed) (tr : List (Ent
     | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
-  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | idleRestart _ _
+  | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl
