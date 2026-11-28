@@ -5,7 +5,7 @@ import LinkLayerNdBridge
 
 Plugs `LinkLayerNdBridge.link_meets_rfc` into `NetTopCore` (`Stack.new` ↔
 `Link.new` + `Ip.build`, `key_of_seed`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTop.tcp_meets_rfc` / `TcpLayerTopPhases.tcp_meets_rfc_of_producers`,
+`TcpLayerTop.tcp_meets_rfc` / `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`,
 and `UdpLayerTop.udp_meets_rfc`) to discharge the top-level four-layer stack
 safety and timeliness theorems `net_meets_rfc`, `net_on_time`,
 `net_meets_rfc_open`, and `net_on_time_open`. -/
@@ -71,7 +71,7 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
 
 /-- **Open-API whole-stack safety theorem (`net_meets_rfc_open`)**:
 plugs `LinkLayerNdBridge.link_meets_rfc` and
-`TcpLayerTopPhases.tcp_meets_rfc_of_producers` (full `TcpHostCall` user API over
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (full `TcpHostCall` user API over
 `Tcp.new` + `key_of_seed`) into the four-layer `StackMeetsRfc` join. -/
 theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (seed : U64) (st : Stack)

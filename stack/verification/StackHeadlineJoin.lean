@@ -6,7 +6,7 @@ import LinkLayerNdBridge
 Plugs `LinkLayerNdBridge.link_meets_rfc` into `StackHeadlineJoinCore`'s
 verified `Machines.Calls.iface_reach_joined` and `Machines.Calls.stack_reach_joined`
 combinators alongside `IpLayerTop.ip_meets_rfc`, `UdpLayerTop.udp_meets_rfc`,
-`TcpLayerTop.tcp_meets_rfc`, and `TcpLayerTopPhases.tcp_meets_rfc_of_producers`. -/
+`TcpLayerTop.tcp_meets_rfc`, and `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core
@@ -290,7 +290,7 @@ section OpenApi
 /-- **Headline Theorem (interface shape, open-API TCP)**:
 Applies `Machines.Calls.iface_reach_joined` directly to
 `LinkLayerNdBridge.link_meets_rfc`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTopPhases.tcp_meets_rfc_of_producers`, and `UdpLayerTop.udp_meets_rfc`. -/
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, and `UdpLayerTop.udp_meets_rfc`. -/
 theorem iface_reach_joined_open_api
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -334,14 +334,23 @@ theorem iface_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (icmpArrive : TcpLayerTopPhases.IcmpArrive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (handshakeTransport : TcpLayerTopPhases.HandshakeTransport tcpMem
-      ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (openActive : TcpLayerTopPhases.OpenActive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (openPassive : TcpLayerTopPhases.OpenPassive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (dataArrive : TcpLayerTopPhases.DataArrive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (closeInputs : TcpLayerTopPhases.CloseInputs tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (prepare : TcpLayerTopPhases.PrepareStep tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
+    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
+    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
+    (tickResidual : ∀ {s : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
+          {cs : Nat → List (TcpProtoSpec.HostForm.Inc TcpLayerTopInv.Msg)}
+          {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
+          (now : U64) {i : Usize} {row : fictionet_layer_tcp.conn.Conn Bf Rn},
+          TcpLayerTopRowsInvPlus.TcpTopInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s l h →
+          TcpProtoSpec.HostForm.HostReads (TcpProtoSpec.HostCalls.tcpLocalConfigOf tcpCfg.receive_bytes) tcpKey 0
+            TcpProtoSpec.HostCalls.tcpEndpointConfig (TcpProtoSpec.HostCalls.toHostLog l) cs →
+          TcpLayerTopRowsInvPlus.RowsInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s cs l →
+          TcpLayerTopInv.SlotSome tcpMem s i row →
+          TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ cs i row
+            (TcpLayerTopTimersChosen.effNow s now))
+    (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
+    (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -426,7 +435,8 @@ theorem iface_reach_joined_open_api
     medium linkAddr linkSeed
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
-    icmpArrive handshakeTransport openActive openPassive dataArrive closeInputs prepare
+    synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf tickResidual rowEmitMinimal
+    matchedArriveRecords
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
       s₀.lower.lower startLink)
@@ -435,7 +445,7 @@ theorem iface_reach_joined_open_api
 /-- **Headline Theorem (right-nested stack shape, open-API TCP)**:
 Applies `Machines.Calls.stack_reach_joined` directly to
 `LinkLayerNdBridge.link_meets_rfc`, `IpLayerTop.ip_meets_rfc`,
-`TcpLayerTopPhases.tcp_meets_rfc_of_producers`, and `UdpLayerTop.udp_meets_rfc`. -/
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, and `UdpLayerTop.udp_meets_rfc`. -/
 theorem stack_reach_joined_open_api
     (linkCfg : fictionet_layer_link.memory.Config)
     (linkArenas : ArrayLinkArenas)
@@ -479,14 +489,23 @@ theorem stack_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (icmpArrive : TcpLayerTopPhases.IcmpArrive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (handshakeTransport : TcpLayerTopPhases.HandshakeTransport tcpMem
-      ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (openActive : TcpLayerTopPhases.OpenActive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (openPassive : TcpLayerTopPhases.OpenPassive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (dataArrive : TcpLayerTopPhases.DataArrive tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (closeInputs : TcpLayerTopPhases.CloseInputs tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
-    (prepare : TcpLayerTopPhases.PrepareStep tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
+    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
+    (dataQuietLeaf : TcpLayerTopDataArriveQuietResidual.DataQuietGoLeafResidual)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (peerFinLeaf : TcpLayerTopCloseArrivePeerFinResidual.PeerFinGoLeafResidual)
+    (tickResidual : ∀ {s : fictionet_layer_tcp.Tcp MT Bf Rn Rw Ow}
+          {cs : Nat → List (TcpProtoSpec.HostForm.Inc TcpLayerTopInv.Msg)}
+          {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
+          (now : U64) {i : Usize} {row : fictionet_layer_tcp.conn.Conn Bf Rn},
+          TcpLayerTopRowsInvPlus.TcpTopInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s l h →
+          TcpProtoSpec.HostForm.HostReads (TcpProtoSpec.HostCalls.tcpLocalConfigOf tcpCfg.receive_bytes) tcpKey 0
+            TcpProtoSpec.HostCalls.tcpEndpointConfig (TcpProtoSpec.HostCalls.toHostLog l) cs →
+          TcpLayerTopRowsInvPlus.RowsInvPlus tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey s cs l →
+          TcpLayerTopInv.SlotSome tcpMem s i row →
+          TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ cs i row
+            (TcpLayerTopTimersChosen.effNow s now))
+    (rowEmitMinimal : TcpLayerTopAssemblyDischarges.RowEmitMinimalPlusResidual tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
+    (matchedArriveRecords : TcpLayerTopAssemblyDischarges.ArriveMatchedRecords tcpMem ⟨hTBuf, hTRuns, hTRows, hTOwed⟩ tcpCfg tcpKey)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -554,7 +573,8 @@ theorem stack_reach_joined_open_api
     medium linkAddr linkSeed
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
-    icmpArrive handshakeTransport openActive openPassive dataArrive closeInputs prepare
+    synRecvGoInputs dataQuietLeaf closeGoInputs peerFinLeaf tickResidual rowEmitMinimal
+    matchedArriveRecords
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSeed
       s₀.lower startLink)
