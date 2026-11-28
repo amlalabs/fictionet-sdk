@@ -1604,7 +1604,7 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseArriveTimeWait
 
-theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1623,7 +1623,7 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     (room : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed))
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
-    ArriveObl mem laws config key s l h now b := by
+    TimeWaitTaken mem laws config key s l h now b := by
   let now1 : U64 := if now > s.clock then now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
@@ -2096,8 +2096,68 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     (aRep.trans repSame) aAdv aDm aDa (by rw [aFrame]; exact finalCount)
     (fun j ne => by rw [aFrame]; exact finalOther j ne)
     (by rw [aFrame]; exact Nat.le_of_eq (congrArg (·.val) cnow)) anchor (by rw [aFrame]; exact finalAt) hmatch1
-  exact ⟨.Done, after, harr, trivial,
-    Or.inl ⟨_, related, atTime, onTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+  exact ⟨after, _, harr, related, atTime, onTime⟩
+
+theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (unicast : DestinationUnicast b)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (noRoom : ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+      canReopenTw row seg = true ∧ TcpLayerTopCloseArriveReopen.reopenSendRoom row decoded seg = 0)
+    (room : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed))
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_phase3_timeWait_noRoom_taken mem laws config key now b hrel htarg htw
+    hnot_tw hnot_ut unicast farRto noRoom room offerRead).toArriveObl
+
+/-- An empty reset ring has room for a refused reopen. An inbound reset
+uses the ordinary TIME-WAIT path without consulting that room. -/
+theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
+    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (notTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (unicast : DestinationUnicast b) (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (emptyOrRst : s.owed_len.val = 0 ∨
+      ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+        ((seg.flags &&& arrive.RST) != 0#u8) = true)
+    (ordinary : (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+      reopenTwScope row seg = false) → TimeWaitTaken mem laws config key s l h now b) :
+    TimeWaitTaken mem laws config key s l h now b := by
+  rcases emptyOrRst with empty | rst
+  · have room : s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed) := by
+      intro full
+      have positive := rel.clock_inv.owed_cap_pos
+      have capacity := congrArg UScalar.val full
+      rw [empty, Slice.len_val] at capacity
+      omega
+    exact TcpLayerTopCloseArriveReopen.timeWait_reopen_cases target ordinary
+      (fun stale => arrive_phase3_timeWait_stale_taken mem laws config key now b rel target
+        state notDue notTimeout unicast farRto stale offerRead)
+      (fun zero => arrive_phase3_timeWait_noRoom_taken mem laws config key now b rel target
+        state notDue notTimeout unicast farRto zero room offerRead)
+      (TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_taken mem laws config key now b rel target
+        state notDue notTimeout farRto offerRead)
+  · exact ordinary (fun decoded seg input =>
+      TcpLayerTopCloseArriveReopen.reopenTwScope_false_of_rst row seg (rst decoded seg input))
 
 /-- The `time_wait_no_room` input of `TcpLayerTopCloseArrivalRoute.CloseArrivalInputs`
 (hole `twNoRoom` of `TcpLayerTopAssemblyDischarges.closeInputs_live`): a selected live
