@@ -79,6 +79,7 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       c'.send.iss = c.send.iss ∧ c'.send.max = c.send.max ∧ c'.send.una = ack ∧
       c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
       (c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧
+      (seg.header.flags.fin = false → c'.recv.fin = c.recv.fin) ∧
       (c2.state ≠ .FinWait2 →
         (c'.send.fin = .None ∨ c'.send.fin = .Queued) →
         (c'.state = c2.state ∧ c'.recv.fin = c.recv.fin) ∨
@@ -195,11 +196,14 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   have afterOwes := congrArg (fun row : conn.Conn B E => row.state) hc'
   change c'.state = c6.state at afterOwes
   have hstate (hfin : seg.header.flags.fin = false) : c'.state = c2.state :=
-    afterOwes.trans ((h6state hfin).trans h5state)
+    afterOwes.trans ((h6state hfin).1.trans h5state)
+  have recvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) hc'
+  change c'.recv.fin = c6.recv.fin at recvFin
+  have recvBefore := congrArg (fun row : conn.Receiving => row.fin) h5recv
   refine ⟨ack, k'.1, hstate, (fun hfin => by rw [hstate hfin]; exact h2),
     k'.2.trans k2.2.2.2.2,
     by rw [k'.1]; exact k2.1, by rw [k'.1]; exact k2.2.2.1, by rw [k'.1]; exact k2.2.1,
-    advancing, hin2, h2, ?_⟩
+    advancing, hin2, h2, (fun hfin => recvFin.trans ((h6state hfin).2.trans recvBefore)), ?_⟩
   intro notWait2 unsent
   have beforeFin : c5.state = .Established ∨ c5.state = .FinWait1 := by
     rw [h5state]
@@ -207,8 +211,6 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
     · exact Or.inl est
     · exact Or.inr wait1
     · exact absurd wait2 notWait2
-  have recvFin := congrArg (fun row : conn.Conn B E => row.recv.fin) hc'
-  change c'.recv.fin = c6.recv.fin at recvFin
   have send := congrArg (fun row : conn.Conn B E => row.send) hc'
   change c'.send = c6.send at send
   rw [afterOwes, recvFin, ← h5state, ← h5recv]

@@ -189,6 +189,7 @@ state, its send sequence numbers, and the ACK window the ACK stage records. -/
 structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool) : Prop where
   state : (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∨
     (hasFin = true ∧ (c'.state = .CloseWait ∨ c'.state = .Closing))
+  recv_fin : c'.recv.fin = true ↔ c'.state = .CloseWait ∨ c'.state = .Closing
   /-- FIN-WAIT-1, FIN-WAIT-2 and CLOSING follow a CLOSE that queued our FIN. -/
   fin_of_close : c'.state ≠ .Established → c'.state ≠ .CloseWait → c.send.fin ≠ .None
   /-- FIN-WAIT-2 only when the ACK covers a FIN we sent. -/
@@ -260,7 +261,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     SynRecvGoKeep c c' sg seg.header.flags.fin := by
-  obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, h2, finTransition⟩ :=
+  obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, h2, recvFinFree, finTransition⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hst : c.state = .SynReceived := state
@@ -384,12 +385,12 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨kNow, kEnds, kAgr, kNagle, kIdle, kOpened, kKam, kUtm, kTos, kHop, kSet, kHas, kLast⟩ := k
   have kNao : c'.retrans.negative_advice_owed = c2.retrans.negative_advice_owed := by
     rw [hc', frame, hc5s]
-  have transitions : c'.state = c2.state ∨
+  have transitions : (c'.state = c2.state ∧ c'.recv.fin = false) ∨
       (seg.header.flags.fin = true ∧
         ((c2.state = .Established ∧ c'.state = .CloseWait) ∨
-          (c2.state = .FinWait1 ∧ c'.state = .Closing))) := by
+          (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true) := by
     cases hf : seg.header.flags.fin
-    · exact Or.inl (hstFin hf)
+    · exact Or.inl ⟨hstFin hf, (recvFinFree hf).trans hrfin⟩
     · have unsent := ownFin hf
       have notWait2 : c2.state ≠ .FinWait2 := by
         intro wait
@@ -397,8 +398,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         rw [sent] at unsent
         rcases unsent with h | h <;> cases h
       rcases finTransition notWait2 (by rw [hsend, hfin2.1]; exact unsent) with stayed | taken
-      · exact Or.inl stayed.1
-      · exact Or.inr ⟨rfl, taken.1⟩
+      · exact Or.inl ⟨stayed.1, stayed.2.trans hrfin⟩
+      · exact Or.inr ⟨rfl, taken⟩
   have hclosed2 : c2.state ≠ .Established → c.send.fin ≠ .None := by
     intro hne hnone
     have hf : opened.state = .FinWait1 := hfin2.2.1 hne
@@ -409,25 +410,35 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     simp [TcpLayerTopHandshakeSynRecvClassifyAck.finNone] at hf
   have hclosed : c'.state ≠ .Established → c'.state ≠ .CloseWait → c.send.fin ≠ .None := by
     intro hne notCloseWait
-    rcases transitions with stayed | ⟨_, closeWait | closing⟩
+    rcases transitions with stayed | ⟨_, closeWait | closing, _⟩
     · apply hclosed2
-      rw [← stayed]
+      rw [← stayed.1]
       exact hne
     · exact absurd closeWait.2 notCloseWait
     · exact hclosed2 (by rw [closing.1]; nofun)
   have hstate : (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2) ∨
       (seg.header.flags.fin = true ∧ (c'.state = .CloseWait ∨ c'.state = .Closing)) := by
-    rcases transitions with stayed | ⟨flag, closeWait | closing⟩
-    · exact Or.inl (by rw [stayed]; exact h2)
+    rcases transitions with stayed | ⟨flag, closeWait | closing, _⟩
+    · exact Or.inl (by rw [stayed.1]; exact h2)
     · exact Or.inr ⟨flag, Or.inl closeWait.2⟩
     · exact Or.inr ⟨flag, Or.inr closing.2⟩
   have hwait2 (h : c'.state = .FinWait2) : ∃ at' : U64, c.send.fin = .Sent at' := by
-    rcases transitions with stayed | ⟨_, closeWait | closing⟩
-    · exact hfin2.2.2 (stayed.symm.trans h)
+    rcases transitions with stayed | ⟨_, closeWait | closing, _⟩
+    · exact hfin2.2.2 (stayed.1.symm.trans h)
     · rw [closeWait.2] at h; cases h
     · rw [closing.2] at h; cases h
+  have recvFin : c'.recv.fin = true ↔ c'.state = .CloseWait ∨ c'.state = .Closing := by
+    rcases transitions with stayed | ⟨_, taken, received⟩
+    · rw [stayed.1, stayed.2]
+      constructor
+      · intro h; cases h
+      · rcases h2 with state | state | state <;> rw [state] <;> intro h <;>
+          rcases h with h | h <;> cases h
+    · exact ⟨fun _ => taken.elim (fun h => Or.inl h.2) (fun h => Or.inr h.2),
+        fun _ => received⟩
   exact
     { state := hstate
+      recv_fin := recvFin
       fin_of_close := hclosed
       fw2_sent := hwait2
       iss := hiss', max := hmax', una_gt := by rw [huna']; exact hadv
@@ -4043,7 +4054,7 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hnpo fields
-  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, r_estrfin, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
+  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, -, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
     r_syn_due, r_reset_owes⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
       old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
@@ -4093,7 +4104,12 @@ theorem synRecv_go_procRowOk
       live_no_reset := r_reset
       live_no_close_report := r_close
       est_fin_none := r_estfin
-      est_recv_fin := r_estrfin
+      est_recv_fin := fun est => by
+        cases h : c'.recv.fin
+        · rfl
+        · exfalso
+          rcases k.recv_fin.mp h with closed | closed <;> rw [est] at closed <;>
+            cases closed
       rx_shift_eq := r_shift
       retrans_limits_wf := r_r2
       syn_una_iss_sync := r_syn
