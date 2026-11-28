@@ -3282,11 +3282,11 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
     (hplan : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (res, row3, built')) :
-    PlanRowRetains row3 row res := by
+    PlanRowRetains mem row3 row res := by
   unfold plan_row at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row_p, hrow_p, hplan⟩ := bind_ok_inv hplan
-  have hcmp : PlanRowRetains row_p row res := by
+  have hcmp : PlanRowRetains mem row_p row res := by
     split at hrow_p
     · obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
         TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
@@ -3307,7 +3307,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       let planned := row_p
       have unchanged : planned = row_p := rfl
       rw [← unchanged] at hplan
-      have hcmpPlanned : PlanRowRetains planned row res := hcmp
+      have hcmpPlanned : PlanRowRetains mem planned row res := hcmp
     case' pos =>
       rw [ite_eq_left hasText] at hplan
       obtain ⟨idle, _, hplan⟩ := bind_ok_inv hplan
@@ -3318,14 +3318,14 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
         let planned := row_p
         have unchanged : planned = row_p := rfl
         rw [← unchanged] at hplan
-        have hcmpPlanned : PlanRowRetains planned row res := hcmp
+        have hcmpPlanned : PlanRowRetains mem planned row res := hcmp
       case' pos =>
         rw [ite_eq_left idleDue] at hplan
         obtain ⟨⟨again, planned⟩, restart, hplan⟩ := bind_ok_inv hplan
         simp only [uncurry_apply_pair] at hplan
         obtain ⟨cwnd, cc, frame, bounded, lowered, _⟩ :=
           idle_plan_frame mem row_p planned now again restart
-        have hcmpPlanned : PlanRowRetains planned row res := by
+        have hcmpPlanned : PlanRowRetains mem planned row res := by
           rw [frame]
           refine ⟨hcmp.1, hcmp.2.1, fun noRepeat unsent => ?_⟩
           by_cases retry : again = true
@@ -3349,7 +3349,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
       · simp only [lift, bind_ok] at hplan
         split at hplan
         · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
-          have checked : PlanRowRetains row2 row res := by
+          have checked : PlanRowRetains mem row2 row res := by
             obtain ⟨check, actual, call, refused, allowed⟩ :=
               TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec _ _ _ _ planned now
             have ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (call.symm.trans hcr))
@@ -3405,7 +3405,7 @@ private theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
     obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
     obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
     obtain rfl := ok_inj hhold
-    have held : PlanRowRetains s_ap row res := by
+    have held : PlanRowRetains mem s_ap row res := by
       unfold output.Conn.arm_persist at hap
       split at hap
       · obtain rfl := ok_inj hap; exact hcmp
