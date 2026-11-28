@@ -1201,7 +1201,7 @@ theorem call_send_records {M Bf Rn Rw Ow : Type}
                       unfold textStart; have := hfw.2.1; have := hfw.2.2.1; have := hfw.2.2.2.1; omega
                     rw [hmax_us]; omega
                   have hts_ge : row.send.iss.val + 1 ≤ textStart row := by unfold textStart; omega
-                  refine ⟨by rw [hurg_eq, hwr_eq, hsb, tcpOcts_length]; omega, ?_⟩
+                  refine ⟨fun _ => by rw [hurg_eq, hwr_eq, hsb, tcpOcts_length]; omega, ?_⟩
                   rw [hua, decide_eq_true_eq, hack_eq, hwr_eq, hsb, tcpOcts_length]
                   omega
               alive_sync := fun _ => by
