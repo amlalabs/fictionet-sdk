@@ -1843,6 +1843,25 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ### The records each branch keeps -/
 
+/-- The row installed by a deferred R2 expiry, indexed by the native tick result. -/
+inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
+    (after : Tcp M Bf Rn Rw Ow) (slot : Usize) (row : conn.Conn Bf Rn) (now : U64) :
+    Bool → Prop where
+  | closed {current} (selected : SlotSome mem after slot current) (state : current.state = .Closed) :
+      DeferredR2Installed mem after slot row now true
+  | listen {current} (selected : SlotSome mem after slot current) (state : current.state = .Listen)
+      (clock : current.now = now) (wake : current.timers.wake = seq.FAR)
+      (port : current.ends.local_port = row.ends.local_port) (bound : current.bound = row.bound)
+      (passive : row.opened = .Passive) (ordinary : row.reopen.from_tw = false) :
+      DeferredR2Installed mem after slot row now false
+  | timeWait {current} (selected : SlotSome mem after slot current) (state : current.state = .TimeWait)
+      (clock : current.now = now) (quietTw : TcpLayerTopCloseSpec.isTimeWaitDue current now = false)
+      (retry : current.timers.retransmit = seq.FAR) (timeout : current.user_timeout_at = seq.FAR)
+      (ends : current.ends = row.ends)
+      (quietWake : ¬ (current.timers.wake.val ≤ now.val ∧ current.timers.wake.val < seq.FAR.val))
+      (quietFar : ¬ (now = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
+      DeferredR2Installed mem after slot row now false
+
 /-- The restored TIME-WAIT row's records against the resumed log, from the reopened
 SYN-RECEIVED row's records against its last log (the `hnew` of
 `TcpLayerTopRowsInvPlusReturns.recordsInv_tw_return`). -/
@@ -2087,7 +2106,8 @@ private theorem deferred_r2_abort_branch
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+    TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+    DeferredR2Installed mem s' at_ row now closed := by
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   obtain ⟨p2, p3, p4, p5, p6, p7, p8, p9⟩ := ready_retransmit_premises hS hft hready
   obtain ⟨rowRto', hok2, hR2, _⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
@@ -2338,10 +2358,13 @@ private theorem deferred_r2_abort_branch
     ⟨es, hRelPost, hatNow, hownEs⟩ htick
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR, hbtl] at htick
   simp only [Bool.false_eq_true, ↓reduceIte] at htick
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨hout, keep_of_gone hslot hout
     ⟨es, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue', hother, htimed⟩
-    (fun r hr => by rw [slot_after_update hup hr, hstClosed]; exact id)⟩
+    (fun r hr => by rw [slot_after_update hup hr, hstClosed]; exact id),
+    by
+      rw [(stateClosed_iff _).mpr hstClosed]
+      exact .closed (slotSome_of_slotUpdate hup hslot) hstClosed⟩
 
 /-- Helper: `RowMatchesInc` of `listenOf ready rs cm` equals `listenOf rowI rs cm` since
 `Listen` has no four-tuple (so `.ecnState` and `.timersRetransmit` are vacuous). -/
@@ -2406,7 +2429,8 @@ private theorem deferred_return_listen_branch
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+    TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+    DeferredR2Installed mem s' at_ row now closed := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h0; cases h0
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
@@ -2724,11 +2748,12 @@ private theorem deferred_return_listen_branch
     have hownEs : ∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
     have htimed := hfit hRelPost.clock_inv hRelPost.host_queue hRows'
-    exact keep_pair_of_gone hslot
+    have keep := keep_pair_of_gone (closed := true) hslot
       ⟨suffix, hRelPost, hatNow, hownEs, hframe, fun hn _ => (hn hwake).elim,
         row2, hslot', ⟨fun _ => hrow2Closed, fun _ => rfl⟩, Or.inr (Or.inl hrow2Closed)⟩
       ⟨suffix, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue', hother, htimed⟩
       (fun r hr => by rw [slot_eq hr hslot', hrow2Closed]; exact id)
+    exact ⟨keep.1, keep.2, .closed hslot' hrow2Closed⟩
   · rw [settle_listen_keep_spec laws _ at_ R hslot0 hconf, bind_ok] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     have hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 → r2.state = .Listen →
@@ -2905,12 +2930,14 @@ private theorem deferred_return_listen_branch
     have hownEs : ∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
     have hslot' : SlotSome mem (raiseFlags R { s with rows := back (some R) }) at_ R := hslot0
-    exact keep_pair_of_gone hslot
+    have keep := keep_pair_of_gone (closed := false) hslot
       ⟨suffix, framed.1, hatNow, hownEs, hframe, fun hn _ => (hn hwake).elim,
         R, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩, Or.inr (Or.inr ⟨hst, Or.inl rfl⟩)⟩
       ⟨suffix, framed.1, hatNow, hownEs, records, postReads, postRows,
         framed.2.2.2.1, framed.2.2.2.2.1, otherRecords, temporal⟩
       (fun r hr => by rw [slot_eq hr hslot', show R.state = .Listen from rfl]; exact id)
+    exact ⟨keep.1, keep.2, .listen hslot' rfl rr.now
+      TcpLayerTopTimersTickCloseSlot.timers_none.2.2.2.2.2 hR_lp hR_bound hop htwFalse⟩
 
 /-- Branch A (R2 return to saved `TIME-WAIT`): handles a reopened `SYN-RECEIVED` row
 with a waiting deferred SYN-ACK whose R2 timer expires (both kept in `TIME-WAIT` and
@@ -2950,7 +2977,8 @@ private theorem deferred_return_tw_branch
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+    TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+    DeferredR2Installed mem s' at_ row now closed := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hntw : row.state ≠ .TimeWait := by rw [hst]; intro h0; cases h0
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
@@ -3441,7 +3469,7 @@ private theorem deferred_return_tw_branch
     have hrelFin : TcpTopRel mem laws config key
         (raiseFlags rowRto { s with rows := back (some rowRto) }) (l ++ (suffix ++ es2)) h := by
       rw [← List.append_assoc]; exact framed3.1
-    refine keep_pair_of_gone hslot
+    have keep := keep_pair_of_gone (closed := stateClosed rowRto.state) hslot
       ⟨suffix ++ es2, hrelFin, hatBoth, hownBoth, hframe, fun hn _ => (hn hwake).elim,
         rowRto, hslotFin, ⟨fun _ => hstClosed, fun _ => by rw [hstClosed]; rfl⟩, Or.inr (Or.inl hstClosed)⟩
       ⟨suffix ++ es2, hrelFin, hatBoth, hownBoth, cs2,
@@ -3455,6 +3483,9 @@ private theorem deferred_return_tw_branch
         rwa [hid])).trans (otherRecords n hne),
       fun rec => by simpa only [List.append_assoc] using timing2 (temporalTw rec)⟩
       (fun r hr => by rw [slot_eq hr hslotFin, hstClosed]; exact id)
+    exact ⟨keep.1, keep.2, by
+      rw [(stateClosed_iff _).mpr hstClosed]
+      exact .closed hslotFin hstClosed⟩
   · have hkeepEq : rowRto = twOf rowI saved mask :=
       hkeep (Bool.eq_false_iff.mpr (fun ht => hd (htwIff.mp ht)))
     subst rowRto
@@ -3489,7 +3520,17 @@ private theorem deferred_return_tw_branch
         Or.inr (Or.inr ⟨hst, Or.inr rfl⟩)⟩
     have hidTw : slotRecordId at_ (twOf rowI saved mask) = nm := by
       unfold slotRecordId tcpNameId; rw [htwGen]; rfl
-    refine ⟨hout, suffix, framed.1, hat1, hown1, records, postReads, postRows,
+    have quietTw : TcpLayerTopCloseSpec.isTimeWaitDue (twOf rowI saved mask) now = false := by
+      apply Bool.eq_false_iff.mpr
+      intro yes
+      obtain ⟨state, due⟩ := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff _ _).mp yes
+      exact hd ⟨state, due.imp (fun h => ⟨h.2, h.1⟩) id⟩
+    have installed : DeferredR2Installed mem _ at_ row now false :=
+      .timeWait hslot' rfl hrowINow quietTw
+        TcpLayerTopTimersTickCloseSlot.timers_none.1 rfl savedEnds
+        (fun h => hd ⟨rfl, Or.inl h⟩) (fun h => hd ⟨rfl, Or.inr h⟩)
+    refine ⟨hout, ?_, installed⟩
+    refine ⟨suffix, framed.1, hat1, hown1, records, postReads, postRows,
       framed.2.2.2.1, framed.2.2.2.2.1, otherRecords, temporalTw, fun hold htw => ?_⟩
     refine TcpLayerTopRowsInvPlusReturns.recordsInv_out_tw hold hslot hout otherRecords ?_ htw
     intro r hr
@@ -5079,23 +5120,29 @@ private theorem deferred_ready_receipt
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+    TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+    (RtoR2Hit row now → DeferredR2Installed mem s' at_ row now closed) := by
   by_cases hr2 : RtoR2Hit row now
-  · by_cases hsr : row.state = .SynReceived
-    · by_cases htw : row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
-      · exact deferred_return_tw_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hsr
-          htw.1 htw.2 huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2 hinputs htick
-      · by_cases hpass : row.opened = conn.Opened.Passive
-        · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
-            hsr hpass htw huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2 hinputs htick
-        · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-            huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2
-            (fun ⟨_, h0⟩ => h0.elim htw hpass) hinputs htick
-    · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-        huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2
-        (fun ⟨h0, _⟩ => hsr h0) hinputs htick
-  · exact deferred_backoff_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
+  · have keeps : TickRowOut mem laws config key s l h at_ row now closed s' ∧
+        TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+        DeferredR2Installed mem s' at_ row now closed := by
+      by_cases hsr : row.state = .SynReceived
+      · by_cases htw : row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
+        · exact deferred_return_tw_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hsr
+            htw.1 htw.2 huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2 hinputs htick
+        · by_cases hpass : row.opened = conn.Opened.Passive
+          · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
+              hsr hpass htw huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2 hinputs htick
+          · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
+              huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2
+              (fun ⟨_, h0⟩ => h0.elim htw hpass) hinputs htick
+      · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
+          huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2
+          (fun ⟨h0, _⟩ => hsr h0) hinputs htick
+    exact ⟨keeps.1, keeps.2.1, fun _ => keeps.2.2⟩
+  · have keeps := deferred_backoff_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
       huna hdef hwake hret hrun hready hrto hack hpers hw hafter hr2 hinputs htick
+    exact ⟨keeps.1, keeps.2, fun reached => (hr2 reached).elim⟩
 
 end UnifiedBranches
 
@@ -5110,7 +5157,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 Closes the `unheld` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
 and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes (return to `TIME-WAIT`,
 return to `LISTEN`, R2 abort close, and `backoff_waiting_first`). -/
-theorem tick_deferred_unheld_receipt
+theorem tick_deferred_unheld_receipt_with_r2
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -5121,7 +5168,9 @@ theorem tick_deferred_unheld_receipt
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h i r s.clock := by
+    TickRowRecordsKeep laws config key s s' cs l h i r s.clock ∧
+    (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) ∧
+    r.retrans.first_handoff = .Deferred := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.2.1)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
@@ -5144,13 +5193,31 @@ theorem tick_deferred_unheld_receipt
     rw [h0] at hlt; exact Nat.lt_irrefl _ hlt
   have hdef : r.retrans.first_handoff = .Deferred :=
     horig.unheld_deferred hft huna hretNeFar guard.2.2.2.2.2
-  exact deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
-    huna hdef guard.2.1 guard.2.2.2.1.1 run hready hrto hack hpers hw hafter inputs tick
+  obtain ⟨out, keep, installed⟩ :=
+    deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
+      huna hdef guard.2.1 guard.2.2.2.1.1 run hready hrto hack hpers hw hafter inputs tick
+  exact ⟨out, keep, installed, hdef⟩
+
+theorem tick_deferred_unheld_receipt
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
+    (inputs : DeferredHostInputs mem s cs)
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    TickRowOut mem laws config key s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key s s' cs l h i r s.clock := by
+  obtain ⟨out, keep, _⟩ :=
+    tick_deferred_unheld_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
+  exact ⟨out, keep⟩
 
 /-- **Waiting deferred ECN-hold-release expiry receipt (`TickHeldDeferred ∧ DeferredDeadlineDue`).**
 Closes the `heldExpiry` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
 and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes. -/
-theorem tick_deferred_heldExpiry_receipt
+theorem tick_deferred_heldExpiry_receipt_with_r2
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key s l h)
@@ -5161,7 +5228,8 @@ theorem tick_deferred_heldExpiry_receipt
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h i r s.clock := by
+    TickRowRecordsKeep laws config key s s' cs l h i r s.clock ∧
+    (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.2.1)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
@@ -5177,6 +5245,22 @@ theorem tick_deferred_heldExpiry_receipt
     tick_deferred_heldExpiry_shape inv rfl guard run
   exact deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
     huna guard.1.2 guard.1.1.2.1 guard.1.1.2.2.2.1.1 run hready hrto hack hpers hw hafter inputs tick
+
+theorem tick_deferred_heldExpiry_receipt
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
+    (inputs : DeferredHostInputs mem s cs)
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    TickRowOut mem laws config key s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key s s' cs l h i r s.clock := by
+  obtain ⟨out, keep, _⟩ :=
+    tick_deferred_heldExpiry_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
+  exact ⟨out, keep⟩
 
 /-- Assembles `TickDeferredReceipt` from per-host deferred-origin inputs (`RowRecovery` +
 `DeferredOriginFacts`) and the `heldFuture` pacing-release branch. -/
