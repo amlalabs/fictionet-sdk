@@ -89,6 +89,7 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
     (hrcvd : rcvdData a p = dl + c.recv_buffer.len.val)
     (hold : RxUrgentAt c a p dl)
+    (hlo : c.recv.irs.val + 1 ≤ c.recv.urgent.val)
     (hsig : c.recv_cold.urgent_signaled = false → ∀ v, rcvUpOffset a p = some v → v ≤ dl)
     (hrem : urgentNotify c sg = true → c6.reports.urgent_remaining.val =
       max c.recv.urgent.val (lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
@@ -144,7 +145,7 @@ theorem urgent_report_log {B E : Type} {c c6 : conn.Conn B E} {sg : arrive.Seg}
       (∀ v0, rcvUpOffset a p = some v0 → c.recv.urgent.val = c.recv.irs.val + 1 + v0) := by
     refine ⟨fun h => ?_, fun v0 h => (hold2 v0 h).1⟩
     obtain ⟨h1, h2⟩ := hold1 h
-    exact ⟨by omega, h1⟩
+    exact ⟨Nat.le_antisymm h2 hlo, h1⟩
   cases hg : x.seg.header.flags.urg with
   | false =>
     rw [hg] at hrx hnot
@@ -262,7 +263,7 @@ theorem text_urgent_open {B E : Type}
       unfold urgentNotify at ht
       simp only [Bool.and_eq_true] at ht
       exact ht.1.1
-    rw [(hN1 ht).2, if_pos hon]
+    rw [(hN1 ht).2, ite_eq_left hon]
   -- (stated before the generalizations below, which would rewrite it)
   refine (fun (H : _ ∧ _) => ⟨H.1, hrem, H.2⟩) ?_
   -- The run's URG test is the decoded flag.
@@ -306,7 +307,7 @@ theorem text_urgent_open {B E : Type}
       (∀ v0, rcvUpOffset a p = some v0 → c.recv.urgent.val = c.recv.irs.val + 1 + v0) := by
     refine ⟨fun h => ?_, fun v0 h => (hold2 v0 h).1⟩
     obtain ⟨h1, h2⟩ := hold1 h
-    exact ⟨by omega, h1⟩
+    exact ⟨Nat.le_antisymm h2 hlo, h1⟩
   cases hg : x.seg.header.flags.urg with
   | false =>
     rw [hg] at hrx hnot hU6 hN1

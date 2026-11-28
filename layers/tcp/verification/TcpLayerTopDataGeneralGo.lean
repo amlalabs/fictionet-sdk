@@ -796,7 +796,7 @@ theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     rw [hrfin] at hp
     cases h : peerFinSeq inc.agreed inc.proto <;> simp_all
   exact TcpLayerTopDataGeneralGoTextUrg.urgent_report_log hseg hseg.urgent hph hest_after hfin
-    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.2 hrem
+    hnxt hnext hbuf.1 (hm.rx_urgent_sync hft hnss hrfin) hfloor.1 hfloor.2 hrem
 
 #print axioms go_urgent_report_log
 
