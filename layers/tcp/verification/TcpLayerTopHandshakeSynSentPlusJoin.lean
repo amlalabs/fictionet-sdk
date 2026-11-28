@@ -76,8 +76,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
       row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
-    (stampsOff : SynSentStampsOff mem laws config key) :
+    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
     SynSentRemainder mem laws config key s l h now :=
   TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent
     { tickInputs := tickInputs
@@ -97,7 +96,6 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
           TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records react text proto dg src dst
           net bytes decoded sy slot current empty Ha clock addresses network datagram decode
           unicast syns admitted find selected state currentNow sent quiet process }
-    stampsOff
     (fun _ _ _ _ _ _ _ _ _ _ addresses network datagram decode unicast syns admitted find selected
         state sent quiet process =>
       TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom
@@ -145,8 +143,7 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
       row.congestion.recovery ≠ .Fast)
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
-    (stampsOff : SynSentStampsOff mem laws config key) :
+    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -173,10 +170,14 @@ theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
     fun {after _} hPlus hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hPlus.toRel hpos (prepareTotal (effNow s now) hPlus)
-  exact connected_synSent_of_remainder H.toRel prepare
-    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text
-      stampsOff)
-    stampsOff
+  exact connected_synSent_of_remainder_stamps H.toRel prepare
+    (synSentRemainder_plus H prepare prepareAfter unsent tickInputs noFast pathRoom react text)
+    (fun slot row hslot hss _ => by
+      obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
+      have four : HasFourTuple row.state := by rw [hss]; trivial
+      obtain ⟨inc, hlast, _, _⟩ :=
+        TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot four
+      exact ((hRowsPlus.reads hslot hlast).syn_sent hss).stamps_off)
 
 end TcpLayerTopHandshakeSynSentPlusJoin
 

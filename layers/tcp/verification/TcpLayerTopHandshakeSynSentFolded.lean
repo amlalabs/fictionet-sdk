@@ -130,9 +130,8 @@ def SynSentStampsOff {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.agreed.stamps = .Off
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
-receive base as well as the direct CE route. Its selected row has already
-sent its SYN and has no due work at the arrival clock. -/
-theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
+receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
+theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -148,7 +147,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
-    (stampsOff : SynSentStampsOff mem laws config key) :
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -437,7 +436,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-        (stampsOff baseRel reads rows slot state sent)
+        stampsOff
     have endMatch : ends = row.ends :=
       TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
         sourceEq.symm destEq.symm))
@@ -537,6 +536,32 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
     obtain ⟨related, atTime, onTime⟩ := step
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
+
+/-- The native nonprocessing SYN-SENT branches work on the actual folded
+receive base as well as the direct CE route. Its selected row has already
+sent its SYN and has no due work at the arrival clock. -/
+theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
+    (stampsOff : SynSentStampsOff mem laws config key) :
+    ArriveObl mem laws config key s l h now b :=
+  let ⟨_, hR, hRows, _, _⟩ := rel.witness
+  let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := target
+  arrive_synSent_quiet_of_stampsOff rel target state sent quiet controls
+    (stampsOff rel hR hRows hslot state sent)
 
 /-- True when the quiet SYN-SENT row has a checked native arrival branch. -/
 def QuietSynSentNonProcess {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -858,16 +883,18 @@ def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
-complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
-`TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
-theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
+complement, with the same source equations, to the other SYN-SENT leaves, using a host-local
+`stampsOff` proof on the current state `s`. -/
+theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now)
-    (stampsOff : SynSentStampsOff mem laws config key) :
+    (stampsOff : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
+      row.agreed.stamps = .Off) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -906,7 +933,8 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
         syns, ignore, find, selected, rfl⟩
     obtain ⟨action, outcome⟩ := quiet.2.2
-    refine arrive_synSent_quiet (outcome := action) rel target state quiet.1 quiet.2.1 ?_ stampsOff
+    refine arrive_synSent_quiet_of_stampsOff (outcome := action) rel target state quiet.1 quiet.2.1 ?_
+      (stampsOff slot row selected state quiet.1)
     intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
     have sameDatagram : dg' = dg := by cases transport; rfl
     subst dg'
@@ -927,8 +955,41 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       find selected state full
   · exact continueWith (Or.inr (Or.inr process))
 
+/-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
+complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
+`TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
+theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (remainder : SynSentRemainder mem laws config key s l h now)
+    (stampsOff : SynSentStampsOff mem laws config key) :
+    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+      (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      (dg.directed_broadcast ||
+        (match dg.link with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem s slot row → row.state = .SynSent →
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
+  connected_synSent_of_remainder_stamps rel prepare remainder
+    (fun _ _ hslot hst hsent =>
+      let ⟨_, hR, hRows, _, _⟩ := rel.witness
+      stampsOff rel hR hRows hslot hst hsent)
+
+#print axioms arrive_synSent_quiet_of_stampsOff
 #print axioms arrive_synSent_quiet
 #print axioms arrive_synSent_full_reset
+#print axioms connected_synSent_of_remainder_stamps
 #print axioms connected_synSent_of_remainder
 
 end TcpLayerTopHandshakeSynSentFolded

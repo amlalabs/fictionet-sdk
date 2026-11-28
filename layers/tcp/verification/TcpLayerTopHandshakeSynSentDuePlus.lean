@@ -1193,8 +1193,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    (inputs : SynSentDuePlusInputs mem laws config key s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1362,8 +1361,13 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
       obtain ⟨action, outcomeQuiet⟩ := quiet.2.2
       have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
-        refine arrive_synSent_quiet_taken (outcome := action) hRel_after htarg_after hss1 hsent1
-          (by rw [hclkAfter]; exact hnotWake) ?_ stampsOff
+        have hstampsOff : current.agreed.stamps = .Off := by
+          obtain ⟨cs_a, _, hRowsPlus_a, _, _⟩ := hPlus_after.witness
+          obtain ⟨inc_a, hlast_a, _, _⟩ :=
+            TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus_a.rows hslot_after hfour_ss1
+          exact ((hRowsPlus_a.reads hslot_after hlast_a).syn_sent hss1).stamps_off
+        refine arrive_synSent_quiet_taken_of_stampsOff (outcome := action) hRel_after htarg_after hss1 hsent1
+          (by rw [hclkAfter]; exact hnotWake) ?_ hstampsOff
         intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode'
         have sameDatagram : dg' = dg := by cases transport; rfl
         subst dg'
@@ -1447,8 +1451,7 @@ theorem synSent_due_arrive_plus {M Bf Rn Rw Ow : Type}
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
-    (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    (inputs : SynSentDuePlusInputs mem laws config key s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1471,7 +1474,7 @@ theorem synSent_due_arrive_plus {M Bf Rn Rw Ow : Type}
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hss hwake
   by_cases hsent : row.send.iss.val < row.send.max.val
-  · exact arrive_synSent_due_sent_plus H prepare inputs stampsOff proto dg src dst net bytes decoded sy
+  · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
       slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hwake⟩
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
@@ -1506,7 +1509,6 @@ theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key)
     (synProcess : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1535,14 +1537,14 @@ theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
   · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
       hsy hign hfind hslot hss hunsent
   · by_cases hsent : row.send.iss.val < row.send.max.val
-    · exact arrive_synSent_due_sent_plus H prepare inputs stampsOff proto dg src dst net bytes decoded sy
+    · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
         slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩
     · exact unsent proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
         hsy hign hfind hslot hss (Nat.le_of_not_gt hsent)
   · by_cases hsent : row.send.iss.val < row.send.max.val
     · by_cases hdue : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
           row.timers.wake < seq.FAR
-      · exact arrive_synSent_due_sent_plus H prepare inputs stampsOff proto dg src dst net bytes decoded sy
+      · exact arrive_synSent_due_sent_plus H prepare inputs proto dg src dst net bytes decoded sy
           slot row haddr hnet hbytes hdec hunicast hsy hign hfind hslot hss ⟨hsent, hdue⟩
       · exact synProcess proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec
           hunicast hsy hign hfind hslot hss hsent hdue hproc

@@ -2285,8 +2285,8 @@ theorem takenArrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
       simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         onTime (clockOnTime recover)
 
-/-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
-theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
+/-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet_of_stampsOff`. -/
+theorem arrive_synSent_quiet_taken_of_stampsOff {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2302,7 +2302,7 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key s l h now b := by
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -2590,7 +2590,7 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-        (stampsOff baseRel reads rows slot state sent)
+        stampsOff
     have endMatch : ends = row.ends :=
       TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
         sourceEq.symm destEq.symm))
@@ -2690,6 +2690,30 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
     obtain ⟨related, atTime, onTime⟩ := step
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
+
+/-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
+theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
+    TakenArriveObl mem laws config key s l h now b :=
+  let ⟨_, hR, hRows, _, _⟩ := rel.witness
+  let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := target
+  arrive_synSent_quiet_taken_of_stampsOff rel target state sent quiet controls
+    (stampsOff rel hR hRows hslot state sent)
 
 private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -3102,6 +3126,7 @@ theorem arrive_synSent_due {M Bf Rn Rw Ow : Type}
 #print axioms synSent_arrival_due_tick
 #print axioms finish_synSent_due_closed_case
 #print axioms takenArrive_selected_of_general_step_unicast
+#print axioms arrive_synSent_quiet_taken_of_stampsOff
 #print axioms arrive_synSent_quiet_taken
 #print axioms arrive_synSent_due_sent
 #print axioms arrive_synSent_due
