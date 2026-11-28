@@ -317,6 +317,12 @@ private theorem rowRecords_open_calm_tick
           exact k (stEq ▸ four) off act)
         (fun e => rtoEst_of_same e (fun four => stEq ▸ four) rttEq rfl)
         (fun l => lastSendLe_of_same l (fun four => stEq ▸ four) lastEq rfl)
+        (fun k => by
+          intro four off act
+          rw [congrArg (·.stamps) agEq] at off
+          rw [karnEq] at act
+          rw [karnEq, hunaEq, hmaxEq]
+          exact k (stEq ▸ four) off act)
     · exact
         { ka_off_probes := kaOffProbes_of_same old.2.1.ka_off_probes stEq kaEq prEq
           tw_probes_zero := twProbesZero_of_same old.2.1.tw_probes_zero stEq prEq
@@ -339,6 +345,8 @@ private theorem rowRecords_open_calm_tick
           awaited_syns := awaitedSyns_of_not_synRecv hnotSr
           awaited_fresh := awaitedFresh_of_not_synRecv hnotSr
           synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr
+          awaited_open := awaitedOpen_of_not_synRecv hnotSr
+          awaited_quiet := awaitedQuiet_of_not_synRecv hnotSr
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -564,7 +572,8 @@ private theorem rowRecords_open_rto_backoff
         syn_resent_timeout := fun hss => absurd hss hnotSs1
         karn_before := karnBefore_of_inactive hkarn_false
         rto_est_sync := fun _ => containsAfter (old.1.rto_est_sync hft)
-        last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast_send hlastText }
+        last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast_send hlastText
+        karn_after := karnAfter_of_inactive hkarn_false }
   have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
   have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
   have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag
@@ -602,6 +611,8 @@ private theorem rowRecords_open_rto_backoff
       awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
       awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
       synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
+      awaited_open := awaitedOpen_of_not_synRecv hnotSr1
+      awaited_quiet := awaitedQuiet_of_not_synRecv hnotSr1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck }
   have hPath1 : RowPathCong row1 afterInc :=
@@ -734,7 +745,10 @@ private theorem rowRecords_open_ecn_release
         last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast1 (by
           unfold lastTextSendAt
           simp only [show proj (entries inc'.log) = inc.proto from hproto]
-          rfl) }
+          rfl)
+        karn_after := karnAfter_snoc old.1.karn_after (fun _ => hft)
+          (congrArg (·.stamps) hag1) hkarn1 huna1 hmax1 hagreed hentries
+          (fun _ _ h => by cases h) }
     have hece1 : row1.ecn.ece_owed = row.ecn.ece_owed := by
       rw [hrow1, hr2eq]; exact congrArg (·.ece_owed) ecnEq
     have hreads1 : RowReads row1 inc' :=
@@ -763,6 +777,8 @@ private theorem rowRecords_open_ecn_release
         awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
         awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
         synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
+        awaited_open := awaitedOpen_of_not_synRecv hnotSr1
+        awaited_quiet := awaitedQuiet_of_not_synRecv hnotSr1
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1325,7 +1341,9 @@ private theorem rowRecords_open_deferred_backoff
       last_send_sync := lastSendLe_of_same old.1.last_send_sync (fun _ => hft) hlast_send1 (by
         unfold lastTextSendAt
         simp only [show proj (entries inc'.log) = inc.proto from hproto]
-        rfl) }
+        rfl)
+      karn_after := fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hle1 hlt1 _ => by
+        rw [hwf.send, huna] at hle1; rw [hwf.send] at hlt1; omega }
   have hfinAck : FinAckOwed row1 := by
     intro _ _ fin1 neFar1
     rcases hwf.timers_ack_cases with hfar | hsame
@@ -1357,6 +1375,8 @@ private theorem rowRecords_open_deferred_backoff
       awaited_syns := awaitedSyns_of_not_synRecv hnotSr1
       awaited_fresh := awaitedFresh_of_not_synRecv hnotSr1
       synrecv_max := synRecvMaxLe_of_not_synRecv hnotSr1
+      awaited_open := awaitedOpen_of_not_synRecv hnotSr1
+      awaited_quiet := awaitedQuiet_of_not_synRecv hnotSr1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck }
   have hPath1 : RowPathCong row1 inc' :=
