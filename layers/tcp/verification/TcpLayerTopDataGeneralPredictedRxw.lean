@@ -570,13 +570,15 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
           refine bind_ok_step hi5 ?_
           split at h
           · rename_i hc
+            simp only [hth, Bool.not_true, Bool.and_false, Bool.false_or] at hc ⊢
             simp only [hc, ↓reduceIte]
             obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
             refine bind_ok_step (set_retransmit_rxw iR iM eR eM _ _ _ a b hx2) ?_
             obtain rfl := ok_inj h
             rfl
           · rename_i hc
-            simp only [hc, Bool.false_eq_true, ↓reduceIte]
+            simp only [hth, Bool.not_true, Bool.and_false, Bool.false_or] at hc ⊢
+            simp only [hc, ↓reduceIte]
             obtain rfl := ok_inj h
             rfl
         · rename_i hth
@@ -602,10 +604,9 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
             simp only [hth, ↓reduceIte]
             split at hx2
             · rename_i hfar
-              simp only [hfar, ↓reduceIte]
-              exact set_retransmit_rxw iR iM eR eM _ _ _ a b hx2
+              simp [hth] at hfar
             · rename_i hfar
-              simp only [hfar, ↓reduceIte]
+              simp only [hth, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
               split at hx2
               · rename_i hgt
                 simp only [hgt, ↓reduceIte]
