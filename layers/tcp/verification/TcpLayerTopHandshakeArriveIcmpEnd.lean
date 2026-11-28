@@ -4508,6 +4508,170 @@ private theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rw [rowShape] at pending
     exact pathDue.pending_reset_tracked at_ row selectedPath pending
 
+private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {clockLog batch : List (CallsEv Msg)} {t : Nat}
+    {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {incPath next : Inc Msg}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+      clockLog batch t at_ row row1 init incPath next)
+    (pathRows : RowsInv mem laws config key sClock csPath clockLog)
+    (rowShape : row1 = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := sendMss },
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+    (hft : HasFourTuple row.state) (selectedLive : row.state ≠ .Closed)
+    (nextSyns : ourSyns next.proto = ourSyns incPath.proto ∧
+      peerSyns next.proto = peerSyns incPath.proto ∧ crossingSyns next.proto = crossingSyns incPath.proto)
+    (congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic)
+    (postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (clockLog ++ batch) (slotRecordId at_ row) row1 next) :
+    TcpLayerTopFrameHostRows.ChangedRows mem laws config key final csNext
+      (clockLog ++ batch) at_ row1 next := by
+  have selectedPath := step.slot
+  have matchedPath := step.match0
+  have newLive : row1.state ≠ .Closed := by rw [rowShape]; exact selectedLive
+  refine
+    { cold_mask_sound := ?_
+      live_no_reset := ?_
+      live_no_close_report := ?_
+      est_fin_none := ?_
+      rx_shift_eq := ?_
+      retrans_limits_wf := ?_
+      syn_una_iss_sync := ?_
+      ts_offset_sync := ?_
+      receive_shift_sync := ?_
+      pre_sync_clean := ?_
+      send_max_le_buf := ?_
+      reopen_no_syn_data := ?_
+      listen_start_clean := fun starts =>
+        (TcpLayerTopFrameHostRows.nextStart_ne_listen _ postMatch.not_ended starts).elim
+      all_syns_ws := ?_
+      slot_wf := ?_
+      closed_inc_ended := ?_
+      reopen_saved_sync := ?_ }
+  · rw [rowShape]; exact pathRows.cold_mask_sound at_ row selectedPath
+  · rw [rowShape]; exact pathRows.live_no_reset at_ row selectedPath
+  · rw [rowShape]; exact pathRows.live_no_close_report at_ row selectedPath
+  · rw [rowShape]; exact pathRows.est_fin_none at_ row selectedPath
+  · rw [rowShape]; exact pathRows.rx_shift_eq at_ row selectedPath
+  · rw [rowShape]; exact pathRows.retrans_limits_wf at_ row selectedPath
+  · rw [rowShape]; exact pathRows.syn_una_iss_sync at_ row selectedPath
+  · rw [rowShape]; exact pathRows.ts_offset_sync at_ row selectedPath
+  · rw [rowShape]; exact pathRows.receive_shift_sync at_ row selectedPath
+  · rw [rowShape]; exact pathRows.pre_sync_clean at_ row selectedPath
+  · rw [rowShape]; exact pathRows.send_max_le_buf at_ row selectedPath
+  · intro segment metadata carriedRead
+    exact pathRows.reopen_no_syn_data _ matchedPath.in_names incPath
+      (TcpLayerTopFrameHost.inc_mem step) segment metadata
+      (by rw [← step.start_eq, ← step.carried_eq]; exact carriedRead)
+  · rw [nextSyns.1, nextSyns.2.1, nextSyns.2.2]
+    exact pathRows.all_syns_ws _ matchedPath.in_names incPath
+      (TcpLayerTopFrameHost.inc_mem step)
+  · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+      _, _, nativeFour⟩ := pathRows.slot_wf at_ row selectedPath
+    have nextLast := TcpLayerTopFrameHost.getLast_at step
+    have idRead := TcpLayerTopFrameHost.recordId_eq step
+    have shapeCong := congestionWellFormed
+    rw [rowShape] at shapeCong ⊢
+    refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+      fun closed => (selectedLive closed).elim, ?_, ?_⟩
+    · intro listen
+      have impossible := hft
+      rw [listen] at impossible
+      exact impossible.elim
+    · intro four
+      obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+        f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, _,
+        f27, f28, f29, _, _, _, gen⟩ := nativeFour four
+      rw [rowShape] at nextLast idRead postMatch
+      exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14,
+        f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, shapeCong,
+        f27, f28, f29, next, nextLast, by rw [idRead]; exact postMatch, gen⟩
+  · intro unowned
+    exact (unowned ⟨at_, row1, TcpLayerTopFrameHost.slot_at step, newLive,
+      rfl, TcpLayerTopFrameHost.recordId_eq step ▸ postMatch⟩).elim
+  · intro _ reopened
+    have wasReopened : row.reopen.from_tw = true := by
+      rw [rowShape] at reopened
+      exact reopened
+    obtain ⟨state, start, saved, pre, previous, savedRead, history, body⟩ :=
+      pathRows.reopen_saved_sync at_ row incPath
+        (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
+    have earlierRecords : init = pre ++ [previous] := by
+      have same : init ++ [incPath] = (pre ++ [previous]) ++ [incPath] := by
+        rw [← step.cs_nm, history]
+        simp
+      exact List.append_cancel_right same
+    have recordId := TcpLayerTopFrameHost.recordId_eq step
+    refine ⟨by rw [rowShape]; exact state,
+      by rw [step.start_eq]; exact start,
+      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_⟩
+    · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
+      rfl
+    · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=
+        postMatch.settings_sync
+      obtain ⟨nag0, cubic0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ :=
+        matchedPath.settings_sync
+      rw [rowShape] at nag cubic r2 user alive interval reports tos ttl
+      rw [rowShape]
+      unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
+      dsimp only at body ⊢
+      rw [step.pair_eq, nag.trans nag0.symm, cubic.trans cubic0.symm,
+        r2.trans r20.symm, user.trans user0.symm, alive.trans alive0.symm,
+        Iff.intro (fun _ => interval0) (fun _ => interval),
+        reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
+      exact body
+
+private theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {sClock final : Tcp M Bf Rn Rw Ow} {csPath csNext : Nat → List (Inc Msg)}
+    {clockLog batch : List (CallsEv Msg)} {t : Nat}
+    {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {incPath next : Inc Msg}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+      clockLog batch t at_ row row1 init incPath next)
+    (pathNotBefore : NotBeforeInv mem laws sClock csPath clockLog)
+    (oldActive : ActiveRowInc mem laws sClock csPath clockLog at_ row incPath)
+    (livePath : row.state ≠ .TimeWait)
+    (rowShape : row1 = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := sendMss },
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } }) :
+    TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
+      (clockLog ++ batch) at_ row1 next := by
+  have selectedPath := step.slot
+  refine
+    { rto_floor := fun _ => ?_
+      persist_floor := fun _ => ?_
+      persist_at_una := fun _ => ?_
+      time_wait_exact := fun _ => ?_
+      time_wait_only := ?_
+      user_timeout_valid := ?_
+      idle_positive_and_eligible := ?_
+      idle_deadlines_exact := ?_
+      rtt_min_floor := ?_
+      timers_wake_eq := ?_ }
+  · rw [rowShape]; exact pathNotBefore.rto_floor at_ row incPath oldActive
+  · rw [rowShape]; exact pathNotBefore.persist_floor at_ row incPath oldActive
+  · rw [rowShape]
+    exact (pathNotBefore.persist_at_una at_ row incPath oldActive).clock_mono step.clk_le
+  · intro waited
+    rw [rowShape] at waited
+    exact (livePath waited).elim
+  · rw [rowShape]; exact pathNotBefore.time_wait_only at_ row selectedPath
+  · rw [rowShape]; exact pathNotBefore.user_timeout_valid at_ row selectedPath
+  · rw [rowShape]; exact pathNotBefore.idle_positive_and_eligible at_ row selectedPath
+  · rw [rowShape]; exact pathNotBefore.idle_deadlines_exact at_ row selectedPath
+  · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
+  · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
+
 set_option maxHeartbeats 600000 in
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -6043,9 +6207,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             intro closed
                             rw [closed] at hft
                             exact hft
-                          have newLive : row1.state ≠ .Closed := by
-                            rw [rowShape]
-                            exact selectedLive
                           have nextSyns :
                               ourSyns next.proto = ourSyns incPath.proto ∧
                               peerSyns next.proto = peerSyns incPath.proto ∧
@@ -6601,99 +6762,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rw [required] at member
                             exact proveField field (by simpa only [Bool.not_true, Bool.false_or, decide_eq_true_eq]
                               using member)
-                          have rowChecks : TcpLayerTopFrameHostRows.ChangedRows mem laws config key
-                              final csNext ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
-                              at_ row1 next := by
-                            refine
-                              { cold_mask_sound := ?_
-                                live_no_reset := ?_
-                                live_no_close_report := ?_
-                                est_fin_none := ?_
-                                rx_shift_eq := ?_
-                                retrans_limits_wf := ?_
-                                syn_una_iss_sync := ?_
-                                ts_offset_sync := ?_
-                                receive_shift_sync := ?_
-                                pre_sync_clean := ?_
-                                send_max_le_buf := ?_
-                                reopen_no_syn_data := ?_
-                                listen_start_clean := fun starts =>
-                                  (TcpLayerTopFrameHostRows.nextStart_ne_listen _ postMatch.not_ended starts).elim
-                                all_syns_ws := ?_
-                                slot_wf := ?_
-                                closed_inc_ended := ?_
-                                reopen_saved_sync := ?_ }
-                            · rw [rowShape]; exact pathRows.1.cold_mask_sound at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.live_no_reset at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.live_no_close_report at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.est_fin_none at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.rx_shift_eq at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.retrans_limits_wf at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.syn_una_iss_sync at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.ts_offset_sync at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.receive_shift_sync at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.pre_sync_clean at_ row selectedPath
-                            · rw [rowShape]; exact pathRows.1.send_max_le_buf at_ row selectedPath
-                            · intro segment metadata carriedRead
-                              exact pathRows.1.reopen_no_syn_data _ matchedPath.in_names incPath
-                                (TcpLayerTopFrameHost.inc_mem step) segment metadata carriedRead
-                            · rw [nextSyns.1, nextSyns.2.1, nextSyns.2.2]
-                              exact pathRows.1.all_syns_ws _ matchedPath.in_names incPath
-                                (TcpLayerTopFrameHost.inc_mem step)
-                            · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
-                                _, _, nativeFour⟩ := pathRows.1.slot_wf at_ row selectedPath
-                              have nextLast := TcpLayerTopFrameHost.getLast_at step
-                              have idRead := TcpLayerTopFrameHost.recordId_eq step
-                              have shapeCong := congestionWellFormed
-                              rw [rowShape] at shapeCong ⊢
-                              refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
-                                fun closed => (selectedLive closed).elim, ?_, ?_⟩
-                              · intro listen
-                                have impossible := hft
-                                rw [listen] at impossible
-                                exact impossible.elim
-                              · intro four
-                                obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
-                                  f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, _,
-                                  f27, f28, f29, _, _, _, gen⟩ := nativeFour four
-                                rw [rowShape] at nextLast idRead postMatch
-                                exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14,
-                                  f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, shapeCong,
-                                  f27, f28, f29, next, nextLast, by rw [idRead]; exact postMatch, gen⟩
-                            · intro unowned
-                              exact (unowned ⟨at_, row1, TcpLayerTopFrameHost.slot_at step, newLive,
-                                rfl, TcpLayerTopFrameHost.recordId_eq step ▸ postMatch⟩).elim
-                            · intro _ reopened
-                              have wasReopened : row.reopen.from_tw = true := by
-                                rw [rowShape] at reopened
-                                exact reopened
-                              obtain ⟨state, start, saved, pre, previous, savedRead, history, body⟩ :=
-                                pathRows.1.reopen_saved_sync at_ row incPath
-                                  (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
-                              have earlierRecords : init = pre ++ [previous] := by
-                                have same : init ++ [incPath] = (pre ++ [previous]) ++ [incPath] := by
-                                  rw [← selected, history]
-                                  simp
-                                exact List.append_cancel_right same
-                              have recordId := TcpLayerTopFrameHost.recordId_eq step
-                              refine ⟨by rw [rowShape]; exact state,
-                                by rw [step.start_eq]; exact start,
-                                saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_⟩
-                              · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
-                                rfl
-                              · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=
-                                  postMatch.settings_sync
-                                obtain ⟨nag0, cubic0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ :=
-                                  matchedPath.settings_sync
-                                rw [rowShape] at nag cubic r2 user alive interval reports tos ttl
-                                rw [rowShape]
-                                unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
-                                dsimp only at body ⊢
-                                rw [step.pair_eq, nag.trans nag0.symm, cubic.trans cubic0.symm,
-                                  r2.trans r20.symm, user.trans user0.symm, alive.trans alive0.symm,
-                                  Iff.intro (fun _ => interval0) (fun _ => interval),
-                                  reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
-                                exact body
+                          have rowChecks :=
+                            path_reduction_row_checks step pathRows.1 rowShape hft selectedLive
+                              nextSyns congestionWellFormed postMatch
                           have postRows : RowsInv mem laws config key final csNext
                               (l ++ reductionTailCalls reported current) := by
                             rw [logSplit]
@@ -6724,33 +6795,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   reductionTailTags, congestionTail]),
                               hostChallengeThrottleOk_without_host_limit rfl⟩
                           have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
-                          have beforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws
-                              final csNext ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
-                              at_ row1 next := by
-                            refine
-                              { rto_floor := fun _ => ?_
-                                persist_floor := fun _ => ?_
-                                persist_at_una := fun _ => ?_
-                                time_wait_exact := fun _ => ?_
-                                time_wait_only := ?_
-                                user_timeout_valid := ?_
-                                idle_positive_and_eligible := ?_
-                                idle_deadlines_exact := ?_
-                                rtt_min_floor := ?_
-                                timers_wake_eq := ?_ }
-                            · rw [rowShape]; exact pathNotBefore.rto_floor at_ row incPath oldActive
-                            · rw [rowShape]; exact pathNotBefore.persist_floor at_ row incPath oldActive
-                            · rw [rowShape]
-                              exact (pathNotBefore.persist_at_una at_ row incPath oldActive).clock_mono step.clk_le
-                            · intro waited
-                              rw [rowShape] at waited
-                              exact (livePath waited).elim
-                            · rw [rowShape]; exact pathNotBefore.time_wait_only at_ row selectedPath
-                            · rw [rowShape]; exact pathNotBefore.user_timeout_valid at_ row selectedPath
-                            · rw [rowShape]; exact pathNotBefore.idle_positive_and_eligible at_ row selectedPath
-                            · rw [rowShape]; exact pathNotBefore.idle_deadlines_exact at_ row selectedPath
-                            · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
-                            · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
+                          have beforeChecks :=
+                            path_reduction_not_before_checks step pathNotBefore oldActive livePath rowShape
                           have postBefore : NotBeforeInv mem laws final csNext
                               (l ++ reductionTailCalls reported current) := by
                             rw [logSplit]
