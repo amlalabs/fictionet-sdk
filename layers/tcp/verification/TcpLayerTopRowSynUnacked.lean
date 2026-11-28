@@ -246,18 +246,19 @@ theorem head_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
   cases hrst : x.seg.header.flags.rst with
   | false =>
     simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
-    have hin : Reply.synAck ∈ owedReplies a p := by
-      revert hm
-      cases owedReplies a p with
-      | nil => intro h; cases h
-      | cons r rest =>
-        intro h
-        simp only at h
-        split at h
-        · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter h)
-        · exact List.mem_cons_of_mem _ h
-    obtain ⟨-, hd, htl⟩ := old hin
-    exact absurd hm (pop_no_synAck hd htl)
+    revert hm
+    generalize hqueue : owedReplies a p = queue
+    cases queue with
+    | nil => intro empty; cases empty
+    | cons r rest =>
+      intro member
+      have inTail := List.mem_of_mem_filter member
+      have inQueue : Reply.synAck ∈ owedReplies a p := by
+        rw [hqueue]
+        exact List.mem_cons_of_mem _ inTail
+      obtain ⟨_, _, noDuplicate⟩ := old inQueue
+      rw [hqueue] at noDuplicate
+      exact False.elim (noDuplicate inTail)
   | true =>
     simp only [hrst, ↓reduceIte] at hm ⊢
     cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
