@@ -3830,6 +3830,160 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
   · exact synRecv_unsent_quiet_route_plus H prepare proto dg src dst net bytes decoded sy
       slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩
 
+/-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
+The existing reset queue provides prepare progress if the arrival is refused. -/
+theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (owed : 0 < s.owed_len.val)
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+      (clock : U64), TcpTopInvPlus mem laws config key s' l' h' →
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
+    SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val ∧
+        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+          row.timers.retransmit.val < seq.FAR.val)) := by
+  intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
+    hsy hign hfind hslot hsr ⟨unsent, hwake, hnotRto⟩
+  have rel : TcpTopRel mem laws config key s l h := H.toRel
+  obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
+    dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
+    _, _⟩ := arrive_transport_setup mem proto dg h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (haddr.symm.trans addrRead))
+  obtain rfl := Option.some.inj (ok_inj (hnet.symm.trans netRead))
+  obtain rfl := ok_inj (hbytes.symm.trans dataRead)
+  obtain rfl := ok_inj (hsy.symm.trans synsRead)
+  set wireSeg := TcpLayerTopDataGeneralGoHost.takeSeg hdec
+  have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
+  have hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept wireSeg) := by
+    have h1 := hspec.1; revert h1; cases net <;> exact id
+  have hseg_hdr : wireSeg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
+  obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdec
+  obtain ⟨sg, hsg, _, _, hsg_fl, _, _, _, _⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
+  have hign_sg : syn_ignored sg.flags sy net = ok false := by rw [hsg_fl]; exact hign
+  obtain ⟨eff, s0, hstep_s, heq0, htk_eq⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_phase1 now net bytes sy ce decoded
+      wireSeg rel
+      (fun j rj hfj hsj => by
+        rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
+        obtain rfl := slot_row_eq hsj hslot
+        rw [hsr]; exact conn.State.noConfusion)
+      hrec_raw hseg_hdr
+  have heff_eq : eff = effNow s now := by
+    have hs1 := step_clock_eq mem s now
+    rw [hstep_s] at hs1
+    exact (Prod.mk.inj (ok_inj hs1)).1
+  subst heff_eq
+  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+    TcpLayerTopTimersChosen.effNow_val s now
+  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
+    TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
+  have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
+    intro r final htg
+    exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
+      haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
+  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
+  have rows := rowsPlus.1
+  have records := rowsPlus.2
+  obtain ⟨_, sameRowsS, sameClockS, clockTimeS, steppedRel, steppedReads, steppedRows,
+    steppedNB, steppedDue, atClock, onTimeClock⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows nb due
+  have steppedRec : RecordsInv laws (stepped s now) cs :=
+    recordsInv_of_rows_eq records sameRowsS
+  have hsteppedEq : stepped s now = { s with clock := effNow s now } := by
+    unfold stepped effNow; split <;> rfl
+  have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
+    rw [hsteppedEq]; exact heq0
+  have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
+  have s0RowsPlus : RowsInvPlus mem laws config key s0 cs (l ++ clockEvents) :=
+    rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
+  have s0Rows := s0RowsPlus.1
+  have s0NB := notBeforeInv_of_rowsEquiv heq0_stepped steppedNB
+  have s0Due := dueInv_of_rowsEquiv heq0_stepped steppedDue
+  have hs0_clk_eq : s0.clock = effNow s now :=
+    heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
+  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
+    unfold Tcp.step_clock; simp [hs0_clk_eq]
+  have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
+  have hrowsSame0 : SameRows mem s0.rows s.rows :=
+    ⟨heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS]),
+      fun j => (heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.2.2 j).trans (by rw [sameRowsS])⟩
+  have hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot) :=
+    find_for_congr_ok mem hrowsSame0 net _ _ hfind
+  have hslot_s0 : SlotSome mem s0 slot row := by
+    obtain ⟨n, hn, hlt, hr⟩ := hslot
+    exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
+  have four : HasFourTuple row.state := by rw [hsr]; trivial
+  have maxIss : row.send.max = row.send.iss := by
+    apply UScalar.eq_of_val_eq
+    have wf := (s0Rows.slot_wf slot row hslot_s0).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 four
+    have hi := wf.2.1
+    have hu := wf.2.2.1
+    have hn := wf.2.2.2.1
+    omega
+  have wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR := by
+    rw [heff_val]
+    exact hwake
+  have noRto : ¬ (row.timers.retransmit.val ≤ (effNow s now).val ∧
+      row.timers.retransmit.val < seq.FAR.val) := by rwa [heff_val]
+  have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs s0Rel.clock_inv s0Rel.host_queue
+    s0Rows s0NB s0Due hslot_s0
+  obtain ⟨_, _, closed, after, _, _, tick, _⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 (effNow s now) inv hslot_s0
+      (Or.inl ⟨wake.1, wake.2⟩)
+  obtain ⟨_, tickEvents, cs', afterPlus, _, afterRows, _, _, _, _, calm⟩ :=
+    synRecv_unsent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq
+      hslot_s0 hsr maxIss wake tick
+      (fun _ _ due => (noRto due).elim)
+      (fun deferred _ => by
+        rcases deferred with ⟨_, due⟩ | ⟨_, _, _, due⟩ <;> exact (noRto due).elim)
+  obtain ⟨rfl, rfl, clockAfter, current, selected, state, rowClock, send, ends, quiet, noFar⟩ :=
+    calm noRto
+  have afterInv : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h := by
+    simpa only [List.append_nil] using afterPlus
+  have findAfter := find_for_after_same_ends afterRows.1 hslot_s0 four selected
+    (show HasFourTuple current.state from by rw [state]; trivial) ends hfind_s0
+  have prepareAfter : 0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
+    fun positive => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
+      (effNow s now) afterInv.toRel positive (prepareTotal (effNow s now) afterInv)
+  have quietArrival := synRecv_unsent_quiet_route_plus afterInv prepareAfter
+    proto dg src dst net bytes decoded sy slot current haddr hnet hbytes hdec
+    hunicast hsy hign findAfter selected state
+    ⟨by rw [send]; exact unsent, by rw [clockAfter, Nat.max_self]; exact quiet⟩
+  have hostLog : toHostLog (l ++ clockEvents) = toHostLog l := by
+    rw [toHostLog_append]
+    unfold clockEvents
+    split <;> simp only [toHostLog, List.append_nil]
+  exact arriveObl_of_open_tick_owed_pos owed prepare hs0_clk clockAfter heff_clk
+    haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
+    hfind_s0 tick findAfter selected (by rw [state]; exact conn.State.noConfusion)
+    (by rw [state]; exact conn.State.noConfusion) (fun due => quiet ⟨due.1, due.2⟩)
+    (fun far => by rw [noFar] at far; cases far.2) rowClock afterInv.toRel
+    (by rw [← clockTimeS] at atClock; exact atClock)
+    (by rw [← clockTimeS] at onTimeClock; exact onTimeClock) hpublic
+    (by
+      intro control
+      simpa only [tcpHostForm, TcpProtoSpec.HostCalls.form, hostLog] using control)
+    quietArrival
+
 /-- **Full `SYN-RECEIVED` Phase 1 arrival over `TcpTopInvPlus`:** wires
 `connected_synRecv_of_routes_of_tcpTopInvPlus`, `synRecv_unsent_route_plus`,
 `synRecv_due_arrive_plus`, and `synRecv_crossingOffers_of_match` — eliminating
