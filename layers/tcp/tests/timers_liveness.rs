@@ -1538,6 +1538,113 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     );
 }
 
+/// The held deferred first send whose deadline moved past the hold: a
+/// zero-window ACK after the 1-SMSS ECE hold restarts the stall
+/// (`zwp_acked`, `una_since := now`) without moving the held timer, so
+/// the hold releases at its timer while the restored deadline
+/// `una_since + RTO` is still ahead. The tick clears `timer_hold` and runs
+/// no `retransmit_timeout` (the ECE reaction stays unanswered by any timer
+/// expiry).
+#[cfg(feature = "cubic")]
+#[test]
+fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::{Algorithm, Ecn, FirstHandoff};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.a.rows[0].set_congestion_control(Algorithm::Cubic);
+    w.run(1100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let sent = w.now;
+    let mut lost = false;
+    w.run(sent + 50, &mut |segment, _| {
+        if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
+            lost = true;
+            true
+        } else {
+            false
+        }
+    });
+    assert!(lost);
+    let rto = w.a.rows[0].incarnation.timers.retransmit;
+    assert_ne!(rto, FAR);
+    w.run(rto + 150, &mut never);
+    w.a.rows[0].send(&[2; 10]).unwrap();
+    w.run(w.now + 150, &mut never);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert_eq!(
+        row.incarnation.congestion.cwnd,
+        row.incarnation.congestion.mss
+    );
+    assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
+
+    let handoff = w.now + 1;
+    w.a.rows[0].send(&[3; 10]).unwrap();
+    w.a.prepare(handoff).expect("first data offer");
+    w.a.deferred(handoff);
+    let row = &w.a.rows[0];
+    let position = row.incarnation.send.una;
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    let ack = |row: &Conn<Vec<u8>, Vec<Run>>, flags: u8, window: u16| {
+        let segment = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: position as u32,
+            flags,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = encode(&BA, &segment, &[]).unwrap();
+        header.bytes[..usize::from(header.len)].to_vec()
+    };
+    // ACK + ECE at cwnd = 1 SMSS in a new window: the hold.
+    let echo = ack(&w.a.rows[0], 0x50, 4096);
+    w.a.take(&BA, &echo, Syns::Taken, handoff + 1);
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold);
+    let release = row.incarnation.timers.retransmit;
+    assert!(release != FAR);
+    // A zero-window ACK: zwp_acked restarts the stall at handoff + 2.
+    let shut = ack(&w.a.rows[0], 0x10, 0);
+    w.a.take(&BA, &shut, Syns::Taken, handoff + 2);
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold);
+    assert_eq!(row.incarnation.retrans.una_since, handoff + 2);
+    assert_eq!(row.incarnation.timers.retransmit, release);
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    let rto_now = row.incarnation.rtt.rto() as u64;
+    assert!(handoff + 2 + rto_now > release, "restored deadline still ahead");
+
+    // The hold's timer: TickHeldDeferred and not DeferredDeadlineDue.
+    w.a.tick(release);
+    let row = &w.a.rows[0];
+    assert!(!row.incarnation.ecn.timer_hold, "hold released");
+    assert_eq!(row.incarnation.retrans.retransmissions, 0, "no timeout ran");
+    assert_eq!(row.incarnation.rtt.rto() as u64, rto_now, "no backoff");
+    assert_eq!(row.incarnation.timers.retransmit, handoff + 2 + rto_now);
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    assert_eq!(row.incarnation.send.max, position);
+}
+
 /// Simultaneous open with the first SYNs lost on both sides, then data
 /// and a simultaneous close: both end, no busy poll.
 #[test]
