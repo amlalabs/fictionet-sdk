@@ -1654,9 +1654,8 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
     {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
-    {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
-    {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
     {bts : Bytes} {arv : Arrival}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -1674,10 +1673,9 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
-    (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
-    (run : arrive_row_with iR iM eR eM original key decoded sg bytes wireNet
-      sourcePort destPort ce now = ok (reply, final))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
+      ok (reply, final))
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck))
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
     (ring : RingWf lwB c.recv_buffer)
@@ -1707,11 +1705,7 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
       ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
         value = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) :
-    ∃ sacks sackLen marked afterAck,
-    arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
-    arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
     afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
-    (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
     final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
     final.recv.next.val < c.recv_cold.early_fin.val ∧
     (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
@@ -1758,18 +1752,18 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
       simpa only [synBit, bne_self_eq_false, TcpLayerTopDataGeneralPredictedSpec.from_false] using textStart
     rw [TcpLayerArrive.add_ok _ _ _ start, show (0#u64).val = 0 by rfl, Nat.add_zero]
     exact positionValue
-  obtain ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
-    pending, marker, short, stillBacked, octets, cold, pointer, reports, host, finalAck, finalOwes, finalMask, counted⟩ :=
-    arrive_row_advancing_ack_keeps_pending_fin lwB lwE key env establishedRow ready endpoints run
+  obtain ⟨una, quiet, stillOpen, pending, marker, short, stillBacked, octets, cold, pointer, reports,
+    host, finalAck, finalOwes, finalMask, counted⟩ :=
+    advancing_ack_keeps_fin_after_inorder_text lwB lwE env establishedRow run
       (segment.flags ▸ noRst) stamp checks (segment.flags ▸ noSyn) (segment.flags ▸ hasAck)
-      liftAck advancing sent ring runs kept edge backing fresh liftedStart textStart inOrder newText
+      go liftAck advancing sent ring runs kept edge backing fresh liftedStart textStart inOrder newText
       finBit urgBit fit (Or.inr ⟨runBacks, found, finish, stops⟩)
   obtain ⟨queueOk, sync, buffer, early, urgent, needs, processed⟩ :=
     pending_fin_receive_of_row lwB lwE (bts := bts) env rowMatch history establishedRow establishedHistory
       segment data noSyn noFin noUrg verdict fresh kept room textLifted inOrder newText runs pending short
       octets cold pointer (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  exact ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
+  exact ⟨una, quiet, stillOpen,
     pending, marker, short, stillBacked, reports, host, finalAck, finalOwes, finalMask, counted, octets,
     recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck advancing sent
       rx dispatched ce ceForward ceBack (fun h0 => (rowMatch.ecn_sync connected).2.2.1 h0 env.peer_syn) _ sample (sampleOk _) queueOk,
