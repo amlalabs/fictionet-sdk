@@ -502,10 +502,19 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (htext : sg.text.val = x.seg.data.length)
     (hlt : sg.text.val < 4294967296)
     (len : Usize)
-    (hrep : TcpSegmentRfc.Rep d.options x.seg.options)
+    (hoptions :
+      d.options.mss.map (·.val) = x.seg.mssValues.head? ∧
+      d.options.window_scale.map (·.val) = x.seg.wsValues.head? ∧
+      d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
+        x.seg.tsValues.head? ∧
+      (match d.options.sack_permitted with | .Yes => true | .No => false) = x.seg.hasSackPermitted ∧
+      d.options.sack_len.val ≤ 4 ∧
+      (d.options.sack.val.take d.options.sack_len.val).map (fun b =>
+        { left := UInt32.ofNat b.left.val, right := UInt32.ofNat b.right.val }) =
+        x.seg.sackValues.flatten)
     (hsg : arrive.seg_of d len = ok sg)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val)
-    (hours : TcpLayerUser.connSynTimestampOffer c = true → TcpProtoSpec.ourTsOffered p = true)
+    (hours : conn.Conn.syn_timestamp_offer iR iM eR eM c = ok true → TcpProtoSpec.ourTsOffered p = true)
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : TcpProtoSpec.RxAction,
@@ -527,6 +536,10 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           c'.incarnation.send.next = c.incarnation.send.iss ∧
           TcpProtoSpec.demandedReply a p { x with d := { x.d with action := act } } =
             some .synAck)) := by
+  obtain ⟨mss, ws, ts, sackPermitted, sackLen, sack⟩ := hoptions
+  have hrep : TcpSegmentRfc.Rep d.options x.seg.options := ⟨mss, ws, ts, sackPermitted, sackLen, sack⟩
+  have hoursSpec : TcpLayerUser.connSynTimestampOffer c = true → TcpProtoSpec.ourTsOffered p = true :=
+    fun offered => hours (by rw [TcpLayerUser.syn_timestamp_offer_readback, offered])
   have hecho_eq : ∀ act, TcpProtoSpec.rstEchoAccepted cfg a p
       { x with d := { x.d with action := act } } = TcpProtoSpec.rstEchoAccepted cfg a p x := by
     intro act
@@ -636,7 +649,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
                 (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true := by
               rw [hz] at hroom_eq
               exact TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
-                len sg _ _ hrep hsg hroom_eq hpath rfl hours
+                len sg _ _ hrep hsg hroom_eq hpath rfl hoursSpec
             have hact : TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := .replyRst } } := by
               unfold TcpProtoSpec.ActionOk
               rw [hecho_eq, hecho]
@@ -779,7 +792,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
               (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true := by
             rw [hz] at hroom_eq
             exact TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
-              len sg _ _ hrep hsg hroom_eq hpath rfl hours
+              len sg _ _ hrep hsg hroom_eq hpath rfl hoursSpec
           refine ⟨.replyRst, ?_, by simp, fun _ => ⟨hr, Or.inl rfl⟩, by simp, by simp⟩
           unfold TcpProtoSpec.ActionOk
           rw [hecho_eq, hecho]

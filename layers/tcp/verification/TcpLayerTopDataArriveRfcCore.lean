@@ -509,14 +509,14 @@ theorem owedReplies_snoc_dropSilent (a : Agreed) (p : List Event) (x : Rx)
     owedReplies a (p ++ [.received x]) = owedReplies a p := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem owedReplies_snoc_replyAck (a : Agreed) (p : List Event) (x : Rx)
     (h : x.d.action = .replyAck) :
     owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h]
+  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
 
 theorem no_owed_rst_snoc_nonProcessReply (a : Agreed) (p : List Event) (x : Rx)
     (h : IsNonProcessReply x.d.action)
@@ -1199,6 +1199,10 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [show inc'.agreed = inc.agreed from rfl, hlc, hbound, hends, hawait]
         exact hm.syn_recv_listen_carried hsr0 (hopened ▸ hop) (hreopen ▸ hftw)
       syn_recv_not_resumed := fun hsr => hm.syn_recv_not_resumed (hstate ▸ hsr)
+      syn_recv_crossing_offer := TcpLayerTopInv.synRecvCrossingOffer_of_same hm.syn_recv_crossing_offer hstate
+        (by rw [hscold])
+        (by unfold TcpLayerUser.connSynTimestampOffer; rw [hscold, hoffer_ts])
+        (by rw [hproto_eq, ourSyns_snoc_received])
       path_room := fun e he t n hpm => by
         rw [hproto_eq, List.mem_append, List.mem_singleton] at he
         rcases he with he | rfl

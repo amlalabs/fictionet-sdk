@@ -31,8 +31,9 @@ Named inputs, each a `Prop` over the step's context:
 
 * `SynSentFactsOk`: the SYN-SENT row facts `TcpTopRel` does not carry
   (`SynSentFacts`: CLAUDE-tcp-rowsplus's `SynSentFresh` fields, `RowRecovery`,
-  the RTT estimate's containment and the octets sent; `RowSackCong`; and the
-  row records, `RowRecords`).
+  the RTT estimate's containment and the octets sent; `RowSackCong`), from
+  the records of the witness; proved by
+  `TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`.
 * `SynAckReactOk`: the RTT value of the burst (the native sample against the
   log's segments, RFC 6298 section 3, RFC 7323 section 4) and the burst's
   SMSS cap, from the row records (`SynAckBareReact`); proved by
@@ -169,8 +170,9 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   bytes_zero : ∀ t, bytesSent inc.proto t = 0
   stamps_off : row.agreed.stamps = .Off
 
-/-- Named: `SynSentFacts`, the SACK scoreboard and the row records of every
-quiet SYN-SENT row whose SYN was sent, against its record's last log. -/
+/-- Named: `SynSentFacts` and the SACK scoreboard of every quiet SYN-SENT row
+whose SYN was sent, against its record's last log, from the records of the
+witness. -/
 def SynSentFactsOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -180,11 +182,11 @@ def SynSentFactsOk : Prop :=
     TcpTopRel mem laws config key base l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key base cs l →
+    TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc ∧
-      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc
+    SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc
 
 /-- The congestion values the burst records: the new row's. -/
 def congOf {Bf Rn : Type} (row : conn.Conn Bf Rn) : CongestionVars :=
@@ -361,8 +363,8 @@ theorem recvOk_synAck_rttm (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
     exact Or.inl hact
 
 /-- The facts of the SYN-SENT row the arrival reads, against its record's last
-log, at every witness: `SynSentFacts`, the SACK scoreboard and the further row
-facts `R`. -/
+log, at every witness with its records: `SynSentFacts`, the SACK scoreboard
+and the further row facts `R`. -/
 def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
@@ -372,6 +374,7 @@ def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key base l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key base cs l →
+    TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →

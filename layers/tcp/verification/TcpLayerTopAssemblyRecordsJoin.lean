@@ -230,7 +230,8 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     TcpLayerTopHandshakeSynSentFolded.SynSentRemainder mem laws config key s l h now := by
   have rel := H.toRel
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
@@ -265,21 +266,21 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
           process =>
         TcpLayerTopHandshakeSynSentProcess.process_after_tick prepareAfterRel pathRoom crossingOk
-          facts react textOk proto dg src dst net bytes decoded sy slot current H'.toRel clock
+          facts react textOk proto dg src dst net bytes decoded sy slot current H' clock
           addresses network datagram decode unicast syns admitted find selected state sent quiet
           process
       processTakenEmptyQueue := fun proto dg src dst net bytes decoded sy slot current hempty H'
           clock addresses network datagram decode unicast syns admitted find selected state hnow
           sent quiet process =>
         TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process pathRoom crossingOk facts react
-          textOk proto dg src dst net bytes decoded sy slot current hempty H'.toRel clock
+          textOk proto dg src dst net bytes decoded sy slot current hempty H' clock
           addresses network datagram decode unicast syns admitted find selected state hnow sent
           quiet process }
   exact TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent inputs
-    (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_facts facts)
+    stampsOff
     (fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
         syns admitted find selected state sent quiet process =>
-      TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process rel prepare pathRoom crossingOk
+      TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom crossingOk
         facts react textOk addresses network datagram decode unicast syns admitted find selected
         state sent quiet process)
 
@@ -326,15 +327,16 @@ theorem connected_synSent_plus_joined {M Bf Rn Rw Ow : Type}
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (crossingExtra : TcpLayerTopHandshakeSynSentCrossingCompose.CrossingSynSentExtra)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
+    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder H.toRel
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel))
     (synSentRemainder_of_plus_joined H prepareTotal tickSound synSentFirstNoFast unsent pathRoom
-      facts crossingExtra react)
-    (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_facts facts)
+      facts crossingExtra react stampsOff)
+    stampsOff
 
 end HandshakeSynSentPlus
 
@@ -737,7 +739,9 @@ theorem arrive_phase_one_records_joined {M Bf Rn Rw Ow : Type}
       (connected_synSent_plus_joined now H prepareTotal (fun slot => tickSound now H.toRel slot)
         (fun slot row inc hslot hss hsent hlast hle =>
           synSentFirstNoFast slot row inc H hslot hss hsent hlast hle)
-        (synSentUnsent now H) pathRoom facts crossingExtra react)
+        (synSentUnsent now H) pathRoom facts crossingExtra react
+        (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_records facts
+          fun rel reads _ => (plusRecords rel reads).2))
       (connected_synRecv_crossing_plus_joined now H (fun reads => plusRecords H.toRel reads)
         prepareTotal rowReads
         (fun slot => tickSound now H.toRel slot)

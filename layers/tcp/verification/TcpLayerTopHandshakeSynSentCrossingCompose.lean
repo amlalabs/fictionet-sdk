@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynSentCrossingSync
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerTopHandshakeSynSentCrossingProcRow
+import TcpLayerTopRowsInvPlusAccept
 
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
@@ -266,6 +267,7 @@ def CrossingSynSentExtra : Prop :=
     TcpTopRel mem laws config key base l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key base cs l →
+    TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -280,7 +282,7 @@ theorem crossingRowOk_of
     (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
     (extra : CrossingSynSentExtra) : CrossingRowOk := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
-    clock x m rowsFinal rel reads rows notBefore _ slot state sent list matched baseClock oldClock
+    clock x m rowsFinal rel reads rows notBefore _ records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch
     pairNet agreedOk receive _ _ _
   -- The segment.
@@ -336,8 +338,8 @@ theorem crossingRowOk_of
   obtain ⟨rfin0, rbuf0, maxBound, -, early0⟩ := (rows.pre_sync_clean at_ row slot).2.2 state
   have una := (rows.syn_una_iss_sync at_ row slot fourTuple).1 (Or.inl state)
   have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
-  obtain ⟨fx, -⟩ := facts rel reads rows slot state sent list matched
-  obtain ⟨stOff, ecnOff, probeFar, openedActive⟩ := extra rel reads rows slot state sent list matched
+  obtain ⟨fx, -⟩ := facts rel reads rows records slot state sent list matched
+  obtain ⟨stOff, ecnOff, probeFar, openedActive⟩ := extra rel reads rows records slot state sent list matched
   have fromTw : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw
     · rfl
@@ -677,7 +679,7 @@ theorem crossingRowOk_of
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt rmssN (hopen.trans openedActive) (htw.trans fromTw) hecn
-    hscale hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
+    hscale hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps (sameOf .offerTs (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
   have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
@@ -912,5 +914,15 @@ theorem selected_crossing_awaited_fresh {B E : Type}
     fresh.bytes_zero small stampClock offer stamps stampRead off offerOn
 
 #print axioms selected_crossing_awaited_fresh
+
+/-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
+row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
+theorem crossingSynSentExtra_of_records : CrossingSynSentExtra := by
+  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state
+    _ list _
+  exact TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh
+    (((records at_ row slot).last inc (by rw [list]; simp)).2.1.syn_sent state)
+
+#print axioms crossingSynSentExtra_of_records
 
 end TcpLayerTopHandshakeSynSentCrossingCompose

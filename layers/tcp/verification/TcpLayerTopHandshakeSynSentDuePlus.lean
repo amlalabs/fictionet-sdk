@@ -1191,7 +1191,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     (H : TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff) :
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1446,7 +1446,7 @@ theorem synSent_due_arrive_plus {M Bf Rn Rw Ow : Type}
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff) :
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1504,7 +1504,7 @@ theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
     (inputs : SynSentDuePlusInputs mem laws config key s l h now)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff)
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key)
     (synProcess : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

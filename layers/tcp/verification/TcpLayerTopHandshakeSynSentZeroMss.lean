@@ -273,7 +273,8 @@ def SynSentZeroBareGuard {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 /-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN>` without ACK that
 leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
-`hpath`: the row's path MSS leaves room past the Timestamps option. -/
+`hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
+the row has no Timestamps in use. -/
 theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -291,7 +292,7 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff) :
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -521,7 +522,7 @@ theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-      (stampsOff baseRel reads rows slot state sent)
+      stampsOff
   have sameReply : reply' = reply := by
     have equal := TcpLayerArrive.ok_inj (replyRun.symm.trans resetRun)
     cases equal
