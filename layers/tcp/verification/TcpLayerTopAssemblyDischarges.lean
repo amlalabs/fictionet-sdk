@@ -1939,18 +1939,6 @@ theorem tcp_meets_rfc_discharged
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
-    (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key
-        s l h now (fun row => row.send.max.val ≤ row.send.iss.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-          (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-          ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
-            (row.retrans.first_handoff = .Deferred ∧
-              ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
-          (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.una_since.val + 180000 ≤ max now.val s.clock.val)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
     -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2113,8 +2101,12 @@ theorem tcp_meets_rfc_discharged
   have hPhase1 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
-    arrive_phase_one_plus hprepTotalPlus htickCore
-      synSentUnsent hTickDefPlus synRecvUnsentDue noUnansweredEce synRecvGoInputs
+    arrive_phase_one_plus hprepTotalPlus htickCore synSentUnsent hTickDefPlus
+      (fun now H => TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_r2_plus H
+        (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
+          now H.toRel pos (hprepTotalPlus now H))
+        hprepTotalPlus unheld heldExpiry)
+      noUnansweredEce synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
     dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
