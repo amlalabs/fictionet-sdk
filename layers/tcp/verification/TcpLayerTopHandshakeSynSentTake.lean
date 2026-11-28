@@ -75,6 +75,49 @@ theorem syn_unsent_synSent_spec {B E : Type}
 
 /-! ## `arrive_row_with` on a quiet `SynSent` row -/
 
+/-- An issued SYN or an incoming ACK bypasses initial sequence seating. -/
+theorem arrive_row_with_synSent_without_seating {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (key : Std.Array U8 32#usize)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
+    (hnow : row.now = now)
+    (hwake : seq.reached row.timers.wake now = ok false)
+    (hst : row.state = .SynSent)
+    (noSeating : row.send.iss.val < row.send.max.val ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) :
+    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
+      arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
+        decoded.options.window_scale decoded.options.sack_permitted seg bytes
+        row.agreed.receive_shift := by
+  obtain ⟨unsent, unsentRun, seating⟩ :
+      ∃ unsent, user.Conn.syn_unsent bR bM eR eM row = ok unsent ∧
+        (unsent = false ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) := by
+    rcases noSeating with sent | ack
+    · have nonzero : row.send.max ≠ row.send.iss := by
+        intro same
+        rw [same] at sent
+        exact Nat.lt_irrefl _ sent
+      refine ⟨false, ?_, Or.inl rfl⟩
+      rw [syn_unsent_synSent_spec bR bM eR eM row hst]
+      cases row.incarnation.isn <;> simp [nonzero]
+    · rw [syn_unsent_synSent_spec bR bM eR eM row hst]
+      exact ⟨_, rfl, Or.inr ack⟩
+  cases row
+  cases ‹conn.Incarnation›
+  dsimp only at hnow hwake hst
+  subst hnow hst
+  unfold arrive_row_with
+  have hng : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
+  simp only [hng, ↓reduceIte, bind_ok]
+  rw [hwake, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+  rw [unsentRun, bind_ok]
+  simp only [has_spec, bind_ok]
+  rcases seating with noUnsent | ack
+  · simp only [noUnsent, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  · simp [ack, bind_ok]
+
 theorem arrive_row_with_synSent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -87,25 +130,9 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
       arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
-        row.agreed.receive_shift := by
-  have nonzero : row.send.max ≠ row.send.iss := by
-    intro same
-    rw [same] at sent
-    exact Nat.lt_irrefl _ sent
-  have sentRun : user.Conn.syn_unsent bR bM eR eM row = ok false := by
-    rw [syn_unsent_synSent_spec bR bM eR eM row hst]
-    cases row.incarnation.isn <;> simp [nonzero]
-  cases row
-  cases ‹conn.Incarnation›
-  dsimp only at hnow hwake hst
-  subst hnow hst
-  unfold arrive_row_with
-  have hng : ∀ x : U64, ¬ (x > x) := fun x h => Nat.lt_irrefl _ h
-  simp only [hng, ↓reduceIte, bind_ok]
-  rw [hwake, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-  rw [sentRun, bind_ok]
-  simp only [has_spec, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        row.agreed.receive_shift :=
+  arrive_row_with_synSent_without_seating bR bM eR eM row key decoded seg bytes net sp dp ce now
+    hnow hwake hst (Or.inl sent)
 
 /-! ## `arrive.Conn.arrive_syn_sent`: the branches that keep the row (RFC 9293 section 3.10.7.3) -/
 
