@@ -912,11 +912,11 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inr hc)
       unacked_rto_armed := fun j r' c0 t0 hact' heo => by
         obtain ⟨h1, hdisj⟩ := hDue.unacked_rto_armed j r' c0 t0 (hact_back j r' c0 hact').2.2 heo
-        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨h1, hdisj.imp id (fun h2 => h2.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
       zwp_armed := fun j r' c0 b0 hact' hpw hbuf => by
         obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 (hact_back j r' c0 hact').2.2 hpw hbuf
-        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
-          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
+        exact ⟨fun h0 => (h1 h0).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))),
+          fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
       fin_queued_ready := fun j r' c0 hact' h1 h2 h3 =>
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3
       fin_queued_progress := fun j r' c0 hact' hfq =>

@@ -1257,6 +1257,41 @@ theorem rto_clock_near_max {clock rto : Nat} (rtoBound : rto ≤ 60000)
   rw [far] at saturated ⊢
   omega
 
+/-- A saturated retransmission deadline is either explained by the current
+RTO or by a pacing hold allocated near the host clock limit. -/
+def RtoProgressClock {Bf Rn : Type} (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
+  seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val ∨
+    (row.ecn.timer_hold = true ∧ seq.FAR.val / 2 ≤ clock.val)
+
+theorem RtoProgressClock.of_frame {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (progress : RtoProgressClock before beforeClock)
+    (rto : before.rtt.rto.val ≤ after.rtt.rto.val)
+    (hold : before.ecn.timer_hold = true → after.ecn.timer_hold = true)
+    (clock : beforeClock.val ≤ afterClock.val) : RtoProgressClock after afterClock :=
+  progress.imp
+    (fun bound => by omega)
+    (fun ⟨held, near⟩ => ⟨hold held, near.trans clock⟩)
+
+theorem RtoProgressClock.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {beforeClock afterClock : U64} (progress : RtoProgressClock row beforeClock)
+    (clock : beforeClock.val ≤ afterClock.val) : RtoProgressClock row afterClock :=
+  progress.of_frame le_rfl id clock
+
+theorem RtoProgressClock.unheld {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {clock : U64} (progress : RtoProgressClock row clock) (off : row.ecn.timer_hold = false) :
+    seq.FAR.val ≤ clock.val + max 1000 row.rtt.rto.val :=
+  progress.resolve_right (fun held => by rw [off] at held; cases held.1)
+
+theorem RtoProgressClock.near_max {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {clock : U64} (progress : RtoProgressClock row clock) (rtoBound : row.rtt.rto.val ≤ 60000) :
+    seq.FAR.val / 2 ≤ clock.val :=
+  progress.elim (rto_clock_near_max rtoBound) And.right
+
+theorem EcnHoldClock.rto_progress {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
+    (prior : EcnHoldClock row clock) (held : row.ecn.timer_hold = true)
+    (far : row.timers.retransmit = seq.FAR) : RtoProgressClock row clock :=
+  Or.inr ⟨held, prior held far⟩
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2561,17 +2596,17 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-      seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+      RtoProgressClock row s.clock)
   zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
       RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
         (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) ∧
+        RtoProgressClock row s.clock) ∧
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+        RtoProgressClock row s.clock)
   fin_queued_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
