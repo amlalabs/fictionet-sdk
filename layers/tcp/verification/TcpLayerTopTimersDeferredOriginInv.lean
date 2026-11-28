@@ -3339,21 +3339,22 @@ theorem deferredOriginRowInv_seat_syn_iss
     (hdue : row.isn = .Due)
     (hret : row.timers.retransmit = seq.FAR ∨ row.ecn.timer_hold = true ∨
       (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait))
-    (hseat : TcpLayerTopTimersEmitRow.seat_syn_iss bR bM eR eM row key now = ok seated) :
+    (hseat : seat_syn_iss bR bM eR eM row key now = ok seated) :
     DeferredOriginRowInv seated inc := by
   obtain ⟨_, _, row0, hsp, _, _, _, _, _, hrow0_eq⟩ :=
     TcpLayerTopTimersEmitRow.seat_syn_iss_spec bR bM eR eM row key now
   obtain rfl := ok_inj (hsp.symm.trans hseat)
   have hfh0 : row.retrans.first_handoff = .None := hinv.due_clean_fh hdue
   have hfh' : row0.retrans.first_handoff = .None := by rw [hrow0_eq]; exact hfh0
-  have hst' : row0.state = row.state := by rw [hrow0_eq]; rfl
-  have htm' : row0.timers.retransmit = row.timers.retransmit := by rw [hrow0_eq]; rfl
-  have hhold' : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow0_eq]; rfl
+  have hst' : row0.state = row.state := by rw [hrow0_eq]
+  have htm' : row0.timers.retransmit = row.timers.retransmit := by rw [hrow0_eq]
+  have hhold' : row0.ecn.timer_hold = row.ecn.timer_hold := by rw [hrow0_eq]
   exact
     { unheld_deferred := fun h1 h2 h3 _ hf hh => by
         rcases hret with hfar | hhd | hnl
         · exact absurd (htm'.trans hfar) hf
-        · exact absurd (hhold'.trans hhd) hh
+        · rw [hhold', hhd] at hh
+          cases hh
         · rcases hnl with hc | hl | hw
           · exact absurd (hst'.trans hc) h1
           · exact absurd (hst'.trans hl) h2
