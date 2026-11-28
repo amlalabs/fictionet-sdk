@@ -250,7 +250,7 @@ theorem synRecv_go_ecn_native
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   -- The ACK check: `accept_ack` on the row `synAckedRow` makes.
-  obtain ⟨ack0, -, hout, hle0, hadv0⟩ :=
+  obtain ⟨ack0, lifted, hout, hle0, -⟩ :=
     TcpLayerTopHandshakeSynRecvOpen.arrive_ack_syn_received_stage
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -271,16 +271,10 @@ theorem synRecv_go_ecn_native
     have := hle0 hin1 hin2 (by omega)
     rw [hgo] at this
     cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
-  obtain ⟨w, mw, wl1, cm, -, -, -, -, mask, hacc⟩ := hadv0 hin1 hin2 advancing
-  have hgo' := hgo
-  rw [hacc] at hgo'
-  have openedState := TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_state c w mw wl1 ack0 cm
-  have hntw : (synAckedRow c w mw wl1 ack0 cm).state ≠ .TimeWait := by
-    rcases openedState with e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨echo, cut, quiet, holds, small, timer⟩ :=
-    TcpLayerTopDataGeneralGoAdvEcn.accept_ack_ecn_walk (bufLaw laws) (runsLaw laws)
-      (c := synAckedRow c w mw wl1 ack0 cm) mask sendRing board issCycle maxLimit congestion
-      rttConfig rtt span hntw issUna hgo' advancing hin2
+    TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
+      (fun hs => (hs state).elim) sendRing board issCycle maxLimit congestion
+      rttConfig rtt span recvLimit shift (by rw [state]; intro no; cases no) issUna hgo lifted advancing hin2
   -- `c2`: its state, receive side and agreement
   obtain ⟨-, -, hst', h3, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
