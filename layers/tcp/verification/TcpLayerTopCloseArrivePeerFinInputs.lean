@@ -1735,8 +1735,6 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
     (samp : Option UInt32)
     (hready : established inc.agreed
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp)]) = true)
-    (hsent : c.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val →
-      c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hbudget : advEntered c c2 ack →
       let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
       c'.send_cold.ep_seg_budget.val ≤
@@ -1841,7 +1839,7 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
         have := env.max_lim; have := hsaved hF
         have : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
         omega
-      obtain ⟨part, full⟩ := adv_fast_congestion
+      obtain ⟨part, full, round⟩ := adv_fast_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
         hest hiu hgo hlift hadv hrange.2 hF env.cold hsum hquiet
@@ -1849,11 +1847,11 @@ theorem peerFin_est_bare_adv_cong_sync_any {M Bf Rn Rw Ow : Type}
       · have pa : PartialAck c c' := PartialAck.view_right (part hp) htk.congestion htk.send_cold
         have k := pa.2.2.2.2.2.2.1
         refine adv_cong_sync_partial hmatch0 hft hestL rfl hack hnew hF pa
-          (by rw [htk.send_cold]; exact hsent hF hp) (by rw [hua]; exact hadv)
+          (by rw [htk.send_cold]; exact round hp) (by rw [hua]; exact hadv)
           (by rw [hua]; exact hp) huna'' hmx (by rw [htk.agreed, agr2])
           (by rw [htk.ends, ends2]) ?_ hwin hlastw hfl_lt
         exact adv_prev_loss_partial hmatch0 hft hestL hF hnew (by rw [hua]; exact hadv)
-          (by rw [hua]; exact hp) huna'' hfl_lt k.2.2.2.1 k.2.2.2.2
+          (by rw [hua]; exact hp) huna'' hfl_lt k.2.2.2.2.1 k.2.2.2.2.2
       · have hgt : c.congestion.recover.val < ack.val := by omega
         have fa : FullAck c c' c'.send.una := by
           rw [hua]; exact FullAck.view_right (full hgt) htk.congestion htk.send_cold
