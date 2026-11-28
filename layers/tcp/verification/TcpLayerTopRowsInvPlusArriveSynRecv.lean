@@ -712,11 +712,11 @@ private theorem nonProcExtra_of_challenge_owe {M : Type}
   obtain rfl := ok_inj (howe.symm.trans hrd)
   have hece_eq : c'.ecn.ece_owed = c.ecn.ece_owed := by
     dsimp only [c']
-    split <;> rw [hframe] <;> rfl
-  have hch_eq : c'.challenge = res.incarnation.challenge := by
+    split <;> rw [hframe]
+  have hch_eq : c'.challenge = c1'.incarnation.challenge := by
     dsimp only [c']
     split <;> rfl
-  have hnow_eq : c'.now = res.now := by
+  have hnow_eq : c'.now = c1'.now := by
     dsimp only [c']
     split <;> rfl
   refine ⟨hece_eq, Or.inr ⟨?_, fun rb0 k0 => ?_⟩⟩
@@ -728,6 +728,24 @@ private theorem nonProcExtra_of_challenge_owe {M : Type}
       (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf rb0 k0)
       (m := m) howe ht hwin0 (hcnt0 rb0 k0) (fun hy => hrec hy rb0 k0)).2
     rwa [hch_eq]
+
+private theorem syncedAction_of_admitted {net : Network}
+    {rb : Usize} {key : Std.Array U8 32#usize} {a : Agreed} {p : List Event} {x : Rx}
+    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p x)
+    (hdisc : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
+    (hphase : phase a p = .synReceived) (htw : timeWait a p = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.seg.header.flags.rst = true ∨ x.d.inWindow = true) :
+    SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action := by
+  have hgate := hrecv.2.2.2.2.2.2.2.1
+  rw [hdisc] at hgate
+  have hact : ActionOk (tcpLocalConfigOf rb key) a p x := hgate
+  rw [TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_iff rb key a p x hphase htw] at hact
+  rcases hpass with hrst | hin
+  · simpa [hv1, hv2, hrst, tcpLocalConfigOf] using hact
+  · by_cases hrst : x.seg.header.flags.rst = true
+    · simpa [hv1, hv2, hrst, tcpLocalConfigOf] using hact
+    · simpa [hv1, hv2, hrst, hin] using hact
 
 /-- Extract `NonProcExtra` directly from a sent `SYN-RECEIVED` `Outcome.nonProc`
 and the native `arrive_open_general_with` run. -/
@@ -1114,6 +1132,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (.None, c'))
     (hact : act = .dropSilent ∨ act = .replyAck)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) a (proj tr)
       (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled))
     (hrow : NonProcRow c c')
@@ -1152,18 +1171,24 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         unfold arrive.Conn.arrive_reset at hreset
         rw [hpos, bind_ok, hpn] at hreset; simpa only [↓reduceIte] using hreset
       obtain ⟨_, htw_c, hpas_c, hact_c⟩ :=
-        TcpLayerTopHandshakeSynRecvClassify.reset_syn_recv_spec iR iM eR eM c c' hst hc1
-      have hst' : c'.state = .SynReceived := hrow.state.trans hst
+        TcpLayerTopHandshakeSynRecvClassifyAck.reset_syn_recv_spec iR iM eR eM c c' hst hc1
+      have hst' : c'.state = .SynReceived := (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst
       cases hftw : c.reopen.from_tw with
       | true =>
         obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-        obtain ⟨_, _, htw_st, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec
-          iR iM eR eM c c' sv hsv (htw_c hftw (env.reopen_saved hftw))
+        obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
+        have htw_st : c'.state = .TimeWait := by
+          rw [ok_inj ((htw_c hftw (env.reopen_saved hftw)).symm.trans restore)]
+          rfl
         rw [htw_st] at hst'; cases hst'
       | false =>
         have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
         cases hop : c.opened with
-        | Passive => obtain ⟨_, _, hc1', _, _, _⟩ := hpas_c hn hop; rw [hc1'] at hst'; cases hst'
+        | Passive =>
+          obtain ⟨mask, rs, hc1', _, _, _⟩ := hpas_c hn hop
+          rw [hc1'] at hst'
+          by_cases hqueued : UScalar.cast .U64 c.send_buffer.len > 0#u64 <;>
+            simp [passiveResetRow, hqueued, listenRow] at hst'
         | Active => obtain ⟨_, _, hc1', _, _, _⟩ := hact_c hn hop; rw [hc1'] at hst'; cases hst'
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
@@ -1182,25 +1207,27 @@ theorem nonProcExtra_of_unsent_run {M : Type}
               rw [hfr, hsentAv, hav] at hnoAck; simp at hnoAck
           rcases hact with rfl | rfl
           · exfalso
-            have haok := hrecv.2.2.2.2.2.2.2.1
-            have hsy_t : synced a (proj tr) = true := by simp [synced, env.phase]
+            have hrst : x.seg.header.flags.rst = true := hrs
+            have haok := syncedAction_of_admitted hrecv hdisc env.phase env.time_wait hv1 hv2 (.inl hrst)
             have heff_w : effectiveRcvWnd a (proj tr) x = rxRcvWnd c := env.eff_wnd _ rfl rfl
-            have hrn_eq : (receiveState a (proj tr)).map (·.next) = some (rxRcvNxt c) := by
-              rw [env.rcv]; simp [env.rcv_next, rxRcvNxt]
-            have hne_rn : (some x.seg.header.seq == some (rxRcvNxt c)) = false :=
-              beq_false_of_ne (fun h0 => hq (Option.some.inj h0))
-            unfold ActionOk syncedActionOk at haok
-            simp only [env.phase, env.time_wait, hsy_t, hrs, hrn_eq, hne_rn, heff_w, hw,
-              bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, Bool.false_eq_true, ↓reduceIte,
-              tcpLocalConfigOf, ChallengeOk, show x.d.throttled = false from hthrF,
-              show x.d.action = .dropSilent from rfl] at haok
-            cases haok
+            have hn : x.d.rcvNxt = rxRcvNxt c := rfl
+            have hneq : x.seg.header.seq ≠ rxRcvNxt c := hq
+            have hw' : rstInCurrentWindow 0 (rxRcvWnd c)
+                ((x.seg.header.seq - rxRcvNxt c).toNat : Int) := hw
+            have ht0 : x.d.throttled = false := hthrF
+            have ha0 : x.d.action = .dropSilent := rfl
+            change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+            have outside : rxRcvWnd c ≤ (x.seg.header.seq - rxRcvNxt c).toNat := by
+              simpa [SyncedActionOk, hrst, hn, hneq, heff_w, tcpLocalConfigOf, ChallengeOk, ht0, ha0]
+                using haok
+            have inside := hw'.2
+            omega
           · rfl
         exact challengeAnswered_sr_rst rb0 k0 env.phase hact_eq hv1 hv2 hrs
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
         exact ⟨hece_eq, Or.inl rfl⟩
   | outside _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
-    rw [hrow_eq]; exact ⟨hece_eq, Or.inl rfl⟩
+    rw [hrow_eq]; exact ⟨rfl, Or.inl rfl⟩
   | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ hrow_run =>
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
@@ -1214,16 +1241,18 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       · rw [rxInWin_off, ← hacc_eq]; exact hg
       · obtain ⟨-, hsy0, -⟩ := hzw_iff.mp hg; rw [hss] at hsy0; cases hsy0
     obtain ⟨htwcase, hpascase, -⟩ :=
-      TcpLayerTopDataGeneralOpenBranch.arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
-    have hst' : c'.state = .SynReceived := hrow.state.trans hst
+      TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
+    have hst' : c'.state = .SynReceived := (show c'.state = c.state from congrArg (·.state) hrow.eq).trans hst
     cases hftw : c.reopen.from_tw with
     | true =>
       exfalso
       obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw (env.reopen_saved hftw)
       obtain rfl := ok_inj (hrow_run.symm.trans hsy2)
       obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp (env.reopen_saved hftw)
-      obtain ⟨_, _, htw_st, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec
-        iR iM eR eM c c' sv hsv hrtw
+      obtain ⟨mask, restore, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c sv hsv
+      have htw_st : c'.state = .TimeWait := by
+        rw [ok_inj (hrtw.symm.trans restore)]
+        rfl
       rw [htw_st] at hst'; cases hst'
     | false =>
       have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by rw [hftw]; nofun
@@ -1242,7 +1271,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
             · rw [hop] at hh; cases hh
             · rw [hftw] at hh; cases hh
         obtain ⟨cc, hcc1, hmark⟩ :=
-          TcpLayerTopDataGeneralOpenBranch.arrive_open_syn_active_run iR iM eR eM c sg hst hn hop env.iss_lt
+          TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run iR iM eR eM c sg hst hn hop env.iss_lt
         rcases hmark with same | ⟨_, _, _, _, ⟨ack, _, hlo, hhi⟩, _⟩
         · obtain rfl := ok_inj (hrow_run.symm.trans same)
           refine nonProcExtra_of_challenge_owe hcc1 ht hwin0 hcnt0 (fun hav rb0 k0 => ?_)
@@ -1258,15 +1287,14 @@ theorem nonProcExtra_of_unsent_run {M : Type}
                 rw [hfr, hsentAv, hav] at hnoAck; simp at hnoAck
             rcases hact with rfl | rfl
             · exfalso
-              have haok := hrecv.2.2.2.2.2.2.2.1
-              have hsy_t : synced a (proj tr) = true := by simp [synced, env.phase]
-              unfold ActionOk syncedActionOk at haok
-              simp only [env.phase, env.time_wait, hsy_t, hrs, hss, hpo, hin,
-                bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, Bool.false_eq_true, Bool.true_and,
-                ↓reduceIte, tcpLocalConfigOf, ChallengeOk,
-                show x.d.throttled = false from hthrF,
-                show x.d.action = .dropSilent from rfl] at haok
-              cases haok
+              have hx : x.seg.header.flags.syn = true := hss
+              have hrst : x.seg.header.flags.rst = false := hrs
+              have hin' : x.d.inWindow = true := hin
+              have haok := syncedAction_of_admitted hrecv hdisc env.phase env.time_wait hv1 hv2 (.inr hin')
+              have ht0 : x.d.throttled = false := hthrF
+              have ha0 : x.d.action = .dropSilent := rfl
+              change SyncedActionOk (tcpLocalConfigOf rb key) a (proj tr) x x.d.action at haok
+              simp [SyncedActionOk, env.phase, hrst, hx, hpo, tcpLocalConfigOf, ChallengeOk, ht0, ha0] at haok
             · rfl
           exact challengeAnswered_sr_syn rb0 k0 env.phase hpo hact_eq hv1 hv2 hrs hss
         · exfalso
@@ -1275,7 +1303,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
           have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
           rw [hm] at hh; omega
   | noAck _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
-    rw [hrow_eq]; exact ⟨hece_eq, Or.inl rfl⟩
+    rw [hrow_eq]; exact ⟨rfl, Or.inl rfl⟩
   | ack _ _ _ _ _ _ _ _ _ _ _ _ hrun_ack =>
     rw [TcpLayerTopHandshakeSynRecvUnsentRun.ack_before_syn_ack_eq] at hrun_ack
     by_cases h0 : sg.ack = 0#u32
