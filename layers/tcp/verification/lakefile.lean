@@ -1200,3 +1200,6 @@ lean_lib TcpLayerTopTimersRowEmitResidual
 
 @[default_target]
 lean_lib TcpLayerTopCloseArriveDuePlus
+
+@[default_target]
+lean_lib TcpLayerTopDataArriveQuietResidual
