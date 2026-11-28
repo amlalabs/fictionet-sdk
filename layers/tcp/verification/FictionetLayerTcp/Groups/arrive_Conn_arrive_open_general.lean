@@ -630,8 +630,7 @@ def arrive.Conn.arrive_open_with
       let self2 ←
         arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg.stamps
-          decoded.options.window_scale
+          coreconvertAsMutESliceRunInst self1 seg decoded.options.window_scale
       ok (reply, self2)
     else ok (reply, self1)
   | some fresh =>
