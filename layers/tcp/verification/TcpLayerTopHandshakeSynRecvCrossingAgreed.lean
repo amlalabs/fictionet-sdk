@@ -1066,12 +1066,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     crossingSynAck_of_awaited { row with now := eff } inc.proto sg _ (aw.now eff) hseg hsa crossing.rst
       crossing.peer crossing.covers (by omega) env.send_max_lim (by omega) crossing.checks.1
       crossing.checks.2 rfl hfinSeq hacked
-  have hpo : passiveOpen inc.proto = false := by
-    have hc := aw.crossed
-    unfold crossingSyns at hc
-    rw [Bool.and_eq_true] at hc
-    unfold passiveOpen
-    rw [hc.1]; rfl
+  have hpo : passiveOpen inc.proto = false := aw.active
   have hans : rxVerd { row with now := eff } arv.segment = .outsideWindow ∨
       rxInWin { row with now := eff } arv.segment = true := by
     rcases crossing.answered with h0 | h0
