@@ -483,7 +483,12 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         row_now_le := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           rw [walkRow_now]
-          exact hci.row_now_le i row hrow }
+          exact hci.row_now_le i row hrow
+        row_ecn_hold_clock := fun i row' hs => by
+          obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
+          obtain ⟨_, _, walk⟩ := walkRow_eq b row
+          rw [walk]
+          exact hci.row_ecn_hold_clock i row previous }
   · -- HostQueueInv
     obtain ⟨ost, ho1, ho2, ho3, ho4, ho5, ho6⟩ := hq.owed_match
     obtain ⟨prs, hp1, hnd, hp2, hp3⟩ := hq.pending_reports_match
@@ -1148,7 +1153,7 @@ theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   · intro four
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, matched, _⟩ := hft_all four
-    obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := matched.ecn_sync four
+    obtain ⟨_, _, _, _, _, _, _, _⟩ := matched.ecn_sync four
     exact armed
 
 theorem walkRow_preserves_wf {Bf Rn : Type}

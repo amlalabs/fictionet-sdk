@@ -1445,6 +1445,65 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     );
 }
 
+/// An expiry while waiting for the link covers the last transmitted data
+/// window, so an old echo cannot start a second reduction before new data.
+#[test]
+fn deferred_first_send_timeout_covers_the_previous_data_window() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::{Ecn, FirstHandoff};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.run(1100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    w.run(1300, &mut never);
+    let sent_end = w.a.rows[0].incarnation.send.max;
+    assert_eq!(w.a.rows[0].incarnation.send.una, sent_end);
+    assert!(w.a.rows[0].incarnation.ecn.reduced_until < sent_end);
+
+    w.a.rows[0].send(&[2; 10]).unwrap();
+    let offer = w.now + 1;
+    w.a.prepare(offer).expect("first data offer");
+    w.a.deferred(offer);
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(row.retrans.first_handoff, FirstHandoff::Deferred);
+    let expiry = row.timers.retransmit;
+    assert_ne!(expiry, FAR);
+    w.a.tick(expiry);
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(row.send.max, sent_end);
+    let before_echo = (row.congestion.cwnd, row.ecn.cwr_owed, row.ecn.timer_hold);
+    let echo = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: row.recv.next as u32,
+        acknowledgment: sent_end as u32,
+        flags: 0x50,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = encode(&BA, &echo, &[]).unwrap();
+    w.a.take(
+        &BA,
+        &header.bytes[..usize::from(header.len)],
+        Syns::Taken,
+        expiry + 1,
+    );
+    let row = &w.a.rows[0].incarnation;
+    assert_eq!(
+        (row.congestion.cwnd, row.ecn.cwr_owed, row.ecn.timer_hold),
+        before_echo
+    );
+    assert_eq!(row.ecn.reduced_until, sent_end);
+}
+
 /// An app-limited ACK leaves CUBIC at the loss window. A later ECE can
 /// hold the armed timer while the next first send still waits on the link.
 #[cfg(feature = "cubic")]
@@ -1833,6 +1892,120 @@ fn ece_hold_deadline_saturates_at_far() {
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold, "the hold is never released");
     assert_eq!(row.incarnation.timers.retransmit, FAR);
+}
+
+/// DQ-4: a held deadline that saturated to FAR is never moved earlier. A
+/// loss and its RTO leave cwnd at one SMSS; slow round trips raise the RTO
+/// (RFC 6298 section 2). Close to the far edge of the clock a new segment
+/// goes out and an ECN-Echo arrives on a duplicate ACK: handle_ece (RFC 3168
+/// section 6.1.2) holds the next send until the retransmission timer
+/// expires, and `now + RTO` saturates to FAR. The ACK of the segment then
+/// brings a short RTT sample (RFC 7323 timestamps) that lowers the RTO. The
+/// held deadline stays where the ECN-Echo put it, at least the RTO in force
+/// then past the ECN-Echo.
+#[test]
+fn ece_hold_saturated_deadline_is_not_lowered() {
+    use fictionet_layer_tcp::{Algorithm, Ecn};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, Timestamps, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    let start = FAR - 60_000;
+    w.now = start;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.a.rows[0].set_timestamps(true);
+    w.b.rows[0].set_timestamps(true);
+    w.a.rows[0].set_congestion_control(Algorithm::Cubic);
+    w.b.rows[0].settings.ack_delay_ms = 1;
+    w.run(start + 100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+    assert_eq!(w.a.rows[0].incarnation.agreed.stamps, Stamps::On);
+
+    // Three slow round trips raise the RTO.
+    w.delay = 400;
+    for _ in 0..3 {
+        w.a.rows[0].send(&[2; 10]).unwrap();
+        w.run(w.now + 3000, &mut never);
+    }
+    // A loss and its RTO on a short path: cwnd falls to one SMSS.
+    w.delay = 5;
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let mut lost = false;
+    w.run(w.now + 8000, &mut |segment, _| {
+        if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
+            lost = true;
+            true
+        } else {
+            false
+        }
+    });
+    assert!(lost);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert!(row.incarnation.congestion.cwnd <= row.incarnation.congestion.mss);
+    let held_rto = row.rto_ms();
+    assert!(held_rto >= 1200, "the RTO grew: {held_rto}");
+
+    // Near the far edge, one segment goes out.
+    let echo_at = FAR - held_rto + 30;
+    w.now = echo_at - 1;
+    w.a.rows[0].send(&[3; 100]).unwrap();
+    w.run(echo_at, &mut never);
+    let row = &w.a.rows[0];
+    assert!(
+        row.incarnation.send.una < row.incarnation.send.max,
+        "the segment went"
+    );
+    assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
+    assert_eq!(row.rto_ms(), held_rto);
+
+    // An ECN-Echo on a duplicate ACK: the hold's deadline saturates.
+    let echo = {
+        let mut options = Summary::absent();
+        options.timestamps = Some(Timestamps {
+            value: row.incarnation.ts_recent,
+            echo: 0,
+        });
+        let segment = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: row.incarnation.recv.next as u32,
+            acknowledgment: row.incarnation.send.una as u32,
+            flags: 0x50,
+            window: 4096,
+            urgent: 0,
+            options,
+        };
+        let header = encode(&BA, &segment, &[]).unwrap();
+        header.bytes[..usize::from(header.len)].to_vec()
+    };
+    w.a.take(&BA, &echo, Syns::Taken, echo_at);
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold, "the ECE hold is set");
+    assert_eq!(row.rto_ms(), held_rto, "no sample on a duplicate ACK");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the held deadline saturates"
+    );
+
+    // The peer acknowledges the segment; the short sample lowers the RTO.
+    w.run(echo_at + 100, &mut never);
+    let row = &w.a.rows[0];
+    assert_eq!(
+        row.incarnation.send.una, row.incarnation.send.max,
+        "the ACK came"
+    );
+    let lowered = row.rto_ms();
+    assert!(
+        u128::from(echo_at + 100) + u128::from(lowered) < u128::from(u64::MAX),
+        "the RTO fell: {lowered}"
+    );
+    assert!(row.incarnation.ecn.timer_hold, "the hold is still on");
+    assert_eq!(
+        row.incarnation.timers.retransmit, FAR,
+        "the held deadline is not moved earlier"
+    );
 }
 
 /// DQ-2: an ACK owed for an unacceptable segment (RFC 9293 section

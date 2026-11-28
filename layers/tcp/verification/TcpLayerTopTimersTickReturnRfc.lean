@@ -60,7 +60,8 @@ theorem no_pa_of_syn_pa (hrm : RowMatchesInc lwB lwE l nm row inc)
 /-- An ECN reaction's RTO has run out once the retransmission timer is due (`ecn_sync`). -/
 theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hft : HasFourTuple row.state) (hnot_tw : row.state ≠ conn.State.TimeWait)
-    (hret : row.timers.retransmit.val ≤ now.val) :
+    (hret : row.timers.retransmit.val ≤ now.val ∧
+      row.timers.retransmit.val < seq.FAR.val) :
     ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
       x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
@@ -70,10 +71,10 @@ theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm r
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
         (now.val : Rat) := by
   intro i x m hi ha hece hecn hred c hc hcwnd hno_te
-  obtain ⟨_, hle⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
+  obtain ⟨_, hle⟩ := (hrm.ecn_sync hft).2.2.2.2.2.2.2.1 hnot_tw i x m hi ha hece hecn
     hred c hc hcwnd hno_te
-  have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by exact_mod_cast hret
-  exact le_trans hle hrn
+  have hrn : (row.timers.retransmit.val : Rat) ≤ (now.val : Rat) := by exact_mod_cast hret.1
+  exact (ecnDeadline_le_of_finite hret.2 hle).trans hrn
 
 /-- The user timeout has not expired in the log of a SYN-RECEIVED row `idle_due` did not
 close (`IdleNoClose`). -/

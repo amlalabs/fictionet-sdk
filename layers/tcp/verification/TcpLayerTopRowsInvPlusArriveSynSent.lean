@@ -55,7 +55,7 @@ carried invariant `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`:
    signature of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`'s
    `synSent` parameter; the unsent slice is
    `TcpLayerTopHandshakeSynSentPlusJoin.arrive_synSent_unsent_plus`; it assumes nothing beyond
-   the step's own premises, `prepare`, `tickCore` and the unheld deferred-expiry receipt.
+   the step's own premises, `prepare` and the unheld deferred-expiry receipt.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -1417,7 +1417,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
             ⟨d.unheld_deferred, d.flight_no_handoff, d.non_live_no_handoff, d.syn_prefix_sync,
               d.idle_probe_sync⟩,
           una_since_far := fx.recovery.una_since_far
-          flight_cover := fx.recovery.flight_cover },
+          flight_cover := fx.recovery.flight_cover
+          resent_sync := fx.recovery.resent_sync },
       bytes_zero := fx.bytes_zero, contains := fx.contains, stamps_off := fx.stamps_off }
   have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := peerSyn_none_of_synSent state matched
@@ -1948,11 +1949,6 @@ theorem arrive_synSent_due_sent_plus_obl
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
-    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -2036,8 +2032,8 @@ theorem arrive_synSent_due_sent_plus_obl
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synSent_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hss hsent
       ⟨by rw [heff_clk]; exact hdue.1, hdue.2⟩
-      (TcpLayerTopTimersTickResidual.tickRecordInputs_of_sound_residual now rel reads rowsPlus
-        hslot (tickCore reads rowsPlus hslot))
+      (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus
+        hslot)
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
   have hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h := by
@@ -2155,11 +2151,6 @@ theorem arrive_synSent_plus
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key s0 l0 h0 →
       0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
-    (tickCore : ∀ {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn},
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s cs l →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRecordInputs.TickRecordCoreResidual laws cs i row (effNow s now))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -2178,7 +2169,7 @@ theorem arrive_synSent_plus
   by_cases sent : row.send.iss.val < row.send.max.val
   · by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR
-    · exact arrive_synSent_due_sent_plus_obl H prepare tickCore
+    · exact arrive_synSent_due_sent_plus_obl H prepare
         addresses network datagram decode unicast
         syns admitted find selected state sent due
     · obtain ⟨_, _, rows, _, _, _⟩ := H.witness_records

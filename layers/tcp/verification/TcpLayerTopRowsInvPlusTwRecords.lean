@@ -432,7 +432,10 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
           exact absurd hflt (Nat.lt_irrefl _)
         · rw [stay.retrans, oldHandoff htw] at hd; cases hd
       flight_cover := flightCover_of_idle
-        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max])) }
+        (Nat.le_of_eq (by rw [stay.send_max, stay.send_una, huna_max]))
+      resent_sync := old.resent_sync.received_idle (fun _ => h4t) stay.send_iss stay.send_una
+        stay.send_max (by rw [stay.send_cold]) (by rw [stay.congestion])
+        (Nat.le_of_eq (by rw [huna_max])) hag (by rw [hent]) (fun _ h => by cases h) hno_ack }
 
 /-- `RowReads` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
@@ -1049,6 +1052,10 @@ theorem rowRecovery_tw_reopen
           simp [deferredRtoOrigin, prefixes, prefixesAux]
         · rw [← hent]; exact hdef))
     (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE]))
+    (ResentSync.of_fresh (by rw [facts.send_max, facts.send_una])
+      (by simp [facts.send_cold, conn.SendCold.EMPTY])
+      (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
+      (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
 
 /-- Read the reopened SYN-RECEIVED row with its native unscaled SYN window. It has not
 sent its SYN,ACK (SND.MAX = ISS), so `ecn_may_mark` does not apply yet. -/
