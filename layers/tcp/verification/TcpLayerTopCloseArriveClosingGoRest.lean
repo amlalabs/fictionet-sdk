@@ -1347,6 +1347,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       live_no_reset := r_lnr
       live_no_close_report := r_lncr
       est_fin_none := r_efn
+      est_recv_fin := fun h => by rcases k.state with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
       rx_shift_eq := r_rse
       retrans_limits_wf := r_rlw
       syn_una_iss_sync := fun four => ?_
