@@ -1377,8 +1377,12 @@ theorem retransmit_timeout_clears_sack_rfc
       have hes_eq : es = { c.incarnation.ecn with reduced_until :=
           if c.incarnation.send.max = c.incarnation.send.iss then c.incarnation.ecn.reduced_until
           else c.incarnation.send.max } := by
-        by_cases hmi : c.incarnation.send.max = c.incarnation.send.iss <;>
-          simp [hmi] at hes ⊢ <;> exact (ok_inj hes).symm
+        have heq : (c.incarnation.send.max = c.incarnation.send.iss) ↔
+            (c.incarnation.send.una.val = c.incarnation.send.iss.val) := by
+          rw [waiting]
+          exact ⟨congrArg UScalar.val, UScalar.eq_of_val_eq⟩
+        by_cases hmi : c.incarnation.send.una.val = c.incarnation.send.iss.val <;>
+          simp [hmi, heq, waiting] at hes ⊢ <;> exact (ok_inj hes).symm
       subst hes_eq
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
