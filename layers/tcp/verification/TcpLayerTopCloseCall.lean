@@ -1615,7 +1615,6 @@ private theorem call_close_sync
           rw [hr1_eq']
           unfold TcpLayerTier1.eceDataEnd
           rw [hfin_none]
-          all_goals rfl
         refine ⟨by rw [hinc1_proto, ectEver_snoc_closeRequested, hr1_eq']; exact e1,
           by rw [hinc1_proto, ecnMayMark_snoc_closeRequested, hr1_eq']; exact e2,
           by rw [hinc1_proto, ecnRequired_snoc_closeRequested, peerSyn_snoc_closeRequested, hr1_eq']; exact e3,
