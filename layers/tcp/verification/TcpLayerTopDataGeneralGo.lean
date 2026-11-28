@@ -3689,9 +3689,9 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hc5a : ce = true → c4.agreed.ecn = .On →
       conn.Conn.refresh_cold_mask iR iM eR eM
         { c4 with incarnation.ecn :=
-          { TcpLayerTopDataGeneralOpenBranch.tailEcn c4 sg with ece_owed := true } } = ok c5)
+          { tailEcn c4 sg with ece_owed := true } } = ok c5)
     (hc5b : (ce = true → c4.agreed.ecn = .Off) →
-      c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralOpenBranch.tailEcn c4 sg }) :
+      c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) :
     ColdMaskSound c5 := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -3738,7 +3738,7 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   by_cases hce : ce = true ∧ c4.agreed.ecn = .On
   · obtain ⟨mask, hm5, _, hmask⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
       { c4 with incarnation.ecn :=
-        { TcpLayerTopDataGeneralOpenBranch.tailEcn c4 sg with ece_owed := true } }
+        { tailEcn c4 sg with ece_owed := true } }
     rw [hc5a hce.1 hce.2] at hm5
     obtain rfl := TcpLayerArrive.ok_inj hm5
     exact hmask
@@ -3748,7 +3748,7 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       · rfl
       · exact absurd ⟨hc, he⟩ hce
     rw [hc5b hoff]
-    unfold TcpLayerTopDataGeneralOpenBranch.tailEcn
+    unfold tailEcn
     split
     · exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece h4mask
     · exact h4mask
@@ -3869,7 +3869,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     obtain ⟨short, -, pending, ackOwed, -⟩ := backing ⟨held, heldIn, heldFin⟩
     obtain ⟨ge, edgeSame, -⟩ := pending
     have below : c5.recv_cold.early_fin.val < c.recv.edge.val := by
-      have e := keptC5.2
+      have e : c5.recv_cold.early_fin.val < c5.recv.edge.val := keptC5.2
       rw [h5recv] at e
       exact e
     refine ⟨?_, by rw [← h5recv]; exact ge, by omega, by rw [edgeSame, h5recv], fun h0 => ?_,
