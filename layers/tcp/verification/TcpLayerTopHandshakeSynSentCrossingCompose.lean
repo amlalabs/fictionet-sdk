@@ -1183,7 +1183,22 @@ theorem selected_crossing_row_reads {B E : Type}
       seat_reads := TcpLayerTopRowReads.seatReads_of_sent (by
         intro he
         have hv := congrArg UScalar.val he
-        omega) }
+        omega)
+      rto_armed := fun _ hold lt => by
+        have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧
+            after.ecn.cwr_owed = row.ecn.cwr_owed ∧
+            after.ecn.reduced_until = row.ecn.reduced_until ∧
+            after.ecn.timer_hold = row.ecn.timer_hold := kept .ecnState (by decide)
+        have unaKept : after.send.una = row.send.una := kept .sendUna (by decide)
+        have maxKept : after.send.max = row.send.max := kept .sendMax (by decide)
+        have rtKept : after.timers.retransmit = row.timers.retransmit :=
+          kept .timersRetransmit (by decide)
+        have rttKept : after.rtt = row.rtt := kept .rtt (by decide)
+        have nowKept : row.now.val ≤ after.now.val := kept .now (by decide)
+        rw [ecnKept.2.2.2] at hold
+        rw [unaKept, maxKept] at lt
+        exact TcpLayerTopRowReads.rtoDisj_of_same rtKept (congrArg (·.rto) rttKept) nowKept
+          (old.rto_armed four hold lt) }
   · cases hid : row.idle
     · have ka : after.keep_alive_ms = row.keep_alive_ms := kept .keepAliveMs (by decide)
       change after.incarnation.probes_unanswered = 0#u8

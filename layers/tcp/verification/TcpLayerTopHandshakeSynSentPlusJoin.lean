@@ -1,7 +1,6 @@
 import TcpLayerTopHandshakeSynSentDuePlus
 import TcpLayerTopHandshakeSynSentEstReact
 import TcpLayerTopHandshakeSynSentCrossingCompose
-import TcpLayerTopTimersOfferRowResidual
 import TcpLayerTopRowsInvPlusPrepare
 
 /-! # The SYN-SENT arrival over the carried relation, unsent and due arms included

@@ -333,6 +333,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
       (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+      (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now)
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append_finAckOwed (inc' := inc) (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -341,6 +342,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
         rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
         (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
         (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl)
+        (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now)
 
 /-- **`LastRecords` across the calm-tick branch of `Conn::tick` on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
@@ -544,7 +546,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         (TcpLayerTopRowReads.tickAck_mono (by rw [hr2]; exact f13) hack_s (by rw [hrow1]))
         (congrArg (·.una) hsend)
       seat_reads := TcpLayerTopRowReads.seatReads_of_state
-        ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
+        ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
+      rto_armed := TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend]; exact huna) }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
@@ -735,7 +738,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := hco.four
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, hack_s, _, _, hrow1,
-    hkarn_false, _, _, _, huna_since, _, _, _, _, _, _, _,
+    hkarn_false, hdeadline, _, _, huna_since, _, _, _, _, _, _, _,
     hecn, hcong, _, fields, _, _, keptParts⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -853,7 +856,8 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
           (fun h => by rw [hagreed, hlogEq] at h; exact synAck_mem_cw h) hsmax hiss
           (TcpLayerTopRowReads.tickAck_mono hr2_owed hack_s (by rw [hrow1])) huna
         seat_reads := TcpLayerTopRowReads.seatReads_of_state
-          ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩ }
+          ⟨by rw [hstate]; exact hco.ne_synSent, by rw [hstate]; exact hco.ne_synReceived⟩
+        rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)

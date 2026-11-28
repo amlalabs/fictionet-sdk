@@ -76,6 +76,15 @@ that `RowMatchesInc` does not carry:
 * a SYN-SENT or SYN-RECEIVED row with SND.MAX = ISS has no ECN reduction in
   force and, while its ISS is still to be chosen, no first-segment handoff
   pending below (`seat_reads`, `SeatReads`): seating its ISS reads both.
+* outside an ECN timer hold, a four-tuple row with data outstanding
+  (SND.UNA < SND.MAX) has its retransmission timer armed, or a clock so late
+  that arming it saturates at FAR (`rto_armed`, `RtoArmed`): FAR is written to
+  the timer only at SND.UNA = SND.MAX (the ACK of all data, the hold release,
+  `Timers::NONE` at `start_sending`, `listen_again`, `close_row` and the
+  TIME-WAIT restore), every other write is `now.saturating_add(rto)` or keeps an
+  armed timer, a segment that occupies sequence space arms a timer that is off
+  (`sent`, outside the hold), and the RTO changes only where the timer is
+  rewritten (an RTT sample on an advancing ACK, the timeout's backoff).
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -297,6 +306,14 @@ def SeatReads {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
     row.ecn.reduced_until.val < seq.CYCLE.val ∧
       (row.isn = .Due → row.retrans.first_handoff = .None)
 
+/-- Outside an ECN timer hold, a four-tuple row with data outstanding has its
+retransmission timer armed, or a clock at which arming the timer saturates at
+FAR (`now.saturating_add(rto)`, with the RTO floor of 1 s). -/
+def RtoArmed {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  HasFourTuple row.state → row.ecn.timer_hold = false →
+    row.send.una.val < row.send.max.val →
+    row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -334,6 +351,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   closing_no_text : ClosingNoText row
   synack_ack : SynAckAckOwed row inc
   seat_reads : SeatReads row
+  rto_armed : RtoArmed row
 
 section
 variable {Bf Rn : Type}
@@ -372,6 +390,7 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     rcases st with st | st | st <;> rw [st] <;> trivial) h
   seat_reads st := absurd (show HasFourTuple row.state by
     rcases st with st | st <;> rw [st] <;> trivial) h
+  rto_armed four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 
@@ -666,6 +685,95 @@ theorem seatReads_of_armed {row row' : conn.Conn Bf Rn} (old : SeatReads row)
     exact (old st hm).1
   · rw [isn] at hd
     exact absurd hm (seated hd st)
+
+/-! ## `rto_armed` -/
+
+theorem rtoArmed_of_not_four {row : conn.Conn Bf Rn} (h : ¬ HasFourTuple row.state) :
+    RtoArmed row := fun four => absurd four h
+
+/-- A row with nothing outstanding: SND.MAX ≤ SND.UNA. -/
+theorem rtoArmed_of_idle {row : conn.Conn Bf Rn}
+    (h : row.send.max.val ≤ row.send.una.val) : RtoArmed row :=
+  fun _ _ lt => absurd (Nat.lt_of_lt_of_le lt h) (Nat.lt_irrefl _)
+
+/-- A row with SND.UNA = SND.MAX. -/
+theorem rtoArmed_of_una_eq_max {row : conn.Conn Bf Rn}
+    (h : row.send.una = row.send.max) : RtoArmed row :=
+  rtoArmed_of_idle (Nat.le_of_eq (congrArg UScalar.val h.symm))
+
+/-- A row under an ECN timer hold. -/
+theorem rtoArmed_of_hold {row : conn.Conn Bf Rn} (h : row.ecn.timer_hold = true) :
+    RtoArmed row := fun _ hold _ => by rw [h] at hold; cases hold
+
+/-- A row whose retransmission timer is armed. -/
+theorem rtoArmed_of_armed {row : conn.Conn Bf Rn} (h : row.timers.retransmit ≠ seq.FAR) :
+    RtoArmed row := fun _ _ _ => Or.inl h
+
+/-- A row whose retransmission deadline is `now.saturating_add(rto)`: the timer
+is armed, or it saturated at FAR with FAR ≤ now + rto. -/
+theorem rtoArmed_of_deadline {row : conn.Conn Bf Rn}
+    (h : row.timers.retransmit = seq.FAR → seq.FAR.val ≤ row.now.val + row.rtt.rto.val) :
+    RtoArmed row := fun _ _ _ => by
+  by_cases far : row.timers.retransmit = seq.FAR
+  · exact Or.inr ((h far).trans (Nat.add_le_add_left (Nat.le_max_right _ _) _))
+  · exact Or.inl far
+
+/-- The deadline `min (now + rto) FAR` of `now.saturating_add(rto)`, read as a value. -/
+theorem rtoArmed_of_deadline_val {row : conn.Conn Bf Rn}
+    (h : row.timers.retransmit.val = min (row.now.val + row.rtt.rto.val) seq.FAR.val) :
+    RtoArmed row :=
+  rtoArmed_of_deadline (fun far => by
+    rw [far] at h
+    rw [h]
+    exact Nat.min_le_left _ _)
+
+/-- A step that keeps the state, holds the timer only where the old row held it,
+has data outstanding only where the old row had, and keeps the disjunct. -/
+theorem rtoArmed_of_mono {row row' : conn.Conn Bf Rn} (old : RtoArmed row)
+    (state : row'.state = row.state)
+    (hold : row'.ecn.timer_hold = false → row.ecn.timer_hold = false)
+    (out : row'.send.una.val < row'.send.max.val → row.send.una.val < row.send.max.val)
+    (keep : (row.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) →
+      row'.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ row'.now.val + max 1000 row'.rtt.rto.val) : RtoArmed row' :=
+  fun four h lt => keep (old (state ▸ four) (hold h) (out lt))
+
+/-- The disjunct kept by a step that keeps the retransmission timer and the RTO
+and does not move the clock back. -/
+theorem rtoDisj_of_same {row row' : conn.Conn Bf Rn}
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (rto : row'.rtt.rto = row.rtt.rto) (clock : row.now.val ≤ row'.now.val)
+    (d : row.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ row.now.val + max 1000 row.rtt.rto.val) :
+    row'.timers.retransmit ≠ seq.FAR ∨
+      seq.FAR.val ≤ row'.now.val + max 1000 row'.rtt.rto.val := by
+  rw [retransmit, rto]
+  rcases d with d | d
+  · exact Or.inl d
+  · exact Or.inr (d.trans (Nat.add_le_add_right clock _))
+
+/-- A step that keeps the state, the hold, SND.UNA, SND.MAX, the retransmission
+timer and the RTO, and does not move the clock back. -/
+theorem rtoArmed_of_same {row row' : conn.Conn Bf Rn} (old : RtoArmed row)
+    (state : row'.state = row.state)
+    (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (una : row'.send.una = row.send.una) (max : row'.send.max = row.send.max)
+    (retransmit : row'.timers.retransmit = row.timers.retransmit)
+    (rto : row'.rtt.rto = row.rtt.rto)
+    (clock : row.now.val ≤ row'.now.val) : RtoArmed row' :=
+  rtoArmed_of_mono old state (fun h => by rw [← hold]; exact h)
+    (fun h => by rw [una, max] at h; exact h)
+    (rtoDisj_of_same retransmit rto clock)
+
+/-- `rtoArmed_of_same` for steps that keep the send sequence, the ECN state, the
+timers and the RTT estimator. -/
+theorem rtoArmed_of_frame {row row' : conn.Conn Bf Rn} (old : RtoArmed row)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (ecn : row'.ecn = row.ecn) (timers : row'.timers = row.timers)
+    (rtt : row'.rtt = row.rtt) (clock : row.now.val ≤ row'.now.val) : RtoArmed row' :=
+  rtoArmed_of_same old state (by rw [ecn]) (by rw [send]) (by rw [send]) (by rw [timers])
+    (by rw [rtt]) clock
 
 /-! ## `shift_off` -/
 
@@ -1519,7 +1627,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (shiftOff : ShiftOff row → ShiftOff row')
     (closingNoText : ClosingNoText row → ClosingNoText row')
     (synAckAck : SynAckAckOwed row inc → SynAckAckOwed row' inc')
-    (seatReads : SeatReads row → SeatReads row') :
+    (seatReads : SeatReads row → SeatReads row')
+    (rtoArmed : RtoArmed row → RtoArmed row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -1548,6 +1657,7 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   closing_no_text := closingNoText old.closing_no_text
   synack_ack := synAckAck old.synack_ack
   seat_reads := seatReads old.seat_reads
+  rto_armed := rtoArmed old.rto_armed
 
 end
 
@@ -1564,6 +1674,9 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.seatReads_of_same
 #print axioms TcpLayerTopRowReads.seatReads_of_armed
 #print axioms TcpLayerTopRowReads.seatReads_of_not_four
+#print axioms TcpLayerTopRowReads.rtoArmed_of_mono
+#print axioms TcpLayerTopRowReads.rtoArmed_of_same
+#print axioms TcpLayerTopRowReads.rtoArmed_of_deadline_val
 #print axioms TcpLayerTopRowReads.awaitedOpen_of_same
 #print axioms TcpLayerTopRowReads.awaitedLogOk_of_eq
 #print axioms TcpLayerTopRowReads.awaitedLogOk_append
