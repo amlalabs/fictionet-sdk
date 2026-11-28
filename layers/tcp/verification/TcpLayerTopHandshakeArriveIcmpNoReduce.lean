@@ -1629,6 +1629,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
           TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [hshape]) (by rw [hshape]) htx⟩))
       (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old (by rw [hshape]) (by rw [hshape])
         (by rw [hshape]))
+      (fun old => TcpLayerTopRowReads.finAckOwed_of_same old (by rw [hshape]) (by rw [hshape])
+        (by rw [hshape]) (fun h => by rw [hshape]; exact h))
   · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
       (fun e he => (quiet e he).2.1)
 

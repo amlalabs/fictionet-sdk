@@ -100,6 +100,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusClose
 -- The unsent SYN-RECEIVED reads where a row becomes SYN-RECEIVED (accept_syn, the TIME-WAIT reopen, SYN-SENT).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
+-- SynSentFresh across the segment a SYN-SENT row sends (its SYN, first or again).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusSynEmit
 -- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
@@ -614,6 +616,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
 -- The selected-row transport arrival, the step given the unicast fact.
 @[default_target] lean_lib TcpLayerTopDataPhaseSelect
+-- The same over the carried relation: the step gets the row records of its witness.
+@[default_target] lean_lib TcpLayerTopDataPhaseSelectPlus
 -- SYN-SENT: every quiet arrival that processes no SYN, and the remainder.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
 -- SYN-SENT: the native host steps for a SYN to process and the zero-MSS resets.
@@ -1119,6 +1123,10 @@ lean_lib TcpLayerTopDataArriveQuiet
 
 @[default_target]
 lean_lib TcpLayerTopTimersPrepareCompose
+
+@[default_target] lean_lib TcpLayerTopTimersRowUnsent
+@[default_target] lean_lib TcpLayerTopTimersTickResidual
+@[default_target] lean_lib TcpLayerTopTimersIdleRestart
 
 @[default_target] lean_lib TcpLayerTopDataCloseDueCompose
 
