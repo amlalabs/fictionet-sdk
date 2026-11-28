@@ -925,6 +925,14 @@ theorem reached_of_row {Bf Rn : Type}
   have hss := hrm.snd_sync hft (by omega)
   have hrs := hrm.retrans_sync hft hmax
   have hproto : proj (entries inc.log) = inc.proto := rfl
+  have hpr : row.send.window = 0#u64 →
+      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+        (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) :=
+    fun hw => by
+      have h := hrs.2.2.1 hw
+      simp only [rtoProbeSince, noDeferred, Option.filter_none, Option.bind_none,
+        Option.none_or] at h
+      exact h
   have hnow_le : now.val ≤ seq.FAR.val := by
     have hb := now.hBounds
     rw [seq_FAR_nat]
@@ -968,7 +976,7 @@ theorem reached_of_row {Bf Rn : Type}
       · have hwzv : row.send.window.val = 0 := by rw [hwz]; rfl
         simp only [hsyn, decide_false, Bool.not_false, hwz, beq_self_eq_true, Bool.and_true,
           ↓reduceIte, hwzv]
-        rw [hrs.2.2.1 hwz]
+        rw [hpr hwz]
         by_cases hpf : row.retrans.probe_since = seq.FAR
         · simp [hpf]
         · simp only [hpf, ↓reduceIte, Option.any_some]
@@ -1169,6 +1177,14 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
   have hss := hrm.snd_sync hft (by omega)
   have hrs := hrm.retrans_sync hft hmax
   have projected : proj (entries inc.log) = inc.proto := rfl
+  have hpr : row.send.window = 0#u64 →
+      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+        (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val) :=
+    fun hw => by
+      have h := hrs.2.2.1 hw
+      simp only [rtoProbeSince, noDeferred, Option.filter_none, Option.bind_none,
+        Option.none_or] at h
+      exact h
   unfold rtoStallSince
   simp only [ordinaryRtoStallSince, rtoProbeSince, noDeferred,
     Option.filter_none, Option.map_none, Option.bind_none, Option.none_or]
@@ -1204,7 +1220,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
           simp [syn, noWindow, far] at finite
         rw [nativeZero]
         have uZero : (0#u64).val = 0 := rfl
-        simp [uZero, syn, noWindow, hrs.2.2.1 noWindow, armed]
+        simp [uZero, syn, noWindow, hpr noWindow, armed]
       · have positive : row.send.window.val ≠ 0 := fun eq => noWindow (UScalar.eq_of_val_eq eq)
         simp [positive, noWindow, hrs.1]
 
