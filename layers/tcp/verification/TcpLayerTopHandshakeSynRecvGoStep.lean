@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSynRecvProcGo
 import TcpLayerTopDataGeneralGoAdvReact
 import TcpLayerTopCloseArriveClosingGoStep
 import TcpLayerTopDataGeneralGoAckInputs
+import TcpLayerTopDataGeneralGoRttInputs
 
 /-! # The processed row of a SYN-RECEIVED arrival past the ACK check (`TcpLayerTopHandshakeSynRecvGoStep`)
 
@@ -26,7 +27,8 @@ SYN-RECEIVED has (`SynRecvEnv.phase`, `SynRecvEnv.time_wait`):
 * `SynRecvGoInputs`: what stays named for a segment without <SYN>, as for
   CLOSING and LAST-ACK (`TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`)
   and ESTABLISHED (`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the queue
-  and RTT sample of the decision with their witnesses, the urgent report
+  of the decision with its witness (its RTT sample is the run's, `sampOf`, whose
+  witness is `TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs`), the urgent report
   against the log, the receive's own reactions with their RFC justifications
   (no reaction after them: `rs = []`), the processed row's host-step clauses,
   and its `ProcRowOk`. The ACK deadlines of the old log are
@@ -309,7 +311,8 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
 
 /-- What stays named for a processed SYN-RECEIVED arrival without <SYN> past
 the ACK check (see the module comment). The decision honors the CE mark as
-`ceHonOf` reads it and queues `q`; `samp` is its RTT sample. -/
+`ceHonOf` reads it and queues `q`; its RTT sample is the run's (`sampOf` at the
+lifted ACK `ack` and the run's TSval `tv`). -/
 def SynRecvGoInputs : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -388,9 +391,17 @@ def SynRecvGoInputs : Prop :=
       step = .Go) →
     reply = .None →
     seg.header.flags.syn = false →
-    ∃ (q : List UInt32) (samp : Option UInt32) (optRtt optUrg : Option Nat)
+    -- the ACK as the run lifts it and the run's TSval: the decision's RTT sample is the run's
+    -- (`TcpLayerTopDataGeneralGoRttInputs.sampOf`, RFC 7323 section 4.1)
+    ∀ (ack : U64) (tv : U32), seq.lift_seq row.send.una sg.ack = ok ack →
+    conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) =
+        ok tv →
+    ∃ (q : List UInt32) (optRtt optUrg : Option Nat)
       (optCong : Option CongestionVars) (emitCwndRed : Bool),
       let c := ({ row with now := eff } : conn.Conn Bf Rn)
+      let samp := TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv
       let x := openRx c eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce c seg) q samp
       -- no reaction after the receive's own (`no_further_reactions`)
@@ -402,13 +413,8 @@ def SynRecvGoInputs : Prop :=
         { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }
       let l' := l ++ procEv (slotRecordId at_ row) inc.pair x segIn.ip :: rest
-      -- the decision's queue and RTT sample
+      -- the decision's queue
       ReceiveQueueOk inc.agreed inc.proto x ∧
-      (∀ sample, samp = some sample →
-        tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
-        ∃ v ∈ seg.tsValues, rxTsVal c seg = some v.1 ∧
-          sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (netSwap (netOf net))
-            seg.header.dstPort seg.header.srcPort eff.val - v.2) ∧
       -- the urgent report against the log
       (∀ n, optUrg = some n →
         established inc.agreed (inc.proto ++ [.received x]) = true ∧
@@ -538,18 +544,28 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
-    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply
+    wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hseg
   have hRows := hRowsPlus.rows
   cases hsyn : seg.header.flags.syn with
   | true =>
     exact withSyn F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
   | false =>
-    obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, hrq, hsamp,
+    -- The ACK as the run lifts it, and the run's TSval.
+    obtain ⟨ack, -, -, -, -, -, -, hlift, -, hle, -⟩ := id hstep
+    obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      ({ row with now := eff } : conn.Conn Bf Rn)
+    obtain ⟨q, optRtt, optUrg, optCong, emitCwndRed, hrq,
       hurg_ok, hurg_new, hreact, gen, ends', hnc', hnl', clk, defbit, adv, hnone,
       hsome, hok⟩ :=
       inputs F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
         hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hgen hverd hflags hact hstep hreply hsyn
+        ack tv hlift htv
+    -- The decision's RTT sample is the run's.
+    set samp := TcpLayerTopDataGeneralGoRttInputs.sampOf ({ row with now := eff } : conn.Conn Bf Rn)
+      sg.stamps ack tv
     -- No reaction after the receive's own (`no_further_reactions`).
     have hrstep := fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
       (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
@@ -576,6 +592,22 @@ theorem synRecvGoStep_of (inputs : SynRecvGoInputs) (withSyn : SynRecvGoStepSyn)
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp
+    -- The sample is the echoed timestamp's, at an ACK past SND.UNA (RFC 7323 section 4.1):
+    -- `synRecv_rtt_inputs`.
+    have hrtt := TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs (config := config) (key := key)
+      (arv := (arrOf srcA dstA segIn seg).arrival) hRows hslot hm1 env hseg hflags.1 hsyn hflags.2
+      hnetI hfits.1 hfits.2.1 hlift hle htv
+    have hsamp : ∀ sample, samp = some sample →
+        tsOkNow inc.agreed inc.proto = true ∧
+        acksNew inc.agreed inc.proto
+          (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
+            (arrOf srcA dstA segIn seg).arrival .process
+            (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp) = true ∧
+        ∃ v ∈ seg.tsValues, rxTsVal ({ row with now := eff } : conn.Conn Bf Rn) seg = some v.1 ∧
+          sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (netSwap (netOf net))
+            seg.header.dstPort seg.header.srcPort eff.val - v.2 :=
+      fun sample h0 => hrtt.1 segIn.bytes
+        (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q sample h0
     -- The octets are the segment over the pair's IP layer.
     have hrecvR : Received (netSwap (netOf net)) segIn.bytes (.accept seg) := by
       obtain ⟨net', hn', hr'⟩ := F.accepted

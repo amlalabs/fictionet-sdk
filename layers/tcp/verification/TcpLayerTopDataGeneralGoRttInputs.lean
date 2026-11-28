@@ -1,5 +1,7 @@
 import TcpLayerTopCloseArriveClosingGoStep
-import TcpLayerTopHandshakeSynRecvGoStep
+import TcpLayerTopHandshakeSynRecvProcGo
+import TcpLayerTopDataGeneralGoAdvReact
+import TcpLayerTopDataGeneralGoAckInputs
 import TcpLayerTopRowRecovery
 
 /-! # The RTT inputs of the processed arrival past the ACK check (`TcpLayerTopDataGeneralGoRttInputs`)
