@@ -1004,14 +1004,8 @@ private theorem rowRecords_snoc_close
         subst he
         exact ⟨nofun, nofun⟩)
   · exact sack.of_append (fun _ => four0) (by rw [sacked]) agreed log
-      (fun e he _ => by
-        rw [List.mem_singleton] at he
-        subst he
-        exact nofun)
-      (fun e he _ _ => by
-        rw [List.mem_singleton] at he
-        subst he
-        exact nofun)
+      (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
+      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       una (by rw [smax]) (by rw [sacked])
 
 end
@@ -1912,13 +1906,15 @@ private theorem call_close_sync
       · rw [hr1_eq']; exact hXle
       · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
     row_ecn_hold_clock := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · intro _ _ hh hfar
-        rw [hr1_eq'] at hh hfar
-        have hntw0 : r.state ≠ .TimeWait := by
-          rcases hsync_st with hst | hst | hst <;> simp [hst]
-        exact (hc.row_ecn_hold_clock nm.row r hslI hft_r0 hntw0 hh hfar).trans hle
-      · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
+      rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+      · subst j; subst r'
+        intro _ _ held far
+        rw [hr1_eq'] at held
+        rw [hr1_eq', htm_rto] at far
+        have live : r.state ≠ .TimeWait := by
+          rcases hsync_st with state | state | state <;> rw [state] <;> exact nofun
+        exact Nat.le_trans (hc.row_ecn_hold_clock nm.row r hslI hft_r0 live held far) hle
+      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by
@@ -3075,9 +3071,10 @@ theorem call_close_records
               · rw [hr1_eq']; exact hXle
               · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
             row_ecn_hold_clock := fun j r' hsl => by
-              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · exact EcnHoldClock.of_closed hst1
-              · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
+              rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+              · subst j; subst r'
+                exact EcnHoldClock.of_closed hst1
+              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by
@@ -3640,9 +3637,10 @@ theorem call_close_records
               · rw [hr1_eq']; exact hXle
               · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
             row_ecn_hold_clock := fun j r' hsl => by
-              rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-              · exact EcnHoldClock.of_closed hst1
-              · exact (hc.row_ecn_hold_clock j r' hsl0).clock_mono hle }
+              rcases hslotBack j r' hsl with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+              · subst j; subst r'
+                exact EcnHoldClock.of_closed hst1
+              · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle }
           have hq' : HostQueueInv mem laws s' (l ++ es) := {
             owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
               fun n en hm0 => by
