@@ -996,11 +996,14 @@ theorem close_go_send_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment = .accept)
+    (hverd : rxVerd c arv.segment = .accept ∨
+      (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((arv.segment.header.seq = rxRcvNxt c ∧
+            (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hiss_max : c.send.iss.val < c.send.max.val)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -1013,10 +1016,10 @@ theorem close_go_send_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     Fld.send_buf_bytes.holds lwB lwE l' nm' c' inc' := by
   intro inc'
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  obtain ⟨-, -, -, hshape, -⟩ :=
-    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
-      hseg hrst hsyn hack hverd hgo hrun hnotw
-  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun
+  have k := close_go_keep_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hsend : c'.send = c2.send := by rw [hshape]
   have hbuf : c'.send_buffer = c2.send_buffer := by rw [hshape]
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
