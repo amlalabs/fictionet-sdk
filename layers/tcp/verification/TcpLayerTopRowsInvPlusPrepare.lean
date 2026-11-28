@@ -2989,7 +2989,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
         deferred_origin := fun hf => horigin (hrec0.deferred_origin (hft.mp hf))
         una_since_far := hsince hrec0.una_since_far
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover hft.mp hsend
-          (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩ }
+          (by rw [hscold]) rfl ⟨[], (List.append_nil _).symm⟩
+        resent_sync := hrec0.resent_sync.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hsend])
+          (by rw [hscold]) (by rw [hcong]) (fun _ => rfl) }
   · refine
       { ka_off_probes := fun hf hk => by
           rw [hpu]; rw [hkams] at hk; exact hrd0.ka_off_probes (hft.mp hf) hk
@@ -4555,6 +4557,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
             rw [hdv, htick]
             omega)
+        (congrArg (·.timer_resent_end) m_sc)
     have hRd_pre : RowReads { marked with incarnation.retrans := row.retrans } inc2 :=
       RowReads.of_same hRec0.2.1 hmarked_state m_ka m_pu (congrArg (·.ecn) m_ag)
         (congrArg (·.ece_owed) m_ecn) rfl
@@ -5332,7 +5335,10 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                   (hrec0.deferred_origin hft).syn_prefix_sync)
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             flight_cover := TcpLayerTopRowRecovery.flightCover_of_same hrec0.flight_cover
-              (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩ }
+              (fun hf => g_st ▸ hf) g_send (by rw [g_sc]) hinc'_ag ⟨_, hinc'_ent⟩
+            resent_sync := hrec0.resent_sync.timer_idle (fun hf => g_st ▸ hf)
+              (congrArg (·.iss) g_send) (congrArg (·.una) g_send) (congrArg (·.max) g_send) (by rw [g_sc]) (by rw [g_cong])
+              (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }
       · -- `RowReads row1 inc'`
         exact RowReads.of_same hrd0 g_st g_ka g_pu (congrArg (·.ecn) g_ag) g_ecn_ece
           (congrArg (·.first_handoff) g_ret) (by rw [g_now]; exact hnow_le) g_chal
@@ -5999,7 +6005,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           flight_cover := TcpLayerTopRowRecovery.flightCover_of hrec0.flight_cover (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
-            (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩ }
+            (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩
+          resent_sync := TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
+            hrec0.resent_sync (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
+            loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet }
     · -- 2. `RowReads row after`
       have hnow_le : r.now.val ≤ row.now.val := by
         rw [fields.clock_eq]; exact slot.row_now_le
@@ -7012,7 +7021,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
           · rw [hSeatNowEq] at hd; dsimp only at hd; rw [hNoHandoff] at hd; cases hd
         flight_cover := TcpLayerTopRowRecovery.flightCover_of_idle
-          (Nat.le_of_eq (by rw [hSeatNowEq])) }
+          (Nat.le_of_eq (by rw [hSeatNowEq]))
+        resent_sync := hrec0.resent_sync.seat four0 hMaxIss huna_max0 (by rw [hSeatNowEq])
+          (by rw [hSeatNowEq]; dsimp only; split <;> rfl) (by rw [hSeatNowEq]) }
   · refine
       { ka_off_probes := fun _ hk => by
           rw [hSeatNowEq] at hk ⊢; exact hrd0.ka_off_probes four0 hk
@@ -7387,6 +7398,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
       (fun fc => TcpLayerTopRowRecovery.flightCover_of_same fc (by rw [hrest_eq]; exact id)
         (by rw [hrest_eq]) (by rw [hrest_eq]) hag ⟨es, hent⟩)
+      (by rw [hrest_eq])
   · exact RowReads.of_same hrd0 (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag es hent

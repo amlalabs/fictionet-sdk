@@ -262,6 +262,7 @@ theorem resentSync_backoff {Bf Rn : Type}
     (issUna : row.send.iss.val ≤ row.send.una.val)
     (flight : row.send.una.val < row.send.max.val)
     (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
+    (iss : row'.send.iss = row.send.iss)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (resentEnd : row'.send_cold.timer_resent_end = row.send_cold.timer_resent_end)
     (recovery : row'.congestion.recovery = if rtoZwp row then .None else .Timeout)
@@ -274,7 +275,7 @@ theorem resentSync_backoff {Bf Rn : Type}
     exact Nat.lt_irrefl _ flight
   have hreg : zeroWindowRegime inc.agreed inc.proto = rtoZwp row :=
     zeroWindowRegime_eq_rtoZwp hrm four noTw issUna flight
-  refine h.timer four' una smax resentEnd agreed log quiet ?_ ?_
+  refine h.timer four' iss una smax resentEnd agreed log quiet ?_ ?_
   · change ((earliestOutstanding inc.agreed inc.proto).isSome &&
       !zeroWindowRegime inc.agreed inc.proto) = true ↔ _
     rw [hout, hreg, recovery]
