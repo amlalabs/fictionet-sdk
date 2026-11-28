@@ -680,6 +680,10 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hrows.est_fin_none at_ row hslot established
         · exact hrows.est_fin_none i r0 hs_old established
+      est_recv_fin := fun i r0 hs0 established => by
+        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+        · exact hrows.est_recv_fin at_ row hslot established
+        · exact hrows.est_recv_fin i r0 hs_old established
       rx_shift_eq := fun i r0 hs0 => by
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -1038,6 +1042,10 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · cases established
             · exact hrows.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · cases established
+            · exact hrows.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · exact hrows.rx_shift_eq at_ row hslot
@@ -1545,6 +1553,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           est_fin_none := hrows.est_fin_none
+          est_recv_fin := hrows.est_recv_fin
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -2029,6 +2038,10 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_st] at established; cases established
             · exact hrows.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hr'_st] at established; cases established
+            · exact hrows.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
@@ -3063,6 +3076,10 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_st] at established; cases established
             · exact hrows0.est_fin_none j rj hsj established
+          est_recv_fin := fun j rj hsj established => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hr'_st] at established; cases established
+            · exact hrows0.est_recv_fin j rj hsj established
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot

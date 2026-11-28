@@ -271,7 +271,7 @@ theorem flightCover_of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
 /-- Nothing outstanding: nothing to cover. -/
 theorem flightCover_of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (idle : row.send.max.val ≤ row.send.una.val) : FlightCover row inc :=
-  fun _ k hlo hhi _ _ => absurd (Nat.lt_of_le_of_lt hlo hhi) (Nat.not_lt.mpr idle)
+  fun _ _ hlo hhi _ _ => absurd (Nat.lt_of_le_of_lt hlo hhi) (Nat.not_lt.mpr idle)
 
 /-- Only the SYN outstanding: nothing to cover. -/
 theorem flightCover_of_syn_only {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

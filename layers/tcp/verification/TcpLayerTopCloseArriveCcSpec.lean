@@ -654,8 +654,9 @@ theorem init_recovery_budget_value_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flight una next : U64) :
     ∃ (bud : U64), arrive.Conn.init_recovery_budget iR iM eR eM c flight una next =
-      ok { c with incarnation.send_cold := { c.incarnation.send_cold with ep_seg_budget := bud,
-        ep_seg_sent := 0#u64, ep_partial := .NotYet } } ∧
+      ok { c with
+        incarnation.send_cold := { c.incarnation.send_cold with
+          ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_partial := .NotYet } } ∧
       (1 < bud.val → 0 < c.incarnation.send_cold.largest_flight_segment.val ∧
         bud.val ≤ max (((flight.val - (recoverySynLen c una next + recoveryFinLen c una next) +
           c.incarnation.send_cold.largest_flight_segment.val - 1) /
@@ -681,15 +682,15 @@ theorem init_recovery_budget_value_spec {B E : Type}
       · have hv : una.val ≤ at'.val ∧ at'.val < next.val := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at h
           exact ⟨h.1, h.2⟩
-        rw [if_pos h, if_pos hv]
-        all_goals rfl
+        rw [ite_eq_left h, ite_eq_left hv]
+        rfl
       · have hv : ¬ (una.val ≤ at'.val ∧ at'.val < next.val) := by
           intro hv
           apply h
           simp only [Bool.and_eq_true, decide_eq_true_eq]
           exact ⟨hv.1, hv.2⟩
-        rw [if_neg h, if_neg hv]
-        all_goals rfl
+        rw [ite_eq_right h, ite_eq_right hv]
+        rfl
   have hsyn_le : (UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))).val ≤ 1 := by
     cases ((una = c.incarnation.send.iss) && (next > una)) <;> decide
   have hsyn_val : (UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))).val =
@@ -703,13 +704,13 @@ theorem init_recovery_budget_value_spec {B E : Type}
           exact ⟨UScalar.eq_of_val_eq hv.1, hv.2⟩
         rw [hb] at hb'
         cases hb'
-      rw [if_neg hv]
-      all_goals decide
+      rw [ite_eq_right hv]
+      decide
     · have hv : una.val = c.incarnation.send.iss.val ∧ una.val < next.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
         exact ⟨congrArg UScalar.val hb.1, hb.2⟩
-      rw [if_pos hv]
-      all_goals decide
+      rw [ite_eq_left hv]
+      decide
   obtain ⟨i, hi, hiv⟩ := ok_of_spec
     (UScalar.add_spec (x := UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))) (y := fl) (by
       rw [u64_max_eq]; omega))

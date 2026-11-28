@@ -84,7 +84,7 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     t0 ≤ sv.last_send.val
   syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
     deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
-  shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift = 0#u8
+  shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
@@ -338,7 +338,7 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     fun four => absurd four h, fun four => absurd four h,
     fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
-    fun four => absurd four h⟩
+    fun four => absurd four h, fun four => absurd four h⟩
 
 section
 variable

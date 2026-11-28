@@ -1731,7 +1731,10 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     w.a.take(&BA, &open, Syns::Taken, FAR);
     let row = &w.a.rows[0];
     assert_ne!(row.incarnation.send.window, 0);
-    assert_eq!(row.incarnation.retrans.una_since, FAR, "stall restarted at u64::MAX");
+    assert_eq!(
+        row.incarnation.retrans.una_since, FAR,
+        "stall restarted at u64::MAX"
+    );
     assert_eq!(
         row.incarnation.timers.retransmit, FAR,
         "the due timer fired before the ACK and its rearm saturated"

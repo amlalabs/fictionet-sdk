@@ -375,6 +375,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         est_fin_none := fun i r hsl =>
           hrows.est_fin_none i r ((hslotIff i r).mp hsl)
+        est_recv_fin := fun i r hsl =>
+          hrows.est_recv_fin i r ((hslotIff i r).mp hsl)
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
         retrans_limits_wf := fun i r hsl =>
@@ -708,6 +710,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.est_fin_none i r hslI
           · exact hrows.est_fin_none j r' hsl0
+        est_recv_fin := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.est_recv_fin i r hslI
+          · exact hrows.est_recv_fin j r' hsl0
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI

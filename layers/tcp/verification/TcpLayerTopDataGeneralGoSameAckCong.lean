@@ -873,9 +873,9 @@ private theorem update_window_scaled_cold {x d : conn.Conn B E} {p a w : U64}
 private theorem zwp_acked_cold {x d : conn.Conn B E}
     (h : alive.Conn.zwp_acked iR iM eR eM x = ok d) :
     d.send_cold = x.send_cold ∧ d.congestion = x.congestion := by
-  obtain ⟨cm, hrun, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM x
+  obtain ⟨_, hrun, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM x
   rw [hrun] at h
-  rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  rw [← ok_inj h, fields]; exact ⟨rfl, rfl⟩
 
 private theorem take_window_cold {x d : conn.Conn B E} {p u a w : U64}
     (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok d) :
@@ -916,7 +916,8 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
-    (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
     (hle : a.val ≤ c.send.una.val)
@@ -940,7 +941,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
   obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE hsacked hlim hwf hcms hfloor hceil
-      hest hgo hlift hle
+      hopen hgo hlift hle
   have hquiet : c2.congestion = c3 ∧
       (¬ (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
@@ -979,7 +980,8 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
     (hwf : TcpLayerTopInv.CongestionWf c.congestion c.cc.cubic)
     (hcms : TcpLayerTopInv.ColdMaskSound c)
     (hfloor : seq.CYCLE.val ≤ c.send.una.val) (hceil : c.send.max.val ≤ seq.LIMIT.val)
-    (hest : c.state = .Established ∨ c.state = .FinWait2 ∨ c.state = .CloseWait)
+    (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+      c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
     {a : U64} (hlift : seq.lift_seq c.send.una seg.ack = ok a)
     (hle : a.val ≤ c.send.una.val)
@@ -996,7 +998,7 @@ theorem same_ack_round_cold (lwE : PoolProofs.Lawful eR eM)
           c.send.una.val < c.send.max.val) →
         c2.congestion.round_end = cg.round_end ∧ ColdKeep c c2) := by
   obtain ⟨cg, hframe, hround, hdupq, hnodup, hcold⟩ :=
-    same_ack_quiet_cong lwE hsacked hlim hwf hcms hfloor hceil hest hgo hlift hle hkept
+    same_ack_quiet_cong lwE hsacked hlim hwf hcms hfloor hceil hopen hgo hlift hle hkept
   have keep (A : Prop) (hA : A → ¬ TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una)
       (hdA : (seg.text = 0#usize ∧ ((seg.flags &&& arrive.FIN) != 0#u8) = false ∧
         c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
@@ -2122,7 +2124,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         hself1.2.2.1, hself1.2.2.2.1, hself1.2.2.2.2.1,
         hself1.2.2.2.2.2.2.2.1, s1set, s1pls, s1ple, s1cms, s1runs, hwf1,
         Or.inl (congrArg congestion.Congestion.round_end hself1.1), s1cold⟩
-  obtain ⟨hframe, hhas, hlast, huna, hmax, hst2, s2set, s2pls, s2ple, s2cms, s2runs,
+  obtain ⟨hframe, hhas, hlast, huna, hmax, -, s2set, s2pls, s2ple, s2cms, s2runs,
     s2wf, s2round, s2cold⟩ := hself2
   have hkeep1 : self1.send.iss = c.send.iss ∧ self1.send.fin = c.send.fin ∧
       self1.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
@@ -2160,10 +2162,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
     bind_ok] at h3
   have hmss2 : self2.congestion.mss.val ≤ 65535 := by rw [hframe.1]; exact hwf.1
   -- the duplicate stage's row against the row the ACK check started from
-  have hst3 : self3.state = .Established := by
-    split at h3
-    · exact (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans hst2
-    · rw [← ok_inj h3]; exact hst2
   have hstage : self3.congestion.mss.val ≤ 65535 := by
     split at h3
     · rename_i hd
@@ -2196,12 +2194,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
   have hrest : c2.congestion = self4.congestion ∧ c2.sacked = self4.sacked ∧
       c2.send_cold = self4.send_cold := by
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have s5 : self5.state = .Established := by
-      split at h5
-      · obtain ⟨_, _, h5⟩ := bind_ok_inv h5
-        exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h5).2.1.trans
-          (hentry.1.trans hst3)
-      · rw [← ok_inj h5, ← hst3, ← hentry.1]
     have e5 : self5.congestion = self4.congestion ∧ self5.sacked = self4.sacked ∧
         self5.send_cold = self4.send_cold := by
       split at h5
@@ -2215,10 +2207,6 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
       split at h6
       · exact zwp_acked_cong h6
       · rw [← ok_inj h6]; exact ⟨rfl, rfl, rfl⟩
-    have s6 : self6.state = .Established := by
-      split at h6
-      · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h6).2.1.trans s5
-      · rw [← ok_inj h6]; exact s5
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self7, h7, hgo⟩ := bind_ok_inv hgo
     have e7 : self7.congestion = self6.congestion ∧ self7.sacked = self6.sacked ∧
@@ -2228,7 +2216,7 @@ theorem same_ack_walk (lwE : PoolProofs.Lawful eR eM)
         rw [hrun] at h7
         rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
       · rw [← ok_inj h7]; exact ⟨rfl, rfl, rfl, rfl⟩
-    obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo (by rw [e7.2.2.2]; exact Or.inl s6)
+    obtain ⟨a1, a2, a3⟩ := after_ack_cong hgo
     exact ⟨a1.trans (e7.1.trans (e6.1.trans e5.1)), a2.trans (e7.2.1.trans (e6.2.1.trans e5.2.1)),
       a3.trans (e7.2.2.1.trans (e6.2.2.trans e5.2.2))⟩
   by_cases hd : ((((c.send.una = self2.send.una) && (seg.text = 0#usize)) &&

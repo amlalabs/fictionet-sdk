@@ -425,7 +425,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       some row.retrans.una_since.val ∧
     (row.idle = conn.Idle.On → row.outstanding_since = row.retrans.una_since) ∧
     (row.send.window = 0#u64 →
-      (probeTransmissions inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+      rtoProbeSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
         (if row.retrans.probe_since = seq.FAR then none else some row.retrans.probe_since.val)) ∧
     (row.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries inc.log) = true →

@@ -133,20 +133,34 @@ theorem max_segment_len_spec (network : fictionet_proto_tcp.segment.Network) :
 
 theorem initial_window_spec (mss : U64) (hle : mss.val ≤ 65535) :
     ∃ iw : U64, congestion.initial_window mss = ok iw ∧
-      (0 < mss.val → 0 < iw.val) ∧ iw.val ≤ 4 * mss.val := by
+      (0 < mss.val → 0 < iw.val) ∧ iw.val ≤ 4 * mss.val ∧
+      iw.val = TcpProtoSpec.initialWindow mss.val := by
   unfold congestion.initial_window
   by_cases h1 : mss > 2190#u64
-  · simp only [h1, ↓reduceIte]
+  · have h1v : mss.val > 2190 := h1
+    simp only [h1, ↓reduceIte]
     obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := mss) (by scalar_tac))
-    exact ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac⟩
-  · simp only [h1, ↓reduceIte]
+    refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
+    unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+    rw [ite_eq_left h1v]
+    scalar_tac
+  · have h1v : ¬ (mss.val > 2190) := h1
+    simp only [h1, ↓reduceIte]
     by_cases h2 : mss > 1095#u64
-    · simp only [h2, ↓reduceIte]
+    · have h2v : mss.val > 1095 := h2
+      simp only [h2, ↓reduceIte]
       obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 3#u64) (y := mss) (by scalar_tac))
-      exact ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac⟩
-    · simp only [h2, ↓reduceIte]
+      refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
+      unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+      rw [ite_eq_right h1v, ite_eq_left h2v]
+      scalar_tac
+    · have h2v : ¬ (mss.val > 1095) := h2
+      simp only [h2, ↓reduceIte]
       obtain ⟨iw, hiw, hiwv⟩ := ok_of_spec (UScalar.mul_spec (x := 4#u64) (y := mss) (by scalar_tac))
-      exact ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac⟩
+      refine ⟨iw, hiw, fun hp => by scalar_tac, by scalar_tac, ?_⟩
+      unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+      rw [ite_eq_right h1v, ite_eq_right h2v]
+      scalar_tac
 
 theorem largest_window_spec :
     ∃ lw : U64, congestion.LARGEST_WINDOW = ok lw ∧ lw.val = 65535 * 2 ^ 14 := by
@@ -164,22 +178,24 @@ theorem congestion_new_spec (mss : U64) (hle : mss.val ≤ 65535) :
     ∃ c : congestion.Congestion, congestion.Congestion.new mss = ok c ∧
       c.mss = mss ∧ (0 < mss.val → 0 < c.cwnd.val) ∧
       c.ssthresh.val = 65535 * 2 ^ 14 ∧ c.recover = 0#u64 ∧
-      c.recovery = .None ∧ c.repair = .Partial ∧ c.duplicate_acks = 0#u64 := by
+      c.recovery = .None ∧ c.repair = .Partial ∧ c.duplicate_acks = 0#u64 ∧
+      c.cwnd.val = TcpProtoSpec.initialWindow mss.val := by
   unfold congestion.Congestion.new
-  obtain ⟨iw, hiw, hpos, _⟩ := initial_window_spec mss hle
+  obtain ⟨iw, hiw, hpos, -, hiwr⟩ := initial_window_spec mss hle
   obtain ⟨lw, hlw, hlwv⟩ := largest_window_spec
   rw [hiw, bind_ok, hlw, bind_ok]
-  exact ⟨_, rfl, rfl, hpos, hlwv, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, rfl, hpos, hlwv, rfl, rfl, rfl, rfl, hiwr⟩
 
 theorem congestion_opened_spec (mss iss : U64) (repair : congestion.Repair) (hle : mss.val ≤ 65535) :
     ∃ c : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok c ∧
       c.mss = mss ∧ (0 < mss.val → 0 < c.cwnd.val) ∧
       c.ssthresh.val = 65535 * 2 ^ 14 ∧ c.recover = iss ∧
-      c.recovery = .None ∧ c.repair = repair ∧ c.duplicate_acks = 0#u64 := by
+      c.recovery = .None ∧ c.repair = repair ∧ c.duplicate_acks = 0#u64 ∧
+      c.cwnd.val = TcpProtoSpec.initialWindow mss.val := by
   unfold congestion.Congestion.opened
-  obtain ⟨c0, hc0, hm, hp, hs, _, hr, _, hd⟩ := congestion_new_spec mss hle
+  obtain ⟨c0, hc0, hm, hp, hs, _, hr, _, hd, hcw⟩ := congestion_new_spec mss hle
   rw [hc0, bind_ok]
-  exact ⟨_, rfl, hm, hp, hs, rfl, hr, rfl, hd⟩
+  exact ⟨_, rfl, hm, hp, hs, rfl, hr, rfl, hd, hcw⟩
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
 
@@ -676,7 +692,12 @@ theorem agree_full_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.send_buffer = c.send_buffer ∧ c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early) ∧
-      c'.send_cold = c.send_cold := by
+      c'.send_cold = c.send_cold ∧
+      -- RFC 5681 section 3.1: the window opens at the initial window, and at one SMSS on a
+      -- SYN-SENT row whose SYN was resent (in timeout recovery)
+      (c'.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
+        (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
+          c'.congestion.cwnd.val ≤ c'.congestion.mss.val)) := by
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
@@ -776,20 +797,39 @@ theorem agree_full_spec {B E : Type}
   simp only [uncurry_apply_pair]
   rw [bind_eq_ok (v := (match c.incarnation.congestion.recovery with | .Timeout => true | _ => false))
     (by cases c.incarnation.congestion.recovery <;> rfl)]
-  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -⟩ :=
+  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -, hcg_cw⟩ :=
     congestion_opened_spec outgoingMss c.send.iss rep (by omega)
   rw [hcg, bind_ok]
+  have hiw_ge : outgoingMss.val ≤ TcpProtoSpec.initialWindow outgoingMss.val := by
+    unfold TcpProtoSpec.initialWindow TcpProtoSpec.initialWindowSegments
+    split_ifs <;> omega
   -- After a lost SYN the initial window is one SMSS (RFC 5681 section 3.1);
   -- either way the congestion state keeps the SMSS, recover point and phase.
-  split_ifs
-  all_goals
-    rw [bind_ok]
+  split_ifs with hlost
+  · rw [bind_ok]
     obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hm]
     refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl⟩
-    cases c.ends; rfl
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ?_, fun _ _ => ?_⟩
+    · cases c.ends; rfl
+    · show outgoingMss.val ≤ TcpProtoSpec.initialWindow cg.mss.val
+      rw [hcg_mss]
+      exact hiw_ge
+    · show outgoingMss.val ≤ cg.mss.val
+      rw [hcg_mss]
+  · rw [bind_ok]
+    obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
+    rw [hm]
+    refine ⟨_, ⟨rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
+      cold_mask_val_and_eq hcd, rfl, rfl, rfl⟩, rfl, ?_, fun hss htm => ?_⟩
+    · cases c.ends; rfl
+    · show cg.cwnd.val ≤ TcpProtoSpec.initialWindow cg.mss.val
+      rw [hcg_cw, hcg_mss]
+    · exfalso
+      rw [hss, htm] at hlost
+      exact hlost rfl
 
 theorem agree_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1339,7 +1379,7 @@ theorem accept_syn_full_spec {B E : Type}
   rw [hi8, bind_ok]
   obtain ⟨s2, ⟨hs2, -, h2_gen, h2_ends, h2_bnd, -, -, h2_now, h2_owes, h2_txb, h2_txm,
       h2_ack, h2_isn, h2_rst, h2_snd, h2_rcv, h2_sck, h2_tm, h2_rep, -, h2_smss, -,
-      h2_ss, h2_rs, -, -, -, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold⟩ :=
+      h2_ss, h2_rs, -, -, -, h2_cd, h2_send_buffer, h2_recv_buffer, h2_early⟩, h2_cold, -⟩ :=
     agree_full_spec bR bM eR eM
       { s1 with
         incarnation.last_ack_sent := i8,

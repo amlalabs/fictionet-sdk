@@ -1747,6 +1747,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.prev_loss_end =
                 self.incarnation.send.max.saturating_add(span);
         }
+        // The endpoint log records a reduction at this timeout, including a probe timeout.
+        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
         if zwp {
             self.incarnation.congestion.recovery = congestion::Recovery::None;
             self.incarnation.congestion.duplicate_acks = 0;
@@ -1754,7 +1756,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             if matches!(self.incarnation.agreed.ecn, Ecn::On) {
                 self.incarnation.ecn.cwr_owed = true;
-                self.incarnation.ecn.reduced_until = self.incarnation.send.max;
             }
             let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
             let una_resent =

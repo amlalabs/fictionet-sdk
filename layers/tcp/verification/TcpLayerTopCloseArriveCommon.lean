@@ -64,6 +64,35 @@ theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   exact ⟨.Done, final, run, trivial,
     Or.inl ⟨es, related, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
+/-- A TIME-WAIT arrival consumed by the native host, with its event batch and the
+records step from the witness `cs` it was proved at. -/
+def TimeWaitTakenRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  let form := tcpHostForm config.receive_bytes key
+  ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
+    TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) ∧
+    form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
+
+theorem TimeWaitTakenRecords.toTaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
+    TimeWaitTaken mem laws config key s l h now b := by
+  obtain ⟨final, es, run, related, _, atTime, onTime⟩ := taken
+  exact ⟨final, es, run, related, atTime, onTime⟩
+
+theorem TimeWaitTakenRecords.toArriveOblRecords {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
+  obtain ⟨final, es, run, related, step, atTime, onTime⟩ := taken
+  exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_done run related step atTime onTime
+
 /-- The decoded transport destination passed the native group filter. -/
 def DestinationUnicast (b : Bl) : Prop :=
   ∀ proto dg src dst net, b = .Upward (.Transport proto dg) →
@@ -2133,6 +2162,8 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   probes_le : r1.probes_unanswered.val ≤ r0.probes_unanswered.val
   outstanding_since : r1.incarnation.outstanding_since = r0.incarnation.outstanding_since
   probe_clear : r0.incarnation.keep_alive_owed = .No → r1.incarnation.keep_alive_owed = .No
+  /-- The last send time: only a sent segment writes it (`output.rs` `sent`). -/
+  last_send : r1.incarnation.last_send = r0.incarnation.last_send
 
 theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     (h1 : TwPreserved r0 r1 now1) (h2 : TwPreserved r1 r2 now1) :
@@ -2185,7 +2216,8 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     tw_at_far := h2.tw_at_far.trans h1.tw_at_far
     probes_le := h2.probes_le.trans h1.probes_le
     outstanding_since := h2.outstanding_since.trans h1.outstanding_since,
-    probe_clear := fun clear => h2.probe_clear (h1.probe_clear clear) }
+    probe_clear := fun clear => h2.probe_clear (h1.probe_clear clear),
+    last_send := h2.last_send.trans h1.last_send }
 
 theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
     (seg : arrive.Seg) (can : canReopenTw row seg = true) :
@@ -2392,7 +2424,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     have htp2 : TwPreserved c s2 now1 :=
       ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩
     set b4 := if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then true else s2.incarnation.ack_owed
     set i1 := if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then seq.FAR else s2.incarnation.timers.ack
     have hb4i1 : (if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
@@ -2427,7 +2459,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
        htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
        htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
        htp2.probe_answered, ?_, htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early,
-       htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear⟩,
+       htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send⟩,
       hka_far, rfl, rfl, ?_, hnot_idle, id, fun due => (noRetry due).elim⟩
     · exact (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive
     · have original :
@@ -2444,7 +2476,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
   · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
 
 private theorem idle_on_spec_local (c : conn.Conn B E) :
@@ -2463,7 +2495,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨c, rfl, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩⟩
   | On =>
     simp only [↓reduceIte]
     let c_h : conn.Conn B E :=
@@ -2555,7 +2587,7 @@ theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
   obtain ⟨row1, hrun1, htp1, hka1, hut1, hid1, hntw1, hnidl1, farRto, heldRto⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1

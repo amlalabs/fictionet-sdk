@@ -159,9 +159,10 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
         inc.agreed (entries inc.log) release y trivial⟩
   case stall =>
     refine ⟨by rw [hproj_eq], fun y hout => ?_⟩
-    obtain ⟨_, hstall, hprobes, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+    obtain ⟨_, hstall, _, _⟩ := TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
       inc.agreed y t es (entries inc.log) hstall_q hout
-    exact ⟨hstall, hprobes, fun k hss =>
+    exact ⟨hstall, TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet inc.agreed y es
+        (entries inc.log) hstall_q hout, fun k hss =>
       TcpLayerTopTimersTickRtoRmiLog.sameStall_append inc.agreed _ es y k hquiet hss⟩
   case pfx => exact ⟨es, rfl⟩
   case karnF =>
@@ -567,6 +568,7 @@ theorem rowRecords_of_held_future
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
         hred hisn (by rw [hretrans]))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_idle (by rw [hsend]; exact Nat.le_of_not_lt hidle))
+      (congrArg (·.early_fin) hrecvCold)
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords

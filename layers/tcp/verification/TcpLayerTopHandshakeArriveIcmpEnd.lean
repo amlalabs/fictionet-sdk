@@ -2780,6 +2780,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · intro established; cases established
         · exact hrows.est_fin_none j rj hsj
+      est_recv_fin := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · intro established; cases established
+        · exact hrows.est_recv_fin j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot
@@ -4547,6 +4551,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
       live_no_reset := ?_
       live_no_close_report := ?_
       est_fin_none := ?_
+      est_recv_fin := ?_
       rx_shift_eq := ?_
       retrans_limits_wf := ?_
       syn_una_iss_sync := ?_
@@ -4565,6 +4570,7 @@ private theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
   · rw [rowShape]; exact pathRows.live_no_reset at_ row selectedPath
   · rw [rowShape]; exact pathRows.live_no_close_report at_ row selectedPath
   · rw [rowShape]; exact pathRows.est_fin_none at_ row selectedPath
+  · rw [rowShape]; exact pathRows.est_recv_fin at_ row selectedPath
   · rw [rowShape]; exact pathRows.rx_shift_eq at_ row selectedPath
   · rw [rowShape]; exact pathRows.retrans_limits_wf at_ row selectedPath
   · rw [rowShape]; exact pathRows.syn_una_iss_sync at_ row selectedPath
@@ -4696,7 +4702,9 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
-    (hpath' : TcpLayerTopRowPath.RowPathCong after inc') :
+    (hpath' : TcpLayerTopRowPath.RowPathCong after inc')
+    (hwin : row.state = .SynReceived → PathMtuWindow row cmss cwnd)
+    (hcmle : cmss.val ≤ row.congestion.mss.val) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -4990,14 +4998,27 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]))
       (fun hold => by
-        -- the path-MTU write lowers the send MSS and the congestion MSS together
+        -- the path-MTU write lowers the send MSS and the congestion MSS together, and
+        -- `lowered_before_data` keeps the window within the new initial window
         subst ha_shape
         intro st
         have h := hold st
-        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero⟩)
+        have cap := (hwin st).synRecv_cap hcmle st h.iw_cap
+        exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1, h.early_far⟩)
       (fun hold => TcpLayerTopRowReads.rtoArmed_of_same hold (by rw [ha_shape])
         (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
         (by rw [ha_shape]) (Nat.le_of_eq (by rw [ha_shape])))
+      (fun hold st => by
+        -- RFC 5681 section 3.1: a one-SMSS window stays at one SMSS
+        have st0 : row.state = .SynReceived := by rw [ha_shape] at st; exact st
+        have h0 := hold st0
+        have cap := (hwin st0).synRecv_cap hcmle st0 (hrd0.syn_recv_fresh st0).iw_cap
+        have hlost_eq : synLost inc'.proto = synLost inc.proto :=
+          TcpLayerTopRowReads.synLost_congr hos_eq
+            (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
+        rw [hlost_eq, hos_eq]
+        subst ha_shape
+        exact ⟨h0.1, fun hl => cap.2 (h0.2 hl)⟩)
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
@@ -6387,6 +6408,9 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           have finalRowShape :
                               ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
                                 (row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss) ∧
+                                (row.state = .SynReceived →
+                                  PathMtuWindow row congestionMss congestionWindow) ∧
+                                congestionMss.val ≤ row.congestion.mss.val ∧
                                 row1 = { row with
                                   owes := owes,
                                   incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -6394,15 +6418,40 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                   incarnation.congestion := { row.congestion with
                                     cwnd := congestionWindow, mss := congestionMss } } := by
                             obtain ⟨pathMss, sendMss, congestionMss, owes,
-                              _, _, _, _, _, _, mssEq, _, _, shape⟩ := written
+                              _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := written
                             split at capped
-                            · obtain ⟨congestionWindow, _, changed⟩ := capped
-                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, ?_⟩
-                              rw [changed, shape]
-                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq, ?_⟩
+                            · rename_i adjusted
+                              obtain ⟨congestionWindow, _, changed⟩ := capped
+                              refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq,
+                                fun hsr => ?_, cmssLe, ?_⟩
+                              · -- the rescale needs our SYN acknowledged (SND.UNA = ISS + 1); a
+                                -- SYN-RECEIVED row has SND.UNA = ISS
+                                exfalso
+                                have hui : row.send.una = row.send.iss :=
+                                  (hrows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr hsr)
+                                have hsend : reduced.send = row.send := by rw [shape]
+                                have hsat := adjusted.2
+                                rw [hsend, hui] at hsat
+                                have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+                                have hmaxlim := hf_i.2.2.2.2.1
+                                have hunamax : row.send.una.val < row.send.max.val :=
+                                  Nat.lt_of_le_of_lt huna_le hpos_lt
+                                rw [hui] at hunamax
+                                have hsat_val : (core.num.U64.saturating_add row.send.iss 1#u64).val =
+                                    row.send.iss.val + 1 := by
+                                  rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
+                                  rw [show (1#u64 : U64).val = 1 from rfl]
+                                  apply Nat.min_eq_left
+                                  rw [TcpLayerTopRowPath.far_val]
+                                  omega
+                                have := congrArg UScalar.val hsat
+                                omega
+                              · rw [changed, shape]
+                            · refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
+                                fun _ => window, cmssLe, ?_⟩
                               rw [capped, shape]
-                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, rowShape⟩ :=
-                            finalRowShape
+                          obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, cutWindow,
+                            cutMssLe, rowShape⟩ := finalRowShape
                           have unchangedParts (part : TcpLayerTopFrame.Part)
                               (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
                               part.Same row row1 := by
@@ -6943,11 +6992,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               refine ⟨TcpLayerTopTimersTickRtoRmiLog.sndState_append_nonTxRx
                                 _ _ _ noIo, ?_⟩
                               intro y outstandingOld
-                              obtain ⟨_, stalled, probes, _⟩ :=
+                              obtain ⟨_, stalled, _, _⟩ :=
                                 TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
                                   incPath.agreed y t suffix (entries incPath.log) quietStall
                                   outstandingOld
-                              exact ⟨stalled, probes, fun k =>
+                              exact ⟨stalled,
+                                TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
+                                  incPath.agreed y suffix (entries incPath.log) quietStall
+                                  outstandingOld, fun k =>
                                 TcpLayerTopTimersTickRtoRmiLog.sameStall_append
                                   _ _ _ _ k noIo⟩
                           have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
@@ -7024,12 +7076,14 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                               change outstanding (sndState incPath.agreed incPath.proto) y = true
                               exact TcpLayerTopFrame.outstanding_una_of _ _ _ (by rw [iss]; rfl)
                                 una sentMax inFlight flightBound
-                            obtain ⟨_, stall, probes, _⟩ :=
+                            obtain ⟨_, stall, _, _⟩ :=
                               TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
                                 incPath.agreed y t suffix (entries incPath.log) quietStall onFlight
+                            have probes := TcpLayerTopTimersTickRtoRmiLog.rtoProbeSince_append_quiet
+                              incPath.agreed y suffix (entries incPath.log) quietStall onFlight
                             obtain ⟨oldStall, since, probe, report⟩ := matchedPath.retrans_sync four inFlight
                             refine ⟨stall.trans oldStall, since,
-                              fun zero => (congrArg Prod.snd probes).trans (probe zero), ?_⟩
+                              fun zero => probes.trans (probe zero), ?_⟩
                             intro advised enabled
                             have reportsKept : reportsOn tcpEndpointConfig (entries incPath.log ++ suffix) =
                                 reportsOn tcpEndpointConfig (entries incPath.log) := by
@@ -7216,6 +7270,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 (by rw [incAfterReductionEntries, notedLog]; simp [reductionLog])
                                 (pathRowAfterReduction reported written (incAfterReduction reported) []
                                   (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
+                                cutWindow cutMssLe
                             cases vars with
                             | none =>
                               have same : incAfterReductionTail reported none = incAfterReduction reported := by

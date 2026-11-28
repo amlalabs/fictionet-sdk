@@ -225,7 +225,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
         rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-      rfl rfl rfl rfl id rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
   · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
@@ -233,7 +233,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
           rfl rfl hle_now rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl)
           rfl rfl id id id (fun _ => id) st)
         rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-        rfl rfl rfl rfl id rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
 
 /-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-SENT` row. -/
 theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
@@ -580,6 +580,8 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
           rw [hsmax, hiss, ← hunaEqIss] at heq
           exact (Nat.lt_irrefl _ (heq ▸ houtstanding)).elim)
         syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_not_synRecv
+          (by rw [hstSs]; exact fun h => nomatch h)
+        syn_recv_lost := TcpLayerTopRowReads.synRecvLost_of_not_synRecv
           (by rw [hstSs]; exact fun h => nomatch h)
         rto_armed := TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline) }
   -- 3. `RowPathCong row1 afterInc`

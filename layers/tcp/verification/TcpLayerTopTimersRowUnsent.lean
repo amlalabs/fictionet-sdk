@@ -38,7 +38,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
-open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq)
+open TcpLayerTopTimersBurst (unsentAfterSent refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
@@ -5274,6 +5274,12 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     omega
   obtain ⟨n_slot, hn_cnt, hn_lt, hn_row⟩ := hslot
   have hslot_keep : SlotSome mem s' at_ row := ⟨n_slot, hn_cnt, hn_lt, hn_row⟩
+  obtain ⟨preparedRow, preparedSlot, _, _, _, _, effective, rowClock, _⟩ :=
+    TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ hRel hprep hsel hRel'
+  have preparedEq : preparedRow = row :=
+    Option.some.inj (ok_inj (preparedSlot.2.2.2.symm.trans hn_row))
+  subst preparedRow
+  have sentClock : row.now = effNow s' now := rowClock.trans effective.symm
   have hwf := (hRows'.slot_wf at_ row hslot_keep).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   rcases hwf with ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, hedge_next, _, hedge_lt,
     _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, hmatch_w, _⟩
@@ -5338,7 +5344,8 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     change (match s1.prepared with | _ => _) = _
     rw [hprep_s1]
     have heff_ref : TcpLayerTopTimersChosen.effNow s_ref now = TcpLayerTopTimersChosen.effNow s' now := rfl
-    simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref, hsent, hnext_ok]
+    simp only [hmut, bind_ok, uncurry_apply_pair, hbuilt_s1, hclk_s1, heff_ref,
+      rowAtClock_result_same sentClock, hsent, hnext_ok]
     have hrow'_eta : unsentAfterSent row after = row' := rfl
     have hcnt_back_eq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count (back (some row')) =
         ok n_slot := hcnt_t
@@ -5354,6 +5361,8 @@ private theorem unsent_row_written {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     dsimp only [s'']; split <;> exact hclk_s1
   obtain ⟨after3, row3, endSeq, hsent3, hslot', hcursor, hrow3_eq, -⟩ :=
     TcpLayerTopTimersBurstSent.unsent_chosen_row_initial_count mem laws.rows hslot_ref hsel_ref hready.rto_ge hunsent_chosen
+  have sameRefClock : row.now = effNow s_ref now := sentClock
+  rw [rowAtClock_same sameRefClock] at hsent3
   have hafter3 : after3 = after := ok_inj (hsent3.symm.trans hsent)
   subst after3
   have ⟨_, _, _, hrow3_s'⟩ := hslot'

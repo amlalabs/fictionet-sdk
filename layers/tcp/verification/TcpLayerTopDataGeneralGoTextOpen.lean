@@ -1476,7 +1476,7 @@ theorem recvOk_of_advancing_ack {B E : Type}
       (TcpLayerTopDataGeneralRxAction.synced_ack rb key a p x _ env.phase
         noRst noSyn hasAck processAck.symm)
   exact TcpLayerTopDataGeneralGoTextRecv.recvOk_go rb key net env c.now.val bts arv rx rfl
-    dispatched hasStamp noRst noSyn hasAck ce ceForward ceBack ecn queue sample action queueOk sampleOk
+    dispatched hasStamp noRst noSyn hasAck ce ceForward (fun h0 _ => ceBack h0) ecn queue sample action queueOk sampleOk
 
 #print axioms recvOk_of_advancing_ack
 

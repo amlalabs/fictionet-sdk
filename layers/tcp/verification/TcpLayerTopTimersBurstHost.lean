@@ -1064,36 +1064,34 @@ private theorem retransmit_timeout_preserves_wf {B E : Type}
       obtain ⟨r1, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨a_ag, c_cc, _, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
+      obtain ⟨⟨a_ag, c_cc, _, c1_cc, settingsTail⟩, hac, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have mssFrame : a_ag.send_mss = row.agreed.send_mss := by
-        have keep (p q : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
+        have keep (p q : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings) :
             p = q → p.1.send_mss = q.1.send_mss :=
-          congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings =>
+          congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
             x.1.send_mss)
         split at hac
         · obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
         · obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
-          obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
-          simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
           exact (keep _ _ (ok_inj hac)).symm
       have settingsTailSame : settingsTail = row.settings := by
-        have keep (p : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings)
-            (q : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
-            p = q → p.2.2.2.2.2 = q.2.2.2.2.2 := congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings =>
-              x.2.2.2.2.2)
+        have keep (p : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings)
+            (q : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings) :
+            p = q → p.2.2.2.2 = q.2.2.2.2 := congrArg (fun x : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings =>
+              x.2.2.2.2)
         split at hac
         · obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           exact (keep _ _ (ok_inj hac)).symm
         · obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
-          obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
-          simp only [uncurry_apply_pair] at hac
+          obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨_, _, hac⟩ := bind_ok_inv hac
           obtain ⟨⟨_, _⟩, _, hac⟩ := bind_ok_inv hac
           simp only [uncurry_apply_pair] at hac
@@ -2817,10 +2815,10 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       hp hcnt hbound hrow
       (fun bw out2 hwr => write_ok_of_built _ _ _ _ row s'.built.plan s'.built out out2 bw
         hready.cold_tx_sound hready.tx_ok hready.built_ok (by rw [hlen, hready.len_eq]) hwr)
-      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) row row' s'.built
+      (fun row' hsent => sent_burst_lt _ _ _ _ (effNow s' now) (rowAtClock (effNow s' now) row) row' s'.built
         (lt_of_le_of_lt hready.next_max hready.max_lt) hready.max_lt hready.iss_una hready.iss_next
         hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
-        hready.plan_facts hsent)
+        (hready.plan_facts.at_clock (effNow s' now)) hsent)
       hemit) hb
 
 /-- A too-large refusal checks the selected row against the path MTU `pmtu`.
@@ -2928,10 +2926,11 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
       ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max, ready.plan_facts.progress⟩
     have terminal := unsent_chosen_row_burst_lt mem storage mid after now i n checked selected
       checkedCount bound checkedRead
-      (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow mid now) checked next mid.built
+      (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built
         (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok planFacts sent,
-        sent_next_le_max _ _ _ _ (effNow mid now) checked next mid.built ready.next_max sent⟩) tail
+        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
+        (planFacts.at_clock (effNow mid now)) sent,
+        sent_next_le_max _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built ready.next_max sent⟩) tail
     refine ⟨retryBurst_lt_of_burst mem (terminal.trans_le (le_of_eq unchanged)), Or.inr ?_⟩
     intro occupied
     exact unsent_chosen_row_retransmit_armed mem storage (s := mid) (old := checked)

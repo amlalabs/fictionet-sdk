@@ -99,6 +99,17 @@ theorem CongestionBackoff.not_fast {B E : Type} {row : conn.Conn B E}
   · exact nomatch hr
   · exact nomatch hr
 
+/-- A timeout with our SYN unacknowledged (SND.UNA = ISS, so no zero-window
+probe) leaves a window of one SMSS (RFC 5681 section 3.1, RFC 6298 section
+5.7). -/
+theorem CongestionBackoff.cwnd_le_mss {B E : Type} {row : conn.Conn B E}
+    {after : congestion.Congestion} (h : CongestionBackoff row after)
+    (hui : row.send.una = row.send.iss) : after.cwnd.val ≤ after.mss.val := by
+  obtain ⟨hmss, -, -, -, -, -, hopen⟩ := h
+  have hz : (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) = false := by
+    simp [hui]
+  rw [(hopen hz).1, hmss]
+
 private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
     (after : congestion.Congestion) (cubicAfter : congestion.Cubic)
     (mss : row.congestion.mss.val ≤ 65535)
@@ -461,17 +472,18 @@ theorem tick_rto_shape_with_estimate
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
       exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
   have redAfter : red = row.ecn.reduced_until ∨ red = row.send.max := by
+    refine Or.inr ?_
     cases hzwp : zwp with
     | false =>
       have actual := openWindow (by simpa only [f10, zwp] using hzwp)
       cases setting : row.agreed.ecn
       · have off : rowI.agreed.ecn = .Off := by rw [ecnSame, setting]
-        exact Or.inl ((actual.2.1 off).2.trans (congrArg (·.reduced_until) f12))
+        exact (actual.2.1 off).2.trans (congrArg (·.max) f10)
       · have on : rowI.agreed.ecn = .On := by rw [ecnSame, setting]
-        exact Or.inr ((actual.1 on).2.trans (congrArg (·.max) f10))
+        exact (actual.1 on).2.trans (congrArg (·.max) f10)
     | true =>
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
-      exact Or.inl (actual.2.2.2.2.trans (congrArg (·.reduced_until) f12))
+      exact actual.2.2.2.2.trans (congrArg (·.max) f10)
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   have ackSettled : (at' = seq.FAR ∨ at' = row2.timers.ack) ∧
       (row2.ack_owed = true → a' = true) ∧

@@ -8104,3 +8104,54 @@ fn crossed_timestamps_keep_cwnd_within_the_initial_window() {
         rfc5681_initial_window(1448)
     );
 }
+
+/// Q-R1 (ruled 2026-11-28): `write_chosen` and `unsent_chosen` step the
+/// row clock to the call's clock before recording the segment as sent, as
+/// every other host entry point does. The row was prepared at `c0`; the
+/// segment goes at `c1 > c0`, where `c1 + rto` saturates to `FAR` but
+/// `c0 + max(1000, rto)` does not. Before the fix the row clock stayed at
+/// `c0` while the retransmission timer was armed at `FAR`.
+fn send_prepared_early_emitted_late(emit: impl FnOnce(&mut Host, u64, usize)) {
+    let mut a = make_host(1, RESETS, 16);
+    let mut b = make_host(1, RESETS, 17);
+    establish_pair(&mut a, &mut b, 0, 16002, 80, 10);
+    assert_eq!(a.rows[0].incarnation.timers.retransmit, FAR);
+    assert_eq!(a.rows[0].send(b"data").expect("send"), 4);
+
+    let c0 = FAR - 10_000;
+    let c1 = FAR - 1;
+    let (len, _) = a.choose(c0).expect("a segment is owed");
+    assert_eq!(a.rows[0].now, c0);
+    let floor = a.rows[0].rto_ms().max(1000);
+    assert!(c0 + floor < FAR);
+    assert_eq!(c1.saturating_add(a.rows[0].rto_ms()), FAR);
+
+    emit(&mut a, c1, len);
+    let row = &a.rows[0];
+    assert!(
+        row.incarnation.timers.retransmit != FAR
+            || row.now.saturating_add(row.rto_ms().max(1000)) == FAR,
+        "retransmit = FAR with the row clock far enough from FAR to arm it"
+    );
+    assert_eq!(
+        row.now, c1,
+        "the row clock did not step to the send's clock"
+    );
+}
+
+#[test]
+fn reg_write_chosen_steps_row_clock_before_sent() {
+    send_prepared_early_emitted_late(|a, now, len| {
+        let mut out = vec![0u8; len];
+        a.write_chosen(now, &mut out);
+        assert_eq!(
+            a.rows[0].incarnation.send.max,
+            a.rows[0].incarnation.send.una + 4
+        );
+    });
+}
+
+#[test]
+fn reg_unsent_chosen_steps_row_clock_before_sent() {
+    send_prepared_early_emitted_late(|a, now, _| a.unsent_chosen(now));
+}
