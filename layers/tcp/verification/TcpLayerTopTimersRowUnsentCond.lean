@@ -1567,7 +1567,7 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
   · exact
       ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync⟩,
+        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet
@@ -1590,7 +1590,7 @@ theorem rowRecords_with_timer_resent_end {Bf Rn : Type}
   · exact
       ⟨⟨h.1.newreno_sync, h.1.limited_sync, h.1.retrans_origin_sync,
         h.1.rto_sync, h.1.handoff_sync, h.1.syn_resent_timeout,
-        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync⟩,
+        h.1.karn_before, h.1.rto_est_sync, h.1.last_send_sync, h.1.karn_after⟩,
        { ka_off_probes := h.2.1.ka_off_probes
          tw_probes_zero := h.2.1.tw_probes_zero
          ecn_off_quiet := h.2.1.ecn_off_quiet

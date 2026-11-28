@@ -276,6 +276,7 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
           addresses network datagram decode unicast syns admitted find selected state hnow sent
           quiet process }
   exact TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare unsent inputs
+    (TcpLayerTopHandshakeSynSentProcess.synSentStampsOff_of_facts facts)
     (fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
         syns admitted find selected state sent quiet process =>
       TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process rel prepare pathRoom crossingOk
