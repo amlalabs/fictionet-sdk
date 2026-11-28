@@ -361,6 +361,7 @@ theorem unsent_replyRst_step_rel
     (hnet : network inc.pair = some net)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
+    (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -467,7 +468,7 @@ theorem unsent_replyRst_step_rel
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
-    hchallenge hrecv hact hack hnc hfits hretRoute hdispatch hhold hmore_loc hipf
+    hchallenge hrecv hact hack hoff hnc hfits hretRoute hdispatch hhold hmore_loc hipf
   have hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro rs hrs
     have hsy : synced inc.agreed inc.proto = true := by
@@ -480,7 +481,7 @@ theorem unsent_replyRst_step_rel
     hst (TcpLayerTopTimersTickRfc.rmi_now_bump hmatch0 hn) hact hack hnc hq hrn hflt_row
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   exact TcpLayerTopHandshakeConnRstStep.connRst_step_rel (ow := row.owes)
-    hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact hack hnc hxt hb hfits
+    hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact hack hoff hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
     hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at
     id hmatch'
@@ -656,7 +657,9 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
   have hstep := unsent_replyRst_step_rel
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
-    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (crossingSynAck_unsent _ _ uenv.syns) hq
+    hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack
+    (fun _ => TcpLayerTopHandshakeSynRecvUnsentRfc.tsOkNow_unsent _ _ uenv.syns)
+    (crossingSynAck_unsent _ _ uenv.syns) hq
     hxt hb hfits hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn
     (Nat.le_of_eq (by rw [h4clk])) (fun hst => tsSync_unsent hm hsr uenv.syns x eff.val hn hst) hece rfl
     hipf

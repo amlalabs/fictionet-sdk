@@ -117,6 +117,7 @@ theorem connRst_hostReads_core {Secret : Type}
     -- The arrival:
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
+    (hoff : stamp.isSome = true → tsOkNow inc.agreed (inc.proto ++ [.received x]) = false)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -190,7 +191,7 @@ theorem connRst_hostReads_core {Secret : Type}
       hend1 hnar1 (TcpLayerTopHandshakePreEstRxTrace.pendingAbort_snoc_rx inc.agreed inc.proto x)
       hnla hntw
       howed1 (fun hno e he => by rw [lastRxTsVals_snoc_received]; exact hstamp hno e he)
-      hhold hports_rst hpl
+      hhold hports_rst hpl hoff
   -- Endpoint logs.
   have hent1 : entries inc1.log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
