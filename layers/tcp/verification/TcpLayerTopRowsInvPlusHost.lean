@@ -2929,7 +2929,13 @@ private theorem deferred_row_arm_step_plus
                     (by rw [hshape]) hps
                     (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hshape]) (by rw [hshape]) (by rw [hproto]))
                     (by rw [hshape]) (by rw [hshape])
-                    (fun h => by rw [hshape]; exact h) (fun h => by rw [hshape]; exact h) hss
+                    (fun h => by rw [hshape]; exact h)
+                    (fun _ hlt => by
+                      -- the deferral needs SND.MAX = SND.UNA, and SYN-SENT has SND.UNA = ISS
+                      change row.send.iss.val < row.send.max.val at hlt
+                      have e1 := congrArg UScalar.val huna
+                      have e2 := congrArg UScalar.val huna_iss
+                      omega) hss
                 probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
                   hst_arm (by rw [hshape]) (by rw [hshape])
                   (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto])
