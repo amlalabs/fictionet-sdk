@@ -1801,3 +1801,77 @@ fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0][12..14], [0x08, 0x06]);
 }
+
+fn arp_request_frame(sender_link: [u8; 6], sender: u32, target: u32) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(60);
+    frame.extend_from_slice(&[0xff; 6]);
+    frame.extend_from_slice(&sender_link);
+    frame.extend_from_slice(&0x0806u16.to_be_bytes());
+    frame.extend_from_slice(&[0, 1, 8, 0, 6, 4, 0, 1]);
+    frame.extend_from_slice(&sender_link);
+    frame.extend_from_slice(&sender.to_be_bytes());
+    frame.extend_from_slice(&[0; 6]);
+    frame.extend_from_slice(&target.to_be_bytes());
+    frame.resize(60, 0);
+    frame
+}
+
+#[test]
+fn unresolved_na_queue_reclaims_oldest_slot_for_arp() {
+    let mut l = assigned();
+    l.call(
+        2000,
+        LinkCall::Address4(Address4Request::Install(0xc000_0201)),
+    );
+    // Queue 8 unresolved unicast NAs (NS without SLLA from 8 distinct uncached peers).
+    for i in 0x10u128..0x18 {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, None));
+        l.arrive(3000, Wire { bytes: &f });
+    }
+    // Emit the initial NS probes at 3000; all 8 queued NAs remain unresolved.
+    let _ = drain(&mut l, 3000);
+    assert_eq!(l.owed_len, 8);
+    assert_eq!(l.ready_owed_offset(), 8);
+    assert!(l.prepare(3100).is_none());
+
+    // With prepare(3100) == None, an incoming ARP request must reclaim the oldest
+    // unresolved NA slot and answer rather than silently dropping the request.
+    let req = arp_request_frame(PEER, 0xc000_0202, 0xc000_0201);
+    l.arrive(3100, Wire { bytes: &req });
+    let replies = drain(&mut l, 3100);
+    assert!(
+        replies.iter().any(|f| f[12..14] == [0x08, 0x06]),
+        "expected ARP reply after reclaiming unresolved NA slot, got {replies:?}"
+    );
+}
+
+#[test]
+fn unresolved_na_queue_reclaims_oldest_slot_for_assigned_ns() {
+    let mut l = assigned();
+    // Queue 8 unresolved unicast NAs (NS without SLLA from 8 distinct uncached peers).
+    for i in 0x10u128..0x18 {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
+        let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, None));
+        l.arrive(3000, Wire { bytes: &f });
+    }
+    let _ = drain(&mut l, 3000);
+    assert_eq!(l.owed_len, 8);
+    assert_eq!(l.ready_owed_offset(), 8);
+    assert!(l.prepare(3100).is_none());
+
+    // A 9th assigned NS with SLLA must reclaim the oldest unresolved NA slot,
+    // learn the peer, and prepare a ready NA reply.
+    let ninth = 0xfe80_0000_0000_0000_0000_0000_0000_0018u128;
+    let f = icmp6(OURS, OTHER, ninth, ME, 255, &ns(ME, Some(OTHER)));
+    l.arrive(3100, Wire { bytes: &f });
+    assert!(
+        l.nd.entry(ninth).is_some(),
+        "9th NS must be admitted and learned"
+    );
+    let replies = drain(&mut l, 3100);
+    assert!(
+        not_rs(replies).iter().any(|s| s.kind == 136),
+        "expected NA reply after reclaiming unresolved NA slot"
+    );
+}

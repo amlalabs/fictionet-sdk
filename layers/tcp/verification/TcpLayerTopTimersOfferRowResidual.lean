@@ -682,7 +682,9 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
     (hpa : row'.probe_answered = row.probe_answered)
     (hopen : row'.opened = row.opened)
     (hpent : row'.reopen = row.reopen)
-    (hack : row'.ack_owed = row.ack_owed) :
+    (hack : row'.ack_owed = row.ack_owed)
+    (hlastAck : row'.last_ack_sent = row.last_ack_sent)
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
     RowReads row' inc where
   ka_off_probes := fun four hfar => by
     rw [hst] at four; rw [hka] at hfar; rw [hprobes]; exact h.ka_off_probes four hfar
@@ -726,6 +728,12 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
   fin_ack_owed :=
     TcpLayerTopRowReads.finAckOwed_of_same h.fin_ack_owed hst (congrArg conn.Receiving.fin hrecv)
       hackT (fun owed => hack.trans owed)
+  awaited_fresh :=
+    TcpLayerTopRowReads.awaitedFresh_of_same h.awaited_fresh hst
+      (congrArg conn.SendCold.crossing hscold) (congrArg conn.Agreed.stamps hag)
+      hoffer hlastAck (congrArg conn.Receiving.next hrecv) (congrArg conn.Receiving.irs hrecv)
+      (congrArg conn.SendCold.ts_bytes hscold) (congrArg conn.SendCold.ts_bytes_at hscold)
+      (by rw [hnow]) rfl (fun _ => rfl) rfl rfl
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)
@@ -752,11 +760,13 @@ private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc 
     (hopen : row'.opened = row.opened)
     (hpent : row'.reopen = row.reopen)
     (hsack : row'.sacked = row.sacked)
-    (hack : row'.ack_owed = row.ack_owed) :
+    (hack : row'.ack_owed = row.ack_owed)
+    (hlastAck : row'.last_ack_sent = row.last_ack_sent)
+    (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
     RowRecords (runsLaw laws) row' inc :=
   ⟨rowRecovery_of_unchanged h.1 hst hag hsend hscold hretrans hcong hkarn hrtt hlastSend,
     rowReads_of_unchanged h.2.1 hst hka hprobes hag hece hhold hretrans hnow hchal hackT hsend
-      hscold hrecv hrcold hpa hopen hpent hack,
+      hscold hrecv hrcold hpa hopen hpent hack hlastAck hoffer,
     h.2.2.1.of_same (fun f l => ⟨hst ▸ f, hst ▸ l⟩) (congrArg conn.Ends.network hends)
       (congrArg conn.SendCold.path_mss hscold) (congrArg congestion.Congestion.mss hcong)
       (congrArg conn.Agreed.stamps hag) (fun _ => rfl),
@@ -1080,7 +1090,7 @@ theorem rto_gap_obstructed_of_owes
     recordsInv_replace mem hrec hslot hwrite rfl fun hlast =>
       { last := fun inc hi =>
           rowRecords_of_unchanged mem (hlast.last inc hi)
-            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         saved := hlast.saved }
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r0 inc hact hret => by
@@ -1658,7 +1668,7 @@ theorem seat_reduced_obstructed_of_inv
     recordsInv_replace mem hrec hslot hwrite rfl fun hlast =>
       { last := fun inc hi =>
           rowRecords_of_unchanged mem (hlast.last inc hi)
-            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         saved := hlast.saved }
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r0 inc hact => by

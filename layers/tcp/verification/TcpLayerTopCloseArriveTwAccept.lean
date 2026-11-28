@@ -663,7 +663,8 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       finalClock hclk_le finalReports
   have hRel2 : TcpTopRel mem laws config key s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
-      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal))⟩
+      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)),
+      hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
   exact ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows'⟩
 
 #print axioms listen_syn_accept_rel

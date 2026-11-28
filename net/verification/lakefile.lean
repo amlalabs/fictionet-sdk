@@ -34,3 +34,7 @@ package netProofs where
 -- stack theorems (`Stack.new` ↔ `Link.new` + `Ip.build`, `key_of_seed`,
 -- `StackOnTime`, `net_meets_rfc_of_link`, `net_on_time_of_link`).
 @[default_target] lean_lib NetTopCore
+
+-- Top-level composed stack theorems (`net_meets_rfc`, `net_on_time`, and
+-- open-API variants) plugging `LinkLayerNdBridge.link_meets_rfc` into `NetTopCore`.
+@[default_target] lean_lib NetTop

@@ -6,6 +6,8 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
+public import FictionetLayerLink.Groups.after
+public import FictionetLayerLink.Groups.when_elapsed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -69,5 +71,40 @@ def discovery.Link.ready_owed_offset
   let size := Slice.len places
   discovery.Link.ready_owed_offset_loop self.owed_start self.owed_len places
     size 0#usize
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::reclaim_unready_owed]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.reclaim_unready_owed
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64) :
+  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+  := do
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+  let i := Slice.len s
+  if self.owed_len < i
+  then ok (true, self)
+  else
+    let i1 ← discovery.Link.ready_owed_offset memoryMemoryInst self
+    if i1 < self.owed_len
+    then ok (false, self)
+    else
+      if now >= self.due
+      then
+        let i2 ← discovery.Link.nd_ready_len memoryMemoryInst self now
+        if i2 > 0#usize
+        then ok (false, self)
+        else
+          let (_, self1) ← Link.pop_owed memoryMemoryInst self 0#usize
+          ok (true, self1)
+      else
+        let (_, self1) ← Link.pop_owed memoryMemoryInst self 0#usize
+        ok (true, self1)
 
 end fictionet_layer_link
