@@ -190,9 +190,11 @@ theorem rowSackCong_of_now_bump {Bf Rn : Type}
 
 /-- Moving a row's clock forward preserves `SavedEst` against the same record list. -/
 theorem savedEst_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    {now' : U64} (h : SavedEst row L) :
+    {now' : U64} (h : SavedEst row L) (hle : row.now.val ≤ now'.val) :
     SavedEst { row with now := now' } L :=
-  h
+  fun st ftw sv pre prev inc hsv hL =>
+    let h0 := h st ftw sv pre prev inc hsv hL
+    ⟨h0.1, h0.2.mono hle⟩
 
 /-- Moving a row's clock forward preserves `RowRecords` against the same incarnation. -/
 theorem rowRecords_of_now_bump {Bf Rn : Type}
@@ -216,7 +218,7 @@ theorem lastRecords_of_now_bump {Bf Rn : Type}
     (h : LastRecords lwE row L) (hle : row.now.val ≤ now'.val) :
     LastRecords lwE { row with now := now' } L :=
   ⟨fun inc hlast => rowRecords_of_now_bump (h.last inc hlast) hle,
-    savedEst_of_now_bump h.saved⟩
+    savedEst_of_now_bump h.saved hle⟩
 
 /-- Bumping slot `at_`'s row clock to `now'` while keeping all other slots and
 all `cs` records preserves `RecordsInv`. -/

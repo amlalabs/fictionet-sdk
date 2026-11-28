@@ -1305,7 +1305,8 @@ theorem reopenKept_of_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   intro hsr' hftw'
   obtain ⟨hftw, hsaved⟩ := hreop_sr hsr' hftw'
   rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
-  · exact ⟨by change row.incarnation.state = .SynReceived; rw [← e]; exact hsr', hftw, hsaved⟩
+  · exact ⟨by change row.incarnation.state = .SynReceived; rw [← e]; exact hsr',
+      hftw, hsaved, by rw [hcore.now_eq]⟩
   · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
   · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
   · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
