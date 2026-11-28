@@ -4134,7 +4134,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     HasFourTuple row'.state →
       (ectEver inc2.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark inc2.proto = true → row'.agreed.ecn = .On) ∧
-      (ecnRequired inc2.proto = true → row'.agreed.ecn = .On) ∧
+      (ecnRequired inc2.proto = true → (peerSyn inc2.proto).isSome = true → row'.agreed.ecn = .On) ∧
       (eceOn inc2.proto = true ↔ row'.ecn.ece_owed = true) ∧
       (cwrPending inc2.agreed inc2.proto = true → row'.ecn.cwr_owed = true) ∧
       (row'.ecn.cwr_owed = true → ectEver inc2.proto = true →
@@ -4226,16 +4226,18 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       List.any_append, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff,
       List.any_cons, List.any_nil, Bool.or_false]
-    rintro ⟨⟨hsetup | htx_setup, hpeer⟩, hno_non, _⟩
-    · exact hmm0 (by unfold ecnMayMark; simp [hsetup, hpeer, hno_non])
+    rintro ⟨⟨⟨hsetup | htx_setup, hpeer⟩, hno_non, _⟩, hpeer_no_non⟩
+    · exact hmm0 (by unfold ecnMayMark; simp [hsetup, hpeer, hno_non, hpeer_no_non])
     · exact hecn_setup_ecn htx_setup (Or.inl hpeer)
-  have h3 : ecnRequired (inc.proto ++ [.sent tx]) = true → row.agreed.ecn = .On := by
+  have h3 : ecnRequired (inc.proto ++ [.sent tx]) = true →
+      (peerSyn (inc.proto ++ [.sent tx])).isSome = true → row.agreed.ecn = .On := by
+    rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
     unfold ecnRequired
     rw [TcpLayerTopTimersSendRfc.txs_snoc_sent, TcpLayerTopTimersSendRfc.peerSyns_snoc_sent, List.any_append]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.any_cons, List.any_nil,
       Bool.or_false]
-    rintro ⟨hsetup | htx_setup, hpeer⟩
-    · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer])
+    rintro ⟨hsetup | htx_setup, hpeer⟩ hpeer_seen
+    · exact hreq0 (by unfold ecnRequired; simp [hsetup, hpeer]) hpeer_seen
     · exact hecn_setup_ecn htx_setup (Or.inr (by simp [hpeer]))
   have h4 : eceOn (inc.proto ++ [.sent tx]) = true ↔ row.ecn.ece_owed = true := by
     rw [TcpLayerTopTimersSendRfc.eceOn_snoc_sent]; exact hece0
@@ -4855,7 +4857,7 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
     hno_urg hno_ece hno_cwr hwr hencs
   obtain ⟨hmss, hws, hsp, _, _, hece, hcwr, _⟩ := hwf
   have hect_iff := tx_tos_ect_iff bR bM eR eM row b.plan.seq b.plan.text b.plan.flags tos htos
-  obtain ⟨hect0, _, hreq0, hece0, hcwr1, hcwr2, _⟩ := hrm0.ecn_sync hft
+  obtain ⟨hect0, _, _, hece0, hcwr1, hcwr2, _⟩ := hrm0.ecn_sync hft
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- mssValues
     intro v hv
@@ -4998,8 +5000,13 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
     have hack_t : b.plan.flags.val.testBit 4 = true := hack_bit.symm.trans hack
     rw [hece, hsyn_f, hack_t]
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_true]
-    refine ⟨fun h => hece0.mpr (Bool.and_eq_true _ _ |>.mp h).2, fun hreq hece_on => ?_⟩
-    simp [hreq0 hreq, hece0.mp hece_on]
+    refine ⟨fun h => hece0.mpr (Bool.and_eq_true _ _ |>.mp h).2, fun _ hece_on => ?_⟩
+    have owed := hece0.mp hece_on
+    have enabled : row.agreed.ecn = .On := by
+      cases agreed : row.agreed.ecn with
+      | Off => rw [hrr0.ecn_off_quiet hft agreed] at owed; cases owed
+      | On => rfl
+    simp [enabled, owed]
 
 /-- **Drop-in `RowReads` producer** across `Layer.emit` (`Inc.appendOwn inc [.entry (.sent tx more)]`),
 wiring landed `TcpLayerTopRowsInvPlusSynEmit.synSentFresh_after_sent` and
