@@ -684,6 +684,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       (fun _ => TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn_false)
       (fun oldEst _ => containsAfter (oldEst hft))
       (fun oldLs => TcpLayerTopRowRecovery.lastSendLe_of_same oldLs (fun _ => hft) hlast_send hlastText)
+      (fun _ => TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn_false)
   -- 2. `RowReads row1 afterInc`
   have hReads1 : RowReads row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
@@ -991,7 +992,8 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       karn_before := TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn1
       rto_est_sync := rtoEst_of_saved (sv := sv) hrtt1 (savedEst.estimate hsr hftw hsv hL)
       last_send_sync := fun _ t0 ht0 => by
-        rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0 }
+        rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1 }
   have hReads1 : RowReads row1 d :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
@@ -1218,7 +1220,10 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         (by
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter (fun t => !t.seg.data.isEmpty)).getLast?.map (·.t) = _
-          rw [hproto]; rfl) }
+          rw [hproto]; rfl)
+      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.1.karn_after
+        (fun _ => hft) (congrArg (·.stamps) hagRow) hkarn (congrArg (·.una) hsend)
+        (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
