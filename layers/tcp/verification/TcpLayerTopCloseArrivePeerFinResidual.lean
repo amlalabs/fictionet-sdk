@@ -4428,7 +4428,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       env.cold (Nat.le_trans env.iss_lo env.iss_le_una) (Nat.le_of_lt env.max_lim)
       (Or.inr (Or.inr (Or.inl hfw2))) hgo hlift hle
   have hc3 : c3.recovery = c.congestion.recovery := by
-    have e := congrArg congestion.Congestion.recovery (hnodup (fun _ => hnodup_cond)).1
+    have e := congrArg congestion.Congestion.recovery (hnodup (fun _ _ => hnodup_cond)).1
     exact e.trans hframe.2.2.1
   have hkept : c2.congestion.recovery = c.congestion.recovery := by
     rcases hentry with ⟨same, -⟩ | ⟨r3, -, pre, entered⟩

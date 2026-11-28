@@ -3779,7 +3779,7 @@ theorem est_same_ack_third_procOut_of_cut_clock {s s' : Tcp M Bf Rn Rw Ow} {cs :
     refine third_budget_of_gt_one (fun hgt => ?_)
     obtain ⟨hpos, hb⟩ := TcpLayerTopDataGeneralGoSameAckCong.same_ack_third_budget
       (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1 timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe
-      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak hthird hgt
+      (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hak oldSynAcked hthird hgt
     have hissSome : (sndState inc.agreed (proj (entries inc.log))).iss.isSome = true := by
       change (sndState inc.agreed inc.proto).iss.isSome = true
       simp only [(TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt hmatch0 hft
