@@ -3078,7 +3078,7 @@ theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
       ArriveObl mem laws config key after l' h (effNow s now) b :=
   fun H_after htarg htw hnot_tw hnot_ut hunicast hrtoFar hoffer hstay hord =>
     let ⟨cs1, hR1, hRowsPlus1, hNb1, hDue1⟩ := H_after.witness
-    have four : HasFourTuple current.state := by rw [htw]; trivial
+    have four : HasFourTuple _ := by rw [htw]; trivial
     TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait mem laws config key (effNow s now) _
       H_after.toRel htarg htw hnot_tw hnot_ut hunicast hrtoFar hoffer
       ⟨cs1, hR1, hRowsPlus1.1, hNb1, hDue1, fun _ hact =>
