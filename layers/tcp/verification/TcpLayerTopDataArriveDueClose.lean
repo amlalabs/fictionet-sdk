@@ -12,12 +12,6 @@ FIN-WAIT-2, CLOSE-WAIT) whose wake is reached at the arrival clock.
   (`TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received`).
 * `data_due_public_take_general`: the public arrival is that general take.
 * `arrive_data_transport`: the decoded group verdict before any row.
-* `dataDue_of_arms`: the type of `dataDue` in
-  `TcpLayerTopAssemblyDischarges.dataArrive_live`. The take ticks the row first
-  (`TcpLayerTopDataArriveDue.data_due_tick`). A closing tick (R2 abort, user
-  timeout, keep-alive abort) goes to the second lookup of
-  `TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed`; a tick that
-  keeps the state goes to `DataKeptArm`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -238,30 +232,6 @@ section Arms
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
 
-/-- The `controlOnly` of a full-reset-ring arrival after the due tick closed an
-open data row through the R2 abort of a deferred first send (`SND.UNA =
-SND.MAX`, `ClosingDeferredDue`): the data-arrival form of
-`TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl`. `controlOnly` reads
-`earliestRtoPosition`, which holds the deferred first send's origin;
-`TcpLayerTopCloseArriveDeferredControl.dataDeferredControl_of_plus` proves it. -/
-def DataDeferredControl : Prop :=
-  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
-    TcpTopRel mem laws config key s l h →
-    TargetsRow mem s b i row false →
-    IsOpenDataState row.state →
-    ClosingDeferredDue row (effNow s now) →
-    R2Hit row (effNow s now) →
-    s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-    ∀ proto dg net bytes decoded seg,
-      b = .Upward (.Transport proto dg) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      arrive.seg_of decoded (Slice.len bytes) = ok seg →
-      ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))
-
 /-- The data arrival after a due tick that kept the open data row in its
 state: the public take on `start` stepped the clock and ticked slot `i`
 (`closed = false`) to `after`, whose slot `i` holds `current` in the row's
@@ -316,68 +286,8 @@ def DataKeptArm : Prop :=
 
 end Arms
 
-section Due
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-
-/-- **`dataDue`**: a Phase 2 data arrival on a selected open data row whose
-wake is due at the arrival clock. The public take is the general take
-(`data_due_public_take_general`), which ticks the row first
-(`TcpLayerTopDataArriveDue.data_due_tick`, from the Phase 4 inputs
-`timerTickRecordInputs` and `timerTickDeferredReceipt`); a closing tick goes to
-the second lookup (`TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed`,
-with `hasFin = false`), a state-keeping tick to `DataKeptArm`. The conclusion
-is exactly the type of `dataDue` in `TcpLayerTopAssemblyDischarges.dataArrive_live`. -/
-theorem dataDue_of_arms
-    (total : PrepareTotal mem laws config key)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (effNow s now))
-    (timerTickDeferredReceipt : TickDeferredReceipt laws config key)
-    (deferredControl : DataDeferredControl mem laws config key)
-    (kept : DataKeptArm mem laws config key) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
-      ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key s l h now b := by
-  intro s l h now b rel i row target openRow due
-  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
-    fun _ _ _ _ hm => hm.settings_reads.1
-  refine arrive_data_transport now b rel target fun unicast => ?_
-  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
-    data_due_public_take_general now b rel target openRow due unicast
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
-  obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
-    keptRel, keptReads, keptRows, keptNotBefore, keptDue, _, atTime, onTime⟩ :=
-    TcpLayerTopDataArriveDue.data_due_tick timerTickRecordInputs timerTickDeferredReceipt
-      (s := start) now startRel startSlot openRow due
-  cases closed with
-  | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel
-      (TcpLayerTopCloseArrivalInputs.prepare_owed total now rel) offerRead openRow
-      unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
-      keptRel atTime onTime
-      (fun defDue reached full => deferredControl now b rel target openRow defDue reached full)
-  | false =>
-    have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
-    have sameState : current.state = row.state := by
-      rcases stateOf with h0 | h0
-      · exact h0
-      · exact absurd h0 notClosed
-    exact kept now b rel target openRow due unicast startRel observed startTarget publicRun step
-      tick frame currentSlot sameState keptRel keptReads keptRows keptNotBefore keptDue atTime onTime
-
 #print axioms take_with_ce_due_to_general_received
 #print axioms data_due_public_take_general
 #print axioms arrive_data_transport
-#print axioms dataDue_of_arms
-
-end Due
 
 end TcpLayerTopDataArriveDueClose

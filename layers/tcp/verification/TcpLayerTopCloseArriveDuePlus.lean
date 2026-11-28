@@ -3296,7 +3296,7 @@ theorem peerFin_due_arrive_plus
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
       unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
-      (fun defDue reached full => deferredControl now b rel selected openRow defDue reached full)
+      (fun defDue reached full => deferredControl now b relPlus selected openRow defDue reached full)
   | false =>
     have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
     have sameState : current.state = row.state := stateOf.resolve_right notClosed

@@ -1,3 +1,4 @@
+import TcpLayerTopDataArriveDuePlus
 import TcpLayerTopPhases
 import TcpLayerTopRowsInvPlus
 import TcpLayerTopRowsInvPlusHost
@@ -106,7 +107,8 @@ open TcpLayerTopPhases
 open TcpLayerTopCloseArriveDuePlus (TickDeferredPlusReceipt closing_due_arrive_plus
   lastAck_due_arrive_plus peerFin_arrival_plus_of_residuals)
 open TcpLayerTopCloseArrivePeerFinResidual (PeerFinGoLeafResidual peerFinGoInputsResidual_of_leaf)
-open TcpLayerTopDataArriveQuietResidual (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf)
+open TcpLayerTopDataArriveQuietResidual
+  (DataQuietGoLeafResidual dataArrive_plus_of_due_and_leaf dataQuietGoPlusStep_of_leaf)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
@@ -1347,31 +1349,22 @@ theorem closeInputs_plus_of_duePlus
       ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now) →
       TcpLayerTopTimersTickHeldFuture.NoUnansweredOneSmssEce inc)
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key)
-    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) (b : Bl),
+    (deferredOrigin : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
-        row.state = .Closing →
-        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (effNow s now) →
-        TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem
-      laws config key) :
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInvPlus mem laws config key s cs l →
+      NotBeforeInv mem laws s cs l →
+      DueInv mem laws s cs l →
+      SlotSome mem s i row → (cs (slotRecordId i row)).getLast? = some inc →
+      TcpLayerTopTimersTickDeferredReceipt.DeferredOriginFacts row inc) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b := by
   intro s l h now b hRelPlus h3
+  obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now hRelPlus.toRel pos (prepareTotalPlus now hRelPlus)
@@ -1405,9 +1398,12 @@ theorem closeInputs_plus_of_duePlus
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
           (fun _ => deferredPlus)
-          (fun hdef hr2 hfull proto dg net bytes decoded seg hb hdg hdec hseg hnrst =>
-            closingDueDeferredControl now b hRelPlus.toRel i row hasFin sel hcl hdef hr2 hfull
-              proto dg net bytes decoded seg hb hdg hdec hseg hnrst)
+          (fun hdef _ _ =>
+            TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
+              (h := h) reads rowsPlus
+              (fun selected _ last =>
+                (deferredOrigin hRelPlus.toRel reads rowsPlus nb due selected last).unheld_deferred)
+              sel.target (by rw [hcl]; trivial) hdef)
       last_ack := fun i row hasFin sel hla => by
         have hslot : SlotSome mem s i row := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
@@ -1419,7 +1415,15 @@ theorem closeInputs_plus_of_duePlus
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := sel.target
           exact hs
         exact peerFin_arrival_plus_of_residuals hprep (peerFinGoInputsResidual_of_leaf peerFinLeaf)
-          peerFinDeferredControl b hRelPlus sel hopen
+          (by
+            intro _ _ h' _ _ _ _ input selected openRow defDue _ _
+            obtain ⟨cs, reads, rowsPlus, nb, due⟩ := input.witness
+            exact TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus
+              (h := h') reads rowsPlus
+              (fun slot _ last => (deferredOrigin input.toRel reads rowsPlus nb due slot last).unheld_deferred)
+              selected.target
+              (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple openRow) defDue)
+          b hRelPlus sel hopen
           (fun _ _ _ => tickCore now hRelPlus hslot)
           (fun _ reads rowsP _ hlast hheld hndue =>
             noUnansweredEce now hRelPlus.toRel reads rowsP hslot hlast hheld hndue)
@@ -1943,38 +1947,12 @@ theorem tcp_meets_rfc_discharged
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
-    -- Phase 2 (`DataQuietGoInputs` reduced to `DataQuietGoLeafResidual`):
-    (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl),
-      TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now b)
+    -- Phase 2 (due arrivals composed from the timer and quiet-step inputs):
     (dataQuietLeaf : DataQuietGoLeafResidual)
     -- Phase 3 (`twRowFacts`, `peerFinDue`, & `LAST-ACK` `deferredControl` deleted;
     -- `peerFinGoInputs` reduced to `PeerFinGoLeafResidual`):
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinLeaf : PeerFinGoLeafResidual)
-    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-      {h : List LayerEv} (now : U64) (b : Bl),
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
-      ∀ i (row : conn.Conn Bf Rn) hasFin,
-        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem ⟨hBuf, hRuns, hRows, hOwed⟩
-          config key s l b i row hasFin →
-        row.state = .Closing →
-        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (effNow s now) →
-        TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
-        s.owed_len = Slice.len ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed) →
-        ∀ proto dg net bytes decoded seg,
-          b = .Upward (.Transport proto dg) →
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          arrive.seg_of decoded (Slice.len bytes) = ok seg →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          (tcpHostForm config.receive_bytes key).controlOnly l
-            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem
-      ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     -- Phase 4 (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`, `timerRowUnsentCond`,
     -- & `timerHeldFuture` deleted):
     (tickResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -2111,14 +2089,20 @@ theorem tcp_meets_rfc_discharged
         hprepTotalPlus unheld heldExpiry)
       noUnansweredEce synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
-    dataArrive_plus_of_due_and_leaf dataDuePlus dataQuietLeaf
+    dataArrive_plus_of_due_and_leaf
+      (TcpLayerTopDataArriveDuePlus.dataDue_plus_of_residuals (laws := laws) (config := config)
+        (key := key) hprepTotalPlus htickCore
+        (by
+          intro _ _ _ _ rel reads rows nb due _ _ _ slot last
+          exact deferredOrigin rel reads rows nb due slot last)
+        hNoUnansClk (dataQuietGoPlusStep_of_leaf dataQuietLeaf)) dataQuietLeaf
   have hPhase3 : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b :=
     closeInputs_plus_of_duePlus hprepTotalPlus closeGoInputs peerFinLeaf
       htickCore noUnansweredEce (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
-      closingDueDeferredControl peerFinDeferredControl
+      deferredOrigin
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
     (arriveMatchedLeaves_of_producers hPhase1 hPhase2 hPhase3 matchedArriveRecords)

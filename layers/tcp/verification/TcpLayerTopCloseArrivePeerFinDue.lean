@@ -1,3 +1,4 @@
+import TcpLayerTopRowsInvPlus
 import TcpLayerTopCloseArriveOpenDueClose
 import TcpLayerTopCloseArrivePeerFin
 
@@ -17,8 +18,6 @@ then handles the segment on the ticked row. The tick and its records come from
   arms, `TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed`;
 * the tick kept the row in its state: the peer-`<FIN>` arrival on the ticked
   row (`PeerFinKeptArm`).
-
-`peerFinDue_of_arms` concludes exactly the type of `peerFinDue`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -262,11 +261,11 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 open data row through the R2 abort of a deferred first send (`SND.UNA =
 SND.MAX`, `ClosingDeferredDue`). `controlOnly` reads `earliestRtoPosition`,
 which holds the deferred first send's origin;
-`TcpLayerTopCloseArriveDeferredControl.peerFinDeferredControl_of_plus` proves it. -/
+The selected deferred origin supplies the pre-arrival control position. -/
 def PeerFinDeferredControl : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
-    TcpTopRel mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
     SelectedCloseArrival mem laws config key s l b i row true →
     IsOpenDataState row.state →
     ClosingDeferredDue row (effNow s now) →
@@ -335,76 +334,9 @@ def PeerFinKeptArm : Prop :=
 
 end Arms
 
-section Due
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-
-/-- **`peerFinDue`**: a Phase 3 arrival carrying the peer's `<FIN>` on a selected
-open data row whose wake timer is due at the arrival. The take ticks the row
-first (`arrival_due_tick_records`, from the Phase 4 inputs
-`timerTickRecordInputs` and `timerTickDeferredReceipt`); a closing tick goes to
-`arrive_open_tick_closed`, a state-keeping tick to the arrival on the ticked
-row (`PeerFinKeptArm`). The conclusion is exactly the type of `peerFinDue` in
-`TcpLayerTopAssemblyDischarges.closeInputs_live`. -/
-theorem peerFinDue_of_arms
-    (total : PrepareTotal mem laws config key)
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TickRecordInputs laws config key cs i row (effNow s now))
-    (timerTickDeferredReceipt : TickDeferredReceipt laws config key)
-    (deferredControl : PeerFinDeferredControl mem laws config key)
-    (kept : PeerFinKeptArm mem laws config key) :
-    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
-      ∀ i row,
-        SelectedCloseArrival mem laws config key s l b i row true →
-        IsOpenDataState row.state →
-        (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
-          row.timers.wake < seq.FAR) →
-        ArriveObl mem laws config key s l h now b := by
-  intro s l h now b rel phase i row selected openRow due
-  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
-    fun _ _ _ _ hm => hm.settings_reads.1
-  refine arrive_close_transport now b rel phase fun unicast => ?_
-  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
-    peerFin_public_take_general now b rel selected.target openRow unicast
-  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
-  obtain ⟨cs, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
-  have dueStart : TcpLayerTopTimersTickEarly.TickDue row (effNow start now) :=
-    Or.inl ⟨due.1, due.2⟩
-  obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
-    keptRel, keptReads, keptRows, keptNotBefore, keptDue, _, _, atTime, onTime⟩ :=
-    TcpLayerTopTimersTickRtoOk.arrival_due_tick_records now startRel reads startRows notBefore
-      dueBefore startSlot dueStart (timerTickRecordInputs now startRel reads startSlot)
-      timerTickDeferredReceipt
-  cases closed with
-  | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel
-      (TcpLayerTopCloseArrivalInputs.prepare_owed total now rel) offerRead openRow
-      unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
-      keptRel atTime onTime
-      (fun defDue reached full => deferredControl now b rel selected openRow defDue reached full)
-  | false =>
-    have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
-    have sameState : current.state = row.state := by
-      rcases stateOf with h0 | h0 | ⟨h0, _⟩
-      · exact h0
-      · exact absurd h0 notClosed
-      · exact absurd h0 (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.1
-    exact kept now b rel selected openRow unicast startRel observed startTarget publicRun step tick
-      frame currentSlot sameState keptRel keptReads keptRows keptNotBefore keptDue atTime onTime
-
 #print axioms peerFin_public_take_general
 #print axioms take_general_open_after_kept_tick
 #print axioms take_general_open_after_kept_tick_row
 #print axioms take_general_open_after_kept_tick_closed
-#print axioms peerFinDue_of_arms
-
-end Due
 
 end TcpLayerTopCloseArrivePeerFinDue
