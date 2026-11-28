@@ -472,8 +472,7 @@ private theorem idle_due_preserves_wf {B E : Type}
       (fun hsr _ _ => by cases hsr),
       ⟨by unfold conn.Timers.NONE; simp, fun _ => ⟨rfl, rfl⟩,
        fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
-      (fun hc => by simp [HasFourTuple] at hc), hwf.now_le, (fun hc => by simp [HasFourTuple] at hc),
-      (fun hc => by simp [HasFourTuple] at hc)⟩,
+      (fun hc => by simp [HasFourTuple] at hc), hwf.now_le, (fun hc => by simp [HasFourTuple] at hc)⟩,
       (fun hc => by cases hc), ?_⟩
     have absent : rs.saved = none := by rw [← rsNone]; unfold conn.ReopenState.NONE; rfl
     simp [rowMssBudget, absent]
@@ -633,7 +632,7 @@ private theorem stopped_burst_wf {B E : Type}
   have noTuple : ¬ HasFourTuple row.state := by
     rcases state with st | st <;> simp [HasFourTuple, st]
   refine ⟨fun h _ => (noTuple h).elim, fun h _ => (noTuple h).elim, idle,
-    fun _ => ka, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => (noTuple h).elim, clock, fun h => (noTuple h).elim, fun h => (noTuple h).elim⟩
+    fun _ => ka, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => (noTuple h).elim, clock, fun h => (noTuple h).elim⟩
   · simp [timers, conn.Timers.NONE]
   · simp [timers, conn.Timers.NONE]
   · intro _ syn _ _
@@ -748,7 +747,7 @@ private theorem waiting_backoff_preserves_wf {B E : Type}
     {lwE : PoolProofs.Lawful eR eM} {clock : U64}
     (row after : conn.Conn B E) (now : U64) (syn : Bool)
     (wf : BurstRowWf lwE clock row) (tuple : HasFourTuple row.state)
-    (unheld : row.ecn.timer_hold = false)
+    (_unheld : row.ecn.timer_hold = false)
     (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok after) :
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
       rowMssBudget after = rowMssBudget row := by
@@ -1422,8 +1421,7 @@ private theorem tick_preserves_ft_wf {B E : Type}
                     by rw [hm_eq]; exact a10, by rw [hm_eq]; exact a11,
                     by rw [hm_eq]; exact a12, by rw [hm_eq]; exact a13⟩,
                     by rw [hm_eq]; exact hwf1.now_le,
-                    by rw [hm_eq]; exact hwf1.rto_cap,
-                    fun _ _ held => by rw [hm_eq] at held; cases held⟩,
+                    by rw [hm_eq]; exact hwf1.rto_cap⟩,
                   by rw [hm_eq]; exact hft1', by rw [hm_eq]; rfl⟩
               have keptResult {ready : conn.Conn B E} (wf : BurstRowWf lwE now ready)
                   (four : HasFourTuple ready.state) (budget : rowMssBudget ready = rowMssBudget self1) :
