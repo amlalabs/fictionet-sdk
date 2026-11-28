@@ -251,9 +251,15 @@ theorem owedReplies_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
   unfold owedReplies
   refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
   obtain ⟨q, e⟩ := pe
-  have h1 := (same_mem_withPrefix h hm).1
-  unfold owedStep
-  simp only [demandedReply_same a a' h1]
+  obtain ⟨h1, h2⟩ := same_mem_withPrefix h hm
+  cases e with
+  | received x =>
+    have hs : settleOwed a q x acc = settleOwed a' q x acc := by
+      unfold settleOwed entersEstablished
+      rw [phase_same a a' h1, established_same a a' h2]
+    unfold owedStep
+    simp only [demandedReply_same a a' h1, hs]
+  | _ => rfl
 
 theorem seqInFlight_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (e : IcmpError Message) :
     e.seqInFlight a p = e.seqInFlight a' p := by

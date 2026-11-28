@@ -643,7 +643,8 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
         (Nat.le_of_lt hgtv) (le_refl now.val) hKept'.allowed.2.2.2.2.1
     exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
+    hsame.symm ▸ hRel.no_wire_close,
+    hsame.symm ▸ hRel.open_first⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
@@ -879,7 +880,8 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
           have h := dueInv_same_host_same_rows (s := s1) (s' := s'') (l := l ++ es) (es := [])
             rfl (le_refl _) rfl (by simp) hdue1
           simpa using h⟩
-      no_wire_close := hRel1.no_wire_close }
+      no_wire_close := hRel1.no_wire_close
+      open_first := hRel1.open_first }
   exact hRel''
 
 /-- Starting an empty-flight retransmission timer preserves the current incarnation history. -/
@@ -1570,7 +1572,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime, rfl, hs1_clk, armed, arm,
+    hsame.symm ▸ hRel.no_wire_close,
+    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime, rfl, hs1_clk, armed, arm,
     (hslot_iff at_ marked).mpr (Or.inl ⟨rfl, rfl⟩)⟩
 
 /-- The selected first lower callback writes its row and records the same
@@ -2379,7 +2382,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     by change s2.deferred_mask = _; rw [h2_dm, hs1_dm],
     by change s2.deferred_at = _; rw [h2_da, hs1_da],
     ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime, ?_⟩
+    hsame.symm ▸ hRel.no_wire_close,
+    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime, ?_⟩
   change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
   rw [← ho1_eq]
   exact ho1
@@ -2894,7 +2898,8 @@ private theorem pop_owed_rel_core
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
+    hsame.symm ▸ hRel.no_wire_close,
+    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩
 
 /-- `Layer.emit` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
 theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

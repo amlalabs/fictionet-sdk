@@ -604,6 +604,20 @@ theorem rowRecords_of_held_future
         change ack = true
         rw [hsame, hready]
         exact f13.trans owed
+  have hlastAck : row1.last_ack_sent = row.last_ack_sent := by
+    rw [hrow1, hready]
+    change rowI.last_ack_sent = row.last_ack_sent
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hoffer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
+    rw [hrow1, hready]
+    change TcpLayerUser.connSynTimestampOffer rowI = TcpLayerUser.connSynTimestampOffer row
+    unfold TcpLayerUser.connSynTimestampOffer
+    rw [m4]
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc :=
     rowRecords_of_append_finAckOwed (es := []) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -620,6 +634,8 @@ theorem rowRecords_of_held_future
         hrtt rfl)
       hlastSend (by rw [hsacked]) rfl (by simp) (by simp) (by simp) id
       (by rw [hrecv]) (by rw [hrecv]) (by rw [hrecv]) (by rw [hreopen]) hfinAckOwed
+      hlastAck hoffer (congrArg conn.SendCold.ts_bytes hsendCold)
+      (congrArg conn.SendCold.ts_bytes_at hsendCold)
   exact ⟨hrec', ReopenKept.of_same hstate hreopen⟩
 
 end HeldFutureSlotAndRecords

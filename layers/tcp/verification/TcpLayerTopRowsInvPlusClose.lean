@@ -608,7 +608,9 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw stay.state }
+      fin_ack_owed := finAckOwed_of_tw stay.state
+      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -1285,7 +1287,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw (hst_eq.trans htw) }
+      fin_ack_owed := finAckOwed_of_tw (hst_eq.trans htw)
+      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
 
 /-- `RowRecords` preserved across `RestoreRow row c` and `rstInc inc x m tx more`. -/
 theorem rowRecords_tw_noRoom
@@ -1740,7 +1744,9 @@ theorem rowReads_tw_reopen
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_awaited notAwaited
       reopened_settled := reopenedSettled_of_not_awaited notAwaited
-      fin_ack_owed := finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE]) }
+      fin_ack_owed := finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
+      awaited_fresh := awaitedFresh_of_not_awaited notAwaited
+      synrecv_max := synRecvMaxLe_of_le (by rw [facts.send_max, facts.send_iss]; omega) }
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen
@@ -2242,7 +2248,9 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
       reopened_settled := reopenedSettled_of_not_synRecv notSynRecv
-      fin_ack_owed := finAckOwed_of_tw htw }
+      fin_ack_owed := finAckOwed_of_tw htw
+      awaited_fresh := awaitedFresh_of_not_synRecv notSynRecv
+      synrecv_max := synRecvMaxLe_of_not_synRecv notSynRecv }
 
 /-- Complete `RowRecords` producer across `CLOSING -> TIME-WAIT` (plugs directly into
 `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` alongside

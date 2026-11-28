@@ -303,8 +303,14 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by
   unfold owedReplies
   refine foldl_withPrefix_congr h (fun o pe hpe => ?_) []
-  unfold owedStep
-  simp only [demandedReply_agreed a a' (noProc_append_left hpe)]
+  obtain ⟨q, e⟩ := pe
+  cases e with
+  | received x =>
+    have hx : x.d.action ≠ .process :=
+      hpe x (by simp [rxs, List.filterMap_append, Event.rx?])
+    unfold owedStep
+    simp only [demandedReply_agreed a a' (noProc_append_left hpe), settleOwed_of_not_process _ hx]
+  | _ => rfl
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     pendingAbort a p = pendingAbort a' p := by

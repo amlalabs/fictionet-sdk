@@ -709,13 +709,17 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
     (recvFin : row'.recv.fin = row.recv.fin) (ackTimer : row'.timers.ack = row.timers.ack)
-    (ackOwed : row'.ack_owed = row.ack_owed) :
+    (ackOwed : row'.ack_owed = row.ack_owed)
+    (lastAck : row'.last_ack_sent = row.last_ack_sent)
+    (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
+    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) :
     TcpLayerTopRowReads.RowReads row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -774,6 +778,19 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     exact old.reopened_settled (sr' st) (fromTw ▸ ftw)
   · exact TcpLayerTopRowReads.finAckOwed_of_mono old.fin_ack_owed four0 tw0 recvFin ackTimer
       (fun h => by rw [ackOwed]; exact h)
+  · intro st act aw off on
+    rw [hproto, passiveOpen_snoc_closeRequested] at act
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := old.awaited_fresh (sr' st) act (marker ▸ aw)
+      (by rw [← agreedRow]; exact off) (by rw [← offer]; exact on)
+    rw [hproto]
+    refine ⟨by rw [lastAck, next]; exact h1, by rw [next, recvIrs]; exact h2,
+      fun t0 => by unfold bytesSent; rw [txs_snoc_closeRequested]; exact h3 t0,
+      by rw [tsBytes]; exact h4, by rw [tsBytesAt]; omega,
+      by rw [agreed, tsState_snoc_closeRequested]; exact h6,
+      by rw [ourSyns_snoc_closeRequested]; exact h7⟩
+  · intro st
+    rw [iss, smax]
+    exact old.synrecv_max (sr' st)
 
 /-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
 CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
@@ -803,7 +820,11 @@ private theorem rowRecords_snoc_close
     (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
     (recvFin : row'.recv.fin = row.recv.fin) (ackTimer : row'.timers.ack = row.timers.ack)
-    (ackOwed : row'.ack_owed = row.ack_owed) :
+    (ackOwed : row'.ack_owed = row.ack_owed)
+    (lastAck : row'.last_ack_sent = row.last_ack_sent)
+    (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
+    (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -812,6 +833,7 @@ private theorem rowRecords_snoc_close
       (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss smax next edge recvIrs fromTw recvFin ackTimer ackOwed
+      lastAck offer tsBytes tsBytesAt
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) log
       (fun e he _ _ => by
@@ -2170,6 +2192,13 @@ private theorem call_close_sync
           apply NoWireClose.taggedList
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal)
+        open_first := by
+          rw [hhost_eq]
+          apply hrel.open_first.append
+          apply NoActiveOpen.taggedList
+          intro tag member _ _ _ _
+          obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal) }
   have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
       TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
@@ -2191,7 +2220,8 @@ private theorem call_close_sync
         (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) rfl hinc1_ent
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
-        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_ack) (by rw [hr1_eq']))
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact htm_ack) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']; rfl) (by rw [hr1_eq']) (by rw [hr1_eq']))
   refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
@@ -3145,6 +3175,14 @@ theorem call_close_records
                   intro tag member _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl | rfl
                   all_goals (intro equal; cases equal) }
           have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
               TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := fun hrec =>
@@ -3689,6 +3727,14 @@ theorem call_close_records
                   apply hrel.no_wire_close.append
                   apply NoWireClose.taggedList
                   intro tag member _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl
                   all_goals (intro equal; cases equal) }

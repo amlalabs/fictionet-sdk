@@ -529,6 +529,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
   refine
     { kept := hR.kept
       no_wire_close := hR.no_wire_close
+      open_first := hR.open_first
       clock_inv :=
         { key_eq := by rw [h_k]; exact hR.clock_inv.key_eq
           non_decreasing := hR.clock_inv.non_decreasing

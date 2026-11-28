@@ -149,6 +149,7 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
       have hrecv : RecvOk net cfg a tr x := hok_e.2.2.2.2.2.2
       have hnps := peerSyn_snoc_received_none hps
       dsimp only at hr
+      simp only [settleOwed_of_peerSyn_none x _ hps_tr] at hr
       rcases action_of_peerSyn_none hrecv hps_tr with hact | hact | hact | ⟨hact, hsyn⟩
       · have hd : demandedReply a tr x = none := by unfold demandedReply; rw [hact]
         simp only [hact, hd] at hr
