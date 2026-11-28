@@ -195,6 +195,7 @@ public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_ask_at
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
+public import FictionetLayerLink.Groups.Link_resolving
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.ether_type
