@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
+public import FictionetLayerTcp.Groups.conn_Sending_data_end
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -68,8 +69,9 @@ def arrive.Conn.handle_ece
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let data_end ← conn.Sending.data_end self.incarnation.send
   if (self.incarnation.send.una < self.incarnation.ecn.reduced_until) ||
-    (self.incarnation.send.max <= self.incarnation.ecn.reduced_until)
+    (data_end <= self.incarnation.ecn.reduced_until)
   then ok self
   else
     let flight ←
