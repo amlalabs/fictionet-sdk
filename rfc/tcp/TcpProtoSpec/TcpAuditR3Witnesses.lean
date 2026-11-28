@@ -1022,6 +1022,48 @@ theorem r3_m2_fin_taken :
 
 #print axioms r3_m2_fin_taken
 
+/-- The ACK field a <SYN,ACK> after `tr` must carry (`SendRules`: `RcvNxtOk`),
+read from the receive state. -/
+private theorem rcvNxtOk_of_next {tr : List Event} {n : UInt32}
+    (h : (receiveState agreed tr).map (·.next) = some n) : RcvNxtOk agreed tr n := by
+  unfold RcvNxtOk
+  cases hs : receiveState agreed tr with
+  | none => trivial
+  | some q =>
+    rw [hs] at h
+    exact (Option.some.inj h).symm
+
+private theorem not_rcvNxtOk_of_next {tr : List Event} {n m : UInt32}
+    (h : (receiveState agreed tr).map (·.next) = some n) (hne : m ≠ n) :
+    ¬ RcvNxtOk agreed tr m := by
+  unfold RcvNxtOk
+  cases hs : receiveState agreed tr with
+  | none => rw [hs] at h; cases h
+  | some q =>
+    rw [hs] at h
+    intro hm
+    exact hne (hm.trans (Option.some.inj h))
+
+/-- **R3-M2 <SYN,ACK> ACK field** (RFC 9293 §3.10.7.2:
+<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>), the three `SendRules` premises of a
+<SYN,ACK>: the ordinary one after the passive SYN acknowledges 5001; in the
+FIN-WAIT-1 above, after the peer's FIN is taken, an ACK and a retransmitted
+<SYN,ACK> acknowledge RCV.NXT = 5002, and a stale <SYN,ACK> with ACK 5001
+fails. -/
+theorem r3_m2_synack_ack :
+    ((peerSyn [.received r3m2PassiveSyn]).isSome = true ∧
+      (sndState agreed [.received r3m2PassiveSyn]).synAcked = false ∧
+      RcvNxtOk agreed [.received r3m2PassiveSyn] 5001) ∧
+    ((peerSyn (r3m2FinWait1 ++ [.received r3m2PeerFin])).isSome = true ∧
+      (sndState agreed (r3m2FinWait1 ++ [.received r3m2PeerFin])).synAcked = false ∧
+      RcvNxtOk agreed (r3m2FinWait1 ++ [.received r3m2PeerFin]) 5002) ∧
+    ¬ RcvNxtOk agreed (r3m2FinWait1 ++ [.received r3m2PeerFin]) 5001 := by
+  refine ⟨⟨by decide +kernel, by decide +kernel, rcvNxtOk_of_next (by decide +kernel)⟩,
+    ⟨by decide +kernel, by decide +kernel, rcvNxtOk_of_next (by decide +kernel)⟩,
+    not_rcvNxtOk_of_next (n := 5002) (by decide +kernel) (by decide)⟩
+
+#print axioms r3_m2_synack_ack
+
 /-! ## R3-M3: `lastTsVal` Monotonic `TS.Recent` -/
 
 def r3m3Syn : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 10 0])
