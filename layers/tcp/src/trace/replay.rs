@@ -648,6 +648,12 @@ where
             t.refused_chosen(now);
             line.to_owned()
         }
+        "toolarge" => {
+            let now = w.num()?;
+            let mtu = w.num()?;
+            t.too_large_chosen(now, mtu);
+            line.to_owned()
+        }
         "deferred" => {
             let now = w.num()?;
             t.deferred_chosen(now);

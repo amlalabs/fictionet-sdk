@@ -1595,21 +1595,41 @@ impl<M: Memory> Tcp<M> {
     /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
     /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
     /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
-    /// its family's `link_mtu`. When that lowers it (the segment was larger
-    /// than the link carries), the segment is chosen again at the new size,
-    /// as after `Sending::Later`; otherwise the refusal is taken as
-    /// `unsent_chosen` takes it.
+    /// its family's `link_mtu`, as [`Tcp::too_large_chosen`] recomputes it
+    /// from the path's MTU.
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::refused_chosen))]
     pub fn refused_chosen(&mut self, now: u64) {
+        let mtu = match self.prepared {
+            Prepared::Row(row) => match self.rows.row(row) {
+                Some(conn) => match conn.incarnation.ends.network {
+                    Network::V4 { .. } => self.link_mtu.0,
+                    Network::V6 { .. } => self.link_mtu.1,
+                },
+                None => 0,
+            },
+            Prepared::Reset | Prepared::Nothing => 0,
+        };
+        self.too_large_chosen(now, mtu);
+    }
+
+    /// IP refused the segment `choose` chose as larger than the path to its
+    /// destination carries, and the path's MTU is `mtu` (RFC 1191 section
+    /// 6.4 and RFC 8201 section 5.4: TCP uses the PMTU IP holds for the
+    /// destination, however IP learned it; RFC 9293 section 3.7.1: `MMS_S`
+    /// is the path's MTU less the IP header). The row's send MSS is
+    /// recomputed from `mtu`. When that lowers it, the segment is chosen
+    /// again at the new size, as after `Sending::Later`: nothing of it was
+    /// sent, so SND.NXT stays (RFC 9293 section 3.3.1). Otherwise the
+    /// refusal is taken as `unsent_chosen` takes it.
+    #[cold]
+    #[inline(never)]
+    #[cfg_attr(feature = "trace", traced(host::too_large_chosen))]
+    pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
         {
-            let mtu = match conn.incarnation.ends.network {
-                Network::V4 { .. } => self.link_mtu.0,
-                Network::V6 { .. } => self.link_mtu.1,
-            };
             let before = conn.incarnation.agreed.send_mss;
             conn.path_mtu(mtu, 0, 0);
             if conn.incarnation.agreed.send_mss < before {

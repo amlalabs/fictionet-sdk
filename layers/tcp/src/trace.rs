@@ -77,8 +77,8 @@
 //! - `prepare <now> = none|<Header Debug>`, `emit <now> <len> = <out>`,
 //!   `unsent <now>`, `refused <now>`, `deferred <now>`, `unblock`: the
 //!   `Layer` calls (`prepare`, `write_chosen`, `unsent_chosen`,
-//!   `refused_chosen`, `deferred_chosen`, `clear_deferred`). `choose <now> =
-//!   none|<len> NET`.
+//!   `refused_chosen`, `deferred_chosen`, `clear_deferred`). `toolarge <now>
+//!   <mtu>`: `too_large_chosen(now, mtu)`. `choose <now> = none|<len> NET`.
 //! - `connect <row> ENDS <now> = named <row> <gen>|err <e>`, `listen <row>
 //!   <port> BOUND = ...`, `call <now> <row> <gen> send <octets> <urgent>|receive
 //!   <n>|close|abort = taken|waits|gone <e>|refused <e>` (a `send` writes
@@ -1470,6 +1470,15 @@ pub mod host {
     at_now!(unsent_chosen_before, unsent_chosen_after, "unsent");
     at_now!(refused_chosen_before, refused_chosen_after, "refused");
     at_now!(deferred_chosen_before, deferred_chosen_after, "deferred");
+
+    /// Recorder hook.
+    pub fn too_large_chosen_before<M: Memory>(t: &mut Tcp<M>, now: &u64, mtu: &u32) -> Mark {
+        begin(t, || format!("toolarge {now} {mtu}"))
+    }
+    /// Recorder hook.
+    pub fn too_large_chosen_after<M: Memory>(m: Mark, t: &mut Tcp<M>, _r: &mut ()) {
+        leave(t, m, String::new);
+    }
     at_now!(tick_before, tick_after, "K");
 
     /// Recorder hook.

@@ -414,6 +414,27 @@ impl Stack {
         )
     }
 
+    /// IP's path MTU to `destination`: the most IP sends there, its header
+    /// included, the link's or less when an ICMP Fragmentation Needed or
+    /// Packet Too Big lowered the path (RFC 1191 section 3, RFC 8201
+    /// section 4; RFC 1122 section 3.4 `GET_MAXSIZES`: `MMS_S` is this less
+    /// the IP header).
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub const fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
+        match destination {
+            fictionet_core::Address::V4(d) => {
+                self.ip.host.payload_max4(u32::from_be_bytes(*d))
+                    + fictionet_layer_ip::HEADER4 as u32
+            }
+            fictionet_core::Address::V6(d) => {
+                self.ip.host.payload_max6(u128::from_be_bytes(*d))
+                    + fictionet_layer_ip::HEADER6 as u32
+            }
+        }
+    }
+
     /// The current configuration generation stamp (with [`AUX_GEN_BIT`] clear).
     #[must_use]
     #[allow(
