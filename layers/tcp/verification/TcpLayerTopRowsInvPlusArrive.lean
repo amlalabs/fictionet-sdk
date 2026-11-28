@@ -3537,6 +3537,111 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   exact lastRecords_accept_syn hlis hftw hacc hhandoff hprobe_seen hent_ok hproto0 hlog' hproto'
     hece_off hchal_win hchal_cnt
 
+/-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
+a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted
+and preserves `TcpTopInvPlus`. -/
+def ListenSynAcceptPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+  ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    TcpTopInvPlus mem laws config key s l h →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem s slot row → row.state = .Listen →
+    (Flags.ofNat decoded.fields.flags.val).rst = false →
+    (Flags.ofNat decoded.fields.flags.val).ack = false →
+    (Flags.ofNat decoded.fields.flags.val).syn = true →
+    ListenSynMssUsable row decoded →
+    ∃ s' es,
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+      TcpTopInvPlus mem laws config key s' (l ++ es)
+        (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
+      (tcpHostForm config.receive_bytes key).At
+        ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        ((tcpHostForm config.receive_bytes key).clock l now)
+
+/-- Turn the selected native listener acceptance into a carried arrival. -/
+theorem listenSynAcceptPlus :
+    ListenSynAcceptPlus mem laws config key := by
+  intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
+    decode unicast syns admission find selected listens rst ack syn usable
+  obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
+  obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
+    arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
+      syns decode admission find selected listens unicast rst ack syn usable
+      (cs := cs) ⟨reads, rows.1, nb, due⟩
+  obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
+    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, _⟩ :=
+    facts
+  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run).1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    challenge, _, ece, _⟩ := runFields
+  obtain ⟨probe, marker⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_seen_clear
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff listens run
+  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
+    rw [challenge]
+    simp [conn.ChallengeLimit.DEFAULT]
+  have challengeZero : accepted.challenge.count = 0#u32 := by
+    rw [challenge]
+    unfold conn.ChallengeLimit.DEFAULT <;> rfl
+  have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
+    otherCS run marker probe clean protoOld logNew protoNew (fun _ => ece) window challengeZero
+  exact ⟨after, events, arrived,
+    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
+      rel.no_wire_close, rel.open_first⟩, atTime, onTime⟩
+
+/-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
+child's records step, as the arrival obligation. -/
+theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn)
+    (H : TcpTopInvPlus mem laws config key s l h)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (syns : syns_of dg = ok sy)
+    (admission : syn_ignored decoded.fields.flags sy net = ok false)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (selected : SlotSome mem s slot row) (listens : row.state = .Listen)
+    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
+    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
+    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (usable : ListenSynMssUsable row decoded) :
+    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
+    listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
+      datagram decode unicast syns admission find selected listens rst ack syn usable
+  exact ⟨.Done, after, arrived, trivial, Or.inl ⟨events, plus, atTime, onTime,
+    (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
 /-! ## Non-process-drop (`SYN-SENT` `dropSilent`) records preservation -/
 
 /-- `RowRecovery` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
@@ -4267,6 +4372,8 @@ end
 #print axioms rowRecords_accept_syn
 #print axioms lastRecords_accept_syn
 #print axioms recordsInv_accept_syn
+#print axioms listenSynAcceptPlus
+#print axioms arrive_listen_syn_usable_plus
 #print axioms rowRecovery_synSent_drop
 #print axioms rowReads_synSent_drop
 #print axioms rowRecords_synSent_drop
