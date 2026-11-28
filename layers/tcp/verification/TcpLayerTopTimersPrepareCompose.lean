@@ -359,7 +359,7 @@ calling `SEND` of `0` bytes with `urgent = true` on a fresh `SynSent` row
 (`send_buffer.len = 0#usize`, `isn = .Due`, `send.max = send.iss`) succeeds
 and leaves `send_cold.urgent_active = false`, violating `OfferRowInputs.seatClean`'s
 `urgent_active = true` requirement at `off = 0`. -/
-theorem send_written_urgent_zero_inactive
+theorem send_written_urgent_zero_inactive_frame
     (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn B E)
     (hRing : RingWf lwB row.send_buffer)
     (hEmpty : row.send_buffer.len = 0#usize)
@@ -370,7 +370,8 @@ theorem send_written_urgent_zero_inactive
       row'.incarnation.isn = row.incarnation.isn ∧
       row'.incarnation.state = .SynSent ∧
       row'.incarnation.send = row.incarnation.send ∧
-      row'.incarnation.send_cold.urgent_active = false := by
+      row'.incarnation.send_cold.urgent_active = false ∧
+      row'.send_buffer.len = 0#usize ∧ row'.incarnation.ecn = row.incarnation.ecn := by
   obtain ⟨o, href, hnone, _⟩ := user_send_refusal_spec row
   have href0 : user.Conn.send_refusal row = ok none := by
     rw [hnone.mpr ⟨hFin, Or.inl hSynSent⟩] at href
@@ -424,7 +425,8 @@ theorem send_written_urgent_zero_inactive
       send_buffer := { row.send_buffer with len := 0#usize } }
   obtain ⟨row', hmask, hrow'eq, _⟩ :=
     TcpLayerTopDataUser.refresh_cold_mask_spec bR bM eR eM cand
-  refine ⟨row', ?_, by rw [hrow'eq], by rw [hrow'eq]; exact hSynSent, by rw [hrow'eq], ?_⟩
+  refine ⟨row', ?_, by rw [hrow'eq], by rw [hrow'eq]; exact hSynSent, by rw [hrow'eq],
+    ?_, by rw [hrow'eq], by rw [hrow'eq]⟩
   · unfold user.Conn.send_written_urgent
     rw [href0, bind_ok]
     dsimp only
@@ -433,6 +435,23 @@ theorem send_written_urgent_zero_inactive
     rw [hmask, bind_ok]
   · rw [hrow'eq]
     exact decide_eq_false (Nat.lt_irrefl _)
+
+/-- A zero-byte urgent send leaves the SYN-SENT urgent flag clear. -/
+theorem send_written_urgent_zero_inactive
+    (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn B E)
+    (hRing : RingWf lwB row.send_buffer)
+    (hEmpty : row.send_buffer.len = 0#usize)
+    (hFin : row.incarnation.send.fin = .None)
+    (hSynSent : row.state = .SynSent) :
+    ∃ row', user.Conn.send_written_urgent bR bM eR eM row 0#usize true =
+        ok (core.result.Result.Ok (), row') ∧
+      row'.incarnation.isn = row.incarnation.isn ∧
+      row'.incarnation.state = .SynSent ∧
+      row'.incarnation.send = row.incarnation.send ∧
+      row'.incarnation.send_cold.urgent_active = false := by
+  obtain ⟨row', run, isn, state, send, urgent, _, _⟩ :=
+    send_written_urgent_zero_inactive_frame bR bM eR eM lwB row hRing hEmpty hFin hSynSent
+  exact ⟨row', run, isn, state, send, urgent⟩
 
 /-- Native witness for the denied-retransmission branch behind
 `OfferRowResidual.denied_syn_next`: any row whose R1 threshold has been
