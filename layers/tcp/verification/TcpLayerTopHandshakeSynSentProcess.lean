@@ -572,7 +572,7 @@ theorem process_after_tick {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopRel mem laws config key after l' h →
+      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
@@ -603,7 +603,7 @@ theorem process_after_tick {M Bf Rn Rw Ow : Type}
       (effNow s now).val := by
     change max (effNow s now).val ((tcpHostForm config.receive_bytes key).latest l') = _
     rw [← H.toRel.clock_inv.clock_eq, clock, Nat.max_self]
-  exact arrive_synSent_process H (prepareAfter H.toRel) pathRoom crossingOk facts react text
+  exact arrive_synSent_process H (prepareAfter H) pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
     (by rw [clockEq]; exact quiet) process
 

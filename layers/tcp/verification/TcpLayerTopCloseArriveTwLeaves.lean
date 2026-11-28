@@ -111,7 +111,7 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
@@ -164,7 +164,6 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have prepare := prepare_owed total now rel
   have atTime' : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) events := by
     rw [← clockBefore]
@@ -352,7 +351,8 @@ theorem time_wait_due_listener {M Bf Rn Rw Ow : Type}
       SelectedCloseArrival mem laws config key s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
       TimeWaitDueListener mem laws config key s l h now i → ArriveObl mem laws config key s l h now b :=
-  fun _ _ _ selected state due _ => time_wait_due_full rel total offerRead selected state due
+  fun _ _ _ selected state due _ =>
+    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due
 
 #print axioms time_wait_due_full
 #print axioms time_wait_due_listener

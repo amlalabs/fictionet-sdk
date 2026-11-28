@@ -3018,19 +3018,12 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
   hprocTaken : SynRecvProcArmTakenPlus
 
 /-- Adapter constructing `SynRecvDuePlusInputs.twOrdinary` from `arrive_phase3_timeWait`
-using the already-discharged `TwStayOpen` (`twStay_of_plus`, zero `twStay` premise). -/
+using the already-discharged `TwStayOpen` (`twStay_of_plus`, zero `twStay` premise) and
+`RowReads.challenge_sync` from `H_after : TcpTopInvPlus` (zero `twChallenge` premise). -/
 theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv} {now : U64}
-    (twChallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {cs1 : Nat → List (Inc Msg)} {inc1 : Inc Msg},
-      TcpTopInvPlus mem laws config key after l' h →
-      ActiveRowInc mem laws after cs1 l' slot current inc1 →
-      current.state = .TimeWait →
-      current.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc1.agreed (entries inc1.log)
-        current.incarnation.challenge.window_ms.val) :
+    {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv} {now : U64} :
     ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
       TcpTopInvPlus mem laws config key after l' h →
@@ -3063,10 +3056,13 @@ theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
         TcpLayerTopCloseArriveSpec.reopenTwScope current seg = false) →
       ArriveObl mem laws config key after l' h (effNow s now) b :=
   fun H_after htarg htw hnot_tw hnot_ut hunicast hrtoFar hoffer hstay hord =>
+    let ⟨cs1, hR1, hRowsPlus1, hNb1, hDue1⟩ := H_after.witness
+    have four : HasFourTuple current.state := by rw [htw]; trivial
     TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait mem laws config key (effNow s now) _
       H_after.toRel htarg htw hnot_tw hnot_ut hunicast hrtoFar hoffer
-      (fun _ _ hact => ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
-        twChallenge H_after hact htw⟩)
+      ⟨cs1, hR1, hRowsPlus1.1, hNb1, hDue1, fun _ hact =>
+        ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+          ((hRowsPlus1.reads hact.1 hact.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       hord hstay
 
 /-- **Main theorem (sent `<SYN,ACK>`, carried `TcpTopInvPlus`):** a decoded unicast
