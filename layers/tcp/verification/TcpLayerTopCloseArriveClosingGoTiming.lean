@@ -938,9 +938,10 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     show x.arrival.segment.header.flags.ack = true; rw [hxa]; exact hack
   have hsyn_x : x.seg.header.flags.syn = false := by
     show x.arrival.segment.header.flags.syn = false; rw [hxa]; exact hsyn
-  have synced := TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row hm hft hntw
+  have synced := TcpLayerTopDataArriveQuietResidual.same_ack_retrans_sync_row
+    (l' := l') (nm' := nm') (m := m) (rs := optEntry optRtt (Entry.rtt t) ++ es2) hm hft hntw
     env.iss_le_una env.una_le_max env.flight_le k_una k.max s_idle hsa1 huna1 hzw1
-    hack_x hsyn_x hact hxt (split_react hes2)
+    hack_x hsyn_x hact hxt (split_react (optRtt := optRtt) (t := t) hes2)
     (fun acked hz => by
       rw [e_retrans, e_os]
       exact w_zero acked (by rwa [e_send] at hz))

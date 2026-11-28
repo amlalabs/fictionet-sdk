@@ -376,8 +376,9 @@ theorem rowRecords_synRecv_nonProc
    rowReads_synRecv_nonProc eff ak ow ch ece cm old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-   old.2.2.2.of_append id rfl hlog
-     (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)⟩
+   old.2.2.2.of_same_hist id rfl (fun _ => by
+     rw [hag, hlog, sackedBlocksSinceRto_snoc]
+     simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl⟩
 
 private theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg))
     (tx : Tx) (more : SendMore) (hq : QuietRst tx) :
@@ -713,8 +714,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
   exact ⟨hrecov2, hreads2,
     hrec1.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hent2
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
-    hrec1.2.2.2.of_append id rfl hent2
-      (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)⟩
+    hrec1.2.2.2.of_same_hist id rfl (fun _ => by
+      rw [hag2, hent2, sackedBlocksSinceRto_snoc]; rfl) rfl (Nat.le_refl _) rfl⟩
 
 end NonProcAndRstRecords
 
@@ -2061,22 +2062,22 @@ theorem synRecv_nonProcess_step_plus
           rw [heo_eq] at heo
           obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ row inc t0 hact0 heo
           exact ⟨hlt, hdisj.imp hrdy_mono (fun h2 => h2.imp id
-            (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))⟩
+            (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
         zwp_armed := fun b0 _ hpw hbuf => by
           rw [hpw_eq] at hpw
           obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0 hpw hbuf
           exact ⟨fun heq => (hz1 heq).imp hrdy_mono (fun h2 => h2.imp id (fun h3 => h3.imp id
-            (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))),
+            (fun hsat => hsat.of_frame le_rfl id H.clk_le))),
             fun hlt => (hz2 hlt).imp hrdy_mono (fun h2 => h2.imp id
-              (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))⟩
+              (fun hsat => hsat.of_frame le_rfl id H.clk_le))⟩
         fin_queued_progress := fun _ hfin =>
           (hDue.fin_queued_progress at_ row inc hact0 hfin).imp hrdy_mono (fun h2 => h2.imp id
-            (fun h3 => h3.imp id (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
+            (fun h3 => h3.imp id (fun hsat => hsat.of_frame le_rfl id H.clk_le)))
         fin_queued_ready := fun _ hfin huna hlen =>
           hrdy_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen)
         unsent_progress := fun _ hft0 hnss hbuf heq =>
           (hDue.unsent_progress at_ row inc hact0 hft0 hnss hbuf heq).imp hrdy_mono (fun h2 => h2.imp id
-            (fun hsat => Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
+            (fun hsat => hsat.of_frame le_rfl id H.clk_le))
         pending_reset_tracked := fun hr => howes_mono (hDue.pending_reset_tracked at_ row hslot hr) }
   have hRec' : RecordsInv laws s' cs' :=
     recordsInv_step hRowsPlus.2 hs'_cnt hs'_other (fun n hn0 => ite_eq_right hn0) hslot hs'_at
