@@ -652,13 +652,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         if crossing {
             self.crossing_syn_ack(&seg, decoded.options.window_scale);
-            if self.incarnation.agreed.send_mss == 0 {
-                // Timestamps taken on the crossed SYN,ACK left no room for
-                // text (RFC 9293 section 3.7.1): the row is reset and the
-                // SYN,ACK answered with a reset, as at the other checks.
-                self.reset();
-                return reset_for(seg);
-            }
         }
         reply
     }
