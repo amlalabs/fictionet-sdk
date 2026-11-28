@@ -5089,6 +5089,8 @@ fn reg_2h_h5_pmtu_in_syn_sent_survives_agree() {
     a.rows[0].set_timestamps(true);
     let syn = drain_2h(&mut a, 100);
     let iss = syn[0].0;
+    // The SYN's own TSval, sent at 100: the SYN,ACK echoes it.
+    let syn_tsval = a.rows[0].tx_tsval();
     let m = fictionet_interface_datagrams::IcmpMessage {
         kind: 3,
         code: 4,
@@ -5099,7 +5101,7 @@ fn reg_2h_h5_pmtu_in_syn_sent_survives_agree() {
     o.mss = Some(1460);
     o.timestamps = Some(Timestamps {
         value: 9,
-        echo: wire(100),
+        echo: syn_tsval,
     });
     let sa = build_seg_2h(
         &peer,

@@ -297,6 +297,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             false
         };
+        if has(seg.flags, ACK) & self.echoes_unsent(seg.stamps) {
+            // RFC 7323 section 4.1: TSecr echoes a TSval this end sent, and
+            // from SYN-SENT only the first SYN's up to now were sent. Linux
+            // (tcp_rcv_synsent_state_process, PAWSActiveRejected) answers
+            // such a segment with a reset and stays in SYN-SENT.
+            if has(seg.flags, RST) {
+                return Reply::None;
+            }
+            return reset_for(seg);
+        }
         if has(seg.flags, RST) {
             if acceptable_ack {
                 self.reset();
@@ -369,6 +379,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send.wl2 = CYCLE + u64::from(seg.ack);
         self.incarnation.ack_owed = true;
         Reply::None
+    }
+
+    /// Whether, in SYN-SENT, `stamps` carries a nonzero `TSecr` outside the
+    /// `TSval`s this end sent: from the first SYN's (sent when SND.UNA's
+    /// first transmission went) to now. Only when the SYN offered
+    /// Timestamps; a `TSecr` of 0 is not checked, as Linux does not.
+    const fn echoes_unsent(&self, stamps: Option<(u32, u32)>) -> bool {
+        if !self.syn_timestamp_offer() {
+            return false;
+        }
+        let Some((_, echo)) = stamps else {
+            return false;
+        };
+        if echo == 0 {
+            return false;
+        }
+        let first = wire(self.incarnation.retrans.una_since)
+            .wrapping_add(self.incarnation.send_cold.ts_offset);
+        echo.wrapping_sub(first) > self.tx_tsval().wrapping_sub(first)
     }
 
     /// The SYN was acknowledged: its RTT sample (RFC 6298 section 2, from
