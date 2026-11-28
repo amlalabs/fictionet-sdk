@@ -84,7 +84,7 @@ theorem same_ack_retransmit {B E : Type}
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) := by
   obtain ⟨view, _, _, sameTimer, _, _, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
