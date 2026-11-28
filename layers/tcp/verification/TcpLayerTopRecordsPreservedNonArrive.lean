@@ -494,7 +494,7 @@ theorem timer_row_unsent_plus_of_emitPlusResidual
       hpair_eq hout'_len hwr
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
-    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin
+    hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin rel'.clock_inv ⟨_, _, prep⟩ selected
   have hbuf : ∃ st, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
       row.send_buffer.storage = ok st :=
     ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩
