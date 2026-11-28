@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvDispatchOutcome
+import TcpLayerTopCloseArriveCommon
 import TcpLayerTopHandshakeSynRecvFrontStep
 import TcpLayerTopHandshakeSynRecvArmOtherUntaken
 import TcpLayerTopHandshakeSynRecvOpen
@@ -73,7 +74,10 @@ open TcpLayerArrive (ok_inj)
 /-- The marked arm: on a row awaiting the crossing SYN,ACK, a run of
 `arrive_open_general_with` that marked it (`CrossingTimestampOutcome`), then
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
-def SynRecvCrossingArm : Prop :=
+def SynRecvCrossingArmWith
+    (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
+      memory.Config → Std.Array U8 32#usize → Tcp M Bf Rn Rw Ow →
+      List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -143,7 +147,12 @@ def SynRecvCrossingArm : Prop :=
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    result mem laws config key s l h now (.Upward (.Transport proto dg))
+
+abbrev SynRecvCrossingArm : Prop := SynRecvCrossingArmWith (@ArriveObl)
+
+abbrev SynRecvCrossingTaken : Prop :=
+  SynRecvCrossingArmWith (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
 
 theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

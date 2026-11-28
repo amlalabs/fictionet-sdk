@@ -222,6 +222,9 @@ theorem synRecvCrossingStepOk : SynRecvCrossingStepOk := by
 theorem synRecvCrossingArm : TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm synRecvCrossingStepOk
 
+theorem synRecvCrossingTaken : TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken :=
+  TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken synRecvCrossingStepOk
+
 #print axioms synRecvCrossingArm
 
 end TcpLayerTopHandshakeSynRecvCrossingStep
