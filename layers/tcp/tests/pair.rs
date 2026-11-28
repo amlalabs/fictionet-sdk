@@ -2839,3 +2839,132 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         );
     }
 }
+
+/// RFC 5681 section 3.1: "when a TCP sender detects segment loss using the
+/// retransmission timer and the given segment has already been
+/// retransmitted by way of the retransmission timer at least once, the
+/// value of ssthresh is held constant". The peer's text arrives out of
+/// order, so every data segment carries a SACK block and holds 12 octets
+/// less than cwnd's one SMSS after an expiry. Two segments are lost; after
+/// the expiry IP refuses the timer's first retransmission, and what cwnd
+/// still allows goes after it. An ACK then moves SND.UNA to the end of the
+/// refused range. At the next expiry ssthresh is held exactly when a timer
+/// retransmission carried the octet at SND.UNA.
+#[test]
+fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
+    use fictionet_layer_tcp::Bound;
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+    let ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 16102,
+        remote_port: 80,
+    };
+    let down = Network::V4 {
+        source: B,
+        destination: A,
+    };
+    let mut a = made(1, 1 << 17, 1 << 17, 63);
+    let mut b = made(1, 1 << 17, 1 << 17, 64);
+    b.listen(0, 80, Bound::Any).unwrap();
+    a.connect(0, ends, 0).unwrap();
+    assert_eq!(settle(&mut a, &mut b, 0), 3);
+    a.rows[0].set_nagle_off();
+    let mss = a.rows[0].incarnation.congestion.mss;
+
+    // Slow start until cwnd holds the flight below.
+    let mut now = 1;
+    while a.rows[0].incarnation.congestion.cwnd < 16 * mss {
+        a.rows[0].send(&vec![7; 4 * mss as usize]).unwrap();
+        settle(&mut a, &mut b, now);
+        let have = b.rows[0].receive_queue();
+        b.rows[0].consume(have);
+        now += 1;
+    }
+    settle(&mut a, &mut b, now);
+    let mut out = vec![0u8; 1600];
+    let recv_next = fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next);
+    let ack_at = |ack: u32, seq: u32, text: &[u8], out: &mut [u8]| -> usize {
+        let header = Outgoing {
+            source_port: 80,
+            destination_port: 16102,
+            sequence: seq,
+            acknowledgment: ack,
+            flags: fictionet_layer_tcp::ACK,
+            window: 0xffff,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let len = 20 + text.len();
+        out[20..len].copy_from_slice(text);
+        assert!(segment::write(&down, &header, &[], 20, &mut out[..len]));
+        len
+    };
+    let una = a.rows[0].incarnation.send.una;
+    let mut packet = [0u8; 64];
+    let len = ack_at(
+        fictionet_layer_tcp::wire(una),
+        recv_next + 100,
+        &[9],
+        &mut packet,
+    );
+    a.take(&down, &packet[..len], Syns::Taken, now);
+    assert_eq!(a.rows[0].early.len, 1);
+    while a.pull(&mut out, now).is_some() {}
+
+    assert_eq!(a.rows[0].send(&[1; 10000]).unwrap(), 10000);
+    let mut first_text = 0;
+    while let Some((m, _)) = a.pull(&mut out, now) {
+        if first_text == 0 {
+            first_text = (m - usize::from(out[12] >> 4) * 4) as u64;
+        }
+    }
+    assert_eq!(a.rows[0].incarnation.send.max - una, 10000);
+    assert!(first_text < mss, "a SACK block shortens each segment");
+
+    let rto_at = a.rows[0].incarnation.timers.retransmit;
+    a.tick(rto_at);
+    let held = a.rows[0].incarnation.congestion.ssthresh;
+    assert_eq!(a.rows[0].incarnation.send.next, una);
+
+    // IP refuses the timer's first retransmission, as long as the first
+    // segment; whatever goes after it in the same recovery is lost, and its
+    // sequence ranges are kept.
+    assert!(a.choose(rto_at).is_some());
+    a.unsent_chosen(rto_at);
+    let refused_end = una + first_text;
+    let mut resent = Vec::new();
+    while let Some((m, _)) = a.pull(&mut out, rto_at) {
+        let seq = u64::from(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+        let offset = usize::from(out[12] >> 4) * 4;
+        if m > offset {
+            resent.push((seq, (m - offset) as u64));
+        }
+    }
+
+    // An ACK moves SND.UNA to the end of the refused range.
+    let len = ack_at(
+        fictionet_layer_tcp::wire(refused_end),
+        recv_next,
+        &[],
+        &mut packet,
+    );
+    a.take(&down, &packet[..len], Syns::Taken, rto_at + 1);
+    assert_eq!(a.rows[0].incarnation.send.una, refused_end);
+    while a.pull(&mut out, rto_at + 1).is_some() {}
+
+    let wire_una = refused_end & 0xffff_ffff;
+    let carried = resent
+        .iter()
+        .any(|&(seq, len)| seq <= wire_una && wire_una < seq + len);
+    let rto_at = a.rows[0].incarnation.timers.retransmit;
+    a.tick(rto_at);
+    assert_eq!(
+        a.rows[0].incarnation.congestion.ssthresh == held,
+        carried,
+        "ssthresh is held exactly when a timer retransmission carried SND.UNA \
+         (resent {resent:?}, SND.UNA {wire_una})"
+    );
+}
