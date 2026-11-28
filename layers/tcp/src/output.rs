@@ -1296,14 +1296,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Updates Karn non-Timestamp RTT tracking on an occupying segment.
+    /// Updates Karn's own-clock RTT tracking on an occupying segment.
     #[inline]
     const fn sent_karn(&mut self, seq: u64, end: u64, prev_max: u64, now: u64) {
         if seq < prev_max {
             self.incarnation.karn.active = false;
-        } else if !self.incarnation.karn.active
-            & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-        {
+        } else if !self.incarnation.karn.active {
             self.incarnation.karn.seq = end;
             self.incarnation.karn.sent_at = now;
             self.incarnation.karn.active = true;

@@ -235,7 +235,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.agreed.stamps = Stamps::On;
                 self.incarnation.ts_recent = value;
                 self.incarnation.recv_cold.ts_recent_at = self.now;
-                self.incarnation.karn.active = false;
             } else {
                 self.incarnation.agreed.stamps = Stamps::Off;
             }
@@ -392,12 +391,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let Some((_, echo)) = stamps else {
             return false;
         };
-        if echo == 0 {
-            return false;
-        }
+        (echo != 0) & !self.echo_since_una(echo)
+    }
+
+    /// Whether `echo` is a `TSval` this end sent since SND.UNA's first
+    /// transmission: between that moment's and now's. An ACK of SND.UNA
+    /// echoes the segment that moved the peer's window, sent no earlier.
+    const fn echo_since_una(&self, echo: u32) -> bool {
         let first = wire(self.incarnation.retrans.una_since)
             .wrapping_add(self.incarnation.send_cold.ts_offset);
-        echo.wrapping_sub(first) > self.tx_tsval().wrapping_sub(first)
+        echo.wrapping_sub(first) <= self.tx_tsval().wrapping_sub(first)
     }
 
     /// The SYN was acknowledged: its RTT sample (RFC 6298 section 2, from
@@ -426,21 +429,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// The RTT sample of an advancing ACK: from the echoed timestamp when
-    /// Timestamps were agreed (RFC 7323 section 4.1), else from Karn's
-    /// non-timestamp measurement (RFC 6298 section 3, MUST-18).
+    /// The RTT sample of an advancing ACK: this end's own clock when it
+    /// acknowledges the segment Karn's measurement times, sent once (RFC
+    /// 6298 section 3, MUST-18); else, when Timestamps were agreed, the
+    /// echoed timestamp (RFC 7323 section 4.1) when nonzero and sent since
+    /// SND.UNA's first transmission. Linux prefers its own clock the same
+    /// way (`tcp_ack_update_rtt`: "broken middle-boxes or peers may set
+    /// TS-ECR to arbitrary values") and ignores a `TSecr` of 0.
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
-        let on = matches!(self.incarnation.agreed.stamps, Stamps::On);
-        if on {
-            self.incarnation.karn.active = false;
-            if let Some((_, echo)) = stamps {
-                self.sample(echo);
-            }
-            return;
-        }
         if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
             self.sample_karn();
+            return;
+        }
+        if matches!(self.incarnation.agreed.stamps, Stamps::On)
+            && let Some((_, echo)) = stamps
+            && (echo != 0)
+            && self.echo_since_una(echo)
+        {
+            self.sample(echo);
         }
     }
 
