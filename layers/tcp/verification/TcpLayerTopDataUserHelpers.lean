@@ -1694,7 +1694,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
-    old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.symm.trans hold) clockLe
+    old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
     refine ⟨hkey.trans hclock.key_eq, hnd', by rw [hclk, ht_eq, hlat'], ?_,
       by rw [howed]; exact hclock.owed_cap_pos,
