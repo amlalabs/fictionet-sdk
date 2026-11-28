@@ -1382,7 +1382,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [h2_cwr] at h
           cases h
         · intro h
-          rw [h1_una, h1_max, h2_red] at h
+          rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
         · intro _
           dsimp only
@@ -1402,7 +1402,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [hproto0] at mayMark
           cases mayMark
         · intro h
-          rw [h1_una, h1_max, h2_red] at h
+          rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
         · simp [h2_red]
       owed_sync := fun _ reply member => by

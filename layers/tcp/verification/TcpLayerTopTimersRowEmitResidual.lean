@@ -5773,8 +5773,10 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
         !isProbe inc.agreed inc.proto tx.seg) = false ∧
       cwrPending inc.agreed inc.proto = true)
     (hmax_ge : row.send.max.val ≤ row'.send.max.val)
+    (hde_mono : (TcpLayerTier1.eceDataEnd row.send).val ≤ (TcpLayerTier1.eceDataEnd row'.send).val)
     (hnew_le : sentNew inc.agreed (entries inc.log ++ [.sent tx more]) ≤
-      sentNew inc.agreed (entries inc.log) + (row'.send.max.val - row.send.max.val))
+      sentNew inc.agreed (entries inc.log) +
+        ((TcpLayerTier1.eceDataEnd row'.send).val - row.send.max.val))
     (hnew_rel : sentNew inc.agreed (entries inc.log) <
       sentNew inc.agreed (entries inc.log ++ [.sent tx more]) →
       ackedStreamOffset inc.agreed inc.proto + (row.send.max.val - row.send.una.val) ≤
@@ -5793,11 +5795,13 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
   have hntw_imp : row'.state ≠ .TimeWait → row.state ≠ .TimeWait :=
     fun h => (sentCore_four_not_tw hcore hft' h).2
   have hred_win := TcpLayerTopInv.reductionWindow_send
-    (una := row.send.una.val) (max := row.send.max.val) (ru := row.ecn.reduced_until.val)
+    (una := row.send.una.val) (de := (TcpLayerTier1.eceDataEnd row.send).val)
+    (max := row.send.max.val) (ru := row.ecn.reduced_until.val)
+    (de' := (TcpLayerTier1.eceDataEnd row'.send).val)
     (max' := row'.send.max.val) (a := inc.agreed)
     (tr := entries inc.log) (tr' := entries inc.log ++ [.sent tx more])
     (p := inc.proto) (p' := inc.proto ++ [.sent tx])
-    ⟨c10, c11⟩ hmax_ge
+    ⟨c10, c11⟩ hmax_ge hde_mono
     (TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent inc.agreed (entries inc.log) tx more)
     (ackedStreamOffset_snoc_sent inc.agreed inc.proto tx) hnew_le hnew_rel
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -5856,7 +5860,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
     intro hc1 hect'
     obtain ⟨hcf, hcp0⟩ := hcwr_kept hc1 (Bool.or_eq_true_iff.mp hect')
     rw [hcf]; simp only [Bool.false_eq_true, ↓reduceIte]; exact hcp0
-  · -- Clause 7: `(una < reduced_until ∨ max' ≤ reduced_until) → reducedThisWindow = true`
+  · -- Clause 7: `(una < reduced_until ∨ dataEnd' ≤ reduced_until) → reducedThisWindow = true`
     intro hg
     dsimp only [conn.Conn.send, conn.Conn.ecn] at hg
     rw [hcore.send_una_eq, hpost.ecn_reduced_eq] at hg
