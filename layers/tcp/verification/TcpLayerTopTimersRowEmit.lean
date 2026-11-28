@@ -3217,6 +3217,10 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
+        (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
+      s'.prepared = .Row at_ →
       ∃ (loc : SendLocal) (aux : List TimerAuxEntry) (keptObs : List Obs),
         let tx : Tx :=
           { t := t
@@ -3346,7 +3350,7 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
     hsyn_ack_ts, haux_chain, hreopens, hkept_obs, htouched, hpost_clauses⟩ :=
     inputs.step_of_prepared hR hRows hNB hDue hslot hslot'' hcnt_eq hother_eq hs''_clk
       hs''_ro hs''_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore hcs_nm hrm0
-      hencs hseq hack hdlen hsyn hfin
+      hencs hseq hack hdlen hsyn hfin ⟨_, rel'⟩ ⟨_, _, prep⟩ selected
   set t := s'.clock.val
   set more := rowSendMore row inc.pair
   let tx : Tx :=
