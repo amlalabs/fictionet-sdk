@@ -2429,13 +2429,13 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               maxSmssInRange_snoc_user_pub _ _ _ idx hlt_old, hpres.congestion]
             exact h13
         ecn_sync := fun hft => by
-          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync (hst_eq ▸ hft)
+          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync (hst_eq ▸ hft)
           rw [hinc'_proto, hinc'_entries, reducedThisWindow_snoc_user _ _ _ _ hnc_uc]
           refine ⟨by rw [hpres.agreed]; exact e1, by rw [hpres.agreed]; exact e2,
             by rw [hpres.agreed]; exact e3, by rw [hstep.ecn_ece]; exact e4,
             by rw [hstep.ecn_cwr]; exact e5, by rw [hstep.ecn_cwr]; exact e6,
             by rw [hpres.send, hstep.ecn_red]; exact e7,
-            by rw [hst_eq, hstep.ecn_th, hpres.timer_retx]; exact e8, ?_,
+            ?_,
             TcpLayerTopInv.reductionWindow_keep e10
               (by unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl)
               (sentNew_snoc_status_or_setting _ _ _ _) rfl (by rw [hpres.send])

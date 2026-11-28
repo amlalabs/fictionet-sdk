@@ -5714,7 +5714,7 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
     exact hrm0.last_send_rto hft hest' y t0 r0 hout0 hls'
 
 /-- **Discharge of `RowMatchesInc.ecn_sync` across `Layer.emit`**, using
-`TcpLayerTopInv.reductionWindow_send` directly for clauses 10 & 11. -/
+`TcpLayerTopInv.reductionWindow_send` for the reduction window. -/
 theorem ecn_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -5746,8 +5746,8 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       sentNew inc.agreed (entries inc.log ++ [.sent tx more]) →
       ackedStreamOffset inc.agreed inc.proto + (row.send.max.val - row.send.una.val) ≤
         sentNew inc.agreed (entries inc.log))
-    (hret_mono : row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR →
-      row.timers.retransmit.val ≤ row'.timers.retransmit.val ∧ row'.timers.retransmit ≠ seq.FAR)
+    (hret_mono : row.ecn.timer_hold = true →
+      row.timers.retransmit.val ≤ row'.timers.retransmit.val)
     (hhold_kept : row.ecn.timer_hold = true → row.state ≠ .TimeWait → row'.ecn.timer_hold = true) :
     Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
@@ -5758,7 +5758,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
   rw [hpr, hent]
   intro hft'
   have hft : HasFourTuple row.state := hcore.hasFourTuple_iff.mp hft'
-  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11⟩ := hrm0.ecn_sync hft
+  obtain ⟨c1, c2, c3, c4, c5, c6, c7, c9, c10, c11⟩ := hrm0.ecn_sync hft
   have hntw_imp : row'.state ≠ .TimeWait → row.state ≠ .TimeWait :=
     fun h => (sentCore_four_not_tw hcore hft' h).2
   have hred_win := TcpLayerTopInv.reductionWindow_send
@@ -5844,12 +5844,7 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
           dsimp only [conn.Conn.send, conn.Conn.ecn] at ha
           omega))
     · exact decide_eq_true (Or.inr (h2 hm))
-  · -- Clause 8: `state ≠ .TimeWait → timer_hold = true → timers.retransmit ≠ seq.FAR`
-    intro hntw' hth'
-    dsimp only [conn.Conn.ecn] at hth'
-    have hth0 : row.ecn.timer_hold = true := hpost.ecn_hold_le hth'
-    exact (hret_mono hth0 (c8 (hntw_imp hntw') hth0)).2
-  · -- Clause 9: ECE timer hold lower bound
+  · -- ECE timer hold lower bound
     intro hntw' i x m hi hproc hece hmay hnotred c hc hcwnd hnotim
     have hlt : i < (entries inc.log).length := by
       have hlen : i < (entries inc.log).length + 1 := by
@@ -5866,13 +5861,12 @@ theorem ecn_sync_after_emit {Bf Rn : Type}
       intro j hij hjl e' he'
       exact hnotim j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact he')
     obtain ⟨hth0, hle0⟩ := c9 (hntw_imp hntw') i x m hi hproc hece hmay hnotred c hc hcwnd hnotim0
-    have hret_ne0 := c8 (hntw_imp hntw') hth0
-    have hmono := hret_mono hth0 hret_ne0
+    have hmono := hret_mono hth0
     dsimp only [conn.Conn.ecn]
     rw [rtoAtReaction_snoc_sent _ _ _ _ _ i hlt]
     refine ⟨hhold_kept hth0 (hntw_imp hntw'), le_trans hle0 ?_⟩
-    exact_mod_cast hmono.1
-  · -- Clause 10: `reductionWindow_send`!
+    exact_mod_cast hmono
+  · -- Reduction window
     dsimp only [conn.Conn.send, conn.Conn.ecn]
     rw [hcore.send_una_eq, hpost.ecn_reduced_eq]
     exact hred_win.1

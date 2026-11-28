@@ -3889,7 +3889,7 @@ theorem path_reduction_ecn_window {B E : Type}
         (after.send.max.val ≤ after.ecn.reduced_until.val →
           sentNew next.agreed (entries next.log) ≤ off)) ∧
     after.ecn.reduced_until.val ≤ after.send.max.val := by
-  obtain ⟨_, _, _, _, _, _, reduced, _, _, offsets⟩ := matched.ecn_sync four
+  obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
     path_reduction_ecn_observers old.agreed (entries old.log) t limit error current
   refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])⟩
@@ -3921,7 +3921,7 @@ theorem path_reduction_ecn_sync {B E : Type}
   change HasFourTuple after.state → _
   intro four
   have oldFour : HasFourTuple row.state := by rwa [state] at four
-  obtain ⟨ect, mark, required, echo, cwr, pending, _, due, pacing, _, _⟩ := matched.ecn_sync oldFour
+  obtain ⟨ect, mark, required, echo, cwr, pending, _, pacing, _, _⟩ := matched.ecn_sync oldFour
   obtain ⟨window, offsets, bound⟩ :=
     path_reduction_ecn_window matched oldFour log agreement send ecn
   let event : Event := .pathMtuReduced t limit

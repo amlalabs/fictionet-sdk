@@ -878,8 +878,6 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))).rto ≤
@@ -930,15 +928,17 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     adv_ecn_walk lwB lwE env.cold env.send_buf env.sacked env.iss_lo env.max_lim env.cong
       env.rtt_valid env.rtt_bounded env.flight_le
       (by rw [hest]; intro no; cases no) (by rw [hest]; intro no; cases no)
-      hiu hgo (by rw [est2]; intro no; cases no) hlift hadv range.2 hclock
+      hiu hgo (by rw [est2]; intro no; cases no) hlift hadv range.2
   have hrto2 : TcpLayerTopCloseSpec.connRtoU64 c2 = TcpLayerTopCloseSpec.connRtoU64 c' := by
     unfold TcpLayerTopCloseSpec.connRtoU64; rw [sameRtt]
   have hsat : (core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c2)).val =
-      c.now.val + c'.rtt.rto.val := by
+      min (c.now.val + c'.rtt.rto.val) seq.FAR.val := by
     rw [hrto2, TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far,
       TcpLayerTopDataGeneralGo.connRtoU64_val_far]
-    have : min c'.rtt.rto.val seq.FAR.val = c'.rtt.rto.val := Nat.min_eq_left (by omega)
-    rw [this]; exact Nat.min_eq_left (by omega)
+    by_cases fits : c'.rtt.rto.val ≤ seq.FAR.val
+    · rw [Nat.min_eq_left fits]
+    · rw [Nat.min_eq_right (Nat.le_of_lt (Nat.lt_of_not_ge fits))]
+      omega
   have hfl : x.seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hcut_of : x.seg.header.flags.ece = true → c.agreed.ecn = .On →
       ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
@@ -958,7 +958,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
     (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
-    ?_ hoff ?_ ?_ ?_ ?_ hrto' ?_
+    ?_ hoff ?_ ?_ ?_ hrto' ?_
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]
     have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [agr2]
@@ -977,25 +977,14 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     intro h
     rw [tc3]; exact w4 h
   · -- the timer under the hold moved only later
-    intro _ h hnf
-    rw [sameTimer]
-    exact (w6 (w4 h)).1 hnf
-  · -- a held timer is set
     intro _ h
-    rw [tc3] at h
     rw [sameTimer]
-    rcases (w6 h).2.2 with he | hne
-    · rw [he]
-      apply sat_ne_far
-      rw [hrto2, TcpLayerTopDataGeneralGo.connRtoU64_val_far]
-      have := Nat.min_le_left c'.rtt.rto.val seq.FAR.val
-      omega
-    · exact hne
+    exact (w6 (w4 h)).1 (Or.inr h)
   · -- an ECN-Echo at one segment of window sets the hold and resets the timer
     intro _ hece hon hng hcw
     have hh2 := w7 (hcut_of hece hon hng) hcw
     refine ⟨by rw [tc3]; exact hh2, ?_⟩
-    have hr := (w6 hh2).2.1
+    have hr := (w6 hh2).2
     rw [hsat] at hr
     rw [sameTimer]
     exact_mod_cast hr
@@ -1037,8 +1026,6 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hnc : ¬ eceCut c sg)
-    (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv]))).rto ≤ (c'.rtt.rto.val : Rat)) :
@@ -1052,7 +1039,7 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have h := adv_ecn_sync_slice_any (l := l) (l' := l') (nm' := nm') (m := m) (t := t)
     (optRtt := optRtt) (optUrg := optUrg) (cv := cv) lwB lwE env hm hwf hruns hroom hle
     hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hcex hxt
-    hlift hadv huna' hoff (fun hc => absurd hc hnc) hclock hclock' (by rw [hlog]; exact hrto')
+    hlift hadv huna' hoff (fun hc => absurd hc hnc) (by rw [hlog]; exact hrto')
   rw [hlog] at h
   exact h
 

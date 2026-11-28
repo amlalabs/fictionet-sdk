@@ -52,8 +52,8 @@ theorem rmi_ecn_release_tw {Bf Rn : Type}
   frame_rest
   case ecn_sync =>
     intro hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, _, _, e10⟩ := hrm.ecn_sync hft
-    exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hntw => absurd htw hntw, fun hntw => absurd htw hntw,
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, _, e10⟩ := hrm.ecn_sync hft
+    exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hntw => absurd htw hntw,
       e10⟩
   case retrans_timer_ge_lastSend =>
     exact fun _ hne => absurd rfl hne

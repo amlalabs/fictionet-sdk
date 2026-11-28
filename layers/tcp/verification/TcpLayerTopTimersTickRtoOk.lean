@@ -544,13 +544,13 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, peerSyn_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, ruOld⟩ := hrm.ecn_sync four
   have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
     rw [maxKept]
     rcases reduced with h | h
     · rw [h]; exact ruOld
     · exact Nat.le_of_eq (congrArg UScalar.val h)
-  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
         (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
@@ -574,9 +574,6 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     | true =>
       exact cwrPending_cr _ _ _
   · exact fun _ => reducedThisWindow_backoff _ _ _ _ _ _ _
-  · intro _ active
-    rw [hold] at active
-    cases active
   · intro _ i x more received _ _ _ _ _ _ _ noExpiry
     have old : i < (entries inc.log).length := by
       by_contra after

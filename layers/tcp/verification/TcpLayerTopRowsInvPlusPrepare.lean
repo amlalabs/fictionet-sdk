@@ -3188,8 +3188,9 @@ private theorem deferred_mask_bits_or_rows_local (m : U8)
 private theorem rowMatches_first_arm_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
-    (empty : row.send.una = row.send.max) (disarmed : row.timers.retransmit = seq.FAR)
-    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64) :
+    (empty : row.send.una = row.send.max)
+    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64)
+    (kept : row.ecn.timer_hold = true → deadline.val = seq.FAR.val) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
         una_since := now
@@ -3205,13 +3206,16 @@ private theorem rowMatches_first_arm_local
     retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
     tw_retransmit_clear := fun tw => (notTw tw).elim }
   intro tuple
-  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed, redOff, redLe⟩ := old.ecn_sync tuple
-  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, ?_, redOff, redLe⟩
-  · intro ntw held; exact (hold ntw held disarmed).elim
-  · intro ntw; dsimp only
-    intro i x m read process ece eligible window c current below noTimer
-    have exception := (delayed ntw i x m read process ece eligible window c current below noTimer).1
-    exact (hold ntw exception disarmed).elim
+  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, delayed, redOff, redLe⟩ := old.ecn_sync tuple
+  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, redOff, redLe⟩
+  intro live
+  dsimp only
+  intro i x m read process ece eligible window c current below noTimer
+  have held := (delayed live i x m read process ece eligible window c current below noTimer).1
+  refine ⟨held, ?_⟩
+  change min _ (seq.FAR.val : Rat) ≤ (deadline.val : Rat)
+  rw [kept held]
+  exact min_le_right _ _
 
 private theorem rmi_deferRow_local
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -3304,11 +3308,13 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       (old : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm row inc) :
       RowMatchesInc (bufLaw laws) (runsLaw laws) log nm marked inc := by
     have matched : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm armed inc := by
-      rcases armFields with rfl | ⟨empty, stopped, _, _, rfl, _, _⟩
+      rcases armFields with rfl | ⟨empty, stopped, deadline, wake, rfl, clock, _⟩
       · exact old
       · by_cases tw : row.state = .TimeWait
         · rw [armTw tw]; exact old
-        · exact rowMatches_first_arm_local old empty stopped tw _ _ _ _
+        · apply rowMatches_first_arm_local old empty tw _ _ deadline wake
+          intro held
+          simpa only [held, ↓reduceIte, stopped] using clock
     exact rmi_deferRow_local matched
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
@@ -3680,7 +3686,13 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               cases state : r0.state <;> simp [HasFourTuple, state] at hlive notListen ⊢
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, tuple⟩ := hRows.slot_wf j r0 ha0.1
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, minimum, _⟩ := tuple isTuple
-            simpa only [shape, deferRow, max_eq_right minimum] using le_of_eq when.symm
+            have bound : min ((effNow s now).val + row.rtt.rto.val) seq.FAR.val ≤ deadline.val := by
+              rw [when]
+              split
+              · rw [oldTimer]
+                exact min_le_right _ _
+              · exact le_rfl
+            simpa only [shape, deferRow, max_eq_right minimum] using bound
       persist_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
@@ -3995,7 +4007,7 @@ private theorem ecn_sync_snoc_lowerDeferred
     rw [htr']; exact proj_snoc_lowerDeferred _ _ _ _
   have hproto' : (Inc.appendOwn inc [.entry entry]).proto = inc.proto := hproj'
   intro hft
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := hm.ecn_sync hft
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10, e11⟩ := hm.ecn_sync hft
   have hlro : lastReductionOffset inc.agreed (entries (Inc.appendOwn inc [.entry entry]).log) =
       lastReductionOffset inc.agreed (entries inc.log) := by
     unfold lastReductionOffset
@@ -4011,7 +4023,7 @@ private theorem ecn_sync_snoc_lowerDeferred
   refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2,
     by rw [hproto']; exact e3, by rw [hproto']; exact e4,
     by rw [hag2, hproto']; exact e5, by rw [hag2, hproto']; exact e6,
-    by rw [hred]; exact e7, e8, fun ntw => ?_,
+    by rw [hred]; exact e7, fun ntw => ?_,
     fun hdisj => by rw [hag2, hlro, hsn, hproto']; exact e10 hdisj, e11⟩
   have e9' := e9 ntw
   dsimp only at e9' ⊢

@@ -1224,6 +1224,20 @@ theorem owedWindow_self (x e : Nat) (h : e - x ≤ 1073741824) :
   rw [UInt32.sub_self, UInt32.toNat_zero]
   omega
 
+private theorem cappedDeadline_le_of_lt {required clock cap : Rat}
+    (finite : clock < cap) (bound : min required cap ≤ clock) : required ≤ clock := by
+  by_cases fits : required ≤ cap
+  · rwa [min_eq_left fits] at bound
+  · rw [min_eq_right (le_of_lt (lt_of_not_ge fits))] at bound
+    exact (not_le_of_gt finite bound).elim
+
+/-- A finite native timer covers the full interval carried by its capped deadline. -/
+theorem ecnDeadline_le_of_finite {required : Rat} {timer : U64}
+    (finite : timer.val < seq.FAR.val)
+    (bound : min required (seq.FAR.val : Rat) ≤ (timer.val : Rat)) :
+    required ≤ (timer.val : Rat) :=
+  cappedDeadline_le_of_lt (by exact_mod_cast finite) bound
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1463,7 +1477,6 @@ structure RowMatchesInc {Bf Rn : Type}
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       reducedThisWindow inc.agreed (entries inc.log) = true) ∧
-    (row.state ≠ .TimeWait → row.ecn.timer_hold = true → row.timers.retransmit ≠ seq.FAR) ∧
     (row.state ≠ .TimeWait →
       let tr := entries inc.log
       ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
@@ -1473,8 +1486,8 @@ structure RowMatchesInc {Bf Rn : Type}
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
         row.ecn.timer_hold = true ∧
-        (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
-          (row.timers.retransmit.val : Rat)) ∧
+        min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i)
+          (seq.FAR.val : Rat) ≤ (row.timers.retransmit.val : Rat)) ∧
     ((row.send.una.val < row.ecn.reduced_until.val ∨
         row.send.max.val ≤ row.ecn.reduced_until.val) →
       ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
