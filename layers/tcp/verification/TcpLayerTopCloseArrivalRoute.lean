@@ -89,12 +89,17 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
     row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
   time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
-    row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
-      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val
+    row.state = .TimeWait →
+    ∃ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+      RowsInv mem laws config key s cs l ∧
+      NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
+      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+        row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+        row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+        row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          row.incarnation.challenge.window_ms.val
   prepare_owed : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now
   time_wait_no_room : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →

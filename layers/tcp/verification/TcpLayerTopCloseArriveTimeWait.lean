@@ -2978,12 +2978,16 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
-    (challengeRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
-      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
+    (challengeRead : ∃ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+      RowsInv mem laws config key s cs l ∧
+      NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
+      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+        row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+        row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+        row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          row.incarnation.challenge.window_ms.val)
     (hno_reop_all : ∀ decoded seg,
       (∃ proto dg src dst net bytes sy,
         b = .Upward (.Transport proto dg) ∧
@@ -3022,7 +3026,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
   obtain ⟨hdis_f, hloc_f⟩ := syn_ignored_false_facts hsy hign_seg hfl_s
   have hClk := hrel.clock_inv
   have hQ := hrel.host_queue
-  obtain ⟨cs, hR, hRows, hNb, hDue⟩ := hrel.witness
+  obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hslot
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, -, hsh_snd, -,
@@ -3110,7 +3114,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
   -- Common `hports` and `htw_lt` for both Stay and Reset
   have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl
   have offer := observedOffer.trans (offerRead cs inc hact)
-  obtain ⟨limit, interval, priorCount⟩ := challengeRead cs inc hact
+  obtain ⟨limit, interval, priorCount⟩ := hchal_cs inc hact
   have history : row2.incarnation.challenge = row.incarnation.challenge := hst02.pres.challenge
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by

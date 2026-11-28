@@ -264,7 +264,8 @@ theorem synSentRemainder_of_plus_joined {M Bf Rn Rw Ow : Type}
       processOwedPos := fun proto dg src dst net bytes decoded sy slot current _ H' clock
           addresses network datagram decode unicast syns admitted find selected state _ sent quiet
           process =>
-        TcpLayerTopHandshakeSynSentProcess.process_after_tick prepareAfterRel pathRoom crossingOk
+        TcpLayerTopHandshakeSynSentProcess.process_after_tick
+          (fun H'' pos => prepareAfterRel H''.toRel pos) pathRoom crossingOk
           facts react textOk proto dg src dst net bytes decoded sy slot current H' clock
           addresses network datagram decode unicast syns admitted find selected state sent quiet
           process
@@ -356,10 +357,6 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      HasFourTuple row.state →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      TcpLayerTopRowReads.RowReads row inc)
     (unsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
@@ -417,27 +414,28 @@ theorem connected_synRecv_crossing_of_routes_plus {M Bf Rn Rw Ow : Type}
     rw [ceInput]
     exact TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead)
   have four : HasFourTuple row.state := by rw [state]; trivial
+  obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited := by
-    obtain ⟨cs, _, hRowsPlus, _, _⟩ := H.witness
     obtain ⟨inc0, hlast0, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
     exact (hRowsPlus.reads selected hlast0).reopened_settled state
   exact TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing now proto dg src dst net bytes
-    sy ce input decoded slot row rel network decode syns ignore find selected state wake inputBytes
+    sy ce input decoded slot row rel cs hR hRowsPlus.rows hNB hDue
+    network decode syns ignore find selected state wake inputBytes
     sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses datagram ceRead
     ceEq below inputLocal returnRoute prepare sent
     (fun _ _ _ _ _ hm => hm.crossing_offers four)
-    (fun hnotAw inc hm hpassive =>
-      (rowReads l (slotRecordId slot row) row inc four hm).crossing_taken state hpassive hnotAw)
+    (fun hnotAw inc hgl _ hpassive =>
+      (hRowsPlus.reads selected hgl).crossing_taken state hpassive hnotAw)
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
-    (fun haw inc hm hpassive =>
-      (rowReads l (slotRecordId slot row) row inc four hm).awaited_syns state hpassive haw)
+    (fun haw inc hgl _ hpassive =>
+      (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)
     hreopened
     (fun _ => generalKeepsAwaited)
     (fun _ => synRecvCrossingArm_records_joined crossingInputs)
-    (fun inc hm =>
+    (fun inc hgl hm =>
       ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
-        ((rowReads l (slotRecordId slot row) row inc four hm).challenge_sync four).2
+        ((hRowsPlus.reads selected hgl).challenge_sync four).2
           config.receive_bytes key⟩)
 
 /-- Full records-aware `SYN-RECEIVED` Phase-1 continuation
@@ -583,7 +581,7 @@ theorem connected_synRecv_crossing_plus_joined {M Bf Rn Rw Ow : Type}
         exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
           ((rowReads l (slotRecordId at_ row) row inc four hm).challenge_sync four).2
             config.receive_bytes key⟩)
-  exact connected_synRecv_crossing_of_routes_plus H hprep rowReads hunsent hdue
+  exact connected_synRecv_crossing_of_routes_plus H hprep hunsent hdue
     generalKeepsAwaited crossingInputs synRecvGoInputs
 
 end HandshakeSynRecvCrossingPlus

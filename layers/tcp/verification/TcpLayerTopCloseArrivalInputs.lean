@@ -139,7 +139,7 @@ theorem time_wait_due {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
@@ -154,7 +154,7 @@ theorem time_wait_due {M Bf Rn Rw Ow : Type}
   by_cases full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)
   · rcases rst_cases b with noReset | isReset
     · rcases TcpLayerTopCloseArriveDue.arrive_time_wait_due_full_queue now b rel selected.target
-          deadline unicast full (prepare_owed total now rel) noReset with done | other
+          deadline unicast full prepare noReset with done | other
       · exact done
       · exact listener other
     · rcases TcpLayerTopCloseArriveDue.arrive_time_wait_due_rst now b rel selected.target
@@ -230,12 +230,14 @@ theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
     (leaves : CloseArrivalLeaves mem laws config key s l h now b) :
     CloseArrivalInputs mem laws config key s l h now b where
   time_wait_due := fun i row hasFin selected state due =>
-    time_wait_due rel total selected state due
+    time_wait_due rel (prepare_owed total now rel) selected state due
       (leaves.time_wait_due_listener i row hasFin selected state due)
   time_wait_stay := leaves.time_wait_stay
   time_wait_retransmit := leaves.time_wait_retransmit
   time_wait_timestamp := leaves.time_wait_timestamp
-  time_wait_challenge := leaves.time_wait_challenge
+  time_wait_challenge := fun i row hasFin selected state =>
+    let ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
+    ⟨cs, hR, hRows, hNb, hDue, leaves.time_wait_challenge i row hasFin selected state cs⟩
   prepare_owed := prepare_owed total now rel
   time_wait_no_room := leaves.time_wait_no_room
   closing := leaves.closing

@@ -3853,7 +3853,8 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
             TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait mem laws config key (effNow s now)
               (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if hnot_ut_if hunicast_b
               hrtoFar hoffer_after
-              (fun cs1 inc1 hact => inputs.twChallenge hRel_after hact htw)
+              ⟨cs', hR_after, hRows_after, hNB_after, hDue_after,
+                fun _ hact => inputs.twChallenge hRel_after hact htw⟩
               hord
               (fun cs1 inc1 c' rx clk hact hstay => inputs.twStay hRel_after hact htw hstay))
       exact arriveObl_of_open_tick_owed_pos rel hfind hslot hsr hsent hposRst.1 prepare hs0_clk

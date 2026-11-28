@@ -384,7 +384,8 @@ theorem peerFinDue_of_arms
       timerTickDeferredReceipt
   cases closed with
   | true =>
-    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel total offerRead openRow
+    exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel
+      (TcpLayerTopCloseArrivalInputs.prepare_owed total now rel) offerRead openRow
       unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
       keptRel atTime onTime
       (fun defDue reached full => deferredControl now b rel selected openRow defDue reached full)
