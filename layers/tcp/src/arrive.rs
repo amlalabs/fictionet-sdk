@@ -1168,7 +1168,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.karn.active = false;
             self.incarnation.agreed.send_mss =
                 sub0(self.incarnation.agreed.send_mss, TIMESTAMPS_LEN);
-            self.incarnation.congestion.mss = sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN);
+            self.incarnation.congestion = self
+                .incarnation
+                .congestion
+                .lowered_before_data(sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN));
         }
         if matches!(self.incarnation.agreed.scaling, Scaling::Off)
             && let Some(shift) = window_scale
