@@ -1465,7 +1465,8 @@ structure RowMatchesInc {Bf Rn : Type}
     match urgentEndOffset (entries inc.log) with
     | none => row.send_cold.urgent_active = false
     | some off =>
-        row.send_cold.urgent.val = row.send.iss.val + 1 + off ∧
+        (row.send_cold.urgent_active = true →
+          row.send_cold.urgent.val = row.send.iss.val + 1 + off) ∧
         (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off)
   /-- TIME-WAIT retains its dormant send window and probe bookkeeping while
   incoming ACKs still record their advertised window. -/

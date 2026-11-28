@@ -385,7 +385,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (match urgentEndOffset (entries inc.log) with
     | none => row.send_cold.urgent_active = false
     | some off =>
-        row.send_cold.urgent.val = row.send.iss.val + 1 + off ∧
+        (row.send_cold.urgent_active = true →
+          row.send_cold.urgent.val = row.send.iss.val + 1 + off) ∧
         (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off))
   | .alive_sync => HasFourTuple row.state →
     row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto ∧

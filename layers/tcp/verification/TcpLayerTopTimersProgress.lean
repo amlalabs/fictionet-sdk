@@ -941,7 +941,7 @@ theorem slotInv_planned_nothing
     (h : SlotInv laws config key cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (nothing : planOf mem row = ok .Nothing)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (emptyTimeWait : ∀ inc, ActiveAt laws cs l i row inc → row.state = .TimeWait →
@@ -971,7 +971,7 @@ theorem slotInv_planned_nothing
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
         row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
     cases held : row.ecn.timer_hold
-    · exact (rto held outstanding).imp_left deferredReady
+    · exact (rto four held outstanding).imp_left deferredReady
     · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
       obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four

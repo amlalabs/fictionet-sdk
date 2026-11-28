@@ -7887,7 +7887,7 @@ private theorem offer_tail_single_pass_plus
     cases p with
     | Nothing =>
       left
-      have nextRto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      have nextRto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
           row.timers.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ (stepped s now).clock.val + max 1000 row.rtt.rto.val := by
