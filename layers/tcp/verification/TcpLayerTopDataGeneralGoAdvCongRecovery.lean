@@ -631,7 +631,7 @@ theorem adv_ack_fast_cases (lwE : PoolProofs.Lawful eR eM)
         handle_ece_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h2
           (by exact (show CongestionWf self1.congestion self1.cc.cubic by
             rw [s1Cong, s1Cc]; exact hwfc))
-      obtain ⟨fm, fr, fy, -, -, fs⟩ := frame2
+      obtain ⟨fm, fr, fy, -, -, fs, -⟩ := frame2
       refine ⟨fy.trans (by rw [s1Cong]; exact hf), fr.trans (by rw [s1Cong]),
         fm.trans (by rw [s1Cong]), ?_, fs.trans (by rw [s1Cong]), cold2, send2,
         state2.trans s1State, Or.inl rfl⟩
