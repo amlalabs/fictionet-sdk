@@ -4,8 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
-    runs_for,
+    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Decoded, Network, Outgoing, Summary, Timestamps};
 
@@ -61,6 +61,13 @@ const fn to_b(source: u32) -> Network {
     Network::V4 {
         source,
         destination: B,
+    }
+}
+
+const fn from_b(destination: u32) -> Network {
+    Network::V4 {
+        source: B,
+        destination,
     }
 }
 
@@ -185,4 +192,75 @@ fn peer_mss_of_twelve_with_timestamps_opens_at_the_floor() {
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(b.rows[0].incarnation.agreed.send_mss, 48 - 12);
+}
+
+/// Zero send room after a crossed handshake: B's active open crosses X's
+/// SYN with MSS 5 and no Timestamps, and X's SYN,ACK then turns
+/// Timestamps on. Before the floor this left a synchronized row with a send
+/// MSS of 0 that could never send; with it the row keeps 48 - 12 octets a
+/// segment and sends its text.
+#[test]
+fn crossed_handshake_keeps_send_room() {
+    let mut b = made(1, 65536, 197);
+    let ends = Ends {
+        network: from_b(X),
+        local_port: 19027,
+        remote_port: 80,
+    };
+    b.connect(0, ends, 100).unwrap();
+    b.rows[0].set_timestamps(true);
+    let got = drain(&mut b, 100);
+    assert_eq!(got.len(), 1);
+    let syn = &got[0].0;
+    assert_eq!(syn.fields.flags & (F_SYN | F_ACK), F_SYN);
+    let offer = syn.options.timestamps.expect("B offers Timestamps");
+    let iss = syn.fields.sequence;
+    let crossing = Summary {
+        mss: Some(5),
+        ..Summary::absent()
+    };
+    let x_syn = bytes_of(&to_b(X), &seg(80, 19027, 7000, 0, F_SYN, crossing), &[]);
+    let _ = b.take(&to_b(X), &x_syn, Syns::Taken, 110);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let _ = drain(&mut b, 110);
+    let stamps = Summary {
+        timestamps: Some(Timestamps {
+            value: 20,
+            echo: offer.value,
+        }),
+        ..Summary::absent()
+    };
+    let x_syn_ack = bytes_of(
+        &to_b(X),
+        &seg(80, 19027, 7000, iss.wrapping_add(1), F_SYN | F_ACK, stamps),
+        &[],
+    );
+    let _ = b.take(&to_b(X), &x_syn_ack, Syns::Taken, 120);
+    let _ = drain(&mut b, 120);
+    assert!(b.rows[0].incarnation.state != State::Closed);
+    assert_eq!(b.rows[0].incarnation.agreed.send_mss, 48 - 12);
+    // X acknowledges B's SYN,ACK; B then sends text.
+    let x_ack = bytes_of(
+        &to_b(X),
+        &seg(
+            80,
+            19027,
+            7001,
+            iss.wrapping_add(1),
+            F_ACK,
+            Summary {
+                timestamps: Some(Timestamps {
+                    value: 21,
+                    echo: offer.value,
+                }),
+                ..Summary::absent()
+            },
+        ),
+        &[],
+    );
+    let _ = b.take(&to_b(X), &x_ack, Syns::Taken, 130);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    b.rows[0].send(&[1u8; 100]).unwrap();
+    let text: usize = drain(&mut b, 131).iter().map(|x| x.1).sum();
+    assert!(text > 0, "B sends no text");
 }
