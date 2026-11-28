@@ -431,7 +431,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hr2]; exact congrArg (·.ece_owed) f12
   have hRec1 : RowRecovery row1 afterInc := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro hf hsyn
       rw [hagreed, hentries, TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_timer, heo]
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -474,6 +474,14 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       rw [hsend, huna] at hlo
       rw [hsend] at hhi
       omega
+    · exact fun _ => TcpLayerTopRowRecovery.DeferredOriginRowInv.of_none
+        (by rw [hretrans]; exact hnoHandoff)
+        (by rw [hrow1, hr2])
+        (by
+          rw [hagreed, hentries]
+          exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ now.val
+            (old.1.deferred_origin hco.four).syn_prefix_sync)
+    · exact TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
   have hReads1 : RowReads row1 afterInc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same old.2.1.ka_off_probes
         hstate hka hprobes
