@@ -205,8 +205,7 @@ theorem connected_synSent_plus_joined
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
-    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key) :
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynSent :=
   TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unsent
@@ -219,7 +218,7 @@ theorem connected_synSent_plus_joined
       obtain ⟨inc, hlast, _, _⟩ :=
         TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows hslot hfour
       exact (((hRowsPlus.2 slot row hslot).last inc hlast).2.1.syn_sent hss).not_fast)
-    pathRoom
+    TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
       TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
@@ -423,7 +422,6 @@ theorem arrive_phase_one_plus
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)))
-    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
@@ -491,7 +489,7 @@ theorem arrive_phase_one_plus
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotalPlus (fun slot => tickCore now H slot)
-        (synSentUnsent now H) pathRoom)
+        (synSentUnsent now H))
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
         (fun slot => tickCore now H slot)
         (synRecvUnsentDue now H)
@@ -1957,7 +1955,6 @@ theorem tcp_meets_rfc_discharged
         SlotSome mem s slot row → row.state = .SynSent →
         row.send.max.val ≤ row.send.iss.val →
         ArriveObl mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now (.Upward (.Transport proto dg)))
-    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64),
       TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -2162,7 +2159,7 @@ theorem tcp_meets_rfc_discharged
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
       IsPhase1Arrival mem s b → ArriveObl mem laws config key s l h now b :=
     arrive_phase_one_plus hprepTotalPlus htickCore
-      synSentUnsent pathRoom synRecvUnsentDue synRecvDueTwNoRoom
+      synSentUnsent synRecvUnsentDue synRecvDueTwNoRoom
       synRecvDueTwTakenEmptyQueue synRecvDueAwaitedTaken
       synRecvGoInputs
   have hPhase2 : TcpLayerTopDataArriveQuietInputs.DataArrivePlus mem laws config key :=
