@@ -1326,8 +1326,10 @@ private theorem path_mtu_exact_with_floor {B E : Type}
             · have small : (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
               rw [roomRead] at small
               have floor := floor4 rep hfl
+              have h20 : (20#u64 : U64).val = 20 := rfl
+              have h12 : (12#u64 : U64).val = 12 := rfl
               simp only [arrive.TIMESTAMPS_LEN] at hi2v
-              scalar_tac
+              omega
             · simp only [hrm, ↓reduceIte]
               have hgt : (20#u64 : U64).val + 20 + arrive.TIMESTAMPS_LEN.val < (core.convert.num.FromU64U32.from rep).val := by
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm
@@ -1336,7 +1338,11 @@ private theorem path_mtu_exact_with_floor {B E : Type}
                 omega
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
               rw [roomRead] at hpost
-              have headerSum : i1 = 40#u64 := by apply UScalar.eq_of_val_eq; scalar_tac
+              have headerSum : i1 = 40#u64 := by
+                apply UScalar.eq_of_val_eq
+                have h20 : (20#u64 : U64).val = 20 := rfl
+                have h40 : (40#u64 : U64).val = 40 := rfl
+                omega
               have selected : legacyPathMtuInput row quoted_total_len quoted_ihl_bytes = corrected := by
                 unfold legacyPathMtuInput
                 rw [hs]
