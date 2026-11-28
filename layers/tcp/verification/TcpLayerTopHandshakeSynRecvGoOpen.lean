@@ -274,7 +274,8 @@ theorem synRecv_go_ecn_native
   obtain ⟨echo, cut, quiet, holds, small, timer⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
       (fun hs => (hs state).elim) sendRing board issCycle maxLimit congestion
-      rttConfig rtt span recvLimit shift (by rw [state]; intro no; cases no) issUna hgo lifted advancing hin2
+      rttConfig rtt span recvLimit shift
+      (by change c.incarnation.state ≠ .TimeWait; rw [state]; intro no; cases no) issUna hgo lifted advancing hin2
   -- `c2`: its state, receive side and agreement
   obtain ⟨-, -, hst', h3, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
@@ -616,7 +617,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hcap : cv.smss ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log))
     (hiw : cv.cwnd ≤ initialWindow cv.smss)
     (hlost : synLost inc.proto = true → cv.cwnd ≤ cv.smss)
-    (rttWitness : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
+    (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
@@ -764,7 +765,7 @@ theorem synRecv_go_open_fields_nocut
       conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
-      optRtt = (ackRttSample c sg.stamps ack tv).map
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
         fun sample => sample.acknowledged_at.val - sample.sent_at.val)
     (rttConfig : c.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
