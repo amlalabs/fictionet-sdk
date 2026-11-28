@@ -4514,6 +4514,17 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           change (row.send.una != row.send.iss) = false
           simp [huna_iss]
         rw [hne_f, ite_eq_right (by decide)]
+    let armRto := if row.ecn.timer_hold then seq.FAR.val else row.rtt.rto.val
+    have armDeadline (deadline : U64) (disarmed : row.timers.retransmit = seq.FAR)
+        (native : deadline.val = if row.ecn.timer_hold then row.timers.retransmit.val
+          else min (tick.val + row.rtt.rto.val) seq.FAR.val) :
+        deadline.val = min (tick.val + armRto) seq.FAR.val := by
+      unfold armRto
+      rw [native]
+      split
+      · rw [disarmed]
+        omega
+      · rfl
     have hRecov_after : RowRecovery marked inc2 := by
       refine TcpLayerTopRowRecovery.RowRecovery.lowerDeferred hRec0.1
         (fun hf => hmarked_state ▸ hf) heo_none
@@ -4555,18 +4566,18 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun old => by
           have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
           obtain ⟨_, _, _, htrace⟩ := (hR.1 nm hm0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
           · exfalso
             have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
               dsimp only [marked, deferRow]; rw [hsame]
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           · refine TcpLayerTopRowRecovery.DeferredOriginRowInv.lowerDeferred (row := row)
-              (rto := row.incarnation.rtt.rto.val) old.syn_prefix_sync
+              (rto := armRto) old.syn_prefix_sync
               ⟨hlive, fun hli => by rw [hli] at four; exact four, notTw⟩
               hmarked_state hmarked_send unaMax m_fh
               (by dsimp only [marked, deferRow]; rw [hshape])
-              (by dsimp only [marked, deferRow]; rw [hshape]; exact hdl)
+              (by dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl)
               heo_none fresh rfl htr'
               (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
                 unaMax htrace)
@@ -4576,15 +4587,15 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           intro _ _ hs
           have hsv : marked.retrans.una_since.val = tick.val := by
             change armed.incarnation.retrans.una_since.val = tick.val; rw [hSince]
-          rcases armCases with hsame | ⟨_, _, dl, _, hshape, hdl, _⟩
+          rcases armCases with hsame | ⟨_, disarmed, dl, _, hshape, hdl, _⟩
           · exfalso
             have hfh0 : marked.retrans.first_handoff = row.retrans.first_handoff := by
               dsimp only [marked, deferRow]; rw [hsame]
             rw [m_fh, freshHo] at hfh0
             cases hfh0
           · have hdv : marked.timers.retransmit.val =
-                min (tick.val + row.incarnation.rtt.rto.val) seq.FAR.val := by
-              dsimp only [marked, deferRow]; rw [hshape]; exact hdl
+                min (tick.val + armRto) seq.FAR.val := by
+              dsimp only [marked, deferRow]; rw [hshape]; exact armDeadline dl disarmed hdl
             apply UScalar.eq_of_val_eq
             have htick : tick.val = seq.FAR.val := by rw [← hsv, hs]
             rw [hdv, htick]
