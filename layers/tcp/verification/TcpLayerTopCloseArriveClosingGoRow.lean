@@ -145,7 +145,7 @@ theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
   obtain ⟨-, hst2, k_st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -, -, -, hsound', -, -,
-    howes'⟩ :=
+    howes', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
