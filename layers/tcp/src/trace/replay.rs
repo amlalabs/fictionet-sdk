@@ -415,6 +415,7 @@ fn header(line: &str) -> Result<Host, String> {
             deferred_at: u64::MAX,
             clock: 0,
             link_mtu: (0, 0),
+            flows: [crate::FLOW_END; crate::FLOWS],
             trace: HostTrace::net(),
         }))),
         k => Err(format!("not a header: {k}")),

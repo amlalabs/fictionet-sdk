@@ -356,3 +356,97 @@ fn a_poll_reports_a_change_in_any_row_once() {
         assert_eq!(w.b.poll(now, &mut w.db, &mut w.sb), PollResult::None);
     }
 }
+
+/// Every client sends a few octets; each server socket reads exactly what
+/// its own client sent (the server sockets were made in client order, so
+/// server `k` holds client `k`'s connection).
+fn each_reaches_its_own(w: &mut World, round: u8) {
+    for k in 0..w.clients.len() {
+        let c = w.clients[k];
+        if w.sa.get::<tcp::Socket<'_>>(c).state() != tcp::State::Established {
+            continue;
+        }
+        w.now += 1;
+        let text = [round, k as u8, (k >> 8) as u8];
+        assert_eq!(
+            w.sa.get_mut::<tcp::Socket<'_>>(c)
+                .send_slice(&text)
+                .unwrap(),
+            3
+        );
+        w.settle();
+        assert_eq!(w.read_server(k), text, "server {k}, round {round}");
+    }
+}
+
+/// Sockets leave the set from the middle of the rows, others take their
+/// slots and connect, one socket is replaced in place by a new one, and one
+/// is aborted and connected again on new ends: each connection's segments
+/// still reach its own socket on both ends (the host's flow index follows
+/// sockets the set adds and removes and ends `connect` writes).
+#[test]
+fn removed_added_replaced_and_reconnected_sockets_keep_their_segments() {
+    let n = 40;
+    let mut w = World::new(n);
+    each_reaches_its_own(&mut w, 1);
+    // Clients 5, 6 and 20 leave; their servers are aborted and listen
+    // again. New clients take the free slots, from new ports.
+    for (round, &k) in [5usize, 6, 20].iter().enumerate() {
+        let _ = w.sa.remove(w.clients[k]);
+        let s = w.sb.get_mut::<tcp::Socket<'_>>(w.servers[k]);
+        s.abort();
+        w.settle();
+        w.sb.get_mut::<tcp::Socket<'_>>(w.servers[k])
+            .listen(80)
+            .unwrap();
+        // Only this server listens, so the new client's SYN reaches it.
+        let mut c = socket();
+        c.connect(
+            w.a.context(),
+            (IpAddress::v4(10, 0, 0, 2), 80),
+            20000 + round as u16,
+        )
+        .unwrap();
+        w.clients[k] = w.sa.add(c);
+        w.now += 1;
+        w.settle();
+        assert_eq!(w.client(k).state(), tcp::State::Established, "client {k}");
+    }
+    each_reaches_its_own(&mut w, 2);
+    // Client 30's socket is replaced in place by a new one that connects
+    // from a new port; its old server listens again.
+    {
+        w.sb.get_mut::<tcp::Socket<'_>>(w.servers[30]).abort();
+        w.settle();
+        w.sb.get_mut::<tcp::Socket<'_>>(w.servers[30])
+            .listen(80)
+            .unwrap();
+        let mut c = socket();
+        c.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 30000)
+            .unwrap();
+        *w.sa.get_mut::<tcp::Socket<'_>>(w.clients[30]) = c;
+        w.now += 1;
+        w.settle();
+        assert_eq!(w.client(30).state(), tcp::State::Established);
+    }
+    each_reaches_its_own(&mut w, 3);
+    // Client 12 is aborted and connects again from a new port, the same
+    // socket.
+    {
+        w.sa.get_mut::<tcp::Socket<'_>>(w.clients[12]).abort();
+        w.settle();
+        w.sb.get_mut::<tcp::Socket<'_>>(w.servers[12]).abort();
+        w.settle();
+        w.sb.get_mut::<tcp::Socket<'_>>(w.servers[12])
+            .listen(80)
+            .unwrap();
+        let cx = w.a.context();
+        w.sa.get_mut::<tcp::Socket<'_>>(w.clients[12])
+            .connect(cx, (IpAddress::v4(10, 0, 0, 2), 80), 31000)
+            .unwrap();
+        w.now += 1;
+        w.settle();
+        assert_eq!(w.client(12).state(), tcp::State::Established);
+    }
+    each_reaches_its_own(&mut w, 4);
+}

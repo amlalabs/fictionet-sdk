@@ -425,6 +425,7 @@ impl<M: Memory> Tcp<M> {
         let sent = row.incarnation.send.iss + 1;
         row.incarnation.send.next = sent;
         row.incarnation.send.max = sent;
+        self.file(at);
         true
     }
 }
