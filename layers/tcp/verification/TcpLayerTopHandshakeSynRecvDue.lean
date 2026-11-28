@@ -3352,68 +3352,10 @@ theorem synRecv_of_outcome_taken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
-    obtain ⟨hb, hfits, hretR, hdisp, hxt⟩ := TcpLayerTopHandshakeSynRecvArmListenBase.arm_inputs
-      (x := x) F hR hRows hft hm hbelow_eq hloc_eq hretRoute rfl rfl rfl
-    obtain ⟨rs', cm, ch, rfl, hrs1, hrs2, hcm, hcold⟩ :=
-      TcpLayerTopHandshakeSynRecvArmListen.passive_row_form (c := { row with now := eff })
-        (by exact hRows.cold_mask_sound at_ row hslot) hrow
-    obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-    have hspec := (F.take_spec hsr false present ecr hmarks hwr).2 (fun h0 => by cases h0.2)
-    have hrm : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-            incarnation.cold_mask := cm, changed := ch } 0#u8 none :=
-      ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
-    have hn : row.now.val ≤ eff.val :=
-      Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
-    have hclk2 : s2.clock.val = max now.val s.clock.val := by rw [F.clock2]; exact F.eff_eq
-    have hrep : (row.reports.pending || s2.reports_owed) = s.reports_owed :=
-      TcpLayerTopHandshakeSynRecvArmListenBase.reports_back hRel.host_queue hslot _ F.reports_owed
-    by_cases hconf : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ row.ends.local_port row.bound
-    · have hcl := TcpLayerTopCloseSpec.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-            incarnation.cold_mask := cm, changed := ch }
-      obtain ⟨back3, hmut3, hsettle⟩ := TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec laws
-        { s2 with rows := back2 (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-            incarnation.cold_mask := cm, changed := ch }) }
-        at_ _ (TcpLayerTopHandshakeSynRecvClose.closeListenRow
-          { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-              incarnation.cold_mask := cm, changed := ch })
-        (TcpLayerTopHandshakeSynRecvArmListenBase.slotSome_back F hslot _ _ rfl)
-        ((TcpLayerTopHandshakeSynRecvArmListenBase.listenConflict_back_iff F _ _ rfl _ _).mpr hconf) hcl
-      obtain ⟨hcnt3, hrow3⟩ := laws.rows.2.1 _ at_ _ back3 hmut3
-        (TcpLayerTopHandshakeSynRecvClose.closeListenRow
-          { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-              incarnation.cold_mask := cm, changed := ch })
-      have htk := (hspec .None _ 0#u8 none _ hopen hrm ⟨fun _ => ⟨true, hsettle⟩,
-        fun hn0 => (hn0 ⟨hsr, rfl⟩).elim⟩).1 rfl
-      refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
-        htake_arr _ _ htk, ?_⟩
-      exact TcpLayerTopHandshakeSynRecvClose.arrive_toListen_close_step_rel_cm rs'
-        hRel hR hRows hNB hDue hslot hsr hpassive hnotw hcs_nm hm rfl hxt hb hfits hretR hdisp
-        (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hclk2 F.owed F.owed_start F.owed_len
-        F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (hcnt3.trans (F.back_count _))
-        (fun j hj => (hrow3 j).trans (by simp only [hj, ↓reduceIte]; exact F.back_other _ j hj))
-        ((hrow3 at_).trans (by split <;> rename_i hc <;> first | rfl | exact absurd rfl hc))
-        eff (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcold hconf hcl
-    · have hkeep := TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec laws
-        { s2 with rows := back2 (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow { row with now := eff } rs' with
-            incarnation.cold_mask := cm, changed := ch }) }
-        at_ _ (TcpLayerTopHandshakeSynRecvArmListenBase.slotSome_back F hslot _ _ rfl)
-        (fun hc => hconf ((TcpLayerTopHandshakeSynRecvArmListenBase.listenConflict_back_iff F _ _ rfl _ _).mp hc))
-      have htk := (hspec .None _ 0#u8 none _ hopen hrm ⟨fun _ => ⟨false, hkeep⟩,
-        fun hn0 => (hn0 ⟨hsr, rfl⟩).elim⟩).1 rfl
-      refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
-        htake_arr _ _ htk, ?_⟩
-      exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm rs'
-        hRel hR hRows hNB hDue hslot hsr hpassive hnotw hcs_nm hm rfl hxt hb hfits hretR hdisp
-        (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hclk2 F.owed F.owed_start F.owed_len
-        F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
-        (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold
-        (F.back_at _) ⟨hrs1, hrs2⟩ (TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s at_ row hconf)
+    exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken
+      (x := x) F hRel hR hRows hNB hDue hslot hsr hpassive hnotw hcs_nm hm
+      hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
+      (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
   | toListenRestore hnone hrecv hreopen hrow =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
