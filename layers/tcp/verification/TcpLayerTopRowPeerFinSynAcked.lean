@@ -54,11 +54,11 @@ private theorem finDone_snoc (a : Agreed) (pre : List Event) (e : Event) (rs : R
     dsimp only [receiveStep]
     unfold receiveArrival
     cases htk : r.taken
-    · simp only [htk, Bool.not_false, ↓reduceIte, Option.map_some]
+    · simp only [Bool.not_false, ↓reduceIte, Option.map_some]
       exact ⟨_, rfl, hd⟩
-    · simp only [htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hd,
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some, hd,
         Option.map_some]
-      exact ⟨_, rfl, hd⟩
+      exact ⟨_, rfl, rfl⟩
   | sent t => exact ⟨_, rfl, hd⟩
   | closed _ _ => exact ⟨rs, rfl, hd⟩
   | cwndReduced _ => exact ⟨rs, rfl, hd⟩
@@ -107,18 +107,18 @@ theorem activeClose_of_ourFin (a : Agreed) (tr : List Event)
     exact peerFinSeq_none_of_mem a tr hno pe (List.mem_of_find?_eq_some hf)
   · rename_i hf
     exfalso
-      unfold ourFinSeq at hfin
-      rw [Option.isSome_map, List.find?_isSome] at hfin
-      obtain ⟨t, htx, hp⟩ := hfin
-      unfold txs at htx
-      obtain ⟨e, he, het⟩ := List.mem_filterMap.mp htx
-      cases e with
-      | sent t' =>
-        cases het
-        obtain ⟨q, hq⟩ := TcpProtoSpec.ResetProgress.withPrefixAux_mem [] tr (.sent t') he
-        have hnone := List.find?_eq_none.mp hf (q, .sent t') hq
-        exact hnone hp
-      | _ => cases het
+    unfold ourFinSeq at hfin
+    rw [Option.isSome_map, List.find?_isSome] at hfin
+    obtain ⟨t, htx, hp⟩ := hfin
+    unfold txs at htx
+    obtain ⟨e, he, het⟩ := List.mem_filterMap.mp htx
+    cases e with
+    | sent t' =>
+      cases het
+      obtain ⟨q, hq⟩ := TcpProtoSpec.ResetProgress.withPrefixAux_mem [] tr (.sent t') he
+      have hnone := List.find?_eq_none.mp hf (q, .sent t') hq
+      exact hnone hp
+    | _ => cases het
 
 #print axioms activeClose_of_ourFin
 
