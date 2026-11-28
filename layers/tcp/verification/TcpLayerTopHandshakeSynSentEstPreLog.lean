@@ -30,6 +30,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopRowRecovery TcpLayerTopHandshakeSynSentAgreedUserCommon
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc peerSyn_none_of_noProc)
 
 set_option autoImplicit false
@@ -217,6 +218,143 @@ theorem synSent_rtoRecoveryPoint {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc
   have : c.congestion.recover.val = c.send.iss.val := by omega
   rw [hrp', this]
 
+/-- With no processed response, loss notification or outstanding retransmission timeout,
+the first SYN is the only event that changes NewReno's recovery end. -/
+private theorem newRenoRecoveryEnd_noProc_noRto {net : Network} {cfg : LocalConfig}
+    (a : Agreed) (tr : List (Entry Msg)) (shaped : ShapeOk tr)
+    (events : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe)
+    (quiet : NoProc (proj tr)) (noLoss : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y)
+    (noRto : rtoRecoveryPoint a tr = none) :
+    newRenoRecoveryEnd a tr = (sndState a (proj tr)).iss.map (· + 1) := by
+  induction tr using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton pre e ih =>
+    have member : e ∈ pre ++ [e] := List.mem_append_right _ (by simp)
+    have shapePre : ShapeOk pre := fun z hz => shaped z (List.mem_append_left _ hz)
+    have lossPre := fun z hz => noLoss z (List.mem_append_left [e] hz)
+    have quietPre := noProc_proj_append_left quiet
+    have eventsPre : ∀ pe ∈ withPrefix (proj pre), EventOk net cfg a pe := by
+      rw [proj_append] at events
+      exact fun pe hm => events pe (TcpProtoSpec.SendStream.withPrefix_append_mem hm)
+    have step := ih shapePre eventsPre quietPre lossPre
+    cases e with
+    | sent x m =>
+      have point : rtoRecoveryPoint a (pre ++ [.sent x m]) = rtoRecoveryPoint a pre := by
+        unfold rtoRecoveryPoint
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      rw [point] at noRto
+      rw [newRenoRecoveryEnd_snoc_sent, step noRto, proj_snoc_sent]
+      cases hiss : (sndState a (proj pre)).iss with
+      | some seq => rw [TcpProtoSpec.SendStream.iss_stays _ _ hiss]; rfl
+      | none =>
+        cases syn : x.seg.isSyn with
+        | false =>
+          rw [TcpProtoSpec.ZeroWindow.sndState_append]
+          simp [hiss, syn, sndStep]
+        | true =>
+          rw [proj_snoc_sent] at events
+          have tx : x ∈ txs (proj pre ++ [.sent x]) := by
+            rw [TcpProtoSpec.Handshake.txs_snoc]
+            simp [Event.tx?]
+          have newIss := TcpProtoSpec.SendStream.syn_seq_iss _ events x tx syn
+          rw [newIss]
+          rfl
+    | received x m =>
+      rw [proj_snoc_received] at quiet ⊢
+      have unprocessed := TcpLayerTopHandshakeSynSentAgreedBase.noProc_snoc_received quiet
+      have ack := TcpLayerTopDataArriveRfcCore.acksNew_false_of_ne_process a (proj pre) x unprocessed
+      have duplicate := TcpLayerTopDataArriveRfcCore.isDuplicateAck_false_of_ne_process a (proj pre) x unprocessed
+      rw [rtoRecoveryPoint_snoc_received, ack] at noRto
+      have point : rtoRecoveryPoint a pre = none := by
+        cases h : rtoRecoveryPoint a pre <;> simp_all
+      rw [newRenoRecoveryEnd_snoc_received,
+        TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ unprocessed, step point]
+      simp [ack, duplicate]
+    | timerExpired t =>
+      rw [rtoRecoveryPoint_snoc_timer] at noRto
+      have clear : (earliestOutstanding a (proj pre)).isSome = false := by
+        cases h : (earliestOutstanding a (proj pre)).isSome
+        · rfl
+        · have impossible := noRto
+          simp only [h, ↓reduceIte] at impossible
+          cases point : rtoRecoveryPoint a pre <;> simp [point] at impossible
+      rw [clear] at noRto
+      rw [newRenoRecoveryEnd_snoc_timer, clear, proj_append]
+      change newRenoRecoveryEnd a pre = (sndState a (proj pre ++ [])).iss.map (· + 1)
+      rw [List.append_nil]
+      exact step (by simpa using noRto)
+    | lossDetected t y => exact False.elim (noLoss _ member t y rfl)
+    | wire event =>
+      have acceptable := shaped (.wire event) member
+      unfold newRenoRecoveryEnd at *
+      unfold rtoRecoveryPoint at noRto
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at noRto ⊢
+      rw [proj_append]
+      cases event
+      all_goals first
+        | exact False.elim acceptable
+        | change _ = (sndState a (proj pre ++ [_])).iss.map (· + 1)
+          rw [TcpProtoSpec.ZeroWindow.sndState_append]
+          exact step noRto
+    | user t call =>
+      unfold newRenoRecoveryEnd at *
+      unfold rtoRecoveryPoint at noRto
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at noRto ⊢
+      rw [proj_append]
+      cases call
+      all_goals first
+        | change _ = (sndState a (proj pre ++ [])).iss.map (· + 1)
+          rw [List.append_nil]
+          exact step noRto
+        | change _ = (sndState a (proj pre ++ [_])).iss.map (· + 1)
+          rw [TcpProtoSpec.ZeroWindow.sndState_append]
+          exact step noRto
+    | _ =>
+      unfold newRenoRecoveryEnd at *
+      unfold rtoRecoveryPoint at noRto
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at noRto ⊢
+      rw [proj_append]
+      change _ = (sndState a (proj pre ++ [])).iss.map (· + 1)
+      rw [List.append_nil]
+      exact step noRto
+
+/-- The outstanding initial SYN leaves the native recovery point at the ISS. -/
+theorem synSent_recover_iss {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (recovery : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (state : c.state = .SynSent) (sent : c.send.iss.val < c.send.max.val)
+    (maxOne : c.send.max.val ≤ c.send.iss.val + 1) (una : c.send.una = c.send.iss)
+    (quiet : NoProc inc.proto)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened) :
+    c.congestion.recover = c.send.iss := by
+  have four : HasFourTuple c.state := by rw [state]; trivial
+  apply UScalar.eq_of_val_eq
+  cases point : rtoRecoveryPoint inc.agreed (entries inc.log) with
+  | some p =>
+    obtain ⟨_, lo, hi⟩ := recovery.rto_sync four sent p point
+    rw [una] at lo
+    omega
+  | none =>
+    obtain ⟨iss, _, _, _, _⟩ := matched.snd_sync four sent
+    have events := trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2
+    have bound := newRenoRecoveryEnd_noProc_noRto inc.agreed (entries inc.log) trace.1 events quiet
+      (no_lossDetected_of_noProc trace quiet) point
+    change _ = (sndState inc.agreed inc.proto).iss.map (· + 1) at bound
+    rw [iss] at bound
+    change newRenoRecoveryEnd inc.agreed (entries inc.log) =
+      some (UInt32.ofNat c.send.iss.val + 1) at bound
+    obtain ⟨same, lo, hi⟩ := (recovery.newreno_sync four sent).1 _ bound
+    rw [una] at lo
+    rw [← UInt32.ofNat_one, ← UInt32.ofNat_add] at same
+    have projected := congrArg UInt32.toNat same
+    simp only [UInt32.toNat_ofNat'] at projected
+    omega
+
 end TcpLayerTopHandshakeSynSentEstPreLog
 
 #print axioms TcpLayerTopHandshakeSynSentEstPreLog.rcvdData_zero_of_noProc
@@ -225,3 +363,5 @@ end TcpLayerTopHandshakeSynSentEstPreLog
 #print axioms TcpLayerTopHandshakeSynSentEstPreLog.no_lossDetected_of_noProc
 #print axioms TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
 #print axioms TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint
+
+#print axioms TcpLayerTopHandshakeSynSentEstPreLog.synSent_recover_iss
