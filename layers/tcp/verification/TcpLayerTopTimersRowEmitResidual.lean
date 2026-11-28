@@ -5781,7 +5781,7 @@ theorem eceDataEnd_mono_after_emit {B E : Type}
     obtain ⟨howed, _, huna_le, hend_ge, _⟩ := hfinOk hbit0
     have hend1 : b.plan.seq.val + b.plan.text.val + 1 ≤ end1.val := by
       rw [hcur.end_val]; repeat' split
-      all_goals first | omega | contradiction
+      all_goals omega
     have hfin' : row'.send.fin =
         conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (b.plan.seq.val + b.plan.text.val))) := by
       change row'.incarnation.send.fin = _; rw [hpost.fin_eq, hfin_b]; rfl
