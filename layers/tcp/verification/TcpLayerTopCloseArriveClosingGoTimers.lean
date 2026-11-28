@@ -157,7 +157,7 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     c'.last_heard.val ≤ c'.now.val ∧
     (c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val) := by
   obtain ⟨-, -, k_st, k_now, k_rtt, k_retrans, k_os, k_reopen, k_send, k_agr, k_idle, k_kam,
-    k_utm, t_off, t_on, htail⟩ :=
+    k_utm, t_off, t_on, htail, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
