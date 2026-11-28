@@ -1324,6 +1324,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.congestion.recovery,
             congestion::Recovery::Timeout
         ) {
+            if self.incarnation.send.next == self.incarnation.send.una
+                && self.incarnation.send.next != self.incarnation.send.max
+                && self.incarnation.timers.persist != FAR
+            {
+                // A persist deadline at SND.UNA no longer applies
+                // once the send cursor moves above it.
+                self.incarnation.timers.persist = FAR;
+                self.incarnation.timers.settle();
+            }
             self.incarnation.send.next = self.incarnation.send.max;
         }
     }
