@@ -1007,6 +1007,214 @@ theorem crossing_retry_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
 
 #print axioms crossing_retry_log
 
+/-- The crossing SYN keeps the last native text-send clock. -/
+theorem crossing_last_send_native {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (bytes : Slice U8)
+    (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (shiftBound : shift.val ≤ 14)
+    (state : row.state = .SynSent) (after : conn.Conn B E)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.last_send = row.incarnation.last_send := by
+  obtain ⟨heard, agreed, _, _, _, _, _, _, _, _, _, heardRun, agreeRun, _, result⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound
+  rw [run] at result
+  have afterShape := (Prod.mk.inj (ok_inj result)).2
+  have heardState := (TcpLayerArrive.heard_frame bR bM eR eM _ _ _ heardRun).2.1.trans state
+  obtain ⟨_, _, _, _, _, _, _, agreeShape, _⟩ :=
+    TcpLayerTopHandshakeSynSentEstFacts.agree_synSent_shape bR bM eR eM
+      _ mss ws seg.stamps sack shift agreed _ (by exact heardState) rfl agreeRun
+  obtain ⟨c, heardResult, idleOff, idleOn⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+      { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [heardRun] at heardResult
+  obtain rfl := ok_inj heardResult
+  calc
+    after.incarnation.last_send = heard.incarnation.last_send := by rw [afterShape, agreeShape]
+    _ = row.incarnation.last_send := by
+      cases idle : row.incarnation.idle with
+      | Off => rw [idleOff idle]
+      | On => obtain ⟨_, shape, _⟩ := idleOn idle; rw [shape]
+
+#print axioms crossing_last_send_native
+
+/-- The RTT estimate, last text send, retransmission origin and post-RTO recovery
+point carried by a sent SYN when its peer's crossing SYN is processed. -/
+theorem selected_crossing_recovery_reads {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {log : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {bytes : Slice U8} {clock shiftValue : U64} {shift : U8}
+    (matched : RowMatchesInc lwB lwE log nm row inc)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (maxOne : row.send.max.val ≤ row.send.iss.val + 1) (unaIss : row.send.una = row.send.iss)
+    (old : TcpLayerTopRowRecovery.RowRecovery row inc) (noProc : NoProc inc.proto)
+    (action : x.d.action = .process) (ackOff : x.seg.header.flags.ack = false)
+    (initial : x.seg.isInitialSyn = true)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok shiftValue)
+    (positive : shiftValue ≠ 0#u64) (shiftBound : shift.val ≤ 14)
+    (run : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack
+      seg bytes shift = ok (.None, after)) :
+    let result := crossingInc inc a x more
+    TcpLayerTopRowRecovery.RtoEst after result ∧
+    TcpLayerTopRowRecovery.LastSendLe after result ∧
+    (earliestRtoPosition result.agreed (entries result.log) = some (UInt32.ofNat after.send.una.val) ∧
+      ordinaryRtoStallSince result.agreed (entries result.log) (UInt32.ofNat after.send.una.val) =
+        some after.retrans.una_since.val ∧
+      after.retrans.retransmissions.val =
+        min (retransmissionTimeouts result.agreed (entries result.log) (UInt32.ofNat after.send.una.val))
+          U8.max) ∧
+    (∀ rp, rtoRecoveryPoint result.agreed (entries result.log) = some rp →
+      rp = UInt32.ofNat (after.congestion.recover.val + 1) ∧
+      after.send.una.val ≤ after.congestion.recover.val ∧
+      after.congestion.recover.val + 1 ≤ after.send.max.val) := by
+  intro result
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have send := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matched state sent maxOne unaIss
+  have notEstablished := TcpLayerTopHandshakeSynSentCrossingFields.not_established_crossing
+    (a' := a) send noProc action ackOff initial
+  obtain ⟨after', selectedRun, _, _, _, _, _, _, _, _, _, _, una, maximum, _⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
+      { row with now := clock } mss ws sack seg bytes shift shiftValue noAck noRst syn room
+      positive shiftBound
+  rw [run] at selectedRun
+  obtain rfl := (Prod.mk.inj (ok_inj selectedRun)).2
+  obtain ⟨_, _, _, _, _, rtt, _, retrans, _, _, _, _, _, _, _, _, _, _, recover, _⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
+      mss ws sack seg bytes shift shiftValue noAck noRst syn room positive shiftBound state unaIss after run
+  obtain ⟨position, stall, timeouts, rtoPoint⟩ := crossing_retry_log
+    (a := a) (more := more) send noProc action ackOff initial
+  refine ⟨TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync (fun _ => four) rtt ?_,
+    TcpLayerTopRowRecovery.lastSendLe_of_same old.last_send_sync (fun _ => four)
+      (crossing_last_send_native bR bM eR eM row clock mss ws sack seg bytes shift shiftValue
+        noAck noRst syn room positive shiftBound state after run) ?_, ?_, ?_⟩
+  · change (rtoAfter tcpEndpointConfig.rto a (entries result.log)).estimate = _
+    rw [crossingInc_entries,
+      TcpLayerTopHandshakePreEstRxTrace.rtoAfter_snoc_rx_not_est tcpEndpointConfig.rto a
+        (entries inc.log) x more notEstablished,
+      ← TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc inc.agreed a tcpEndpointConfig.rto
+        (q := entries inc.log) noProc]
+  · change TcpLayerTopRowRecovery.lastTextSendAt (entries (crossingInc inc a x more).log) = _
+    unfold TcpLayerTopRowRecovery.lastTextSendAt
+    rw [crossingInc_entries, TcpLayerTopHandshakeListenSynTrace.proj_append_entry]
+    change ((txs (inc.proto ++ [.received x])).filter _).getLast?.map _ =
+      ((txs inc.proto).filter _).getLast?.map _
+    have sameTx : txs (inc.proto ++ [.received x]) = txs inc.proto := by
+      simp [txs, List.filterMap_append, Event.tx?]
+    rw [sameTx]
+  · have before := old.retrans_origin_sync four (by rw [unaIss]; exact sent)
+    have selectedUna : after.send.una = row.send.iss := una.trans unaIss
+    rw [selectedUna]
+    refine ⟨position, stall.trans ?_, ?_⟩
+    · rw [retrans, ← unaIss]; exact before.2.1
+    · rw [retrans, timeouts, ← unaIss]; exact before.2.2
+  · intro rp point
+    rw [rtoPoint] at point
+    have bound := TcpLayerTopHandshakeSynSentEstPreLog.synSent_rtoRecoveryPoint
+      old state sent maxOne unaIss rp point
+    rw [recover, una, maximum, unaIss]
+    exact ⟨bound, Nat.le_refl _, Nat.succ_le_of_lt sent⟩
+
+#print axioms selected_crossing_recovery_reads
+
+/-- Reinterpreting a pre-handshake history under the negotiated agreement and
+appending its crossing SYN leaves the NewReno recovery end in the log. -/
+theorem crossing_newreno_log {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    (send : TcpLayerTopHandshakeSynSentEstFields.SynSentSnd row inc)
+    (noProc : NoProc inc.proto)
+    (action : x.d.action = .process) (noAck : x.seg.header.flags.ack = false)
+    (initial : x.seg.isInitialSyn = true) :
+    newRenoRecoveryEnd a (entries (crossingInc inc a x more).log) =
+      newRenoRecoveryEnd inc.agreed (entries inc.log) := by
+  let tr := entries inc.log
+  change NoProc (proj tr) at noProc
+  have agreed : newRenoRecoveryEnd a tr = newRenoRecoveryEnd inc.agreed tr := by
+    unfold newRenoRecoveryEnd
+    apply TcpLayerTopHandshakeSynSentAgreedEventCommon.foldl_congr_mem
+    intro acc pe member
+    have before := TcpLayerTopHandshakeSynSentAgreedCongFns.np_prefixes noProc member
+    simp only [TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.earliestOutstanding_eqA a inc.agreed before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.acksNew_eqA a inc.agreed before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.isDuplicateAck_eqA a inc.agreed before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.lossEpisode_eqA a inc.agreed before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.dupAcks_eqA a inc.agreed before,
+      TcpLayerTopHandshakeSynSentAgreedCongFns.sndState_snoc_eqA a inc.agreed before]
+  have sndBefore := TcpLayerTopHandshakeSynSentAgreedBase.sndState_agreed_noProc a inc.agreed _ noProc
+  change sndState a inc.proto = sndState inc.agreed inc.proto at sndBefore
+  have sndAfter := TcpLayerTopHandshakeSynSentCrossingFields.sndState_crossingInc
+    (a' := a) send noProc action noAck initial
+  have noNew : acksNew a (proj tr) x = false := by
+    change acksNew a inc.proto x = false
+    unfold acksNew
+    rw [sndBefore, sndAfter]
+    exact TcpLayerTopHandshakePreEstRxTrace.lt32_self_false _
+  have noDup : isDuplicateAck a (proj tr) x = false := by simp [isDuplicateAck, noAck]
+  rw [crossingInc_entries]
+  change newRenoRecoveryEnd a (tr ++ [.received x more]) = _
+  rw [TcpLayerTopRowRecovery.newRenoRecoveryEnd_snoc_received, noNew, noDup]
+  simpa using agreed
+
+#print axioms crossing_newreno_log
+
+/-- Karn's before-marker condition survives the crossing SYN. If Timestamps
+remain off, the active marker and its native flight are kept. -/
+theorem crossing_karn_before {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    (old : TcpLayerTopRowRecovery.KarnBefore row inc)
+    (state : row.state = .SynSent) (noProc : NoProc inc.proto)
+    (oldOff : row.agreed.stamps = .Off)
+    (mark : after.agreed.stamps = .Off → after.karn = row.karn)
+    (una : after.send.una = row.send.una) (maximum : after.send.max = row.send.max) :
+    TcpLayerTopRowRecovery.KarnBefore after (crossingInc inc a x more) := by
+  let prior : Inc Msg := { inc with agreed := a }
+  have sameAgreed : TcpLayerTopRowRecovery.KarnBefore row prior := by
+    intro four off active j sk nk hj hs tone once markPos i s n hij hi stream onceI y lower upper pos
+    change sentOnce a (entries inc.log) j sk at once
+    change sentOnce a (entries inc.log) i s at onceI
+    change streamSend a (proj ((entries inc.log).take i)) s.seg = true at stream
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a noProc] at once onceI
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserCommon.streamSend_noProc inc.agreed a
+      (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc i)] at stream
+    rcases old four off active j sk nk hj hs tone once markPos i s n hij hi stream onceI y lower upper pos
+      with sampled | ⟨k, e, later, length, entry, reason⟩
+    · exact Or.inl sampled
+    · refine Or.inr ⟨k, e, later, length, entry, ?_⟩
+      cases e with
+      | sent z more' =>
+        obtain ⟨y', retransmitsAt⟩ := reason
+        refine ⟨y', ?_⟩
+        change retransmits a (proj ((entries inc.log).take k)) z.seg y' = true
+        rw [← TcpLayerTopHandshakeSynSentAgreedUserCommon.retransmits_noProc inc.agreed a
+          (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc k)]
+        exact retransmitsAt
+      | _ => exact reason
+  by_cases off : after.agreed.stamps = .Off
+  · exact TcpLayerTopRowRecovery.karnBefore_snoc (row' := after)
+      (inc' := crossingInc inc a x more) (e := .received x more) sameAgreed
+      (fun _ => by rw [state]; trivial) (off.trans oldOff.symm) (mark off) una maximum rfl
+      (crossingInc_entries inc a x more) (fun _ _ impossible => by cases impossible)
+  · exact TcpLayerTopRowRecovery.karnBefore_of_stamps off
+
+#print axioms crossing_karn_before
+
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
 theorem crossingSynSentExtra_of_records : CrossingSynSentExtra := by
