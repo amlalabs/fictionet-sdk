@@ -1080,6 +1080,9 @@ pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
+/// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
+/// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
+pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
 /// Linux's default `tcp_keepalive_intvl`, in milliseconds
 /// (`TCP_KEEPALIVE_INTVL`, `include/net/tcp.h`).
 pub const TCP_KEEPALIVE_INTVL_MS: u64 = 75_000;

@@ -491,13 +491,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Restores the saved TIME-WAIT incarnation when a reopened SYN-RECEIVED
     /// receives a RST or in-window SYN (RFC 9293 section 3.6.1 MAY-2 condition
-    /// (2), RFC 6191).
+    /// (2), RFC 6191). SENDs queued in the reopened SYN-RECEIVED (section
+    /// 3.10.2) go with that connection; the user is told
+    /// (`Report::Abandoned`), as on the passive return to LISTEN.
     #[cold]
     #[inline(never)]
     pub const fn restore_time_wait(&mut self) {
         let Some(saved) = self.reopen.saved else {
             return;
         };
+        let queued = self.send_buffer.len as u64;
+        if queued > 0 {
+            self.reports.abandoned = self.reports.abandoned.saturating_add(queued);
+            self.reports.pending = true;
+        }
         let deferred = self.incarnation.cold_mask & crate::conn::COLD_DEFERRED;
         let r1_advised = self.incarnation.retrans.r1_advised;
         let negative_advice_owed = self.incarnation.retrans.negative_advice_owed;

@@ -2087,3 +2087,130 @@ fn passive_syn_received_r2_after_close_closes() {
         ]
     );
 }
+
+/// A TIME-WAIT row reopened by a fresh SYN (RFC 6191, MAY-2) takes SENDs in
+/// SYN-RECEIVED (section 3.10.2 queues them). A reset then restores
+/// TIME-WAIT (MAY-2 condition (2)) and the queued octets go with the
+/// reopened connection: the user is told (`Report::Abandoned`), as on the
+/// passive return to LISTEN.
+#[test]
+fn time_wait_restore_reports_queued_send() {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    while b.rows[0].take_report().is_some() {}
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    let isn = next.wrapping_add(100_000);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: isn,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let _ = drain(&mut b, 1_000);
+    assert_eq!(b.rows[0].send(&[9u8; 50]), Ok(50));
+    let rst = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: isn.wrapping_add(1),
+        acknowledgment: 0,
+        flags: F_RST,
+        window: 0,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &rst, &[]), Syns::Taken, 1_001);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(b.rows[0].send_buffer.len, 0);
+    let mut abandoned = None;
+    while let Some(r) = b.rows[0].take_report() {
+        if let fictionet_layer_tcp::Report::Abandoned { octets } = r {
+            abandoned = Some(octets);
+        }
+    }
+    assert_eq!(abandoned, Some(50));
+}
+
+/// As above, with an in-window SYN in the reopened SYN-RECEIVED in place
+/// of the reset (`arrive_open_syn`'s restore branch).
+#[test]
+fn time_wait_restore_on_in_window_syn_reports_queued_send() {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    while b.rows[0].take_report().is_some() {}
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    let isn = next.wrapping_add(100_000);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: isn,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    let _ = drain(&mut b, 1_000);
+    assert_eq!(b.rows[0].send(&[9u8; 50]), Ok(50));
+    let rst = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: isn.wrapping_add(10),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &rst, &[]), Syns::Taken, 1_001);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(b.rows[0].send_buffer.len, 0);
+    let mut abandoned = None;
+    while let Some(r) = b.rows[0].take_report() {
+        if let fictionet_layer_tcp::Report::Abandoned { octets } = r {
+            abandoned = Some(octets);
+        }
+    }
+    assert_eq!(abandoned, Some(50));
+}

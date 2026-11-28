@@ -426,23 +426,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// text: `fin_timeout_ms`, at least 3.5 RTO (Linux `tcp_fin_time`).
     pub(crate) const fn arm_fin_wait_2(&mut self) {
         let ms = self.settings.fin_timeout_ms;
-        self.incarnation.timers.time_wait = if ms == FAR {
-            FAR
-        } else {
-            let rto = self.rto_ms();
-            let floor = rto
-                .saturating_add(rto)
-                .saturating_add(rto)
-                .saturating_add(rto - rto / 2);
-            arm(self.now, max64(ms, floor))
-        };
+        let rto = self.rto_ms();
+        let floor = rto
+            .saturating_add(rto)
+            .saturating_add(rto)
+            .saturating_add(rto - rto / 2);
+        self.incarnation.timers.time_wait = arm(self.now, max64(ms, floor));
         self.incarnation.timers.settle();
     }
 
-    /// Sets how long FIN-WAIT-2 waits for the peer, `FAR` for ever. A row
-    /// in FIN-WAIT-2 waits that long from now.
+    /// Sets how long FIN-WAIT-2 waits for the peer, clamped to Linux's
+    /// `TCP_FIN_TIMEOUT_MAX` (120 s): no setting waits for ever. A row in
+    /// FIN-WAIT-2 waits that long from now.
     pub const fn set_fin_timeout(&mut self, timeout_ms: u64) {
-        self.settings.fin_timeout_ms = timeout_ms;
+        self.settings.fin_timeout_ms = if timeout_ms > crate::conn::TCP_FIN_TIMEOUT_MAX_MS {
+            crate::conn::TCP_FIN_TIMEOUT_MAX_MS
+        } else {
+            timeout_ms
+        };
         if matches!(self.incarnation.state, State::FinWait2) {
             self.arm_fin_wait_2();
         }

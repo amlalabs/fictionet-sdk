@@ -732,10 +732,10 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
     let mut c_host = make_host(1, RESETS, 14);
     let mut d_host = make_host(1, RESETS, 15);
     establish_pair(&mut c_host, &mut d_host, 0, 16001, 80, 10);
-    // FIN-WAIT-2 must outlast the jump to FAR - 100 for TIME-WAIT to start.
-    c_host.rows[0].set_fin_timeout(FAR);
+    // The FIN exchange itself runs near FAR, so FIN-WAIT-2 (whose timeout is
+    // at most 120 s) lasts until TIME-WAIT starts at FAR - 100.
     c_host.rows[0].close().expect("c close");
-    settle(&mut c_host, &mut d_host, 10);
+    settle(&mut c_host, &mut d_host, FAR - 200);
     d_host.rows[0].close().expect("d close");
     let (len, net) = d_host.pull(&mut out, FAR - 100).expect("d fin");
     let _ = c_host.take(&net, &out[..len], Syns::Taken, FAR - 100);

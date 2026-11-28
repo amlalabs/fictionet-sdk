@@ -158,7 +158,8 @@ pub enum TcpSetting {
     /// user timeout is set (Linux `tcp_keepalive_probes`, default 9).
     KeepAliveProbes(u8),
     /// Set how long FIN-WAIT-2 waits for the peer's FIN or new text in
-    /// milliseconds (`u64::MAX` for ever; Linux `tcp_fin_timeout`, default 60 s).
+    /// milliseconds, at most 120 s (Linux `tcp_fin_timeout`, default 60 s,
+    /// and `TCP_FIN_TIMEOUT_MAX`).
     FinTimeoutMs(u64),
     /// Enable or disable asynchronous `ERROR_REPORT` upcalls (SHLD-20).
     Reports(bool),

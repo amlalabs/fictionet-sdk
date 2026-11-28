@@ -189,70 +189,53 @@ impl World {
     }
 }
 
-/// UNBOUNDED 1. FIN-WAIT-2 after our CLOSE, the peer never closes: our FIN is
-/// acknowledged (`after_ack` full ACK, arrive.rs:1803 `set_retransmit(FAR)`;
-/// FIN-WAIT-1 to FIN-WAIT-2 at arrive.rs:1527-1531, which arms only the idle timer), keep-alives are off by default,
-/// so no deadline is armed (`timers.wake = FAR`), nothing is owed, and
-/// `Tcp::earliest` answers `FAR`. Only the peer's FIN leaves the state
-/// (arrive.rs:2472). An hour later the row is still there.
+/// FIN-WAIT-2 after our CLOSE, the peer never closes: our FIN is
+/// acknowledged and FIN-WAIT-2 arms the `tcp_fin_timeout` deadline
+/// (`arm_fin_wait_2`, on the TIME-WAIT timer), so the clause holds at every
+/// stop and the row is deleted at the bound.
 #[test]
-fn fin_wait_2_after_close_waits_with_no_deadline() {
+fn fin_wait_2_after_close_ends_at_tcp_fin_timeout() {
     let mut w = World::connected();
     w.a.rows[0].close().unwrap();
-    assert!(w.run(w.now + 1_000), "quiet once the FIN is acknowledged");
+    assert!(!w.run(w.now + 1_000), "the FIN-WAIT-2 deadline is armed");
     let a = &w.a.rows[0];
     assert_eq!(a.incarnation.state, State::FinWait2);
     assert_eq!(w.b.rows[0].incarnation.state, State::CloseWait);
     assert!(waiting(a));
-    assert_eq!(a.incarnation.timers.wake, FAR);
-    assert!(!a.owes);
-    assert_eq!(w.a.earliest(), FAR);
-    assert!(!bounded(a), "the clause fails in FIN-WAIT-2");
-    assert!(
-        w.broken
-            .iter()
-            .all(|b| b.1 == 'A' && b.2 == State::FinWait2)
-    );
-    assert!(!w.broken.is_empty());
-    // An hour on, a tick and a pull change nothing.
-    let later = w.now + 3_600_000;
-    w.a.tick(later);
-    let mut out = vec![0u8; 2000];
-    assert!(w.a.pull(&mut out, later).is_none());
-    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
-    assert_eq!(w.a.earliest(), FAR);
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
+    assert!(w.run(w.now + 3_600_000), "quiet once the row is deleted");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
-/// UNBOUNDED 1, peer gone: the peer acknowledges our FIN and then vanishes
-/// (crash, partition). Same wait as above, with no peer that could ever end
-/// it.
+/// FIN-WAIT-2, peer gone: the peer acknowledges our FIN and then vanishes
+/// (crash, partition). The FIN-WAIT-2 deadline still ends the row.
 #[test]
-fn fin_wait_2_with_vanished_peer_waits_with_no_deadline() {
+fn fin_wait_2_with_vanished_peer_ends() {
     let mut w = World::connected();
     w.a.rows[0].close().unwrap();
-    assert!(w.run(w.now + 1_000));
+    assert!(!w.run(w.now + 1_000));
     w.b_live = false;
     assert!(w.run(w.now + 7_200_000), "nothing left to happen");
-    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
-    assert_eq!(w.a.earliest(), FAR);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
-/// UNBOUNDED 2. FIN-WAIT-2 with a user timeout set and keep-alives off: the
-/// user timeout runs only while data is outstanding or keep-alives go
-/// unanswered (alive.rs:141-172 `user_timeout_deadline` answers FAR), so it
-/// arms nothing here either.
+/// FIN-WAIT-2 with a user timeout set and keep-alives off: the user timeout
+/// arms nothing here (`user_timeout_deadline` answers FAR with nothing
+/// outstanding), and the FIN-WAIT-2 deadline bounds the wait.
 #[test]
-fn fin_wait_2_with_user_timeout_waits_with_no_deadline() {
+fn fin_wait_2_with_user_timeout_is_bounded() {
     let mut w = World::connected();
     w.a.rows[0].set_user_timeout(300_000);
     w.a.rows[0].close().unwrap();
-    assert!(w.run(w.now + 1_000));
+    assert!(!w.run(w.now + 1_000));
     let a = &w.a.rows[0];
     assert_eq!(a.incarnation.state, State::FinWait2);
     assert_eq!(a.incarnation.user_timeout_at, FAR);
-    assert_eq!(a.incarnation.timers.wake, FAR);
-    assert_eq!(w.a.earliest(), FAR);
-    assert!(!bounded(a));
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
 }
 
 /// BOUNDED: with keep-alives on, FIN-WAIT-2 arms the keep-alive deadline
@@ -288,22 +271,17 @@ fn infinite_r2_retransmits_forever() {
 }
 
 /// BOUNDED: the ordinary close of both ends meets the clause at every stop
-/// (FIN-WAIT-1, LAST-ACK and TIME-WAIT all arm a deadline) apart from the
-/// FIN-WAIT-2 stretch before the peer's CLOSE.
+/// (FIN-WAIT-1, FIN-WAIT-2, LAST-ACK and TIME-WAIT all arm a deadline).
 #[test]
-fn full_close_breaks_only_in_fin_wait_2() {
+fn full_close_meets_the_clause() {
     let mut w = World::connected();
     w.a.rows[0].close().unwrap();
-    assert!(w.run(w.now + 1_000));
+    assert!(!w.run(w.now + 1_000));
     w.b.rows[0].close().unwrap();
     assert!(w.run(w.now + 600_000));
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
     assert_eq!(w.b.rows[0].incarnation.state, State::Closed);
-    assert!(
-        w.broken
-            .iter()
-            .all(|b| b.1 == 'A' && b.2 == State::FinWait2)
-    );
+    assert!(w.broken.is_empty(), "{:?}", w.broken);
 }
 
 /// ROW-LEVEL GAP, host bounded by the layer below: the ACK of the peer's FIN
@@ -336,4 +314,21 @@ fn deferred_owed_ack_has_no_deadline_of_its_own() {
         w.a.pull(&mut out, now + 1)
             .expect("the ACK goes once time moves");
     assert!(!w.a.rows[0].incarnation.ack_owed);
+}
+
+/// `set_fin_timeout(FAR)` no longer waits for ever: the timeout is clamped
+/// to Linux's `TCP_FIN_TIMEOUT_MAX` (120 s), so FIN-WAIT-2 after CLOSE with
+/// a silent peer arms a deadline and the row is deleted at the bound.
+#[test]
+fn fin_timeout_far_is_clamped_to_tcp_fin_timeout_max() {
+    let mut w = World::connected();
+    w.a.rows[0].set_fin_timeout(FAR);
+    w.a.rows[0].close().unwrap();
+    assert!(!w.run(w.now + 1_000));
+    let a = &w.a.rows[0];
+    assert_eq!(a.incarnation.state, State::FinWait2);
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
+    assert!(w.run(w.now + 200_000), "quiet once the row is deleted");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
 }
