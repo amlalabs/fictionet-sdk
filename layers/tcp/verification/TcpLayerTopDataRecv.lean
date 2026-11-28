@@ -449,7 +449,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0 L := by
               intro L hL
               subst hL
-              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl) (fun rr =>
+              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
                 TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du rfl rfl rfl rfl
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
                   hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl)
@@ -1211,7 +1211,8 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
               intro L hL
               subst hL
-              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq]))
+              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
+                (by rw [hr_now]; exact hnow_mono))
                 (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du hr_state hr_send
                   (by rw [hrow'_eq]) (by rw [hrow'_eq])
                   (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])

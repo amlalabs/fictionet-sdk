@@ -1780,6 +1780,9 @@ theorem lastRecords_tw_reopen
     {x_reop y_syn : Rx} {m : RecvMore}
     (old : LastRecords lwE row (pre ++ [inc]))
     (htw : row.state = .TimeWait)
+    (hunaMax : row.send.una = row.send.max)
+    (hnow : row.now.val ≤ now1.val)
+    (hls : live.incarnation.last_send = row.incarnation.last_send)
     (pres : TwPreserved row live now1)
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
@@ -1794,7 +1797,7 @@ theorem lastRecords_tw_reopen
     rw [hlast_eq] at hlast
     obtain rfl := Option.some.inj hlast.symm
     exact rowRecords_tw_reopen facts hhandoff window hc hown hecn_mark
-  saved := savedEst_tw_reopen (old.last inc (by simp)) htw pres facts
+  saved := savedEst_tw_reopen (old.last inc (by simp)) htw hunaMax hnow hls pres facts
 
 /-- `RecordsInv` preserved across `TIME-WAIT` reopen -> `SYN-RECEIVED` (`csReopen`). -/
 theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -1814,6 +1817,9 @@ theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
       pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (htw : row.state = .TimeWait)
+    (hunaMax : row.send.una = row.send.max)
+    (hnow : row.now.val ≤ now1.val)
+    (hls : live.incarnation.last_send = row.incarnation.last_send)
     (pres : TwPreserved row live now1)
     (facts : ReopenNativeFacts (bufLaw laws) live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
@@ -1826,7 +1832,7 @@ theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
-  exact lastRecords_tw_reopen last htw pres facts hhandoff window hc hown hecn_mark
+  exact lastRecords_tw_reopen last htw hunaMax hnow hls pres facts hhandoff window hc hown hecn_mark
 
 /-- `LastRecords` specialization of `lastRecords_tw_reopen` when `c'.agreed.ecn = .Off`. -/
 theorem lastRecords_tw_reopen_ecn_off
@@ -1839,6 +1845,9 @@ theorem lastRecords_tw_reopen_ecn_off
     {x_reop y_syn : Rx} {m : RecvMore}
     (old : LastRecords lwE row (pre ++ [inc]))
     (htw : row.state = .TimeWait)
+    (hunaMax : row.send.una = row.send.max)
+    (hnow : row.now.val ≤ now1.val)
+    (hls : live.incarnation.last_send = row.incarnation.last_send)
     (pres : TwPreserved row live now1)
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
@@ -1847,7 +1856,7 @@ theorem lastRecords_tw_reopen_ecn_off
     (hecn_off : c'.agreed.ecn = conn.Ecn.Off) :
     LastRecords lwE c'
       (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew]) :=
-  lastRecords_tw_reopen old htw pres facts hhandoff window hc hown
+  lastRecords_tw_reopen old htw hunaMax hnow hls pres facts hhandoff window hc hown
     (fun hon => by rw [hecn_off] at hon; cases hon)
 
 /-- `RecordsInv` specialization of `recordsInv_tw_reopen` when `c'.agreed.ecn = .Off`. -/
@@ -1868,6 +1877,9 @@ theorem recordsInv_tw_reopen_ecn_off {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat �
       pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (htw : row.state = .TimeWait)
+    (hunaMax : row.send.una = row.send.max)
+    (hnow : row.now.val ≤ now1.val)
+    (hls : live.incarnation.last_send = row.incarnation.last_send)
     (pres : TwPreserved row live now1)
     (facts : ReopenNativeFacts (bufLaw laws) live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
@@ -1875,8 +1887,8 @@ theorem recordsInv_tw_reopen_ecn_off {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat �
     (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = [])
     (hecn_off : c'.agreed.ecn = conn.Ecn.Off) :
     RecordsInv laws s' cs' :=
-  recordsInv_tw_reopen hold count other hslot at_row hcs_nm hcs'_nm hcs'_other htw pres facts
-    hhandoff window hc hown (fun hon => by rw [hecn_off] at hon; cases hon)
+  recordsInv_tw_reopen hold count other hslot at_row hcs_nm hcs'_nm hcs'_other htw hunaMax hnow hls
+    pres facts hhandoff window hc hown (fun hon => by rw [hecn_off] at hon; cases hon)
 
 end TwReopen
 
