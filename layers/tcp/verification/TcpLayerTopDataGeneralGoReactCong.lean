@@ -2697,7 +2697,9 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       ((sack.val.take sack_len.val).map TcpSegmentRfc.blk).filter
         (TcpLayerTopRowSackNative.specValid c.send.una.val c.send.max.val) = added := by
     intro on
-    rw [hadded, if_pos (hagreedOn on), hread on]
+    rw [hadded]
+    simp only [hagreedOn on, ↓reduceIte]
+    rw [hread on]
   have hnone : (¬ (sack_len > 0#u8) ∨ c.agreed.sack = conn.Sack.Off) → added = [] := by
     intro why
     by_cases on : c.agreed.sack = conn.Sack.On
