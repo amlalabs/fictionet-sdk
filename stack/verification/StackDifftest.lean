@@ -817,7 +817,8 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     rw [hlw]
     simp only [Std.bind_tc_ok, Std.bind_ok]
     rw [hiw]
-    simp only [Std.bind_tc_ok, Std.bind_ok]
+    have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
+    simp only [hmax_ne0, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok]
     exact hlw_min_max
   have hparams :
       Link.Nd.Host.Variables.parameters

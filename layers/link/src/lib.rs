@@ -962,6 +962,31 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Whether address resolution for the next hop `hop` is under way: its
+    /// ARP place is unresolved and wants a request (RFC 826, RFC 1122
+    /// section 2.3.2.2), or its Neighbor Cache entry is INCOMPLETE (RFC
+    /// 4861 section 7.2.2). The link's own timers then answer it: a reply,
+    /// a retry, or the failure report.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub fn resolving(&self, hop: Address) -> bool {
+        match hop {
+            Address::V4(a) => {
+                let at = self.place_of(u32::from_be_bytes(a));
+                if at >= self.neighbours_len() {
+                    return false;
+                }
+                let n = self.neighbours.as_ref()[at];
+                matches!(n.kept, Kept::Unresolved) & matches!(n.want, Want::Yes)
+            }
+            Address::V6(a) => match self.nd.entry(u128::from_be_bytes(a)) {
+                Some(en) => matches!(en.reach, nd::Reach::Incomplete),
+                None => false,
+            },
+        }
+    }
+
     fn failed4(&self, now: u64, address: u32) -> bool {
         let neighbours = self.neighbours.as_ref();
         let mut at = 0;
