@@ -66,7 +66,6 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
-open TcpLayerTopTimersTickResidual (TickRecordSoundResidual tickRecordInputs_of_sound_residual)
 open TcpLayerTopTimersTickHeldFuture (tick_row_out_held_future_with_last)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -1617,7 +1616,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Due `CLOSING` or `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
 specializes `close_open_arrival_due_tick_plus` to `row.state = .Closing ∨ row.state = .LastAck`
-with `TickRecordSoundResidual`. -/
+from `RowsInvPlus`. -/
 theorem closing_due_tick_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1655,7 +1654,7 @@ theorem closing_due_tick_plus
       OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val :=
   close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_closing state) hwake
-    (tickRecordInputs_of_sound_residual now rel reads rowsPlus present res)
+    (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
     deferred
 
 /-- **Due `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
@@ -1695,7 +1694,7 @@ theorem lastAck_due_tick_plus
       (tcpHostForm config.receive_bytes key).At eff.val (clockEvents ++ events) ∧
       OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val :=
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max rel present state
-  closing_due_tick_plus now rel reads rowsPlus notBefore dueBefore present (.inr state) hwake res
+  closing_due_tick_plus now rel reads rowsPlus notBefore dueBefore present (.inr state) hwake
     (fun _ _ hheld _ => absurd hlt hheld.1.2.2.2.2.1)
     (fun hnot => absurd hlt hnot)
 
@@ -2470,7 +2469,7 @@ private theorem phase3_public_take_general_plus
 
 /-- **Full (quiet + due) `CLOSING` / `LAST-ACK` arrival over `TcpTopInvPlus`:**
 discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopInvPlus`,
-`prepare`, `TickRecordSoundResidual`, `TickDeferredPlusReceipt`,
+`prepare`, `TickDeferredPlusReceipt`,
 `deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
 `challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
 and `timerTickDeferredReceipt`. -/
@@ -2517,7 +2516,7 @@ theorem closing_due_arrive_plus
     obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
       closing_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot state
-        hwakeStart (res cs reads rowsPlus) deferred
+        hwakeStart deferred
     cases closed with
     | true =>
       have currentClosed : current.state = .Closed := isClosed.mp rfl
@@ -2641,7 +2640,7 @@ theorem lastAck_due_arrive_plus
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
-  closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state) res
+  closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state)
     (fun _ _ _ _ _ hheld _ => absurd hlt hheld.1.2.2.2.2.1)
     (fun hnot => absurd hlt hnot)
     (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.2.2.2.2.1) (fun d => d.1.1.2.2.2.2.1)))
@@ -2657,7 +2656,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Due peer-`<FIN>` (open-data) arrival tick over `TcpTopInvPlus`:**
 specializes `close_open_arrival_due_tick_plus` to `IsOpenDataState row.state` with
-`TickRecordSoundResidual`. -/
+`RowsInvPlus`. -/
 theorem peerFin_due_tick_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2695,7 +2694,7 @@ theorem peerFin_due_tick_plus
       OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val :=
   close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_open openRow) hwake
-    (tickRecordInputs_of_sound_residual now rel reads rowsPlus present res)
+    (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
     deferred
 
 /-- Post-kept-tick peer-`<FIN>` continuation carrying `TcpTopInvPlus` and `RowsInvPlus`
@@ -3309,7 +3308,7 @@ theorem peerFin_due_arrive_plus
   obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
     keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
     peerFin_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot openRow
-      hwakeStart (res cs reads rowsPlus) deferred
+      hwakeStart deferred
   cases closed with
   | true =>
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
@@ -3345,7 +3344,7 @@ theorem peerFin_arrival_plus_of_residuals
     (peerFinGoPlusStep_of_inputsResidual finRes)
     (fun hdue =>
       peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes)
-        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ tickRes deferred)
+        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred)
 
 end PeerFinDuePlus
 
