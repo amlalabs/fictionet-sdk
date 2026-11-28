@@ -486,8 +486,15 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
         let mut first: Option<Cell> = None;
         let mut failed = 0;
         for seed in options.seed..options.seed + options.seeds.max(1) {
+            let label = format!(
+                "difftest.{}.{}.seed{seed}",
+                pairing.heading().replace('>', "-"),
+                scenario.name
+            );
+            crate::trace_label(&format!("{label}.subject"));
             let mut subject = subject_kind.make(&subject_host(seed + index as u64));
             let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
+                crate::trace_label(&format!("{label}.peer"));
                 let mut peer = SimPeer::new(peer_kind.make(&peer_host(seed + 1000 + index as u64)));
                 run::run(plan, subject, &mut peer)
             };

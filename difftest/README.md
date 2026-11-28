@@ -152,6 +152,53 @@ DNS clients are not built.
   QEMU's user-mode DHCP server, and the DNS client through QEMU's DNS
   forwarder, judged by the response on the wire (needs network access).
 
+- `dst` (not in the default set): deterministic simulation. Each seed
+  generates a whole scenario (`src/dst/plan.rs`): up to six TCP
+  connections over IPv4 and IPv6, opened actively, passively,
+  simultaneously or to a closed port at random times; a script of
+  application calls for each (writes, read pauses and read sizes, CLOSE,
+  ABORT, and every socket setting: Nagle, keep-alive, user timeout,
+  delayed ACK, hop limit, congestion control, the timestamp clock), each
+  at a time or on entering a state, the handshake included; a link with
+  loss, duplication, jitter, held frames, outages, MTU drops (Packet Too
+  Big, or a router's fragments without DF), SYN options a middlebox
+  strips from one side's SYN (timestamps, window scale, SACK-permitted);
+  forged RSTs (exact, in the window, outside it), SYNs and ACKs of unsent
+  data, replays of old segments, ICMP errors (unreachable by code, Packet
+  Too Big, time exceeded, parameter problem, source quench); UDP
+  datagrams of every size and checksum (right, wrong, zero, ones for a
+  zero sum) to open and closed ports, whole or in fragments (out of
+  order, duplicated, missing, overlapping with the same or other octets,
+  late past the reassembly timeout, of odd length), and datagrams the
+  stack sends. The peer's applications are the guest's modes, so the same
+  seed runs on Linux. Each seed runs every in-process stack as the stack
+  under test against one peer the seed draws (Fictionet, smoltcp, or lwIP
+  with the feature), and one seed in `--linux-every` (300 by default) is
+  drawn with short real-time scripts and runs against Linux too.
+  Every run is judged (`src/dst/judge.rs`): every octet read is the
+  stream's, the right ends, no hang (a run still moving data at the limit
+  is reported apart as slow), no busy poll, every `monitor.rs` rule, the
+  octets on the wire against the stream, Packet Too Big obeyed, and what
+  UDP must, must not or may deliver (RFC 768, 791, 1122, 4862, 5722,
+  8200). What the scenario lets end otherwise (an abort, a forged RST, a
+  hard ICMP error, a closed port, crossing SYNs, a user timeout under
+  loss, unread data at a CLOSE) is named with the RFC text that allows
+  it. A failure the run cannot attribute is put on the stack under test
+  when another stack against the same peer passes, and on the peer when
+  every one fails or the peer broke a MUST; differences the RFC allows are
+  listed by their rule. `--seed S --seeds 1` replays one seed with every
+  run's outcome (`--verbose` adds the frames; `DST_DELIVERED=1` adds when
+  each was delivered); `--shrink` reduces each distinct finding's first
+  seed to a minimal scenario, printed with the `--path` that replays it.
+  With the `trace` feature, Fictionet's hosts are recorded for the clause
+  checker as `difftest.dst.<pairing>.seed<S>.<side>`.
+
+  ```
+  cargo xtask difftest --part dst --seeds 100000 [--seed S] [--shrink]
+  cargo run --release -p fictionet-difftest --bin difftest -- --sim-only \
+    --part dst --seed 441 --seeds 1 --verbose
+  ```
+
 ## The verdict
 
 A run passes when the outcome is right (every octet once and in order, the
