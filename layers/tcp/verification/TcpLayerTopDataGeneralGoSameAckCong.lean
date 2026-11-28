@@ -1663,7 +1663,7 @@ theorem same_ack_cong_sync_third
       obtain ⟨hi', -⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       have hk : (lossEpisode inc.agreed ((entries inc.log ++ rx :: (ur ++ ld :: q)).take
           ((entries inc.log).length + 1))).1.isSome = true :=
-        hcont _ (by omega) (by simp [hent] <;> omega)
+        hcont _ (by omega) (by simp [hent])
       have htake : (entries inc.log ++ rx :: (ur ++ ld :: q)).take
           ((entries inc.log).length + 1) = entries inc.log ++ [rx] := by
         simp [List.take_append]
@@ -1721,11 +1721,11 @@ theorem same_ack_cong_sync_third
             · -- the urgent report adds no growth
               rw [List.getElem?_append_left hju, List.getElem?_eq_getElem hju]
               obtain ⟨tu, nu, heu⟩ := hurU _ (List.getElem_mem hju)
-              rw [heu] <;> cases congestionNow _ <;> rfl
+              rw [heu]
             · obtain ⟨j2, rfl⟩ : ∃ j2, j = ur.length + j2 := ⟨j - ur.length, by omega⟩
               rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
               cases j2 with
-              | zero => first | rfl | (cases congestionNow _ <;> rfl)
+              | zero => rfl
               | succ j2 =>
                 rw [List.getElem?_cons_succ]
                 have htk : (ur ++ ld :: q).take (ur.length + (j2 + 1)) =
