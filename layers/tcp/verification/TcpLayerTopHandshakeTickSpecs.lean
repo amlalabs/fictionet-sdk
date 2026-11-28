@@ -1108,6 +1108,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             apply bind_ok_congr (a := (cg1, { c.incarnation.cc with cubic := cb1 }))
             · exact hcg_eq
             try simp only [uncurry_apply_pair]
+            rfl
           try simp only [uncurry_apply_pair]
           apply bind_ok_congr (a := { pre1 with incarnation.cold_mask := m1 })
           · exact hm1

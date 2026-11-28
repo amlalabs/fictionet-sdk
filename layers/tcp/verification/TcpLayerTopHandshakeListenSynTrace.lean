@@ -2532,7 +2532,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     rw [same] at congMss congRecovery congWindow
     show s2.congestion.mss = a.send_mss ∧ s2.congestion.recovery = .None ∧
       s2.congestion.cwnd.val ≤ TcpProtoSpec.initialWindow s2.congestion.mss.val
-    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow.1⟩
+    exact ⟨congMss.trans ha_mss.symm, congRecovery, congWindow⟩
 
 theorem accept_syn_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
