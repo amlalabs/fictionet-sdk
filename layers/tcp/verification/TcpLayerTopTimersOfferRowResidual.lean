@@ -733,6 +733,8 @@ private theorem rowReads_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Ms
   awaited_open := TcpLayerTopRowReads.awaitedOpen_of_same h.awaited_open hst
     (congrArg conn.SendCold.crossing hscold) (congrArg conn.Agreed.scaling hag)
     (congrArg conn.Agreed.send_shift hag) id
+  awaited_quiet := TcpLayerTopRowReads.awaitedQuiet_of_same h.awaited_quiet hst
+    (congrArg conn.SendCold.crossing hscold) rfl hece rfl
 
 private theorem rowRecords_of_unchanged {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowRecords (runsLaw laws) row inc)

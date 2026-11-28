@@ -39,6 +39,13 @@ def TsTurns (c : conn.Conn B E) (stamps : Option (U32 × U32)) : Prop :=
   TcpLayerUser.connSynTimestampOffer c = true ∧ c.incarnation.agreed.stamps = .Off ∧
     stamps.isSome = true
 
+/-- Whether `crossing_syn_ack` turns ECN off: the segment is a SYN that is not
+an ECN-setup SYN,ACK (RFC 3168 section 6.1.1: ECE set and CWR clear). -/
+def EcnTurnsOff (sg : arrive.Seg) : Prop :=
+  (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true ∧
+    ¬((TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true ∧
+      (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr = false)
+
 /-- Whether `crossing_syn_ack` turns window scaling on. -/
 def WsTurns (c : conn.Conn B E) (ws : Option U8) : Prop :=
   c.incarnation.agreed.scaling = .Off ∧ ws.isSome = true
@@ -51,9 +58,9 @@ theorem ring_capacity_val (lw : PoolProofs.Lawful iR iM) (r : ring.Ring B) :
 
 /-- `crossing_syn_ack` on a row marked `Arrived`. -/
 theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)
-    (stamps : Option (U32 × U32)) (ws : Option U8)
+    (sg : arrive.Seg) (ws : Option U8)
     (arrived : c.incarnation.send_cold.crossing = .Arrived)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c stamps ws = ok c') :
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
     c' = { c with incarnation := { c.incarnation with
       ts_recent := c'.incarnation.ts_recent
       agreed := { c.incarnation.agreed with
@@ -61,19 +68,24 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
         send_shift := c'.incarnation.agreed.send_shift
         receive_shift := c'.incarnation.agreed.receive_shift
         stamps := c'.incarnation.agreed.stamps
-        scaling := c'.incarnation.agreed.scaling }
+        scaling := c'.incarnation.agreed.scaling
+        ecn := c'.incarnation.agreed.ecn }
       congestion := { c.incarnation.congestion with mss := c'.incarnation.congestion.mss }
       karn := { c.incarnation.karn with active := c'.incarnation.karn.active }
+      ecn := { c.incarnation.ecn with ece_owed := c'.incarnation.ecn.ece_owed }
       recv_cold := { c.incarnation.recv_cold with
         ts_recent_at := c'.incarnation.recv_cold.ts_recent_at }
       send_cold := { c.incarnation.send_cold with crossing := .Settled }
       cold_mask := c'.incarnation.cold_mask } } ∧
-    (TsTurns c stamps → ∃ v e, stamps = some (v, e) ∧ c'.incarnation.agreed.stamps = .On ∧
+    (EcnTurnsOff sg → c'.incarnation.agreed.ecn = .Off ∧ c'.incarnation.ecn.ece_owed = false) ∧
+    (¬ EcnTurnsOff sg → c'.incarnation.agreed.ecn = c.incarnation.agreed.ecn ∧
+      c'.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed) ∧
+    (TsTurns c sg.stamps → ∃ v e, sg.stamps = some (v, e) ∧ c'.incarnation.agreed.stamps = .On ∧
       c'.incarnation.ts_recent = v ∧ c'.incarnation.recv_cold.ts_recent_at = c.now ∧
       c'.incarnation.karn.active = false ∧
       c'.incarnation.agreed.send_mss.val = c.incarnation.agreed.send_mss.val - 12 ∧
       c'.incarnation.congestion.mss.val = c.incarnation.congestion.mss.val - 12) ∧
-    (¬ TsTurns c stamps → c'.incarnation.agreed.stamps = c.incarnation.agreed.stamps ∧
+    (¬ TsTurns c sg.stamps → c'.incarnation.agreed.stamps = c.incarnation.agreed.stamps ∧
       c'.incarnation.ts_recent = c.incarnation.ts_recent ∧
       c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
       c'.incarnation.karn.active = c.incarnation.karn.active ∧
@@ -90,15 +102,53 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   unfold arrive.Conn.crossing_syn_ack at h
   rw [arrived] at h
   simp only [bind_ok] at h
+  -- The ECN part (RFC 3168 section 6.1.1).
+  obtain ⟨f1, hf1, h⟩ := bind_ok_inv h
+  obtain ⟨f2, hf2, h⟩ := bind_ok_inv h
+  obtain ⟨f3, hf3, h⟩ := bind_ok_inv h
+  have hE : arrive.has sg.flags arrive.ECE = ok (TcpProtoSpec.Flags.ofNat sg.flags.val).ece :=
+    TcpLayerArrive.has_bit sg.flags _ 6 (by simp [arrive.ECE])
+  rw [TcpLayerArrive.has_syn] at hf1
+  rw [hE] at hf2
+  rw [TcpLayerArrive.has_cwr] at hf3
+  obtain rfl := ok_inj hf1
+  obtain rfl := ok_inj hf2
+  obtain rfl := ok_inj hf3
+  obtain ⟨⟨a, es⟩, hae, h⟩ := bind_ok_inv h
+  obtain ⟨ha, hes, hoff, hkeep⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.crossing_ecn_choice hae
+  have ecnOff : EcnTurnsOff sg → a.ecn = .Off ∧ es.ece_owed = false := fun ht => hoff (by
+    unfold EcnTurnsOff at ht
+    revert ht
+    cases (TcpProtoSpec.Flags.ofNat sg.flags.val).syn <;>
+      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ece <;>
+      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr <;> simp)
+  have ecnKeep : ¬ EcnTurnsOff sg → a = c.incarnation.agreed ∧ es = c.incarnation.ecn := fun ht =>
+    hkeep (fun hp => ht (by
+      unfold EcnTurnsOff
+      revert hp
+      cases (TcpProtoSpec.Flags.ofNat sg.flags.val).syn <;>
+        cases (TcpProtoSpec.Flags.ofNat sg.flags.val).ece <;>
+        cases (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr <;> simp))
+  have hast : a.stamps = c.incarnation.agreed.stamps := (congrArg (·.stamps) ha).trans rfl
+  have hasc : a.scaling = c.incarnation.agreed.scaling := (congrArg (·.scaling) ha).trans rfl
+  have hamss : a.send_mss = c.incarnation.agreed.send_mss := (congrArg (·.send_mss) ha).trans rfl
+  have hass : a.send_shift = c.incarnation.agreed.send_shift := (congrArg (·.send_shift) ha).trans rfl
+  have hars : a.receive_shift = c.incarnation.agreed.receive_shift :=
+    (congrArg (·.receive_shift) ha).trans rfl
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   rw [TcpLayerUser.syn_timestamp_offer_readback] at hb1
   have eb1 : b1 = TcpLayerUser.connSynTimestampOffer c := (ok_inj hb1).symm
   subst eb1
   obtain ⟨⟨st, b2⟩, hst, h⟩ := bind_ok_inv h
+  rw [hast] at hst
   obtain ⟨⟨i, i1, s1, cg, kr, rc⟩, hts, h⟩ := bind_ok_inv h
+  rw [hamss] at hts
   obtain ⟨⟨sc, b3⟩, hsc, h⟩ := bind_ok_inv h
+  rw [hasc] at hsc
   obtain ⟨⟨i2, i3, s3⟩, hws, h⟩ := bind_ok_inv h
+  rw [hass, hars] at hws
   obtain ⟨e, sound⟩ := TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ c' h
+  generalize sg.stamps = stamps at hts ⊢
   -- The Timestamps part.
   have hTs : cg = { c.incarnation.congestion with mss := cg.mss } ∧
       kr = { c.incarnation.karn with active := kr.active } ∧
@@ -214,10 +264,19 @@ theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B
   have ecg' : c'.incarnation.congestion = cg := by rw [e]
   have ekr' : c'.incarnation.karn = kr := by rw [e]
   have erc' : c'.incarnation.recv_cold = rc := by rw [e]
-  refine ⟨?_, ?_, ?_, ?_, ?_, sound⟩
-  · rw [ets, esm, ess, ers, est, esc, ecg', ekr', erc']
-    rw [ecg, ekr, erc] at e
+  have eae : c'.incarnation.agreed.ecn = a.ecn := by rw [e]
+  have eee : c'.incarnation.ecn.ece_owed = es.ece_owed := by rw [e]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, sound⟩
+  · rw [ets, esm, ess, ers, est, esc, ecg', ekr', erc', eae, eee]
+    rw [ecg, ekr, erc, ha, hes] at e
     exact e
+  · intro hc
+    rw [eae, eee]
+    exact ecnOff hc
+  · intro hc
+    obtain ⟨h1, h2⟩ := ecnKeep hc
+    rw [eae, eee, h1, h2]
+    exact ⟨rfl, rfl⟩
   · intro hc
     obtain ⟨v, ev, hsv, h1, h2, h3, h4, h5, h6⟩ := ton hc
     exact ⟨v, ev, hsv, est.trans h1, ets.trans h2,

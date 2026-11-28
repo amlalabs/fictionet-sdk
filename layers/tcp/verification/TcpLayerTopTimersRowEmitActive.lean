@@ -5013,6 +5013,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hiss_le_max : row.send.iss.val ≤ row.send.max.val)
     (hno_init_syn_in_synRecv : row.state = .SynReceived → tx.seg.isInitialSyn = false)
     (htx_syn_len : tx.seg.isSyn = true → tx.seg.segLen ≤ 1)
+    (htx_no_ect_synRecv : row.state = .SynReceived → tx.ect = false)
     (hka_off : HasFourTuple row'.state → row'.keep_alive_ms = seq.FAR → row'.probes_unanswered = 0#u8)
     (htw_pr : row'.state = .TimeWait → row'.probes_unanswered = 0#u8)
     (hece_eq : row'.ecn.ece_owed = row.ecn.ece_owed)
@@ -5173,7 +5174,17 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         · change row'.incarnation.agreed.scaling = .Off →
             row'.incarnation.agreed.send_shift.val = 0
           rw [hcore.agreed_eq]
-          exact hshift }
+          exact hshift
+      awaited_quiet := by
+        intro hsr' hpo' haw'
+        have hsr0 := hst_synRecv hsr'
+        rw [hproto2, hpo_eq_sr hsr0] at hpo'
+        obtain ⟨hece, hect⟩ := hrr0.awaited_quiet hsr0 hpo' (hcrossing_eq ▸ haw')
+        refine ⟨hece_eq.trans hece, ?_⟩
+        unfold ectEver
+        rw [hproto2, TcpLayerTopTimersSendRfc.txs_snoc_sent, List.any_append]
+        simp [htx_no_ect_synRecv hsr0, ectEver] at hect ⊢
+        exact hect }
 
 end OwedCongSendRulesAndRowReads
 
