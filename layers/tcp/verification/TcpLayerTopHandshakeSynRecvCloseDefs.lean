@@ -327,7 +327,14 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
       row_now_le := fun i r0 hs' => by
         rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
         · exact H.now_le
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega) }
+        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega)
+      row_ecn_hold_clock := fun i r0 hs' => by
+        rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+        · intro four
+          rw [H.closed] at four
+          exact four.elim
+        · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono
+            (by rw [H.clk]; exact Nat.le_max_right _ _) }
 
 /-! ## `HostQueueInv` -/
 
