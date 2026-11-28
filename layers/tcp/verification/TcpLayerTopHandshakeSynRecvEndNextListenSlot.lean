@@ -6,6 +6,7 @@ import TcpLayerTopTimersTickRfc
 import TcpLayerTopCloseReports
 import TcpLayerTopDataRfcReactTrace
 import TcpLayerTopTimersTickReturnReads
+import TcpLayerTopTimersTickReads
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -247,6 +248,156 @@ theorem hostReads_passive_reset_listen {B E : Type}
     endOk nextOk reopens
   rw [toHostLog_append]
   exact built
+
+open TcpLayerTopRecoverable (current_last stateOf_congr total) in
+open TcpLayerTopTimersTickReads (tickTag tagOk_tickTag extendMany extendMany_log extendMany_own_length
+  current_key_extendMany csAppend hostReads_append_entries_checked) in
+open TcpLayerTopTimersTickReturnReads (csEnd endIncWith) in
+/-- A conflicting listener keeps the abandoned SEND report on the ended
+incarnation and starts no new one. -/
+theorem hostReads_passive_reset_closed {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
+    {x : Rx} {m : RecvMore} (octets : Nat)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (oldRecord : cs nm = init ++ [inc])
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (state : row.state = .SynReceived) (notReopened : inc.start ≠ .reopened)
+    (action : x.d.action = .toListen)
+    (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
+    (dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (time : ∀ ev ∈ toHostLog l, ∀ t, ev.time = some t → t ≤ x.t)
+    (blocked : ∃ aw, awaitsAt nm (toHostLog l) = some aw ∧ otherListenerAt cs (toHostLog l) nm aw)
+    (endOk : (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok
+      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets))])) :
+    let report : Entry Msg := .report x.t (.abandoned octets)
+    let after := endIncWith inc [.received x m] report
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
+      (csEnd cs nm init after []) := by
+  intro report after
+  let takeTag : Tagged Msg := tickTag inc.pair (.received x m)
+  let reportTag : Tagged Msg := tickTag inc.pair report
+  let tags := [takeTag, reportTag]
+  let tagsEv := tags.map (·.ev)
+  let grown := csAppend cs nm init inc tagsEv
+  have afterEq : extendMany inc tagsEv = after := rfl
+  have grownEq : grown = csEnd cs nm init after [] := by
+    funext n
+    by_cases selected : n = nm
+    · simp [grown, csAppend, csEnd, selected, afterEq]
+    · simp [grown, csAppend, csEnd, selected]
+  have before := reads.1 nm matched.in_names
+  rw [oldRecord] at before
+  have index : (subLog nm (toHostLog l)).length = total init + inc.own.length := by
+    have count := congrArg List.length before.2.2.2.2.2.1
+    simpa [total] using count
+  have records (n : Nat) : recordAt grown (toHostLog l) n = recordAt cs (toHostLog l) n := by
+    unfold recordAt
+    by_cases selected : n = nm
+    · subst n
+      rw [show grown nm = init ++ [extendMany inc tagsEv] by simp [grown, csAppend], oldRecord, index]
+      exact stateOf_congr _ (current_key_extendMany inc tagsEv init _ (Nat.le_refl _))
+    · rw [show grown n = cs n by simp [grown, csAppend, selected]]
+  have heldBefore : held grown (toHostLog l) = held cs (toHostLog l) := by
+    unfold held
+    simp only [records]
+  have priorPhase : phase inc.agreed inc.proto = .synReceived := by
+    rw [matched.phase_eq]
+    simp [rowPhase, state]
+  have holds : (recordAt cs (toHostLog l) nm).tcbs = [inc.pair] := by
+    unfold recordAt stateOf
+    rw [oldRecord, index, current_last]
+    simp [show proj (entries (inc.carried ++ inc.own)) = inc.proto from rfl, matched.not_ended, priorPhase]
+  have pair : pairOf inc.pair x = inc.pair := by
+    unfold pairOf
+    rw [fits.1, fits.2.1]
+  have afterProto : after.proto = inc.proto ++ [.received x] := by
+    change proj (entries (endIncWith inc [.received x m] report).log) = _
+    have suffix : proj (entries (([Entry.received x m] ++ [report]).map Ev.entry)) = [.received x] := rfl
+    rw [endIncWith, extendMany_log, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append, suffix]
+    rfl
+  have ended : TcpProtoSpec.ended after.proto = true := by
+    rw [afterProto]
+    exact ended_snoc_toListen _ _ action
+  have terminal : nextStart after.toConn = .listen := by
+    unfold nextStart
+    rw [show after.toConn.proto = _ from afterProto, List.getLast?_concat]
+    simp [action, show after.toConn.start = inc.start from rfl, notReopened]
+  have read := hostReads_append_entries_checked reads matched.in_names oldRecord tags time
+    (by
+      intro tag member
+      simp only [tags, List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> rfl)
+    (by
+      intro tag member
+      simp only [tags, List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl
+      · unfold takeTag TagOk Fits tickTag
+        refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
+        intro lp rp la fields
+        simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at fields
+        obtain ⟨rfl, rfl, rfl⟩ := fields
+        exact fits
+      · exact tagOk_tickTag (by trivial))
+    (by
+      intro tag member
+      simp only [tags, List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> rfl)
+    (by
+      intro j tag atTag
+      cases j with
+      | zero =>
+        simp only [tags, List.getElem?_cons_zero, Option.some.injEq] at atTag
+        subst tag
+        simp only [List.take_zero, List.map_nil, List.append_nil]
+        change EvOk grown (toHostLog l) (.conn nm takeTag)
+        simp only [takeTag, EvOk, tickTag]
+        rw [heldBefore, pair]
+        refine ⟨.tcb inc.pair, dispatch, ?_, fun _ impossible => by cases impossible⟩
+        change (recordAt grown (toHostLog l) nm).tcbs = [inc.pair]
+        rw [records, holds]
+      | succ j =>
+        cases j with
+        | zero =>
+          simp [tags] at atTag
+          subst tag
+          trivial
+        | succ j => simp [tags] at atTag)
+    (fun _ => Or.inr ⟨terminal, by simp [tags], blocked⟩)
+    (by
+      intro prefixTags sub nonempty p member
+      have len := sub.length_le
+      have low : 0 < prefixTags.length := List.length_pos_iff.mpr nonempty
+      have two : tags.length = 2 := rfl
+      have prefixEq := List.prefix_iff_eq_take.mp sub
+      rcases (show prefixTags.length = 1 ∨ prefixTags.length = 2 by omega) with one | all
+      · rw [one] at prefixEq
+        have ht : tags.take 1 = [takeTag] := rfl
+        rw [ht] at prefixEq
+        subst prefixTags
+        exact passive_reset_prefix_tcbs init inc (awaitsAt nm (toHostLog l)) x m action 1
+          (Nat.le_refl _) p member
+      · rw [all, ← two, List.take_length] at prefixEq
+        subst prefixTags
+        have length : after.own.length = inc.own.length + tags.length := by
+          rw [← afterEq, extendMany_own_length, List.length_map]
+        change p ∈ (stateOf (init ++ [after]) (total init + inc.own.length + tags.length)
+          (awaitsAt nm (toHostLog l))).tcbs at member
+        rw [Nat.add_assoc, ← length] at member
+        unfold stateOf at member
+        rw [current_last] at member
+        simp [show proj (entries (after.carried ++ after.own)) = after.proto from rfl, ended] at member)
+    endOk reopens
+  rw [toHostLog_append]
+  exact grownEq ▸ read
 
 /-- All bytes still in the send ring are queued while SYN-RECEIVED has sent
 at most its SYN,ACK. -/
