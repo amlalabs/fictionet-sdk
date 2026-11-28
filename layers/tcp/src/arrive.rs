@@ -2392,6 +2392,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.recv_buffer
                     .write_at(offset as usize, &bytes[at..at + count_usize]);
                 self.refresh_cold_mask();
+                if self.incarnation.timers.held == FAR {
+                    self.incarnation.recv_cold.held_heard = self.now;
+                    self.arm_held();
+                }
             }
         } else if self.early.fits(position, position + count) {
             self.write_uncovered(position, &bytes[at..at + count_usize]);
@@ -2404,6 +2408,46 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// When the text held is dropped:
+    /// [`EARLY_TIMEOUT_RTOS`](crate::conn::EARLY_TIMEOUT_RTOS) RTOs after
+    /// the last segment heard (lwIP `TCP_OOSEQ_TIMEOUT`, against
+    /// `pcb->tmr`), `FAR` when that does not fit.
+    pub(crate) const fn held_due(&self) -> u64 {
+        let rto = self.rto_ms();
+        let wait = if rto > FAR / crate::conn::EARLY_TIMEOUT_RTOS {
+            FAR
+        } else {
+            rto * crate::conn::EARLY_TIMEOUT_RTOS
+        };
+        let from = self.incarnation.recv_cold.held_heard;
+        if wait >= FAR - from { FAR } else { from + wait }
+    }
+
+    /// Text is held: the held timer runs to [`held_due`](Self::held_due).
+    /// Segments heard later only move `held_heard`; the timer, when it
+    /// runs out, looks again.
+    #[cold]
+    #[inline(never)]
+    pub(crate) const fn arm_held(&mut self) {
+        self.incarnation.timers.held = self.held_due();
+        self.incarnation.timers.settle();
+    }
+
+    /// No segment heard for 6 RTOs with text held (lwIP `tcp_slowtmr`,
+    /// `tcp_free_ooseq`): the held runs are dropped, with a FIN kept after
+    /// them and the SACK blocks they made (lwIP clears `rcv_sacks`). The
+    /// peer sends the text again.
+    #[cold]
+    #[inline(never)]
+    pub(crate) const fn drop_held(&mut self) {
+        self.early.clear();
+        self.incarnation.recv_cold.early_fin = FAR;
+        self.incarnation.recv_cold.early_last = 0;
+        self.incarnation.recv_cold.sack_recent_len = 0;
+        self.incarnation.timers.held = FAR;
+        self.refresh_cold_mask();
+    }
+
     #[cold]
     #[inline(never)]
     fn join_early_held(&mut self) {
@@ -2414,6 +2458,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.recv_buffer.extend((end - next) as usize);
             self.incarnation.recv.next = end;
             self.refresh_cold_mask();
+        }
+        if (self.early.len == 0) & (self.incarnation.timers.held != FAR) {
+            self.incarnation.timers.held = FAR;
+            self.incarnation.timers.settle();
         }
         // RCV.NXT at a FIN kept ahead of it: the FIN is taken, whether the
         // held text or the text just taken reached it.
