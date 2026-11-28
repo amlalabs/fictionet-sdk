@@ -4337,7 +4337,7 @@ theorem twRowFacts_of_tcpTopInvPlus {M Bf Rn Rw Ow : Type}
 close-arrival producers (`closeInputsPlus`) to read `TcpTopInvPlus` (`RowsInvPlus.reads`) directly,
 and wiring `call_send_plus`, `call_receive_plus`, `call_abort_plus`, and `call_close_stale_records`
 (`f768ca2744`). -/
-theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
+theorem tcp_meets_rfc_plus_of_close_with_paths {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -4353,10 +4353,7 @@ theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (icmpArrive : IcmpArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (handshakeTransport : HandshakeTransport mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openActive : OpenActive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (openPassive : OpenPassive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (dataArrive : DataArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (closeInputsPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
@@ -4385,7 +4382,6 @@ theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
         Rel := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  let p1 := phase_one_handshake icmpArrive handshakeTransport openActive openPassive
   let p2 := phase_two_data dataArrive
   let p4 := phase_four_timers prepare
   refine ⟨TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key,
@@ -4403,12 +4399,17 @@ theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
           have hnotProbe : ∀ p pn, (fictionet_interface_datagrams.Up.Upward u : Bl) ≠ .ProbeDue p pn :=
             fun _ _ h0 => by cases h0
           have hObl : ArriveObl mem laws config key s l h now (.Upward u) := by
-            by_cases h2 : IsPhase2Arrival mem s (.Upward u)
-            · exact p2.arrive_data now (.Upward u) hRel.toRel h2
-            · by_cases h3 : IsPhase3Arrival mem s (.Upward u)
-              · exact TcpLayerTopCloseArrivalRoute.arrive_phase_three now (.Upward u) hRel.toRel h3
-                  (closeInputsPlus now (.Upward u) hRel h3)
-              · exact p1.arrive_handshake now (.Upward u) hRel.toRel ⟨h2, h3⟩
+            cases u with
+            | Error protocol error =>
+              exact TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_impl now protocol error hRel
+            | Transport protocol dg =>
+              let arrival : Bl := .Upward (.Transport protocol dg)
+              by_cases h2 : IsPhase2Arrival mem s arrival
+              · exact p2.arrive_data now arrival hRel.toRel h2
+              · by_cases h3 : IsPhase3Arrival mem s arrival
+                · exact TcpLayerTopCloseArrivalRoute.arrive_phase_three now arrival hRel.toRel h3
+                    (closeInputsPlus now arrival hRel h3)
+                · exact handshakeTransport now protocol dg hRel.toRel ⟨h2, h3⟩
           obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
           rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
           · let hRel' := records.arrive hnotProbe hRel ha hr
@@ -4487,6 +4488,59 @@ theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
           fun now s' s'' w hRel => h4 now s' s'' w hRel.toRel,
           fun now hd s' out s'' out' hRel => h5 now hd s' out s'' out' hRel.toRel,
           fun now hd s' f s'' hRel => h6 now hd s' f s'' hRel.toRel⟩ }
+
+/-- Preserve the Phase 1 producer interface while the carried dispatcher uses
+the selected row's path evidence for ICMP arrivals. -/
+theorem tcp_meets_rfc_plus_of_close_plus {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (start : Tcp.new mem config arenas key = ok (some s₀))
+    (icmpArrive : IcmpArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (handshakeTransport : HandshakeTransport mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (openActive : OpenActive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (openPassive : OpenPassive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (dataArrive : DataArrive mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (closeInputsPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl),
+      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
+      IsPhase3Arrival mem s b →
+      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h now b)
+    (prepare : PrepareStep mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (records : RecordsPreserved mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        ({ call := fun s now q => do
+             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
+             ok ((ans, out'), s')
+           admits := fun _ _ => True } :
+          Api (Tcp M Bf Rn Rw Ow)
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
+        TcpProtoSpec.HostCalls.tcpReading
+        TcpProtoSpec.maxIpPayload
+        TcpProtoSpec.HostCalls.tcpBack
+        (fun _ _ => True)
+        Rel := by
+  let phase := phase_one_handshake icmpArrive handshakeTransport openActive openPassive
+  exact tcp_meets_rfc_plus_of_close_with_paths mem hBuf hRuns hRows hOwed config arenas key s₀ start
+    (fun now protocol dg rel used => phase.arrive_handshake now (.Upward (.Transport protocol dg)) rel used)
+    dataArrive closeInputsPlus prepare records
 
 /-- Thread `TcpLayerTopRowsInvPlus.TcpTopInvPlus` directly through `MeetsRfc` from the
 checked Phase 1–4 producer bundles and `RecordsPreserved`. -/
@@ -4870,6 +4924,7 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
 #print axioms prepareStep_of_plus_live
 #print axioms tcp_meets_rfc_discharged
 #print axioms twRowFacts_of_tcpTopInvPlus
+#print axioms tcp_meets_rfc_plus_of_close_with_paths
 #print axioms tcp_meets_rfc_plus_of_close_plus
 #print axioms tcp_meets_rfc_plus_of_producers
 #print axioms timerTickRecordInputs_of_rowsInvPlus
