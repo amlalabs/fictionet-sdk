@@ -1,4 +1,5 @@
 import TcpLayerTopRowsInvPlusKit
+import TcpLayerTopRowDeferredOriginRx
 import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopRowsInvPlusAccept
@@ -771,7 +772,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
       (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
     rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
-    id rfl rfl rfl rfl id rfl rfl
+    id rfl rfl rfl rfl id rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -3247,7 +3248,8 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax, _⟩, -, _⟩ :=
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, _, hmax,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3334,6 +3336,22 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     hrtoEst
     hlastSend
     (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
+    (TcpLayerTopRowRecovery.DeferredOriginRowInv.of_clear hhandoff
+      (Or.inl (by change row'.timers.retransmit = seq.FAR; exact hret))
+      (by
+        intro pre hpre
+        rw [hlog'] at hpre
+        rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
+        · obtain ⟨suf, hsuf⟩ := hp
+          have h := TcpLayerTopRowRecovery.append_quiet_of_snoc (deferredRtoOrigin inc'.agreed)
+            (TcpLayerTopRowRecovery.deferredRtoOrigin_snoc_quiet inc'.agreed) [] pre
+            (fun e he => hquiet0 e (by rw [← hsuf]; exact List.mem_append_left suf he))
+          rw [List.nil_append] at h
+          rw [h]
+          simp [deferredRtoOrigin, prefixes, prefixesAux]
+        · exact hdef))
+    (TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed
+      (by change row'.timers.retransmit = seq.FAR; exact hret))
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3754,7 +3772,10 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (by
           unfold TcpLayerTopRowRecovery.lastTextSendAt
           change ((txs inc'.proto).filter _).getLast?.map _ = ((txs inc.proto).filter _).getLast?.map _
-          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]) }
+          rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
+      deferred_origin := fun f => (old.deferred_origin f).snoc_received rfl rfl rfl rfl rfl rfl hag
+        hlog hdef_eq
+      una_since_far := old.una_since_far }
 
 /-- `RowReads` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

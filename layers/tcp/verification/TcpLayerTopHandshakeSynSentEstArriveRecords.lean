@@ -141,7 +141,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
     (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
     (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
     (sacked : row'.sacked = row.sacked)
-    (finAck : TcpLayerTopRowReads.FinAckOwed row') :
+    (finAck : TcpLayerTopRowReads.FinAckOwed row')
+    (isn : row'.isn = row.isn) (retransmit : row'.timers.retransmit = row.timers.retransmit) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc := by
   obtain ⟨rec, rd, path, sack⟩ := h
   have four : HasFourTuple row.state := by rw [est]; trivial
@@ -161,6 +162,24 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun re _ => by rw [rtt]; exact re four)
       (fun ls _ t0 ht => by rw [lastSend]; exact ls four t0 ht)
       (fun ka' _ => by rw [agreed, karn, send]; exact ka' four)
+      (fun old =>
+        have hfh : row'.retrans.first_handoff = row.retrans.first_handoff := by rw [retrans]
+        { unheld_deferred := fun _ _ _ h4 h5 h6 => by
+            rw [hfh]; rw [send] at h4; rw [retransmit] at h5; rw [ecn] at h6
+            exact old.unheld_deferred (by rw [est]; intro e; cases e) (by rw [est]; intro e; cases e)
+              (by rw [est]; intro e; cases e) h4 h5 h6
+          flight_no_handoff := fun hfl => by
+            rw [send] at hfl; rw [hfh]; exact old.flight_no_handoff hfl
+          non_live_no_handoff := fun hnl => by
+            exfalso
+            rcases st' with e | e <;> rcases hnl with h | h | h <;> rw [e] at h <;> cases h
+          syn_prefix_sync := old.syn_prefix_sync
+          idle_probe_sync := fun _ huna hdef o ho => by
+            rw [send] at huna ⊢; rw [hfh] at hdef
+            rw [show row'.retrans.probe_since = row.retrans.probe_since by rw [retrans], retransmit]
+            exact old.idle_probe_sync four huna hdef o ho })
+      (fun u => u.of_same (fun _ => four) (by rw [send]) (by rw [send]) (by rw [retrans])
+        (by rw [retrans]) retransmit)
   · exact
       { ka_off_probes := fun _ hka => by
           rw [probes]; exact rd.ka_off_probes four (ka.symm.trans hka)
@@ -509,7 +528,9 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after,
+          deferred_origin := fx.recovery.deferred_origin,
+          una_since_far := fx.recovery.una_since_far }
       contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
