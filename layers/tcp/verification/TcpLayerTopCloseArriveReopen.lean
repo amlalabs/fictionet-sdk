@@ -1415,6 +1415,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       syn_recv_reopened := fun _ _ => hfrom_tw
       syn_recv_not_resumed := fun _ => rfl
       syn_recv_listen_carried := fun _ passive => by rw [hrf.opened] at passive; cases passive
+      syn_recv_crossing_offer := fun _ hcr => by
+        exfalso; apply hcr; simp [hrf.send_cold, conn.SendCold.EMPTY]
       agreed_scaling_sync := fun _ _ => by
         rw [hrf.agreed_scaling, hproto_eq]
         simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
