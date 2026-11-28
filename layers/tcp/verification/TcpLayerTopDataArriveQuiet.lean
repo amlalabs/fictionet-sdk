@@ -389,10 +389,10 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       · exact ⟨c1_w, htw_cases.1 hwl⟩
       · obtain ⟨w, -, hwnz, hwz⟩ := htw_cases.2 hwl
         by_cases hw0 : w.val = 0
-        · obtain ⟨cm, hzwp, -⟩ :=
-            TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
+        · obtain ⟨d, hzwp, -⟩ :=
+            TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec (iR := iR) (iM := iM) (eR := eR) (eM := eM)
               { c1_w with incarnation.send := { c1_w.incarnation.send with window := w } }
-          exact ⟨_, (hwz hw0).trans hzwp⟩
+          exact ⟨d, (hwz hw0).trans hzwp⟩
         · exact ⟨_, hwnz hw0⟩
     obtain ⟨hself2_st0, -⟩ :=
       TcpLayerTopDataGeneralPredictedWindow.take_window_frame iR iM eR eM

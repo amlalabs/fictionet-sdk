@@ -144,32 +144,38 @@ def alive.Conn.zwp_acked
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let a ←
-    if self.incarnation.retrans.probe_seen
-    then ok conn.Answered.Yes
-    else ok self.incarnation.probe_answered
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              probe_answered := a,
-              outstanding_since := self.now,
-              retrans :=
-                {
-                  self.incarnation.retrans
-                    with
-                    una_since := self.now,
-                    probe_since := seq.FAR,
-                    retransmissions := 0#u8,
-                    r1_advised := false
-                }
-          }
-    }
+  if self.incarnation.send.una <= self.incarnation.send.iss
+  then
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  else
+    let a ←
+      if self.incarnation.retrans.probe_seen
+      then ok conn.Answered.Yes
+      else ok self.incarnation.probe_answered
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                probe_answered := a,
+                outstanding_since := self.now,
+                retrans :=
+                  {
+                    self.incarnation.retrans
+                      with
+                      una_since := self.now,
+                      probe_since := seq.FAR,
+                      retransmissions := 0#u8,
+                      r1_advised := false
+                  }
+            }
+      }
 
 end fictionet_layer_tcp

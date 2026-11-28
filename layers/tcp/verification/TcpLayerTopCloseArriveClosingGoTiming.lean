@@ -953,10 +953,10 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (split_react hes2)
     (fun hz => by
       rw [e_retrans, e_os]
-      exact w_zero (by rwa [e_send] at hz))
+      exact w_zero hiu (by rwa [e_send] at hz))
     (fun h0 h1 => by
       rw [e_retrans, e_os]
-      exact w_nz h0 (by rwa [e_send] at h1))
+      exact w_nz (Or.inr ⟨h0, by rwa [e_send] at h1⟩))
 
 #print axioms close_go_retrans_sync_stay
 
