@@ -622,7 +622,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
           cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
         (zwp = false →
           (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-          (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+          (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
           (row.settings.algorithm = .Reno →
             ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
               fl.val = row.send.max.val - row.send.una.val ∧
@@ -770,7 +770,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   set cwr_owed' : Bool :=
     if zwp then row.ecn.cwr_owed else (if ecnOn then true else row.ecn.cwr_owed)
   set red_until' : U64 :=
-    if zwp then row.ecn.reduced_until else (if ecnOn then row.send.max else row.ecn.reduced_until)
+    if zwp then row.ecn.reduced_until else row.send.max
   set pls' : U64 :=
     if recFast then core.num.U64.saturating_add row.congestion.recover 1#u64
     else row.send_cold.prev_loss_start
@@ -804,7 +804,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
     simp [c', cb', cwr_owed', red_until', hz, hrecoverv]
   have hcc_nzwp : zwp = false →
       (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-      (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+      (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
       (row.settings.algorithm = .Reno →
         ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
           fl.val = row.send.max.val - row.send.una.val ∧
@@ -848,11 +848,11 @@ private theorem retransmit_timeout_backoff {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine Eq.trans (bind_eq_of_ok (v := (row.incarnation.agreed.ecn, ecnOn)) (by dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> rfl)) ?_
         simp only [uncurry_apply_pair]
-        have hcwr_ok : (if ecnOn = true then ok (true, row.send.max)
-            else ok (row.ecn.cwr_owed, row.ecn.reduced_until)) = ok (cwr_owed', red_until') := by
-          cases he : ecnOn <;> simp [cwr_owed', red_until', hz, he]
-        rw [hcwr_ok, bind_ok, uncurry_apply_pair]
-        rw [hfl, bind_ok]
+        have hcwr_ok : (if ecnOn = true then ok true else ok row.ecn.cwr_owed) =
+            ok cwr_owed' := by
+          cases he : ecnOn <;> simp [cwr_owed', hz, he]
+        rw [hcwr_ok, bind_ok, hfl, bind_ok]
+        simp only [red_until', hz, Bool.false_eq_true, ↓reduceIte]
         have hcong_eq : { row.congestion with recovery := row.congestion.recovery } = row.congestion := rfl
         have hag_eq : { row.incarnation.agreed with ecn := row.incarnation.agreed.ecn } = row.incarnation.agreed := rfl
         dsimp only [resent] at hcReno hcCubic
@@ -1055,7 +1055,7 @@ theorem retransmit_timeout_spec {B E : Type}
             cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
           (zwp = false →
             (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
-            (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
+            (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
             (row.settings.algorithm = .Reno →
               ∃ fl, congestion.flight row.send.una row.send.max = ok fl ∧
                 fl.val = row.send.max.val - row.send.una.val ∧
