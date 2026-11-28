@@ -918,7 +918,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         c.last_rx_ack_window = seg.window ∧
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
-  obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry⟩ :=
+  obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE hsacked hlim hwf hcms hfloor hceil
       hest hgo hlift
   have hquiet : c2.congestion = c3 ∧
