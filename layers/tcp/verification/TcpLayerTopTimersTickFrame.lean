@@ -61,12 +61,11 @@ theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Con
     · exact ⟨n, by rw [hup.count]; exact hn, hlt, hup.at_row⟩
     · exact ⟨n', by rw [hup.count]; exact hn', hjlt, by rw [hup.other j hj]; exact hr⟩
 
-theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk clk' : U64} {ro ro' ao ao' : Bool} {i : Usize} {r : conn.Conn Bf Rn}
-    (h : SlotInv laws config key cs l clk ro ao i r) (hclk : clk' = clk)
+    (h : SlotInv laws config key cs l clk ro ao i r) (hclk : clk.val ≤ clk'.val)
     (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
     SlotInv laws config key cs l clk' ro' ao' i r := by
-  subst hclk
   have hro' : ro' = false → ro = false := fun h0 => by
     cases hr : ro
     · rfl
@@ -75,13 +74,44 @@ theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     cases ha : ao
     · rfl
     · rw [hao ha] at h0; cases h0
+  have floor : seq.FAR.val ≤ clk.val + max 1000 r.rtt.rto.val →
+      seq.FAR.val ≤ clk'.val + max 1000 r.rtt.rto.val :=
+    fun bound => bound.trans (Nat.add_le_add_right hclk _)
   exact
     { h with
+      row_now_le := Nat.le_trans h.row_now_le hclk
+      persist_at_una := fun inc active => (h.persist_at_una inc active).clock_mono hclk
+      active_open_syn_due := fun inc active ss nx =>
+        (h.active_open_syn_due inc active ss nx).imp_right fun ⟨flight, armed⟩ =>
+          ⟨flight, armed.imp_right floor⟩
+      ack_deadline_armed := fun inc idx rx active atRx needs unacked => by
+        obtain ⟨closed, listening, synSent, armed⟩ := h.ack_deadline_armed inc idx rx active atRx needs unacked
+        refine ⟨closed, listening, synSent, armed.imp_right ?_⟩
+        exact fun rest => rest.imp_left fun ⟨owes, deferred, bound⟩ =>
+          ⟨owes, deferred, bound.imp_right (fun b => b.trans hclk)⟩
+      unacked_rto_armed := fun inc t active outstanding =>
+        let ⟨flight, armed⟩ := h.unacked_rto_armed inc t active outstanding
+        ⟨flight, armed.imp_right (fun rest => rest.imp_right floor)⟩
+      zwp_armed := fun inc b active wnd nonempty => by
+        obtain ⟨idle, backlog⟩ := h.zwp_armed inc b active wnd nonempty
+        exact ⟨fun eq => (idle eq).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor)),
+          fun lt => (backlog lt).imp_right (fun rest => rest.imp_right floor)⟩
+      fin_queued_progress := fun inc active fin =>
+        (h.fin_queued_progress inc active fin).imp_right (fun rest => rest.imp_right (fun tail => tail.imp_right floor))
+      unsent_progress := fun inc active tuple ss payload idle =>
+        (h.unsent_progress inc active tuple ss payload idle).imp_right (fun rest => rest.imp_right floor)
       reports_owed_sound := fun h0 => h.reports_owed_sound (hro' h0)
       advice_owed_sound := fun h0 => h.advice_owed_sound (hao' h0)
       pending_report_pullable := fun inc ha hnp => by
         obtain ⟨h1, h2⟩ := h.pending_report_pullable inc ha hnp
         exact ⟨h1, hro h2⟩ }
+
+theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk clk' : U64} {ro ro' ao ao' : Bool} {i : Usize} {r : conn.Conn Bf Rn}
+    (h : SlotInv laws config key cs l clk ro ao i r) (hclk : clk' = clk)
+    (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
+    SlotInv laws config key cs l clk' ro' ao' i r := by
+  exact slotInv_host_mono h (Nat.le_of_eq (congrArg UScalar.val hclk.symm)) hro hao
 
 /-- Match the endpoint fields used by the row's state when updating a slot
 under the same record histories. A row may also clear its deferral. -/
