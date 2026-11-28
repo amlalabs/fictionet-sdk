@@ -359,8 +359,11 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
   have urgFlag : ((sg.flags &&& arrive.URG) != 0#u8) = (Flags.ofNat sg.flags.val).urg :=
     TcpLayerTopDataGeneralGoTextUrg.bne_zero_eq_flag (TcpLayerArrive.has_urg sg.flags)
   have repShape : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
-        c'.reports = { c.reports with urgent := true,
-          urgent_remaining := c'.reports.urgent_remaining, pending := true } ∧
+        c'.reports =
+          { c.reports with
+            urgent := true
+            urgent_remaining := c'.reports.urgent_remaining
+            pending := true } ∧
         c'.reports.urgent_remaining.val =
           max c.recv.urgent.val
             (TcpLayerAcceptable.lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) -
