@@ -145,7 +145,10 @@ def alive.Conn.zwp_acked
   Result (conn.Conn B E)
   := do
   if self.incarnation.send.una <= self.incarnation.send.iss
-  then ok self
+  then
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   else
     let a ←
       if self.incarnation.retrans.probe_seen
