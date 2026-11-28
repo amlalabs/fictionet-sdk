@@ -16,7 +16,9 @@ goes out later through `Layer.emit` (`TcpLayerTopRowsInvPlusSynEmit`).
 * the row: the parts outside `backoffChangedParts` are kept; the delayed-ACK timer
   stays at FAR (it was FAR, and the tick leaves it or sets FAR); the ECN echo is kept
   and the timer hold cleared (it was clear); the probe clock is kept; and the previous
-  loss end is kept when the row was not in fast recovery (`LossWindowBackoff`).
+  loss end is kept when the row was not in fast recovery (`LossWindowBackoff`);
+  `recover` is SND.MAX - 1 (`CongestionBackoff`), the ISS, and the first-segment
+  handoff is kept (`BackoffHostFields`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -68,7 +70,7 @@ theorem synSentFresh_after_rto
       SynSentFresh row (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)) := by
   obtain ⟨_, _, shape⟩ := tick_rto_shape_with_estimate bR bM eR eM slot rfl branch run
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, probeSince, _, ackTimer, _, _, _,
-    _, ecn, _, loss, host, _, _, unchanged⟩ := shape
+    _, ecn, cong, loss, host, _, _, unchanged⟩ := shape
   have state : row.state = r.state := unchanged .state (by decide)
   intro st
   have st0 : r.state = .SynSent := state.symm.trans st
@@ -104,7 +106,20 @@ theorem synSentFresh_after_rto
     (congrArg conn.Agreed.stamps (unchanged .agreed (by decide)))
     probeSince ourSyn
     (congrArg conn.Agreed.ecn (unchanged .agreed (by decide)))
-    (unchanged .opened (by decide)) st
+    (unchanged .opened (by decide))
+    (fun _ => by
+      -- the RTO sets `recover` to SND.MAX - 1; SYN-SENT has SND.UNA = ISS < SND.MAX ≤ ISS + 1
+      have h0 := cong.2.2.1
+      have hmax1 := ((slot.pre_sync_clean).2.2 st0).2.2.1
+      have four : HasFourTuple r.state := by rw [st0]; trivial
+      have hiv := congrArg UScalar.val ((slot.syn_una_iss_sync four).1 (Or.inl st0))
+      have hout := branch.2.2.2.2.1
+      have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
+      rw [iss]
+      apply UScalar.eq_of_val_eq
+      omega)
+    (TcpLayerTopRowReads.handoffSent_of_same (unchanged .sendIss (by decide))
+      (unchanged .sendMax (by decide)) host.handoff_eq) st
 
 end
 

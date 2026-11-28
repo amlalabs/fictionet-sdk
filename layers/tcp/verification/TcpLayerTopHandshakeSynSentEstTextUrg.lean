@@ -51,7 +51,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextUrg
 
-open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf)
+open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
+  withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
 open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk wire_bit
   localAddress_of_network peerSendMss_default)
 open TcpLayerTopHandshakeSynSentEstTextCompose (SynSentSynAckLeafGuard SynAckLeafArriveOk
@@ -373,12 +374,16 @@ ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP, the user signalled of SEG.UP - 1
 octets of urgent data when SEG.UP is at least 2, and the text queued; the record's log takes the processed arrival, its
 reactions and the urgent report. `facts`, `react`, `synw` and `procRow` are
 the named inputs. -/
-theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_urgPast_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (rows0 : RowsInv mem laws config key s cs l) (notBefore0 : NotBeforeInv mem laws s cs l)
+    (due0 : DueInv mem laws s cs l) (records0 : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
@@ -393,11 +398,11 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
         (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) :
-    ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
+    rows0 notBefore0 due0 target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseH clock selected
-  have baseRel := baseH.toRel
+    unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -414,7 +419,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   rw [synsRead] at syns
   obtain rfl := TcpLayerArrive.ok_inj syns
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := baseH.witness_records
+  have records := carry records0
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
@@ -473,14 +478,18 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   let c : conn.Conn Bf Rn := { row with now := nativeClock }
-  let x : Rx := crossingRx c t (tcpOcts bytes.val)
-    (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
+  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c
+  let x : Rx := withSample (crossingRx c t (tcpOcts bytes.val)
+    (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
+    (synAckSample c sg tv)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
     refine (below_transport_exact h proto dg addresses netRead datagram).trans ?_
-    simp only [Rx.input, x, crossingRx, m, dgArrival, source]
+    simp only [Rx.input, x, withSample, crossingRx, m, dgArrival, source]
   have ports : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address := by
     refine ⟨?_, ?_, localAddr.symm⟩
@@ -567,6 +576,8 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
+  have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
+    (records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by rw [textEq]; omega
@@ -591,8 +602,8 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync }
-      contains := fx.contains, bytes_zero := fx.bytes_zero }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+      contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
@@ -673,10 +684,6 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     cases spec.tsValues <;> rfl
   let a' : Agreed := synAckSpecAgreed c decoded.options.mss decoded.options.window_scale
     row.agreed.receive_shift sg
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
-    TcpLayerTopHandshakeSynSentEstRecvRow.recvOk_synAck_snd net' _ a' x hs noProc phaseEq ackVal
-      hackw rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOn received admitted
-      (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
   have oursNe : ourSyns inc.proto ≠ [] := by
     intro syns
     have ph := phaseEq
@@ -687,6 +694,47 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     · split at ph
       · cases ph
       · simp at ph
+  have htsHead : x.seg.tsValues.head? =
+      sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) := by
+    show spec.tsValues.head? = _
+    rw [← tsHead, stampsEq, Option.map_map]
+    rfl
+  have htsv : x.d.tsVal = sg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
+    show decoded.options.timestamps.map _ = _
+    rw [stampsEq, Option.map_map]
+    rfl
+  have hours : ∀ o ∈ ourSyns inc.proto,
+      (!o.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer c :=
+    fun o member => (matched.syn_sent_syns state o member).2.1
+  have htsOk : tsOkNow a' (inc.proto ++ [.received x]) =
+      TcpLayerTopHandshakeSynSentEstFacts.stampedBy c sg :=
+    synAck_tsOkNow (c := c) (mss := decoded.options.mss) (ws := decoded.options.window_scale)
+      (shift := row.agreed.receive_shift) (seg := sg) (x := x) noProc rfl specSynOn oursNe hours
+      stampsSome
+  have hsndA : sndState inc.agreed inc.proto = sndState a' inc.proto :=
+    sndState_agreed_noProc inc.agreed a' inc.proto noProc
+  have hafterSnd := TcpLayerTopHandshakeSynSentEstLog.sndState_synAck (a := inc.agreed) (a' := a')
+    (x := x) noProc rfl specAckOn hiss' hs.synAcked hnxt' hak
+  have hadv : lt32 (sndState a' inc.proto).una (sndState a' (inc.proto ++ [.received x])).una =
+      true := by
+    rw [hafterSnd, ← hsndA]
+    exact TcpLayerTopHandshakeSynSentEstKept.lt32_succ _
+  have offset0 := TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair rows slot fourTuple pair
+    pairNetwork ports.1 ports.2.1
+  have offset : c.send_cold.ts_offset.val =
+      tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 := offset0
+  have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+    synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
+      key net' rfl htv offset callTime.symm rfl specAckOn
+      specRstOff (fun hon => htsOk.trans hon) hadv htsHead htsv
+  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+    recvOk_synAck_rttm net' _ a' inc.proto x noProc
+      (by rw [← TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' noProc]
+          exact phaseEq)
+      (by rw [← hsndA, hs.iss, hs.una]) (by rw [← hsndA, hs.nxt, hs.una])
+      (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
+      specAckOn received admitted
+      (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
@@ -706,7 +754,7 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       hnxt' hak
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       a' (entries inc.log) x := by
-    simp [ChallengeArrivalOk, x, crossingRx]
+    simp [ChallengeArrivalOk, x, withSample, crossingRx]
   have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ x.t := by
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
@@ -725,14 +773,6 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
   -- The reactions.
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-  have htsHead : x.seg.tsValues.head? =
-      sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) := by
-    show spec.tsValues.head? = _
-    rw [← tsHead, stampsEq, Option.map_map]
-    rfl
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
-    react (m := m) (a' := a') (x := x) matchedC state sent maxBound una fxc noProc traceOld ackSet
-      lifted good arrival hdata rfl rfl specAckOn hackw callTime.symm htsHead
   let cg := congOf after
   let urg := synAckUrg sg.urgent.val
   obtain ⟨htr', -⟩ :=
@@ -777,17 +817,29 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
       · rw [hfb] at hf0; cases hf0
       · exact Or.inr ⟨rfl, wireFin.trans hfb, hout⟩
   -- The native row, and its match against the new log given the nine fields.
-  let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
-    synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨-, stateA, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO, hedge,
-      hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, matchedOf⟩ :=
+      hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
+      hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, hfinA, matchedOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urg_run_rowMatchesInc (lwB := bufLaw laws)
-      (lwE := runsLaw laws) (l := l ++ prelude) (es := es) (m := m) (rtt := rtt) (cg := cg)
+      (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid
       rttBounded ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival
       urgSet finOkX htext65 noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specUrgOn hurgx specSynOn rfl rfl hdlen hdataX hackw hseqx hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+    react (m := m) (a' := a') (x := x) (after := offered)
+      (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
+      sent maxBound una fxc noProc traceOld pairNetwork
+      (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
+      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw callTime.symm htsHead
+      htv rfl htsOk entryTimes offset hports
+  have hrttK : after.rtt = offered.rtt := hrttA
+  have hcongK : after.congestion = offered.congestion := hcongA
+  rw [← hrttK] at hobs
+  rw [← hcongK] at hcgSmss
+  let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
+    synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
     (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
     (fun hl => fx.recovery.syn_resent_timeout state
@@ -820,10 +872,6 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     show OptionChoice spec.wsValues _
     rw [wsHead]
     exact choice _
-  have htsv : x.d.tsVal = sg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
-    show decoded.options.timestamps.map _ = _
-    rw [stampsEq, Option.map_map]
-    rfl
   have hseqb : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hlas : UInt32.ofNat nxt.val = x.seg.header.seq + 1 := by
     show _ = spec.header.seq + 1
@@ -908,12 +956,84 @@ theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     · rw [baseRel.host_queue.advice_owed_sound hadv at_ row slot]
       rfl
     · simp
-  obtain ⟨related, atTime, onTime⟩ :=
-    TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := b) (now := effective) baseRel
-      reads rows notBefore due slot fourTuple list matched reading out clockAtMax rfl rfl rfl rfl rfl
-      repEq advEq rfl rfl count other atRow
+  obtain ⟨related, atTime, onTime, records⟩ :=
+    TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
+      (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
+        (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
+          (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
+          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
+            (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
+            (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
+        hf.state (Or.inl stateA) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
+        hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA))
+      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
+        rw [stateA]; intro e'; cases e'))
   rw [clock] at atTime onTime
-  exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
+  exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
+
+#print axioms arrive_synSent_synAck_urgPast_records
+
+/-- `arrive_synSent_synAck_urgPast_records` at the carried relation's witness. -/
+theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckLeafGuard mem row decoded bytes
+        (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    ArriveObl mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveObl_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_urgPast_records H.toRel reads rows notBefore due records target
+        state sent quiet controls facts react synw procRow
+
+#print axioms arrive_synSent_synAck_urgPast
+
+/-- `arrive_synSent_synAck_urgPast_records` at the carried relation's witness, its records step carrying the
+relation. -/
+theorem arrive_synSent_synAck_urgPast_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckLeafGuard mem row decoded bytes
+        (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveOblPlus_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_urgPast_records H.toRel reads rows notBefore due records target
+        state sent quiet controls facts react synw procRow
+
+#print axioms arrive_synSent_synAck_urgPast_plus
 
 /-- `arrive_synSent_synAck_urgPast` as the arrival of a leaf inside
 `urgPastLeaf`. -/
@@ -962,12 +1082,16 @@ SEG.UP is at least 2, the text is queued, the FIN taken, and the row moves to
 CLOSE-WAIT; the record's log takes the processed arrival, its reactions and
 the urgent report. `facts`, `react`, `synw` and `procRow` are the named
 inputs. -/
-theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_urgFinIn_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (rows0 : RowsInv mem laws config key s cs l) (notBefore0 : NotBeforeInv mem laws s cs l)
+    (due0 : DueInv mem laws s cs l) (records0 : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
@@ -982,11 +1106,11 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
         (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) :
-    ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
+  refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
+    rows0 notBefore0 due0 target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
-    unicast synsRead _ baseObservation baseH clock selected
-  have baseRel := baseH.toRel
+    unicast synsRead _ baseObservation baseRel reads rows notBefore due carry clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
     input, addr, netSel, data, decode, syns, ignore, find, slot, _⟩ := selected
   have sameDatagram : packet = dg := by
@@ -1003,7 +1127,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   rw [synsRead] at syns
   obtain rfl := TcpLayerArrive.ok_inj syns
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := baseH.witness_records
+  have records := carry records0
   obtain ⟨inc, last, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourTuple
   obtain ⟨init, list⟩ := List.getLast?_eq_some_iff.mp last
@@ -1062,14 +1186,18 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   let c : conn.Conn Bf Rn := { row with now := nativeClock }
-  let x : Rx := crossingRx c t (tcpOcts bytes.val)
-    (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val)
+  obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c
+  let x : Rx := withSample (crossingRx c t (tcpOcts bytes.val)
+    (dgArrival dg net spec) (decoded.options.timestamps.map fun ts => UInt32.ofNat ts.value.val))
+    (synAckSample c sg tv)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
     rw [hb, remoteAddr, localAddr]
     refine (below_transport_exact h proto dg addresses netRead datagram).trans ?_
-    simp only [Rx.input, x, crossingRx, m, dgArrival, source]
+    simp only [Rx.input, x, withSample, crossingRx, m, dgArrival, source]
   have ports : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address := by
     refine ⟨?_, ?_, localAddr.symm⟩
@@ -1156,6 +1284,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
   -- The native run.
   have hwf := (rows.slot_wf at_ row slot).1
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
+  have rowR : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc :=
+    (records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by omega
@@ -1181,8 +1311,8 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
           handoff_sync := fx.recovery.handoff_sync,
           syn_resent_timeout := fx.recovery.syn_resent_timeout,
           karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
-          last_send_sync := fx.recovery.last_send_sync }
-      contains := fx.contains, bytes_zero := fx.bytes_zero }
+          last_send_sync := fx.recovery.last_send_sync, karn_after := fx.recovery.karn_after }
+      contains := fx.contains, bytes_zero := fx.bytes_zero, stamps_off := fx.stamps_off }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
   have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched
@@ -1263,10 +1393,6 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     cases spec.tsValues <;> rfl
   let a' : Agreed := synAckSpecAgreed c decoded.options.mss decoded.options.window_scale
     row.agreed.receive_shift sg
-  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
-    TcpLayerTopHandshakeSynSentEstRecvRow.recvOk_synAck_snd net' _ a' x hs noProc phaseEq ackVal
-      hackw rfl rfl rfl rfl rfl rfl rfl rfl specSynOn specRstOff specAckOn received admitted
-      (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
   have oursNe : ourSyns inc.proto ≠ [] := by
     intro syns
     have ph := phaseEq
@@ -1277,6 +1403,47 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     · split at ph
       · cases ph
       · simp at ph
+  have htsHead : x.seg.tsValues.head? =
+      sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) := by
+    show spec.tsValues.head? = _
+    rw [← tsHead, stampsEq, Option.map_map]
+    rfl
+  have htsv : x.d.tsVal = sg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
+    show decoded.options.timestamps.map _ = _
+    rw [stampsEq, Option.map_map]
+    rfl
+  have hours : ∀ o ∈ ourSyns inc.proto,
+      (!o.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer c :=
+    fun o member => (matched.syn_sent_syns state o member).2.1
+  have htsOk : tsOkNow a' (inc.proto ++ [.received x]) =
+      TcpLayerTopHandshakeSynSentEstFacts.stampedBy c sg :=
+    synAck_tsOkNow (c := c) (mss := decoded.options.mss) (ws := decoded.options.window_scale)
+      (shift := row.agreed.receive_shift) (seg := sg) (x := x) noProc rfl specSynOn oursNe hours
+      stampsSome
+  have hsndA : sndState inc.agreed inc.proto = sndState a' inc.proto :=
+    sndState_agreed_noProc inc.agreed a' inc.proto noProc
+  have hafterSnd := TcpLayerTopHandshakeSynSentEstLog.sndState_synAck (a := inc.agreed) (a' := a')
+    (x := x) noProc rfl specAckOn hiss' hs.synAcked hnxt' hak
+  have hadv : lt32 (sndState a' inc.proto).una (sndState a' (inc.proto ++ [.received x])).una =
+      true := by
+    rw [hafterSnd, ← hsndA]
+    exact TcpLayerTopHandshakeSynSentEstKept.lt32_succ _
+  have offset0 := TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair rows slot fourTuple pair
+    pairNetwork ports.1 ports.2.1
+  have offset : c.send_cold.ts_offset.val =
+      tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 := offset0
+  have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+    synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
+      key net' rfl htv offset callTime.symm rfl specAckOn
+      specRstOff (fun hon => htsOk.trans hon) hadv htsHead htsv
+  have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
+    recvOk_synAck_rttm net' _ a' inc.proto x noProc
+      (by rw [← TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' noProc]
+          exact phaseEq)
+      (by rw [← hsndA, hs.iss, hs.una]) (by rw [← hsndA, hs.nxt, hs.una])
+      (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
+      specAckOn received admitted
+      (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
@@ -1296,7 +1463,7 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       hnxt' hak
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
       a' (entries inc.log) x := by
-    simp [ChallengeArrivalOk, x, crossingRx]
+    simp [ChallengeArrivalOk, x, withSample, crossingRx]
   have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ x.t := by
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
@@ -1315,14 +1482,6 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     fun cap hcap => by simp [tcpLocalConfigOf] at hcap
   -- The reactions.
   obtain ⟨dataRtt, hdata, _⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec c.incarnation.rtt)
-  have htsHead : x.seg.tsValues.head? =
-      sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) := by
-    show spec.tsValues.head? = _
-    rw [← tsHead, stampsEq, Option.map_map]
-    rfl
-  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
-    react (m := m) (a' := a') (x := x) matchedC state sent maxBound una fxc noProc traceOld ackSet
-      lifted good arrival hdata rfl rfl specAckOn hackw callTime.symm htsHead
   let cg := congOf after
   obtain ⟨htr', -⟩ :=
     TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_of_peerSyn_none
@@ -1359,10 +1518,6 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     show OptionChoice spec.wsValues _
     rw [wsHead]
     exact choice _
-  have htsv : x.d.tsVal = sg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
-    show decoded.options.timestamps.map _ = _
-    rw [stampsEq, Option.map_map]
-    rfl
   have hwin : x.seg.header.window.toNat = sg.window.val := by
     show spec.header.window.toNat = _
     rw [specWindow, UInt16.toNat_ofNat']
@@ -1385,18 +1540,30 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
   let urg := synAckUrg sg.urgent.val
-  let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
-    synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
-      hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, matchOf⟩ :=
+      hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
+      hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, matchOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urgFin_run_rowMatchesInc (lwB := bufLaw laws)
-      (lwE := runsLaw laws) (l := l ++ prelude) (es := es) (m := m) (rtt := rtt) (cg := cg)
+      (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) (x := x) (a' := a')
       matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded
       ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgSet
       finSet htext65 hfinIn noProc phaseEq hfin0 hrs hsa0 hac ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specSynOn specFinOn htaken rfl hdlen (fun j hj => hdataX j hj) hackw specSeq hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
+  obtain ⟨rtt, hobs, hrttSome, hrttNone, hcgSmss⟩ :=
+    react (m := m) (a' := a') (x := x) (after := offered)
+      (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
+      sent maxBound una fxc noProc traceOld pairNetwork
+      (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
+      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw callTime.symm htsHead
+      htv rfl htsOk entryTimes offset hports
+  have hrttK : after.rtt = offered.rtt := hrttA
+  have hcongK : after.congestion = offered.congestion := hcongA
+  rw [← hrttK] at hobs
+  rw [← hcongK] at hcgSmss
+  let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
+    synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
     (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
     (fun hl => fx.recovery.syn_resent_timeout state
@@ -1500,12 +1667,84 @@ theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
     · rw [baseRel.host_queue.advice_owed_sound hadv at_ row slot]
       rfl
     · simp
-  obtain ⟨related, atTime, onTime⟩ :=
-    TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := b) (now := effective) baseRel
-      reads rows notBefore due slot fourTuple list matched reading out clockAtMax rfl rfl rfl rfl rfl
-      repEq advEq rfl rfl count other atRow
+  obtain ⟨related, atTime, onTime, records⟩ :=
+    TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
+      (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading out
+      clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
+      (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken
+        (TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck
+          (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rr) matchedC state hs
+          maxEq una noProc hf ackVal hsmss rfl specAckOn specSynOn hackw hacks hflags oursNe hfinO
+          (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
+            (m := m) (cg := cg) (urg := urg) matchedC state noProc hest hdata
+            (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
+        hf.state (Or.inr closeWait) hsendK hcongK hretK hscK hagK hendsK hkaK hprK hecnK hnowK
+        hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK))
+      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
+        rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime
-  exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
+  exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
+
+#print axioms arrive_synSent_synAck_urgFinIn_records
+
+/-- `arrive_synSent_synAck_urgFinIn_records` at the carried relation's witness. -/
+theorem arrive_synSent_synAck_urgFinIn {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckLeafGuard mem row decoded bytes
+        (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    ArriveObl mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveObl_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_urgFinIn_records H.toRel reads rows notBefore due records target
+        state sent quiet controls facts react synw procRow
+
+#print axioms arrive_synSent_synAck_urgFinIn
+
+/-- `arrive_synSent_synAck_urgFinIn_records` at the carried relation's witness, its records step carrying the
+relation. -/
+theorem arrive_synSent_synAck_urgFinIn_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentSynAckLeafGuard mem row decoded bytes
+        (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
+    (procRow : SynAckUrgProcRowOk) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveOblPlus_of_records_at H
+    fun _ reads rows notBefore due records =>
+      arrive_synSent_synAck_urgFinIn_records H.toRel reads rows notBefore due records target
+        state sent quiet controls facts react synw procRow
+
+#print axioms arrive_synSent_synAck_urgFinIn_plus
 
 /-- `arrive_synSent_synAck_urgFinIn` as the arrival of its leaf. -/
 theorem urgFinIn_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
@@ -1624,7 +1863,6 @@ end TcpLayerTopHandshakeSynSentEstTextUrg
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckUrg_trace
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.toHostLog_synAckUrgRest
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAck_urgProcOut
-#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.arrive_synSent_synAck_urgPast
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgPast_arriveOk_of
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgText_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgZero_arriveOk
@@ -1632,6 +1870,5 @@ end TcpLayerTopHandshakeSynSentEstTextUrg
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.leafArriveOk_split
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFin
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFinIn
-#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.arrive_synSent_synAck_urgFinIn
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgFinIn_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves

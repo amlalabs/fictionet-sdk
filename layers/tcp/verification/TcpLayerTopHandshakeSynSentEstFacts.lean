@@ -535,6 +535,23 @@ structure SynAckRowFacts {B E : Type}
   resend : row.incarnation.resend = c.incarnation.resend
   last_send : row.incarnation.last_send = c.incarnation.last_send
   idle : row.incarnation.idle = c.incarnation.idle
+  /-- The ACK's RTT sample (`syn_acked`'s `sample_from_ack`, RFC 6298 section
+  3, RFC 7323 section 4.1) runs on the row after `agree`: the estimator in its
+  data phase, Timestamps as agreed, Karn's marker as `agree` leaves it, SND.UNA
+  at SEG.ACK, the clock and the TSval offset as they were, and leaves the
+  row's estimator. -/
+  sample_run : ∃ (pre : conn.Conn B E) (kact' : Bool),
+    arrive.Conn.sample_from_ack bR bM eR eM pre seg.stamps ack =
+      ok { pre with incarnation := { pre.incarnation with
+        rtt := row.incarnation.rtt, karn := { pre.incarnation.karn with active := kact' } } } ∧
+    (∀ dr, fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dr → pre.incarnation.rtt = dr) ∧
+    pre.incarnation.rtt_config = c.incarnation.rtt_config ∧
+    pre.now = c.now ∧
+    pre.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) ∧
+    pre.incarnation.karn.seq = c.incarnation.karn.seq ∧
+    pre.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
+    pre.incarnation.karn.active = (c.incarnation.karn.active && !stampedBy c seg) ∧
+    pre.incarnation.send_cold = c.incarnation.send_cold
 
 
 theorem agreeTs_stamps {B E : Type} (offer : Bool) (x : conn.Conn B E)
@@ -568,6 +585,12 @@ theorem agreeTs_karn_active {B E : Type} (offer : Bool) (x : conn.Conn B E)
 theorem agreeTs_karn_seq {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
     (agreeTs offer x stamps).2.2.1.seq = x.incarnation.karn.seq := by
+  unfold agreeTs
+  rcases stamps with _ | ⟨_, _⟩ <;> cases offer <;> rfl
+
+theorem agreeTs_karn_sent_at {B E : Type} (offer : Bool) (x : conn.Conn B E)
+    (stamps : Option (U32 × U32)) :
+    (agreeTs offer x stamps).2.2.1.sent_at = x.incarnation.karn.sent_at := by
   unfold agreeTs
   rcases stamps with _ | ⟨_, _⟩ <;> cases offer <;> rfl
 
@@ -687,6 +710,11 @@ theorem synAck_offered_rowFacts {B E : Type}
     rw [(TcpLayerTopHandshakeSynSentEstRow.heard_rtt bR bM eR eM _ _ _ hheard).2]; exact hvalid
   have hrtt2 : (RttProofs.tcp rtt').Bounded :=
     sample_from_ack_bounded bR bM eR eM _ _ _ _ (by exact hvalidH) (by exact hdata) hsamp
+  have hdataC : ∀ dr, fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dr → dataRtt = dr :=
+    fun dr hdr => by
+      have hb : fictionet_core.rtt.Tcp.begin_data heardRow.incarnation.rtt = ok dataRtt := hbd
+      rw [(TcpLayerTopHandshakeSynSentEstRow.heard_rtt bR bM eR eM _ _ _ hheard).1, hdr] at hb
+      exact (ok_inj hb).symm
   cases hi : c.incarnation.idle with
   | Off =>
     have hH : heardRow = { c with owes := true } := by
@@ -762,7 +790,11 @@ theorem synAck_offered_rowFacts {B E : Type}
         idle := hi.symm
         wake := hw
         idle_off := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        idle_on := fun h => by rw [hi] at h; cases h }, hsound⟩
+        idle_on := fun h => by rw [hi] at h; cases h
+        sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
+          by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
+          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _, rfl⟩ },
+          hsound⟩
   | On =>
     have hH := hheardShape
     unfold HeardShape at hH
@@ -836,7 +868,11 @@ theorem synAck_offered_rowFacts {B E : Type}
         idle := hi.symm
         wake := hw1
         idle_off := fun h => by rw [hi] at h; cases h
-        idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, hidle1, hka, hut⟩ }, hsound⟩
+        idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, hidle1, hka, hut⟩
+        sample_run := ⟨_, kact, hsamp, hdataC, by rfl, by rfl,
+          by unfold stampedBy; simp only [synAckAgreed_stamps, agreeTs_stamps],
+          agreeTs_karn_seq _ _ _, agreeTs_karn_sent_at _ _ _, agreeTs_karn_active _ _ _, rfl⟩ },
+          hsound⟩
 
 #print axioms synAck_offered_rowFacts
 

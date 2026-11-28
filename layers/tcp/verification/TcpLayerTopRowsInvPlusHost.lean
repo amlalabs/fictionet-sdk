@@ -2899,6 +2899,10 @@ private theorem deferred_row_arm_step_plus
                 (by unfold TcpLayerTopRowRecovery.lastTextSendAt
                     rw [hent, (snoc_lowerDeferred_observers inc.agreed (entries inc.log)
                       s.clock.val (UInt32.ofNat row.send.una.val) syn).1]))
+              (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old
+                (fun hf => by rw [hshape] at hf; exact hf)
+                (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
+                rfl hent (fun _ _ h0 => nomatch h0))
           · refine
               { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_same reads0.ka_off_probes
                   hst_arm (by rw [hshape]) (by rw [hshape])
@@ -2925,7 +2929,15 @@ private theorem deferred_row_arm_step_plus
                     (by rw [hshape]) (by rw [hshape]) (by rw [hproto]; exact id)
                     (by rw [hshape]) hps
                     (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hshape]) (by rw [hshape]) (by rw [hproto]))
-                    (by rw [hshape]) (by rw [hshape]) hss
+                    (by rw [hshape]) (by rw [hshape])
+                    (fun h => by rw [hshape]; exact h)
+                    (fun _ hlt => by
+                      -- the deferral needs SND.MAX = SND.UNA, and SYN-SENT has SND.UNA = ISS
+                      rw [hshape] at hlt
+                      change row.send.iss.val < row.send.max.val at hlt
+                      have e1 := congrArg UScalar.val huna
+                      have e2 := congrArg UScalar.val huna_iss
+                      omega) hss
                 probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
                   hst_arm (by rw [hshape]) (by rw [hshape])
                   (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto])
@@ -3697,6 +3709,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           rw [hlog]
           exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _
             (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)))
+      (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old (fun hf => hpres.state ▸ hf)
+        (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
+        hagreed hlog (fun _ _ => nofun))
   · refine
       { ka_off_probes := fun hft hka => by
           rcases hkept.ka_off_probes hka with hka0 | h0
@@ -3731,6 +3746,9 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           (by rw [hpres.agreed]) hstep.retrans_probe
           (fun o => TcpLayerTopRowReads.ourSynIss_of_same o (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hproto]))
           (by rw [hpres.agreed]) hpres.opened
+          (TcpLayerTopRowReads.recoverIss_of_same (by rw [hpres.congestion]) (by rw [hpres.send]))
+          (TcpLayerTopRowReads.handoffSent_of_same (by rw [hpres.send]) (by rw [hpres.send])
+            hkept.first_handoff)
         probe_sync := TcpLayerTopRowReads.probeSync_of_same reads0.probe_sync
           hpres.state hkept.probe_seen hstep.probe_ans_eq
           (by unfold TcpLayerTopRowReads.effProbeAny; rw [hagreed, hproto])
@@ -6451,6 +6469,7 @@ theorem open_active_records_fields {B E : Type}
     (_hcl : c.state = .Closed)
     (href : user.Conn.open_active_refusal c ends = ok none)
     (h : user.Conn.open_active bR bM eR eM c ends now = ok (.Ok (), c')) :
+    c'.congestion.recover = c'.send.iss ∧
     c'.retrans.first_handoff = .None ∧
     c'.retrans.probe_seen = false ∧
     c'.send_cold.path_mss = seq.FAR ∧
@@ -6508,10 +6527,15 @@ theorem open_active_records_fields {B E : Type}
   obtain ⟨⟨rmss, smss⟩, hmss, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
+  have hrec1 : cg1.recover = s1.incarnation.send.iss := by
+    unfold congestion.Congestion.opened at hcg1
+    obtain ⟨c0, -, hc⟩ := bind_ok_inv hcg1
+    obtain rfl := ok_inj hc
+    rfl
   obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
   rw [hm2, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-  exact hs1_f
+  exact ⟨hrec1, hs1_f⟩
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -6540,7 +6564,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
-  obtain ⟨hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin⟩ :=
+  obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
@@ -6570,7 +6594,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none
         simp [RttProofs.tcp, emptyEst, RttSpec.Precision.ContainsEstimate]
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_none (by
-        unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl) }
+        unfold TcpLayerTopRowRecovery.lastTextSendAt; rw [hent]; rfl)
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hr'_karn }
   have hreads : TcpLayerTopRowReads.RowReads row_ts inc :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hr'_prb
@@ -6597,7 +6622,11 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           probe_far := hr'_ps
           our_syn := fun _ hfind => by rw [hproto] at hfind; cases hfind
           ecn_off := hr'_ecn_off
-          active := hr'_op }
+          active := hr'_op
+          recover_iss := hr'_rec
+          handoff_sent := fun hlt => by
+            change row'.send.iss.val < row'.send.max.val at hlt
+            rw [hr'_iss, hr'_max] at hlt; exact absurd hlt (Nat.lt_irrefl _) }
       probe_sync := fun _ =>
         ⟨by change row'.retrans.probe_seen = true ↔ _; rw [hr'_pseen, hproto]; simp [withPrefix, withPrefixAux],
          fun hpa => by change row'.probe_answered = .Yes at hpa; rw [hr'_pa] at hpa; cases hpa⟩

@@ -795,9 +795,9 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl (Nat.le_refl _) rfl rfl rfl id rfl rfl
-      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
-    rfl rfl rfl rfl
+      (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id st)
+    rfl rfl rfl id id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl
+    id rfl rfl rfl rfl
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
@@ -2770,6 +2770,9 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
           (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
           (by rw [ho0, hol0]; exact hlt_cap)
           ends (.Reset sg.ack) 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
+      have hts0 : TcpLayerTopCloseSpec.resetTimestampValue row1 = 0#u32 := by
+        unfold TcpLayerTopCloseSpec.resetTimestampValue
+        rw [show row1.incarnation.state = .Listen from hlis]
       have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
       obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
         hs2_some (by simp)
@@ -2783,7 +2786,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
           ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
-        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1]; exact howe)
+        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, hts0]; exact howe)
       have harr := htake_arr (.Row at_) s2 htake_ok
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]
@@ -3356,6 +3359,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     (TcpLayerTopRowRecovery.karnBefore_of_inactive hkarn)
     hrtoEst
     hlastSend
+    (TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn)
 
 /-- `RowReads` for the accepted `SYN-RECEIVED` row. -/
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
@@ -3650,6 +3654,8 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
       karn_before := TcpLayerTopRowRecovery.karnBefore_snoc old.karn_before id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
+      karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.karn_after id rfl rfl rfl rfl hag hlog
+        (fun _ _ h => by cases h)
       rto_est_sync := TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by rw [hag, hlog]; exact rtoAfter_estimate_snoc _ _ _ _ (fun _ _ h => by cases h) (fun _ h => by cases h))
       last_send_sync := TcpLayerTopRowRecovery.lastSendLe_of_same old.last_send_sync id rfl
@@ -3690,7 +3696,7 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rfl rfl
         (fun hos => TcpLayerTopRowReads.ourSynIss_of_same hos rfl rfl
           (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx]))
-        rfl rfl st)
+        rfl rfl id id st)
     (fun hold => TcpLayerTopRowReads.probeSync_of_same hold rfl rfl rfl (by
       unfold TcpLayerTopRowReads.effProbeAny
       rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
