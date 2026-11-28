@@ -1227,6 +1227,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & (has(seg.flags, ACK) | has(seg.flags, URG)))
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
+        if !paws & !is_acc && self.syn_again_in_syn_received(seg.flags, lifted_seq) {
+            return Reply::None;
+        }
         if paws | (!is_acc & !zw_allow) {
             if !self.invalid_ack_paced(length) {
                 self.incarnation.ack_owed = true;
@@ -1311,6 +1314,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.incarnation.recv_cold.invalid_ack_at = self.now;
         false
+    }
+
+    /// A passive SYN-RECEIVED row's peer SYN again (SEG.SEQ = IRS, SYN
+    /// alone): the peer has not seen this end's SYN,ACK, so it goes again
+    /// (as Linux's `tcp_check_req` calls `inet_rtx_syn_ack`), at most once
+    /// per [`INVALID_RATELIMIT_MS`] with the other ACKs owed for
+    /// unacceptable segments (`tcp_oow_rate_limited`, which paces SYNs). Its
+    /// retransmission timer runs on, and the SYN,ACK resent takes no RTT
+    /// sample. `true` when the segment was such a SYN, answered or paced.
+    #[cold]
+    #[inline(never)]
+    const fn syn_again_in_syn_received(&mut self, flags: u8, position: u64) -> bool {
+        if !matches!(self.incarnation.state, State::SynReceived)
+            | !matches!(self.incarnation.opened, Opened::Passive)
+            | ((flags & (SYN | ACK | RST | FIN)) != SYN)
+            | (position != self.incarnation.recv.irs)
+            | (self.incarnation.send.una != self.incarnation.send.iss)
+            | (self.incarnation.send.next == self.incarnation.send.iss)
+        {
+            return false;
+        }
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return true;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
+        self.incarnation.send.next = self.incarnation.send.iss;
+        self.owes = true;
+        true
     }
 
     /// The fifth check in SYN-RECEIVED before this end's SYN,ACK has gone,
