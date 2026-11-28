@@ -82,6 +82,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   last_send_sync : ∀ t0,
     TcpLayerTopRowRecovery.lastTextSendAt (entries prev.log.dropLast) = some t0 →
     t0 ≤ sv.last_send.val
+  syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
+    deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

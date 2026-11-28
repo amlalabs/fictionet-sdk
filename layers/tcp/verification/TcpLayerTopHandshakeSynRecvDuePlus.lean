@@ -841,6 +841,8 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
     TcpLayerTopRowRecovery.lastTextSendAt (entries prev.log.dropLast) = some t0 →
     t0 ≤ sv.last_send.val
   shift_off : sv.agreed.scaling = .Off → sv.agreed.send_shift.val = 0
+  syn_prefix : ∀ pre, pre <+: entries prev.log.dropLast → ∀ o,
+    deferredRtoOrigin prev.agreed pre = some o → o.syn = !(sndState prev.agreed (proj pre)).synAcked
 
 /-- Every field of `SavedTwRecords` holds at `TIME-WAIT` reopen (`prev = extendLast twInc e`,
 `sv = tw.incarnation`, `tw.now.val ≤ nowVal`) directly from the `TIME-WAIT` row's `RowRecords`. -/
@@ -887,7 +889,8 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
         rw [hag, hdrop] at hrp; exact old.1.rto_sync four hlt rp hrp
       last_send_sync := fun t0 ht0 => by
         rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
-      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion) }
+      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
+      syn_prefix := by rw [hag, hdrop]; exact old.1.deferred_origin.syn_prefix_sync }
 
 /-- Derive `SavedTwRecords` directly from `HostReads` and `RowsInvPlus`:
 the first 13 clauses come straight from `SavedEst.twRecords`, and `shift_off`
@@ -920,6 +923,7 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       limited_sync := base.limited_sync
       rto_sync := base.rto_sync
       last_send_sync := base.last_send_sync
+      syn_prefix := base.syn_prefix
       shift_off := fun hoff => ?_ }
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hlast : (cs (slotRecordId slot row)).getLast? = some inc := by rw [hcs]; simp
@@ -1125,7 +1129,22 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
       rto_est_sync := rtoEst_of_saved (sv := sv) hrtt1 (savedEst.estimate hsr hftw hsv hL)
       last_send_sync := fun _ t0 ht0 => by
         rw [hlastText_eq] at ht0; rw [hls1]; exact savedRec.last_send_sync t0 ht0
-      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1 }
+      karn_after := TcpLayerTopRowRecovery.karnAfter_of_inactive hkarn1
+      deferred_origin :=
+        { unheld_deferred := fun _ _ htw _ _ _ => absurd htw1 htw
+          due_clean_fh := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          flight_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          non_live_no_handoff := fun _ => by rw [hhf1]; exact savedRec.no_handoff
+          syn_prefix_sync := by
+            rw [hag, hent]
+            exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet prev.agreed _ sfx hquiet
+              savedRec.syn_prefix
+          idle_probe_sync := fun _ _ held => by
+            rw [hhf1, savedRec.no_handoff] at held; cases held }
+      una_since_far := fun _ hcase _ => by
+        rcases hcase with hout | held
+        · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
+        · rw [hhf1, savedRec.no_handoff] at held; cases held }
   have hReads1 : RowReads row1 d :=
     { ka_off_probes := TcpLayerTopRowReads.kaOffProbes_of_zero hprobes1
       tw_probes_zero := TcpLayerTopRowReads.twProbesZero_of_zero hprobes1
@@ -1364,7 +1383,14 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           rw [hproto]; rfl)
       karn_after := TcpLayerTopRowRecovery.karnAfter_snoc old.1.karn_after
         (fun _ => hft) (congrArg (·.stamps) hagRow) hkarn (congrArg (·.una) hsend)
-        (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h) }
+        (congrArg (·.max) hsend) hag hent (fun _ _ h => by cases h)
+      deferred_origin := TcpLayerTopRowRecovery.DeferredOriginRowInv.of_disarmed
+        ((congrArg (·.first_handoff) hretrans).trans hnoHf) (by rw [hrow1, hr2])
+        (by
+          rw [hag, hent]
+          exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val
+            old.1.deferred_origin.syn_prefix_sync)
+      una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2]) }
   have hReads1 : RowReads row1 inc' :=
     old.2.1.of_same hstate hka_ms hprobes (congrArg (·.ecn) hagRow) hece
       (congrArg (·.first_handoff) hretrans) hnow_le hchal hag [.timerExpired clk.val] hent
