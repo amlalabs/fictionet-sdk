@@ -4250,6 +4250,43 @@ private theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Arra
       cases current <;> simp [batch, tags, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down,
         Tagged.down, TcpProtoSpec.Ev.down])
 
+private theorem path_reduction_uncapped_frame {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (eff : U64) (at_ : Usize)
+    (row actual reduced : conn.Conn Bf Rn)
+    (put : Option (conn.Conn Bf Rn) → Rw) (actualRead : actual = reduced)
+    (frame :
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count (put (some actual)) =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row (put (some actual)) j =
+        if j = at_ then ok (some actual)
+        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
+    let clocked := { s with clock := eff }
+    let final : Tcp M Bf Rn Rw Ow :=
+      if row.reports.pending then { clocked with rows := put (some actual), reports_owed := true }
+      else { clocked with rows := put (some actual) }
+    final.owed = s.owed ∧ final.owed_start = s.owed_start ∧ final.owed_len = s.owed_len ∧
+      final.key = s.key ∧ final.turn = s.turn ∧ final.prepared = s.prepared ∧ final.built = s.built ∧
+      (final.reports_owed = true ∨ final.reports_owed = s.reports_owed) ∧
+      final.advice_owed = s.advice_owed ∧
+      final.deferred_mask = s.deferred_mask ∧ final.deferred_at = s.deferred_at ∧ final.clock = eff ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count final.rows =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row final.rows j =
+        if j = at_ then ok (some reduced)
+        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+  intro clocked final
+  have addressed j :
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row (put (some actual)) j =
+        if j = at_ then ok (some reduced)
+        else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+    rw [← actualRead]
+    exact frame.2 j
+  cases h : row.reports.pending
+  · simp only [final, h, Bool.false_eq_true, ↓reduceIte, clocked]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
+  · simp only [final, h, Bool.false_eq_true, ↓reduceIte, clocked]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, frame.1, addressed⟩
+
 private theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
     (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
     let tags : List (Tagged Msg) :=
@@ -6883,7 +6920,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rw [logSplit]
                             exact onTime_path_reduction clockedRel pathReads pathRows.1 oldActive selected
                               (reductionTailProto reported current) rfl oldClock newClock
-                              (fun name member => (TcpLayerTopFrameHost.names_after step name).mp member)
+                              (fun recordId present => (TcpLayerTopFrameHost.names_after step recordId).mp present)
                               (logSplit ▸ postRel) batchReads (logSplit ▸ postRows)
                               (onTime recoverable)
                         · have noScale :=
@@ -6894,28 +6931,17 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               mem.coreconvertAsMutSelf_RunsSliceRunInst
                               config.receive_bytes key matchedPath pathCong hft livePath mtu qtl qihl
                               path cut).2.2.1
+                          have uncapped := noScale (hrows.syn_una_iss_sync at_ row hslot hft).1
+                            hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt) hf_i.2.2.2.2.1
                           have row1Read : row1 = reduced := by
-                            obtain ⟨_, issBound, _, _, maxBound, _⟩ := hf_i
-                            have inFlight : row.send.una.val < row.send.max.val :=
-                              Nat.lt_of_le_of_lt huna_le hpos_lt
-                            have opening := (hrows.syn_una_iss_sync at_ row hslot hft).1
-                            rwa [ite_eq_right (noScale opening issBound inFlight maxBound)] at capped
+                            simpa only [ite_eq_right uncapped] using capped
                           refine (TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_plus
                             now eff p e at_ row reduced msg v6 mtu qseq pos qtl qihl carried heff
                             (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
                             selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
                             (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-                            path cut ?_).toArriveObl
-                          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-                          all_goals try (unfold final; split <;> rfl)
-                          · unfold final
-                            split
-                            · exact Or.inl rfl
-                            · exact Or.inr rfl
-                          · unfold final
-                            split <;> exact (hback_of row1).1
-                          · intro j
-                            unfold final
-                            split <;> simpa only [row1Read] using (hback_of row1).2 j
+                            path cut (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
+                              row_mut_back row1Read (hback_of row1))).toArriveObl
+
 
 end TcpLayerTopHandshakeArriveIcmpEnd
