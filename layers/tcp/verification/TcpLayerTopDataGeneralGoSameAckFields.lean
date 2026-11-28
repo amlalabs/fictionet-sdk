@@ -817,7 +817,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         subst hs2
         have h1c : self1.incarnation.congestion = c.congestion := hself1.2.2.1
         rw [h1c] at hframe
-        exact ⟨hframe, hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
+        refine ⟨hframe, hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
           hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2, ?_⟩
         intro held
         have held1 : self1.incarnation.ecn.timer_hold = true := by
@@ -828,7 +828,7 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
         rw [hself1.2.1] at bound
         exact bound
       · rw [← ok_inj h2]
-        exact ⟨(show self1.incarnation.congestion = c.congestion from hself1.2.2.1) ▸
+        refine ⟨(show self1.incarnation.congestion = c.congestion from hself1.2.2.1) ▸
             ⟨rfl, rfl, rfl, rfl, le_rfl, le_rfl⟩,
           hself1.2.2.2.1, hself1.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.1,
           hself1.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.1, hself1.2.2.2.2.2.2.2.2.2.2.2.2, ?_⟩
