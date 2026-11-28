@@ -305,4 +305,91 @@ theorem synRecv_go_rowPathCong
 
 #print axioms synRecv_go_rowPathCong
 
+/-- **Four `RowReads` clauses of the processed SYN-RECEIVED row** against the
+record's new last log: keep-alive probes (`synRecv_go_keep`, `synRecv_go_tail_rows`:
+the probe count kept, or cleared when the idle machinery is on), the challenge
+window and count (the challenge state kept, the log only grows:
+`challengeCountSince_le_append`), the send shift (the agreement kept) and the
+SYN acknowledged (SND.UNA past ISS). -/
+theorem synRecv_go_reads_kept
+    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
+    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    (state : c.incarnation.state = .SynReceived)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    -- the receive premises of `open_tail_shape`
+    (hlo : 4294967296 ≤ c.recv.next.val)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hverd : rxVerd c seg = .accept)
+    (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    (hui : c.send.una = c.send.iss)
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (old : TcpLayerTopRowReads.RowReads c inc) :
+    let inc' := procInc inc (.received x m :: es)
+    (HasFourTuple c'.state → c'.keep_alive_ms = seq.FAR → c'.probes_unanswered = 0#u8) ∧
+    (HasFourTuple c'.state → c'.challenge.window_ms.val ≤ c'.now.val ∧
+      ∀ (rb : Usize) (key : Std.Array U8 32#usize), c'.challenge.count.val ≤
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc'.agreed
+          (entries inc'.log) c'.challenge.window_ms.val) ∧
+    TcpLayerTopRowReads.ShiftOff c' ∧
+    (c'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen c') := by
+  intro inc'
+  have hst : c.state = .SynReceived := state
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
+  have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd
+    hrfin hnoKept hbytes hgo hrun
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    hidleOff, hidleOn, -⟩ :=
+    synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin
+      hnoKept hbytes hgo hrun
+  refine ⟨fun _ hka => ?_, fun _ => ?_, fun _ _ off => ?_, fun _ => ?_⟩
+  · -- keep-alive probes
+    have hka' : c.keep_alive_ms = seq.FAR := by rw [← k.keep_alive_ms]; exact hka
+    cases hi : c.idle with
+    | Off => rw [hidleOff hi]; exact old.ka_off_probes hft hka'
+    | On => exact (hidleOn hi).1
+  · -- the challenge window and count
+    obtain ⟨hw, hcount⟩ := old.challenge_sync hft
+    refine ⟨?_, fun rb key => ?_⟩
+    · rw [hch, k.now]; exact hw
+    · rw [hch]
+      refine Nat.le_trans (hcount rb key) ?_
+      show TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+          (entries inc.log) c.challenge.window_ms.val ≤
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+          (entries (procInc inc (.received x m :: es)).log) c.challenge.window_ms.val
+      rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+      exact TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ _ _
+  · -- the send shift
+    rw [k.agreed] at off ⊢
+    exact old.shift_off hft hnss off
+  · -- the SYN acknowledged
+    refine TcpLayerTopRowSynUnacked.unseen_of_iss_lt_una ?_
+    have h1 := k.una_gt
+    have h2 := congrArg UScalar.val k.iss
+    have h3 := congrArg UScalar.val hui
+    omega
+
+#print axioms synRecv_go_reads_kept
+
 end TcpLayerTopHandshakeSynRecvGoRecords
