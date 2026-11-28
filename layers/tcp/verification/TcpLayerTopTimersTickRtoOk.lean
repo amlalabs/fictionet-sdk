@@ -2415,6 +2415,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨timeout, eligible, idleDeadlines⟩ := idle_bounds_backoff slot branch run
   refine {
     row_now_le := by rw [fields.clock_eq]
+    row_ecn_hold_clock := fun _ _ _ far =>
+      rto_clock_near_max fields.rto_upper (retransmitArmed.resolve_left (fun ne => ne far))
     reports_owed_sound := ?_
     advice_owed_sound := ?_
     cold_mask_sound := fields.cold_sound

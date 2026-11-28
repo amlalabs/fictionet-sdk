@@ -147,6 +147,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
     hI.live_no_reset (by rw [hst]; exact fun h0 => by cases h0)
   refine
     { row_now_le := hnow
+      row_ecn_hold_clock := EcnHoldClock.of_time_wait rfl
       reports_owed_sound := hro
       advice_owed_sound := hao
       cold_mask_sound := hcold

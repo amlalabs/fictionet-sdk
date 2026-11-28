@@ -158,6 +158,7 @@ theorem slotInv_ecn_release
     exact c
   exact
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := fun _ _ hold _ => by simp [row'] at hold
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := hsound'
