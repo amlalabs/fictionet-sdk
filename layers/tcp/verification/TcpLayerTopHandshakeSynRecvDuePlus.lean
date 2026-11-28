@@ -2143,12 +2143,74 @@ theorem synRecv_unsent_idle_far {M Bf Rn Rw Ow : Type}
   refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
   rw [idle, hka, hut, Nat.min_self]
 
-/-- **Carried due-tick dispatcher on unsent `SYN-RECEIVED` rows (`send.max = send.iss`):**
-carries `RowsInvPlus` and `TcpTopInvPlus` across idle close, `TickEcnRelease`
-with `first_handoff = .None` (discharging `earliestRtoPosition = none` unconditionally
-from `RowsInvPlus`), `heldFuture` (`TickHeldDeferred ∧ ¬ DeferredDeadlineDue`),
-and the calm tick, delegating only the active deferred-RTO expiry (`first_handoff = .Deferred`
-when unheld or when `DeferredDeadlineDue` holds). -/
+/-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
+row at the same tuple and leaves the arrival tick quiet. -/
+theorem synRecv_unsent_after_ecn_release {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+    {l events : List (CallsEv Msg)} {h : List LayerEv}
+    {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
+    (rel : TcpTopRel mem laws config key s0 l h)
+    (rows : RowsInv mem laws config key s0 cs l)
+    (nb : NotBeforeInv mem laws s0 cs l) (due : DueInv mem laws s0 cs l)
+    (selected : SlotSome mem s0 slot row)
+    (state : row.state = .SynReceived) (unsent : row.send.max = row.send.iss)
+    (release : TickEcnRelease row s0.clock)
+    (noRetry : row.retrans.first_handoff = .None ∨
+      (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row s0.clock))
+    (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
+    (out : TickRowOut mem laws config key s0 l h slot row s0.clock closed after)
+    (rows' : RowsInv mem laws config key after cs' (l ++ events))
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
+    closed = false ∧ after.clock = s0.clock ∧
+      ∃ current, SlotSome mem after slot current ∧
+        current.state = .SynReceived ∧ current.now = s0.clock ∧
+        current.send = row.send ∧ current.ends = row.ends ∧
+        ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
+        current.incarnation.tw_at_far = false := by
+  have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
+  obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=
+    TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock inv selected
+      (Or.inl release.2.1)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (tick.symm.trans tick'))
+  obtain ⟨state', now', send', ends', noRto, noAck, noPersist⟩ :=
+    TcpLayerTopTimersTickEcnShape.synRecv_ecn_release_quiet_fields
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      inv rfl release state noRetry run
+  have keepsRow : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
+    rw [state, state']
+    rfl
+  obtain ⟨answer, installed⟩ := direct keepsRow
+  have keptOpen : closed = false := by rw [answer, state']; rfl
+  obtain ⟨_, _, _, _, frame, _, current, occupied, _, _⟩ := out
+  have eq : current = row1 := by
+    obtain ⟨_, observed⟩ := laws.rows.2.1 s0.rows slot row back read row1
+    obtain ⟨_, _, _, readCurrent⟩ := occupied
+    rw [installed] at readCurrent
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row1)) slot =
+      ok (some current) at readCurrent
+    rw [observed slot, ite_eq_left rfl] at readCurrent
+    exact (Option.some.inj (ok_inj readCurrent)).symm
+  subst current
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have four' : HasFourTuple row1.state := by rw [state']; trivial
+  have noFlight : row1.send.una = row1.send.max := by
+    rw [send', unsent]
+    exact (inv.syn_una_iss_sync four).1 (.inr state)
+  obtain ⟨_, _, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows' occupied four'
+  have idle := (synRecv_unsent_idle_far nb' occupied matched state' noFlight).2
+  obtain ⟨tw, far⟩ :=
+    nb'.time_wait_only slot row1 occupied (by rw [state']; exact conn.State.noConfusion)
+  have quiet := synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 occupied)
+    (far_or_gt_of_not_due noRto) (far_or_gt_of_not_due noAck) tw
+    (far_or_gt_of_not_due noPersist) (Or.inl idle)
+  exact ⟨keptOpen, frame.clock, row1, occupied, state', now', send', ends', quiet, far⟩
+
+/-- An unsent SYN-RECEIVED tick carries the selected records through
+pacing release or a calm tick. The deferred retry provider handles a due
+retransmission, including expiry of a held handoff. -/
 theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -4209,6 +4271,7 @@ theorem connected_synRecv_plus_of_go {M Bf Rn Rw Ow : Type}
 #print axioms rowRecords_synRecv_ecn_release
 #print axioms synRecv_due_tick_plus
 #print axioms synRecv_unsent_idle_far
+#print axioms synRecv_unsent_after_ecn_release
 #print axioms synRecv_unsent_due_tick_plus
 #print axioms synRecvTickInputs_of_synRecv_residual
 #print axioms synRecvTickInputs_of_residual
