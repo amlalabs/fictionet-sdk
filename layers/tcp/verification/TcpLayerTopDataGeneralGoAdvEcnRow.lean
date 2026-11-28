@@ -580,5 +580,326 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
 
 #print axioms adv_ecn_sync_row
 
+/-! ## `ecn_sync` after the SACK entry into loss recovery -/
+
+theorem takeWhile_append_stop {α : Type} (p : α → Bool) (e1 : α) (q : List α)
+    (he1 : p e1 = false) :
+    ∀ l : List α, (∀ e ∈ l, p e = true) → (l ++ e1 :: q).takeWhile p = l
+  | [], _ => by simp only [List.nil_append, List.takeWhile, he1]
+  | a :: l, h => by
+    have ha : p a = true := h a (by simp)
+    have ih := takeWhile_append_stop p e1 q he1 l (fun e he => h e (by simp [he]))
+    simp only [List.cons_append, List.takeWhile, ha, ih]
+
+/-- The RTO in force after a trigger followed by reactions up to a non-reaction
+entry (a loss detection) is the RTO after the trigger and those reactions. -/
+theorem rtoAtReaction_head_stop (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg))
+    (e0 : Entry Msg) (rs : List (Entry Msg)) (e1 : Entry Msg) (q : List (Entry Msg))
+    (hrs : ∀ e ∈ rs, e.isReaction = true) (he1 : e1.isReaction = false) :
+    rtoAtReaction p a (tr ++ e0 :: (rs ++ e1 :: q)) tr.length =
+      (rtoAfter p a (tr ++ e0 :: rs)).rto := by
+  unfold rtoAtReaction reactionEnd
+  dsimp only
+  have hdrop : ∀ pre : List (Entry Msg),
+      (pre ++ e0 :: (rs ++ e1 :: q)).drop (pre.length + 1) = rs ++ e1 :: q := by
+    intro pre
+    induction pre with
+    | nil => simp only [List.nil_append, List.length_nil, Nat.zero_add, List.drop_succ_cons,
+        List.drop_zero]
+    | cons a t ih =>
+      simp only [List.cons_append, List.length_cons, List.drop_succ_cons]
+      exact ih
+  have hlen : (tr ++ e0 :: rs).length = tr.length + 1 + rs.length := by
+    simp only [List.length_append, List.length_cons]; omega
+  rw [hdrop tr, takeWhile_append_stop Entry.isReaction e1 q he1 rs hrs,
+    show tr ++ e0 :: (rs ++ e1 :: q) = (tr ++ e0 :: rs) ++ (e1 :: q) by simp,
+    List.take_left' hlen]
+
+/-- The loss detection of the SACK entry is a reduction at the data sent so
+far, and its congestion record and `cwndReduced` send nothing and keep it
+there (RFC 3168 section 6.1.2, `lastReductionOffset`). -/
+theorem lastReductionOffset_append_entry (a : Agreed) (tr : List (Entry Msg)) (t0 : Nat)
+    (lost : UInt32) (cv0 : CongestionVars) (red : Bool) :
+    sentNew a (tr ++ (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)) =
+      sentNew a tr ∧
+    lastReductionOffset a
+      (tr ++ (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)) =
+      some (sentNew a tr) := by
+  have s1 : sentNew a (tr ++ [Entry.lossDetected t0 lost]) = sentNew a tr :=
+    TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)
+  have l1 : lastReductionOffset a (tr ++ [Entry.lossDetected t0 lost]) = some (sentNew a tr) :=
+    TcpLayerTopDataGeneralGoSameAckFields.lastReductionOffset_snoc_cut _ _ _
+      (Or.inr ⟨t0, lost, rfl⟩)
+  obtain ⟨s2, l2⟩ := lastReductionOffset_append_quiet3 a (tr ++ [Entry.lossDetected t0 lost])
+    [Entry.congestion t0 cv0]
+    (fun e he => by rw [List.mem_singleton] at he; exact Or.inr (Or.inr ⟨t0, cv0, he⟩))
+  rw [s1] at s2 l2
+  rw [l1] at l2
+  have l2' : lastReductionOffset a
+      (tr ++ [Entry.lossDetected t0 lost] ++ [Entry.congestion t0 cv0]) = some (sentNew a tr) := by
+    rcases l2 with h | h <;> exact h
+  have hlist : tr ++ (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0) =
+      tr ++ [Entry.lossDetected t0 lost] ++ [Entry.congestion t0 cv0] ++ optCwnd red t0 := by
+    simp
+  rw [hlist]
+  cases red with
+  | false =>
+    rw [show (optCwnd false t0 : List (Entry Msg)) = [] from rfl, List.append_nil]
+    exact ⟨s2, l2'⟩
+  | true =>
+    rw [show (optCwnd true t0 : List (Entry Msg)) = [Entry.wire (.cwndReduced t0)] from rfl]
+    have s3 : sentNew a (tr ++ [Entry.lossDetected t0 lost] ++ [Entry.congestion t0 cv0] ++
+        [Entry.wire (.cwndReduced t0)]) =
+        sentNew a (tr ++ [Entry.lossDetected t0 lost] ++ [Entry.congestion t0 cv0]) :=
+      TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)
+    refine ⟨s3.trans s2, ?_⟩
+    cases hsg : congestionSignal a (tr ++ [Entry.lossDetected t0 lost] ++ [Entry.congestion t0 cv0])
+    · rw [TcpLayerTopDataGeneralGoSameAckFields.lastReductionOffset_snoc_cwndReduced_quiet _ _ _ hsg]
+      exact l2'
+    · rw [TcpLayerTopDataGeneralGoSameAckFields.lastReductionOffset_snoc_cut _ _ _
+        (Or.inl ⟨⟨t0, rfl⟩, hsg⟩), s2]
+
+#print axioms lastReductionOffset_append_entry
+
+/-- `RowMatchesInc.ecn_sync` of the processed row after an ACK that moves
+SND.UNA and enters SACK loss recovery (RFC 6675 section 5), for the record's
+new log `inc.log ++ .received x m :: (es0 ++ .lossDetected t0 lost ::
+.congestion t0 cv0 :: optCwnd red t0)`: `es0` the receive's RTT sample and
+urgent report, `red` whether the run starts to owe CWR anew on ECN-Echo. As
+`adv_ecn_sync_row`, except that the loss detection is itself a reduction at
+the data sent so far (RFC 3168 section 6.1.2), so the window counts as reduced
+whether or not the ECN-Echo also cut it, and the RTO at the receive's reaction
+is the RTO after its RTT sample and report (`hrto'`: the reaction burst ends at
+the loss detection). Generic in the open state; the row facts are those of
+`adv_ecn_sync_row`. -/
+theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat} {lost : UInt32}
+    {cv0 : CongestionVars}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hntw : c.state ≠ .TimeWait)
+    (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
+    (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
+    (hxt : x.t = c.now.val)
+    (hes0 : ∀ e ∈ es0, AdvQuiet e)
+    (hagr : c'.agreed = c.agreed)
+    (hmax : c'.send.max = c.send.max)
+    (hece : c'.ecn.ece_owed =
+      (if x.d.ceHonored = true then true
+       else if (ecnOn c && x.seg.header.flags.cwr) = true then false else c.ecn.ece_owed))
+    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
+    (hcase : (red = false ∧ c'.ecn.cwr_owed = c.ecn.cwr_owed ∧
+        c'.ecn.reduced_until = c.ecn.reduced_until) ∨
+      (red = true ∧ c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max))
+    (hhold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
+    (hmono : c'.state ≠ .TimeWait → c.ecn.timer_hold = true → c.timers.retransmit ≠ seq.FAR →
+      c.timers.retransmit.val ≤ c'.timers.retransmit.val)
+    (h8 : c'.state ≠ .TimeWait → c'.ecn.timer_hold = true → c'.timers.retransmit ≠ seq.FAR)
+    (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
+      (entries inc.log ++ Entry.received x m :: es0)).rto ≤ (c'.rtt.rto.val : Rat))
+    (hfloor : c'.state ≠ .TimeWait → x.seg.header.flags.ece = true → c.agreed.ecn = .On →
+      ¬ (c.send.una.val < c.ecn.reduced_until.val ∨ c.send.max.val ≤ c.ecn.reduced_until.val) →
+      c.congestion.cwnd.val ≤ c.congestion.mss.val →
+      c'.ecn.timer_hold = true ∧
+        (c.now.val : Rat) + (c'.rtt.rto.val : Rat) ≤ (c'.timers.retransmit.val : Rat)) :
+    Fld.ecn_sync.holds lwB lwE l' nm' c'
+      (procInc inc (Entry.received x m :: (es0 ++
+        (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))) := by
+  dsimp only [Fld.holds]
+  intro _
+  have hrsR : ∀ e ∈ es0 ++ (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 ::
+      optCwnd red t0), TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+    intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact (hes0 e he).react
+    rcases List.mem_cons.mp he with rfl | he
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨t0, lost, rfl⟩)))
+    rcases List.mem_cons.mp he with rfl | he
+    · exact Or.inr (Or.inr (Or.inl ⟨t0, cv0, rfl⟩))
+    cases red
+    · simp [optCwnd] at he
+    · simp only [optCwnd, ↓reduceIte, List.mem_singleton] at he
+      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t0, he⟩)))
+  have hrsI0 : ∀ e ∈ es0, e.isReaction = true := fun e he => (hes0 e he).isReaction
+  have hent : entries (procInc inc (Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))).log =
+      entries inc.log ++ Entry.received x m :: (es0 ++
+        (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)) :=
+    procInc_entries _ _
+  have hproto : (procInc inc (Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))).proto =
+      inc.proto ++ [.received x] ++ proj (es0 ++
+        (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)) :=
+    TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m _
+  have hagrI : (procInc inc (Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))).agreed =
+      inc.agreed := rfl
+  have hproj : proj (entries inc.log) = inc.proto := rfl
+  have hprojRs : proj (es0 ++ (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 ::
+      optCwnd red t0)) = proj (optCwnd red t0 : List (Entry Msg)) := by
+    have hp2 : proj (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0 :
+        List (Entry Msg)) = proj (optCwnd red t0 : List (Entry Msg)) := rfl
+    rw [TcpLayerTopDataRfc.proj_append, advQuiet_proj hes0, List.nil_append, hp2]
+  -- the new log's last reduction: the loss detection, at the data sent before the ACK
+  have hq3 : ∀ e ∈ es0, Quiet3 e := fun e he => (hes0 e he).quiet3
+  have hsrx : sentNew inc.agreed (entries inc.log ++ [Entry.received x m]) =
+      sentNew inc.agreed (entries inc.log) :=
+    TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)
+  have hs0 := (lastReductionOffset_append_quiet3 inc.agreed
+    (entries inc.log ++ [Entry.received x m]) es0 hq3).1
+  rw [hsrx] at hs0
+  have hlogN : entries inc.log ++ Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)) =
+      (entries inc.log ++ [Entry.received x m] ++ es0) ++
+        (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0) := by
+    simp
+  obtain ⟨hsE, hlE⟩ := lastReductionOffset_append_entry inc.agreed
+    (entries inc.log ++ [Entry.received x m] ++ es0) t0 lost cv0 red
+  have hsN : sentNew inc.agreed (entries inc.log ++ Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      sentNew inc.agreed (entries inc.log) := by
+    rw [hlogN, hsE, hs0]
+  have hlN : lastReductionOffset inc.agreed (entries inc.log ++ Entry.received x m :: (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      some (sentNew inc.agreed (entries inc.log)) := by
+    rw [hlogN, hlE, hs0]
+  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o8, o9, -, hru⟩ := hm.ecn_sync hft
+  rw [hent, hproto, hagrI, hagr, hmax]
+  have hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly (proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) :=
+    TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hrsR
+  -- the protocol observers
+  have eEct : ectEver (inc.proto ++ [.received x] ++ proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      ectEver inc.proto := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ectEver
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ectEver_cw true t p) _ _ hws,
+      TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]
+  have eMay : ecnMayMark (inc.proto ++ [.received x] ++ proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      ecnMayMark inc.proto := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ecnMayMark
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnMayMark_cw true t p) _ _ hws,
+      TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]
+  have eReq : ecnRequired (inc.proto ++ [.received x] ++ proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      ecnRequired inc.proto := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list ecnRequired
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.ecnRequired_cw true t p) _ _ hws,
+      TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]
+  have ePs : peerSyn (inc.proto ++ [.received x] ++ proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      peerSyn inc.proto := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list peerSyn
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.peerSyn_cw true t p) _ _ hws,
+      TcpLayerTopDataGeneralGoSameAckFields.peerSyn_snoc_nonsyn _ _ hsynx]
+  have eEce : eceOn (inc.proto ++ [.received x] ++ proj (es0 ++
+      (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+      (if x.d.ceHonored then true
+       else if x.seg.header.flags.cwr && x.d.action == .process then false
+       else eceOn inc.proto) := by
+    rw [TcpLayerTopDataGeneralGoSameAckReact.cw_list eceOn
+        (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.eceOn_cw true t p) _ _ hws,
+      TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
+  have eCwr : (red = false → cwrPending inc.agreed
+        (inc.proto ++ [.received x] ++ proj (es0 ++
+          (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) =
+        cwrPending inc.agreed inc.proto) ∧
+      (red = true → cwrPending inc.agreed
+        (inc.proto ++ [.received x] ++ proj (es0 ++
+          (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))) = true) := by
+    refine ⟨fun h0 => ?_, fun h1 => ?_⟩
+    · subst h0
+      rw [hprojRs, show proj (optCwnd false t0 : List (Entry Msg)) = [] from rfl, List.append_nil,
+        TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_received]
+    · subst h1
+      rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
+        TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
+  refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq, ePs]; exact o3, ?_, ?_, ?_,
+    ?_, h8, ?_, ?_, ?_⟩
+  · -- ECN-Echo owed (RFC 3168 section 6.1.3)
+    rw [eEce, hece, hact]
+    by_cases hce : x.d.ceHonored = true
+    · simp [hce]
+    · simp only [hce, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true]
+      cases hcwr : x.seg.header.flags.cwr
+      · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact o4
+      · cases hon : ecnOn c
+        · have hoff' : c.agreed.ecn = .Off := by
+            unfold ecnOn at hon; cases h : c.agreed.ecn <;> simp_all
+          simp [hoff hoff']
+        · simp
+  · -- CWR owed
+    intro hp
+    rcases hcase with ⟨h0, hc1, -⟩ | ⟨-, hc1, -⟩
+    · rw [hc1]; rw [eCwr.1 h0] at hp; exact o5 hp
+    · exact hc1
+  · intro hc hev
+    rw [eEct] at hev
+    rcases hcase with ⟨h0, hc1, -⟩ | ⟨h1, -, -⟩
+    · rw [eCwr.1 h0]; rw [hc1] at hc; exact o6 hc hev
+    · exact eCwr.2 h1
+  · -- the loss detection reduced this window (RFC 3168 section 6.1.2)
+    intro _
+    unfold reducedThisWindow
+    rw [hlN, hsN]
+    simp
+  · -- the RFC 3168 hold at one segment of window
+    intro notTimeWait i y my hi hpr hecey hmay hred cv hcv hcw hnote
+    by_cases hlt : i < (entries inc.log).length
+    · have hi' : (entries inc.log)[i]? = some (.received y my) := by
+        rw [List.getElem?_append_left hlt] at hi; exact hi
+      have htake : (entries inc.log ++ Entry.received x m :: (es0 ++
+          (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))).take i =
+          (entries inc.log).take i :=
+        List.take_append_of_le_length (le_of_lt hlt)
+      rw [htake] at hmay hred hcv
+      rw [TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ _ rfl hlt]
+      obtain ⟨h1, h2⟩ := o9 hntw i y my hi' hpr hecey hmay hred cv hcv hcw
+        (fun j hij hjlt e' hj => hnote j hij
+          (by rw [List.length_append]; exact Nat.lt_of_lt_of_le hjlt (Nat.le_add_right _ _)) e'
+          (by rw [List.getElem?_append_left hjlt]; exact hj))
+      refine ⟨hhold h1, le_trans h2 ?_⟩
+      exact_mod_cast hmono notTimeWait h1 (o8 hntw h1)
+    · have hge : (entries inc.log).length ≤ i := Nat.le_of_not_lt hlt
+      rcases Nat.eq_or_lt_of_le hge with heq | hgt
+      · subst heq
+        rw [List.getElem?_append_right (le_refl _), Nat.sub_self, List.getElem?_cons_zero] at hi
+        injection hi with hi
+        injection hi with hxy hmy
+        subst hxy hmy
+        have htake : (entries inc.log ++ Entry.received x m :: (es0 ++
+            (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0))).take
+            (entries inc.log).length = entries inc.log := List.take_left' rfl
+        rw [htake] at hmay hred hcv
+        rw [hproj] at hmay
+        have hon : c.agreed.ecn = .On := o2 hmay
+        have hng : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
+            c.send.max.val ≤ c.ecn.reduced_until.val) := by
+          intro g; rw [o7 g] at hred; cases hred
+        obtain ⟨hcw0, hsm0⟩ := adv_ecn_prior_window hm hft before cv hcv
+        have hfl : c.congestion.cwnd.val ≤ c.congestion.mss.val := by omega
+        obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng hfl
+        refine ⟨hh, ?_⟩
+        rw [rtoAtReaction_head_stop tcpEndpointConfig.rto inc.agreed (entries inc.log)
+          (Entry.received x m) es0 (Entry.lossDetected t0 lost)
+          (Entry.congestion t0 cv0 :: optCwnd red t0) hrsI0 rfl, hxt]
+        linarith
+      · exfalso
+        obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j :=
+          ⟨i - (entries inc.log).length - 1, by omega⟩
+        rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
+        rcases hrsR _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ |
+          ⟨_, _, h⟩ <;> cases h
+  · -- the reduction window's offsets: the loss detection's, with nothing sent since
+    intro _
+    exact ⟨_, hlN, fun _ => Or.inl (le_of_eq hsN), fun _ => le_of_eq hsN⟩
+  · -- `reduced_until` stays at most SND.MAX
+    rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2⟩
+    · rw [hc2]; exact hru
+    · exact Nat.le_of_eq (congrArg UScalar.val hc2)
+
+#print axioms adv_entry_ecn_sync_row
+
 
 end TcpLayerTopDataGeneralGoAdvEcnRow
