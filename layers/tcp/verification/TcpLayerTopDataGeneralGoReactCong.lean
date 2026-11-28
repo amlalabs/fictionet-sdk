@@ -1962,6 +1962,7 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
   · intro i j s n x0 m0 _ _ _ i' _ _ hj _ _ x' m' hx hre ⟨y, _, hout, hlt⟩
     exact (hno j x' m' hj hx hre y hout hlt).elim
 
+open TcpLayerTopDataGeneralGoReact (ReactionStep) in
 /-- The `ReactionStep` of a congestion window cut after the receive of an
 arrival that leaves SND.UNA, on any open row: the record `.congestion x.t c`
 lowers cwnd strictly below the last record's (`hcut`) and ssthresh at most
