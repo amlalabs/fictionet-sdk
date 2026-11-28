@@ -1093,7 +1093,7 @@ theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
         (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed a e f).sack = a.sack := by
       intro a e f
       unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
-      split <;> rfl
+      exact (apply_ite conn.Agreed.sack _ _ _).trans (ite_self _)
     show row.incarnation.agreed.sack = _
     rw [h.agreed]
     exact (keep _ _ _).trans rfl
