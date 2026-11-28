@@ -12,8 +12,8 @@ import TcpLayerTopFrame
 import TcpLayerTopCloseLog
 import TcpLayerTier1
 import Endpoints
-import TcpProtoSpec.Progress
 import TcpProtoSpec.Replies
+import TcpProtoSpec.Progress
 
 /-! # Active-Emit Discharges for `Layer.emit` on `Prepared.Row`
 
@@ -4342,7 +4342,8 @@ theorem owed_sync_after_emit {Bf Rn : Type}
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       ∀ r ∈ owedReplies inc2.agreed inc2.proto,
-        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true) ∨
+        (∃ n, r = .ack n ∧ row'.ack_owed = true ∧ le32 n (UInt32.ofNat row'.recv.next.val) = true ∧
+          le32 n (UInt32.ofNat row'.recv.edge.val) = true) ∨
         (r = .ackData ∧ row'.ack_owed = true) ∨
         (r = .synAck ∧ row'.send.next = row'.send.iss) := by
   intro inc2 _ r hr
@@ -4612,7 +4613,7 @@ theorem cong_sync_preserved_after_emit {Bf Rn : Type}
     rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
     have hprem0 : ∀ k, i < k → k < (entries inc.log).length → ∀ e', (entries inc.log)[k]? = some e' →
         (match e' with
-         | .lossDetected _ _ | .timerExpired _ => False
+         | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
          | .congestion _ c' =>
              reactionEnd (entries inc.log) i ≤ k →
              ∀ pc', congestionNow ((entries inc.log).take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -4990,6 +4991,8 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (htw_back : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hshift_off : TcpLayerTopRowReads.ShiftOff row')
     (hclosing_no_text : TcpLayerTopRowReads.ClosingNoText row')
+    (hrst : tx.seg.header.flags.rst = false)
+    (hseat : TcpLayerTopRowReads.SeatReads row')
     (hcong_keep : row'.state = .SynReceived →
       row'.congestion.mss = row.congestion.mss ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end) :
@@ -5107,6 +5110,14 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           (hrr0.synack_head (hfour_back four) (htw_back ntw))
       shift_off := hshift_off
       closing_no_text := hclosing_no_text
+      synack_ack := fun st _ hm => by
+        have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
+        have ntw' : row'.state ≠ .TimeWait := by
+          rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
+        rw [hag2, hproto2] at hm
+        exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
+          (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+      seat_reads := hseat
       syn_recv_fresh := fun hsr' => by
         have hsr0 := hst_synRecv hsr'
         obtain ⟨hmss, hprev⟩ := hcong_keep hsr'

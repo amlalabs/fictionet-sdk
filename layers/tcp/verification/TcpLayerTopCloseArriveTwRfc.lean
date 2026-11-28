@@ -1139,6 +1139,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     exact forall_prefixes_snoc_tw hKeepAlive trivial
   · -- CongestionRecordsOk
     exact hCongRec.snoc_nonSend_nonRecord (entry_not_sent_of_received x m) (entry_not_cong_of_received x m)
+      (fun _ _ h => by dsimp only [e] at h; cases h)
   · -- CaPerRttOk
     intro i j s n xr mr hij hi hj hss hout
     have hj_le : j < tr.length + 1 := by
@@ -1386,7 +1387,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         rw [reactionEnd_snoc_nonReaction_tw tr e hnr hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1423,7 +1424,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         rw [range_filter_snoc_tw (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2075,6 +2076,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     · exact forall_prefixes_snoc_tw hKeepAlive1 trivial
     · -- CongestionRecordsOk
       exact hCongRec1.snoc_nonSend_nonRecord hne_r_sent hne_r_cong
+        (fun _ _ h => by dsimp only [er] at h; cases h)
     · -- CaPerRttOk
       intro i j s n xr mr hij hi hj hss hout
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
@@ -2312,7 +2314,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         rw [hre_tr1 i hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr1[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ j →
                  ∀ pc', congestionNow (tr1.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2348,7 +2350,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         rw [range_filter_snoc_tw (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr1 j - 1 → ∀ e', tr1[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr1 i ≤ k →
                  ∀ pc', congestionNow (tr1.take k) = some pc' → pc'.cwnd ≤ c'.cwnd

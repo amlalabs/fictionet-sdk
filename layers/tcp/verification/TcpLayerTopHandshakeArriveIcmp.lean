@@ -1361,7 +1361,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [reactionEnd_snoc_icmp tr t err hilt] at hrek
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ j →
                  ∀ pc', congestionNow (tr.take j) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -1392,7 +1392,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rw [icmpRangeFilterSnoc (by simp; omega)]
         have hmid' : ∀ k, i < k → k ≤ reactionEnd tr j - 1 → ∀ e', tr[k]? = some e' →
             (match e' with
-             | .lossDetected _ _ | .timerExpired _ => False
+             | .lossDetected _ _ | .timerExpired _ | .idleRestart _ _ => False
              | .congestion _ c' =>
                  reactionEnd tr i ≤ k →
                  ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
@@ -2239,7 +2239,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old id rfl hrto)
     (fun old => TcpLayerTopRowRecovery.karnAfter_snoc old id rfl rfl rfl rfl hag hlog notSent)
     rfl rfl hag hlog quiet notPath (fun hm => by rw [hproto]; exact hm)
-    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id
+    rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl
 
 /-! ## Case 1/3: Matched ICMP the row keeps without a report (`[.host (.conn nm .icmp)]`)
 

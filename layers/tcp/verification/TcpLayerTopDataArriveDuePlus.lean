@@ -158,6 +158,12 @@ private theorem isOpenDataState_ne_synReceived {st : conn.State} (h : IsOpenData
 private theorem isOpenDataState_ne_timeWait {st : conn.State} (h : IsOpenDataState st) :
     st ≠ .TimeWait := (open_ne h).2.1
 
+private theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
+    (h : Reply.synAck ∈ owedReplies a (cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
+  cases cr with
+  | false => exact h
+  | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
+
 private theorem finAckOwed_of_tail {Bf Rn : Type} {row row1 r2 : conn.Conn Bf Rn}
     {now at' : U64} {a' : Bool}
     (old : FinAckOwed row)
@@ -351,7 +357,10 @@ private theorem rowRecords_open_calm_tick
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
-            (by rw [hrow1]) (by rw [hrow1]) }
+            (by rw [hrow1]) (by rw [hrow1])
+          synack_ack := synAckAck_of_step old.2.1.synack_ack stEq id hmaxEq hissEq
+            (tickAck_mono r2owedEq hack_s (by rw [hrow1])) hunaEq
+          seat_reads := seatReads_of_state ⟨hnotSs, hnotSr⟩ }
     · exact old.2.2.1.of_same (RowPathCong.same_state stEq) enEq pmEq cmEq
         (congrArg (·.stamps) agEq) (fun _ => rfl)
     · exact ⟨fun four => by rw [skEq]; exact old.2.2.2.sack_board (stEq ▸ four)⟩
@@ -626,6 +635,9 @@ private theorem rowRecords_open_rto_backoff
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck
+      synack_ack := synAckAck_of_step old.2.1.synack_ack hstate
+        (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
+      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
@@ -802,7 +814,11 @@ private theorem rowRecords_open_ecn_release
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
           (by rw [hr2eq]; exact rackEq) (by rw [hr2eq]; exact rowedEq) hack_s
-          (by rw [hrow1]) (by rw [hrow1]) }
+          (by rw [hrow1]) (by rw [hrow1])
+        synack_ack := synAckAck_of_step old.2.1.synack_ack hst1
+          (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1
+          (tickAck_mono (by rw [hr2eq]; exact rowedEq) hack_s (by rw [hrow1])) huna1
+        seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩ }
     have hpath1 : RowPathCong row1 inc' :=
       old.2.2.1.of_append (RowPathCong.same_state hst1)
         (by rw [hrow1, hr2eq]; exact enEq) (congrArg (·.path_mss) hsc1)
@@ -1402,6 +1418,9 @@ private theorem rowRecords_open_deferred_backoff
       closing_no_text := closingNoText_of_openData hopen1
       reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
       fin_ack_owed := hfinAck
+      synack_ack := synAckAck_of_step old.2.1.synack_ack hst1
+        (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1 hwf.ack_owed_mono huna1
+      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)

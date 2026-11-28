@@ -494,6 +494,23 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hackm : row.ack_owed = true → row1.ack_owed = true := by
+    intro owed
+    rw [hrow1]
+    change ack = true
+    rcases hack with ⟨_, _, htrue, _⟩ | ⟨hsame, _⟩
+    · exact htrue
+    · rw [hsame, hready]; exact f13.trans owed
+  have hred : row1.ecn.reduced_until = row.ecn.reduced_until := by
+    rw [hrow1, hready]
+    change rowI.ecn.reduced_until = row.ecn.reduced_until
+    rw [f12]
+  have hisn : row1.isn = row.isn := by
+    rw [hrow1, hready]
+    change rowI.isn = row.isn
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed (es := [release]) hold hstate hsend hcong hretrans
       (SendColdKept.of_eq hsendCold) hagreed hends hka hprobes hece hclk hchal hsynSent
@@ -523,6 +540,11 @@ theorem rowRecords_of_held_future
       (congrArg conn.SendCold.ts_bytes_at hsendCold)
       (fun old => TcpLayerTopRowReads.closingNoText_of_same old hstate (by rw [hsend])
         (by rw [hsend]) (by rw [hbuf]))
+      (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate
+        (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
+        hackm (by rw [hsend]))
+      (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
+        hred hisn (by rw [hretrans]))
   exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
 
 end HeldFutureSlotAndRecords
