@@ -783,7 +783,7 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_⟩
   · intro _ off
     rw [ka] at off
     rw [probes]
@@ -908,6 +908,9 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+  · exact TcpLayerTopRowReads.synRecvFresh_of_not_synRecv (fun h => by
+      rw [state] at h
+      rcases sync with s | s | s <;> rw [s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h)
   · intro _ hold lt
     rw [ecn] at hold
     rw [una, smax] at lt

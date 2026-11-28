@@ -342,7 +342,12 @@ private theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
-    ⟨{ h1 with }, { h2 with syn_sent := fun hs => { h2.syn_sent hs with } }, { h3 with }, { h4 with }⟩,
+    ⟨{ h1 with deferred_origin := fun f => { h1.deferred_origin f with } },
+      { h2 with
+          syn_sent := fun hs => { h2.syn_sent hs with },
+          syn_recv_fresh := fun h => h2.syn_recv_fresh h
+          rto_armed := fun f hd lt => h2.rto_armed f hd lt },
+      { h3 with }, { h4 with }⟩,
    SavedEst.of_kept h.saved (ReopenKept.of_same rfl rfl)⟩
 
 private theorem lastRecords_walkRow {Bf Rn : Type}
