@@ -1361,9 +1361,84 @@ private theorem fin_not_sent_of_pre_sync {Bf Rn : Type}
       simp [hps, hest, hof] at hph
     split at hph <;> cases hph
 
+private def sendUrgLenLocal (e : Entry Msg) : Nat :=
+  match e with
+  | .user _ (.send d true _) => d.length
+  | _ => 0
+
+private theorem prefixesAux_split_local {α : Type} (acc xs : List α)
+    (pe : List α × α) (hmem : pe ∈ prefixesAux acc xs) :
+    ∃ suf, acc ++ xs = pe.1 ++ pe.2 :: suf := by
+  induction xs generalizing acc with
+  | nil => simp [prefixesAux] at hmem
+  | cons x rest ih =>
+    simp only [prefixesAux, List.mem_cons] at hmem
+    rcases hmem with rfl | hrest
+    · exact ⟨rest, by simp⟩
+    · obtain ⟨suf, hsuf⟩ := ih (acc ++ [x]) hrest
+      exact ⟨suf, by simpa [List.append_assoc] using hsuf⟩
+
+private theorem sendStream_prefix_le_local (tr pre : List (Entry Msg)) (e : Entry Msg)
+    (suf : List (Entry Msg)) (hsplit : tr = pre ++ e :: suf) :
+    written pre + sendUrgLenLocal e ≤ written tr := by
+  have heq : tr = (pre ++ [e]) ++ suf := by rw [hsplit]; simp
+  unfold written sendStream
+  conv_rhs => rw [heq]
+  simp only [List.filterMap_append, List.flatten_append, List.length_append]
+  cases e with
+  | user u c =>
+    cases c with
+    | send d urg r =>
+      cases urg
+      · simp [sendUrgLenLocal]
+        omega
+      · simp [sendUrgLenLocal]
+    | _ => simp [sendUrgLenLocal]
+  | _ => simp [sendUrgLenLocal]
+
+private theorem foldl_opt_le_local {α : Type} (step : Option Nat → α → Option Nat)
+    (bound : Nat) (xs : List α) (acc : Option Nat)
+    (hstep : ∀ x ∈ xs, ∀ acc, (∀ a, acc = some a → a ≤ bound) →
+      ∀ b, step acc x = some b → b ≤ bound)
+    (hacc : ∀ a, acc = some a → a ≤ bound)
+    (b : Nat) (hb : xs.foldl step acc = some b) : b ≤ bound := by
+  induction xs generalizing acc with
+  | nil => exact hacc b hb
+  | cons x rest ih =>
+    simp only [List.foldl_cons] at hb
+    exact ih (step acc x) (fun q hq => hstep q (List.mem_cons_of_mem _ hq))
+      (hstep x List.mem_cons_self acc hacc) hb
+
+/-- Any `urgentEndOffset tr = some off` satisfies `off ≤ written tr`. -/
+theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
+    (hurg : urgentEndOffset tr = some off) : off ≤ written tr := by
+  unfold urgentEndOffset prefixes at hurg
+  refine foldl_opt_le_local _ (written tr) (prefixesAux [] tr) none
+    (fun pe hpe acc hacc b hb => ?_) (fun _ ha => by cases ha) off hurg
+  obtain ⟨suf, hsuf⟩ := prefixesAux_split_local [] tr pe hpe
+  have hle := sendStream_prefix_le_local tr pe.1 pe.2 suf hsuf
+  cases he : pe.2 with
+  | user u c =>
+    cases c with
+    | send d urg r =>
+      cases urg with
+      | true =>
+        simp only [he] at hb
+        cases hb
+        simpa [sendUrgLenLocal, he] using hle
+      | false =>
+        simp only [he] at hb
+        exact hacc b hb
+    | _ =>
+      simp only [he] at hb
+      exact hacc b hb
+  | _ =>
+    simp only [he] at hb
+    exact hacc b hb
+
 /-- `seat_syn_iss` (plus bumping `now` to `eff`) preserves `RowMatchesInc` via
 `TcpLayerTopFrame.rowMatchesInc_row_step` when the unsent SYN row has clean
-`ecn.reduced_until` and urgent bounds. -/
+`ecn.reduced_until` and a send-buffer length within `U64.max - seq.LIMIT`. -/
 theorem rmi_seat_syn_iss {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -1379,10 +1454,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hNow : row.now.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
-    (hUrg : ∀ off, urgentEndOffset (entries inc.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off) →
-      row.send_cold.urgent_active = true ∧ seq.LIMIT.val + off ≤ U64.max)
+    (hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1527,36 +1599,48 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       simp only [conn.Conn.send_cold, huf, Bool.false_eq_true, ↓reduceIte]
     | some off =>
       rw [hopt] at hu
-      obtain ⟨hact, hoff_le⟩ := hUrg off hopt hu.1 hu.2
-      have hact' : row.incarnation.send_cold.urgent_active = true := hact
-      simp only [conn.Conn.send_cold, hact', ↓reduceIte]
-      refine ⟨?_, by simpa [hact] using hu.2⟩
-      have hsat_sub : ∀ a b : U64, (core.num.U64.saturating_sub a b).val = a.val - b.val := by
-        intro a b
-        simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-        exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.hBounds)
-      have hu64max : U64.max = 18446744073709551615 := by
-        rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
-      have hfar : seq.FAR.val = U64.max := by
-        have h1 : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR core.num.U64.MAX; rfl
-        omega
-      have hsub : (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
-          (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)).val = off := by
-        rw [hsat_sub, TcpLayerTopTimersTickRow.u64_sat_add_val, hfar]
-        have h1 : row.incarnation.send.iss.val + 1 ≤ U64.max := by
-          have : row.incarnation.send_cold.urgent.val = row.incarnation.send.iss.val + 1 + off := hu.1
-          have : row.incarnation.send_cold.urgent.val ≤ U64.max := by scalar_tac
+      cases hact : row.incarnation.send_cold.urgent_active with
+      | false =>
+        simp only [conn.Conn.send_cold, hact, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨fun h => Bool.noConfusion h, by simpa [hact] using hu.2⟩
+      | true =>
+        have hu1 : row.incarnation.send_cold.urgent.val = row.incarnation.send.iss.val + 1 + off :=
+          hu.1 hact
+        have hwritten : written (entries inc.log) = row.send_buffer.len.val := by
+          obtain ⟨hlen, _⟩ := hm.send_buf_bytes hft
+          have htext : textStart row = row.send.iss.val + 1 := by
+            unfold textStart
+            rw [congrArg UScalar.val hUnaIss]
+            omega
+          unfold written
+          rw [hlen, htext, Nat.sub_self, Nat.zero_sub, Nat.zero_add]
+        have hoff_le_buf : off ≤ row.send_buffer.len.val :=
+          (urgentEndOffset_le_written (entries inc.log) off hopt).trans_eq hwritten
+        have hu64max : U64.max = 18446744073709551615 := by
+          rw [U64.max_def]; simp [U64.numBits, UScalarTy.numBits]
+        have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+        have hoff_le : seq.LIMIT.val + off ≤ U64.max := by omega
+        simp only [conn.Conn.send_cold, hact, ↓reduceIte]
+        refine ⟨fun _ => ?_, by simpa [hact] using hu.2⟩
+        have hsat_sub : ∀ a b : U64, (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+          intro a b
+          simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
+          exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.hBounds)
+        have hfar : seq.FAR.val = U64.max := by
+          have h1 : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR core.num.U64.MAX; rfl
           omega
-        have hu1 : row.incarnation.send_cold.urgent.val = row.incarnation.send.iss.val + 1 + off := hu.1
-        rw [show (1#u64).val = 1 from rfl, Nat.min_eq_left h1, hu1]
-        omega
-      rw [TcpLayerTopTimersTickRow.u64_sat_add_val, TcpLayerTopTimersTickRow.u64_sat_add_val, hsub, hfar]
-      have hlim : seq.LIMIT.val ≤ U64.max := by
-        have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-        omega
-      have hs1 : start.val + 1 ≤ U64.max := by omega
-      rw [show (1#u64).val = 1 from rfl, Nat.min_eq_left hs1]
-      exact Nat.min_eq_left (by omega)
+        have hsub : (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+            (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)).val = off := by
+          rw [hsat_sub, TcpLayerTopTimersTickRow.u64_sat_add_val, hfar]
+          have h1 : row.incarnation.send.iss.val + 1 ≤ U64.max := by
+            have : row.incarnation.send_cold.urgent.val ≤ U64.max := by scalar_tac
+            omega
+          rw [show (1#u64).val = 1 from rfl, Nat.min_eq_left h1, hu1]
+          omega
+        rw [TcpLayerTopTimersTickRow.u64_sat_add_val, TcpLayerTopTimersTickRow.u64_sat_add_val, hsub, hfar]
+        have hs1 : start.val + 1 ≤ U64.max := by omega
+        rw [show (1#u64).val = 1 from rfl, Nat.min_eq_left hs1]
+        exact Nat.min_eq_left (by omega)
   case phase_eq =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     have hph := hm.phase_eq
@@ -1629,10 +1713,7 @@ theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
     (hClk : clk.val ≤ eff.val)
     (hRed : row.ecn.reduced_until.val < seq.CYCLE.val)
-    (hUrg : ∀ (inc : Inc Msg) (off : Nat), urgentEndOffset (entries inc.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off) →
-      row.send_cold.urgent_active = true ∧ seq.LIMIT.val + off ≤ U64.max)
+    (hUrg : ∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with
@@ -1867,7 +1948,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (rmiKeep : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i
@@ -1892,7 +1973,7 @@ theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val := by
     cases hhold : row.ecn.timer_hold
-    · exact (rto hhold outstanding).imp_left Or.inr
+    · exact (rto four hhold outstanding).imp_left Or.inr
     · have notTw : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
       obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
@@ -2013,7 +2094,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             persist := if row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
               then seq.FAR else row.timers.persist,
             wake := wake } } inc)
-    (rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+    (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (clean : DeniedNoAckClean row clk) :
@@ -2055,7 +2136,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
     cases hhold : row.ecn.timer_hold
-    · exact (rto hhold unaLtMax).imp_left Or.inr
+    · exact (rto four hhold unaLtMax).imp_left Or.inr
     · have notTw : row.state ≠ .TimeWait := fun tw =>
         (Nat.ne_of_lt unaLtMax) (congrArg UScalar.val (live.2.2.tw_una_max tw))
       obtain ⟨_, _, _, _, _, _, _, armed, _⟩ := live.2.2.ecn_sync four
@@ -2162,16 +2243,13 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
   `syn_unsent = true` (`isn = Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`).
 * `deniedClean`: the sent initial `<SYN>` outside SYN-SENT on `denied + plan_ack = none`. -/
 structure OfferRowInputs {Bf Rn : Type} (row : conn.Conn Bf Rn) (clk : U64) : Prop where
-  rto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+  rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
     row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val
   seatClean : row.isn = .Due → (row.state = .SynSent ∨ row.state = .SynReceived) →
     row.send.max = row.send.iss →
     row.ecn.reduced_until.val < seq.CYCLE.val ∧
-    (∀ (inc : Inc Msg) (off : Nat), urgentEndOffset (entries inc.log) = some off →
-      row.send_cold.urgent.val = row.send.iss.val + 1 + off →
-      (row.send_cold.urgent_active = true ↔ ackedStreamOffset inc.agreed inc.proto < off) →
-      row.send_cold.urgent_active = true ∧ seq.LIMIT.val + off ≤ U64.max)
+    (∀ (_inc : Inc Msg), row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
   deniedClean : DeniedNoAckClean row clk
 
 section OfferDischarge
@@ -3058,7 +3136,7 @@ private theorem offer_tail_single_pass
     cases p with
     | Nothing =>
       left
-      have nextRto : row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
+      have nextRto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
           row.timers.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ (stepped s now).clock.val + max 1000 row.rtt.rto.val := by

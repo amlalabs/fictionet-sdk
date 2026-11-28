@@ -2078,7 +2078,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   (match urgentEndOffset pTr with
    | none => sv.send_cold.urgent_active = false
    | some off =>
-       sv.send_cold.urgent.val = sv.send.iss.val + 1 + off ∧
+       (sv.send_cold.urgent_active = true →
+         sv.send_cold.urgent.val = sv.send.iss.val + 1 + off) ∧
        (sv.send_cold.urgent_active = true ↔ ackedStreamOffset prev.agreed pProto < off)) ∧
   (RttProofs.tcp sv.rtt).Bounded ∧
   1000 ≤ sv.rtt.rto.val ∧ sv.rtt.rto.val ≤ 60000 ∧
