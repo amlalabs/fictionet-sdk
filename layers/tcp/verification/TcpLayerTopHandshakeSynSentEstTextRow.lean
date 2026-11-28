@@ -552,9 +552,89 @@ theorem synAck_text_recv_buf_bytes' {lwB : PoolProofs.Lawful bR bM}
   exact ⟨peerOctets_synText hnp htaken hsyn hfinx hpos hk hkd hd hest j hj,
     acceptedBytes_synText hnp htaken hsyn hfinx hpos hk hkd hest j hj⟩
 
+/-- `rcv_sync` after a `<SYN,ACK>` whose first `k` octets of text were taken:
+RCV.NXT = SEG.SEQ + 1 + k, no FIN, no ACK sent yet, nothing queued (RFC 9293
+sections 3.10.7.3 and 3.10.7.4, seventh check). -/
+theorem synAck_textOff_rcv_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {k : Nat}
+    (hnp : NoProc inc.proto) (htaken : x.taken = true)
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' inc.proto x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648)
+    (hest : established a' (inc.proto ++ [.received x]) = true)
+    (hq : x.d.queued = []) (hsa0 : sentAcks inc.agreed inc.proto = [])
+    (hseqw : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
+    (hnext : row.recv.next.val = row.recv.irs.val + 1 + k)
+    (hfin : row.recv.fin = false) (hkf : keptPeerFin row = none) :
+    Fld.rcv_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  have hrs := receiveState_synText' hnp htaken hoff hpos hk hest
+  have hsa' := sentAcks_synAck (a' := a') (x := x) hnp hsa0
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
+  intro _ _
+  refine ⟨_, hrs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · show UInt32.ofNat (x.seg.header.seq.toNat + 1 + k) = UInt32.ofNat row.recv.next.val
+    rw [hnext, ofNat_irs_add hseqw]
+  · show false = row.recv.fin
+    rw [hfin]
+  · intro _
+    show (none : Option UInt32) = keptPeerFin row
+    rw [hkf]
+  · rw [peerFinSeq_synText' hnp htaken hoff hpos hk hest, hfin]
+    rfl
+  · intro w hw
+    rw [hsa'] at hw
+    cases hw
+  · intro sa hsa
+    rw [hsa'] at hsa
+    cases hsa
+  · intro y hy
+    have hy' : y ∈ x.d.queued := hy
+    rw [hq] at hy'
+    cases hy'
+
+
+/-- `synAck_text_recv_buf_bytes'` for a `<SYN,ACK>` whose FIN, if any, lies
+outside the positions the log takes (`hoff`). -/
+theorem synAck_textOff_recv_buf_bytes' {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    {k : Nat} {bytes : Slice U8} {at_ : Nat}
+    (hnp : NoProc inc.proto) (htaken : x.taken = true) (hsyn : x.seg.header.flags.syn = true)
+    (hoff : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
+    (hpos : receivePositions a' inc.proto x = synTextPositions x.seg.header.seq k)
+    (hk : k < 2147483648) (hkd : k ≤ x.seg.data.length)
+    (hd : x.seg.data.length < 4294967296)
+    (hest : established a' (inc.proto ++ [.received x]) = true)
+    (hrs : receivedStream (entries inc.log) = [])
+    (hdata : ∀ j, j < k → x.seg.data.getD j 0 = UInt8.ofNat (bytes.val.getD (at_ + j) 0#u8).val)
+    (hlen : row.recv_buffer.len.val = k)
+    (hbytes : ∀ j, j < k →
+      ringByteAt lwB row.recv_buffer j = UInt8.ofNat (bytes.val.getD (at_ + j) 0#u8).val)
+    (hfin : row.recv.fin = false)
+    (hnext : row.recv.next.val = row.recv.irs.val + 1 + k)
+    (hcons : row.recv_cold.urgent_signaled = true →
+      row.recv_cold.consumed.val = row.recv.irs.val + 1) :
+    Fld.recv_buf_bytes.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries,
+    TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs,
+    rcvdData_synText' hnp htaken hoff hpos hk hest, hlen, hfin]
+  intro _ _
+  refine ⟨by simp, by simp [hnext], fun h _ => by simp [hcons h], fun j hj => ?_⟩
+  simp only [List.length_nil, Nat.zero_add]
+  rw [hbytes j hj, ← hdata j hj]
+  exact ⟨peerOctets_synText' hnp htaken hsyn hoff hpos hk hkd hd hest j hj,
+    acceptedBytes_synText' hnp htaken hsyn hoff hpos hk hkd hest j hj⟩
+
 /-- The match of the ESTABLISHED row `after` that `arrive_text` leaves for a
-`<SYN,ACK>` with URG and no FIN (text or not), as `synAck_plain_rowMatchesInc`,
-with RCV.UP `v` octets past SEG.SEQ + 1 (`hupv`, `hurgA`), the user signaled
+`<SYN,ACK>` with URG whose FIN, if any, lies outside the positions the log takes
+(`hfinx`), text or not, as `synAck_plain_rowMatchesInc`, with RCV.UP `v` octets past SEG.SEQ + 1 (`hupv`, `hurgA`), the user signaled
 exactly past offset 0 (`hsigA`) and the consumed mark at SEG.SEQ + 1. -/
 theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network}
@@ -616,7 +696,10 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
-    (hsyn : x.seg.header.flags.syn = true) (hfinx : x.seg.header.flags.fin = false)
+    (hsyn : x.seg.header.flags.syn = true)
+    (hfinx : (x.seg.header.flags.fin &&
+      (synTextPositions x.seg.header.seq k).contains
+        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
     (htaken : x.taken = true) (hq : x.d.queued = [])
     (hpos : receivePositions a' inc.proto x = synTextPositions x.seg.header.seq k)
     (hk : k < 2147483648) (hkd : k ≤ x.seg.data.length)
@@ -673,7 +756,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   have hst' : after.state = .Established ∨ after.state = .CloseWait := Or.inl hstA
   have hlisten : listens inc.log = false := (hm.live_sync hft).2 hst
   have hpf : peerFinSeq a' (inc.proto ++ [.received x]) = none :=
-    peerFinSeq_synText hnp htaken hfinx hpos hk hest
+    peerFinSeq_synText' hnp htaken hfinx hpos hk hest
   have hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una + 1 := by
     rw [hackw, hs.una, hackv, ofNat_succ]
   have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
@@ -717,7 +800,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact synAck_live_sync hm hst hst' hact hest
   · exact fr _ (by decide) (synAck_snd_sync hs hnp hact hackf hmaxEq hackv hackw hseqw hw
       (by rw [hmw]; exact Nat.zero_le _) hsend)
-  · exact synAck_text_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
+  · exact synAck_textOff_rcv_sync hnp htaken hfinx hpos hk hest hq hsa0 (by rw [hirsA]; exact hseqw)
       hnextA hfinA hkf
   · exact fr _ (by decide) (synAck_rx_ack_window_sync hact hackf h.has_rx_ack_window
       (by show UInt16.ofNat offered.incarnation.last_rx_ack_window.val = _
@@ -744,7 +827,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact fr _ (by decide) (synAck_written_eq hm hst hnp huna0 hackv huna hmx hiss h.send_buffer)
   · exact fr _ (by decide) (synAck_send_buf_bytes hm hst hfin0 huna0 hackv huna hiss hfinr
       h.send_buffer)
-  · exact synAck_text_recv_buf_bytes' hnp htaken hsyn hfinx hpos hk hkd hd hest hrs hdata hlen'
+  · exact synAck_textOff_recv_buf_bytes' hnp htaken hsyn hfinx hpos hk hkd hd hest hrs hdata hlen'
       hbytes' hfinA hnextA (fun _ => by rw [hirsA]; exact hconsA)
   · exact synAck_recv_early_bytes (by rw [hearlyA, hearly]; exact hearly0)
   · exact synAck_early_above_next (by rw [hearlyA, hearly]; exact hearly0)
@@ -1128,50 +1211,6 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- `rcv_sync` after a `<SYN,ACK>` whose first `k` octets of text were taken:
-RCV.NXT = SEG.SEQ + 1 + k, no FIN, no ACK sent yet, nothing queued (RFC 9293
-sections 3.10.7.3 and 3.10.7.4, seventh check). -/
-theorem synAck_textOff_rcv_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
-    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    {k : Nat}
-    (hnp : NoProc inc.proto) (htaken : x.taken = true)
-    (hoff : (x.seg.header.flags.fin &&
-      (synTextPositions x.seg.header.seq k).contains
-        (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false)
-    (hpos : receivePositions a' inc.proto x = synTextPositions x.seg.header.seq k)
-    (hk : k < 2147483648)
-    (hest : established a' (inc.proto ++ [.received x]) = true)
-    (hq : x.d.queued = []) (hsa0 : sentAcks inc.agreed inc.proto = [])
-    (hseqw : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
-    (hnext : row.recv.next.val = row.recv.irs.val + 1 + k)
-    (hfin : row.recv.fin = false) (hkf : keptPeerFin row = none) :
-    Fld.rcv_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
-  have hrs := receiveState_synText' hnp htaken hoff hpos hk hest
-  have hsa' := sentAcks_synAck (a' := a') (x := x) hnp hsa0
-  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
-  intro _ _
-  refine ⟨_, hrs, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · show UInt32.ofNat (x.seg.header.seq.toNat + 1 + k) = UInt32.ofNat row.recv.next.val
-    rw [hnext, ofNat_irs_add hseqw]
-  · show false = row.recv.fin
-    rw [hfin]
-  · intro _
-    show (none : Option UInt32) = keptPeerFin row
-    rw [hkf]
-  · rw [peerFinSeq_synText' hnp htaken hoff hpos hk hest, hfin]
-    rfl
-  · intro w hw
-    rw [hsa'] at hw
-    cases hw
-  · intro sa hsa
-    rw [hsa'] at hsa
-    cases hsa
-  · intro y hy
-    have hy' : y ∈ x.d.queued := hy
-    rw [hq] at hy'
-    cases hy'
-
 /-- `recv_buf_bytes` after a `<SYN,ACK>` whose first `k` octets of text were
 taken: nothing delivered yet, the buffer holds those `k` octets in order, each
 the peer's octet at its offset and accepted. -/
@@ -1425,6 +1464,7 @@ end TcpLayerTopHandshakeSynSentEstTextRow
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_text_rcv_sync
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_text_recv_buf_bytes
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_plain_rowMatchesInc
+#print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_textOff_recv_buf_bytes'
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_urg_rowMatchesInc
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.fld_closeWait_of_est
 #print axioms TcpLayerTopHandshakeSynSentEstTextRow.synAck_fin_rowMatchesInc

@@ -18,11 +18,13 @@ octets of urgent data (`synAckUrg`).
   the `ProcOut` of the arrival, the urgent report the row queued given.
 * `SynAckUrgProcRowOk`: named, `SynAckTextProcRowOk` with the urgent report
   (`urg`) in place of none.
-* `arrive_synSent_synAck_urgNoFin`, `urgText_arriveOk`, `urgZero_arriveOk`:
-  the `<SYN,ACK>` with URG and no FIN, with text (`urgTextLeaf`) or none
-  (`urgZeroLeaf`).
-* `synAckTextArriveOk_of_urgFin`: `SynAckTextArriveOk` with the URG and FIN
-  leaf (`urgFinLeaf`) the one leaf left an input.
+* `arrive_synSent_synAck_urgPast`, `urgText_arriveOk`, `urgZero_arriveOk`,
+  `urgFinPast_arriveOk`: the `<SYN,ACK>` with URG and no FIN, with text
+  (`urgTextLeaf`) or none (`urgZeroLeaf`), or with a FIN at or past the window
+  our SYN offered (not taken).
+* `synAckTextArriveOk_of_urgFin`, `synAckTextArriveOk_of_urgFinIn`:
+  `SynAckTextArriveOk` with the URG and FIN leaf an input, or only its part
+  with the FIN inside the window (`leafArriveOk_split`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -352,21 +354,24 @@ theorem synAck_urgProcOut {M Bf Rn Rw Ow : Type}
   advice := hadvice
   ok := hok
 
-/-! ## URG and no FIN -/
+/-! ## URG, and no FIN or a FIN at or past the window -/
 
-/-- URG, no FIN, text or none: `urgTextLeaf` and `urgZeroLeaf`. -/
-def urgNoFinLeaf (_win : Nat) (sg : arrive.Seg) : Prop :=
-  ((sg.flags &&& arrive.URG) != 0#u8) = true ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false
+/-- URG, and no FIN or a FIN at or past the window `win`, text or none:
+`urgTextLeaf`, `urgZeroLeaf` and `urgFinLeaf` with `win ≤ text`. -/
+def urgPastLeaf (win : Nat) (sg : arrive.Seg) : Prop :=
+  ((sg.flags &&& arrive.URG) != 0#u8) = true ∧
+  (((sg.flags &&& arrive.FIN) != 0#u8) = false ∨ win ≤ sg.text.val)
 
 /-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
-acknowledges it and carries URG and no FIN, with text or none (RFC 9293 section
-3.10.7.3, first, second and fourth checks, then section 3.10.7.4, sixth and
-seventh checks): the row moves to ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP,
-the user signalled of SEG.UP - 1 octets of urgent data when SEG.UP is at least
-2, and the text queued; the record's log takes the processed arrival, its
+acknowledges it and carries URG, and no FIN or a FIN at or past the window our
+SYN offered, with text or none (RFC 9293 section 3.10.7.3, first, second and
+fourth checks, then section 3.10.7.4, sixth and seventh checks; the eighth
+holds for a FIN in the window, so this one is not taken): the row moves to
+ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP, the user signalled of SEG.UP - 1
+octets of urgent data when SEG.UP is at least 2, and the text queued; the record's log takes the processed arrival, its
 reactions and the urgent report. `facts`, `react`, `synw` and `procRow` are
 the named inputs. -/
-theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_urgPast {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -382,7 +387,7 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem row decoded bytes
-        (urgNoFinLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+        (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) :
     ArriveObl mem laws config key s l h now b := by
@@ -417,7 +422,7 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
   obtain ⟨ackSet, noRst, synSet, goodAll, ⟨v, room0, positive⟩, textAll⟩ :=
     controls hb addresses netRead datagram decode
   rw [← flags] at ackSet noRst synSet
-  obtain ⟨urgSet, finClear⟩ := textAll sg segment
+  obtain ⟨urgSet, finOk⟩ := textAll sg segment
   obtain ⟨spec, received, header, optionsRep, _, _, _, _, _, textLen, stampsEq,
     flagSpec, specSeq, specAck, specWindow, sourcePort, destPort⟩ :=
     decode_received_ok_spec_facts decode segment
@@ -439,7 +444,6 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
   have specRstOff : spec.header.flags.rst = false := wireRst.trans noRst
   have specSynOn : spec.header.flags.syn = true := wireSyn.trans synSet
   have specUrgOn : spec.header.flags.urg = true := wireUrg.trans urgSet
-  have specFinOff : spec.header.flags.fin = false := wireFin.trans finClear
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourTuple
   have reverseNetwork : NetMatches net row.ends.network := by
@@ -759,6 +763,15 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
     exact hwin
   have hseqx : x.seg.header.seq = UInt32.ofNat sg.seq.val := specSeq
   have hurgx : x.seg.header.urgent.toNat = sg.urgent.val := hurgw
+  -- No FIN, or a FIN at or past the window.
+  have finOkX : (((sg.flags &&& arrive.FIN) != 0#u8) = false ∧ x.seg.header.flags.fin = false) ∨
+      (((sg.flags &&& arrive.FIN) != 0#u8) = true ∧ x.seg.header.flags.fin = true ∧
+        min ((bufLaw laws).view c.recv_buffer.storage).length 65535 ≤ sg.text.val) := by
+    cases hfb : ((sg.flags &&& arrive.FIN) != 0#u8)
+    · exact Or.inl ⟨rfl, wireFin.trans hfb⟩
+    · rcases finOk with hf0 | hout
+      · rw [hfb] at hf0; cases hf0
+      · exact Or.inr ⟨rfl, wireFin.trans hfb, hout⟩
   -- The native row, and its match against the new log given the nine fields.
   let es : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
     synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg
@@ -768,8 +781,8 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
       (lwE := runsLaw laws) (l := l ++ prelude) (es := es) (m := m) (rtt := rtt) (cg := cg)
       (urg := urg) matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid
       rttBounded ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival
-      urgSet finClear htext65 noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
-      specAckOn specUrgOn hurgx specSynOn specFinOff rfl rfl hdlen hdataX hackw hseqx hw
+      urgSet finOkX htext65 noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
+      specAckOn specUrgOn hurgx specSynOn rfl rfl hdlen hdataX hackw hseqx hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
   obtain ⟨hcgIw, hcgSl⟩ := TcpLayerTopHandshakeSynSentEstFields.synAck_cong_inputs
     (p := inc.proto ++ [Event.received x]) (v := cg) hf (by omega)
@@ -898,14 +911,14 @@ theorem arrive_synSent_synAck_urgNoFin {M Bf Rn Rw Ow : Type}
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime⟩
 
-/-- `arrive_synSent_synAck_urgNoFin` as the arrival of a leaf inside
-`urgNoFinLeaf`. -/
-theorem urgNoFin_arriveOk_of {P : Nat → arrive.Seg → Prop}
-    (sub : ∀ win sg, P win sg → urgNoFinLeaf win sg)
+/-- `arrive_synSent_synAck_urgPast` as the arrival of a leaf inside
+`urgPastLeaf`. -/
+theorem urgPast_arriveOk_of {P : Nat → arrive.Seg → Prop}
+    (sub : ∀ win sg, P win sg → urgPastLeaf win sg)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) : SynAckLeafArriveOk P :=
   fun rel target state sent quiet controls =>
-    arrive_synSent_synAck_urgNoFin rel target state sent quiet
+    arrive_synSent_synAck_urgPast rel target state sent quiet
       (fun hb ha hn hd hdec => by
         obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
         exact ⟨g1, g2, g3, g4, g5, fun sg hsg => sub _ sg (g6 sg hsg)⟩)
@@ -914,14 +927,78 @@ theorem urgNoFin_arriveOk_of {P : Nat → arrive.Seg → Prop}
 /-- The `<SYN,ACK>` with URG, text and no FIN. -/
 theorem urgText_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) : SynAckLeafArriveOk urgTextLeaf :=
-  urgNoFin_arriveOk_of (fun _ _ h => ⟨h.1, h.2.1⟩) facts react synw procRow
+  urgPast_arriveOk_of (fun _ _ h => ⟨h.1, Or.inl h.2.1⟩) facts react synw procRow
 
 /-- The `<SYN,ACK>` with URG, no text and no FIN. -/
 theorem urgZero_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) : SynAckLeafArriveOk urgZeroLeaf :=
-  urgNoFin_arriveOk_of (fun _ _ h => ⟨h.1, h.2.1⟩) facts react synw procRow
+  urgPast_arriveOk_of (fun _ _ h => ⟨h.1, Or.inl h.2.1⟩) facts react synw procRow
+
+/-- The `<SYN,ACK>` with URG and a FIN at or past the window: the FIN is not
+taken. -/
+theorem urgFinPast_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk)
+    (synw : SynWindowOk) (procRow : SynAckUrgProcRowOk) :
+    SynAckLeafArriveOk (fun win sg => urgFinLeaf win sg ∧ win ≤ sg.text.val) :=
+  urgPast_arriveOk_of (P := fun win sg => urgFinLeaf win sg ∧ win ≤ sg.text.val)
+    (fun _ _ h => ⟨h.1.1, Or.inr h.2⟩) facts react synw procRow
 
 /-! ## The composition -/
+
+/-- The arrival of a leaf `P` from the arrivals of its parts where `Q win sg`
+holds and where it does not: the segment the guard reads is the one `b`
+carries. -/
+theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
+    (yes : SynAckLeafArriveOk (fun win sg => P win sg ∧ Q win sg))
+    (no : SynAckLeafArriveOk (fun win sg => P win sg ∧ ¬ Q win sg)) : SynAckLeafArriveOk P := by
+  intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
+    controls
+  by_cases found : ∃ proto dg src dst net bytes decoded,
+      b = .Upward (.Transport proto dg) ∧
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+      network_of src dst = ok (some net) ∧
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
+  · obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, hb0, ha0, hn0, hd0, hdec0⟩ := found
+    -- Every reading of `b` is this one, so a fact of its segment is the guard's.
+    have lift : ∀ (R : arrive.Seg → Prop),
+        (∀ sg, arrive.seg_of decoded0 (Slice.len bytes0) = ok sg → R sg) →
+        ∀ {proto dg src dst net bytes decoded},
+          b = .Upward (.Transport proto dg) →
+          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+          network_of src dst = ok (some net) →
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+          SynSentSynAckLeafGuard mem row decoded bytes R := by
+      intro R hR proto dg src dst net bytes decoded hb ha hn hd hdec
+      have same := hb0.symm.trans hb
+      cases same
+      rw [ha0] at ha
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ha)
+      rw [hn0] at hn
+      obtain rfl := Option.some.inj (ok_inj hn)
+      rw [hd0] at hd
+      obtain rfl := ok_inj hd
+      rw [hdec0] at hdec
+      have sameDecoded := ok_inj hdec
+      cases sameDecoded
+      obtain ⟨g1, g2, g3, g4, g5, -⟩ := controls hb0 ha0 hn0 hd0 hdec0
+      exact ⟨g1, g2, g3, g4, g5, hR⟩
+    obtain ⟨_, _, _, dataFits, _⟩ :=
+      TcpLayerTopDataTake.decode_received_ok_bounds net0 bytes0 decoded0 hdec0
+    obtain ⟨sg, segment, -⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded0 bytes0 dataFits
+    have onlySeg : ∀ (R : arrive.Seg → Prop), R sg →
+        ∀ sg', arrive.seg_of decoded0 (Slice.len bytes0) = ok sg' → R sg' := by
+      intro R hr sg' hsg'
+      rw [segment] at hsg'
+      obtain rfl := ok_inj hsg'
+      exact hr
+    have hP := (controls hb0 ha0 hn0 hd0 hdec0).2.2.2.2.2 sg segment
+    by_cases hQ : Q (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) sg
+    · exact yes rel target state sent quiet (lift _ (onlySeg _ ⟨hP, hQ⟩))
+    · exact no rel target state sent quiet (lift _ (onlySeg _ ⟨hP, hQ⟩))
+  · -- `b` is no TCP datagram this host decodes: every guard holds vacuously.
+    exact yes rel target state sent quiet
+      (fun hb ha hn hd hdec => (found ⟨_, _, _, _, _, _, _, hb, ha, hn, hd, hdec⟩).elim)
 
 /-- `SynAckTextArriveOk` with the leaves proved so far: only the URG and FIN
 leaf remains an input. -/
@@ -934,6 +1011,22 @@ theorem synAckTextArriveOk_of_urgFin (facts : SynSentFactsOk) (react : SynAckRea
     (urgText_arriveOk facts react synw urgProcRow) (urgZero_arriveOk facts react synw urgProcRow)
     urgFin
 
+/-- `SynAckTextArriveOk` with the one leaf not yet proved as its input: URG and
+a FIN inside the window (`text < win`, the row to CLOSE-WAIT). -/
+theorem synAckTextArriveOk_of_urgFinIn (facts : SynSentFactsOk) (react : SynAckReactOk)
+    (synw : SynWindowOk) (procRow : SynAckTextProcRowOk) (urgProcRow : SynAckUrgProcRowOk)
+    (urgFinIn : SynAckLeafArriveOk (fun win sg => urgFinLeaf win sg ∧ sg.text.val < win)) :
+    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+  synAckTextArriveOk_of_urgFin facts react synw procRow urgProcRow
+    (leafArriveOk_split (Q := fun win sg => win ≤ sg.text.val)
+      (urgFinPast_arriveOk facts react synw urgProcRow)
+      (fun rel target state sent quiet controls =>
+        urgFinIn rel target state sent quiet (fun hb ha hn hd hdec => by
+          obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec
+          exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
+            obtain ⟨hl, hq⟩ := g6 sg hsg
+            exact ⟨hl, by omega⟩⟩)))
+
 end TcpLayerTopHandshakeSynSentEstTextUrg
 
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckUrg_none
@@ -944,8 +1037,11 @@ end TcpLayerTopHandshakeSynSentEstTextUrg
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckUrg_trace
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.toHostLog_synAckUrgRest
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAck_urgProcOut
-#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.arrive_synSent_synAck_urgNoFin
-#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgNoFin_arriveOk_of
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.arrive_synSent_synAck_urgPast
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgPast_arriveOk_of
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgText_arriveOk
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgZero_arriveOk
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.urgFinPast_arriveOk
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.leafArriveOk_split
 #print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFin
+#print axioms TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_urgFinIn

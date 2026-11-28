@@ -410,7 +410,10 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     (hnext : c.incarnation.recv.next.val = seq.CYCLE.val + sg.seq.val + 1)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true)
     (hurg : (TcpProtoSpec.Flags.ofNat sg.flags.val).urg = true)
-    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false)
+    (hfinOk : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false ∨
+      ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
+        c.recv.edge.val - c.recv.next.val ≤ sg.text.val ∧
+        (0 < sg.text.val ∨ c.recv.edge.val = c.recv.next.val)))
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
@@ -490,8 +493,6 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
       (by have := hwf.1; omega) hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
   rw [hc1, bind_ok] at h
-  simp only [TcpLayerArrive.has_fin, hfin, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    bind_ok] at h
   have e_early : c1.early = c.early := by rw [hc1eq]
   have e_buf : c1.recv_buffer = c.recv_buffer := by rw [hc1eq]
   have e_next : c1.recv.next = c.recv.next := by rw [hc1eq]
@@ -523,54 +524,74 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
   have hrep2 : (decide (c.recv.next.val < up) &&
         ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))) = false →
       c1.reports = c.reports := fun hn => hrepF (by rw [hlen0v, hfin0]; exact hn)
-  by_cases htx : 0 < sg.text.val
-  · have htx' : (sg.text > 0#usize) := htx
-    simp only [htx', decide_true, ↓reduceIte] at h
-    obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c1
-    change win.val = c1.recv.edge.val - c1.recv.next.val at hwinv
-    rw [e_edge, e_next] at hwinv
-    rw [hwin, bind_ok] at h
-    by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
-    · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte] at h
-      obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, hao3, hrt3, -,
-        hper3, -⟩ := take_text_at_next_empty lwB c1 sg bytes (by rw [e_early]; exact hearly)
-          (by rw [e_buf]; exact hwf) (by rw [e_buf, e_edge, e_next]; exact hroom)
-          (by rw [e_edge, e_next]; exact hle) (by rw [e_edge]; exact hedge) htx hfit
-      rw [e_next] at htake
-      rw [htake, bind_ok] at h
-      have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) :=
-        hnotLim _ (by rw [hn3, e_edge, e_next]; omega)
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-        hlim3] at h
-      obtain rfl := ok_inj h
-      have hrep3 : c3.reports = c1.reports := by rw [heq]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [heq, hc1eq]
-      · rw [heq]; exact hurg1
-      · rw [heq]; exact hcons1'
-      · rw [heq]; exact hsig1'
-      · rw [heq]; exact hts1
-      · rw [heq]; exact hef1
-      · rw [hn3, e_edge, e_next]
-      · rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add]
-      · rw [hcap3, e_buf]
-      · intro j hj
-        have := hnew3 j (by rw [e_edge, e_next]; exact hj)
-        rw [e_buf, hlen0v, Nat.zero_add] at this
-        exact this
-      · right; rw [hun3, e_unack]
-      · intro ha; exact hao3 (by rw [e_ack]; exact ha)
-      · rw [hrt3, e_timers]
-      · rw [hper3, e_timers]
-      · intro hn; rw [hrep3]; exact hrep1 hn
-      · intro hn; rw [hrep3]; exact hrep2 hn
-    · have hw' : ¬ (win > 0#u64) := by
-        show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
-      simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_and,
-        Bool.false_eq_true] at h
-      have hlim0 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
-      simp only [hlim0, ↓reduceIte] at h
+  rcases hfinOk with hfin | ⟨hfin, hout, htextZ⟩
+  · simp only [TcpLayerArrive.has_fin, hfin, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      bind_ok] at h
+    by_cases htx : 0 < sg.text.val
+    · have htx' : (sg.text > 0#usize) := htx
+      simp only [htx', decide_true, ↓reduceIte] at h
+      obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c1
+      change win.val = c1.recv.edge.val - c1.recv.next.val at hwinv
+      rw [e_edge, e_next] at hwinv
+      rw [hwin, bind_ok] at h
+      by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
+      · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
+        simp only [hw', ↓reduceIte] at h
+        obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, hao3, hrt3, -,
+          hper3, -⟩ := take_text_at_next_empty lwB c1 sg bytes (by rw [e_early]; exact hearly)
+            (by rw [e_buf]; exact hwf) (by rw [e_buf, e_edge, e_next]; exact hroom)
+            (by rw [e_edge, e_next]; exact hle) (by rw [e_edge]; exact hedge) htx hfit
+        rw [e_next] at htake
+        rw [htake, bind_ok] at h
+        have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) :=
+          hnotLim _ (by rw [hn3, e_edge, e_next]; omega)
+        simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          hlim3] at h
+        obtain rfl := ok_inj h
+        have hrep3 : c3.reports = c1.reports := by rw [heq]
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · rw [heq, hc1eq]
+        · rw [heq]; exact hurg1
+        · rw [heq]; exact hcons1'
+        · rw [heq]; exact hsig1'
+        · rw [heq]; exact hts1
+        · rw [heq]; exact hef1
+        · rw [hn3, e_edge, e_next]
+        · rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add]
+        · rw [hcap3, e_buf]
+        · intro j hj
+          have := hnew3 j (by rw [e_edge, e_next]; exact hj)
+          rw [e_buf, hlen0v, Nat.zero_add] at this
+          exact this
+        · right; rw [hun3, e_unack]
+        · intro ha; exact hao3 (by rw [e_ack]; exact ha)
+        · rw [hrt3, e_timers]
+        · rw [hper3, e_timers]
+        · intro hn; rw [hrep3]; exact hrep1 hn
+        · intro hn; rw [hrep3]; exact hrep2 hn
+      · have hw' : ¬ (win > 0#u64) := by
+          show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
+        simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_and,
+          Bool.false_eq_true] at h
+        have hlim0 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+        simp only [hlim0, ↓reduceIte] at h
+        obtain rfl := ok_inj h
+        have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+        rw [hk0]
+        refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1, by rw [e_next, Nat.add_zero],
+          by rw [e_buf, hlen0v],
+          by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
+          Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
+          by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
+    · -- No text: only the urgent pointer and its signal move.
+      have htx' : ¬ (sg.text > 0#usize) := htx
+      have hcn : (c.incarnation.recv.next = c1.incarnation.recv.next) = True := eq_true e_next.symm
+      have hc1' : ({ c1 with incarnation.ack_owed := c1.incarnation.ack_owed } : conn.Conn B E) =
+          c1 := rfl
+      simp only [htx', decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hcn, bind_ok,
+        uncurry_apply_pair, hc1'] at h
+      have hlim1 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+      simp only [hlim1, ↓reduceIte] at h
       obtain rfl := ok_inj h
       have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
       rw [hk0]
@@ -579,23 +600,154 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
         by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
-  · -- No text: only the urgent pointer and its signal move.
-    have htx' : ¬ (sg.text > 0#usize) := htx
-    have hcn : (c.incarnation.recv.next = c1.incarnation.recv.next) = True := eq_true e_next.symm
-    have hc1' : ({ c1 with incarnation.ack_owed := c1.incarnation.ack_owed } : conn.Conn B E) =
-        c1 := rfl
-    simp only [htx', decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hcn, bind_ok,
-      uncurry_apply_pair, hc1'] at h
-    have hlim1 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
-    simp only [hlim1, ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
-    rw [hk0]
-    refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1, by rw [e_next, Nat.add_zero],
-      by rw [e_buf, hlen0v],
-      by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
-      Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
-      by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
+  · simp only [TcpLayerArrive.has_fin, hfin, Bool.true_and] at h
+    -- A FIN past the window is not held: `hold_fin` keeps the row.
+    have holdKeep : ∀ (y y' : conn.Conn B E) (at_ : U64), y.early.len = 0#usize →
+        arrive.Conn.hold_fin bR bM eR eM y at_ = ok y' → y' = y := by
+      intro y y' at_ hy hrun
+      rcases TcpLayerTier1.hold_fin_cases bR bM eR eM y y' at_ hrun with same | ⟨n, -, pos0, le0⟩
+      · exact same
+      · rw [hy] at le0
+        have : (0#usize : Usize).val = 0 := rfl
+        omega
+    have hc1early : c1.early.len = 0#usize := by rw [e_early]; exact hearly
+    have hc1fin : c1.incarnation.recv.fin = false := by rw [hc1eq]; exact hfin0
+    by_cases htx : 0 < sg.text.val
+    · have htx' : (sg.text > 0#usize) := htx
+      simp only [htx', decide_true, ↓reduceIte] at h
+      obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM c1
+      change win.val = c1.recv.edge.val - c1.recv.next.val at hwinv
+      rw [e_edge, e_next] at hwinv
+      rw [hwin, bind_ok] at h
+      by_cases hw : 0 < c.recv.edge.val - c.recv.next.val
+      · have hw' : win > 0#u64 := by show (0#u64).val < win.val; rw [hwinv]; exact hw
+        simp only [hw', ↓reduceIte] at h
+        obtain ⟨whole, c3, htake, heq, hn3, hl3, hwf3, hcap3, -, hnew3, hun3, hao3, hrt3, -,
+          hper3, -, hwhole⟩ := take_text_at_next_empty lwB c1 sg bytes
+            (by rw [e_early]; exact hearly) (by rw [e_buf]; exact hwf)
+            (by rw [e_buf, e_edge, e_next]; exact hroom) (by rw [e_edge, e_next]; exact hle)
+            (by rw [e_edge]; exact hedge) htx hfit
+        rw [e_next] at htake
+        rw [htake, bind_ok] at h
+        have hc3early : c3.early.len = 0#usize := by rw [heq]; exact hc1early
+        have hrep3 : c3.reports = c1.reports := by rw [heq]
+        by_cases hall : min sg.text.val (c.recv.edge.val - c.recv.next.val) = sg.text.val
+        · -- The text fills the window exactly: the FIN is just past it, the ACK owed.
+          have hw1 : whole = true := hwhole.mpr (by rw [e_edge, e_next]; exact hall)
+          have hcond : (c3.incarnation.recv.fin || decide (c3.incarnation.recv.next <
+              c3.incarnation.recv.edge)) = false := by
+            have he : c3.incarnation.recv.edge = c.incarnation.recv.edge := by
+              rw [heq]; exact e_edge
+            have hf3 : c3.incarnation.recv.fin = false := by rw [heq]; exact hc1fin
+            simp only [hf3, Bool.false_or, decide_eq_false_iff_not]
+            show ¬ (c3.incarnation.recv.next.val < c3.incarnation.recv.edge.val)
+            rw [he]
+            show ¬ (c3.recv.next.val < c.recv.edge.val)
+            rw [hn3, e_edge, e_next]; omega
+          simp only [bind_ok, uncurry_apply_pair, hw1, hcond, Bool.false_eq_true, ↓reduceIte,
+            Bool.and_self] at h
+          have hlim3 : ¬ (c3.incarnation.recv.next >= seq.LIMIT) :=
+            hnotLim _ (by show c3.recv.next.val ≤ _; rw [hn3, e_edge, e_next]; omega)
+          simp only [bind_ok, hlim3, ↓reduceIte] at h
+          obtain rfl := ok_inj h
+          refine ⟨by rw [heq, hc1eq], by rw [heq]; exact hurg1, by rw [heq]; exact hcons1',
+            by rw [heq]; exact hsig1', by rw [heq]; exact hts1, by rw [heq]; exact hef1,
+            by show c3.recv.next.val = _; rw [hn3, e_edge, e_next],
+            by show c3.recv_buffer.len.val = _; rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add],
+            hwf3, by show (lwB.view c3.recv_buffer.storage).length = _; rw [hcap3, e_buf],
+            fun j hj => ?_, Or.inr (by show c3.recv.unacknowledged = _; rw [hun3, e_unack]),
+            fun _ => rfl, by show c3.timers.retransmit = _; rw [hrt3, e_timers],
+            by show c3.timers.persist = _; rw [hper3, e_timers], fun hn => ?_, fun hn => ?_⟩
+          · have := hnew3 j (by rw [e_edge, e_next]; exact hj)
+            rw [e_buf, hlen0v, Nat.zero_add] at this
+            exact this
+          · show c3.reports = { c.reports with
+              urgent := true, urgent_remaining := c3.reports.urgent_remaining, pending := true } ∧
+              c3.reports.urgent_remaining.val = _
+            rw [hrep3]; exact hrep1 hn
+          · show c3.reports = c.reports
+            rw [hrep3]; exact hrep2 hn
+        · -- Part of the text is outside the window: the FIN is not held.
+          have hw0 : whole = false := by
+            cases hwh : whole
+            · rfl
+            · exact absurd (by have := hwhole.mp hwh; rw [e_edge, e_next] at this; exact this) hall
+          simp only [bind_ok, uncurry_apply_pair, hw0, Bool.false_eq_true, ↓reduceIte, lift] at h
+          obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+          obtain ⟨i2, -, hc4⟩ := bind_ok_inv hc4
+          rw [holdKeep c3 c4 i2 hc3early hc4] at h
+          have hlim3 : ¬ (c3.recv.next >= seq.LIMIT) :=
+            hnotLim _ (by rw [hn3, e_edge, e_next]; omega)
+          simp only [hlim3, ↓reduceIte] at h
+          obtain rfl := ok_inj h
+          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hwf3, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [heq, hc1eq]
+          · rw [heq]; exact hurg1
+          · rw [heq]; exact hcons1'
+          · rw [heq]; exact hsig1'
+          · rw [heq]; exact hts1
+          · rw [heq]; exact hef1
+          · rw [hn3, e_edge, e_next]
+          · rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add]
+          · rw [hcap3, e_buf]
+          · intro j hj
+            have := hnew3 j (by rw [e_edge, e_next]; exact hj)
+            rw [e_buf, hlen0v, Nat.zero_add] at this
+            exact this
+          · right; rw [hun3, e_unack]
+          · intro ha; exact hao3 (by rw [e_ack]; exact ha)
+          · rw [hrt3, e_timers]
+          · rw [hper3, e_timers]
+          · intro hn; rw [hrep3]; exact hrep1 hn
+          · intro hn; rw [hrep3]; exact hrep2 hn
+      · -- A zero window takes none of the text, and the FIN is not held.
+        have hw' : ¬ (win > 0#u64) := by
+          show ¬ ((0#u64).val < win.val); rw [hwinv]; exact hw
+        simp only [hw', ↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true, lift] at h
+        obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+        obtain ⟨i2, -, hc4⟩ := bind_ok_inv hc4
+        rw [holdKeep c1 c4 i2 hc1early hc4] at h
+        have hlim0 : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+        simp only [hlim0, ↓reduceIte] at h
+        obtain rfl := ok_inj h
+        have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+        rw [hk0]
+        refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1, by rw [e_next, Nat.add_zero],
+          by rw [e_buf, hlen0v],
+          by rw [e_buf]; exact hwf, by rw [e_buf], fun j hj => absurd hj (Nat.not_lt_zero _),
+          Or.inl ⟨e_unack, by rw [e_timers]⟩, fun ha => by rw [e_ack]; exact ha,
+          by rw [e_timers], by rw [e_timers], hrep1, hrep2⟩
+    · -- No text on a zero window: the FIN is next but outside it, the ACK owed.
+      have htx' : ¬ (sg.text > 0#usize) := htx
+      have hzero : c.recv.edge.val = c.recv.next.val := htextZ.resolve_left htx
+      have hcn : (c.incarnation.recv.next = c1.incarnation.recv.next) = True := eq_true e_next.symm
+      have hc1' : ({ c1 with incarnation.ack_owed := c1.incarnation.ack_owed } : conn.Conn B E) =
+          c1 := rfl
+      simp only [htx', decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hcn, bind_ok,
+        uncurry_apply_pair, hc1', Bool.true_and, Bool.and_true] at h
+      have hcond : (c1.incarnation.recv.fin || decide (c1.incarnation.recv.next <
+          c1.incarnation.recv.edge)) = false := by
+        simp only [hc1fin, Bool.false_or, decide_eq_false_iff_not]
+        show ¬ (c1.recv.next.val < c1.recv.edge.val)
+        rw [e_next, e_edge]; omega
+      simp only [hcond, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
+      have hlim1 : ¬ ((({ c1 with incarnation.ack_owed := true } : conn.Conn B E)).recv.next >=
+          seq.LIMIT) := hnotLim _ (by show c1.recv.next.val ≤ _; rw [e_next]; exact hle)
+      have hlim1' : ¬ (c1.recv.next >= seq.LIMIT) := hnotLim _ (by rw [e_next]; exact hle)
+      have hlim1'' : ¬ (c1.incarnation.recv.next >= seq.LIMIT) := hlim1'
+      simp only [hlim1, hlim1', hlim1'', ↓reduceIte] at h
+      obtain rfl := ok_inj h
+      have hk0 : min sg.text.val (c.recv.edge.val - c.recv.next.val) = 0 := by omega
+      rw [hk0]
+      refine ⟨by rw [hc1eq], hurg1, hcons1', hsig1', hts1, hef1,
+        by show c1.recv.next.val = _; rw [e_next, Nat.add_zero],
+        by show c1.recv_buffer.len.val = _; rw [e_buf, hlen0v],
+        by show RingWf lwB c1.recv_buffer; rw [e_buf]; exact hwf,
+        by show (lwB.view c1.recv_buffer.storage).length = _; rw [e_buf],
+        fun j hj => absurd hj (Nat.not_lt_zero _),
+        Or.inl ⟨e_unack, by show c1.timers.ack = _; rw [e_timers]⟩, fun _ => rfl,
+        by show c1.timers.retransmit = _; rw [e_timers],
+        by show c1.timers.persist = _; rw [e_timers], hrep1, hrep2⟩
 
 /-- `arrive_fin` on an ESTABLISHED row with no peer FIN: CLOSE-WAIT, RCV.NXT
 past the FIN, the held runs cleared, an ACK owed (RFC 9293 section 3.10.7.4,
