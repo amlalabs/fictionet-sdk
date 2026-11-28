@@ -184,7 +184,7 @@ theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64
   reads.of_same rfl rfl rfl rfl rfl rfl hle rfl rfl [] (List.append_nil _).symm id
     (fun old st => TcpLayerTopRowReads.synSent_of_same old rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hle rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
-    id id id id id id id
+    id id id id id id id id
 
 /-- Extract `RowReads row inc` from `RecordsInv` for an occupied slot and its
 last incarnation. -/
