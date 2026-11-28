@@ -261,7 +261,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     SynRecvGoKeep c c' sg seg.header.flags.fin := by
-  obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, h2, recvFinFree, finTransition, -⟩ :=
+  obtain ⟨ack, hsend, hstFin, -, hgen', hiss', hmax', huna', hadv, hle, ⟨h2, cms2⟩, recvFinFree, finTransition, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hst : c.state = .SynReceived := state
@@ -323,7 +323,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
-  obtain ⟨cms2, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
     hidle2, -, -, -, -, hopened2, -, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
     -, hset2, -, -, -, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
   dsimp only at afterAck
@@ -1138,13 +1138,8 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
 
 #print axioms synRecv_go_recv_fields
 
-/-- **`early_above_next` and `kept_fin_backed` of the processed SYN-RECEIVED
-row**: the text stage on the row in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2
-(`TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame`, a
-segment without <FIN> on a row holding no FIN) leaves no FIN kept, so
-`kept_fin_backed` says nothing, and its runs start above the new RCV.NXT
-(`TcpLayerTopDataGeneralGoTextBounds.text_open_bounds`,
-`TcpLayerTopDataEarlyAbove.above_of_runs`); the final `owes` step keeps both. -/
+/-- The receive tail keeps every run above RCV.NXT. A FIN taken in order
+clears the runs, and a FIN kept for later is backed by a run ending at it. -/
 theorem synRecv_go_early_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
@@ -1165,7 +1160,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment} {reply : arrive.Reply} (hseg : SegRel sg seg)
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
-    (hack : seg.header.flags.ack = true) (hfin : seg.header.flags.fin = false)
+    (hack : seg.header.flags.ack = true)
     (hverd : TcpLayerTopHandshakeSynRecvGoTail.GoVerdict c seg)
     (hrfin : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -1178,11 +1173,9 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hst : c.state = .SynReceived := state
-  obtain ⟨-, -, hstFin, h3Fin, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  have hst' := hstFin hfin
-  have h3 := h3Fin hfin
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -1191,60 +1184,107 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
-  have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-    rw [← hst']; exact h3
-  obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, hc6, post,
-    hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
-      hlo recvLimit hwnd recvRing hruns hroom nxtEdge
-      edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
-  have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
-    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
-      c5.recv_cold.early_fin.val < c5.recv.edge.val)
-    rw [h5recv, h5fin]
-    exact hnoKept
-  have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
-      c.recv.edge.val := by omega
-  have hruns' := hruns
-  rw [hmin] at hruns'
-  have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
-  obtain ⟨c6', hrun6, -, hnk6⟩ :=
-    TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws) (runsLaw laws)
-      c5 sg bytes (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
-      (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
-        (by rw [← hfl]; exact hsyn))
-      (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-        (by rw [← hfl]; exact hfin))
-      (by rw [h5buf]; exact recvRing) (by rw [h5early, h5recv]; exact hruns')
-      (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact nxtEdge)
-      (by rw [h5recv]; exact edge) (by rw [h5early, h5recv]; exact hnot) hbytes noKept5
-  rw [hc6] at hrun6
-  obtain rfl := TcpLayerArrive.ok_inj hrun6
-  have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
-      ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
-    rw [h5recv, h5buf]; exact hroom
-  obtain ⟨-, -, -, b_runs, -, -, -, -, -, -, -, -, b_next_clear, -, -⟩ :=
-    TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post hroom5
-  refine ⟨?_, ?_⟩
-  · change HasFourTuple c'.state → ∀ r ∈ boardOf ((runsLaw laws).view c'.early.rows) c'.early.len,
-      c'.recv.next.val < r.1
-    intro _
-    rw [hc']
-    exact TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear
-  · change HasFourTuple c'.state → (keptPeerFin c').isSome = true → _
-    intro _ hsome
-    have hnone : keptPeerFin c' = none := by
-      rw [keptPeerFin_none_iff]
-      rintro ⟨-, lo, hi⟩
-      rw [hc'] at lo hi
-      exact hnk6 ⟨lo, hi⟩
-    rw [hnone] at hsome
-    cases hsome
+  cases hfin : seg.header.flags.fin
+  · obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, hc6, post,
+      hfinal⟩ :=
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+        hlo recvLimit hwnd recvRing hruns hroom nxtEdge
+        edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
+    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+      · rw [received]
+      · rw [outside]
+    have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
+      change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+        c5.recv_cold.early_fin.val < c5.recv.edge.val)
+      rw [h5recv, h5fin]
+      exact hnoKept
+    have hmin : min c.recv.edge.val
+        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+        c.recv.edge.val := by omega
+    have hruns' := hruns
+    rw [hmin] at hruns'
+    have hfl : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
+    obtain ⟨c6', hrun6, -, hnk6⟩ :=
+      TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame (bufLaw laws) (runsLaw laws)
+        c5 sg bytes (by rw [h5st]; exact h2) (by rw [h5recv]; exact hrfin)
+        (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+          (by rw [← hfl]; exact hsyn))
+        (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+          (by rw [← hfl]; exact hfin))
+        (by rw [h5buf]; exact recvRing) (by rw [h5early, h5recv]; exact hruns')
+        (by rw [h5buf, h5recv]; exact hroom) (by rw [h5recv]; exact nxtEdge)
+        (by rw [h5recv]; exact edge) (by rw [h5early, h5recv]; exact hnot) hbytes noKept5
+    rw [hc6] at hrun6
+    obtain rfl := TcpLayerArrive.ok_inj hrun6
+    have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
+        ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+      rw [h5recv, h5buf]; exact hroom
+    obtain ⟨-, -, -, b_runs, -, -, -, -, -, -, -, -, b_next_clear, -, -⟩ :=
+      TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post hroom5
+    refine ⟨?_, ?_⟩
+    · change HasFourTuple c'.state → ∀ r ∈ boardOf ((runsLaw laws).view c'.early.rows) c'.early.len,
+        c'.recv.next.val < r.1
+      intro _
+      rw [hc']
+      exact TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear
+    · change HasFourTuple c'.state → (keptPeerFin c').isSome = true → _
+      intro _ hsome
+      have hnone : keptPeerFin c' = none := by
+        rw [keptPeerFin_none_iff]
+        rintro ⟨-, lo, hi⟩
+        rw [hc'] at lo hi
+        exact hnk6 ⟨lo, hi⟩
+      rw [hnone] at hsome
+      cases hsome
+  · obtain ⟨-, _, _, c5, c0, c6, -, -, -, -, -, -, h5recv, h5buf, -, -, -, -, _,
+      post, unheld, tail, final⟩ :=
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+        hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
+        hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv cms2
+    have hc' : c' = { c6 with incarnation.ack_owed := c'.ack_owed, owes := c'.owes } := by
+      rcases final with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+      · rw [received]
+      · rw [outside]
+    have room5 : c5.recv.edge.val - c5.recv.next.val ≤
+        ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+      rw [h5buf, h5recv]
+      exact hroom
+    obtain ⟨-, -, -, runs, -, -, -, -, -, -, -, -, nextClear, -, -⟩ :=
+      TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post room5
+    have lower := TcpLayerTopDataEarlyAbove.above_of_runs runs nextClear
+    have fields : (∀ r ∈ boardOf ((runsLaw laws).view c6.early.rows) c6.early.len,
+        c6.recv.next.val < r.1) ∧
+        ((keptPeerFin c6).isSome = true →
+          ∃ r ∈ boardOf ((runsLaw laws).view c6.early.rows) c6.early.len,
+            r.2 = c6.recv_cold.early_fin.val) := by
+      rcases tail with ⟨_, _, _, _, _, _, _, took, empty, _⟩ | ⟨_, _, shape⟩ | ⟨_, _, held⟩
+      · refine ⟨?_, ?_⟩
+        · intro r hr
+          rw [empty, TcpLayerTopDataRunsMem.boardOf_zero] at hr
+          exact False.elim (List.not_mem_nil hr)
+        · have none := (keptPeerFin_none_iff c6).2 (fun ⟨h, _, _⟩ => by rw [took] at h; cases h)
+          rw [none]
+          intro h
+          cases h
+      · rw [shape]
+        refine ⟨lower, ?_⟩
+        have none := (keptPeerFin_none_iff c0).2 (fun ⟨_, lo, hi⟩ => unheld ⟨lo, hi⟩)
+        change (keptPeerFin c0).isSome = true → _
+        rw [none]
+        intro h
+        cases h
+      · exact TcpLayerTopCloseArriveFinTake.finHeldBoard_early_fields
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (runsLaw laws) held runs.len_le lower unheld
+    refine ⟨?_, ?_⟩
+    · intro _
+      rw [hc']
+      exact fields.1
+    · intro _ active
+      rw [hc'] at active ⊢
+      exact fields.2 active
 
 #print axioms synRecv_go_early_fields
 
@@ -3495,7 +3535,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   have hsr := synRecv_go_settings_reads (l' := l ++ r) (nm' := nm) (x := x) (m := m) k hm hes
   obtain ⟨hearlyA, hkept⟩ := synRecv_go_early_fields (l' := l ++ r) (nm' := nm)
     (inc' := procInc inc (.received x m :: es)) state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
-    hack hfin hverd hrfin hnoKept hbytes hgo hrun
+    hack hverd hrfin hnoKept hbytes hgo hrun
   have hts := synRecv_go_ts_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm env hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hact htsv hinv hinw
     hxt hes
