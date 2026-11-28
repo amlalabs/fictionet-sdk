@@ -712,6 +712,8 @@ deriving DecidableEq, Repr
 * `rtt t r`: an RTT measurement R of `r` ms was made (RFC 6298 §2).
 * `rttCleared t`: SRTT and RTTVAR were cleared (RFC 6298 §5, MAY).
 * `timerExpired t`: the retransmission timer expired (RFC 6298 §5).
+* `ecnHoldReleased t`: the one-segment ECN pacing hold expired before the
+  pending first handoff's retransmission deadline (RFC 3168 §6.1.2).
 * `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment
   to the next layer, which deferred delivery.
 * `negativeAdvice t`: negative advice was passed to IP (RFC 9293 §3.8.3 (b)).
@@ -758,6 +760,7 @@ inductive Entry (Message : Type) where
   | optionReset (t : Nat) (bytes : Bytes) (e : DecodeError)
   | refused (t : Nat) (c : UserCall) (e : CallError)
   | reclaimed (t : Nat)
+  | ecnHoldReleased (t : Nat)
 
 variable {Message : Type}
 
@@ -768,7 +771,8 @@ def Entry.time : Entry Message → Nat
   | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .lowerDeferred t _ _
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
   | .memoryLost t => t
-  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t => t
+  | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t
+  | .ecnHoldReleased t => t
 
 /-- The protocol log entry, if this is one. `.user t .close` projects to
 `.closeRequested t` so `activeClose`, `closing`, `timeWait`, and `lastAck`
@@ -5675,6 +5679,24 @@ def reducedThisWindow (a : Agreed) (tr : List (Entry Message)) : Bool :=
   packet only when the retransmit timer expires.
 -/
 
+/-- The expiry that permits traffic after a one-segment ECN pacing hold. -/
+def Entry.ecnHoldExpiry? : Entry Message → Option Nat
+  | .timerExpired t | .ecnHoldReleased t => some t
+  | _ => none
+
+/-- A record that leaves the hold in place cannot supply a new expiry. -/
+theorem ecnHoldExpiry_snoc_lt {tr : List (Entry Message)} {e : Entry Message} {i t : Nat}
+    (found : (tr ++ [e])[i]?.bind Entry.ecnHoldExpiry? = some t)
+    (kept : e.ecnHoldExpiry? = none) : i < tr.length := by
+  by_contra! notBefore
+  rw [List.getElem?_append_right notBefore] at found
+  by_cases atEnd : i = tr.length
+  · subst i
+    simp [kept] at found
+  · have past : 1 ≤ i - tr.length := by omega
+    rw [List.getElem?_eq_none (by simpa using past)] at found
+    cases found
+
 /-- RFC 3168 §6.1.2: "the sending TCP MUST reset the retransmit timer on
 receiving the ECN-Echo packet when the congestion window is one. The
 sending TCP will then be able to send a new packet only when the
@@ -5691,15 +5713,15 @@ def EceTimerOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop 
     reducedThisWindow a (tr.take i) = false →
     ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
     ∀ j s n, i < j → tr[j]? = some (.sent s n) → 0 < newOctets a (proj (tr.take j)) s.seg →
-      ∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.timerExpired t) ∧
+      ∃ k t, i < k ∧ k < j ∧ (tr[k]?.bind Entry.ecnHoldExpiry?) = some t ∧
         (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat)) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
     reducedThisWindow a (tr.take i) = false →
     ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-    ∀ k t, i < k → tr[k]? = some (.timerExpired t) →
+    ∀ k t, i < k → (tr[k]?.bind Entry.ecnHoldExpiry?) = some t →
       (∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        e'.ecnHoldExpiry? = none) →
       (x.t : Rat) + rtoAtReaction p a tr i ≤ (t : Rat))
 
 /-- RFC 3168 §5 / §6.1.2 (MUST): when an ECN-capable sender (`ecnMayMark = true`)

@@ -1435,7 +1435,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
         have hlt_re := (reactionEnd_lt_of_nonReaction tr hik hklt hk rfl).2
         rw [TcpLayerTopTimersAuxRfc.rtoAtReaction_snoc_of_lt cfg.rto a tr e hlt_re]
         have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
-            (match e' with | .timerExpired _ => False | _ => True) :=
+            (e'.ecnHoldExpiry? = none) :=
           fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [List.getElem?_append_left (by omega)])
         exact hEceTim.2 i r m' hi hact hece hmay hred cv0 hcv hcwnd k tk hik hk hmid'
     -- EcnResponseOk
@@ -2395,7 +2395,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       rw [List.getElem?_append_left hilt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hmay hred hc
       have hmid' : ∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-          (match e' with | .timerExpired _ => False | _ => True) :=
+          (e'.ecnHoldExpiry? = none) :=
         fun j hij hjl e' hj => hmid j hij (by simp; omega) e' (by rwa [List.getElem?_append_left hjl])
       obtain ⟨h1, h2⟩ := e9 hntw i x m hi hact hece hmay hred c hc hcw hmid'
       refine ⟨h1, ?_⟩

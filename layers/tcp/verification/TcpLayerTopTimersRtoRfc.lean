@@ -1030,7 +1030,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
       ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (huna_since_le : row.retrans.una_since.val ≤ now.val)
     (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
@@ -1150,7 +1150,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
       ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-        (match e' with | .timerExpired _ => False | _ => True)) →
+        (e'.ecnHoldExpiry? = none)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
     (noDeferred : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
@@ -1314,7 +1314,7 @@ theorem active_syn_handoff_r2_close {B E : Type}
       reducedThisWindow a (tr.take i) = false →
       ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
       (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-        match e' with | .timerExpired _ => False | _ => True) →
+        e'.ecnHoldExpiry? = none) →
       (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (now.val : Rat))
     (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
     TimerCloseCond cfg a tr now.val .r2Timeout ∧

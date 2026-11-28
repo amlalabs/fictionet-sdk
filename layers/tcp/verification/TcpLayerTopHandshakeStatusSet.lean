@@ -2447,7 +2447,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [getElem?_snoc_lt hlt_old] at hget
           rw [take_snoc_le _ _ (Nat.le_of_lt hlt_old)] at hmay hred hc0
           have hno_te0 : ∀ j, idx < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-              match e' with | .timerExpired _ => False | _ => True := fun j hj1 hj2 e' hgj =>
+              e'.ecnHoldExpiry? = none := fun j hj1 hj2 e' hgj =>
             hno_te j hj1 (by simp; omega) e' (by rw [getElem?_snoc_lt hj2]; exact hgj)
           have hres := e9 (hst_eq ▸ hntw) idx x m hget hact hece hmay hred c0 hc0 hcw hno_te0
           rw [hstep.ecn_th, hpres.timer_retx, rtoAtReaction_snoc_user _ _ _ _ _ idx hlt_old]

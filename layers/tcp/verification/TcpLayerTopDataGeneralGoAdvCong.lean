@@ -359,6 +359,36 @@ theorem take_window_cc {x d : conn.Conn B E} {p u a w : U64}
     · rw [← ok_inj h]; exact a1
   · rw [← ok_inj h]; exact a1
 
+/-- The finish-state transition preserves the congestion, send history,
+ECN state and scoreboard produced by ACK processing. -/
+theorem after_ack_cc {x d : conn.Conn B E} {step : arrive.Step}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (step, d)) :
+    CcKeep x d ∧ d.sacked = x.sacked := by
+  obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
+  rw [run] at eqRun
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
+  by_cases acked : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
+  · obtain ⟨finWait, closing, lastAck, other⟩ := fin acked
+    by_cases isFinWait : x.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := finWait isFinWait
+      cases idle : x.incarnation.idle with
+      | Off => rw [off idle]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      | On =>
+        obtain ⟨_, _, rfl, _, _⟩ := on idle
+        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · by_cases isClosing : x.state = .Closing
+      · obtain ⟨_, _, rfl, _⟩ := closing isClosing
+        exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+      · by_cases isLastAck : x.state = .LastAck
+        · rw [(lastAck isLastAck).2]
+          exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        · rw [(other isFinWait isClosing isLastAck).2]
+          exact ⟨CcKeep.refl x, rfl⟩
+  · rw [(noFin acked).2]
+    exact ⟨CcKeep.refl x, rfl⟩
+
+#print axioms after_ack_cc
+
 theorem after_ack_est {x d : conn.Conn B E} {st : arrive.Step}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) (hst : x.state = .Established) :
     d = x := by

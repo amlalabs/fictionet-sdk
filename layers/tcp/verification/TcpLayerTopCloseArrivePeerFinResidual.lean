@@ -3811,8 +3811,8 @@ theorem peerFin_finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 `ack = c.send.una`), for the record's new log with `quietReaction` after the receive. With
 SND.UNA = SND.MAX (`peerFin_finWait2_una_eq_max`) the SACK check cannot enter fast recovery, so the
 ACK check keeps the recovery state (`same_ack_congestion`), and a `<FIN>` is no duplicate ACK, so
-no congestion record answers a fast retransmit. `hsent`: the SACK ingest recounts `ep_seg_sent`
-(`ingest_sack_blocks_total_spec`), so its value is taken from the caller. -/
+no congestion record answers a fast retransmit. With no outstanding octets, any round whose
+count is reset by SACK ingest has no send left to count. -/
 theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -3849,7 +3849,6 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hlift : seq.lift_seq c.send.una sg.ack = ok c.send.una)
     (hready : established inc.agreed
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true)
-    (hsent : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (reduced : Bool) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
@@ -3866,7 +3865,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧
       c.last_rx_ack_window = sg.window) := by
     intro h; rw [hfin_u8] at h; exact Bool.noConfusion h.2.1
-  obtain ⟨cg, c3, hframe, -, -, hnodup, hentry⟩ :=
+  obtain ⟨cg, c3, hframe, -, -, hnodup, hentry, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong
@@ -3890,8 +3889,8 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     have hd := peerFin_isDuplicateAck_false inc.agreed (proj (entries inc.log)) x hfin
     simp [entersFastRecovery, hd] at hf
   exact peerFin_est_bare_same_ack_cong_sync hRows hslot hmatch0 env (Or.inr hfw2) hfresh hnoKept
-    hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun hlift hready hkept hsent
-    reduced hlatch
+    hroom hseg hrst hsyn hack hfin hurg htext0 hpos hverd hm hpass hgo hrun hlift hready hkept
+    (Or.inr (fun _ => Or.inr hum)) reduced hlatch
 
 /-- Helper: on any bare in-order `<FIN>` (`Established`, `FinWait1`, `FinWait2`), `c'.early.rows = c.early.rows`
 and `c'.outstanding_since = c2.outstanding_since`. -/
@@ -5206,8 +5205,30 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (fun _ => ⟨htw_far, htwf_false⟩) hut_v hidle_pos hidle_ex hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
 
+/-- A row whose log reads synchronized after the arrival `x` has sent its SYN:
+SND.MAX > ISS. With SND.MAX = ISS the row's log holds no SYN of ours
+(`unsent_syn_no_syns`), so no ACK of it was processed (`synAcked = false`). This
+covers SND.UNA = ISS, a FIN-WAIT-1 row left by a CLOSE in SYN-RECEIVED. -/
+theorem peerFin_iss_lt_max_of_ready {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hft : HasFourTuple c.state)
+    (hready : established inc.agreed (inc.proto ++ [.received x]) = true) :
+    c.send.iss.val < c.send.max.val := by
+  by_contra hnot
+  have heq : c.send.max.val = c.send.iss.val := by
+    have := env.iss_le_una; have := env.una_le_max; omega
+  have hnil : ourSyns (inc.proto ++ [.received x]) = [] := by
+    rw [TcpLayerTopCloseArriveOpenFinRfc.ourSyns_snoc_received]
+    exact hmatch0.unsent_syn_no_syns hft heq
+  have hsa := TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil inc.agreed _ hnil
+  unfold established at hready
+  rw [hsa, Bool.and_false] at hready
+  cases hready
+
 /-- **State-sync and TIME-WAIT exactness for a bare in-order `<FIN>` on `FinWait1`**
-(`c.send.iss.val < c.send.una.val`): discharges `c'.state = .Closing ∨ c'.state = .TimeWait`,
+(any SND.UNA, SND.UNA = ISS included; `hiss_max` from `peerFin_iss_lt_max_of_ready`): discharges `c'.state = .Closing ∨ c'.state = .TimeWait`,
 `StateSyncAt`, `TwEntered` + `TwExactAt` (when our FIN is acknowledged), `c'.state = .TimeWait → c'.send.una = c'.send.max`,
 and `c'.state = .Closing → c'.send.fin ≠ .None`. -/
 theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -5218,7 +5239,7 @@ theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hfw1 : c.state = .FinWait1) (hiu : c.send.iss.val < c.send.una.val)
+    (hfw1 : c.state = .FinWait1) (hiss_max : c.send.iss.val < c.send.max.val)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
     (hfresh : c.recv.fin = false) (hnoKept : ¬ TcpLayerArrive.KeptFin c)
@@ -5252,7 +5273,6 @@ theorem peerFin_finWait1_bare_state_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
   intro x
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
-  have hiss_max : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
   obtain ⟨c5, c6, hc5_st, hrecv5, hsend5, hc5_now, -, hrun_fin, hc'6, -, htk, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, hfin_io, -⟩ :=
     peerFin_bare_in_order_step hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hroom
@@ -6252,6 +6272,7 @@ end LeafResidual
 #print axioms peerFin_est_bare_adv_procRowOk
 #print axioms peerFin_est_bare_nonAdv_procRowOk
 #print axioms peerFin_closeWait_dup_procRowOk
+#print axioms peerFin_iss_lt_max_of_ready
 #print axioms peerFin_finWait1_bare_state_sync
 #print axioms peerFin_hpr_off
 #print axioms peerFinGoInputsResidual_of_leaf

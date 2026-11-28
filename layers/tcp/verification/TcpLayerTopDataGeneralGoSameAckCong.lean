@@ -530,11 +530,14 @@ theorem same_ack_cong_sync_quiet
       c'.congestion.round_end = c.send.max)
     (hcold : c'.send_cold.loss_flight = c.send_cold.loss_flight ∧
       c'.send_cold.ep_seg_budget = c.send_cold.ep_seg_budget ∧
-      c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∧
+
       c'.send_cold.ep_last_seq = c.send_cold.ep_last_seq ∧
       c'.send_cold.ep_last_at = c.send_cold.ep_last_at ∧
       c'.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       c'.send_cold.prev_loss_end = c.send_cold.prev_loss_end)
+    (roundSent : c'.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent ∨
+      (c'.send_cold.ep_seg_sent = 0#u64 ∧
+        (sackAgreed inc.proto = true ∨ c.send.una = c.send.max)))
     (hwin : c'.has_rx_ack_window = true)
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hrs : (rs = [] ∧ c'.congestion.cwnd = c.congestion.cwnd ∧
@@ -601,7 +604,7 @@ theorem same_ack_cong_sync_quiet
   dsimp only [Fld.holds] at hold
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, o4, o5, o6, o7, o8, o9, -, -, o12⟩ :=
     hold hft hestL
-  obtain ⟨hlf, hbud, hsent, hlastSeq, hlastAt, hpls, hple⟩ := hcold
+  obtain ⟨hlf, hbud, hlastSeq, hlastAt, hpls, hple⟩ := hcold
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- the congestion record in force
     rcases hrs with ⟨rfl, hcw, hss⟩ | ⟨t, reduced, rfl⟩
@@ -660,13 +663,27 @@ theorem same_ack_cong_sync_quiet
     rw [hlossE]
     intro ep hep
     obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := o8 ep hep
-    rw [hrecover, hlf, huna, hmax, hbud, hsent, hlastSeq, hlastAt]
+    rw [hrecover, hlf, huna, hmax, hbud, hlastSeq, hlastAt]
     have hes : ∀ e ∈ Entry.received x m :: rs, ∀ s n, e ≠ Entry.sent s n := by
       intro e he s n
       rcases List.mem_cons.mp he with rfl | he
       · intro h; cases h
       · rcases hrsC e he with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩ <;> (intro h; cases h)
-    exact ⟨e1, e2, e3, e4, e5, round_part_append hes e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
+    refine ⟨e1, e2, e3, e4, e5, ?_⟩
+    rcases roundSent with kept | ⟨ended, sack⟩
+    · rw [kept]
+      exact round_part_append hes e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)
+    · rcases sack with sack | noFlight
+      · exact round_part_at_arrival (fun e mem => hes e (List.mem_cons_of_mem _ mem))
+          hact hack (Or.inl sack) e6 rfl (Or.inr (congrArg UScalar.val ended))
+      · rw [ended, noFlight]
+        refine ⟨?_, ?_⟩
+        · intro positive
+          have impossible : ¬ (0#u64).val > 0 := by decide
+          exact False.elim (impossible positive)
+        · intro _ _ _ _ _ _ _ _ outstanding _
+          obtain ⟨_, lo, hi, _⟩ := outstanding
+          exact False.elim (Nat.not_lt_of_ge lo hi)
   · rw [hrtoE, huna, hrecover, hmax]; exact o9
   · rw [hwin, hrxs]; simp
   · intro r hr
@@ -920,7 +937,7 @@ theorem same_ack_quiet_cong (lwE : PoolProofs.Lawful eR eM)
         c.last_rx_ack_window = seg.window ∧
         TcpLayerTopCloseArriveCcSpec.DupFirstGuard cg c.send.una) →
         TcpLayerTopDataGeneralGoReactCong.ColdFrame c c2) := by
-  obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry⟩ :=
+  obtain ⟨cg, c3, hframe, hround, hdupq, hnodup, hentry, _⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion lwE hsacked hlim hwf hcms hfloor hceil
       hest hgo hlift
   have hquiet : c2.congestion = c3 ∧
@@ -1181,7 +1198,7 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
     (by rw [vsend, una2]) (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
     (by rw [vcong]; exact hrow.1) (by rw [vcong]; exact hrow.2.1) (by rw [vcong]; exact hrow.2.2.1)
     (by rw [vcong]; exact hrow.2.2.2) (by rw [vcong]; exact hround)
-    ⟨k1, k2, by rw [vcold]; exact hsent, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_ ?_ hlatch ?_ (by rw [hest]; intro h; cases h)
+    ⟨k1, k2, k3, k4, k5, k6⟩ (Or.inl (by rw [vcold]; exact hsent)) (by rw [vhas, has2]) ?_ ?_ hlatch ?_ (by rw [hest]; intro h; cases h)
   · rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
     have hb : sg.window.val < 65536 := sg.window.hBounds
     exact (Nat.mod_eq_of_lt hb).symm
