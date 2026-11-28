@@ -261,20 +261,24 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
 end
 
 /-- The arrival clock advances without changing any row or the selected
-incarnation. The path record is read from the same witness as the row match. -/
+incarnation, under the same witness `cs`. The path record is read from that
+witness, as the row match is. -/
 theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {position : U64}
-    (now : U64) (carried : TcpTopInvPlus mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (oldRows : RowsInvPlus mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (selected : SlotSome mem s at_ row) (tuple : HasFourTuple row.state)
     (inFlight : row.send.una ≤ position ∧ position < row.send.max) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let lClk := l ++ [CallsEv.clockTick t]
     let sClk := if now > s.clock then { s with clock := now } else s
-    ∃ cs inc,
+    ∃ inc,
       TcpTopRel mem laws config key sClk lClk h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lClk) cs ∧
       RowsInvPlus mem laws config key sClk cs lClk ∧
@@ -282,11 +286,10 @@ theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
       ActiveRowInc mem laws sClk cs lClk at_ row inc ∧ TcpLayerTopRowPath.RowPathCong row inc ∧
       row.state ≠ .TimeWait ∧ r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
   intro r t lClk sClk
-  obtain ⟨cs, reads, oldRows, notBefore, due⟩ := carried.witness
-  obtain ⟨rel, atTime, onTime, newReads, rows, newNotBefore, newDue⟩ :=
+  obtain ⟨clockRel, atTime, onTime, newReads, rows, newNotBefore, newDue⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl
-      carried.toRel reads oldRows.1 notBefore due
+      rel reads oldRows.1 notBefore due
   have sameRows : sClk.rows = s.rows := by
     dsimp [sClk]
     split <;> rfl
@@ -305,7 +308,7 @@ theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
     have lower := inFlight.1
     rw [rowMatch.tw_una_max waited] at lower
     exact (Nat.not_lt_of_ge lower) inFlight.2
-  exact ⟨cs, inc, by simpa only [List.append_nil] using rel, newReads, plus, newNotBefore,
+  exact ⟨inc, by simpa only [List.append_nil] using clockRel, newReads, plus, newNotBefore,
     newDue, active, plus.path selectedClocked last, live, atTime, onTime⟩
 
 #print axioms recordsInv_of_slotUpdate
