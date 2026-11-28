@@ -1170,3 +1170,6 @@ lean_lib TcpLayerTopHandshakeSynSentDuePlus
 
 @[default_target]
 lean_lib TcpLayerTopAssemblyPhase4Join
+
+@[default_target]
+lean_lib TcpLayerTopCloseArrivePeerFinInputs
