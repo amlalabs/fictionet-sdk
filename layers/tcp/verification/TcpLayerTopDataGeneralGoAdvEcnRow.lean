@@ -567,7 +567,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         obtain ⟨hh, hr⟩ := hfloor notTimeWait hecey hon hng hfl
         refine ⟨hh, ?_⟩
         rw [rtoAtReaction_head_react _ _ _ _ _ hrsI, hxt]
-        exact (min_le_min_right _ (add_le_add_left hrto' _)).trans hr
+        exact (min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) hrto')).trans hr
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j :=
           ⟨i - (entries inc.log).length - 1, by omega⟩
@@ -890,7 +890,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
         rw [rtoAtReaction_head_stop tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (Entry.received x m) es0 (Entry.lossDetected t0 lost)
           (Entry.congestion t0 cv0 :: optCwnd red t0) hrsI0 rfl, hxt]
-        exact (min_le_min_right _ (add_le_add_left hrto' _)).trans hr
+        exact (min_le_min_right (seq.FAR.val : Rat) (add_le_add (le_refl (c.now.val : Rat)) hrto')).trans hr
       · exfalso
         obtain ⟨j, rfl⟩ : ∃ j, i = (entries inc.log).length + 1 + j :=
           ⟨i - (entries inc.log).length - 1, by omega⟩

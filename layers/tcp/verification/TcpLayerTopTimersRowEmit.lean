@@ -1379,6 +1379,7 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   time_wait_eq : c1.incarnation.timers.time_wait = c.incarnation.timers.time_wait
   idle_eq : c1.incarnation.idle = c.incarnation.idle
   ecn_enabled_eq : c1.incarnation.ecn.enabled = c.incarnation.ecn.enabled
+  ecn_hold_eq : c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
   send_iss_eq : c1.incarnation.send.iss = c.incarnation.send.iss
   send_una_eq : c1.incarnation.send.una = c.incarnation.send.una
   send_window_eq : c1.incarnation.send.window = c.incarnation.send.window
@@ -1410,12 +1411,12 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩
 
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩)
+     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl⟩)
 
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
@@ -1448,6 +1449,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   time_wait_eq := h2.time_wait_eq.trans h1.time_wait_eq
   idle_eq := h2.idle_eq.trans h1.idle_eq
   ecn_enabled_eq := h2.ecn_enabled_eq.trans h1.ecn_enabled_eq
+  ecn_hold_eq := h2.ecn_hold_eq.trans h1.ecn_hold_eq
   send_iss_eq := h2.send_iss_eq.trans h1.send_iss_eq
   send_una_eq := h2.send_una_eq.trans h1.send_una_eq
   send_window_eq := h2.send_window_eq.trans h1.send_window_eq
@@ -2017,7 +2019,7 @@ private theorem sent_close_arm {B E : Type}
           else
             ok (es3, core.num.U64.saturating_add now rto)
         let (i52, b16) ←
-          if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ s7.incarnation.ecn.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
+          if ((s7.incarnation.timers.retransmit = seq.FAR) && (¬ es4.timer_hold)) || (at1 > s7.incarnation.timers.retransmit) then
             ok (at1, true)
           else ok (s7.incarnation.timers.retransmit, tc2)
         ok (i52,
@@ -2030,6 +2032,7 @@ private theorem sent_close_arm {B E : Type}
       else ok (s7.incarnation.timers.retransmit, s7.incarnation.retrans, s7.incarnation.ecn, tc2)) =
         ok (i49, rl2, es2, b14) ∧
       es2.enabled = s7.incarnation.ecn.enabled ∧
+      es2.timer_hold = s7.incarnation.ecn.timer_hold ∧
       rl2.negative_advice_owed = s7.incarnation.retrans.negative_advice_owed ∧
       (pl.text = 0#u64 →
         ColdMaskSound { s7 with
@@ -2057,7 +2060,7 @@ private theorem sent_close_arm {B E : Type}
           then ok (at2, true) else ok (s7.incarnation.timers.retransmit, tc2)) = ok (i52, b16) := by
         dsimp only [i52, b16]; split <;> rfl
       rw [hi52, bind_ok]; simp only [uncurry_apply_pair]
-      refine ⟨i52, _, s7.incarnation.ecn, b16, rfl, rfl, rfl, fun ht0 => ?_⟩
+      refine ⟨i52, _, s7.incarnation.ecn, b16, rfl, rfl, rfl, rfl, fun ht0 => ?_⟩
       have hc7 := hcms7 ht0
       refine ⟨hc7.1, fun hcr => hc7.2 ?_⟩
       dsimp only [b16_arm] at hcr
@@ -2083,8 +2086,8 @@ private theorem sent_close_arm {B E : Type}
       rw [hfh2, bind_ok, bind_ok]; simp only [uncurry_apply_pair]
       rw [hat1, bind_ok, bind_ok]; simp only [uncurry_apply_pair]
       rw [hi52, bind_ok]; simp only [uncurry_apply_pair]
-      exact ⟨i52, _, s7.incarnation.ecn, b16, rfl, rfl, rfl, fun ht0 => hcms7 ht0⟩
-  · exact ⟨s7.incarnation.timers.retransmit, s7.incarnation.retrans, s7.incarnation.ecn, tc2, rfl, rfl, rfl, fun ht0 => hcms7 ht0⟩
+      exact ⟨i52, _, s7.incarnation.ecn, b16, rfl, rfl, rfl, rfl, fun ht0 => hcms7 ht0⟩
+  · exact ⟨s7.incarnation.timers.retransmit, s7.incarnation.retrans, s7.incarnation.ecn, tc2, rfl, rfl, rfl, rfl, fun ht0 => hcms7 ht0⟩
 
 /-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row. -/
 theorem sent_total_and_core {B E : Type}
@@ -2414,7 +2417,7 @@ theorem sent_total_and_core {B E : Type}
       apply exists_bind_bind_ok_step rfl
       let s6_ls : conn.Conn B E := { self6 with incarnation := { self6.incarnation with last_send := now } }
       have hp6_ls : SentCorePreserved c s6_ls := hp6_t.trans (by sent_core_rfl)
-      obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, hrl_neg, hcms_arm⟩ :=
+      obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, held, hrl_neg, hcms_arm⟩ :=
         sent_close_arm c self5 s6_ls b.plan end1 now rto pers0 b14 (fun h0 => (hnot_zero h0).elim)
       apply exists_bind_bind_step harm_eq rfl
       apply exists_bind_ok_step rfl
@@ -2425,11 +2428,11 @@ theorem sent_total_and_core {B E : Type}
             retrans := rl2,
             ecn := es2 } }
         b.plan now syn_fin end1 idle b14'
-        (hp6_ls.trans { SentCorePreserved.refl s6_ls with ecn_enabled_eq := hes_en, neg_advice_eq := hrl_neg })
+        (hp6_ls.trans { SentCorePreserved.refl s6_ls with ecn_enabled_eq := hes_en, ecn_hold_eq := held, neg_advice_eq := hrl_neg })
         hcms_arm
     · -- `¬ (b.plan.text > 0#u64)`
       apply exists_bind_bind_ok_step rfl
-      obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, hrl_neg, hcms_arm⟩ :=
+      obtain ⟨i49', rl2, es2, b14', harm_eq, hes_en, held, hrl_neg, hcms_arm⟩ :=
         sent_close_arm c self5 self5 b.plan end1 now rto self5.incarnation.timers.persist tc0 (fun _ => hcms5)
       apply exists_bind_bind_step harm_eq rfl
       apply exists_bind_ok_step rfl
@@ -2440,7 +2443,7 @@ theorem sent_total_and_core {B E : Type}
             retrans := rl2,
             ecn := es2 } }
         b.plan now syn_fin end1 idle b14'
-        (hp5.trans { SentCorePreserved.refl self5 with ecn_enabled_eq := hes_en, neg_advice_eq := hrl_neg })
+        (hp5.trans { SentCorePreserved.refl self5 with ecn_enabled_eq := hes_en, ecn_hold_eq := held, neg_advice_eq := hrl_neg })
         hcms_arm
   · apply exists_bind_ok_step rfl
     exact sent_finish_syn_fin_cold bR bM eR eM c self5 b.plan now syn_fin end1 idle tc0 hp5 (fun _ => hcms5)
@@ -3639,7 +3642,34 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
-        · exact hci.row_now_le j r0 hs_old }
+        · exact hci.row_now_le j r0 hs_old
+      row_ecn_hold_clock := fun j r0 hs0 => by
+        rw [hs''_clk]
+        rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
+        · subst j; subst r0
+          intro _ live held far
+          have liveBefore : row.state ≠ .TimeWait := by
+            intro tw
+            change row.incarnation.state = .TimeWait at tw
+            rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
+            · exact live (same.trans tw)
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+          have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
+          obtain ⟨_, _, timer, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row'
+            s'.built ready0.rto_ge hsent
+          rcases timer with retained | allocated
+          · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
+              (retained.symm.trans far)
+          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
+            change row'.timers.retransmit.val =
+              min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
+            rw [far] at allocated
+            apply rto_clock_near_max cap
+            omega
+        · exact hci.row_ecn_hold_clock j r0 previous }
   -- Prove `RowsInv`, `NotBeforeInv`, `DueInv` via `rowsInv_after`, `notBefore_after`, `due_after`.
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live

@@ -969,13 +969,15 @@ theorem slotInv_planned_nothing
   have retransmitProgress {inc : Inc Msg} (live : ActiveAt laws cs l i row inc)
       (four : HasFourTuple row.state) (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred ({ row with owes := false } : conn.Conn Bf Rn) ∨
-        row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val := by
+        row.timers.retransmit ≠ seq.FAR ∨
+        RtoProgressClock ({ row with owes := false } : conn.Conn Bf Rn) clk := by
     cases held : row.ecn.timer_hold
-    · exact (rto four held outstanding).imp_left deferredReady
-    · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
-        (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
-      obtain ⟨_, _, _, _, _, _, _, _⟩ := live.2.2.ecn_sync four
-      exact Or.inr (Or.inl (armed notTimeWait held))
+    · exact (rto four held outstanding).imp deferredReady (fun h => h.imp id Or.inl)
+    · by_cases far : row.timers.retransmit = seq.FAR
+      · have notTimeWait : row.state ≠ .TimeWait := fun tw =>
+          (Nat.ne_of_lt outstanding) (congrArg UScalar.val (live.2.2.tw_una_max tw))
+        exact Or.inr (Or.inr (Or.inr ⟨held, h.row_ecn_hold_clock four notTimeWait held far⟩))
+      · exact Or.inr (Or.inl far)
   have persistProgress (inc : Inc Msg) (live : ActiveAt laws cs l i row inc)
       (four : HasFourTuple row.state) (same : row.send.next = row.send.una)
       (buffered : 0 < row.send_buffer.len.val) :
@@ -987,6 +989,7 @@ theorem slotInv_planned_nothing
     · exact (plan_nothing_no_buffered mem h four tw nothing same buffered).elim
   refine
     { row_now_le := h.row_now_le
+      row_ecn_hold_clock := h.row_ecn_hold_clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
@@ -1043,7 +1046,7 @@ theorem slotInv_planned_nothing
         have four : HasFourTuple row.state := by
           cases state : row.state <;>
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
-        exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id Or.inr),
+        exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
           fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
@@ -1650,6 +1653,7 @@ theorem slotInv_denied_ack_selected
     · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
   refine
     { row_now_le := Nat.le_refl _
+      row_ecn_hold_clock := h.row_ecn_hold_clock.of_frame rfl id rfl clock
       reports_owed_sound := h.reports_owed_sound
       advice_owed_sound := h.advice_owed_sound
       cold_mask_sound := h.cold_mask_sound
