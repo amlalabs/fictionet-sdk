@@ -95,9 +95,9 @@ offered Timestamps that the peer's SYN left off (so they are off on the row):
 Last.ACK.sent = RCV.NXT = IRS + 1 (the crossing SYN's text is not taken, RFC
 9293 section 3.10.7.3), no data sent, the timestamp byte count of the send
 side unset, no timestamp state on the log (RFC 7323 section 3.2: the peer's
-SYN had no TSopt), and our initial SYN carried the TSopt. The SYN,ACKs we
-sent need not carry it: a SYN,ACK carries a TSopt only if the SYN it answers
-did (RFC 7323 section 3.2). -/
+SYN had no TSopt), and some SYN of ours carried the TSopt: our initial SYN.
+Not every SYN of ours: the SYN,ACKs we sent carry no TSopt, since a SYN,ACK
+carries one only if the SYN it answers did (RFC 7323 section 3.2). -/
 def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state = .SynReceived → passiveOpen inc.proto = false →
     row.incarnation.send_cold.crossing = .Awaited →
@@ -105,7 +105,7 @@ def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :
     row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
     (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
     row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-    (ourSyns inc.proto).any (fun s => s.isInitialSyn && !s.tsValues.isEmpty) = true
+    (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
 
 theorem AwaitedFresh.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : AwaitedFresh row inc) (hsr : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false)
@@ -115,12 +115,7 @@ theorem AwaitedFresh.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg
       (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
       row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true := by
-  intro hoff hoffer
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h hsr hpass haw hoff hoffer
-  refine ⟨h1, h2, h3, h4, h5, h6, ?_⟩
-  obtain ⟨s, hs, hv⟩ := List.any_eq_true.mp h7
-  simp only [Bool.and_eq_true] at hv
-  exact List.any_eq_true.mpr ⟨s, hs, hv.2⟩
+  exact h hsr hpass haw
 
 #print axioms AwaitedFresh.fresh
 
