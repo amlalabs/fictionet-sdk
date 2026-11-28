@@ -6084,7 +6084,7 @@ theorem peerFinGoInputsResidual_of_leaf (leaf : PeerFinGoLeafResidual) :
       rw [hs0] at hready
       rw [hs0, hr0]
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
-    obtain ⟨hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
+      obtain ⟨hnxt, hzwp, hsub⟩ := leaf.est_bare_nonAdv_leaf (s' := s') hrel hR hRows hNB hDue hslot hest
         hfresh hnoKept hroom hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
         hnet hloc hdst hsrc hret hverd hrst hsyn hack hfin hurg htext0 hpos hchecks hingress hact hgo
         hrun hlift hnadv hready
