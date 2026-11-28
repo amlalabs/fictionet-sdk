@@ -695,11 +695,9 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
-  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem next slot stepped update.at_row
-    (Or.inr (fun same => (Nat.ne_of_gt sent) (congrArg UScalar.val same)))
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
-    synSentGuard ((owedLaw laws).as_ref next.owed) fullNext false legacyFalse (fun _ => coldTrue)
+    ((owedLaw laws).as_ref next.owed) fullNext false legacyFalse (fun _ => coldTrue)
   have arrive := finish .Untaken next (takeEq.trans taken)
   have control := synSent_sent_controlOnly (proto := proto) rel selected state sent
     addresses network datagram decode segRead find (by rw [flags]; exact noRst)

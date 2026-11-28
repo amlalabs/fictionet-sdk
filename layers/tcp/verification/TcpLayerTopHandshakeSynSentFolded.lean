@@ -717,11 +717,9 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
-  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem next slot stepped update.at_row
-    (Or.inr (fun same => (Nat.ne_of_gt sent) (congrArg UScalar.val same)))
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
-    synSentGuard ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)
+    ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with

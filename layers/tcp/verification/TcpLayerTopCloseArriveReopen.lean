@@ -518,13 +518,12 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
   have notSynSent : row1.incarnation.state ≠ .SynSent := by
     rw [tw]
     exact conn.State.noConfusion
-  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem stepped i row1 selected (.inl notSynSent)
   have guarded : Tcp.listen_syn_would_owe_reset mem stepped i seg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ selected notSynSent, flagSyn, flagRst,
       noRoom, tw, fresh]
     rfl
   have raw := TcpLayerTier1.take_general_reset_queue_full mem s1 s1 stepped net bytes syns ce
-    now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick notUnsent
+    now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick
     (by exact (owedLaw laws).as_ref s.owed) full false legacy (fun _ => guarded)
   exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
     (fun j other => (hget1_ne j other).trans (hsame.2 j)), tickRun⟩

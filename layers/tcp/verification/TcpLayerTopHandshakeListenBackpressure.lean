@@ -228,11 +228,9 @@ theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
-  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem next slot stepped update.at_row
-    (Or.inl (by change row.state ≠ .SynSent; rw [state]; exact conn.State.noConfusion))
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
-    synSentGuard ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
+    ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock log now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with
