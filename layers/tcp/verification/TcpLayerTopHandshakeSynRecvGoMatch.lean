@@ -4042,7 +4042,24 @@ theorem synRecv_go_procRowOk
       idle_deadlines_exact := t_idle_exact
       rtt_min_floor := r_cfg
       timers_wake_eq := t_wake
-      owed_conn_replies := fun hne => r_ready (old_owed (synRecv_go_owed_ne hph hact hacc hes hne))
+      owed_conn_replies := fun hne => by
+        have hverd0 := hverd
+        rcases hverd0 with h0 | ⟨h0, -, -⟩
+        · exact r_ready (old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne))
+        · have hmiss : rxMissing c seg = false := by
+            cases h1 : rxMissing c seg
+            · rfl
+            · simp [rxVerd, h1] at h0
+          have hrej : rxPawsRej c seg = false := by
+            cases h1 : rxPawsRej c seg
+            · rfl
+            · simp [rxVerd, hmiss, h1] at h0
+          have hout : rxInWin c seg = false := by
+            cases h1 : rxInWin c seg
+            · rfl
+            · simp [rxVerd, hmiss, hrej, h1] at h0
+          exact Or.inl (synRecv_go_outside_owes state wf hlo hwnd hruns hroom hnot hseg hrst hsyn
+            hack hfin hverd hrfin hnoKept hbytes hgo hrun hout).2
       active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := by rw [hid]; exact hreact
       unacked_rto_armed := fun t0 h => by
