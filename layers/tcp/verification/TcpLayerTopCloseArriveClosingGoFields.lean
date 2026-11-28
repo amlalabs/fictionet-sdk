@@ -211,7 +211,7 @@ is `c2`'s SND.UNA, at most SND.MAX, with ISS and SND.MAX kept. -/
 theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
@@ -270,7 +270,7 @@ for an acceptable segment). -/
 theorem close_go_send (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv lwB lwE c a p rs)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
@@ -299,7 +299,7 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hsa : c.send.iss.val < c.send.una.val ∨
       (c'.send.una = c.send.una ∧ (sndState inc.agreed inc.proto).wnd.isSome = true))
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -317,8 +317,8 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
       ok (reply, c'))
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
-  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
-  have htw : c.state ≠ .TimeWait := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
+  have htw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨hsend, -⟩ := close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   dsimp only [Fld.holds]
   intro hft' hlt
@@ -422,7 +422,7 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -450,7 +450,7 @@ theorem close_go_unacked_una_lt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   obtain ⟨-, hstate, -, hiss, hmax, -, hle⟩ :=
     close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by
-    rw [hstate]; rcases hst2 with h | h | h <;> rw [h] <;> trivial
+    rw [hstate]; rcases hst2 with h | h | h | h <;> rw [h] <;> trivial
   have hiss' : c'.send.iss.val < c'.send.max.val := by
     rw [hiss, hmax]; have := env.una_le_max; omega
   exact una_lt_max_of_earliest hsnd hft' hiss' hle ht0

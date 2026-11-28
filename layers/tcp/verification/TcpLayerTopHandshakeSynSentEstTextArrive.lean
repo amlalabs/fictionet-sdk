@@ -903,7 +903,8 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
         hf.state (Or.inl (by rw [hA]; exact hf.state)) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
-        (TcpLayerTopRowReads.finAckOwed_of_owed haoA) (by rw [hA]) hrtA)
+        (TcpLayerTopRowReads.finAckOwed_of_owed haoA) (by rw [hA]) hrtA
+        (fun e' => nomatch e'.symm.trans (show after.state = .Established by rw [hA]; exact hf.state)))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := by rw [hA]; exact hf.state
         rw [e]; intro e'; cases e'))
@@ -1418,7 +1419,8 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte,
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
-  obtain ⟨-, closeWait, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO,
+  obtain ⟨-, closeWait, finTaken, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv,
+      hnextO,
       hedgeO, hcongA,
       hrttA, hgenA, hendsA, hnowA, hrepA, hretA, hdefA, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
       hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, haoK, hisnK, hrtxK, matchOf⟩ :=
@@ -1546,7 +1548,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
             (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobsO).2)
         hf.state (Or.inr closeWait) hsendK hcongK hretA hscK hagK hendsA hkaK hprK hecnK hnowA
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
-        hisnK hrtxK)
+        hisnK hrtxK (fun _ => finTaken))
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime

@@ -301,7 +301,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       hb0_win hq0 hnxt hwnd hnext_lo hle hspan hdlen hsa1 hfin_lo hfin_hi hn_ge hnxt'_lt hcov''
       hstop'' hqq'
   -- The cases of the FIN tail.
-  rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0⟩ | ⟨hc0n, hc0e, hc1B⟩ |
+  rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0, -⟩ | ⟨hc0n, hc0e, hc1B⟩ |
     ⟨-, hNew, _ao, ⟨hc1A, hreason⟩ |
       ⟨hlo, hhi, index, run, hidx, hget, hend, hbefore, ⟨-, fin, tbl, n, hfv, hn, hview, hc1K⟩ |
         ⟨-, _mask, -, hc1D⟩⟩⟩
@@ -520,7 +520,7 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     have hw : c0.recv.next.val ≤ r.1 ∧ r.2 ≤ c.recv.edge.val := hruns'.within r hr
     omega
   have hqnil : x.d.queued = [] := by
-    rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0⟩ | ⟨-, -, hc1B⟩ |
+    rcases hcases with ⟨_X, -, -, -, -, -, -, hfinT, hlen0, -⟩ | ⟨-, -, hc1B⟩ |
       ⟨-, -, _ao, ⟨hc1A, -⟩ | ⟨hlo, hhi, -⟩⟩
     · -- (A) the FIN taken: no run held, no FIN kept.
       have hk : keptPeerFin c1 = none :=

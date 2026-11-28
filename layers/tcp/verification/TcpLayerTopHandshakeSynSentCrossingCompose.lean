@@ -1339,6 +1339,13 @@ theorem selected_crossing_row_reads {B E : Type}
         send_shift_off_after_active_crossing bR bM eR eM row clock decoded.options.mss
           decoded.options.window_scale decoded.options.sack_permitted sg bytes
           row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
+      recv_fin_state := TcpLayerTopRowReads.recvFinState_of_state (by
+          change after.incarnation.state ≠ conn.State.CloseWait
+          rw [st]
+          exact conn.State.noConfusion) (by
+          change after.incarnation.state ≠ conn.State.FinWait1
+          rw [st]
+          exact conn.State.noConfusion)
       closing_no_text := TcpLayerTopRowReads.closingNoText_of_not_closing (by
         change after.incarnation.state ≠ conn.State.Closing
         rw [st]
