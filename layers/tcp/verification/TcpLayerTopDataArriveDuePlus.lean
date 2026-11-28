@@ -359,6 +359,7 @@ private theorem rowRecords_open_calm_tick
           synack_head := synackHead_of_log old.2.1.synack_head stEq rfl rfl
           shift_off := shiftOff_of_agreed old.2.1.shift_off stEq agEq
           closing_no_text := closingNoText_of_openData (stEq ▸ openRow)
+          syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr
           reopened_settled := reopenedSettled_of_not_synRecv hnotSr
           fin_ack_owed := finAckOwed_of_tail (r2 := rowI) old.2.1.fin_ack_owed
             (by rw [hrow1]) r2stEq (by rw [hrow1]) r2finEq r2ackEq r2owedEq hack_s
@@ -652,7 +653,8 @@ private theorem rowRecords_open_rto_backoff
       fin_ack_owed := hfinAck
       synack_ack := synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
-      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩ }
+      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
   have hPath1 : RowPathCong row1 afterInc :=
     old.2.2.1.of_append (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
@@ -830,6 +832,7 @@ private theorem rowRecords_open_ecn_release
         synack_head := synackHead_of_log old.2.1.synack_head hst1 hagreed hproto
         shift_off := shiftOff_of_agreed old.2.1.shift_off hst1 hag1
         closing_no_text := closingNoText_of_openData (hst1 ▸ openRow)
+        syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1
         reopened_settled := reopenedSettled_of_not_synRecv hnotSr1
         fin_ack_owed := finAckOwed_of_tail old.2.1.fin_ack_owed
           (by rw [hrow1]) (by rw [hr2eq]; exact stEq) (by rw [hrow1]) (by rw [hr2eq]; exact rfinEq)
@@ -1461,7 +1464,8 @@ private theorem rowRecords_open_deferred_backoff
       fin_ack_owed := hfinAck
       synack_ack := synAckAck_of_step old.2.1.synack_ack hst1
         (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1 hwf.ack_owed_mono huna1
-      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩ }
+      seat_reads := seatReads_of_state ⟨hnotSs1, hnotSr1⟩
+      syn_recv_fresh := synRecvFresh_of_not_synRecv hnotSr1 }
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_append (RowPathCong.same_state hst1)
       (congrArg (·.network) hwf.ends)

@@ -3084,7 +3084,10 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hackm (congrArg (·.una) hsend)
         seat_reads := TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
           (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
-          (congrArg (·.first_handoff) hret) }
+          (congrArg (·.first_handoff) hret)
+        syn_recv_fresh :=
+          TcpLayerTopRowReads.synRecvFresh_of_kept hrd0.syn_recv_fresh hstate hcong hag
+            (congrArg (·.prev_loss_end) hscold) }
   · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
     have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
@@ -4636,6 +4639,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun hold => TcpLayerTopRowReads.seatReads_of_armed hold hmarked_state
           (congrArg (·.max) hmarked_send) (congrArg (·.iss) hmarked_send)
           (congrArg (·.reduced_until) m_ecn) m_isn hseated)
+        (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold hmarked_state m_cong m_ag
+          (congrArg (·.prev_loss_end) m_sc))
     have hRd_after : RowReads marked inc2 :=
       { ka_off_probes := hRd_pre.ka_off_probes
         tw_probes_zero := hRd_pre.tw_probes_zero
@@ -4692,7 +4697,11 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         shift_off := hRd_pre.shift_off
         closing_no_text := hRd_pre.closing_no_text
         synack_ack := hRd_pre.synack_ack
-        seat_reads := hRd_pre.seat_reads }
+        seat_reads := hRd_pre.seat_reads
+        syn_recv_fresh := by
+          intro hsr
+          have h0 := hRd_pre.syn_recv_fresh hsr
+          exact ⟨h0.mss_eq, h0.not_fast, h0.prev_loss_zero⟩ }
     have hPath_after : RowPathCong marked inc2 := by
       have hp0 := hRec0.2.2.1
       have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
@@ -5391,6 +5400,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           (fun hold => TcpLayerTopRowReads.seatReads_of_same hold g_st
             (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_red g_isn
             (congrArg (·.first_handoff) g_ret))
+          (fun hold => TcpLayerTopRowReads.synRecvFresh_of_kept hold g_st g_cong g_ag
+            (congrArg (·.prev_loss_end) g_sc))
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]
@@ -6065,6 +6076,14 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (fun h => by rw [hafter_ag, logEq] at h; exact synAck_mem_cw h)
           (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide)))
         (fun _ => TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row)
+        (fun hold => by
+          -- RFC 6298 section 5.5: the backoff keeps SMSS, leaves timeout recovery or none,
+          -- and keeps the previous loss end outside fast recovery
+          intro hsr
+          have h0 := hold (state.symm.trans hsr)
+          exact ⟨by rw [congestion.1, kept .agreed (by decide)]; exact h0.mss_eq,
+            TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast congestion,
+            by rw [(loss.2.2 h0.not_fast).2]; exact h0.prev_loss_zero⟩)
     · -- 3. `RowPathCong row after`
       have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
@@ -7099,7 +7118,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         synack_ack := TcpLayerTopRowReads.synAckAck_of_max (by rw [hSeatNowEq])
         seat_reads := TcpLayerTopRowReads.seatReads_of_mono hrd0.seat_reads
           (by rw [hSeatNowEq]) (fun _ => hMaxIss) (by rw [hSeatNowEq])
-          (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff) }
+          (fun _ _ => by rw [hSeatNowEq]; exact hNoHandoff)
+        syn_recv_fresh := TcpLayerTopRowReads.synRecvFresh_of_same hrd0.syn_recv_fresh
+          (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
+          hsc_pl }
   · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
     have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
@@ -7378,6 +7400,9 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]))
       (fun hold => TcpLayerTopRowReads.seatReads_of_same hold (by rw [hrest_eq])
         (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq]) (by rw [hrest_eq])
+        (by rw [hrest_eq]))
+      (fun hold => TcpLayerTopRowReads.synRecvFresh_of_same hold (by rw [hrest_eq])
+        (by rw [hrest_eq]; exact hmss_eq) (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrec_eq)
         (by rw [hrest_eq]))
   · have hv : TcpLayerTopRowPath.rowIpVersion restarted = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hrest_eq]
