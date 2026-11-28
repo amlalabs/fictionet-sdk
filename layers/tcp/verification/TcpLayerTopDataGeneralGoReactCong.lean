@@ -1507,7 +1507,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
       split at h3
       · rename_i hd
         have hlt : self2.send.una.val < self2.send.max.val := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.2
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.1.2
         obtain ⟨cm, rs, cg', ka, ecn', sc, cb, hrun, hwf3, -, -, -, -, -, -, -, -, -, -, -,
             hfirst, -, -⟩ :=
           TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window
@@ -1516,7 +1516,7 @@ theorem same_ack_congestion (lwE : PoolProofs.Lawful eR eM)
         obtain rfl := ok_inj h3
         have hdv := hd
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hdv
-        have htext : seg.text = 0#usize := hdv.1.1.2
+        have htext : seg.text = 0#usize := hdv.1.1.1.2
         have hfinb : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by
           cases hx : ((seg.flags &&& arrive.FIN) != 0#u8)
           · rfl

@@ -234,8 +234,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
       (fun _ hm => nomatch hm)
-  · exact sack.of_append (es := []) (inc' := inc) (fun _ => four) (by rw [sacked])
-      (List.append_nil _).symm (fun _ hm => nomatch hm)
+  · exact sack.of_same_hist (fun _ => four) (by rw [sacked]) (fun _ => rfl)
+      (by rw [send]) (by rw [send]) (by rw [sacked])
 
 #print axioms rowRecords_of_text_taken
 

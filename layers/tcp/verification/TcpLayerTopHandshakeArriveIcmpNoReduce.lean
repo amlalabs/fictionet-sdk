@@ -1710,8 +1710,10 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         subst hshape
         exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
           fun hl => cap.2 (hl0 hl)⟩)
-  · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hlog
+  · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
+      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
+      (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
 
 private theorem outstanding_una_of_snd_sync {a : Agreed} {p : List Event} {iss una max : U64}
     (hiss : (sndState a p).iss = some (UInt32.ofNat iss.val))
@@ -2743,7 +2745,13 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact Nat.le_trans (hClk.row_now_le at_ row hslot) hclk_le
-        · exact Nat.le_trans (hClk.row_now_le j rj hsj) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j rj hsj) hclk_le
+      row_ecn_hold_clock := fun j rj hsj => by
+        rw [hf_clk]
+        rcases (hslot_cases j rj).mp hsj with ⟨hindex, hrow⟩ | ⟨_, previous⟩
+        · subst j; subst rj
+          exact (hClk.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl hclk_le
+        · exact (hClk.row_ecn_hold_clock j rj previous).clock_mono hclk_le }
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]
