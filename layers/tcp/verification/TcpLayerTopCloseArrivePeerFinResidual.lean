@@ -2757,7 +2757,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     have hrecvx : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
       TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key net env c.now.val bts arv
         hrecv rfl hdisc (by rw [hverd]; intro h; cases h) hrst hsyn hack arv.ce
-        (fun h0 => h0) (fun h0 _ => h0) (hmatch0.ecn_sync hft).2.2.1 [] samp
+        (fun h0 => h0) (fun h0 _ => h0) (fun h0 => (hmatch0.ecn_sync hft).2.2.1 h0 env.peer_syn) [] samp
         (hactOk _ _ _) hrq hsamp
     have hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
       intro hla_true
