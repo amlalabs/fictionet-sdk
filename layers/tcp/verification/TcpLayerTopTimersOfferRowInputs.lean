@@ -57,7 +57,7 @@ theorem offerRow_rto_of_not_owes
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ (effNow s now).val + max 1000 row.rtt.rto.val := by
-  intro _ unaLtMax
+  intro off unaLtMax
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := inv.slot_wf
   obtain ⟨_, hIssUna, _, _, _, hDiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -74,7 +74,7 @@ theorem offerRow_rto_of_not_owes
     · exact Or.inl deferred
   · exact Or.inr (Or.inl finite)
   · have clkLe := s_clock_le_effNow now (s := s)
-    exact Or.inr (Or.inr (Nat.le_trans sat (Nat.add_le_add_right clkLe _)))
+    exact Or.inr (Or.inr (Nat.le_trans (sat.unheld off) (Nat.add_le_add_right clkLe _)))
 
 private theorem ourSyns_append (p q : List Event) :
     ourSyns (p ++ q) = ourSyns p ++ ourSyns q := by

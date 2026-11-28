@@ -535,8 +535,8 @@ theorem peerFin_go_host {B E : Type}
   rw [go] at ackRun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackRun')
   obtain ⟨-, -, input, output, textRun, -, -, -, entered, finalState, -, finalRecv, -, -, -,
-    finalHost, -, -⟩ := tail rfl
-  obtain ⟨-, -, -, -, inputState, -, -, -, inputHost, -⟩ :=
+    finalHost, -, -, -⟩ := tail rfl
+  obtain ⟨-, -, -, -, inputState, -, -, -, inputHost, -, -⟩ :=
     entered (by rw [ackRecv]; exact env.next_lim)
   have outBound : output.recv.next.val < seq.LIMIT.val := by rw [← finalRecv]; exact bounded
   have goodIn : Synced input.state = true := by rw [inputState]; exact good2

@@ -765,7 +765,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         exact ⟨al1, al2, fun active => (active hstay.state).elim⟩
   case ecn =>
     intro _
-    obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, -, he10⟩ := hrmi.ecn_sync h4t
+    obtain ⟨he1, he2, he3, he4, he5, he6, he7, -, he10⟩ := hrmi.ecn_sync h4t
     have hreq : ecnRequired (inc.proto ++ [.received x]) = ecnRequired inc.proto := by
       unfold ecnRequired
       rw [TcpLayerTopDataRfcRx.txs_snoc_received, (peerSyns_snoc_tw_settled hnsyn hsettled).1]
@@ -777,7 +777,7 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       by rw [cwrPending_snoc_received]; exact he5,
       fun hc hect => by rw [cwrPending_snoc_received]; rw [ectEver_snoc_received] at hect; exact he6 hc hect,
       fun hlt => by rw [reducedThisWindow_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact he7 hlt,
-      fun h => absurd hstay.state h, fun h => absurd hstay.state h,
+      fun h => absurd hstay.state h,
       TcpLayerTopInv.reductionWindow_keep he10 (lastReductionOffset_snoc_received _ _ _ _)
         (sentNew_snoc_received _ _ _ _) (ackedStreamOffset_snoc_tw hiss_some huna_nxt_p hnsyn_i)
         rfl rfl rfl⟩
@@ -1145,7 +1145,11 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
       row_now_le := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.now]
-        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
+      row_ecn_hold_clock := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_time_wait hstay.state
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have howed_l' : owedState l' = owedState l := by
     unfold owedState; rw [show l' = l ++ es from rfl, owedFrom_append]
@@ -1958,7 +1962,11 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       row_now_le := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.now]
-        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le }
+        · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
+      row_ecn_hold_clock := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_closed hrst.state
+        · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le }
   -- `HostQueueInv`
   have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr

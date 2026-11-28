@@ -158,7 +158,9 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           owed_start_lt := by rw [hstart, hview]; exact hRel.clock_inv.owed_start_lt
           turn_bound := fun n hn => by rw [hturn]; exact hRel.clock_inv.turn_bound n (by rwa [← hcnt])
           deferred_clock := by rw [hdm, hda, hclk]; exact hRel.clock_inv.deferred_clock
-          row_now_le := fun i row hs => by rw [hclk]; exact hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hs) }
+          row_now_le := fun i row hs => by rw [hclk]; exact hRel.clock_inv.row_now_le i row ((hslot_iff i row).mp hs)
+          row_ecn_hold_clock := fun i row hs => by
+            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i row ((hslot_iff i row).mp hs) }
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match
@@ -1160,7 +1162,9 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             owed_len_le := hRel.clock_inv.owed_len_le, owed_start_lt := hRel.clock_inv.owed_start_lt
             turn_bound := hRel.clock_inv.turn_bound
             deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le }
+            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le
+            row_ecn_hold_clock := fun i row hslot =>
+              (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync

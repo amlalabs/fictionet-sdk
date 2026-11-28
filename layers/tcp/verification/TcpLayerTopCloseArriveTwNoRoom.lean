@@ -599,13 +599,13 @@ theorem rowMatchesInc_noRoom
   case ecn_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
-    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, -, he10⟩ := hm.ecn_sync hft
+    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, he10⟩ := hm.ecn_sync hft
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
       e_agreed, se1, se2, se3, e_una, e_max, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent,
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
-    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h, fun h => absurd cst h,
+    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
       TcpLayerTopInv.reductionWindow_keep he10
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent _ _ _ _).trans
           (TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received _ _ _ _))

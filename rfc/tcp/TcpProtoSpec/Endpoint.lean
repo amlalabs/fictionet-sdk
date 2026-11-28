@@ -1926,14 +1926,17 @@ outstanding data, (b) the incoming acknowledgment carries no data, (c) the
 SYN and FIN bits are both off, (d) the acknowledgment number is equal to the
 greatest acknowledgment received on the given connection (TCP.UNA from
 [RFC793]) and (e) the advertised window in the incoming acknowledgment
-equals the advertised window in the last incoming acknowledgment." -/
+equals the advertised window in the last incoming acknowledgment." Our SYN
+and FIN are not data: while our SYN is unacknowledged (`synAcked` false,
+SND.UNA = ISS) the receiver has no outstanding data, so no ACK is a
+duplicate. -/
 def isDuplicateAck (a : Agreed) (p : List Event) (x : Rx) : Bool :=
   let st := sndState a p
   let lastWindow :=
     ((rxs p).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
       (·.seg.header.window)
-  x.d.action == .process && x.seg.header.flags.ack && st.iss.isSome && st.una != st.nxt &&
-  x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin &&
+  x.d.action == .process && x.seg.header.flags.ack && st.iss.isSome && st.synAcked &&
+  st.una != st.nxt && x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin &&
   x.seg.header.ack == st.una && lastWindow == some x.seg.header.window
 
 /-- A processed ACK that moves SND.UNA: it "acknowledges new data". -/

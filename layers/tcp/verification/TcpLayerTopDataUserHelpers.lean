@@ -455,7 +455,6 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           row'.send.max.val ≤ row'.ecn.reduced_until.val) →
         reducedThisWindow last'.agreed tr' = true) ∧
-      (row'.state ≠ .TimeWait → row'.ecn.timer_hold = true → row'.timers.retransmit ≠ seq.FAR) ∧
       (row'.state ≠ .TimeWait →
         ∀ i x m, tr'[i]? = some (.received x m) → x.d.action = .process →
           x.seg.header.flags.ece = true → ecnMayMark (proj (tr'.take i)) = true →
@@ -464,8 +463,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           (∀ j, i < j → j < tr'.length → ∀ e', tr'[j]? = some e' →
             e'.ecnHoldExpiry? = none) →
           row'.ecn.timer_hold = true ∧
-          (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i ≤
-            (row'.timers.retransmit.val : Rat)) ∧
+          min ((x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i)
+            (seq.FAR.val : Rat) ≤ (row'.timers.retransmit.val : Rat)) ∧
       ((row'.send.una.val < row'.ecn.reduced_until.val ∨
           row'.send.max.val ≤ row'.ecn.reduced_until.val) →
         ∃ off, lastReductionOffset last'.agreed tr' = some off ∧
@@ -644,9 +643,9 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       exact c13 i s n hlti' hi hss y hy1 hy2 hocc
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft0
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft0
     rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn, huna, hmax, htim]
-    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, e8, ?_,
+    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, ?_,
       TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
         (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl⟩
     intro hntw i x m hi hpr hece hmay hred c hc hcw hnote

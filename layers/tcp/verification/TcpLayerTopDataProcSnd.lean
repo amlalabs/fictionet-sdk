@@ -107,6 +107,7 @@ theorem isDuplicateAck_open (a : Agreed) (p : List Event) (x : Rx)
     (hact : x.d.action = .process)
     (hack : x.seg.header.flags.ack = true)
     (hiss : (sndState a p).iss.isSome = true)
+    (hsa : (sndState a p).synAcked = true)
     (hno_syn : x.seg.header.flags.syn = false)
     (hno_fin : x.seg.header.flags.fin = false) :
     isDuplicateAck a p x =
@@ -117,7 +118,7 @@ theorem isDuplicateAck_open (a : Agreed) (p : List Event) (x : Rx)
            (·.seg.header.window) ==
          some x.seg.header.window)) := by
   unfold isDuplicateAck
-  simp only [hact, beq_self_eq_true, hack, hiss, hno_syn, hno_fin, Bool.not_false,
+  simp only [hact, beq_self_eq_true, hack, hiss, hsa, hno_syn, hno_fin, Bool.not_false,
     Bool.true_and, Bool.and_true]
 
 theorem ackedStreamOffset_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)

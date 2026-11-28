@@ -1035,7 +1035,8 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
+  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
+    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, _⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨_, hth2⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
@@ -1232,7 +1233,8 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, hnet, hown, htr⟩ := hok
-  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
+  obtain ⟨hut, hece⟩ := ecn_release_deadlines hrm hft hntw hiss huna
+    ⟨hret, (u64_lt_far_iff _).mpr armed⟩
   obtain ⟨_, hpos, _, _, hcntAfter⟩ :=
     deferred_rtoStallSince_and_count (now := now) hrm hft hntw hiss huna hdef hrec horig htr armed
   obtain ⟨hth1, _⟩ := deferred_thresholds_of_row hrm hft hiss huna hdef horig htr
@@ -3698,7 +3700,9 @@ private structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   sacked : row1.sacked = row.sacked
   karn : row1.karn = row.karn
   resend : row1.resend = row.resend
-  ecn : row1.ecn = { row.ecn with timer_hold := false }
+  ecn : row1.ecn = { row.ecn with
+    timer_hold := false
+    reduced_until := if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max }
   probes_unanswered : row1.probes_unanswered = row.probes_unanswered
   last_heard : row1.last_heard = row.last_heard
   outstanding_since : row1.outstanding_since = row.outstanding_since
@@ -4001,16 +4005,22 @@ private theorem deferred_backoff_rmi
     simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
       hwf.state, hwf.agreed, hwf.ecn, hwf.send]
     intro four
-    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, hru⟩ := hm.ecn_sync four
+    obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, hru⟩ := hm.ecn_sync four
+    have markerBound :
+        (if row.send.max = row.send.iss then row.ecn.reduced_until else row.send.max).val ≤
+          row.send.max.val := by
+      split
+      · exact hru
+      · exact Nat.le_refl _
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
     rw [hprotoEq]
     refine ⟨e1, e2, e3, e4, e5, e6,
       fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
-      (fun _ h0 => by cases h0), ?_, by
+      ?_, by
         rw [hwb]
         exact reductionWindow_at_sent
           ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) hru⟩
+            (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe
     have hilt : i < (entries inc.log).length := by
       by_contra hge
@@ -4339,9 +4349,13 @@ private theorem deferred_backoff_rowRecords
         (fun h => by rw [hag, hproto] at h; exact h)
         (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
         (congrArg (·.una) hwf.send))
-      (fun old => TcpLayerTopRowReads.seatReads_of_same old hwf.state
-        (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) (by rw [hwf.ecn]) hwf.isn
-        hwf.first_handoff)
+      (fun old opening unsent => by
+        rw [hwf.state] at opening
+        have empty : row.send.max = row.send.iss := by simpa only [hwf.send] using unsent
+        obtain ⟨marker, handoff⟩ := old opening empty
+        refine ⟨?_, ?_⟩
+        · simpa only [hwf.ecn, empty, ↓reduceIte] using marker
+        · simpa only [hwf.isn, hwf.first_handoff] using handoff)
       (fun old => TcpLayerTopRowReads.synRecvFresh_of_kept old hwf.state hwf.congestion
         hwf.agreed g_ple (congrArg (·.early_fin) hwf.recv_cold))
       (fun _ => TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hwf.send]; exact huna))
@@ -4569,7 +4583,7 @@ private theorem deferred_backoff_branch
           reset := m15, congestion := m16, cc := m17, agreed := m18,
           send_cold := by rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
-          sacked := m24, karn := m25, resend := m26, ecn := m27, probes_unanswered := m28,
+          sacked := m24, karn := m25, resend := m26, ecn := by rw [m27, m2], probes_unanswered := m28,
           last_heard := m29, outstanding_since := m30, tw_at_far := m31, ack_delay_ms := m32,
           challenge := m33, tx_base_sum := m34, tx_max_len := m35, tos := m36, hop_limit := m37,
           nagle := m38, has_rx_ack_window := m39, last_rx_ack_window := m40, ts_recent := m41,
