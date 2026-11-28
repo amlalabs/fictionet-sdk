@@ -1062,7 +1062,9 @@ theorem peerFin_bare_in_order_step {M Bf Rn Rw Ow : Type}
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
     (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    c5 sg bytes hst5_open hfin' hsyn' hurg' htext0 (by rw [hrecv5]; exact hpos)
+    c5 c5 sg bytes hst5_open hfin' hsyn'
+    (TcpLayerTopCloseArriveFinTake.urgStep_no_urg _ _ _ _ c5 sg hurg') rfl htext0
+    (by rw [hrecv5]; exact hpos)
   obtain ⟨c6', hfinRun, htailFin⟩ := finTail_fin
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)

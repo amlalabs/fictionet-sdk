@@ -23,16 +23,27 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
 * `TcpLayerTopDataGeneralGo.aogw_go_tail` (existing) reads
   `arrive_open_general_with` after the ACK check answered `Go` down to
   `arrive_text`.
-* `arrive_text_bare_fin`: `arrive_text` on a FIN with no text, no SYN and no
-  URG at RCV.NXT on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row runs
-  `arrive_fin` on that row when RCV.NXT is below the window's edge (else it
-  only owes the ACK), then the RCV.NXT limit check.
+* `arrive_text_stages`: `arrive_text` on such a row, for a segment without
+  SYN, is the URG step (`urgStep`), the text step (`textStage`), the FIN step
+  (`finStep`) and the RCV.NXT limit check (`limitStep`).
+* `arrive_text_bare_fin`: `arrive_text` on a FIN with no text and no SYN at
+  RCV.NXT (any URG) runs `arrive_fin` on the row the URG step leaves when
+  RCV.NXT is below the window's edge (else it only owes the ACK), then the
+  RCV.NXT limit check.
 * `arrive_text_fin_after_text`: with text, once `take_text` reports all of
   it taken (`whole`), `arrive_text` runs `arrive_fin` on the row `take_text`
   left, under the same room test.
 * `finTail_fin`: with room and RCV.NXT plus one below the limit, that FIN
   tail is exactly `arrive_fin`'s row, which `TcpLayerTopCloseArriveFinStep`
   reads per state.
+* `arrive_text_fin_board` (N1): for a FIN segment (any URG, no SYN) on a row
+  that has not taken the peer's FIN and keeps none, what `arrive_text` leaves
+  against the row the same segment without its FIN (`finFree`) leaves: the
+  FIN taken in order (held runs cleared), whole at the receive edge (an ACK
+  owed), or not in order (`fin_tail_cases`: the FIN-free row, or the FIN kept
+  with the run table cut at it, `TcpLayerTier1.hold_fin_exact`). The text
+  step reads the FIN only for `fin_here`
+  (`TcpLayerTopCloseArriveTextSpec.take_text_fin_split`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -353,68 +364,305 @@ def finTail (c2 : conn.Conn B E) : Result (conn.Conn B E) := do
     then arrive.Conn.arrive_fin iR iM eR eM c2 else ok { c2 with incarnation.ack_owed := true }
   if c3.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM c3 else ok c3
 
-/-- **A bare FIN at RCV.NXT** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2
-row (no text, no SYN, no URG; SEG.SEQ lifted to RCV.NXT): the text step
-leaves the row as it was and finds the FIN in order, so `arrive_text` runs
-`arrive_fin` on the row when RCV.NXT is below the window's edge, then the
-RCV.NXT limit check. -/
-theorem arrive_text_bare_fin (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
-    (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
-    (hurg : (TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false)
-    (htext : seg.text = 0#usize)
-    (hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next) :
-    arrive.Conn.arrive_text iR iM eR eM c seg bytes = finTail iR iM eR eM c := by
-  unfold arrive.Conn.arrive_text finTail
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (c.state, true))).trans ?_
-  · exact state_read c hstate
-  rw [bind_ok]
-  simp only [uncurry_apply_pair, hpos, bind_ok, TcpLayerArrive.has_syn, TcpLayerArrive.has_urg,
-    TcpLayerArrive.has_fin, hsyn, hurg, hfin, lift]
-  have h0 : (core.convert.num.FromU64Bool.from false).val = 0 := rfl
-  obtain ⟨tp, htp, htpv⟩ := ok_of_spec (UScalar.add_spec (x := c.recv.next)
-    (y := core.convert.num.FromU64Bool.from false) (by rw [h0]; have := c.recv.next.hBounds; scalar_tac))
-  have htpe : tp = c.recv.next := UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
-  rw [htp, bind_ok, htpe]
-  have hceta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  have hnt : ¬ (seg.text > 0#usize) := by rw [htext]; intro h; exact absurd h (by decide)
-  simp only [Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hceta, bind_ok,
-    hnt, decide_false, Bool.and_true, Bool.true_and, uncurry_apply_pair]
+/-! ## `arrive_text` in stages -/
 
-/-- **A FIN after text** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row (no
-SYN, no URG): once `take_text` reports all the text taken (`whole`) on a row
-with an open receive window, `arrive_text` runs `arrive_fin` on the row
-`take_text` left under the same room test, then the RCV.NXT limit check. -/
-theorem arrive_text_fin_after_text (c c2 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (pos w : U64)
+/-- The URG step of `arrive_text` on a row that takes text (arrive.rs:
+`if has(seg.flags, URG) & takes_text & !recv.fin { note_urgent }`). -/
+def urgStep (c : conn.Conn B E) (seg : arrive.Seg) : Result (conn.Conn B E) := do
+  let b1 ← arrive.has seg.flags arrive.URG
+  if (b1 && true) && (¬ c.incarnation.recv.fin) then
+    arrive.Conn.note_urgent iR iM eR eM
+      { c with incarnation := { c.incarnation with state := c.state } } seg c.incarnation.recv.next
+  else ok { c with incarnation := { c.incarnation with state := c.state } }
+
+/-- The text step of `arrive_text` on a row that takes text: the text taken
+(`take_text`, when the window is open) and `whole`, or, with no text,
+whether the segment sits at RCV.NXT (a FIN beyond it owes an ACK). -/
+def textStage (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (text_pos : U64) :
+    Result (conn.Conn B E × Bool) :=
+  if true && (seg.text > 0#usize) then do
+    let i1 ← conn.Conn.receive_window iR iM eR eM c1
+    if i1 > 0#u64 then do
+      let (whole1, self3) ← arrive.Conn.take_text iR iM eR eM c1 seg bytes text_pos
+      ok (self3, whole1)
+    else ok (c1, false)
+  else if true then do
+    let (b2, b3) ←
+      if text_pos = c1.incarnation.recv.next then ok (c1.incarnation.ack_owed, true)
+      else do
+        let b4 ← arrive.has seg.flags arrive.FIN
+        let b5 ← if b4 && (text_pos > c1.incarnation.recv.next) then ok true
+          else ok c1.incarnation.ack_owed
+        ok (b5, false)
+    ok ({ c1 with incarnation := { c1.incarnation with ack_owed := b2 } }, b3)
+  else ok (c1, true)
+
+/-- The FIN step of `arrive_text` on a row that takes text: a FIN after
+whole text is taken (`arrive_fin`) when RCV.NXT is below the edge, else owes
+an ACK; a FIN after text not taken whole is offered to `hold_fin`. -/
+def finStep (c2 : conn.Conn B E) (whole : Bool) (seg : arrive.Seg) (text_pos : U64) :
+    Result (conn.Conn B E) := do
+  let b2 ← arrive.has seg.flags arrive.FIN
+  if b2 && whole then
+    if c2.incarnation.recv.fin || (c2.incarnation.recv.next < c2.incarnation.recv.edge) then
+      arrive.Conn.arrive_fin iR iM eR eM c2
+    else ok { c2 with incarnation := { c2.incarnation with ack_owed := true } }
+  else if b2 && true then do
+    let i1 ← lift (UScalar.cast .U64 seg.text)
+    let i2 ← text_pos + i1
+    arrive.Conn.hold_fin iR iM eR eM c2 i2
+  else ok c2
+
+/-- The RCV.NXT limit check that ends `arrive_text`. -/
+def limitStep (c3 : conn.Conn B E) : Result (conn.Conn B E) :=
+  if c3.incarnation.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM c3 else ok c3
+
+/-- **`arrive_text` in stages** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2
+row, for a segment without SYN at `pos` (any FIN, URG and text): the URG
+step, the text step, the FIN step and the limit check. -/
+theorem arrive_text_stages (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
-    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
     (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
-    (hurg : (TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false)
-    (htext : seg.text > 0#usize)
-    (hpos : seq.lift_seq c.recv.next seg.seq = ok pos)
-    (hw : conn.Conn.receive_window iR iM eR eM c = ok w) (hw0 : w > 0#u64)
-    (htake : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (true, c2)) :
-    arrive.Conn.arrive_text iR iM eR eM c seg bytes = finTail iR iM eR eM c2 := by
-  unfold arrive.Conn.arrive_text finTail
+    (hpos : seq.lift_seq c.recv.next seg.seq = ok pos) :
+    arrive.Conn.arrive_text iR iM eR eM c seg bytes = (do
+      let c1 ← urgStep iR iM eR eM c seg
+      let (c2, whole) ← textStage iR iM eR eM c1 seg bytes pos
+      let c3 ← finStep iR iM eR eM c2 whole seg pos
+      limitStep iR iM eR eM c3) := by
+  unfold arrive.Conn.arrive_text urgStep textStage finStep limitStep
   refine (congrArg (fun result => Std.bind result _)
     (?_ : _ = ok (c.state, true))).trans ?_
   · exact state_read c hstate
   rw [bind_ok]
-  simp only [uncurry_apply_pair, hpos, bind_ok, TcpLayerArrive.has_syn, TcpLayerArrive.has_urg,
-    TcpLayerArrive.has_fin, hsyn, hurg, hfin, lift]
+  simp only [uncurry_apply_pair, hpos, bind_ok, TcpLayerArrive.has_syn, hsyn, lift]
   have h0 : (core.convert.num.FromU64Bool.from false).val = 0 := rfl
   have hpb : pos.val + 0 ≤ UScalar.max UScalarTy.U64 := by have := pos.hBounds; scalar_tac
   obtain ⟨tp, htp, htpv⟩ := ok_of_spec (UScalar.add_spec (x := pos)
     (y := core.convert.num.FromU64Bool.from false) (by rw [h0]; exact hpb))
   have htpe : tp = pos := UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
   rw [htp, bind_ok, htpe]
-  have hceta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
-  simp only [Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hceta, bind_ok,
-    htext, decide_true, Bool.and_true, Bool.true_and, hw, hw0, htake, uncurry_apply_pair,
-    Bool.and_self]
+  simp only [TcpLayerArrive.has_urg, TcpLayerArrive.has_fin, bind_ok]
+  try rfl
+
+/-- With no URG, the URG step leaves the row as it was. -/
+theorem urgStep_no_urg (c : conn.Conn B E) (seg : arrive.Seg)
+    (hurg : (TcpProtoSpec.Flags.ofNat seg.flags.val).urg = false) :
+    urgStep iR iM eR eM c seg = ok c := by
+  unfold urgStep
+  simp only [TcpLayerArrive.has_urg, hurg, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  try rfl
+
+/-- The URG step changes only the urgent fields: RCV.NXT, the window's edge,
+the receive ring, the held runs, the FIN taken, the state and the kept FIN
+stay, and the cold mask stays sound. -/
+theorem urgStep_frame (c : conn.Conn B E) (seg : arrive.Seg) (hcms : ColdMaskSound c)
+    (hlim : c.recv.next.val < seq.LIMIT.val) (hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1) :
+    ∃ c1, urgStep iR iM eR eM c seg = ok c1 ∧
+      c1.recv.next = c.recv.next ∧ c1.recv.edge = c.recv.edge ∧ c1.recv_buffer = c.recv_buffer ∧
+      c1.early = c.early ∧ c1.recv.fin = c.recv.fin ∧ c1.state = c.state ∧
+      c1.recv_cold.early_fin = c.recv_cold.early_fin ∧ ColdMaskSound c1 := by
+  unfold urgStep
+  simp only [TcpLayerArrive.has_urg, bind_ok]
+  by_cases hu : (((TcpProtoSpec.Flags.ofNat seg.flags.val).urg && true) &&
+      decide (¬ c.incarnation.recv.fin = true)) = true
+  · simp only [hu, ↓reduceIte]
+    obtain ⟨_, _, _, _, run, _, sound, _⟩ := TcpLayerTopCloseArriveTextSpec.note_urgent_total_spec
+      iR iM eR eM { c with incarnation := { c.incarnation with state := c.state } } seg
+      c.incarnation.recv.next hlim hbuf hcms
+    rw [run]
+    refine ⟨_, rfl, ?_⟩
+    have frame := TcpLayerArrive.note_urgent_frame iR iM eR eM _ _ seg _ run
+    have kept := TcpLayerArrive.note_urgent_early_fin iR iM eR eM _ _ seg _ run
+    exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2.1, frame.2.2.2.2.2,
+      kept, sound⟩
+  · simp only [hu, ↓reduceIte]
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms⟩
+
+/-- `note_urgent` reads no flag of the segment. -/
+theorem note_urgent_flags (c : conn.Conn B E) (seg : arrive.Seg) (f : U8) (base : U64) :
+    arrive.Conn.note_urgent iR iM eR eM c { seg with flags := f } base =
+      arrive.Conn.note_urgent iR iM eR eM c seg base := by
+  unfold arrive.Conn.note_urgent
+  rfl
+
+/-- The limit check passes a row with RCV.NXT below the limit. -/
+theorem limitStep_ok (c3 : conn.Conn B E) (h : c3.recv.next.val < seq.LIMIT.val) :
+    limitStep iR iM eR eM c3 = ok c3 := by
+  unfold limitStep
+  have hn : ¬ (c3.incarnation.recv.next >= seq.LIMIT) := by
+    intro hge
+    have : seq.LIMIT.val ≤ c3.incarnation.recv.next.val := hge
+    change c3.incarnation.recv.next.val < seq.LIMIT.val at h
+    omega
+  simp only [hn, ↓reduceIte]
+
+/-- The FIN step of a segment without FIN passes the row on. -/
+theorem finStep_nofin (c2 : conn.Conn B E) (whole : Bool) (seg : arrive.Seg) (pos : U64)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false) :
+    finStep iR iM eR eM c2 whole seg pos = ok c2 := by
+  unfold finStep
+  simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+/-- The FIN step and limit check after whole text are `finTail`. -/
+theorem finStep_whole (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true) :
+    (do let c3 ← finStep iR iM eR eM c2 true seg pos; limitStep iR iM eR eM c3) =
+      finTail iR iM eR eM c2 := by
+  unfold finStep limitStep finTail
+  simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_self, ↓reduceIte]
+  try rfl
+
+/-- The FIN step after text not taken whole offers the FIN at the end of the
+segment to `hold_fin`. -/
+theorem finStep_held (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
+    (hfit : pos.val + seg.text.val < 2 ^ 64) :
+    ∃ fin : U64, fin.val = pos.val + seg.text.val ∧
+      finStep iR iM eR eM c2 false seg pos = arrive.Conn.hold_fin iR iM eR eM c2 fin := by
+  have hcast : (UScalar.cast .U64 seg.text).val = seg.text.val := TcpLayerArrive.cast_usize_u64 seg.text
+  obtain ⟨fin, hadd, hval⟩ := ok_of_spec (UScalar.add_spec (x := pos) (y := UScalar.cast .U64 seg.text)
+    (by rw [hcast]; rw [UScalar.max_def]; simp only [UScalarTy.numBits]; omega))
+  refine ⟨fin, by rw [hval, hcast], ?_⟩
+  unfold finStep
+  simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    Bool.and_self, lift, hadd]
+
+/-! ## The same segment without its FIN -/
+
+/-- A segment with its FIN bit cleared (`flags & !FIN`). -/
+def finFree (sg : arrive.Seg) : arrive.Seg := { sg with flags := sg.flags &&& 254#u8 }
+
+/-- The SYN bit read the way `arrive.has` reads it. -/
+theorem syn_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).syn = f.val.testBit 1 := by
+  have h1 := TcpLayerArrive.has_syn f
+  have h2 := TcpLayerArrive.has_bit f arrive.SYN 1 (by simp [arrive.SYN])
+  rw [h1] at h2
+  exact ok_inj h2
+
+/-- The URG bit read the way `arrive.has` reads it. -/
+theorem urg_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).urg = f.val.testBit 5 := by
+  have h1 := TcpLayerArrive.has_urg f
+  have h2 := TcpLayerArrive.has_bit f arrive.URG 5 (by simp [arrive.URG])
+  rw [h1] at h2
+  exact ok_inj h2
+
+theorem finFree_testBit (sg : arrive.Seg) (k : Nat) :
+    (finFree sg).flags.val.testBit k = (sg.flags.val.testBit k && (254 : Nat).testBit k) := by
+  show (sg.flags &&& 254#u8).val.testBit k = _
+  rw [UScalar.val_and, Nat.testBit_and]
+  rfl
+
+theorem finFree_fin (sg : arrive.Seg) : (TcpProtoSpec.Flags.ofNat (finFree sg).flags.val).fin = false := by
+  rw [fin_testBit, finFree_testBit]
+  have : (254 : Nat).testBit 0 = false := by decide
+  rw [this, Bool.and_false]
+
+theorem finFree_syn (sg : arrive.Seg) :
+    (TcpProtoSpec.Flags.ofNat (finFree sg).flags.val).syn = (TcpProtoSpec.Flags.ofNat sg.flags.val).syn := by
+  rw [syn_testBit, syn_testBit, finFree_testBit]
+  have : (254 : Nat).testBit 1 = true := by decide
+  rw [this, Bool.and_true]
+
+theorem finFree_urg (sg : arrive.Seg) :
+    (TcpProtoSpec.Flags.ofNat (finFree sg).flags.val).urg = (TcpProtoSpec.Flags.ofNat sg.flags.val).urg := by
+  rw [urg_testBit, urg_testBit, finFree_testBit]
+  have : (254 : Nat).testBit 5 = true := by decide
+  rw [this, Bool.and_true]
+
+/-- The URG step reads the same on the segment without its FIN. -/
+theorem urgStep_finFree (c : conn.Conn B E) (sg : arrive.Seg) :
+    urgStep iR iM eR eM c (finFree sg) = urgStep iR iM eR eM c sg := by
+  unfold urgStep
+  simp only [TcpLayerArrive.has_urg, finFree_urg, bind_ok]
+  unfold finFree
+  rw [note_urgent_flags]
+
+/-- With no text, the text step answers at once: whole when the segment is
+at RCV.NXT, else not whole, an ACK owed for a FIN beyond RCV.NXT. -/
+theorem textStage_bare (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
+    (htext : seg.text = 0#usize) :
+    textStage iR iM eR eM c1 seg bytes pos =
+      if pos = c1.incarnation.recv.next then
+        ok ({ c1 with incarnation := { c1.incarnation with ack_owed := c1.incarnation.ack_owed } }, true)
+      else
+        ok ({ c1 with incarnation := { c1.incarnation with ack_owed :=
+          ((TcpProtoSpec.Flags.ofNat seg.flags.val).fin && decide (pos > c1.incarnation.recv.next)) ||
+            c1.incarnation.ack_owed } }, false) := by
+  have hnt : ¬ (seg.text > 0#usize) := by rw [htext]; intro h; exact absurd h (by decide)
+  unfold textStage
+  simp only [hnt, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  by_cases hp : pos = c1.incarnation.recv.next
+  · simp only [hp, ↓reduceIte, bind_ok]
+  · simp only [hp, ↓reduceIte, bind_ok, TcpLayerArrive.has_fin]
+    cases (TcpProtoSpec.Flags.ofNat seg.flags.val).fin <;>
+      cases decide (pos > c1.incarnation.recv.next) <;> simp
+
+/-- With text and a closed window, the text step takes nothing. -/
+theorem textStage_shut (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
+    (htext : seg.text > 0#usize) (hshut : c1.recv.edge.val ≤ c1.recv.next.val) :
+    textStage iR iM eR eM c1 seg bytes pos = ok (c1, false) := by
+  obtain ⟨w, hw, hwv⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c1
+  have hw0 : ¬ (w > 0#u64) := by
+    intro h
+    have : 0 < w.val := h
+    change c1.recv.edge.val ≤ c1.recv.next.val at hshut
+    omega
+  unfold textStage
+  simp only [htext, decide_true, Bool.and_self, ↓reduceIte, hw, bind_ok, hw0]
+
+/-- With text and an open window, the text step is `take_text`. -/
+theorem textStage_open (c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64)
+    (htext : seg.text > 0#usize) (hopen : c1.recv.next.val < c1.recv.edge.val) :
+    textStage iR iM eR eM c1 seg bytes pos = (do
+      let (whole1, self3) ← arrive.Conn.take_text iR iM eR eM c1 seg bytes pos
+      ok (self3, whole1)) := by
+  obtain ⟨w, hw, hwv⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c1
+  have hw0 : w > 0#u64 := by
+    change 0 < w.val
+    change c1.recv.next.val < c1.recv.edge.val at hopen
+    omega
+  unfold textStage
+  simp only [htext, decide_true, Bool.and_self, ↓reduceIte, hw, bind_ok, hw0]
+
+/-- **A bare FIN at RCV.NXT** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2
+row (no text, no SYN; SEG.SEQ lifted to RCV.NXT), after the URG step leaves
+`c1` (RCV.NXT kept): the text step leaves the row as it was and finds the
+FIN in order, so `arrive_text` runs `arrive_fin` on the row when RCV.NXT is
+below the window's edge, then the RCV.NXT limit check. -/
+theorem arrive_text_bare_fin (c c1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
+    (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
+    (hurg : urgStep iR iM eR eM c seg = ok c1) (hnext1 : c1.recv.next = c.recv.next)
+    (htext : seg.text = 0#usize)
+    (hpos : seq.lift_seq c.recv.next seg.seq = ok c.recv.next) :
+    arrive.Conn.arrive_text iR iM eR eM c seg bytes = finTail iR iM eR eM c1 := by
+  rw [arrive_text_stages iR iM eR eM c seg bytes c.recv.next hstate hsyn hpos, hurg, bind_ok]
+  have hts := textStage_bare iR iM eR eM c1 seg bytes c.recv.next htext
+  have hat : c.recv.next = c1.incarnation.recv.next := hnext1.symm
+  rw [if_pos hat] at hts
+  rw [hts, bind_ok]
+  exact finStep_whole iR iM eR eM _ seg c.recv.next hfin
+
+/-- **A FIN after text** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row (no
+SYN), after the URG step leaves `c1`: once `take_text` reports all the text
+taken (`whole`) on a row with an open receive window, `arrive_text` runs
+`arrive_fin` on the row `take_text` left under the same room test, then the
+RCV.NXT limit check. -/
+theorem arrive_text_fin_after_text (c c1 c2 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
+    (pos : U64)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
+    (hsyn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
+    (hurg : urgStep iR iM eR eM c seg = ok c1)
+    (htext : seg.text > 0#usize)
+    (hpos : seq.lift_seq c.recv.next seg.seq = ok pos)
+    (hopen : c1.recv.next.val < c1.recv.edge.val)
+    (htake : arrive.Conn.take_text iR iM eR eM c1 seg bytes pos = ok (true, c2)) :
+    arrive.Conn.arrive_text iR iM eR eM c seg bytes = finTail iR iM eR eM c2 := by
+  rw [arrive_text_stages iR iM eR eM c seg bytes pos hstate hsyn hpos, hurg, bind_ok,
+    textStage_open iR iM eR eM c1 seg bytes pos htext hopen, htake, bind_ok]
+  exact finStep_whole iR iM eR eM c2 seg pos hfin
 
 /-- **The FIN step `arrive_text` runs is `arrive_fin`**: on a row whose peer
 FIN is not yet taken, with RCV.NXT below the window's edge and RCV.NXT plus
@@ -440,6 +688,361 @@ theorem finTail_fin (c2 : conn.Conn B E)
     omega
   simp only [hc, ↓reduceIte, run, bind_ok, hnl]
 
+/-- The FIN step after whole text at the window's edge owes the ACK only. -/
+theorem finStep_edge (c2 : conn.Conn B E) (seg : arrive.Seg) (pos : U64)
+    (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
+    (hfresh : c2.recv.fin = false) (hedge : ¬ c2.recv.next.val < c2.recv.edge.val) :
+    finStep iR iM eR eM c2 true seg pos =
+      ok { c2 with incarnation := { c2.incarnation with ack_owed := true } } := by
+  have hf' : c2.incarnation.recv.fin = false := hfresh
+  have hc : (c2.incarnation.recv.fin ||
+      decide (c2.incarnation.recv.next < c2.incarnation.recv.edge)) = false := by
+    rw [hf']
+    simp only [Bool.false_or, decide_eq_false_iff_not]
+    exact hedge
+  unfold finStep
+  simp only [TcpLayerArrive.has_fin, hfin, bind_ok, Bool.and_self, ↓reduceIte, hc,
+    Bool.false_eq_true]
+
+/-- **The FIN tail, by case.** The FIN step on a row `Y` that is `c0` (the
+row the same segment without FIN leaves, `hwT`/`hwF` saying where its text
+ended) with any ACK bit, after text taken `whole` or not: (A) the FIN is in
+order below the edge and taken by `arrive_fin` (held runs cleared); (B) it is
+in order at the edge, so only an ACK is owed; (C) it is not in order and
+offered to `hold_fin`: the row stays the FIN-free one, or keeps the FIN with
+its run table cut after the run ending at it. -/
+theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
+    (sg : arrive.Seg) (pos : U64) (whole : Bool)
+    (hY : Y = { c0 with incarnation.ack_owed := Y.ack_owed })
+    (hstate0 : c0.state = .Established ∨ c0.state = .FinWait1 ∨ c0.state = .FinWait2)
+    (hfresh0 : c0.recv.fin = false) (hedge0 : c0.recv.edge = c.recv.edge)
+    (hst0 : c0.state = c.state) (hle0 : c0.recv.next.val ≤ c.recv.edge.val)
+    (hedge_lt : c.recv.edge.val < seq.LIMIT.val) (hnk0 : ¬ TcpLayerArrive.KeptFin c0)
+    (hlen0 : c0.early.len.val ≤ (lwE.view c0.early.rows).length)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hfit : pos.val + sg.text.val < 2 ^ 64)
+    (hwT : whole = true → c0.recv.next.val = pos.val + sg.text.val)
+    (hwF : whole = false → pos.val + sg.text.val ≠ c0.recv.next.val ∨
+      c0.recv.next.val = c.recv.edge.val) :
+    ∃ c', (do
+      let c3 ← finStep iR iM eR eM Y whole sg pos
+      limitStep iR iM eR eM c3) = ok c' ∧
+    ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c' ∧
+        x.recv.next.val = pos.val + sg.text.val ∧ x.recv.next.val < c.recv.edge.val ∧
+        x.recv.edge = c.recv.edge ∧ x.recv.fin = false ∧ x.state = c.state ∧
+        c'.recv.fin = true ∧ c'.early.len = 0#usize) ∨
+      (c0.recv.next.val = pos.val + sg.text.val ∧ c0.recv.next.val = c.recv.edge.val ∧
+        c' = { c0 with incarnation.ack_owed := true }) ∨
+      ((pos.val + sg.text.val ≠ c0.recv.next.val ∨ c0.recv.next.val = c.recv.edge.val) ∧
+        ∃ ao : Bool,
+          (c' = { c0 with incarnation.ack_owed := ao } ∧
+            (pos.val + sg.text.val ≤ c0.recv.next.val ∨
+              c.recv.edge.val ≤ pos.val + sg.text.val ∨
+              ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
+                ((lwE.view c0.early.rows).val[k]'h).end.val ≠ pos.val + sg.text.val)) ∨
+          ∃ (fin : U64) (n index : Usize),
+            fin.val = pos.val + sg.text.val ∧
+            c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
+              early.len := n } ∧
+            c0.recv.next.val < fin.val ∧ fin.val < c.recv.edge.val ∧
+            index.val < c0.early.len.val ∧ n.val = index.val + 1 ∧
+            (∀ h : index.val < (lwE.view c0.early.rows).length,
+              ((lwE.view c0.early.rows).val[index.val]'h).end = fin) ∧
+            ∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
+              ((lwE.view c0.early.rows).val[k]'h).end ≠ fin)) := by
+  obtain ⟨ao, rfl⟩ : ∃ ao : Bool, Y = { c0 with incarnation.ack_owed := ao } := ⟨_, hY⟩
+  have hlim0 : c0.recv.next.val < seq.LIMIT.val := by omega
+  have he : c0.recv.edge.val = c.recv.edge.val := by rw [hedge0]
+  cases whole with
+  | true =>
+    have hnextT := hwT rfl
+    by_cases hroom : c0.recv.next.val < c.recv.edge.val
+    · obtain ⟨c'', hfr, htl⟩ := finTail_fin iR iM eR eM
+        { c0 with incarnation.ack_owed := ao }
+        (by show c0.recv.next.val < c0.recv.edge.val; omega)
+        hfresh0 (by show c0.recv.next.val + 1 < seq.LIMIT.val; omega)
+      refine ⟨c'', (finStep_whole iR iM eR eM { c0 with incarnation.ack_owed := ao } sg pos hfin).trans htl,
+        Or.inl ?_⟩
+      exact ⟨_, hfr, hnextT, hroom, hedge0, hfresh0, hst0,
+        (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
+        (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame
+          (c := { c0 with incarnation.ack_owed := ao }) hstate0 hfresh0 hlim0 hfr).2.1⟩
+    · have hshut : ¬ ({ c0 with incarnation.ack_owed := ao } : conn.Conn B E).recv.next.val <
+          ({ c0 with incarnation.ack_owed := ao } : conn.Conn B E).recv.edge.val := by
+        show ¬ c0.recv.next.val < c0.recv.edge.val; omega
+      refine ⟨{ c0 with incarnation.ack_owed := true }, ?_, Or.inr (Or.inl ⟨hnextT, by omega, rfl⟩)⟩
+      rw [finStep_edge iR iM eR eM { c0 with incarnation.ack_owed := ao } sg pos hfin hfresh0 hshut,
+        bind_ok]
+      exact limitStep_ok iR iM eR eM { c0 with incarnation.ack_owed := true } hlim0
+  | false =>
+    obtain ⟨fin, hfinv, hstep⟩ := finStep_held iR iM eR eM
+      { c0 with incarnation.ack_owed := ao } sg pos hfin hfit
+    obtain ⟨final, hhold, hcases⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE
+      { c0 with incarnation.ack_owed := ao } fin hlen0
+    rcases hcases with ⟨rfl, reason⟩ | ⟨n, index, rfl, hlo, hhi, -, hidx, hn, hend, hbefore⟩
+    · refine ⟨{ c0 with incarnation.ack_owed := ao }, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, Or.inl ⟨rfl, ?_⟩⟩)⟩
+      · rw [hstep, hhold, bind_ok]
+        exact limitStep_ok iR iM eR eM { c0 with incarnation.ack_owed := ao } hlim0
+      rcases reason with low | high | ⟨kept1, kept2⟩ | absent
+      · left
+        have low' : fin.val ≤ c0.recv.next.val := low
+        omega
+      · right; left
+        have high' : c0.recv.edge.val ≤ fin.val := high
+        omega
+      · right; left
+        have k1 : c0.recv.next.val ≤ c0.recv_cold.early_fin.val := kept1
+        have k2 : c0.recv_cold.early_fin.val ≤ fin.val := kept2
+        have nk : ¬ (c0.recv.next.val ≤ c0.recv_cold.early_fin.val ∧
+            c0.recv_cold.early_fin.val < c0.recv.edge.val) := hnk0
+        omega
+      · right; right
+        intro k h hk hv
+        exact absent k h hk (UScalar.eq_of_val_eq (by rw [hv, hfinv]))
+    · refine ⟨{ c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
+          early.len := n }, ?_, Or.inr (Or.inr ⟨hwF rfl, ao, Or.inr ?_⟩)⟩
+      · rw [hstep, hhold, bind_ok]
+        exact limitStep_ok iR iM eR eM
+          { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
+            early.len := n } hlim0
+      have hhi' : fin.val < c0.recv.edge.val := hhi
+      exact ⟨fin, n, index, hfinv, rfl, hlo, by omega, hidx, hn, hend, hbefore⟩
+
+/-- **N1: what `arrive_text` leaves on the board for a FIN segment** (URG
+allowed, no SYN) on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that has
+not taken the peer's FIN and keeps none: against `c0`, the row the same
+segment without its FIN leaves (`TcpLayerTopDataProcText`'s
+`ArriveTextOpenPost`), with the FIN's place `at` the end of the text:
+
+* (A) the FIN taken in order below the window's edge: `arrive_fin` on a row
+  with RCV.NXT at `at`; the peer's FIN taken, the held runs cleared;
+* (B) whole at the receive edge: the FIN-free row, an ACK owed;
+* (C) not in order (`at` is not RCV.NXT of `c0`, or RCV.NXT is at the edge):
+  the FIN-free row (any ACK bit), unchanged since `at` is at or below RCV.NXT,
+  at or past the edge, or no held run ends at it; or the FIN kept at `at`,
+  above RCV.NXT and below the edge, the run table cut after the first held
+  run ending at it. -/
+theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (hfresh : c.recv.fin = false)
+    (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
+    (hinv_early : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
+    (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
+    (hnot_at_next : ¬ TcpLayerTopDataRunsMem.inBoard
+      (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
+    (hseg : sg.at.val + sg.text.val ≤ bytes.length) (htext_lt : sg.text.val < 2 ^ 62)
+    (hnk : ¬ TcpLayerArrive.KeptFin c) :
+    ∃ c0 c' : conn.Conn B E,
+      arrive.Conn.arrive_text iR iM eR eM c (finFree sg) bytes = ok c0 ∧
+      TcpLayerTopDataProcText.ArriveTextOpenPost lwB lwE c c0 (finFree sg) bytes ∧
+      ¬ TcpLayerArrive.KeptFin c0 ∧
+      arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c' ∧
+      ((∃ x, arrive.Conn.arrive_fin iR iM eR eM x = ok c' ∧
+          x.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
+          x.recv.next.val < c.recv.edge.val ∧
+          x.recv.edge = c.recv.edge ∧ x.recv.fin = false ∧ x.state = c.state ∧
+          c'.recv.fin = true ∧ c'.early.len = 0#usize) ∨
+        (c0.recv.next.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
+          c0.recv.next.val = c.recv.edge.val ∧ c' = { c0 with incarnation.ack_owed := true }) ∨
+        ((TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≠ c0.recv.next.val ∨
+            c0.recv.next.val = c.recv.edge.val) ∧
+          ∃ ao : Bool,
+            (c' = { c0 with incarnation.ack_owed := ao } ∧
+              (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c0.recv.next.val ∨
+                c.recv.edge.val ≤ TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∨
+                ∀ k (h : k < (lwE.view c0.early.rows).length), k < c0.early.len.val →
+                  ((lwE.view c0.early.rows).val[k]'h).end.val ≠
+                    TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val)) ∨
+            ∃ (fin : U64) (n index : Usize),
+              fin.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
+              c' = { c0 with incarnation.ack_owed := ao, incarnation.recv_cold.early_fin := fin,
+                early.len := n } ∧
+              c0.recv.next.val < fin.val ∧ fin.val < c.recv.edge.val ∧
+              index.val < c0.early.len.val ∧ n.val = index.val + 1 ∧
+              (∀ h : index.val < (lwE.view c0.early.rows).length,
+                ((lwE.view c0.early.rows).val[index.val]'h).end = fin) ∧
+              ∀ k (h : k < (lwE.view c0.early.rows).length), k < index.val →
+                ((lwE.view c0.early.rows).val[k]'h).end ≠ fin)) := by
+  have hlim_eq : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have hnext_lt : c.recv.next.val < 2 ^ 62 := by omega
+  obtain ⟨pos, hpos, hposv⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hnext_lt)
+  have hpos_near : pos.val ≤ c.recv.next.val + 2147483648 ∧
+      c.recv.next.val ≤ pos.val + 2147483648 := by
+    rw [hposv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist; split <;> omega
+  have h32 : 2 ^ 32 ≤ 2 ^ UScalarTy.Usize.numBits := by
+    apply Nat.pow_le_pow_right (by decide)
+    rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
+  have hskip : c.recv.next.val - pos.val < 2 ^ UScalarTy.Usize.numBits := by omega
+  have hfit : pos.val + sg.text.val < 2 ^ 64 := by omega
+  rw [← hposv]
+  -- The run of the same segment without its FIN.
+  have hsyn0 : ((finFree sg).flags &&& arrive.SYN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn _)
+      (by rw [finFree_syn]; exact hsyn)
+  have hfin0 : ((finFree sg).flags &&& arrive.FIN) = 0#u8 :=
+    TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin _) (finFree_fin sg)
+  obtain ⟨c0, hrun0, hpost0, hnk0⟩ :=
+    TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame lwB lwE c (finFree sg) bytes
+      hstate hfresh hsyn0 hfin0 hwf_rx hinv_early hwin_le_rm hnext_le_edge hedge_lt hnot_at_next
+      hseg hnk
+  have hrun0c := hrun0
+  have hpost := hpost0
+  dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost
+  obtain ⟨heq0, -, -, -, -, -, -, htake0⟩ := hpost
+  dsimp only [TcpLayerTopDataProcText.TakeTextBytesPost] at htake0
+  obtain ⟨-, -, -, -, -, hn_le0, -, hruns0, -⟩ := htake0
+  have hedge0 : c0.recv.edge = c.recv.edge := by rw [heq0]
+  have hfresh0 : c0.recv.fin = false := by rw [← hfresh, heq0]
+  have hst0 : c0.state = c.state := by rw [heq0]
+  have hle0 : c0.recv.next.val ≤ c.recv.edge.val := hn_le0
+  have hlen0 : c0.early.len.val ≤ (lwE.view c0.early.rows).length := hruns0.len_le
+  have hstate0 : c0.state = .Established ∨ c0.state = .FinWait1 ∨ c0.state = .FinWait2 := by
+    rw [hst0]; exact hstate
+  -- Both runs in stages, after the same URG step.
+  have hstages := arrive_text_stages iR iM eR eM c sg bytes pos hstate hsyn hpos
+  have hstages0 := arrive_text_stages iR iM eR eM c (finFree sg) bytes pos hstate
+    (by rw [finFree_syn]; exact hsyn) hpos
+  have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
+    have h1 := hwf_rx.1
+    have h2 := hwf_rx.2.1
+    have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
+    simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
+    omega
+  obtain ⟨c1, hc1, hn1, he1, hb1, hearly1, hf1, hs1, hk1, hcms1⟩ :=
+    urgStep_frame iR iM eR eM c sg hcms (by omega) hbuf
+  have hc1' : urgStep iR iM eR eM c (finFree sg) = ok c1 := by rw [urgStep_finFree]; exact hc1
+  rw [hc1, bind_ok] at hstages
+  rw [hc1', bind_ok] at hstages0
+  rw [hstages0] at hrun0
+  have hnk1 : ¬ TcpLayerArrive.KeptFin c1 := by
+    have hn1' : c1.incarnation.recv.next = c.incarnation.recv.next := hn1
+    have he1' : c1.incarnation.recv.edge = c.incarnation.recv.edge := he1
+    have hk1' : c1.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := hk1
+    unfold TcpLayerArrive.KeptFin
+    rw [hn1', he1', hk1']
+    exact hnk
+  have hle1 : c1.recv.next.val ≤ c.recv.edge.val := by rw [hn1]; exact hnext_le_edge
+  -- The FIN-free run's row after its text step is `c0`.
+  have hzero : ∀ (x : conn.Conn B E) (whole : Bool),
+      textStage iR iM eR eM c1 (finFree sg) bytes pos = ok (x, whole) →
+      x.recv.next.val ≤ c.recv.edge.val → c0 = x := by
+    intro x whole hts hx
+    rw [hts, bind_ok] at hrun0
+    change (do let c3 ← finStep iR iM eR eM x whole (finFree sg) pos; limitStep iR iM eR eM c3) =
+      ok c0 at hrun0
+    rw [finStep_nofin iR iM eR eM x whole (finFree sg) pos (finFree_fin sg), bind_ok,
+      limitStep_ok iR iM eR eM x (by omega)] at hrun0
+    exact (ok_inj hrun0).symm
+  -- The FIN segment's run is its FIN step on the row its text step leaves.
+  have hlast : ∀ (Y : conn.Conn B E) (whole : Bool) (c' : conn.Conn B E),
+      textStage iR iM eR eM c1 sg bytes pos = ok (Y, whole) →
+      (do let c3 ← finStep iR iM eR eM Y whole sg pos; limitStep iR iM eR eM c3) = ok c' →
+      arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c' := by
+    intro Y whole c' hts hrun
+    rw [hstages, hts, bind_ok]
+    exact hrun
+  -- The text step of the FIN segment: on a row that is `c0` up to its ACK
+  -- bit, or (`fin_here`) the whole text taken in order below the edge.
+  have hstage : (∃ (Y : conn.Conn B E) (whole : Bool),
+        textStage iR iM eR eM c1 sg bytes pos = ok (Y, whole) ∧
+        Y = { c0 with incarnation.ack_owed := Y.ack_owed } ∧
+        (whole = true → c0.recv.next.val = pos.val + sg.text.val) ∧
+        (whole = false → pos.val + sg.text.val ≠ c0.recv.next.val ∨
+          c0.recv.next.val = c.recv.edge.val)) ∨
+      (∃ X : conn.Conn B E, textStage iR iM eR eM c1 sg bytes pos = ok (X, true) ∧
+        X.recv.next.val = pos.val + sg.text.val ∧ X.recv.next.val < c.recv.edge.val ∧
+        X.recv.edge = c.recv.edge ∧ X.recv.fin = false ∧ X.state = c.state) := by
+    by_cases htx : sg.text > 0#usize
+    · by_cases hopen : c1.recv.next.val < c1.recv.edge.val
+      · have hts := textStage_open iR iM eR eM c1 sg bytes pos htx hopen
+        have hts0 := textStage_open iR iM eR eM c1 (finFree sg) bytes pos htx hopen
+        have hb : ((sg.flags &&& arrive.FIN) != 0#u8) = true := by
+          have h := (TcpLayerTopCloseArriveSpec.arrive_has_spec sg.flags arrive.FIN).symm.trans
+            (TcpLayerArrive.has_fin sg.flags)
+          rw [ok_inj h]; exact hfin
+        rcases TcpLayerTopCloseArriveTextSpec.take_text_fin_split iR iM eR eM lwB lwE c1 sg
+            (finFree sg) bytes pos rfl rfl hfin0 hb hcms1 (by rw [hb1]; exact hwf_rx)
+            (by rw [hearly1, hn1, he1]; exact hinv_early) (by rw [hb1, hn1, he1]; exact hwin_le_rm)
+            (by rw [hn1, he1]; exact hnext_le_edge) (by rw [he1]; omega) hseg
+            (by rw [hn1]; exact hskip) hnk1 with
+          ⟨hsame, hwhole⟩ | ⟨ao, tm, nxt', buf', htake, -, hnxtv, hnxt_lt⟩
+        · -- The FIN segment takes the text as the FIN-free one does.
+          rw [hts0] at hrun0
+          obtain ⟨⟨x, whole⟩, hswap, -⟩ := TcpLayerArrive.bind_ok_inv hrun0
+          obtain ⟨⟨whole', x'⟩, htk0, hsw⟩ := TcpLayerArrive.bind_ok_inv hswap
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsw).symm
+          have htk : arrive.Conn.take_text iR iM eR eM c1 sg bytes pos = ok (whole, x) :=
+            hsame.trans htk0
+          obtain ⟨hwT, hwF, hxle⟩ := hwhole whole x htk
+          have hxle' : x.recv.next.val ≤ c.recv.edge.val := by rw [← he1]; exact hxle
+          obtain rfl := hzero x whole (by simp only [hts0, htk0, bind_ok]) hxle'
+          exact Or.inl ⟨c0, whole, by simp only [hts, htk, bind_ok], rfl, hwT,
+            fun h => by rw [← he1]; exact hwF h⟩
+        · -- `fin_here`: the FIN is in order right after the text.
+          obtain ⟨X, hX⟩ : ∃ X : conn.Conn B E, X = { c1 with
+              incarnation.ack_owed := ao, changed := true, incarnation.cold_mask := c1.cold_mask,
+              incarnation.timers := tm,
+              incarnation.recv := { c1.recv with next := nxt',
+                unacknowledged := core.num.U8.saturating_add c1.recv.unacknowledged 1#u8 },
+              recv_buffer := buf', early := c1.early, incarnation.recv_cold := c1.recv_cold } :=
+            ⟨_, rfl⟩
+          rw [← hX] at htake
+          have hXn : X.recv.next = nxt' := by rw [hX]
+          have hXe : X.recv.edge = c1.recv.edge := by rw [hX]
+          have hXf : X.recv.fin = c1.recv.fin := by rw [hX]
+          have hXs : X.state = c1.state := by rw [hX]
+          exact Or.inr ⟨X, by simp only [hts, htake, bind_ok], by rw [hXn, hnxtv],
+            by rw [hXn, ← he1]; exact hnxt_lt, by rw [hXe, he1], by rw [hXf, hf1]; exact hfresh,
+            by rw [hXs, hs1]⟩
+      · -- A closed window: nothing taken.
+        have hshut : c1.recv.edge.val ≤ c1.recv.next.val := by omega
+        have hts := textStage_shut iR iM eR eM c1 sg bytes pos htx hshut
+        have hts0 := textStage_shut iR iM eR eM c1 (finFree sg) bytes pos htx hshut
+        have he1v := congrArg UScalar.val he1
+        obtain rfl := hzero c1 false hts0 hle1
+        exact Or.inl ⟨c0, false, hts, rfl, fun h => by cases h, fun _ => Or.inr (by omega)⟩
+    · -- No text: the FIN at the segment's place.
+      have htext0 : sg.text = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        have : ¬ (0 < sg.text.val) := fun h => htx h
+        have z : (0#usize : Usize).val = 0 := rfl
+        omega
+      have htv : sg.text.val = 0 := by rw [htext0]; rfl
+      have hts := textStage_bare iR iM eR eM c1 sg bytes pos htext0
+      have hts0 := textStage_bare iR iM eR eM c1 (finFree sg) bytes pos htext0
+      by_cases hp : pos = c1.incarnation.recv.next
+      · rw [if_pos hp] at hts hts0
+        have hpv : pos.val = c1.recv.next.val := congrArg UScalar.val hp
+        obtain rfl := hzero _ true hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
+        exact Or.inl ⟨_, true, hts, rfl,
+          fun _ => by show c1.recv.next.val = pos.val + sg.text.val; omega, fun h => by cases h⟩
+      · rw [if_neg hp] at hts hts0
+        have hpv : pos.val ≠ c1.recv.next.val := fun h => hp (UScalar.eq_of_val_eq h)
+        obtain rfl := hzero _ false hts0 (by show c1.recv.next.val ≤ c.recv.edge.val; exact hle1)
+        exact Or.inl ⟨_, false, hts, rfl, fun h => by cases h,
+          fun _ => Or.inl (by show pos.val + sg.text.val ≠ c1.recv.next.val; omega)⟩
+  rcases hstage with ⟨Y, whole, hts, hY, hwT, hwF⟩ | ⟨X, hts, hXn, hXlt, hXe, hXf, hXs⟩
+  · obtain ⟨c', hc', hcases⟩ := fin_tail_cases iR iM eR eM lwE c c0 Y sg pos whole hY hstate0
+      hfresh0 hedge0 hst0 hle0 hedge_lt hnk0 hlen0 hfin hfit hwT hwF
+    exact ⟨c0, c', hrun0c, hpost0, hnk0, hlast Y whole c' hts hc', hcases⟩
+  · obtain ⟨c', hfr, htl⟩ := finTail_fin iR iM eR eM X
+      (by show X.recv.next.val < X.recv.edge.val; rw [hXe]; exact hXlt)
+      hXf (by omega)
+    have hstateX : X.state = .Established ∨ X.state = .FinWait1 ∨ X.state = .FinWait2 := by
+      rw [hXs]; exact hstate
+    refine ⟨c0, c', hrun0c, hpost0, hnk0,
+      hlast X true c' hts ((finStep_whole iR iM eR eM X sg pos hfin).trans htl), Or.inl ?_⟩
+    exact ⟨X, hfr, hXn, hXlt, hXe, hXf, hXs,
+      (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM _ _ hfr).1,
+      (TcpLayerTopCloseArriveTextSpec.arrive_fin_open_receive_frame (c := X) hstateX hXf
+        (by omega) hfr).2.1⟩
+
 end conn
 
 end TcpLayerTopCloseArriveFinTake
@@ -454,3 +1057,7 @@ end TcpLayerTopCloseArriveFinTake
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_bare_fin
 #print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_after_text
 #print axioms TcpLayerTopCloseArriveFinTake.finTail_fin
+#print axioms TcpLayerTopCloseArriveFinTake.arrive_text_stages
+#print axioms TcpLayerTopCloseArriveFinTake.urgStep_frame
+#print axioms TcpLayerTopCloseArriveFinTake.fin_tail_cases
+#print axioms TcpLayerTopCloseArriveFinTake.arrive_text_fin_board
