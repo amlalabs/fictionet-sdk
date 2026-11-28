@@ -9,7 +9,8 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, MIN_SEND_MSS, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, INVALID_RATELIMIT_MS, MIN_SEND_MSS, MSS_V4, MSS_V6, Opened, PartialAck, Sack,
+    Scaling, Stamps, State,
 };
 use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
@@ -1191,8 +1192,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
         if paws | (!is_acc & !zw_allow) {
-            self.incarnation.ack_owed = true;
-            self.owes = true;
+            if !self.invalid_ack_paced(length) {
+                self.incarnation.ack_owed = true;
+                self.owes = true;
+            }
             if !paws {
                 if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
                     self.crossing_syn_ack_arrived(seg);
@@ -1250,6 +1253,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
         }
         Reply::None
+    }
+
+    /// Whether the ACK owed for an unacceptable segment of sequence
+    /// `length` (out of window, PAWS-failed, or acknowledging octets
+    /// outside the ACK range) is held back: one that occupies no sequence
+    /// space is answered at most once per [`INVALID_RATELIMIT_MS`], as
+    /// Linux's `tcp_oow_rate_limited`. A segment with text, SYN or FIN is
+    /// always answered (text without SYN is "not likely part of an ACK
+    /// loop", and a SYN gets its own reply), so a retransmission of text
+    /// already taken still tells the peer where this end stands.
+    #[cold]
+    #[inline(never)]
+    const fn invalid_ack_paced(&mut self, length: u64) -> bool {
+        if length > 0 {
+            return false;
+        }
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if (at <= self.now) && (self.now - at < INVALID_RATELIMIT_MS) {
+            return true;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
+        false
     }
 
     /// The fifth check in SYN-RECEIVED before this end's SYN,ACK has gone,
@@ -1373,7 +1398,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             sub0(una, self.incarnation.send.max_window)
         };
         if (ack < low) | (ack > self.incarnation.send.max) {
-            self.incarnation.ack_owed = true;
+            if !self.invalid_ack_paced(segment_length(seg)) {
+                self.incarnation.ack_owed = true;
+            }
             return Step::Drop;
         }
         let syn_received = matches!(self.incarnation.state, State::SynReceived);

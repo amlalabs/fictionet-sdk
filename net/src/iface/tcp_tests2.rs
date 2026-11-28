@@ -498,26 +498,29 @@ fn test_established_bad_ack() {
         },
     );
     recv(&mut s, 0, &[ours(0, 0)]);
-    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4).
-    s.send(
-        0,
-        &Repr {
-            ack_number: Some(LOCAL_SEQ + 10),
-            ..ack(0, 256)
-        },
-    );
-    recv(&mut s, 0, &[ours(0, 0)]);
+    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4), once
+    // `INVALID_RATELIMIT_MS` has passed since the last such answer (Linux
+    // tcp_invalid_ratelimit); before that the segment is only dropped.
+    let past = Repr {
+        ack_number: Some(LOCAL_SEQ + 10),
+        ..ack(0, 256)
+    };
+    s.send(499, &past);
+    recv_nothing(&mut s, 499);
+    s.send(500, &past);
+    recv(&mut s, 500, &[ours(0, 0)]);
     assert_eq!(s.conn.incarnation.send.una, s.conn.incarnation.send.next);
 }
 
-/// smoltcp's `test_established_bad_seq`: each unacceptable segment is
+/// smoltcp's `test_established_bad_seq`: an unacceptable segment is
 /// answered with an ACK (RFC 9293 section 3.10.7.4, first check: "an
-/// acknowledgment should be sent in reply"); smoltcp limits these to one a
-/// second.
+/// acknowledgment should be sent in reply"), at most once per
+/// `INVALID_RATELIMIT_MS` when it carries no text (Linux
+/// tcp_invalid_ratelimit, 500 ms); smoltcp limits these to one a second.
 #[test]
 fn test_established_bad_seq() {
     let mut s = socket_established();
-    for time in [0, 100, 2000] {
+    for (time, answered) in [(0, true), (100, false), (2000, true)] {
         s.send(
             time,
             &Repr {
@@ -525,7 +528,11 @@ fn test_established_bad_seq() {
                 ..ack(0, 256)
             },
         );
-        recv(&mut s, time, &[ours(0, 0)]);
+        if answered {
+            recv(&mut s, time, &[ours(0, 0)]);
+        } else {
+            recv_nothing(&mut s, time);
+        }
     }
     assert_eq!(
         s.conn.incarnation.recv.next,

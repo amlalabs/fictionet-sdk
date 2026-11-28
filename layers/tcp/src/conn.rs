@@ -594,6 +594,10 @@ pub struct RecvCold {
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
     pub early_fin: u64,
+    /// Host time (ms) of the last ACK owed for an unacceptable segment
+    /// that occupies no sequence space; `FAR` when none
+    /// ([`INVALID_RATELIMIT_MS`]).
+    pub invalid_ack_at: u64,
 }
 
 impl RecvCold {
@@ -606,6 +610,7 @@ impl RecvCold {
         sack_recent: [0; 4],
         sack_recent_len: 0,
         early_fin: FAR,
+        invalid_ack_at: FAR,
     };
 }
 
@@ -1069,6 +1074,14 @@ pub const DEFAULT_R2_MS: u64 = 180_000;
 pub const MIN_R2_SYN_MS: u64 = 180_000;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
+/// The least time, in milliseconds, between two ACKs a connection owes for
+/// unacceptable segments that occupy no sequence space.
+///
+/// It is Linux's `tcp_invalid_ratelimit` default (`HZ / 2`): an
+/// out-of-window or PAWS-failed segment, or one acknowledging octets never
+/// sent, is answered at most this often, so two ends that disagree cannot
+/// answer each other without end.
+pub const INVALID_RATELIMIT_MS: u64 = 500;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;

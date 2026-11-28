@@ -341,3 +341,79 @@ fn ack_window_low_edge_is_the_first_octet_sent() {
     let _ = b.take(&to_b(X), &edge, Syns::Taken, 5);
     assert_eq!(b.rows[0].recv_buffer.len, 3);
 }
+
+/// The ACKs B sends at `now` after X's segment `bytes`.
+fn answers(b: &mut Host, bytes: &[u8], now: u64) -> usize {
+    let _ = b.take(&to_b(X), bytes, Syns::Taken, now);
+    drain(b, now).len()
+}
+
+/// T2: an ACK owed for an out-of-window segment that occupies no sequence
+/// space goes at most once per 500 ms per connection (Linux
+/// `tcp_invalid_ratelimit`), so two ends that disagree on the sequence
+/// numbers cannot answer each other without end.
+#[test]
+fn out_of_window_answers_are_paced() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    let s = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext.wrapping_add(0x4000_0000),
+            bnext,
+            F_ACK,
+            Summary::absent(),
+        ),
+        &[],
+    );
+    let mut answered = 0;
+    for t in 10..1010 {
+        answered += answers(&mut b, &s, t);
+    }
+    assert_eq!(answered, 2, "one answer per 500 ms in one second");
+}
+
+/// T2: the same for an ACK of octets never sent (RFC 9293 section
+/// 3.10.7.4: "send an ACK, drop the segment").
+#[test]
+fn answers_to_acks_of_unsent_octets_are_paced() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    let s = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext,
+            bnext.wrapping_add(100_000),
+            F_ACK,
+            Summary::absent(),
+        ),
+        &[],
+    );
+    let mut answered = 0;
+    for t in 10..1010 {
+        answered += answers(&mut b, &s, t);
+    }
+    assert_eq!(answered, 2, "one answer per 500 ms in one second");
+}
+
+/// T2: a segment with text is always answered, as Linux's
+/// `tcp_oow_rate_limited` ("data packets without SYNs are not likely part
+/// of an ACK loop"): a retransmission of text already taken tells the peer
+/// its ACK was lost, and the answer is what moves it on.
+#[test]
+fn old_text_is_always_answered() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    let first = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext, bnext, F_ACK, Summary::absent()),
+        b"abc",
+    );
+    let _ = answers(&mut b, &first, 5);
+    let mut answered = 0;
+    for t in 10..20 {
+        answered += answers(&mut b, &first, t);
+    }
+    assert_eq!(answered, 10);
+}
