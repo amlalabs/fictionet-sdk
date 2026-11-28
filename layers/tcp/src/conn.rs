@@ -802,33 +802,24 @@ impl EcnState {
     };
 }
 
-/// TIME-WAIT reuse state for RFC 6191 / RFC 9293 MAY-2.
+/// A SYN handed from a TIME-WAIT record (RFC 9293 3.6.1 MAY-2, RFC 6191).
+///
+/// The row in LISTEN that took it, now in SYN-RECEIVED, chooses its ISS
+/// above the TIME-WAIT connection's SND.MAX (MAY-2 condition (1)).
 #[derive(Clone, Copy)]
 pub struct ReopenState {
-    /// Saved TIME-WAIT state when reopened by a fresh SYN.
-    pub saved: Option<Incarnation>,
-    /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
+    /// Whether the current SYN-RECEIVED took a SYN handed from TIME-WAIT.
     pub from_tw: bool,
-    /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
+    /// `send.max` of the TIME-WAIT connection it was handed from (`ReopenIsnOk`).
     pub prev_max: u64,
 }
 
 impl ReopenState {
-    /// Not reopened from TIME-WAIT.
+    /// No SYN handed from TIME-WAIT.
     pub const NONE: Self = Self {
-        saved: None,
         from_tw: false,
         prev_max: CYCLE,
     };
-
-    /// Whether a prior TIME-WAIT incarnation can be restored.
-    #[allow(
-        clippy::redundant_pattern_matching,
-        reason = "Aeneas translates the option match directly"
-    )]
-    pub(crate) const fn has_saved(&self) -> bool {
-        matches!(self.saved, Some(_))
-    }
 }
 
 /// The configuration set by the application over the lifetime of a row.
@@ -1719,6 +1710,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.tw_at_far = now == FAR - 2 * MSL_MS;
         self.incarnation.timers.settle();
         self.changed = true;
+    }
+
+    /// The TIME-WAIT record ends: at its 2 MSL timeout (section 3.10.8,
+    /// "delete the TCB, enter the CLOSED state") or when a SYN that may
+    /// reopen it is handed to a record in LISTEN (`Tcp::take`). The user is
+    /// told the connection closed normally (MUST-12).
+    #[cold]
+    #[inline(never)]
+    pub const fn end_time_wait(&mut self) {
+        self.reports.close = CloseReport::Normal;
+        self.reports.pending = true;
+        self.close_row();
     }
 
     /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,

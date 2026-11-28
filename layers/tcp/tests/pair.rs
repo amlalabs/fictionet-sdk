@@ -1550,8 +1550,9 @@ fn host_open_collision_and_must42() {
 }
 
 /// Gap 6 (RFC 5961 §7 & RFC 6191): challenge-ACKs are rate-limited per
-/// second, and a fresh SYN in TIME-WAIT with a higher sequence number
-/// reopens the connection with an ISS strictly above the old `SND.NXT`.
+/// second, and a fresh SYN in TIME-WAIT with a higher sequence number is
+/// handed to the listener on the port, whose ISS is strictly above the old
+/// `SND.NXT`.
 #[test]
 fn challenge_ack_rate_limit_and_time_wait_reuse() {
     use fictionet_layer_tcp::{Bound, wire};
@@ -1563,7 +1564,7 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
         local_port: 15000,
         remote_port: 80,
     };
-    let mut a = host(1, 31);
+    let mut a = host(2, 31);
     let mut b = host(1, 32);
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
@@ -1597,6 +1598,7 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     settle(&mut a, &mut b, 20);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     let prev_snd_max = wire(a.rows[0].incarnation.send.next);
+    a.listen(1, 15000, Bound::Any).unwrap();
 
     // Peer `b` (now CLOSED) initiates a new connection on the exact same 4-tuple
     // with a higher sequence number.
@@ -1613,10 +1615,11 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     b2.rows[0].seat_iss(wire(a.rows[0].incarnation.recv.next).wrapping_add(100));
     let (n, net) = b2.pull(&mut out, 5_000).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 5_000);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
-        a.rows[0].incarnation.state,
+        a.rows[1].incarnation.state,
         State::SynReceived,
-        "RFC 6191 must reopen TIME-WAIT on higher-seq SYN"
+        "RFC 6191: the higher-seq SYN in TIME-WAIT goes to the listener"
     );
     let (n2, _) = a.pull(&mut out, 5_000).unwrap();
     let new_iss = seq_of(&out[..n2]);
@@ -1782,74 +1785,6 @@ fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags
         ),
         Arrived::Row(0)
     );
-}
-
-#[test]
-fn settings_survive_a_successful_time_wait_reopen() {
-    let (mut peer, mut listener) = listener_in_time_wait(&[], 0);
-    let old_next = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    peer.connect(0, LIFECYCLE_ENDS, 100).unwrap();
-    peer.rows[0].set_ecn(true);
-    peer.rows[0].seat_iss(old_next.wrapping_add(100));
-
-    let mut bytes = [0; 1600];
-    let (len, net) = peer.pull(&mut bytes, 100).unwrap();
-    listener.take(&net, &bytes[..len], Syns::Taken, 100);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
-    assert_eq!(settle(&mut peer, &mut listener, 100), 2);
-    assert_eq!(listener.rows[0].incarnation.state, State::Established);
-    assert_eq!(
-        listener.rows[0].incarnation.agreed.stamps,
-        fictionet_layer_tcp::Stamps::Off
-    );
-    assert_eq!(
-        listener.rows[0].incarnation.agreed.ecn,
-        fictionet_layer_tcp::Ecn::On
-    );
-    assert_lifecycle_settings(&listener.rows[0], 7, 2300);
-}
-
-#[test]
-fn settings_updated_during_a_failed_reopen_survive_time_wait_restoration() {
-    use fictionet_interface_streams::tcp::TcpSetting;
-    let (_, mut listener) = listener_in_time_wait(&[], 0);
-    let deadline = listener.rows[0].incarnation.timers.time_wait;
-    let next = listener.rows[0].incarnation.recv.next;
-    let new_syn = fictionet_layer_tcp::wire(next).wrapping_add(100);
-
-    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(11));
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckIntervalMs(1800));
-    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
-
-    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
-    assert_eq!(listener.rows[0].incarnation.recv.next, next);
-    assert_lifecycle_settings(&listener.rows[0], 11, 1800);
-}
-
-#[test]
-fn a_lower_challenge_limit_applies_to_the_restored_bucket() {
-    use fictionet_interface_streams::tcp::TcpSetting;
-    let (_, mut listener) = listener_in_time_wait(&[], 4);
-    assert_eq!(listener.rows[0].incarnation.challenge.count, 4);
-    let deadline = listener.rows[0].incarnation.timers.time_wait;
-    let new_syn =
-        fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(100);
-
-    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
-    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(2));
-    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
-
-    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
-    assert_eq!(listener.rows[0].incarnation.challenge.count, 2);
-    assert_lifecycle_settings(&listener.rows[0], 2, 2300);
 }
 
 #[test]
@@ -2771,7 +2706,7 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         (v4_ends, 80u16, 401u32, 402u32),
         (v6_ends, 443u16, 403u32, 404u32),
     ] {
-        let mut a = host(1, seed_a);
+        let mut a = host(2, seed_a);
         let mut b = host(1, seed_b);
         b.listen(0, listen_port, fictionet_layer_tcp::Bound::Any)
             .unwrap();
@@ -2830,6 +2765,9 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         assert!(matches!(a.rows[0].incarnation.state, State::TimeWait));
         assert!(matches!(b.rows[0].incarnation.state, State::Closed));
         let prev_ts_recent = a.rows[0].incarnation.ts_recent;
+        a.listen(1, ends.local_port, fictionet_layer_tcp::Bound::Any)
+            .unwrap();
+        a.rows[1].set_timestamps(true);
 
         // RFC 6191 same-tuple reincarnation while `a` is in TIME-WAIT: `b` opens
         // actively to `a` on the same 4-tuple at a later time (`t = 50`).
@@ -2840,11 +2778,12 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
             "same 4-tuple must keep identical timestamp offset across incarnations"
         );
         settle_any(&mut b, &mut a, 50);
-        assert!(matches!(a.rows[0].incarnation.state, State::Established));
+        assert!(matches!(a.rows[0].incarnation.state, State::Closed));
+        assert!(matches!(a.rows[1].incarnation.state, State::Established));
         assert!(matches!(b.rows[0].incarnation.state, State::Established));
         assert_eq!(
-            a.rows[0].incarnation.send_cold.ts_offset, a_ts_off,
-            "TIME-WAIT reopen must preserve server timestamp offset"
+            a.rows[1].incarnation.send_cold.ts_offset, a_ts_off,
+            "the listener the SYN is handed to keeps the timestamp offset"
         );
         assert_eq!(
             b.rows[0].incarnation.send_cold.ts_offset, b_ts_off,
@@ -2852,7 +2791,7 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         );
         // Timestamp advanced strictly from the prior incarnation (50 > 25).
         assert_eq!(
-            a.rows[0].incarnation.ts_recent.wrapping_sub(prev_ts_recent),
+            a.rows[1].incarnation.ts_recent.wrapping_sub(prev_ts_recent),
             25
         );
     }

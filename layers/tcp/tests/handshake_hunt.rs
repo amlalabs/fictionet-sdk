@@ -118,6 +118,30 @@ fn passive_b() -> Host {
     b
 }
 
+/// As `passive_b`, with room for a second record.
+fn passive_b2() -> Host {
+    let mut b = made(2, 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b
+}
+
+/// `h`'s TIME-WAIT record 0 has a listener beside it on `port`, record 1,
+/// with record 0's Timestamps and Diffserv settings.
+fn listen_beside(h: &mut Host, port: u16) {
+    h.listen(1, port, Bound::Any).unwrap();
+    let stamps = h.rows[0].settings.offer_timestamps;
+    let tos = h.rows[0].settings.tos;
+    h.rows[1].set_timestamps(stamps);
+    h.rows[1].set_tos(tos);
+}
+
+/// The SYN went to the listener, record 1, and the TIME-WAIT record 0
+/// ended (RFC 9293 3.6.1 MAY-2, RFC 6191: the hand-off).
+fn handed(h: &Host) -> bool {
+    (h.rows[0].incarnation.state == State::Closed)
+        & (h.rows[1].incarnation.state == State::SynReceived)
+}
+
 /// RFC 6298 section 5.7: the SYN's timer expired with an RTO under three
 /// seconds, so the RTO is three seconds when data begins: a text segment
 /// sent right after the handshake goes again no sooner than 3 s later.
@@ -207,11 +231,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
 /// RFC 6191 section 2: the previous incarnation used Timestamps; a SYN
 /// without a Timestamps option (so Timestamps would not be enabled for
 /// the new incarnation) whose sequence number is past the peer's FIN is
-/// honored: the row goes to SYN-RECEIVED and answers with a SYN,ACK.
+/// honored: it is handed to the listener, which answers with a SYN,ACK.
 #[test]
 fn time_wait_reopen_by_syn_without_timestamps() {
     let mut a = made(1, 65536, 7);
-    let mut b = passive_b();
+    let mut b = passive_b2();
     b.rows[0].set_timestamps(true);
     a.connect(
         0,
@@ -235,6 +259,7 @@ fn time_wait_reopen_by_syn_without_timestamps() {
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 20);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    listen_beside(&mut b, 80);
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let syn = Outgoing {
         source_port: 10000,
@@ -247,7 +272,7 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         options: Summary::absent(),
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&b));
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
@@ -258,9 +283,11 @@ fn time_wait_reopen_by_syn_without_timestamps() {
 
 /// An established connection closed by the selected end. The listener
 /// offers Timestamps and the active peer controls whether they were agreed.
+/// Each host has room for a listener beside the TIME-WAIT record
+/// (`listen_beside`).
 fn closed_after_timestamp_offer(b_first: bool, peer_offered: bool) -> (Host, Host) {
-    let mut a = made(1, 65536, 7);
-    let mut b = passive_b();
+    let mut a = made(2, 65536, 7);
+    let mut b = passive_b2();
     b.rows[0].set_timestamps(true);
     b.rows[0].set_tos(0x28);
     a.connect(
@@ -296,11 +323,15 @@ fn closed_after_timestamp_offer(b_first: bool, peer_offered: bool) -> (Host, Hos
 }
 
 fn set_timestamp_offer(host: &mut Host, now: u64, enabled: bool) {
+    set_timestamp_offer_at(host, 0, now, enabled);
+}
+
+fn set_timestamp_offer_at(host: &mut Host, row: usize, now: u64, enabled: bool) {
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting};
 
     let name = TcpName {
-        row: 0,
-        generation: host.rows[0].generation,
+        row,
+        generation: host.rows[row].generation,
     };
     assert_eq!(
         host.host_call(
@@ -379,6 +410,7 @@ fn timestamp_setting_after_active_syn_keeps_its_retry_and_negotiation() {
 #[test]
 fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
+    listen_beside(&mut b, 80);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let deadline = b.rows[0].incarnation.timers.time_wait;
     let syn = time_wait_syn(
@@ -387,26 +419,27 @@ fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
         Some(b.rows[0].incarnation.ts_recent.wrapping_add(1)),
     );
 
-    set_timestamp_offer(&mut b, 1000, false);
+    set_timestamp_offer_at(&mut b, 1, 1000, false);
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1001);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(b.rows[0].incarnation.timers.time_wait, deadline);
     assert!(drain(&mut b, 1001).is_empty());
 
-    set_timestamp_offer(&mut b, 1002, true);
+    set_timestamp_offer_at(&mut b, 1, 1002, true);
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1003);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&b));
     let replies = drain(&mut b, 1003);
     assert!(replies.iter().any(|(d, _)| {
         d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
     }));
 }
 
-/// The fresh SYN reopens the passive row with Timestamps negotiated and
-/// retains the listener's configured Diffserv octet.
+/// The fresh SYN is handed to the listener, which negotiates Timestamps
+/// and keeps its configured Diffserv octet.
 #[test]
 fn time_wait_reopen_keeps_the_listener_settings() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
+    listen_beside(&mut b, 80);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
@@ -425,14 +458,14 @@ fn time_wait_reopen_keeps_the_listener_settings() {
         options,
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&b));
     assert_eq!(
-        b.rows[0].incarnation.agreed.stamps,
+        b.rows[1].incarnation.agreed.stamps,
         fictionet_layer_tcp::Stamps::On
     );
     assert_eq!(
-        b.rows[0].settings.tos, 0x28,
-        "the reopened row keeps the configured TOS"
+        b.rows[1].settings.tos, 0x28,
+        "the listener keeps the configured TOS"
     );
     let got = drain(&mut b, 1_000);
     assert!(
@@ -451,6 +484,7 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
         [(1, -2, true), (1, -1, true), (0, -1, false), (0, 0, true)]
     {
         let (_, mut b) = closed_after_timestamp_offer(true, true);
+        listen_beside(&mut b, 80);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
         let mut options = Summary::absent();
@@ -472,18 +506,17 @@ fn time_wait_reopen_uses_timestamp_before_sequence() {
             options,
         };
         let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-        let expected = if reopens {
-            State::SynReceived
-        } else {
-            State::TimeWait
-        };
         assert_eq!(
-            b.rows[0].incarnation.state, expected,
+            handed(&b),
+            reopens,
             "timestamp advance {timestamp_advance}, sequence delta {sequence_delta}"
         );
+        if !reopens {
+            assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        }
         if reopens {
             assert_eq!(
-                b.rows[0].incarnation.agreed.stamps,
+                b.rows[1].incarnation.agreed.stamps,
                 fictionet_layer_tcp::Stamps::On
             );
             let got = drain(&mut b, 1_000);
@@ -572,13 +605,14 @@ fn time_wait_syn(row: &Host, sequence_delta: i32, timestamp: Option<u32>) -> Vec
 #[test]
 fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
     let (_, mut b) = closed_after_timestamp_offer(true, false);
+    listen_beside(&mut b, 80);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     let syn = time_wait_syn(&b, -2, Some(100));
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
 
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&b));
     assert_eq!(
-        b.rows[0].incarnation.agreed.stamps,
+        b.rows[1].incarnation.agreed.stamps,
         fictionet_layer_tcp::Stamps::On
     );
     let replies = drain(&mut b, 1_000);
@@ -591,13 +625,14 @@ fn time_wait_reopen_can_begin_timestamp_negotiation_without_sequence_advance() {
 fn time_wait_reopen_without_new_timestamps_uses_sequence() {
     for old_timestamps in [false, true] {
         let (_, mut b) = closed_after_timestamp_offer(true, old_timestamps);
+        listen_beside(&mut b, 80);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         let syn = time_wait_syn(&b, 0, None);
         let _ = b.take(&A_TO_B, &syn, Syns::Taken, 1_000);
 
-        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+        assert!(handed(&b));
         assert_eq!(
-            b.rows[0].incarnation.agreed.stamps,
+            b.rows[1].incarnation.agreed.stamps,
             fictionet_layer_tcp::Stamps::Off
         );
         let replies = drain(&mut b, 1_000);
@@ -642,12 +677,12 @@ fn time_wait_older_tsval_and_old_sequence_is_silent() {
 
 /// RFC 6191 section 2 with the row's own setting: the actively opened row
 /// offered Timestamps, so a SYN with a newer TSval is honored whatever its
-/// sequence number, and the reopened connection's SYN,ACK carries
-/// Timestamps; a reset that proves the SYN an old duplicate restores the
-/// TIME-WAIT row with its offer.
+/// sequence number: it is handed to the listener on the row's port, whose
+/// SYN,ACK carries Timestamps.
 #[test]
 fn time_wait_active_row_with_offer_honors_newer_tsval() {
     let (mut a, _) = closed_after_timestamp_offer(false, true);
+    listen_beside(&mut a, 10000);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     let next = fictionet_layer_tcp::wire(a.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
@@ -666,14 +701,11 @@ fn time_wait_active_row_with_offer_honors_newer_tsval() {
         options,
     };
     let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&a));
     let replies = drain(&mut a, 1_000);
     assert!(replies.iter().any(|(d, _)| {
         d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK && d.options.timestamps.is_some()
     }));
-    a.rows[0].reset();
-    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    assert!(a.rows[0].settings.offer_timestamps);
 }
 
 /// A listener's SYN,ACK carries the Timestamps option exactly when the
@@ -946,11 +978,15 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
     }
 }
 
-/// A SYN with MSS 0 that would reopen a TIME-WAIT row is answered with a
-/// reset; the row stays in TIME-WAIT.
+/// A SYN with MSS 0 that may reopen a TIME-WAIT row: the listener would
+/// answer it with a reset (RFC 9293 section 3.7.1, no room for text), so it
+/// is not handed off; the row stays in TIME-WAIT and takes it as any SYN.
+/// The connection used Timestamps and the SYN carries none, so it is
+/// dropped (RFC 7323 section 3.2).
 #[test]
-fn time_wait_reopen_syn_with_mss_zero_is_reset() {
+fn time_wait_syn_with_mss_zero_is_not_handed_off() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
+    listen_beside(&mut b, 80);
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let mut options = Summary::absent();
     options.mss = Some(0);
@@ -966,90 +1002,8 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-    let got = drain(&mut b, 1_000);
-    assert_eq!(got.len(), 1);
-    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
-}
-
-#[test]
-fn time_wait_reopen_defers_a_reply_only_when_the_reset_queue_is_full() {
-    for (mss, offer_timestamps, fresh, needs_reset) in [
-        (0, false, true, true),
-        (12, true, true, true),
-        (12, false, true, false),
-        (13, true, true, false),
-        (0, true, false, false),
-    ] {
-        let (_, mut b) = closed_after_timestamp_offer(true, true);
-        b.rows[0].set_timestamps(offer_timestamps);
-        let row = &b.rows[0];
-        let sequence = fictionet_layer_tcp::wire(row.incarnation.recv.next).wrapping_add(100_000);
-        let recent = row.incarnation.ts_recent;
-        let value = if fresh {
-            recent.wrapping_add(1)
-        } else {
-            recent.wrapping_sub(1)
-        };
-        let syn = Outgoing {
-            source_port: 10000,
-            destination_port: 80,
-            sequence,
-            acknowledgment: 0,
-            flags: F_SYN,
-            window: 65535,
-            urgent: 0,
-            options: Summary {
-                mss: Some(mss),
-                timestamps: Some(segment::Timestamps { value, echo: 0 }),
-                ..Summary::absent()
-            },
-        };
-        let unmatched = bytes_of(
-            &A_TO_B,
-            &Outgoing {
-                destination_port: 81,
-                ..syn
-            },
-            &[],
-        );
-        for _ in 0..RESETS {
-            assert_eq!(
-                b.take(&A_TO_B, &unmatched, Syns::Taken, 1_000),
-                Arrived::Closed
-            );
-        }
-        assert_eq!(b.owed_len, RESETS);
-
-        let packet = bytes_of(&A_TO_B, &syn, &[]);
-        let arrived = b.take(&A_TO_B, &packet, Syns::Taken, 1_000);
-        if needs_reset {
-            assert_eq!(arrived, Arrived::Untaken);
-            assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-            assert_eq!(b.owed_len, RESETS);
-            let mut out = [0; 60];
-            assert!(b.pull(&mut out, 1_000).is_some());
-            assert_eq!(
-                b.take(&A_TO_B, &packet, Syns::Taken, 1_000),
-                Arrived::Row(0)
-            );
-            assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-            let replies = drain(&mut b, 1_000);
-            assert_eq!(replies.len(), RESETS);
-            let reset = replies.last().unwrap().0.fields;
-            assert_eq!(reset.source_port, 80);
-            assert_eq!(reset.flags & (F_RST | F_SYN | F_ACK), F_RST | F_ACK);
-            assert_eq!(reset.acknowledgment, sequence.wrapping_add(1));
-        } else {
-            assert_eq!(arrived, Arrived::Row(0));
-            assert_eq!(b.owed_len, RESETS);
-            let state = if fresh {
-                State::SynReceived
-            } else {
-                State::TimeWait
-            };
-            assert_eq!(b.rows[0].incarnation.state, state);
-        }
-    }
+    assert_eq!(b.rows[1].incarnation.state, State::Listen);
+    assert!(drain(&mut b, 1_000).is_empty());
 }
 
 /// RFC 9293 3.10.7.4 / 3.10.7.1: an arriving RST is never answered. An RST
@@ -1778,12 +1732,12 @@ fn passive_syn_ack_seats_recover_at_iss() {
     assert_recover_at_iss(&b, got[0].0.fields.sequence);
 }
 
-/// A SYN that reopens a TIME-WAIT row: its SYN,ACK seats the new ISS, and
-/// recover with it.
+/// A SYN handed from a TIME-WAIT row to the listener: its SYN,ACK seats
+/// the new ISS, and recover with it.
 #[test]
 fn time_wait_reopen_seats_recover_at_iss() {
     let mut a = made(1, 65536, 7);
-    let mut b = passive_b();
+    let mut b = passive_b2();
     a.connect(
         0,
         Ends {
@@ -1800,6 +1754,7 @@ fn time_wait_reopen_seats_recover_at_iss() {
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 20);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    listen_beside(&mut b, 80);
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
     let syn = Outgoing {
         source_port: 10000,
@@ -1812,13 +1767,18 @@ fn time_wait_reopen_seats_recover_at_iss() {
         options: Summary::absent(),
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(handed(&b));
     let got = drain(&mut b, 1_000);
     let syn_ack = got
         .iter()
         .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
         .expect("a SYN,ACK answers the SYN");
-    assert_recover_at_iss(&b, syn_ack.0.fields.sequence);
+    let row = &b.rows[1].incarnation;
+    assert_eq!(
+        fictionet_layer_tcp::wire(row.send.iss),
+        syn_ack.0.fields.sequence
+    );
+    assert_eq!(row.congestion.recover, row.send.iss);
 }
 
 /// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
@@ -2088,15 +2048,12 @@ fn passive_syn_received_r2_after_close_closes() {
     );
 }
 
-/// A TIME-WAIT row reopened by a fresh SYN (RFC 6191, MAY-2) takes SENDs in
-/// SYN-RECEIVED (section 3.10.2 queues them). A reset then restores
-/// TIME-WAIT (MAY-2 condition (2)) and the queued octets go with the
-/// reopened connection: the user is told (`Report::Abandoned`), as on the
-/// passive return to LISTEN.
-#[test]
-fn time_wait_restore_reports_queued_send() {
+/// A and B connected, B closed first and in TIME-WAIT; with `listener` a
+/// second record of B listens on port 80. Answers a fresh ISN for A.
+fn time_wait_pair(listener: bool) -> (Host, Host, u32) {
     let mut a = made(1, 65536, 7);
-    let mut b = passive_b();
+    let mut b = made(2, 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
     a.connect(
         0,
         Ends {
@@ -2115,71 +2072,15 @@ fn time_wait_restore_reports_queued_send() {
     settle(&mut a, &mut b, 20);
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     while b.rows[0].take_report().is_some() {}
-    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
-    let isn = next.wrapping_add(100_000);
-    let syn = Outgoing {
-        source_port: 10000,
-        destination_port: 80,
-        sequence: isn,
-        acknowledgment: 0,
-        flags: F_SYN,
-        window: 65535,
-        urgent: 0,
-        options: Summary::absent(),
-    };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
-    let _ = drain(&mut b, 1_000);
-    assert_eq!(b.rows[0].send(&[9u8; 50]), Ok(50));
-    let rst = Outgoing {
-        source_port: 10000,
-        destination_port: 80,
-        sequence: isn.wrapping_add(1),
-        acknowledgment: 0,
-        flags: F_RST,
-        window: 0,
-        urgent: 0,
-        options: Summary::absent(),
-    };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &rst, &[]), Syns::Taken, 1_001);
-    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(b.rows[0].send_buffer.len, 0);
-    let mut abandoned = None;
-    while let Some(r) = b.rows[0].take_report() {
-        if let fictionet_layer_tcp::Report::Abandoned { octets } = r {
-            abandoned = Some(octets);
-        }
+    if listener {
+        b.listen(1, 80, Bound::Any).unwrap();
     }
-    assert_eq!(abandoned, Some(50));
+    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+    (a, b, next.wrapping_add(100_000))
 }
 
-/// As above, with an in-window SYN in the reopened SYN-RECEIVED in place
-/// of the reset (`arrive_open_syn`'s restore branch).
-#[test]
-fn time_wait_restore_on_in_window_syn_reports_queued_send() {
-    let mut a = made(1, 65536, 7);
-    let mut b = passive_b();
-    a.connect(
-        0,
-        Ends {
-            network: A_TO_B,
-            local_port: 10000,
-            remote_port: 80,
-        },
-        0,
-    )
-    .unwrap();
-    settle(&mut a, &mut b, 0);
-    assert_eq!(b.rows[0].incarnation.state, State::Established);
-    b.rows[0].close().unwrap();
-    settle(&mut a, &mut b, 10);
-    a.rows[0].close().unwrap();
-    settle(&mut a, &mut b, 20);
-    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-    while b.rows[0].take_report().is_some() {}
-    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
-    let isn = next.wrapping_add(100_000);
-    let syn = Outgoing {
+fn fresh_syn(isn: u32) -> Outgoing {
+    Outgoing {
         source_port: 10000,
         destination_port: 80,
         sequence: isn,
@@ -2188,29 +2089,72 @@ fn time_wait_restore_on_in_window_syn_reports_queued_send() {
         window: 65535,
         urgent: 0,
         options: Summary::absent(),
-    };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
-    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
-    let _ = drain(&mut b, 1_000);
-    assert_eq!(b.rows[0].send(&[9u8; 50]), Ok(50));
+    }
+}
+
+/// B closed first and is in TIME-WAIT; a second record of B listens on
+/// port 80. A fresh SYN from the old peer socket (RFC 9293 3.6.1 MAY-2,
+/// RFC 6191) ends the TIME-WAIT record and is handed to the listener as a
+/// new connection, whose ISS is above the old connection's SND.MAX: the
+/// TIME-WAIT socket the user closed never reopens. A reset that shows the
+/// SYN an old duplicate sends the listener's SYN-RECEIVED back to LISTEN;
+/// the TIME-WAIT record stays ended.
+#[test]
+fn time_wait_syn_is_handed_to_the_listener() {
+    let (_a, mut b, isn) = time_wait_pair(true);
+    let old_max = fictionet_layer_tcp::wire(b.rows[0].incarnation.send.max);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &fresh_syn(isn), &[]),
+        Syns::Taken,
+        1_000,
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+    assert_eq!(b.rows[1].incarnation.state, State::SynReceived);
+    assert_eq!(b.rows[1].incarnation.ends.remote_port, 10000);
+    let mut closed_normally = false;
+    while let Some(r) = b.rows[0].take_report() {
+        closed_normally |= matches!(r, fictionet_layer_tcp::Report::ClosedNormally);
+    }
+    assert!(
+        closed_normally,
+        "the TIME-WAIT record ends as at its timeout"
+    );
+    let out = drain(&mut b, 1_000);
+    let synack = out
+        .iter()
+        .find(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == (F_SYN | F_ACK))
+        .expect("the listener answers the SYN");
+    assert!(
+        fictionet_layer_tcp::lt32(old_max.wrapping_sub(1), synack.0.fields.sequence),
+        "ISS {} above the old SND.MAX {old_max}",
+        synack.0.fields.sequence
+    );
     let rst = Outgoing {
-        source_port: 10000,
-        destination_port: 80,
-        sequence: isn.wrapping_add(10),
-        acknowledgment: 0,
-        flags: F_SYN,
-        window: 65535,
-        urgent: 0,
-        options: Summary::absent(),
+        flags: F_RST,
+        sequence: isn.wrapping_add(1),
+        window: 0,
+        ..fresh_syn(isn)
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &rst, &[]), Syns::Taken, 1_001);
+    assert_eq!(b.rows[1].incarnation.state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Closed);
+}
+
+/// As above with no listener on port 80: the SYN does not reopen the
+/// TIME-WAIT record; it is answered as TIME-WAIT answers a SYN, with an
+/// ACK (RFC 9293 3.10.7.4, RFC 5961 4), never a reset or a <SYN,ACK>.
+#[test]
+fn time_wait_syn_with_no_listener_is_answered_with_an_ack() {
+    let (_a, mut b, isn) = time_wait_pair(false);
+    let _ = b.take(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &fresh_syn(isn), &[]),
+        Syns::Taken,
+        1_000,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(b.rows[0].send_buffer.len, 0);
-    let mut abandoned = None;
-    while let Some(r) = b.rows[0].take_report() {
-        if let fictionet_layer_tcp::Report::Abandoned { octets } = r {
-            abandoned = Some(octets);
-        }
-    }
-    assert_eq!(abandoned, Some(50));
+    let out = drain(&mut b, 1_000);
+    assert_eq!(out.len(), 1, "one answer");
+    assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
 }
