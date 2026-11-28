@@ -203,24 +203,18 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     have he := (hsyns hst t.seg hs).2.2.1
     rw [hcond.1] at he
     exact he
-  have h2 : (txs inc.proto).any (·.seg.isNonEcnSetup) = false := by
-    apply Bool.eq_false_iff.mpr
-    intro hb
-    obtain ⟨t', ht', hne⟩ := List.any_eq_true.mp hb
-    cases hsy : t'.seg.isSyn with
-    | false => simp [Segment.isNonEcnSetup, hsy] at hne
-    | true =>
-      have hmem : t'.seg ∈ ourSyns inc.proto := by
-        unfold ourSyns
-        exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨t', ht', rfl⟩, hsy⟩
-      have hn := (hsyns hst t'.seg hmem).2.2.2.1
-      rw [hcond.1] at hn
-      rw [hn] at hne
-      simp at hne
+  have h2 : ∀ tx ∈ txs inc.proto, tx.seg.isSyn = true → tx.seg.isEcnSetup = true := by
+    intro tx member syn
+    have inSyns : tx.seg ∈ ourSyns inc.proto := by
+      unfold ourSyns
+      exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨tx, member, rfl⟩, syn⟩
+    have offered := (hsyns hst tx.seg inSyns).2.2.1
+    rw [hcond.1] at offered
+    exact offered
   unfold ecnMayMark
   rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
     TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
-  simp [h1, h2, hxe, Segment.isNonEcnSetup]
+  simpa [h1, hxe, Segment.isNonEcnSetup] using h2
 
 /-! ## The row records -/
 
