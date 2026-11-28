@@ -1922,3 +1922,63 @@ fn junk_in_the_same_poll_does_not_lose_the_reply() {
     let addrs = host.dns_mut(h).get_query_result(qh).unwrap();
     assert_eq!(addrs.as_slice(), &[IpAddress::v4(1, 2, 3, 4)]);
 }
+
+/// A device that always has another frame: a flood.
+struct FloodWire {
+    wire: LoopWire,
+    frame: Vec<u8>,
+    taken: usize,
+}
+
+impl Device for FloodWire {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx;
+
+    fn receive(&mut self, _: Instant) -> Option<(Rx, Tx)> {
+        self.taken += 1;
+        if self.taken > 100_000 {
+            return None;
+        }
+        Some((Rx(self.frame.clone()), Tx(self.wire.tx.clone())))
+    }
+
+    fn transmit(&mut self, timestamp: Instant) -> Option<Tx> {
+        self.wire.transmit(timestamp)
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        self.wire.capabilities()
+    }
+}
+
+/// One poll takes at most the receive budget of frames from a device that
+/// never runs dry, then sends what is owed, and asks to be polled again at
+/// once.
+#[test]
+fn a_flood_does_not_stop_the_poll_sending() {
+    let mut host = Host::new_v4(CLIENT_V4, 0x5151_0002);
+    let h = host.set.add(DnsSocket::new(
+        &[IpAddress::Ipv4(SERVER1_V4)],
+        make_slots(1),
+    ));
+    let _ = start(&mut host, h, "flood.example", DnsQueryType::A);
+    let mut flood = FloodWire {
+        wire: LoopWire {
+            rx: host.inbound.clone(),
+            tx: host.outbound.clone(),
+        },
+        frame: ipv4_udp(SPOOF_V4, CLIENT_V4, 9, 9, &[0; 64]),
+        taken: 0,
+    };
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(0), &mut flood, &mut host.set);
+    assert_eq!(flood.taken, fictionet_net::iface::RECEIVE_BUDGET);
+    let sent = host.take_sent();
+    // The query goes out among the ICMP errors the frames to port 9 draw.
+    assert!(sent.iter().any(|p| p[9] == 17 && parse_v4_udp(p).3 == 53));
+    assert_eq!(
+        host.iface.poll_at(Instant::from_millis(0), &host.set),
+        Some(Instant::from_millis(0))
+    );
+}

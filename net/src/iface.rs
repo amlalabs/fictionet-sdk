@@ -72,11 +72,24 @@ const fn ms_to_instant(ms: u64) -> Instant {
     Instant::from_micros_const(ms_to_micros(ms))
 }
 
+/// The most frames one poll takes from the device.
+///
+/// It is Linux's NAPI budget (`NAPI_POLL_WEIGHT`, 64). A poll that takes
+/// this many stops reading and sends what the sockets owe, so frames that
+/// keep arriving never stop the interface sending; [`Interface::poll_at`]
+/// then asks for the next poll now.
+pub const RECEIVE_BUDGET: usize = 64;
+
 /// A network interface backed by [`fictionet_stack::Stack`].
 pub struct Interface {
     inner: Context,
     hardware: HardwareAddress,
     stack: Stack,
+    /// The most frames one poll takes from the device.
+    receive_budget: usize,
+    /// Whether the last poll stopped reading at its budget, so the device
+    /// may hold more.
+    receive_more: bool,
 }
 
 impl core::fmt::Debug for Interface {
@@ -119,7 +132,20 @@ impl Interface {
             },
             hardware: config.hardware_addr,
             stack,
+            receive_budget: RECEIVE_BUDGET,
+            receive_more: false,
         }
+    }
+
+    /// The most frames one poll takes from the device.
+    #[must_use]
+    pub const fn receive_budget(&self) -> usize {
+        self.receive_budget
+    }
+
+    /// Sets the most frames one poll takes from the device; at least one.
+    pub const fn set_receive_budget(&mut self, budget: usize) {
+        self.receive_budget = if budget == 0 { 1 } else { budget };
     }
 
     /// What the sockets read of the interface.
@@ -977,6 +1003,8 @@ impl Interface {
         let timestamp = self.inner.now;
         self.prepare_sockets_aux(sockets);
         let mut received = false;
+        let mut taken = 0;
+        self.receive_more = false;
         while let Some((rx, _)) = device.receive(timestamp) {
             let stack = &mut self.stack;
             rx.consume(|frame| stack.deliver_frame(sockets, frame));
@@ -992,6 +1020,11 @@ impl Interface {
                     self.inner.draw,
                     self.stack.last_now(),
                 );
+            }
+            taken += 1;
+            if taken >= self.receive_budget {
+                self.receive_more = true;
+                break;
             }
         }
         let changed = if self.stack.is_ip_medium() {
@@ -1037,6 +1070,8 @@ impl Interface {
             self.sync_sockets_slow(sockets);
         }
         let mut received = false;
+        let mut taken = 0;
+        self.receive_more = false;
         while let Some((rx, _)) = device.receive(eff_ts) {
             let stack = &mut self.stack;
             let mut direct = DirectSockets(sockets);
@@ -1048,6 +1083,11 @@ impl Interface {
                 }
             });
             received = true;
+            taken += 1;
+            if taken >= self.receive_budget {
+                self.receive_more = true;
+                break;
+            }
         }
         let changed = self.egress_loop::<D, IS_IP, false>(eff_ts, device, sockets, received)
             | sockets.finish_poll();
@@ -1089,6 +1129,9 @@ impl Interface {
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let base = self.effective_timestamp(timestamp);
+        if self.receive_more {
+            return Some(base);
+        }
         let raw_ms = instant_to_ms(timestamp);
         let wake = if sockets.udp.deferred_at != u64::MAX && self.stack.link_failed() {
             0
