@@ -833,6 +833,57 @@ fn keep_alive_due_does_not_swallow_an_owed_window_update() {
     );
 }
 
+/// A sends `total` octets to B, whose application reads all it has every
+/// 5 ms; B acknowledges with a 200 ms delayed-ACK time and, if given,
+/// keep-alives at `keep_alive` ms. Answers how long the transfer took.
+fn bulk_to_b(total: usize, keep_alive: Option<u64>) -> u64 {
+    let mut w = connected(4096, 4096);
+    w.b.rows[0].apply_setting(fictionet_interface_streams::tcp::TcpSetting::AckDelayMs(
+        200,
+    ));
+    if let Some(ms) = keep_alive {
+        w.b.rows[0].set_keep_alive(ms);
+    }
+    let t0 = w.now;
+    let mut written = 0;
+    let mut read = 0;
+    while read < total {
+        assert!(
+            w.now < t0 + 600_000,
+            "{read} of {total} octets in 600 s\nA:\n{}\nB:\n{}",
+            tail(&timeline(&w, Dir::AtoB), 12),
+            tail(&timeline(&w, Dir::BtoA), 12)
+        );
+        if written < total {
+            let chunk = (total - written).min(4096);
+            written += w.a.rows[0].send(&vec![1; chunk]).unwrap_or(0);
+        }
+        let stop = w.run(w.now + 5, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        let q = w.b.rows[0].receive_queue();
+        w.b.rows[0].consume(q);
+        read += q;
+    }
+    w.now - t0
+}
+
+/// RFC 1122 4.2.3.2 and 4.2.3.6: with the keep-alive interval shorter than
+/// the delayed-ACK time, a keep-alive comes due while an ACK is delayed.
+/// The keep-alive carries SEG.SEQ = SND.NXT-1 and the peer drops its ACK
+/// field (RFC 9293 section 3.10.7.4, first check), so the owed ACK must
+/// go as a normal ACK. DST seeds 130693 and 454350 (B1): the ACK went only
+/// inside the keep-alive, and the sender moved one segment per RTO.
+#[test]
+fn keep_alive_shorter_than_ack_delay_keeps_the_transfer_rate() {
+    let total = 64 * 1024;
+    let plain = bulk_to_b(total, None);
+    let with_keep_alive = bulk_to_b(total, Some(50));
+    assert!(
+        with_keep_alive <= plain,
+        "keep-alives at 50 ms: {with_keep_alive} ms; without: {plain} ms"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The randomized hunt.
 // ---------------------------------------------------------------------------

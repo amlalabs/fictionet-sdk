@@ -356,6 +356,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// connection is deleted after `keep_alive_probes` unanswered
     /// keep-alives with no user timeout, and else a keep-alive is owed;
     /// otherwise the timer starts again. Answers whether it was deleted.
+    /// A delayed ACK still waiting is owed now: the peer drops a
+    /// keep-alive's ACK field (section 3.10.7.4, first check), so the owed
+    /// ACK goes first at SND.NXT and the keep-alive after it. Without this a
+    /// keep-alive interval shorter than the delayed-ACK time (RFC 1122
+    /// 4.2.3.2) sent the ACK only inside the keep-alive and the peer learned
+    /// of new text only at its retransmission timeout.
     const fn keep_alive_due(&mut self, now: u64) -> bool {
         let eligible = matches!(
             self.incarnation.state,
@@ -369,6 +375,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 return true;
             }
             self.incarnation.keep_alive_owed = KeepAlive::Owed;
+            if self.incarnation.timers.ack != FAR {
+                self.incarnation.ack_owed = true;
+                self.incarnation.timers.ack = FAR;
+                self.incarnation.timers.settle();
+            }
             return false;
         }
         self.incarnation.keep_alive_from = now;
