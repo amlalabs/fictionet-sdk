@@ -21,8 +21,9 @@ gone:
   (`TcpSegmentRfc.Rep`, which the dispatcher holds for its segment as
   `takeSeg_spec`).
 
-The awaited-row reads where Timestamps turn on are the clause
-`AwaitedFresh` of the row against its last log.
+The awaited-row reads where Timestamps turn on are the row read
+`TcpLayerTopRowReads.AwaitedFresh` (`RowReads.awaited_fresh`); its producer at
+the SYN-SENT crossing step is `awaitedFresh_of_crossing`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -95,25 +96,10 @@ theorem ecnMayMark_snoc_crossing (p : List Event) (x : Rx) (hne : x.d.action ≠
 
 /-! ## The awaited-row reads where Timestamps turn on -/
 
-/-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK whose SYN
-offered Timestamps that the peer's SYN left off (so they are off on the row):
-Last.ACK.sent = RCV.NXT = IRS + 1 (the crossing SYN's text is not taken, RFC
-9293 section 3.10.7.3), no data sent, the timestamp byte count of the send
-side unset, no timestamp state on the log (RFC 7323 section 3.2: the peer's
-SYN had no TSopt), and some SYN of ours carried the TSopt: our initial SYN.
-Not every SYN of ours: the SYN,ACKs we sent carry no TSopt, since a SYN,ACK
-carries one only if the SYN it answers did (RFC 7323 section 3.2). -/
-def AwaitedFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  row.state = .SynReceived → passiveOpen inc.proto = false →
-    row.incarnation.send_cold.crossing = .Awaited →
-    row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
-    row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
-    (∀ t, bytesSent inc.proto t = 0) ∧ row.send_cold.ts_bytes.val < 2147483648 ∧
-    row.send_cold.ts_bytes_at.val ≤ row.now.val ∧ tsState inc.agreed inc.proto = none ∧
-    (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true
-
-theorem AwaitedFresh.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : AwaitedFresh row inc) (hsr : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false)
+/-- The clause (`TcpLayerTopRowReads.AwaitedFresh`, carried in `RowReads`) read
+where the crossing SYN,ACK arrives. -/
+theorem awaitedFresh_fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : TcpLayerTopRowReads.AwaitedFresh row inc) (hsr : row.state = .SynReceived) (hpass : passiveOpen inc.proto = false)
     (haw : row.incarnation.send_cold.crossing = .Awaited) :
     row.agreed.stamps = .Off → TcpLayerUser.connSynTimestampOffer row = true →
       row.last_ack_sent = row.recv.next ∧ row.recv.next.val = row.recv.irs.val + 1 ∧
@@ -122,7 +108,7 @@ theorem AwaitedFresh.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true := by
   exact h hsr hpass haw
 
-#print axioms AwaitedFresh.fresh
+#print axioms awaitedFresh_fresh
 
 /-- **`AwaitedFresh` at the SYN-SENT crossing step** (RFC 9293 section
 3.10.7.3, fourth check: a bare SYN in SYN-SENT moves the row to SYN-RECEIVED
@@ -147,7 +133,7 @@ theorem awaitedFresh_of_crossing {Bf Rn : Type} {row after : conn.Conn Bf Rn} {i
       x.d.tsVal = none)
     (hours : TcpLayerUser.connSynTimestampOffer after = true →
       (ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true) :
-    AwaitedFresh after inc' := by
+    TcpLayerTopRowReads.AwaitedFresh after inc' := by
   intro _ _ _ hoff hoffer
   have hbytes : ∀ t, bytesSent inc'.proto t = 0 := fun t => by
     rw [hproto, TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
@@ -190,7 +176,7 @@ theorem crossing_ours_of_synSent {Bf Rn : Type} {row after : conn.Conn Bf Rn} {p
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run`
 with the "may mark" test proved (`ecnMayMark_snoc_crossing`), the Window Scale
 option read from the decoder's option summary `hrep`, and the awaited-row
-reads taken from `AwaitedFresh` of the row against its last log. -/
+reads taken from `RowReads.awaited_fresh` of the row against its last log. -/
 theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -232,7 +218,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hcross : crossingSynAck inc.proto
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
-    (hfresh : AwaitedFresh row inc) :
+    (hfresh : TcpLayerTopRowReads.AwaitedFresh row inc) :
     ProcRowOk mem laws config key
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
@@ -250,7 +236,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
       rs.queued).d.action = .replyAck := rfl
   exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run F hRel hRows hNB
     hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws
-    (hfresh.fresh hsr hpass haw)
+    (awaitedFresh_fresh hfresh hsr hpass haw)
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
 
 #print axioms synRecvCrossing_procRowOk_of_arm
