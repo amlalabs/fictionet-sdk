@@ -489,8 +489,10 @@ theorem arrive_text_host {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slic
       · rw [← ok_inj hc3]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
     · split at hc3
       · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
-        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc3 with eq | ⟨_, eq, _, _⟩ <;>
-          rw [eq] <;> exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
+        obtain ⟨-, deferred⟩ := TcpLayerTopCloseArriveTextSpec.hold_fin_mask iR iM eR eM _ _ _ hc3
+        obtain ⟨_, _, _, _, eq⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
+        rw [eq] at deferred ⊢
+        exact ⟨⟨rfl, rfl, rfl, rfl, deferred⟩, fun g => g, rfl⟩
       · rw [← ok_inj hc3]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
   have h23 := h2.trans h3
   have live3 : Synced c3.state = true := h23.live (h1.2.1 hgood)

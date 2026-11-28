@@ -3358,12 +3358,23 @@ theorem take_text_established_frame (lwB : PoolProofs.Lawful iR iM)
 
 export TcpLayerTier1 (hold_fin_cases)
 
-private theorem hold_fin_mask (c : conn.Conn B E) (at_ : U64) (n : Usize)
-    (positive : 0 < n.val) (within : n.val ≤ c.early.len.val)
-    (sound : ColdMaskSound c) :
-    ColdMaskSound { c with incarnation.recv_cold.early_fin := at_, early.len := n } := by
-  have cPositive : 0 < c.early.len.val := Nat.lt_of_lt_of_le positive within
-  simpa [ColdMaskSound, coldTx, coldRx, positive, cPositive] using sound
+/-- `hold_fin` keeps the cold summary sound and its deferred bit: a kept FIN
+leaves at least one held run; dropping runs refreshes the summary. -/
+theorem hold_fin_mask (c c' : conn.Conn B E) (at_ : U64)
+    (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
+    (ColdMaskSound c → ColdMaskSound c') ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨rows, n, rfl, positive, within⟩ |
+    ⟨n, mask, refreshed, -, -⟩
+  · exact ⟨id, rfl⟩
+  · have cPositive : 0 < c.early.len.val := Nat.lt_of_lt_of_le positive within
+    exact ⟨fun sound => by simpa [ColdMaskSound, coldTx, coldRx, positive, cPositive] using sound,
+      rfl⟩
+  · obtain ⟨cm, again, deferred, sound'⟩ := refresh_cold_mask_spec iR iM eR eM
+      { c with incarnation.recv_cold.early_fin := seq.FAR, early.len := n }
+    rw [again] at refreshed
+    obtain rfl := TcpLayerArrive.ok_inj refreshed
+    exact ⟨fun _ => sound', deferred⟩
 
 /-- The native text-arrival path can consume a previously queued FIN without
 a FIN bit on the segment that fills the gap. -/
@@ -3857,7 +3868,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       · obtain ⟨i2, hi2, -⟩ := add_ok tpos (UScalar.cast .U64 seg.text) (by
           have : (UScalar.cast .U64 seg.text).val = seg.text.val := cast_u64_usize seg.text
           rw [u64_max_eq, this]; omega)
-        obtain ⟨s3, hs3, _⟩ := TcpLayerTier1.hold_fin_returns iR iM lwE s2 i2 hear2.len_le
+        obtain ⟨s3, hs3, hcases3⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE s2 i2 hear2.len_le
         have hwh : whole = false := by
           cases hw : whole
           · rfl
@@ -3866,21 +3877,34 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
             let at_ ← tpos + UScalar.cast .U64 seg.text
             arrive.Conn.hold_fin iR iM eR eM s2 at_) = ok s3 := by
           rw [hi2, bind_ok, hs3]
-        rcases hold_fin_cases iR iM eR eM s2 s3 i2 hs3 with e | ⟨n, e, positive, within⟩
+        obtain ⟨hcms3, hdef3⟩ := hold_fin_mask iR iM eR eM s2 s3 i2 hs3
+        replace hcms3 := hcms3 h2_cms
+        have old := TcpLayerSackInv.runsInv_to_sliceRunsOk hear2
+        rcases hcases3 with ⟨e, -⟩ |
+          ⟨-, -, -, index, run, hidx, hget, hend, -, ⟨hstart, rows, n, hn, hview, e⟩ | ⟨-, _, -, e⟩⟩
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
             by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact h2_cms, by rw [e]; exact h2_def,
             by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf], by rw [e]; exact h2_ecap,
             by rw [e, h2_sk], by rw [e]; exact h2_ed, by rw [e]; exact ⟨h2_nle, hear2⟩⟩
         · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
-            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact hold_fin_mask _ _ _ positive within h2_cms,
-            by rw [e]; exact h2_def, by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap,
-            by rw [e, h2_sbuf], by rw [e]; exact h2_ecap, by rw [e, h2_sk], by rw [e]; exact h2_ed, ?_⟩
+            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, hcms3, hdef3.trans h2_def,
+            by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf],
+            by rw [e]; show (lwE.view rows).val.length = _; rw [hview, List.length_set]; exact h2_ecap,
+            by rw [e, h2_sk], by rw [e]; exact h2_ed, ?_⟩
           rw [e]
           refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
-          have old := TcpLayerSackInv.runsInv_to_sliceRunsOk hear2
-          exact ⟨within.trans old.le_len,
-            fun i hi => old.bounds i (hi.trans_le within),
-            fun i hi => old.apart i (hi.trans_le within)⟩
+          show TcpLayerSackInv.SliceRunsOk (lwE.view rows).val n.val _ _
+          rw [hview, hn]
+          exact TcpLayerTopDataRunsMem.sliceRunsOk_cut old index.val run i2 hidx hget hstart hend
+        · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
+            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, hcms3, hdef3.trans h2_def,
+            by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf], by rw [e]; exact h2_ecap,
+            by rw [e, h2_sk], by rw [e]; exact h2_ed, ?_⟩
+          rw [e]
+          refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
+          exact ⟨hidx.le.trans old.le_len,
+            fun i hi => old.bounds i (by omega),
+            fun i hi => old.apart i (by omega)⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         refine ⟨s2, by simp only [hhf', Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, h2_cms, h2_def,
           h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, ⟨h2_nle, hear2⟩⟩
@@ -3915,8 +3939,9 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           · exfalso; apply fin; rw [hhf, hw]; rfl
         have called : arrive.Conn.hold_fin iR iM eR eM s2 i2 = ok s3 := by
           simpa only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hi2, bind_ok] using hs3_ok
-        rcases hold_fin_cases iR iM eR eM s2 s3 i2 called with e | ⟨_, e, _, _⟩ <;> rw [e] <;>
-          exact ⟨h2_snd, Or.inl h2_persist, h2_now, h2_rtt, Or.inl h2_retransmit⟩
+        obtain ⟨_, _, _, _, e⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM s2 s3 i2 called
+        rw [e]
+        exact ⟨h2_snd, Or.inl h2_persist, h2_now, h2_rtt, Or.inl h2_retransmit⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         have same : s2 = s3 := by
           simpa only [hhf', Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] using hs3_ok
@@ -4239,9 +4264,11 @@ theorem arrive_text_established_timer_frame_of_take
         exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
-        rcases hold_fin_cases iR iM eR eM body next positionFin finRun with same | ⟨_, held, positive, within⟩
-        · rw [same]; exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
-        · rw [held]; exact ⟨bodyState, rfl, rfl, rfl, hold_fin_mask _ _ _ positive within bodyMask⟩
+        obtain ⟨heldMask, -⟩ := hold_fin_mask iR iM eR eM body next positionFin finRun
+        replace heldMask := heldMask bodyMask
+        obtain ⟨_, _, _, _, held⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM body next positionFin finRun
+        rw [held] at heldMask ⊢
+        exact ⟨bodyState, rfl, rfl, rfl, heldMask⟩
       · rw [← TcpLayerArrive.ok_inj finRun]
         exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
   obtain ⟨nextState, nextTimer, nextNow, nextRtt, nextMask⟩ := finFrame
