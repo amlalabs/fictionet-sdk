@@ -3324,7 +3324,7 @@ private theorem deferred_return_tw_branch
         twOf rowI saved mask, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩,
         Or.inr (Or.inr ⟨hst, Or.inr rfl⟩)⟩
     have hidTw : slotRecordId at_ (twOf rowI saved mask) = nm := by
-      unfold slotRecordId tcpNameId; rw [htwGen]
+      unfold slotRecordId tcpNameId; rw [htwGen]; rfl
     refine ⟨hout, suffix, framed.1, hat1, hown1, records, postReads, postRows,
       framed.2.2.2.1, framed.2.2.2.2.1, otherRecords, temporalTw, fun hold htw => ?_⟩
     refine TcpLayerTopRowsInvPlusReturns.recordsInv_out_tw hold hslot hout otherRecords ?_ htw
@@ -3902,9 +3902,6 @@ private theorem deferred_backoff_rmi
     refine ⟨(fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna] at a1; omega),
       (fun _ _ _ _ _ _ _ _ _ _ hy1 hy2 _ => by rw [huna] at hy1; omega)⟩
 
-/-- Branch D (`backoff_waiting_first`): handles any waiting deferred handoff below R2
-(deferred SYN/SYN-ACK, open-window data/FIN, or ZWP). Uses `TcpLayerTopFrame.rowMatchesInc_step`
-strictly — zero 61-field `RowMatchesInc` constructors. -/
 /-- Every entry after the expiry of an RTO backoff is quiet for the row records. -/
 private theorem quiet_of_restKind {t : Nat} {e : Entry Msg} (h : RestKind t e) :
     TcpLayerTopRowRecovery.Quiet e := by
@@ -4051,7 +4048,13 @@ private theorem deferred_backoff_rowRecords
           change ((txs inc'.proto).filter _).getLast?.map _ = some t0 at ht0
           rw [hproto] at ht0
           rw [lastSend]
-          exact hrec0.last_send_sync hft t0 ht0 }
+          exact hrec0.last_send_sync hft t0 ht0
+        karn_after := by
+          intro _ _ active
+          rw [hwf.karn] at active
+          obtain ⟨lo, hi, _⟩ := (hm.karn_sync hft).1 active
+          have := congrArg UScalar.val huna
+          omega }
   · -- `RowReads row1 inc'`
     exact TcpLayerTopRowReads.RowReads.of_same hrd0 hwf.state hwf.keep_alive_ms
       hwf.probes_unanswered (congrArg (·.ecn) hwf.agreed) g_ecn_ece handoff hnow1 hwf.challenge
@@ -4081,7 +4084,10 @@ private theorem deferred_backoff_rowRecords
             our_syn := TcpLayerTopRowReads.ourSynIss_of_same sf0.our_syn
               (congrArg (·.iss) hwf.send) (congrArg (·.max) hwf.send) (by rw [hproto])
             ecn_off := by rw [hwf.agreed]; exact sf0.ecn_off
-            active := by rw [hwf.opened]; exact sf0.active })
+            active := by rw [hwf.opened]; exact sf0.active
+            recover_iss := by rw [hwf.congestion, hwf.send]; exact sf0.recover_iss
+            handoff_sent := by rw [hwf.send, handoff]; exact sf0.handoff_sent
+            not_fast := by rw [hwf.congestion]; exact sf0.not_fast })
       (fun hold_pr => TcpLayerTopRowReads.probeSync_of_same hold_pr hwf.state
         probeSeen hwf.probe_answered
         (by simp [TcpLayerTopRowReads.effProbeAny, hag, hproto]))
@@ -4114,6 +4120,18 @@ private theorem deferred_backoff_rowRecords
         (by rw [hproto]))
       (fun hold_sm => TcpLayerTopRowReads.synRecvMaxLe_of_same hold_sm hwf.state
         (congrArg (·.iss) hwf.send) (congrArg (·.max) hwf.send))
+      (fun old => TcpLayerTopRowReads.awaitedOpen_of_same old hwf.state g_cross
+        (congrArg (·.scaling) hwf.agreed) (congrArg (·.send_shift) hwf.agreed)
+        (by rw [hproto]; exact id))
+      (fun old => TcpLayerTopRowReads.awaitedQuiet_of_same old hwf.state g_cross
+        (by rw [hproto]) g_ecn_ece (by rw [hproto]))
+      (fun old => TcpLayerTopRowSynUnacked.unseen_of_same old hwf.state
+        (congrArg (·.iss) hwf.send) (congrArg (·.una) hwf.send) probeSeen)
+      (fun old => TcpLayerTopRowSynUnacked.owedHead_of_log old hag hproto)
+      (fun old => TcpLayerTopRowReads.shiftOff_of_agreed old hwf.state hwf.agreed)
+      (fun old => TcpLayerTopRowReads.closingNoText_of_same old hwf.state
+        (congrArg (·.una) hwf.send) (congrArg (·.iss) hwf.send)
+        (by rw [hwf.send_buffer]))
   · -- `RowPathCong row1 inc'`
     have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
       unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
@@ -4788,14 +4806,15 @@ private theorem deferred_backoff_branch
           congrArg (·.probe_seen) rr.retrans, congrArg (·.probe_since) rr.retrans, hexp⟩
     have hest : (RttProofs.tcp row1.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
       rw [hafter, ← rr.rtt]
-      exact TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate _ _ _ _ ready _ now
+      change (RttProofs.tcp rowRto.rtt).estimate = (RttProofs.tcp ready.rtt).estimate
+      exact TcpLayerTopTimersTickRto.retransmit_timeout_backoff_estimate _ _ _ _ ready rowRto now
         p2 p3 p4 p5 p6 p7 p8 p9 hnoR2Ready hrto
     have hls : row1.incarnation.last_send = row.incarnation.last_send := by
       have hI : ready.incarnation.last_send = row.incarnation.last_send := by
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.last_send = ready.incarnation.last_send := by
-        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> rfl
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
       rw [hafter]
       rcases hidleCases with ⟨_, h0⟩ | ⟨_, _, _, _, _, _, h0⟩ <;> rw [h0] <;> exact hM.trans hI
     have hkeep : RecordsInv laws s cs → RecordsInv laws installed cs' := fun hold =>
@@ -4803,7 +4822,7 @@ private theorem deferred_backoff_branch
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
           hm hft hntw hiss huna hdef horig htr0 hS.slot_wf.2.2.2.2.2.2.1 hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2 hest hls)
-        (ReopenKept.of_same hwf.state hwf.reopen)
+        (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (recordsFit := fun records =>
         (TcpTopRel mem laws config key installed (l ++ es) h →
