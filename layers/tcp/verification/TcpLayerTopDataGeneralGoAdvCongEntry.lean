@@ -908,10 +908,10 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
         entryReaction c' t reduced))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   obtain ⟨cold, agreed, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoSameAckCong.go_slice_cold_kept lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun hest hrfin (Or.inl hnoKept) hfin hverd hbytes
   exact adv_cong_sync_of_ack_view_entry lwB lwE env hm hseg hack hgo hest view cold
     agreed hasAckWindow lastAckWindow hiu hact hlift hadv huna' hent hsaved hbudget
 
