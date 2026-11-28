@@ -5780,7 +5780,7 @@ theorem eceDataEnd_mono_after_emit {B E : Type}
       cases hb : b.plan.flags.val.testBit 0 <;> simp [hb] at hv; rfl
     obtain ⟨howed, _, huna_le, hend_ge, _⟩ := hfinOk hbit0
     have hend1 : b.plan.seq.val + b.plan.text.val + 1 ≤ end1.val := by
-      rw [hcur.end_val, if_pos hfin_b]; split <;> omega
+      rw [hcur.end_val]; split <;> split <;> first | omega | contradiction
     have hfin' : row'.send.fin =
         conn.Fin.Sent (UScalar.mk (BitVec.ofNat 64 (b.plan.seq.val + b.plan.text.val))) := by
       change row'.incarnation.send.fin = _; rw [hpost.fin_eq, hfin_b]; rfl
@@ -5791,7 +5791,7 @@ theorem eceDataEnd_mono_after_emit {B E : Type}
     | Queued =>
       rw [TcpLayerTier1.eceDataEnd_of_fin_queued hf0]
       obtain ⟨hseq, hnext_ne⟩ := hff.fin_queued_at_next hbit0 hf0
-      have hseqv : b.plan.seq.val = row.send.next.val := by rw [hseq]; rfl
+      have hseqv : b.plan.seq.val = row.send.next.val := by rw [hseq]
       have hne : row.send.next.val ≠ row.send.iss.val := fun h => hnext_ne (UScalar.eq_of_val_eq h)
       simp only [hf0, Nat.add_zero] at hmax_buf
       have huna_le' : row.send.una.val ≤ b.plan.seq.val := huna_le
