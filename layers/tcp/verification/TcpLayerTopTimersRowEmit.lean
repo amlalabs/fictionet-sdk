@@ -3650,16 +3650,20 @@ theorem timer_row_emit {M Bf Rn Rw Ow : Type}
           intro _ live held far
           have liveBefore : row.state ≠ .TimeWait := by
             intro tw
+            change row.incarnation.state = .TimeWait at tw
             rcases hcore.state_step with same | ⟨oldState, _⟩ | ⟨oldState, _⟩ | ⟨oldState, _⟩
             · exact live (same.trans tw)
-            all_goals rw [oldState] at tw; cases tw
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
+            · rw [tw] at oldState; cases oldState
           have heldBefore : row.ecn.timer_hold = true := hcore.ecn_hold_eq.symm.trans held
           obtain ⟨_, _, timer, _, _⟩ := sent_retransmit_timer _ _ _ _ s'.clock row row'
             s'.built ready0.rto_ge hsent
           rcases timer with retained | allocated
           · exact hci.row_ecn_hold_clock at_ row hslot ready0.live liveBefore heldBefore
               (retained.symm.trans far)
-          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ := hwf_ft
+          · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cap, _⟩ :=
+              (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 ready0.live
             change row'.timers.retransmit.val =
               min (s'.clock.val + min row.rtt.rto.val seq.FAR.val) U64.max at allocated
             rw [far] at allocated
