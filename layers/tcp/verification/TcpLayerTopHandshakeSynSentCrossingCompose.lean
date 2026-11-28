@@ -1413,6 +1413,35 @@ theorem crossing_karn_before {B E : Type} {row after : conn.Conn B E} {inc : Inc
 
 #print axioms crossing_karn_before
 
+/-- The crossing SYN adds no send, so the transmitted positions after Karn's
+active marker keep their order under any agreement fixed by the peer's SYN. -/
+private theorem crossing_karn_after {B E : Type} {row after : conn.Conn B E} {inc : Inc Msg}
+    {a : Agreed} {x : Rx} {more : RecvMore}
+    (old : TcpLayerTopRowRecovery.KarnAfter row inc)
+    (state : row.state = .SynSent) (noProc : NoProc inc.proto)
+    (oldOff : row.agreed.stamps = .Off)
+    (mark : after.agreed.stamps = .Off → after.karn = row.karn)
+    (una : after.send.una = row.send.una) (maximum : after.send.max = row.send.max) :
+    TcpLayerTopRowRecovery.KarnAfter after (crossingInc inc a x more) := by
+  let prior : Inc Msg := { inc with agreed := a }
+  have sameAgreed : TcpLayerTopRowRecovery.KarnAfter row prior := by
+    intro four off active j sk nk hj hs tone once markPos i s n hji hi stream onceI y lower upper pos
+    change sentOnce a (entries inc.log) j sk at once
+    change sentOnce a (entries inc.log) i s at onceI
+    change streamSend a (proj ((entries inc.log).take i)) s.seg = true at stream
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a noProc] at once onceI
+    rw [← TcpLayerTopHandshakeSynSentAgreedUserCommon.streamSend_noProc inc.agreed a
+      (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc i)] at stream
+    exact old four off active j sk nk hj hs tone once markPos i s n hji hi stream onceI y lower upper pos
+  by_cases off : after.agreed.stamps = .Off
+  · exact TcpLayerTopRowRecovery.karnAfter_snoc (row' := after)
+      (inc' := crossingInc inc a x more) (e := .received x more) sameAgreed
+      (fun _ => by rw [state]; trivial) (off.trans oldOff.symm) (mark off) una maximum rfl
+      (crossingInc_entries inc a x more) (fun _ _ impossible => by cases impossible)
+  · exact TcpLayerTopRowRecovery.karnAfter_of_stamps off
+
+#print axioms crossing_karn_after
+
 /-- Recovery records for the selected sent SYN after processing the peer's
 crossing SYN. The old row's recover value is the seated ISS. -/
 theorem selected_crossing_recovery {B E : Type}
@@ -1519,7 +1548,8 @@ theorem selected_crossing_recovery {B E : Type}
         cases impossible
       karn_before := crossing_karn_before old.karn_before state noProc oldOff keepMarker una maximum
       rto_est_sync := estimate
-      last_send_sync := lastSend }
+      last_send_sync := lastSend
+      karn_after := crossing_karn_after old.karn_after state noProc oldOff keepMarker una maximum }
   · intro _ _
     have same := crossing_newreno_log (a := a) (more := more) send noProc action ackOff initial
     change newRenoRecoveryEnd a (entries result.log) = _ at same
