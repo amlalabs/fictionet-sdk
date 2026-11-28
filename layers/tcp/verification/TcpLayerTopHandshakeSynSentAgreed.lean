@@ -109,9 +109,12 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
         exact hp r hr hsyn.2
       rw [hnone] at hs
       cases hs
-    · intro i x m _ htw
-      rw [timeWait_false a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)] at htw
-      cases htw
+    · intro i x m hi hdisj
+      have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i
+      exact h44.2.1.2 i x m hi (by
+        rcases hdisj with htw | ⟨hph, hinit, hrst⟩
+        · rw [timeWait_false a' hn] at htw; cases htw
+        · exact Or.inr ⟨(phase_agreed a a' hn).trans hph, hinit, hrst⟩)
   · have phases (i : Nat) : phase a (proj (tr.take i)) = phase a' (proj (tr.take i)) :=
       phase_agreed a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)
     simpa only [ChallengeThrottleOk, challengeAnswered, phases] using h44.2.2.1

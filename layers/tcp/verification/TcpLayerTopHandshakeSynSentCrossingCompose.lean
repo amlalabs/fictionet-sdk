@@ -424,14 +424,15 @@ theorem crossingRowOk_of
   have oursInit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
-  have hpass : passiveOpen (inc.proto ++ [.received x]) = false := by
-    unfold passiveOpen
-    rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received]
-    obtain ⟨o, ho⟩ := List.exists_mem_of_ne_nil _ oursNe
-    have hany : (ourSyns inc.proto).any (·.isInitialSyn) = true :=
-      List.any_eq_true.mpr ⟨o, ho, oursInit o ho⟩
-    rw [hany]
+  have hactOpen : x.d.activeOpen = true := by
+    rw [congrArg Rx.d hx]
     rfl
+  have hpass : passiveOpen (inc.proto ++ [.received x]) = false := by
+    unfold passiveOpen peerSyn
+    rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
+    have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
+      noPeer
+    simp [Event.rx?, hnpNone, hsyn, hact, hactOpen]
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
@@ -489,9 +490,10 @@ theorem crossingRowOk_of
     simp [ChallengeArrivalOk, crossingRx]
   obtain ⟨htr', hnoNew⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
-    (entries inc.log) inc.start.isReopened x m traceOld matched.no_pending_obl noPeer phaseEq
+    (entries inc.log) inc.start.isReopened x m traceOld matched.no_pending_obl noPeer
+    (Or.inl phaseEq)
     matched.not_ended matched.not_awaiting_rst matched.not_pending_abort matched.no_abort_call
-    flightBound entryTimes hact challenge hinit (hloc _ pairNet) route hports
+    flightBound entryTimes hact hactOpen challenge hinit (hloc _ pairNet) route hports
     (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) agreedOk receive
   have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [.received x] := by
     have e := crossingInc_proto inc a' x m
@@ -925,8 +927,18 @@ theorem selected_crossing_awaited_reads {B E : Type}
     sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
   have ece := kept .ecnState (by decide)
   simp only [Part.Same] at ece
+  have hactive : passiveOpen (crossingInc inc a x more).proto = false := by
+    have hactOpen : x.d.activeOpen = true := by
+      rw [congrArg Rx.d hx]
+      rfl
+    rw [crossingInc_proto]
+    unfold passiveOpen peerSyn
+    rw [TcpLayerTopHandshakeSynSentOwed.rxs_snoc]
+    have hnpNone : (rxs inc.proto).find? (fun r => r.seg.isSyn && r.d.action == .process) = none :=
+      TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc
+    simp [Event.rx?, hnpNone, syn, processed, hactOpen]
   refine ⟨?_, TcpLayerTopRowReadsAwaited.awaitedOpen_of_crossing noProc
-    (crossingInc_proto inc a x more) initial oursInitial nonempty shift,
+    (crossingInc_proto inc a x more) hactive initial oursInitial nonempty shift,
     TcpLayerTopHandshakeSynRecvCrossingRowArm.awaitedQuiet_of_crossing matched state fresh
       (crossingInc_proto inc a x more) ece.1⟩
   intro _ _ _ off offerOn

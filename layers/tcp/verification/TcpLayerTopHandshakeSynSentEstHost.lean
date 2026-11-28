@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopHandshakeSynSentAgreed
+import TcpLayerTopHandshakeSynSentSynTrace
 import TcpLayerTopDataGeneralGoReads
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the log side and the host's reading
@@ -58,6 +59,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (hno_loss : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hact : x.d.action = .process)
+    (hact_open : x.d.activeOpen = true)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a' tr x)
     (hloc : m.localAddress = net.localAddress)
     (hrr : x.arrival.returnRoute = none)
@@ -113,9 +115,12 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
       (proj tr) x htr'.2.2.2.2.1 (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht)
       hended hawait (by rw [pendingAbort_agreed a' a hnp]; exact hpab) (lastAck_false a' hnp)
       (timeWait_false a' hnp) hports hcap hag hrecv
+  have hop : openedActively tr = true :=
+    TcpLayerTopHandshakeSynSentSynTrace.openedActively_of_phase_synSent htr hps hph hended
   exact TcpLayerTopHandshakeEstRxTrace.endpointTraceUntimed_and_noPending_est_rx cfgOf secret net
     tolPpm cfg a' tr reopened x m rtt cg urg htr' hno' ht (established_false a' hnp)
     (timeWait_false a' hnp) hest (by rw [← phase_agreed a a' hnp, hph]; decide) hnab hno_loss hact
+    (fun _ _ => hact_open.trans hop.symm)
     hchallenge hloc hrr hvalid' hcg_iw hcg_sl hcg_smss hrtt_some hrtt_none hurg_some hurg_none
 
 /-! ## The host's reading -/

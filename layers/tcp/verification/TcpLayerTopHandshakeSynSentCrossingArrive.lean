@@ -182,52 +182,24 @@ theorem ourSyns_initial_of_noProc (net : Network) (cfg : LocalConfig) (a : Agree
 
 #print axioms ourSyns_initial_of_noProc
 
-private theorem reopens_get_last_reopened {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {init : List (Inc M)} {last prev : Inc M}
-    (hre : IncReopens cfgOf secret tolPpm (init ++ [last]))
-    (hprev : init.getLast? = some prev)
-    (hstart : last.start = .reopened)
-    {net : Network} (hnet : network prev.pair = some net) :
-    ReopenOkUntimed cfgOf secret net tolPpm prev.agreed prev.proto last.agreed last.proto [] := by
-  induction init with
-  | nil => simp at hprev
-  | cons a rest ih =>
-    cases rest with
-    | nil =>
-      simp only [List.getLast?_singleton, Option.some.injEq] at hprev
-      subst hprev
-      simp only [List.cons_append, List.nil_append, IncReopens] at hre
-      have h1 := hre.1 hstart net hnet
-      simpa [resumedOwn, entries, proj] using h1
-    | cons b rest' =>
-      have hprev' : (b :: rest').getLast? = some prev := by
-        simpa [List.getLast?_cons_cons] using hprev
-      simp only [List.cons_append, IncReopens] at hre
-      exact ih hre.2 hprev'
-
-/-- The arrival `x` of the last event `.received x` of a valid log, with
-`x.d.action = .reopen`, was not discarded: `RecvOk` answers a discarded SYN
-with `.dropSilent`. -/
-private theorem reopen_not_discarded {Secret : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {net : Network} {tolPpm : Nat} {a : Agreed} {B : List Event} {x : Rx}
-    (hv : ValidTraceUntimed cfgOf secret net tolPpm a (B ++ [.received x]))
-    (hr : x.d.action = .reopen) :
-    (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false ∧
-      ActionOk (cfgOf secret) a B x := by
-  have hev := hv.2.2.2.2.2.2.2.2.2.2 (B, .received x)
-    (TcpProtoSpec.HostCalls.Uniq.mem_withPrefix_split B _ [])
-  have hrecv : RecvOk net (cfgOf secret) a B x := hev.2.2.2.2.2.2
-  have hif := hrecv.2.2.2.2.2.2.2.1
-  split at hif
-  · rw [hr] at hif; cases hif
-  · rename_i hc
-    exact ⟨Bool.eq_false_iff.mpr hc, hif⟩
+private theorem follows_of_linked_getLast {M : Type} :
+    ∀ (b : Option (Conn M)) (init : List (Inc M)) (prev last : Inc M),
+      Linked b ((init ++ [last]).map Inc.toConn) →
+      init.getLast? = some prev →
+      ∃ b', Follows b' prev.toConn last.toConn
+  | _, [], _, _, _, hprev => by simp at hprev
+  | b, [a], prev, last, hlink, hprev => by
+    simp only [List.getLast?_singleton, Option.some.injEq] at hprev
+    subst hprev
+    exact ⟨b, hlink.1⟩
+  | b, a :: c :: rest, prev, last, hlink, hprev => by
+    have hprev' : (c :: rest).getLast? = some prev := by
+      simpa [List.getLast?_cons_cons] using hprev
+    exact follows_of_linked_getLast (some a.toConn) (c :: rest) prev last hlink.2 hprev'
 
 /-- A log in which no received segment was processed starts fresh or from
-LISTEN: a reopened log starts with the TIME-WAIT SYN processed
-(`ReopenOkUntimed`: the same arrival, not discarded, at phase `.start`), and a
-resumed log carries the TIME-WAIT log's processed SYN (`resumed_shape`). -/
+LISTEN: a reopened log starts with the TIME-WAIT SYN processed (`Follows`), and
+a resumed log carries the TIME-WAIT log's processed SYN (`resumed_shape`). -/
 theorem start_fresh_or_listen_of_noProc {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -254,41 +226,22 @@ theorem start_fresh_or_listen_of_noProc {Secret : Type}
       rw [hs] at this
       cases this
     | some prev =>
-      obtain ⟨-, -, -, hre, -, -, -, -, hok⟩ := hrec
-      have hprev_mem : prev ∈ init ++ [inc] :=
-        List.mem_append_left _ (List.mem_of_getLast? hlast)
-      obtain ⟨net, hnet, -, -⟩ := hok prev hprev_mem
-      obtain ⟨hvOld, hvNew, ⟨x, y, tail, hgl, hxr, hopened, -, -, harr⟩, -⟩ :=
-        reopens_get_last_reopened hre hlast hs hnet
-      obtain ⟨B, hB⟩ := List.getLast?_eq_some_iff.mp hgl
-      rw [hB] at hvOld
-      obtain ⟨hdisc, hxact⟩ := reopen_not_discarded hvOld hxr
-      obtain ⟨hinit, hrst, -⟩ :=
-        TcpProtoSpec.HostCalls.Uniq.actionOk_reopen_isInitialSyn _ _ _ _ hxact hxr
-      have hseg : y.seg = x.seg := by
-        show y.arrival.segment = x.arrival.segment
-        rw [harr]
-      rw [hopened] at hvNew
-      have hev := hvNew.2.2.2.2.2.2.2.2.2.2 ([], .received y)
-        (TcpProtoSpec.HostCalls.Uniq.mem_withPrefix_split [] _ tail)
-      have hrecv : RecvOk net (cfgOf secret) inc.agreed [] y := hev.2.2.2.2.2.2
-      have hif := hrecv.2.2.2.2.2.2.2.1
-      rw [harr, hseg, hdisc] at hif
-      simp only [Bool.false_eq_true, ↓reduceIte] at hif
-      have hph : phase inc.agreed [] = .start := rfl
-      have hsyn : x.seg.header.flags.syn = true := by
-        unfold Segment.isInitialSyn at hinit
-        exact (Bool.and_eq_true _ _ |>.mp hinit).1
-      have hack : x.seg.header.flags.ack = false := by
-        unfold Segment.isInitialSyn at hinit
-        simpa using (Bool.and_eq_true _ _ |>.mp hinit).2
-      unfold ActionOk at hif
-      rw [hph, hseg] at hif
-      simp only [hrst, hack, hsyn, bne_self_eq_false, Bool.false_and, Bool.and_false,
-        Bool.false_eq_true, ↓reduceIte] at hif
+      obtain ⟨b', -, -, hfol⟩ := follows_of_linked_getLast none init prev inc hrec.2.1 hlast
+      change match inc.start with
+        | .fresh => _
+        | .listen => _
+        | .reopened => ∃ x y m, prev.log.getLast? = some (.entry (.received x m)) ∧
+            y.d.action = .process ∧ inc.carried = reopenCarried prev.log y m
+        | .resumed r => _ at hfol
+      rw [hs] at hfol
+      obtain ⟨_, y, m, -, hy_proc, hcar⟩ := hfol
       have hy : y ∈ rxs inc.proto := by
-        rw [hopened]; simp [rxs, Event.rx?]
-      exact hnp y hy hif
+        show y ∈ rxs (proj (entries (inc.carried ++ inc.own)))
+        rw [TcpLayerTopHandshakeHostLog.entries_append_hl,
+          TcpLayerTopHandshakeSynSentAgreedUserCommon.proj_append,
+          hcar, reopenCarried_proj]
+        simp [rxs, Event.rx?]
+      exact hnp y hy hy_proc
 
 #print axioms start_fresh_or_listen_of_noProc
 
@@ -296,8 +249,8 @@ theorem start_fresh_or_listen_of_noProc {Secret : Type}
 
 /-- The host reads the crossing `<SYN>` into the record's last log, which is
 read from then on under the `Agreed` `a'` the peer's SYN fixes
-(`hostReads_snoc_conn_received_swap`): the log after the arrival meets the
-endpoint rules (`endpointTraceUntimed_crossingSyn`). -/
+(`hostReads_snoc_conn_received_swap_of_tcb`): the log after the arrival meets
+the endpoint rules (`endpointTraceUntimed_crossingSyn`). -/
 theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
@@ -306,7 +259,10 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hnm : nm ∈ names (toHostLog l)) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
-    (hps : peerSyn inc.proto = none) (hph : phase inc.agreed inc.proto = .synSent)
+    (hps : peerSyn inc.proto = none)
+    (hph : phase inc.agreed inc.proto = .synSent ∨
+      (activeOpening (entries inc.log) = true ∧ listens inc.log = false ∧
+        activeOpen inc.log = true))
     (hend : ended inc.proto = false) (hawait : awaitingRstClose inc.proto = false)
     (hpab : pendingAbort inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
@@ -314,7 +270,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       inc.start.isReopened)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
-    (hact : x.d.action = .process) (hinit : x.seg.isInitialSyn = true)
+    (hact : x.d.action = .process) (hact_open : x.d.activeOpen = true)
+    (hinit : x.seg.isInitialSyn = true)
     (hrr : x.arrival.returnRoute = none)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
@@ -352,7 +309,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     · subst hnet; rfl
   obtain ⟨htr', -⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
     (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
-    inc.start.isReopened x m htr0 hno hps hph hend hawait hpab hnab hflt ht hact hchallenge hinit
+    inc.start.isReopened x m htr0 hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
+    hact hact_open hchallenge hinit
     hloc hrr hports (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) hag hrecv
   have hlast_ok : ({ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] } : Inc Msg).Ok
       (tcpLocalConfigOf rb) key 0 tcpEndpointConfig := by
@@ -365,8 +323,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
       exact htr'
-  have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_snoc_conn_received_swap a' hR hnm hcs
-    hstart hnp hend (by rw [hph]; decide) htime hlast_ok hfits
+  have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_snoc_conn_received_swap_of_tcb a' hR hnm hcs
+    hstart hnp hend (hph.imp (fun h => by rw [h]; decide) And.right) htime hlast_ok hfits
     ⟨by rw [hact]; decide, by rw [hact]; decide⟩ hdispatch
   rw [toHostLog_append]
   have hfun : (Function.update cs nm
@@ -416,7 +374,8 @@ def crossingRx {B E : Type} (row : conn.Conn B E) (t : Nat) (bytes : Bytes) (arr
         ceHonored := false
         queued := []
         rttSampleTicks := none
-        rstEcho := none } }
+        rstEcho := none
+        activeOpen := true } }
 
 /-- The `Agreed` the peer's crossing SYN fixes: the send MSS from its MSS
 option (or the default, RFC 9293 section 3.7.1), the window shifts and the
@@ -870,8 +829,8 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     rw [← callTime, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
   have readsAfter := crossing_hostReads (m := m) a' reads matched.in_names list pairNetwork
-    hostTimes noPeer phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call matched.no_pending_obl flightBound rfl
+    hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
+    matched.no_abort_call matched.no_pending_obl flightBound rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
     rfl ports dispatch challenge agreedOk receive
   have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due records slot state sent list matched

@@ -3446,8 +3446,8 @@ theorem arrive_synSent_crossing_taken_plus
     have before := baseRel.clock_inv.host_time_le e member te recorded
     show te ≤ t; rw [← callTime, clockAtMax]; exact Nat.le_trans before (Nat.le_max_right _ _)
   have readsAfter := crossing_hostReads (m := m) a' reads matched.in_names list pairNetwork
-    hostTimes noPeer phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call matched.no_pending_obl flightBound rfl
+    hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
+    matched.no_abort_call matched.no_pending_obl flightBound rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
     rfl ports dispatch challenge agreedOk receive
   have rowClauses := TcpLayerTopHandshakeSynSentPlusJoin.crossingRowOk_of_records
@@ -3937,7 +3937,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig inc.agreed a'
     (entries inc.log) inc.start.isReopened x m rtt cg none traceOld matched.no_pending_obl noPeer
     phaseEq matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
-    matched.no_abort_call hnoLoss entryTimes rfl challenge hloc rfl hports hcap agreedOk receive
+    matched.no_abort_call hnoLoss entryTimes rfl rfl challenge hloc rfl hports hcap agreedOk receive
     hest hcgIw hcgSl hcgSmss hrttSome hrttNone (fun n hn => by cases hn)
     (fun _ _ uOff hu => by change rxUrgentOffset a' inc.proto x = some uOff at hu; rw [hurgNone] at hu; cases hu)
   obtain ⟨htr', -⟩ :=
