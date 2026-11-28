@@ -207,11 +207,11 @@ theorem outgoing_ports_and_flags {B E : Type}
     o.destination_port = c.incarnation.ends.remote_port ∧
     ∀ bit, bit = 2 ∨ bit = 4 → o.flags.val.testBit bit = pl.flags.val.testBit bit := by
   have hece (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.ECE.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> decide
+    rcases hbit with rfl | rfl <;> (unfold arrive.ECE; decide)
   have hcwr (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.CWR.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> decide
+    rcases hbit with rfl | rfl <;> (unfold arrive.CWR; decide)
   have hurg (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.URG.val.testBit bit = false := by
-    rcases hbit with rfl | rfl <;> decide
+    rcases hbit with rfl | rfl <;> (unfold arrive.URG; decide)
   unfold output.Conn.outgoing at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h

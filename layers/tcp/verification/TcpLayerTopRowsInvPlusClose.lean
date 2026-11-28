@@ -641,10 +641,15 @@ theorem rowSackCong_closing_to_timeWait
   rw [huna_max] at hsacked
   refine RowSackCong.of_empty (runs_len_zero_of_eq hsacked) (fun _ => ?_)
   have hq : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t := fun e he t h => by
-    rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+    rcases hreact e he with q | ⟨_, _, rfl⟩
+    · exact q.2.1 t h
+    · cases h
   have hr : ∀ e ∈ es, ∀ x' m', e = .received x' m' → x'.d.action ≠ .process :=
     fun e he x' m' h => by
-      rcases hreact e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases h
+      rcases hreact e he with q | ⟨_, _, rfl⟩
+      · subst h
+        rcases q.1 with h0 | ⟨_, h0⟩ <;> simp [Entry.event?] at h0
+      · cases h
   rw [hag, hlog,
     show entries inc.log ++ Entry.received x m :: es = (entries inc.log ++ [Entry.received x m]) ++ es
       by simp,

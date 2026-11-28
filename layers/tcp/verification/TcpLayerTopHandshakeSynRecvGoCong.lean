@@ -33,9 +33,10 @@ ACK counted, no fast recovery, and cwnd not grown.
 
 * `synRecv_go_cong_sync`: `RowMatchesInc.cong_sync` of the processed row
   against the record's new last log
-  `procInc inc (.received x m :: (headEs t optRtt optUrg ++ [.congestion t cv]))`,
+  `procInc inc (.received x m :: (headEs t optRtt optUrg ++ [.congestion t cv] ++ optCwnd b t))`,
   `cv` the processed row's congestion state, the shape of the advancing ACK's
-  log (`TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_full`).
+  log (`TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_full`), with
+  `cwndReduced` after it on a `handle_ece` cut (`b`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -377,18 +378,28 @@ theorem synRecv_rtoRecoveryPoint {c : conn.Conn Bf Rn} {inc : Inc Msg}
   have : c.congestion.recover.val = c.send.iss.val := by omega
   rw [hrp', this]
 
+/-- The ECN window cut's entry `optCwnd b t` is empty or one `cwndReduced`. -/
+private theorem optCwnd_cases (b : Bool) (t : Nat) :
+    TcpLayerTopDataProcBurst.optCwnd (Message := Msg) b t = [] ∨
+      TcpLayerTopDataProcBurst.optCwnd (Message := Msg) b t = [Entry.wire (.cwndReduced t)] := by
+  cases b
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
 /-- **`cong_sync` of the processed SYN-RECEIVED row** (RFC 5681 section 3.1,
 RFC 6675 section 5.1). The ACK covers our SYN,ACK, everything sent: no
 duplicate ACK is counted, no recovery latched, no loss episode or previous
 loss window on the log, and the post-RTO RecoveryPoint (ISS + 1, if any) is
 reached. The SMSS is the send MSS the old row's `agreed_sync` bounds; the
-congestion record is the processed row's state. `hm`, `hrec` and `fresh` are
+congestion record is the processed row's state, followed by `cwndReduced`
+when `b` (a `handle_ece` cut, RFC 3168 section 6.1.2), which no congestion
+observer reads. `hm`, `hrec` and `fresh` are
 the old row's, `noLoss` the old log's; `hk_*`, `hagreed` and `hends` are `SynRecvGoKeep`'s; `nat` is
 the ACK stage's. -/
 theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
-    {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
+    {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {b : Bool}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (hst : c.state = .SynReceived) (fresh : TcpLayerTopRowReads.SynRecvCong c)
@@ -407,7 +418,7 @@ theorem synRecv_go_cong_sync
     Fld.cong_sync.holds lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
-          c'.congestion.mss.val⟩]))) := by
+          c'.congestion.mss.val⟩] ++ TcpLayerTopDataProcBurst.optCwnd b t))) := by
   dsimp only [Fld.holds]
   intro _ _
   obtain ⟨hdupE, hrecE, hlossE0, hrtoE0⟩ :=
@@ -417,6 +428,38 @@ theorem synRecv_go_cong_sync
     c'.congestion.mss.val⟩
   set tr := entries inc.log with htr
   set hs : List (Entry Msg) := headEs t optRtt optUrg
+  set ws : List (Entry Msg) := TcpLayerTopDataProcBurst.optCwnd b t with hws
+  -- the cut's entry: at most one `cwndReduced`, which no congestion observer reads
+  have hwsN : ∀ e ∈ ws, TcpLayerTopDataGeneralGoAdvCong.Neutral e := by
+    intro e he
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h] at he
+    · cases he
+    · rw [List.mem_singleton] at he
+      exact Or.inr (Or.inr (Or.inr ⟨t, he⟩))
+  have hwsR : ∀ e ∈ ws, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+    intro e he
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h] at he
+    · cases he
+    · rw [List.mem_singleton] at he
+      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨t, he⟩)))
+  have hwsL : ∀ e ∈ ws, ∀ ti y, e ≠ Entry.lossDetected ti y := by
+    intro e he ti y
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h] at he
+    · cases he
+    · rw [List.mem_singleton] at he
+      subst he; intro h'; cases h'
+  have hcnW : ∀ L : List (Entry Msg), congestionNow (L ++ ws) = congestionNow L := by
+    intro L
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h]
+    · rw [List.append_nil]
+    · exact TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+        (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+  have hrecW : ∀ L : List (Entry Msg), inRecovery inc.agreed (L ++ ws) = inRecovery inc.agreed L := by
+    intro L
+    rcases optCwnd_cases b t with h | h <;> rw [hws, h]
+    · rw [List.append_nil]
+    · exact TcpLayerTopCloseArriveOpenFinRfc.inRecovery_snoc_nonCong_reaction _ _ _
+        (Or.inr (Or.inr ⟨t, rfl⟩))
   -- SND.UNA = SND.MAX = ISS + 1 after the ACK
   have hiss_lt : c.send.iss.val < c.send.max.val := by
     have := congrArg UScalar.val hui
@@ -429,10 +472,10 @@ theorem synRecv_go_cong_sync
   have hum : c'.send.una.val = c'.send.max.val := by
     have := congrArg UScalar.val hk_max
     omega
-  have hent : entries (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).log =
-      (tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv] := by
+  have hent : entries (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))).log =
+      ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) ++ ws := by
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries, htr]; simp
-  have hagr : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).agreed =
+  have hagr : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))).agreed =
       inc.agreed := rfl
   have hq3 : ∀ e ∈ hs ++ [Entry.congestion t cv], Quiet3 e := by
     intro e he
@@ -444,29 +487,32 @@ theorem synRecv_go_cong_sync
     apply List.filterMap_eq_nil_iff.mpr
     intro e he
     rcases hq3 e he with ⟨t, r, rfl⟩ | ⟨t, rep, rfl⟩ | ⟨t, c, rfl⟩ <;> rfl
-  have hproto : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).proto =
-      inc.proto ++ [.received x] := by
-    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc, hprojE, List.append_nil]
+  have hproto : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))).proto =
+      inc.proto ++ [.received x] ++ proj ws := by
+    rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc, TcpLayerTopDataRfc.proj_append, hprojE,
+      List.nil_append]
   -- no loss entry before or after the ACK
   have hnoloss1 : ∀ e ∈ tr ++ [Entry.received x m], ∀ ti y, e ≠ Entry.lossDetected ti y := by
     intro e he ti y
     rcases List.mem_append.mp he with he | he
     · exact noLoss e he ti y
     · rw [List.mem_singleton] at he; subst he; intro h; cases h
-  have hnoloss' : ∀ e ∈ (tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv],
+  have hnoloss' : ∀ e ∈ ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) ++ ws,
       ∀ ti y, e ≠ Entry.lossDetected ti y := by
     intro e he ti y
-    rw [show (tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv] =
-      (tr ++ [Entry.received x m]) ++ (hs ++ [Entry.congestion t cv]) by simp] at he
     rcases List.mem_append.mp he with he | he
-    · exact hnoloss1 e he ti y
-    · rcases hq3 e he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> (subst h; intro h'; cases h')
+    · rw [show (tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv] =
+        (tr ++ [Entry.received x m]) ++ (hs ++ [Entry.congestion t cv]) by simp] at he
+      rcases List.mem_append.mp he with he | he
+      · exact hnoloss1 e he ti y
+      · rcases hq3 e he with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> (subst h; intro h'; cases h')
+    · exact hwsL e he ti y
   have hle1 := TcpLayerTopHandshakeSynSentEstFields.lossEpisode_none_none inc.agreed _ hnoloss1
-  have hlossE : lossEpisode inc.agreed ((tr ++ Entry.received x m :: hs) ++
-      [Entry.congestion t cv]) = (none, none) := by
-    rw [hlossE0, hle1]
-  have hlossE1 : (lossEpisode inc.agreed ((tr ++ Entry.received x m :: hs) ++
-      [Entry.congestion t cv])).1 = none := by
+  have hlossE : lossEpisode inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws) = (none, none) := by
+    rw [TcpLayerTopDataGeneralGoAdvCong.lossEpisode_append_neutral _ _ _ hwsN, hlossE0, hle1]
+  have hlossE1 : (lossEpisode inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws)).1 = none := by
     rw [hlossE]
   -- the post-RTO recovery point clears
   have hrp := synRecv_rtoRecoveryPoint hrec hst hiss_lt hmax1 hui
@@ -478,9 +524,13 @@ theorem synRecv_go_cong_sync
     have hproj : proj tr = inc.proto := rfl
     simp only [hp, huna', hrp rp h0, hu1, hproj, hnew, Bool.true_and,
       TcpLayerTopHandshakeSynSentEstLog.le32_self]
-  have hrpE : rtoRecoveryPoint inc.agreed ((tr ++ Entry.received x m :: hs) ++
-      [Entry.congestion t cv]) = none := by
-    rw [hrtoE0, hrp1]
+  have hrpE : rtoRecoveryPoint inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws) = none := by
+    rw [TcpLayerTopDataGeneralGoAdvCong.rtoRecoveryPoint_append_neutral _ _ _ hwsN, hrtoE0, hrp1]
+  have hdupW : dupAcks inc.agreed (((tr ++ Entry.received x m :: hs) ++
+      [Entry.congestion t cv]) ++ ws) =
+      dupAcks inc.agreed ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) :=
+    TcpLayerTopDataGeneralGoAdvCong.dupAcks_append_neutral _ _ _ hwsN
   -- the old row's send MSS bound
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hagr_old := (rowMatchesInc_field hm .agreed_sync)
@@ -488,14 +538,16 @@ theorem synRecv_go_cong_sync
   have hsm := (hagr_old hft (by rw [hst]; intro h; cases h)).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by
     rw [nat.mss, fresh.mss_eq, hagreed]
-  have hrxs : (rxs (inc.proto ++ [.received x])).filter
+  have hrxs : (rxs (inc.proto ++ [.received x] ++ proj ws)).filter
       (fun r => r.d.action == .process && r.seg.header.flags.ack) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)) ++
         [x] := by
-    rw [TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
+    rw [TcpLayerTopDataGeneralGoAckObs.rxs_cwnd _ _
+        (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hwsR),
+      TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
     simp [hact, hack]
   have hrc : rowCongestionHistory c'
-      (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))) := by
+      (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv] ++ ws))) := by
     refine ⟨?_, ?_, ?_⟩
     · unfold rowPreviousLoss
       rw [hagr, hent, hlossE]
@@ -515,16 +567,17 @@ theorem synRecv_go_cong_sync
       cases hrep
   rw [hent, hproto, hagr]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hrc⟩
-  · exact ⟨cv, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _, rfl, rfl, rfl⟩
+  · exact ⟨cv, by rw [hcnW, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion],
+      rfl, rfl, rfl⟩
   · exact Nat.le_of_eq (by rw [hmss'])
   · rw [hmss', hagreed, hends]; exact hsm
-  · rw [hdupE, nat.dup_zero]; exact Iff.rfl
-  · intro _; rw [hdupE, nat.dup_zero]; rfl
-  · rw [hrecE, hlossE1]
+  · rw [hdupW, hdupE, nat.dup_zero]; exact Iff.rfl
+  · intro _; rw [hdupW, hdupE, nat.dup_zero]; rfl
+  · rw [hrecW, hrecE, hlossE1]
     constructor
     · intro h; exact absurd h nat.not_fast
     · intro h; simp at h
-  · rw [hrecE]; intro h; cases h
+  · rw [hrecW, hrecE]; intro h; cases h
   · rw [hlossE1]; intro ep h; cases h
   · rw [hrpE]
     exact ⟨fun hne => absurd rfl hne, fun rp h => by cases h⟩
@@ -679,7 +732,9 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 k2recv
   have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (subst h; rfl)
+    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
+    · rw [received]
+    · rw [outside]
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

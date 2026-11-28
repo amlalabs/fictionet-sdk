@@ -557,6 +557,8 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     -- for `unacked_rto_armed`: the host clock does not go back, the row's clock is at
     -- most the host's, and a row ready to send or deferred stays so
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
+    (priorHold : EcnHoldClock c s.clock)
+    (keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
     -- the persist half of `zwp_armed` (SND.UNA = SND.NXT)
     (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
@@ -739,11 +741,17 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       appendOwn_agreed]
     exact cw_list (TcpProtoSpec.earliestOutstanding _)
       (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.earliestOutstanding_cw true t p _) _ _ hws
+  have h_hold_clock : EcnHoldClock c' s'.clock :=
+    ack_hold_source_at_host
+      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
+        hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes)
+      priorHold hft (by rw [hest]; exact conn.State.noConfusion)
+      o_rhi h_rto_range.2 hclk hnow' (by rw [k_now]; exact hnow')
   have h_unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc'.agreed inc'.proto =
         some t0 →
       c'.send.una.val < c'.send.max.val ∧
       (RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) := by
+        RtoProgressClock c' s'.clock) := by
     intro t0 ht0
     rw [hEO] at ht0
     obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ c inc t0 hact ht0
@@ -752,14 +760,14 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · rcases hdisj with h | h | h
       · exact Or.inl (hready h)
       · exact Or.inr (Or.inl (by rw [hk]; exact h))
-      · exact Or.inr (Or.inr (by rw [k_rtt]; omega))
+      · exact Or.inr (Or.inr (h.of_frame (by rw [k_rtt]) keepHold hclk))
     · rcases rto_deadline_armed c with h | h
       · exact Or.inr (Or.inl (by rw [hk]; exact h))
-      · exact Or.inr (Or.inr (by rw [k_rtt]; omega))
+      · exact Or.inr (Or.inr (Or.inl (by rw [k_rtt]; omega)))
   -- the retransmission half of `zwp_armed`
   have h_zwp_rto : c'.send.una.val < c'.send.next.val →
       RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val := by
+        RtoProgressClock c' s'.clock := by
     intro hlt
     obtain ⟨-, -, -, w_nm, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
     obtain ⟨-, hold⟩ := TcpLayerTopDataGeneralGoAckSndRow.go_earliestOutstanding (m := m)
@@ -859,9 +867,11 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         rcases List.mem_append.mp he with h | h
         · exact Or.inl h
         · rw [List.mem_singleton] at h; subst h; exact Or.inr List.mem_cons_self)) a1
+    ecn_hold_clock := h_hold_clock
     unacked_rto_armed := h_unacked_rto_armed
     zwp_armed := fun b hb hlen =>
-      ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id Or.inr), h_zwp_rto⟩
+      ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
+        h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := h_fin_queued_ready
     unsent_progress := h_unsent_progress
@@ -1010,6 +1020,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true)
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f ≠ .not_ended → f ≠ .not_awaiting_rst → f ≠ .not_pending_abort → f ≠ .no_abort_call →
@@ -1291,7 +1302,8 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       rtoRange ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
         (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
-      (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
+      (by show c.now.val ≤ c.now.val; exact Nat.le_refl _)
+      (hrel.clock_inv.row_ecn_hold_clock at_ c hslot) keepHold hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))

@@ -234,8 +234,8 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
       (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
       (fun _ hm => nomatch hm)
-  · exact sack.of_append (es := []) (inc' := inc) (fun _ => four) (by rw [sacked])
-      (List.append_nil _).symm (fun _ hm => nomatch hm)
+  · exact sack.of_same_hist (fun _ => four) (by rw [sacked]) (fun _ => rfl)
+      (by rw [send]) (by rw [send]) (by rw [sacked])
 
 #print axioms rowRecords_of_text_taken
 
@@ -857,7 +857,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk (s' := afterHost)
-    reads rows notBefore slot list matched sackCong state fx.early_far oldClock ackSet lifted good
+    reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     accepts noRst synSet roomAll rfl hlt hfit arrival bare hdata hobs noProc traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
